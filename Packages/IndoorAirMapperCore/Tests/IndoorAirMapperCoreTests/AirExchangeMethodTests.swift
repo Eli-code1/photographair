@@ -1,0 +1,156 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// The new method's own rules: the settling skip, the minimum data, good and rough, what the incoming air
+/// looks like, and short fast falls. Made-up curves only.
+final class AirExchangeMethodTests: XCTestCase {
+    private let origin = AirExchangeSyntheticReadings.origin
+    private let bedroom = AirExchangeScreening.Room(volumeCubicMeters: 35, people: 1, monitorNearPeople: false)
+
+    private func estimate(_ readings: [AirExchangeReading], room: AirExchangeScreening.Room? = nil) -> AirExchangeResult {
+        AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: room ?? bedroom)
+    }
+
+    func testALongClosedHouseFallIsGoodAndHouseAir() throws {
+        var synthetic = AirExchangeSyntheticReadings(seed: 1)
+        let readings = synthetic.readings(minutes: 330, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 500))
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .good, "\(result.reasons)")
+        XCTAssertEqual(try XCTUnwrap(result.ratePerHour), 0.4, accuracy: 0.06)
+        XCTAssertEqual(try XCTUnwrap(result.backgroundPPM), 880, accuracy: 30)
+        XCTAssertEqual(result.incomingAir, .houseAir)
+        XCTAssertEqual(result.stretch?.start, origin.addingTimeInterval(30 * 60))
+        XCTAssertEqual(result.settleSkipMinutes, 30)
+        XCTAssertTrue(try XCTUnwrap(result.rateRange).contains(try XCTUnwrap(result.ratePerHour)))
+    }
+
+    func testAFallTowardOutdoorAirIsOutdoorLike() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 2)
+        let readings = synthetic.readings(minutes: 240, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 1.2, excess: 1_500))
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .good, "\(result.reasons)")
+        XCTAssertEqual(result.incomingAir, .outdoorLike)
+    }
+
+    func testAnHourAfterTheSkipIsTheLeast() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 3)
+        let readings = synthetic.readings(minutes: 80, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 2, excess: 2_000))
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .none)
+        XCTAssertEqual(result.reasons, [.tooShort])
+        XCTAssertNil(result.ratePerHour)
+        XCTAssertEqual(result.incomingAir, .unclear)
+    }
+
+    func testASmallSwingGivesNothing() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 4)
+        let readings = synthetic.readings(minutes: 300, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.5, excess: 110))
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .none)
+        XCTAssertEqual(result.reasons, [.tooLittleChange])
+    }
+
+    /// 150 ppm above the background at the fit's start: past the floor, short of the 200 ppm for good.
+    func testASmallExcessIsRough() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 5)
+        let readings = synthetic.readings(minutes: 400, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.6, excess: 150 * exp(0.3)))
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .rough)
+        XCTAssertTrue(result.reasons.contains(.smallExcess), "\(result.reasons)")
+    }
+
+    /// Two thirds of a time constant after the skip: rough. A quarter: nothing.
+    func testShorterThanATimeConstantIsRoughAndUnderHalfIsNothing() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 6)
+        let shorter = synthetic.readings(minutes: 30 + 160, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.25, excess: 600))
+        let shorterResult = estimate(shorter)
+        XCTAssertEqual(shorterResult.quality, .rough, "\(shorterResult.reasons)")
+        XCTAssertTrue(shorterResult.reasons.contains(.shorterThanATimeConstant) || shorterResult.reasons.contains(.backgroundUnsettled), "\(shorterResult.reasons)")
+        let quarter = synthetic.readings(minutes: 30 + 70, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.2, excess: 800))
+        let quarterResult = estimate(quarter)
+        XCTAssertNotEqual(quarterResult.quality, .good, "\(quarterResult.reasons)")
+    }
+
+    /// A fall in two steps (a window opened twice, say, with a pause between): it falls, but no single rate
+    /// fits it, so the fit is set aside and kept for Diagnostics.
+    func testAPoorFitGivesNothing() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 7)
+        let readings = synthetic.readings(minutes: 300) { minute in
+            switch minute {
+            case ..<40: return 1_500
+            case ..<130: return 1_100 + 400 * exp(-4 * (minute - 40) / 60)
+            default: return 700 + 400 * exp(-4 * (minute - 130) / 60)
+            }
+        }
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .none)
+        XCTAssertEqual(result.reasons, [.poorFit])
+        XCTAssertNotNil(result.fit, "the fit stays for Diagnostics and the export")
+    }
+
+    /// A fall that turns into a rise nobody marked isn't a fall at all.
+    func testARiseAfterTheFallIsNotAFall() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 7)
+        let readings = synthetic.readings(minutes: 300) { minute in
+            minute < 150 ? 900 + 500 * exp(-1.5 * minute / 60) : 900 + 500 * exp(-3.75) + 2.5 * (minute - 150)
+        }
+        let result = estimate(readings)
+        XCTAssertEqual(result.quality, .none)
+        XCTAssertEqual(result.reasons, [.notAFall])
+        XCTAssertNotNil(result.fit, "the fit stays for Diagnostics and the export")
+    }
+
+    /// Missing readings end a window: the longer piece is fitted.
+    func testAGapSplitsTheFallAndTheLongerPieceIsUsed() throws {
+        var synthetic = AirExchangeSyntheticReadings(seed: 8)
+        let readings = synthetic.readings(minutes: 400, missingStretches: [60...70], clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 600))
+        let result = estimate(readings)
+        XCTAssertEqual(result.stretch?.start, origin.addingTimeInterval(71 * 60))
+        XCTAssertTrue(result.setAsides.contains { $0.reason == .missingReadings })
+        XCTAssertEqual(try XCTUnwrap(result.ratePerHour), 0.4, accuracy: 0.06)
+    }
+
+    func testTheMonitorNearPeopleIsNoted() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 9)
+        let readings = synthetic.readings(minutes: 330, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 500))
+        let result = estimate(readings, room: AirExchangeScreening.Room(volumeCubicMeters: 35, people: 1, monitorNearPeople: true))
+        XCTAssertTrue(result.monitorNearPeople)
+        XCTAssertTrue(result.reasons.contains(.monitorNearPeople))
+        XCTAssertEqual(result.quality, .good, "a note, not a downgrade")
+    }
+
+    func testIncomingAirByTheSensorsError() {
+        XCTAssertEqual(AirExchangeMethod.incomingAir(backgroundPPM: 440, onBound: false), .outdoorLike)
+        XCTAssertEqual(AirExchangeMethod.incomingAir(backgroundPPM: 500, onBound: false), .outdoorLike)
+        XCTAssertEqual(AirExchangeMethod.incomingAir(backgroundPPM: 560, onBound: false), .houseAir)
+        XCTAssertEqual(AirExchangeMethod.incomingAir(backgroundPPM: 880, onBound: false), .houseAir)
+        XCTAssertEqual(AirExchangeMethod.incomingAir(backgroundPPM: 880, onBound: true), .unclear)
+    }
+
+    /// A fall at more than three times the same day's good long fall (the good one with the longest stretch)
+    /// comes off the headline.
+    func testShortFastFallsComeOffTheHeadline() {
+        func result(_ rate: Double, _ quality: AirExchangeResult.Quality, at hour: Double, hours: Double = 1) -> AirExchangeResult {
+            var made = AirExchangeResult.nothing(reason: .noFallReadings, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
+            made.quality = quality
+            made.reasons = []
+            made.ratePerHour = rate
+            made.stretch = DateInterval(start: origin.addingTimeInterval(hour * 3600), duration: hours * 3600)
+            return made
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let marked = AirExchangeMethod.markingShortFastFalls([result(0.3, .good, at: 1, hours: 4), result(1.5, .good, at: 5), result(0.8, .good, at: 7),
+                                                              result(2.5, .good, at: 30)], calendar: calendar)
+        XCTAssertEqual(marked.map(\.quality), [.good, .rough, .good, .good])
+        XCTAssertEqual(marked[1].reasons, [.shortFastFall])
+    }
+
+    func testTheResultSurvivesTheFile() throws {
+        var synthetic = AirExchangeSyntheticReadings(seed: 10)
+        let readings = synthetic.readings(minutes: 330, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 500))
+        let result = estimate(readings)
+        let back = try JSONDecoder().decode(AirExchangeResult.self, from: JSONEncoder().encode(result))
+        XCTAssertEqual(back, result)
+    }
+}
