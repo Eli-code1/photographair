@@ -54,24 +54,64 @@ struct RoomDetailView: View {
     @State private var roomDirectory: URL?
     @State private var showsPictureReview = false
 
+    /// Task b86a: "Send This Room to the Lab" in the room's menu asks the question again.
+    @State private var asksAgain = false
+
     /// Task b85a: the room has the mark of the off time (`SyncOffMarks`). Read from the folder each time
-    /// the screen draws; `offMarksRevision` draws it again after a walk marked rooms.
+    /// the screen draws; `offMarksRevision` draws it again after a walk marked rooms or an answer.
     private var staysOnThisIPad: Bool {
         _ = environment.syncEngine.offMarksRevision
         guard let roomDirectory else { return false }
         return SyncOffMarks.roomStays(roomDirectory: roomDirectory)
     }
 
+    /// Task b86a: where the room stands with the off time and the person's answer (`SyncOffChoice`).
+    private var offRoomState: SyncOffRoomState {
+        _ = environment.syncEngine.offMarksRevision
+        guard let roomDirectory else { return .notRecordedWhileOff }
+        return SyncOffChoice.state(roomDirectory: roomDirectory)
+    }
+
+    /// Task b86a: the line under the question, only when the project goes with the room.
+    private var questionDetail: String? {
+        guard let roomDirectory else { return nil }
+        return SyncOffChoice.questionDetail(projectGoesToo: SyncOffChoice.projectGoesToo(roomDirectory: roomDirectory))
+    }
+
+    private func answerRoomQuestion(sends: Bool) {
+        guard let roomDirectory else { return }
+        flushPendingSave()
+        environment.syncEngine.answerRoomQuestion(roomDirectory: roomDirectory, sends: sends)
+        Task { await countWaitingPictures() }
+    }
+
     var body: some View {
         Form {
             actionsSection
-            // Task b85a: a room recorded while Send to the lab was off stays on this iPad for good, so
-            // once sending is on its screen says so calmly where it talks about sending, and asks for no
-            // check of pictures that never go.
-            if staysOnThisIPad, environment.syncEngine.sendsToLab {
+            // Task b86a: a room recorded while Send to the lab was off asks once, where the screen talks
+            // about sending, whether to send it. The question sits on the screen's background over its
+            // two buttons, as the Check Pictures card does. Kept rooms ask no more (the menu row asks again).
+            if SyncOffChoice.asksOnScreen(offRoomState, sendsToLab: environment.syncEngine.sendsToLab) {
                 Section {
-                    StatusLine(mark: .info, headline: SyncText.roomStaysOnThisIPad, identifier: "room.staysOnThisIPad")
-                        .plainLine()
+                    Button(SyncText.sendRoomButton, systemImage: "arrow.up.circle") { answerRoomQuestion(sends: true) }
+                        .accessibilityIdentifier("room.sendToLab")
+                    Button(SyncText.keepRoomButton, systemImage: "ipad") { answerRoomQuestion(sends: false) }
+                        .accessibilityIdentifier("room.keepOnThisIPad")
+                } header: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(SyncText.roomNotSentQuestion)
+                            .font(.headline)
+                        if let questionDetail {
+                            Text(questionDetail)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    // Color.primary: a header dims the style `.primary`, and this one is to be read.
+                    .foregroundStyle(Color.primary)
+                    .textCase(nil)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("room.notSentQuestion")
                 }
             }
             // 2026-10-27: a picture goes to the lab only after someone checked it for people.
@@ -145,6 +185,13 @@ struct RoomDetailView: View {
             case .scan: ScanFlowView(projectID: projectID, roomID: roomID)
             case .annotate: AnnotateView(projectID: projectID, roomID: roomID, onScanAgain: { scansAfterAnnotation = true })
             }
+        }
+        // Task b86a: the menu row asks the same question again.
+        .alert(SyncText.roomNotSentQuestion, isPresented: $asksAgain) {
+            Button(SyncText.sendRoomButton) { answerRoomQuestion(sends: true) }
+            Button(SyncText.keepRoomButton, role: .cancel) {}
+        } message: {
+            if let questionDetail { Text(questionDetail) }
         }
         .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -247,6 +294,21 @@ struct RoomDetailView: View {
         Section {
             ForEach(RoomScreenRules.rows(of: layout), id: \.self) { row in
                 actionRow(row)
+            }
+            // Task b86a: the way back from Keep on This iPad, a plain row with the room's other actions.
+            if SyncOffChoice.offersMenuRow(offRoomState, sendsToLab: environment.syncEngine.sendsToLab) {
+                Button {
+                    flushPendingSave()
+                    asksAgain = true
+                } label: {
+                    Label {
+                        Text(SyncText.sendRoomRow)
+                            .foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: "arrow.up.circle")
+                    }
+                }
+                .accessibilityIdentifier("room.sendThisRoomToLab")
             }
             ForEach(duplicateSamplerLines, id: \.self) { line in
                 NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {

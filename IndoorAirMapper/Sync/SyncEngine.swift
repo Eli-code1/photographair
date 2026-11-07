@@ -376,6 +376,29 @@ struct SyncDeviceFacts: Sendable {
         return !offState.walkOwed
     }
 
+    /// Task b86a: the person's answer on the screen of a room recorded while sending was off
+    /// (`SyncOffChoice`). Send to the Lab lets that room go (and its project's details, when they were
+    /// held) and starts a run; Keep on This iPad keeps it for good. False when the answer couldn't be
+    /// written: then nothing changed, and the room stays.
+    @discardableResult
+    func answerRoomQuestion(roomDirectory: URL, sends: Bool) -> Bool {
+        do {
+            if sends {
+                let sent = try SyncOffChoice.send(roomDirectory: roomDirectory, at: Date())
+                AppLog.record("sync", sent.line)
+            } else {
+                try SyncOffChoice.keep(roomDirectory: roomDirectory, at: Date())
+                AppLog.record("sync", SyncOffChoice.keptLine)
+            }
+        } catch {
+            AppLog.record("sync", "a room recorded while sending was off: the answer could not be written: \(Self.describe(error))")
+            return false
+        }
+        offMarksRevision += 1
+        if sends { kick(reason: "a room recorded while sending was off was let go") }
+        return true
+    }
+
     private struct LogCutNotWritten: Error {}
 
     /// The flight recorder and self-test lines written since `since` never go (`LogSendRecord.cutOff`).
