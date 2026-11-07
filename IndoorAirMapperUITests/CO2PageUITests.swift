@@ -257,7 +257,11 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(element("co2.start.chooseWhereFirst", in: app).exists)
         // Xcode 27.1: a disabled toolbar button reads as enabled to the test, so it taps and checks.
         func startDoesNothing(_ reason: String) {
-            tapStart(in: app)
+            // One tap (tapStart keeps tapping until the sheet closes, which is the opposite of this check).
+            let go = element("co2.start.go", in: app)
+            XCTAssertTrue(go.waitUntilExists(timeout: 5), reason)
+            go.tap()
+            XCTAssertFalse(QuickWait.until(timeout: 2) { !go.exists }, reason)
             XCTAssertTrue(element("co2.start.cancel", in: app).exists, reason)
             XCTAssertFalse(element("co2.youCanGo", in: app).exists, reason)
         }
