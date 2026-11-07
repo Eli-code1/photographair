@@ -133,8 +133,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
     // Build 79: the projects screen's line when the project storage can't be opened.
     case projectsStorageNotOpened
-    // Task b85a: a room recorded while Send to the lab was off stays on the iPad for good.
-    case roomStaysOnThisIPad
+    // Task b86a: a room recorded while Send to the lab was off asks once whether to send it.
+    case roomNotSentQuestion
+    // Task b86a, fix round 1: the room's answer couldn't be saved; nothing went.
+    case roomAnswerNotSaved
     // Task b85j: the fresh air by the free-background method, the note beside a house-air answer, and the
     // advice about where the sensor sits.
     case roomCO2AirExchange, roomCO2AirExchangeNote, roomCO2SensorPlacement
@@ -238,9 +240,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Build 79: a calm line, not a red bar.
         case .projectsStorageNotOpened:
             return .shouldKnow
-        // Task b85a: nothing to do, a plain line.
-        case .roomStaysOnThisIPad:
-            return .information
+        // Task b86a: a choice the person would want to make, calm, never a warning.
+        case .roomNotSentQuestion, .roomAnswerNotSaved:
+            return .shouldKnow
         // Task b85j: the answer is a plain line; the note and the placement advice are worth knowing.
         case .roomCO2AirExchange:
             return .information
@@ -334,7 +336,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .firstScreen
         case .projectsStorageNotOpened:
             return .firstScreen
-        case .roomStaysOnThisIPad:
+        case .roomNotSentQuestion, .roomAnswerNotSaved:
             return .roomScreen
         // Task 82.
         case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2StopEarly, .roomCO2ReadingElsewhere:
@@ -555,8 +557,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return AlertTitles.all
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
-        case .roomStaysOnThisIPad:
-            return [SyncText.roomStaysOnThisIPad]
+        case .roomNotSentQuestion:
+            return [SyncText.roomNotSentQuestion, SyncText.roomChangesNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
+        case .roomAnswerNotSaved:
+            return [SyncText.roomAnswerNotSaved]
         }
     }
 

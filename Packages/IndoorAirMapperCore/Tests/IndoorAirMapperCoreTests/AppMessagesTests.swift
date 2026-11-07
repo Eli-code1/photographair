@@ -162,7 +162,8 @@ final class AppMessagesTests: XCTestCase {
         // Build 79: the projects screen's storage line, calm.
         .projectsStorageNotOpened: .shouldKnow,
         // Task b85a: a room recorded while sending was off stays on the iPad.
-        .roomStaysOnThisIPad: .information,
+        .roomNotSentQuestion: .shouldKnow,
+        .roomAnswerNotSaved: .shouldKnow,
         // Task b85j: the free-background answer, its note, and where the sensor sits.
         .roomCO2AirExchange: .information,
         .roomCO2AirExchangeNote: .shouldKnow,
