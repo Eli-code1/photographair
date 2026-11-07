@@ -171,7 +171,8 @@ fit's number, which stays in the export and Diagnostics. The infection estimate 
 Monte Carlo with the new rate, only when the incoming air is outdoor-like, since CAiMIRA takes the incoming air as
 free of virus ("use the new rate if they are used in the same way"); with house air there is no estimate on the
 screen, and the export says why. The CERN line goes only with the beta section. A reading worked out before then
-keeps what it said.
+(fix round 2) shows no CAiMIRA number, doubt or estimate either: it asks to be worked out again, and its saved fit
+stays in the export.
 
 ## Part 2 still owes
 The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and
