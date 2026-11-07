@@ -79,7 +79,8 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         XCTAssertTrue(element("review.airflowCO2Answer.1", in: app).label.contains(": about 3.0 air changes an hour"))
         XCTAssertTrue(app.staticTexts["A room's worth of fresh air about every 55 minutes."].exists, "the detail, without liters a second")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "L/s")).firstMatch.exists, "no liters a second on the screen")
-        XCTAssertTrue(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists, "the CERN line goes with it")
+        // Task b85j: the CERN line goes only with the CO2 page's beta section.
+        XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
         let link = element("review.airflowCO2Link", in: app)
         XCTAssertTrue(link.exists)
         XCTAssertEqual(link.label, "View CO2 Reading")
@@ -98,6 +99,28 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
         XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
         both("02-co2-reading-from-airflow")
+    }
+
+    /// Task b85j: the newest reading with a rate from the new method, worded as on its CO2 page.
+    func testTheNewAnswerShowsAsOnTheCO2Page() {
+        let app = openAirflowTab(seed: "exchange")
+        let answer = element("review.airflowCO2Answer", in: app)
+        XCTAssertTrue(answer.waitUntilExists(timeout: 10))
+        XCTAssertTrue(answer.label.hasPrefix("About "), answer.label)
+        XCTAssertTrue(element("review.airflowCO2Answer.line.0", in: app).label.contains("ppm of CO2"), element("review.airflowCO2Answer.line.0", in: app).label)
+        XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
+        both("04-airflow-with-the-new-answer")
+        let headline = answer.label
+        let link = element("review.airflowCO2Link", in: app)
+        for _ in 0..<4 {
+            guard !link.isHittable else { break }
+            element("review.airflowEstimateNotice", in: app).swipeUp()
+        }
+        link.tap()
+        let opened = element("co2.air.result.0", in: app)
+        XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
+        XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
+        both("05-co2-reading-from-airflow-new-answer")
     }
 
     func testARoomWithoutAnAnswerShowsNothingAboutCO2() {

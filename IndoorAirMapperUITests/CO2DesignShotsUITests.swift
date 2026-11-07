@@ -223,16 +223,18 @@ final class CO2DesignShotsUITests: XCTestCase {
         start.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Decrement")).firstMatch.tap()
         scrollTo(element("co2.air.workOut", in: app), in: app)
         element("co2.air.workOut", in: app).tap()
-        let note = element("co2.air.note", in: app)
+        // Task b85j: nobody in the room and no fall to read, so the new method's reason, not CAiMIRA's refusal.
+        let note = element("co2.air.noRate", in: app)
         XCTAssertTrue(note.waitUntilExists(timeout: 30))
+        XCTAssertTrue(note.label.hasPrefix("The app couldn't tell how fast the air changes"), note.label)
         both("14-past-refused-by-the-fit")
         back(app)
         // The reason is still there after reopening.
         open(0, in: app)
-        XCTAssertTrue(element("co2.air.note", in: app).waitUntilExists(timeout: 5), "a refusal's reason is saved")
+        XCTAssertTrue(element("co2.air.noRate", in: app).waitUntilExists(timeout: 5), "a refusal's reason is saved")
         back(app)
         open(1, in: app)
-        XCTAssertFalse(element("co2.air.note", in: app).exists, "one reading's refusal isn't the next one's")
+        XCTAssertFalse(element("co2.air.noRate", in: app).exists, "one reading's refusal isn't the next one's")
         XCTAssertTrue(element("co2.air.looksOff", in: app).waitUntilExists(timeout: 5))
         both("15-past-does-not-fit")
         back(app)
@@ -312,6 +314,49 @@ final class CO2DesignShotsUITests: XCTestCase {
             settle()
             save("29-past-row-with-date-portrait")
         }
+    }
+
+    /// Task b85j: the new fresh air answer, worked out by the method from the seeded readings. 0: a room that airs
+    /// out to outdoor air after a crowd leaves (the estimate from the new rate); 1: a closed house, house air,
+    /// someone breathing on the sensor left out (no estimate); 2: a fall too short to read, where CAiMIRA's
+    /// number (saved for the export) must not show.
+    func test5BNewFreshAirAnswers() {
+        let app = launch(["-uiTestingCO2Seed", "exchange"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 10))
+        both("30-new-answers-list")
+
+        open(0, in: app)
+        let outdoor = element("co2.air.result.0", in: app)
+        XCTAssertTrue(outdoor.waitUntilExists(timeout: 5))
+        XCTAssertTrue(outdoor.label.hasPrefix("About "), outdoor.label)
+        XCTAssertFalse(outdoor.label.contains("rest of the house"), outdoor.label)
+        XCTAssertTrue(element("co2.air.exchange.0", in: app).label.contains("about what outdoor air holds"), element("co2.air.exchange.0", in: app).label)
+        both("31-new-answer-outdoor-air")
+        let beta = element("co2.air.beta", in: app)
+        scrollTo(beta, in: app)
+        XCTAssertTrue(beta.exists, "outdoor-like air: the estimate from the new rate")
+        XCTAssertTrue(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists, "the CERN line with the beta")
+        both("32-new-answer-outdoor-air-estimate")
+        back(app)
+
+        open(1, in: app)
+        let house = element("co2.air.result.0", in: app)
+        XCTAssertTrue(house.waitUntilExists(timeout: 5))
+        XCTAssertTrue(house.label.contains("mostly with the rest of the house"), house.label)
+        XCTAssertTrue(element("co2.air.oneSensor", in: app).exists)
+        XCTAssertTrue(app.staticTexts["A stretch when someone sat close to the sensor was left out."].exists)
+        XCTAssertFalse(element("co2.air.beta", in: app).exists, "house air: no estimate")
+        XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
+        both("33-new-answer-house-air")
+        back(app)
+
+        open(2, in: app)
+        let noRate = element("co2.air.noRate", in: app)
+        XCTAssertTrue(noRate.waitUntilExists(timeout: 5))
+        XCTAssertTrue(noRate.label.hasPrefix("The app couldn't tell how fast the air changes"), noRate.label)
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists, "CAiMIRA's 0.1 stays in the file")
+        both("34-new-method-no-rate")
     }
 
     func test6PastRoomWithNoScan() {

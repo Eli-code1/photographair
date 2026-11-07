@@ -379,39 +379,30 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(element("co2.air.people", in: app).waitUntilExists(timeout: 5))
         scrollTo(workOut, in: app)
         workOut.tap()
-        XCTAssertTrue(element("co2.air.result.0", in: app).waitUntilExists(timeout: 30), "the stub's curve should fit")
+        // Task b85j: the stub's people left 25 minutes before the end, too short a fall for the new method, so the
+        // page says why and what to do next time, never CAiMIRA's number (the owner, 2026-11-06).
+        let noRate = element("co2.air.noRate", in: app)
+        XCTAssertTrue(noRate.waitUntilExists(timeout: 30), "the new method's reason")
+        XCTAssertTrue(noRate.label.hasPrefix("The app couldn't tell how fast the air changes"), noRate.label)
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists, "no number")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists, "not CAiMIRA's either")
+        XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists, "no CERN line without the beta")
+        save("19-fresh-air-no-rate", of: app)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        let answered = NSPredicate(format: "label CONTAINS %@", "air changes an hour")
-        XCTAssertTrue(QuickWait.until(answered, on: past, timeout: 5), past.label)
+        let said = NSPredicate(format: "label CONTAINS %@", "couldn't tell how fast the air changes")
+        XCTAssertTrue(QuickWait.until(said, on: past, timeout: 5), past.label)
         XCTAssertFalse(past.label.contains("tap to work it out"), past.label)
-        save("19-fresh-air-answered", of: app)
+        XCTAssertFalse(past.label.contains("air changes an hour"), past.label)
 
-        // The moving reading's estimate, on the answered reading opened again.
+        // Opened again: the reason is still there, and with no rate there's no estimate.
         past.tap()
         XCTAssertTrue(workOut.waitUntilExists(timeout: 5), "moving reading: the form opens again")
-        let result = element("co2.air.result.0", in: app)
-        XCTAssertTrue(result.waitUntilExists(timeout: 30), "moving reading: the answer is there when the reading opens again")
+        XCTAssertTrue(noRate.waitUntilExists(timeout: 30), "moving reading: the reason is there when the reading opens again")
         XCTAssertFalse(element("co2.air.looksOff", in: app).exists)
-        let beta = element("co2.air.beta", in: app)
-        scrollTo(beta, in: app)
-        XCTAssertTrue(beta.exists)
-
-        // Closed: no band and no estimate anywhere on the screen.
+        XCTAssertFalse(element("co2.air.beta", in: app).exists)
         XCTAssertFalse(element("co2.air.risk", in: app).exists)
-        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "in 100")).firstMatch.exists)
-        save("12-fresh-air-beta-closed", of: app)
 
-        beta.tap()
-        // The group opens below the screen's edge, and a list only builds rows it can show.
-        app.swipeUp()
-        let risk = element("co2.air.risk", in: app)
-        XCTAssertTrue(risk.waitUntilExists(timeout: 5))
-        XCTAssertTrue(risk.label.contains("in 100"), risk.label)
-        XCTAssertFalse(risk.label.contains("%"), risk.label)
-        app.swipeUp()
-        save("13-fresh-air-beta-open", of: app)
-
-        // An air cleaner ran: the fresh air stays with a line under it, and no estimate is made.
+        // An air cleaner ran: the toggle is saved with the form, and still no estimate is made.
         let cleaner = element("co2.air.cleaner", in: app)
         for _ in 0..<8 {
             guard !(cleaner.exists && cleaner.isHittable) else { break }
@@ -422,13 +413,8 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertEqual(cleaner.value as? String, "1")
         scrollTo(workOut, in: app)
         workOut.tap()
-        let cleanerLine = element("co2.air.cleanerLine", in: app)
-        scrollTo(cleanerLine, in: app)
-        XCTAssertTrue(cleanerLine.waitUntilExists(timeout: 30))
-        XCTAssertEqual(cleanerLine.label, "An air cleaner removes particles but not CO2, so this number leaves out what it cleans.")
-        XCTAssertTrue(result.exists)
-        XCTAssertFalse(beta.exists)
-        XCTAssertFalse(element("co2.air.risk", in: app).exists)
+        XCTAssertTrue(noRate.waitUntilExists(timeout: 30))
+        XCTAssertFalse(element("co2.air.beta", in: app).exists)
         save("14-fresh-air-air-cleaner", of: app)
 
         // Reopened, the toggle shows what was saved.
