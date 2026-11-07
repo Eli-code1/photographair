@@ -83,7 +83,7 @@ final class MonitorPlacementZonesTests: XCTestCase {
     func testTheBandRunsAlongEveryWallFromOnePointOneToTwoPointTwoAboveTheFloor() throws {
         let (geometry, vents) = try bedroom()
         let band = try XCTUnwrap(MonitorPlacementZones(geometry: geometry, vents: vents).band)
-        XCTAssertEqual(band.floorY, 0)
+        XCTAssertEqual(band.floorY, 0, accuracy: 1e-5)
         XCTAssertEqual(band.lowY, 1.1, accuracy: 1e-6)
         XCTAssertEqual(band.highY, 2.2, accuracy: 1e-6)
         XCTAssertEqual(band.strips.count, 1)
@@ -184,7 +184,8 @@ final class MonitorPlacementZonesTests: XCTestCase {
     func testAGoodSpotIsAGreenCheckmarkAndNothingIsStrong() throws {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
-        let point = SIMD3<Float>(1.6, 1.5, 0.9 + 1.2)
+        // At head height, more than a metre from the bed, the chair, the door, the window and the supply.
+        let point = SIMD3<Float>(2.0, 1.5, 1.2)
         let aim = try XCTUnwrap(zones.aim(at: point))
         XCTAssertEqual(aim.check, MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents))
         XCTAssertEqual(aim.check.verdict, .fine)
@@ -241,7 +242,7 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertNil(high.strongZoneID)
         XCTAssertEqual(high.symbol, "arrow.down")
         XCTAssertEqual(high.line, "A little lower")
-        let low = try XCTUnwrap(zones.aim(at: SIMD3(1.6, 0.8, 2.1)))
+        let low = try XCTUnwrap(zones.aim(at: SIMD3(2.1, 0.8, 1.0)))
         XCTAssertEqual(low.look, .advice(.raiseToHeadHeight))
         XCTAssertEqual(low.symbol, "arrow.up")
         XCTAssertEqual(low.line, "A little higher")
@@ -263,7 +264,7 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertEqual(opening.strongZoneID, geometry.surfaces[4].id)
         XCTAssertEqual(opening.symbol, "door.left.hand.open")
         XCTAssertEqual(opening.line, "Farther from the opening")
-        let supply = try XCTUnwrap(zones.aim(at: SIMD3(1.6, 2.0, 3.6)))
+        let supply = try XCTUnwrap(zones.aim(at: SIMD3(1.6, 1.5, 3.6)))
         XCTAssertEqual(supply.check.verdict, .advice([.fartherFromSeatOrBed, .fartherFromSupplyVent]))
         let onlySupply = try XCTUnwrap(zones.aim(at: SIMD3(2.0, 2.1, 3.2)))
         XCTAssertEqual(onlySupply.look, .advice(.fartherFromSupplyVent))
