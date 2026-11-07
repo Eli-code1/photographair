@@ -147,6 +147,53 @@ public enum HVACScanMarks {
     }
 }
 
+/// Task b85, ruling 2: a vent confirmed during the scan, saved as it was. `type` from the answer
+/// given in the chooser during the scan (unknown without one), `airAnswer` that answer itself.
+public struct HVACKeptMark: Equatable, Sendable {
+    public var row: HVACCandidateRow
+    public var type: HVACType
+    public var airAnswer: VentAirAnswer?
+}
+
+extension HVACScanMarks {
+    /// Task b85, ruling 2. The owner (2026-11-06): "if someone confirmed that there was a vent
+    /// during the initial scan don't even ask about it, just take it as it was." Every marked row
+    /// of the list (`group`), in the order marked, with the type its answer gives. The guess of
+    /// where it is and how it looks is never stored as an answer: without one the type is unknown
+    /// and its air question waits in the Vents tab of Review in 3D.
+    public static func keptAsTheyWere(_ list: HVACCandidateList, marks: [HVACScanMark]) -> [HVACKeptMark] {
+        group(list, marks: marks).marked.map { row in
+            let answer = answer(of: row.id, in: marks)
+            return HVACKeptMark(row: row, type: VentAirAnswerRule.storedType(answer: answer, shape: row.candidate.shape), airAnswer: answer)
+        }
+    }
+}
+
+/// Task b85, ruling 3: what the scan-finished screen offers under the green check. The candidates
+/// of the Vents Found list that were not confirmed during the scan, in the same order and folds.
+public struct ScanCompletionVentSection: Equatable, Sendable {
+    /// "Vents Found (2)": the words of the room screen's row.
+    public var title: String
+    public var likely: [HVACCandidateRow]
+    /// Folded under "Others (N)", as on the list.
+    public var others: [HVACCandidateRow]
+}
+
+public enum ScanCompletionVents {
+    /// Nil when there is nothing to ask: no line, no "no vents found" (the search may still find
+    /// some, and the rows fill in as they arrive).
+    public static func section(list: HVACCandidateList, marks: [HVACScanMark]) -> ScanCompletionVentSection? {
+        var rest = group(list, marks: marks)
+        guard !rest.isEmpty else { return nil }
+        rest.countOverride = nil
+        return ScanCompletionVentSection(title: HVACCandidateText.listTitle(count: rest.count), likely: rest.likely, others: rest.lessLikely)
+    }
+
+    private static func group(_ list: HVACCandidateList, marks: [HVACScanMark]) -> HVACCandidateList {
+        HVACScanMarks.group(list, marks: marks).rest
+    }
+}
+
 /// Reading and writing hvac-scan-marks.json through the store.
 public enum HVACScanMarkFiles {
     /// Nil when there is no file, or the store has no files (the in-memory store).

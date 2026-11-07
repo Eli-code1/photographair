@@ -50,22 +50,57 @@ extension CO2ReadingsJoin {
 public enum CO2CatchUp {
     /// A download takes the sensor's connection for a while, so a few minutes between tries.
     public static let minimumSecondsBetweenTries: TimeInterval = 300
+    /// A try that read nothing (the sensor refused, the log was empty, or held nothing since the reading began)
+    /// doesn't use up the wait: the next one comes sooner (build 81: an empty try cost five quiet minutes).
+    public static let secondsBeforeAnotherTryAfterNothing: TimeInterval = 60
+    /// More than this many minutes in a row with no reading, past the settle, is a gap worth filling.
+    public static let gapMinutes = 3
+    /// The newest minutes are left out of the look: their reading is still on its way from the sensor.
+    public static let recentMinutesLeftAlone = 2
 
     public enum Step: Equatable, Sendable {
         /// Read the log now.
         case read
         /// Not yet: ask again when the sensor is heard, or when the other work has ended.
         case wait
-        /// Tried a moment ago: nothing to do.
+        /// Tried a moment ago: kept for when the wait is over (the model asks again when the sensor is next heard).
         case skip
     }
 
     /// `isBusy`: another download or a setup holds the connection. `cameraRuns`: the camera's
     /// screen shows, and the download can wait until it closes.
-    public static func step(sensorHeard: Bool, isBusy: Bool, cameraRuns: Bool, lastTry: Date?, now: Date) -> Step {
+    public static func step(sensorHeard: Bool, isBusy: Bool, cameraRuns: Bool, lastTry: Date?, lastTryGotNothing: Bool = false, now: Date) -> Step {
         guard sensorHeard, !isBusy, !cameraRuns else { return .wait }
-        if let lastTry, now.timeIntervalSince(lastTry) < minimumSecondsBetweenTries { return .skip }
+        if let lastTry, now.timeIntervalSince(lastTry) < waitSeconds(lastTryGotNothing: lastTryGotNothing) { return .skip }
         return .read
+    }
+
+    public static func waitSeconds(lastTryGotNothing: Bool) -> TimeInterval {
+        lastTryGotNothing ? secondsBeforeAnotherTryAfterNothing : minimumSecondsBetweenTries
+    }
+
+    /// Whether another try would be allowed now, so the look for a gap is only made when it could be acted on.
+    public static func mayLookForGap(lastTry: Date?, lastTryGotNothing: Bool, now: Date) -> Bool {
+        guard let lastTry else { return true }
+        return now.timeIntervalSince(lastTry) >= waitSeconds(lastTryGotNothing: lastTryGotNothing)
+    }
+
+    /// A run of more than `gapMinutes` minutes with no reading, past the settle and before the newest few.
+    public static func hasGap(minutes: [CO2SessionMinute]) -> Bool {
+        var run = 0
+        for minute in minutes.dropLast(recentMinutesLeftAlone) where minute.index >= CO2SessionRules.settleMinutes {
+            run = minute.reading == nil ? run + 1 : 0
+            if run > gapMinutes { return true }
+        }
+        return false
+    }
+
+    /// For the flight recorder when a catch-up read nothing; nil when it did read something.
+    public static func whyNothing(logCount: Int, insideCount: Int, newest: Date?, startedAt: Date) -> String? {
+        if insideCount > 0 { return nil }
+        guard logCount > 0, let newest else { return "the sensor gave an empty log" }
+        let before = Int(startedAt.timeIntervalSince(newest).rounded())
+        return before > 0 ? "the log's newest reading is \(before) s before the reading began" : "the log held nothing since the reading began"
     }
 
     /// The finished reading on this sensor that still waits for its log, oldest first. The iPad reads it
@@ -250,15 +285,20 @@ public enum CO2PlacementRules {
 }
 
 extension CO2SessionText {
-    /// The line under a past reading about its fresh air, nil when there's nothing to say.
-    /// `whyNot` is `CO2AirRules.whyNot` of its minutes: nothing is offered that can't work.
-    public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?) -> String? {
+    /// The line under a past reading about its fresh air, nil only while it runs or waits for its log (the row's
+    /// own line says so then). `whyNot` is `CO2AirRules.whyNot` of `minutes`: nothing is offered that can't work,
+    /// and a reading with no number says why in its page's own words (task b85: the owner's reading stayed on the
+    /// list with no line at all, and a refused Work out still said "tap to work it out").
+    public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?, minutes: [CO2SessionMinute] = []) -> String? {
         if let estimate = session.air?.estimate {
-            guard estimate.fitsTheReadings else { return estimate.levelsOffAtPPM == nil ? airLooksOff : airMayStillHavePeople }
+            guard estimate.fitsTheReadings else { return doubtLine(estimate) }
             guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }
             return estimate.airChangesPerHour.map(oneDecimal).joined(separator: ", then ") + " air changes an hour"
         }
-        guard !session.isRunning, session.logReadAt != nil, whyNot == nil else { return nil }
+        guard !session.isRunning, session.logReadAt != nil else { return nil }
+        if let whyNot { return whyNotLine(whyNot, minutes: minutes) }
+        // Asked for a scan and the room has its size now: `whyNot` would have said so if it were still missing.
+        if let saved = session.air?.refusal, saved != CO2AirRules.Refusal.noRoomSize.rawValue { return savedRefusalLine(saved) }
         return freshAirTapToWorkOut
     }
 

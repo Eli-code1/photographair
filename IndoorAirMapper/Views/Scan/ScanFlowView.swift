@@ -103,8 +103,11 @@ struct ScanFlowView: View {
             // Task 58 fix 1: the bars of the capture screen, so no badge covers them.
             .onPreferenceChange(VentBadgeKeptClearKey.self) { keptClearOfBadges = $0 }
         case .complete(let completion):
-            VStack(spacing: 0) {
-            // Task 66: the marks are stored at once; the list after the scan opens with them.
+            // Task b85: the vent rows can make the screen taller than the iPad; centered when it fits.
+            GeometryReader { proxy in
+            ScrollView {
+            // Task 66: the marks are stored at once. Task b85: the vents confirmed during the scan
+            // are kept as they were and the other candidates are offered here.
             ScanCompleteView(
                 warnings: completion.warnings,
                 verdict: completion.verdict,
@@ -119,7 +122,13 @@ struct ScanFlowView: View {
                 renameError: completion.renameError,
                 onSameRoom: { model.answerSameRoom() },
                 onAnotherRoom: { name in Task { await model.answerAnotherRoom(named: name) } },
-                searchesForHVAC: model.searchesForHVAC,
+                vents: model.searchesForHVAC ? AnyView(ScanCompletionVentsSection(
+                    projectID: projectID,
+                    roomID: model.roomID,
+                    reloadKey: "\(String(describing: completion.verdict)) \(completion.frameIsLost) \(completion.choiceError ?? "")",
+                    isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
+                    isActive: !isShowingAnnotation
+                )) : nil,
                 onContinue: { isShowingAnnotation = true },
                 onContinueWithChoice: {
                     Task {
@@ -136,6 +145,9 @@ struct ScanFlowView: View {
                     dismiss()
                 }
             )
+            .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
             }
         case .failed(let message):
             ScanFailureView(message: message, onClose: { dismiss() })

@@ -78,6 +78,13 @@ public protocol ProjectStoring: Sendable {
     func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws
     /// Nil for stores with no disk backing.
     func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL?
+    /// Task b85a: the project's own folder, where project.json is. Nil for stores with no disk backing
+    /// (the default), or when the project is not there.
+    func projectDirectoryURL(projectID: UUID) async -> URL?
+}
+
+public extension ProjectStoring {
+    func projectDirectoryURL(projectID: UUID) async -> URL? { nil }
 }
 
 /// A store that wraps another store and forwards to it (the app's sync watcher is one). Rules that look

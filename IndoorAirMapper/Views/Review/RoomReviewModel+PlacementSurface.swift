@@ -11,7 +11,7 @@ extension RoomReviewModel {
     /// Task 45: how each piece of furniture is drawn now.
     var furnitureDrawings: [UUID: FurnitureDrawing] {
         guard let geometry else { return [:] }
-        return FurnitureLookRule.drawings(geometry: geometry, samplers: annotations.samplers, visibility: visibility, ceilingIsTarget: isCeilingTarget)
+        return FurnitureLookRule.drawings(geometry: geometry, samplers: annotations.samplers, visibility: visibility, ceilingIsTarget: isCeilingTarget, tops: drawnTops)
     }
 
     /// Task 45: the line under "Show", only in a room whose chairs are drawn faint.
@@ -35,7 +35,7 @@ extension RoomReviewModel {
               PlacementSurfaceChoice.surface(of: current.hit.target) != surface else { return }
         let point = PlacementTargeting.relandPoint(of: current.hit)
         let above = SIMD3<Float>(point.x, (geometry.ceilingY ?? point.y) + Self.relandHeightMeters, point.z)
-        land(PlacementTargeting.target(origin: above, direction: SIMD3(0, -1, 0), surface: surface, geometry: geometry, isPlanView: true))
+        land(PlacementTargeting.target(origin: above, direction: SIMD3(0, -1, 0), surface: surface, geometry: geometry, isPlanView: true, tops: drawnTops))
     }
 
     /// Far enough above the ceiling that a straight-down ray starts outside the room.
@@ -59,7 +59,7 @@ extension RoomReviewModel {
         guard let grab = ghostDrag, let session = placementSession, let geometry, size.width > 0, size.height > 0 else { return }
         let aim = grab.aimPoint(finger: SIMD2(Float(point.x), Float(point.y)))
         let normalized = SIMD2<Float>(aim.x / Float(size.width) * 2 - 1, 1 - aim.y / Float(size.height) * 2)
-        land(PlacementDrag.target(ray: ray(throughNormalized: normalized), surface: grab.surface, geometry: geometry, isPlanView: viewMode == .top, wallHeight: wallHeightToKeep(session)), quiet: true)
+        land(PlacementDrag.target(ray: ray(throughNormalized: normalized), surface: grab.surface, geometry: geometry, isPlanView: viewMode == .top, wallHeight: wallHeightToKeep(session), tops: drawnTops), quiet: true)
     }
 
     func endGhostDrag() {

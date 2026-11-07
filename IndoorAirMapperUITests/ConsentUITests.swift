@@ -157,6 +157,53 @@ final class ConsentUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Task b85a: a room recorded into while sending was off stays on the iPad after sending is turned
+    /// on. The stub of the lab answers every request and keeps no list, so the test reads what the app
+    /// shows: the room's calm line, and no Check pictures card for it.
+    func testARoomRecordedWhileOffStaysAfterTurningSendingOn() {
+        let app = launch(forgets: true, extra: ["-uiTestingStubShowsSends"])
+        XCTAssertTrue(element("consent.decline", in: app).waitUntilExists(timeout: 10))
+        element("consent.decline", in: app).tap()
+
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        card.tap()
+        let viewRoom = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 10))
+        viewRoom.tap()
+        let roomNumber = app.textFields["room.roomNumberField"]
+        XCTAssertTrue(roomNumber.waitUntilExists(timeout: 10))
+        XCTAssertFalse(element("room.staysOnThisIPad", in: app).exists, "no line while sending is off")
+        roomNumber.tap()
+        roomNumber.typeKey("a", modifierFlags: .command)
+        roomNumber.typeText("101C")
+        // Back to the projects; the edit saves on its own as the screen goes.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        openSettings(in: app)
+        let toggle = element("settings.syncConsent", in: app)
+        app.scrollGently(to: toggle, in: app)
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Everything sent'"), on: element("settings.syncStatus", in: app), timeout: 30))
+        app.navigationBars.buttons.firstMatch.tap()
+        // Settings again, drawn fresh: the lab's stub got the project's file and nothing of the room.
+        openSettings(in: app)
+        XCTAssertEqual(label(of: "settings.syncStubSends", in: app), "rooms=0 projects=1", "nothing of the room reached the lab")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        card.tap()
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 10))
+        viewRoom.tap()
+        let line = element("room.staysOnThisIPad", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 10), "the room says it stays")
+        XCTAssertEqual(line.label, "Recorded while Send to the lab was off, so it stays on this iPad.")
+        XCTAssertFalse(element("room.picturesWaiting", in: app).exists, "no check of pictures that never go")
+        save("room-stays-on-this-ipad", of: app)
+    }
+
     func testThePolicyOpensFromSettings() {
         let app = launch(forgets: true)
         XCTAssertTrue(element("consent.agree", in: app).waitUntilExists(timeout: 10))

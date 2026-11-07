@@ -1,0 +1,109 @@
+import XCTest
+
+/// Task b85, rulings 2 to 4: the scan-finished screen (the green check) keeps the vent confirmed
+/// during the scan without asking, lists the other candidates with the Vents Found rows instead of
+/// a "Looking for vents" spinner, and keeps "Place Samplers and Vents" as its big button with
+/// "Later" under it. The simulator cannot scan, so the harness shows the screen for the seeded
+/// test room (`-scanCompleteCandidates`). Pictures go to B85_SCREENSHOT_DIR when it is set.
+@MainActor
+final class ScanDoneVentsUITests: XCTestCase {
+    private let markedID = "B3D13A10-0000-4000-8000-000000000050"
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func save(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard let directory = ProcessInfo.processInfo.environment["B85_SCREENSHOT_DIR"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
+    }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteCandidates", "-seedHVACCandidates"] + arguments
+        app.launch()
+        XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 15))
+        return app
+    }
+
+    /// Opens "Others (N)" when the rows the app is unsure of are folded, so every row can be seen.
+    private func openOthers(_ app: XCUIApplication) {
+        let others = element("scan.vents.others", in: app)
+        if others.exists { others.tap() }
+    }
+
+    func testTheMarkedVentIsKeptAndTheOthersAreOfferedUnderTheGreenCheck() {
+        let app = launch(["-seedScanMark"])
+        let vents = element("scan.vents", in: app)
+        XCTAssertTrue(vents.waitUntilExists(timeout: 10), "the other candidates are not offered")
+        XCTAssertEqual(vents.label, "Vents Found (2)", "the marked one is kept, not asked")
+        XCTAssertFalse(element("scan.lookingForVents", in: app).exists, "no spinner line")
+        XCTAssertFalse(app.staticTexts["Marked during the scan (1)"].exists, "no group that asks")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier CONTAINS '.answer.'")).firstMatch.exists, "no air question on this screen")
+        XCTAssertFalse(app.buttons["hvacReview.confirm.\(markedID)"].exists, "the marked vent has no row")
+        openOthers(app)
+        let vent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
+        XCTAssertTrue(vent.waitUntilExists(timeout: 5))
+        XCTAssertEqual(vent.label, "Vent")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.reject.'")).firstMatch.label, "Not a Vent")
+        XCTAssertTrue(app.buttons["Show in Room"].exists)
+        // Owner's rule: nothing says how a vent was chosen.
+        let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        for word in ["Likely", "Possible", "Unlikely", "score", "detector", "points", "look"] {
+            XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains(word) }, "\(word) on the screen: \(texts)")
+        }
+        // Ruling 4: Place stays the big button, under the rows, with Later under it.
+        let place = element("scan.continueButton", in: app)
+        let later = element("scan.completeCloseButton", in: app)
+        XCTAssertEqual(place.label, "Place Samplers and Vents")
+        XCTAssertEqual(later.label, "Later")
+        XCTAssertTrue(place.isEnabled, "Place does not wait for the list")
+        XCTAssertLessThan(vents.frame.minY, place.frame.minY)
+        XCTAssertLessThan(place.frame.minY, later.frame.minY)
+        app.swipeDown()
+        save("b85-scan-done-with-candidates", app)
+        app.swipeUp()
+        save("b85-scan-done-with-candidates-bottom", app)
+
+        // An answer here: Not a Vent takes the row away, as on the Vents Found list.
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.reject.'")).firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Vents Found (1)'"), on: vents, timeout: 10), vents.label)
+        save("b85-scan-done-after-not-a-vent", app)
+    }
+
+    func testVentOpensTheSameQuestionAsTheVentsFoundList() {
+        let app = launch([])
+        let vents = element("scan.vents", in: app)
+        XCTAssertTrue(vents.waitUntilExists(timeout: 10))
+        XCTAssertEqual(vents.label, "Vents Found (3)", "nothing was marked: every candidate is offered")
+        openOthers(app)
+        let vent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
+        XCTAssertTrue(vent.waitUntilExists(timeout: 5))
+        vent.tap()
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 10))
+        element("hvacConfirm.answer.airGoesIn", in: app).tap()
+        element("hvacConfirm.saveButton", in: app).tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Vents Found (2)'"), on: vents, timeout: 10), vents.label)
+    }
+
+    func testAScanWithNoCandidatesSaysNothingAboutVents() {
+        // A screen with no candidates to offer says nothing about vents at all.
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
+        app.launch()
+        XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 15))
+        XCTAssertFalse(element("scan.vents", in: app).exists)
+        XCTAssertFalse(element("scan.lookingForVents", in: app).exists)
+        let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains("vents found") || $0.localizedCaseInsensitiveContains("no vents") }, "\(texts)")
+    }
+}

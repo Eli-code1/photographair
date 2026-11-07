@@ -102,6 +102,38 @@ final class RoomScreenDesignUITests: XCTestCase {
         XCTAssertFalse(element("room.hvacCandidatesButton", in: app).exists)
         save("design-b-room-unscanned")
     }
+
+    /// Task b85, ruling 1: once a sampler is placed, Review in 3D is the big button and "Place
+    /// Samplers and Vents" is a plain row right above Scan Again. (The demo room has two samplers;
+    /// `-uiTestingRoomCanComeBack` tells the room screen it can be placed in, as on the iPad.)
+    func testARoomWithSamplersOffersPlacingAgainAsARowAboveScanAgain() {
+        let app = openRoom("Classroom 101", arguments: ["-uiTestingRoomCanComeBack"])
+        let review = app.buttons["room.reviewButton"]
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
+        XCTAssertEqual(review.label, "Review in 3D")
+        let place = app.buttons["room.annotateButton"]
+        XCTAssertTrue(place.waitUntilExists(timeout: 5))
+        XCTAssertEqual(place.label, "Place Samplers and Vents")
+        let scanAgain = app.buttons["room.scanButton"]
+        XCTAssertEqual(scanAgain.label, "Scan Again")
+        XCTAssertLessThan(review.frame.maxY, place.frame.minY, "Review in 3D is the big button on top")
+        XCTAssertLessThan(place.frame.minY, scanAgain.frame.minY, "Place is right above Scan Again")
+        XCTAssertLessThan(place.frame.width, review.frame.width + 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "room.annotateButton").count, 1, "one way to place, not two")
+        save("b85-room-with-samplers")
+    }
+
+    /// Before any sampler, Place stays the big button (today's layout).
+    func testARoomWithoutSamplersKeepsPlaceAsTheBigButton() {
+        let app = openRoom("HVAC Candidate Test Room", arguments: ["-seedHVACCandidates", "-uiTestingRoomCanComeBack"])
+        let place = app.buttons["room.annotateButton"]
+        XCTAssertTrue(place.waitUntilExists(timeout: 5))
+        XCTAssertEqual(place.label, "Place Samplers and Vents")
+        let review = app.buttons["room.reviewButton"]
+        XCTAssertTrue(review.exists)
+        XCTAssertLessThan(place.frame.maxY, review.frame.minY, "Place is the big button on top, Review in 3D a row")
+        save("b85-room-without-samplers")
+    }
 }
 
 /// Design batch B, points 1 and 3: the scan complete screen in three lines, and the guidance
@@ -135,11 +167,11 @@ final class ScanScreensDesignUITests: XCTestCase {
         let title = element("scan.completeTitle", in: app)
         XCTAssertTrue(title.waitUntilExists(timeout: 10))
         XCTAssertEqual(title.label, "Room Scanned")
-        XCTAssertTrue(element("scan.lookingForVents", in: app).label.contains("Looking for vents"))
+        XCTAssertFalse(element("scan.lookingForVents", in: app).exists, "task b85: no spinner line")
         XCTAssertEqual(element("scan.continueButton", in: app).label, "Place Samplers and Vents")
         XCTAssertEqual(element("scan.completeCloseButton", in: app).label, "Later")
         let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
-        for gone in ["Room geometry captured.", "Searching for possible HVAC features...", "Place samplers and vents now"] {
+        for gone in ["Room geometry captured.", "Searching for possible HVAC features...", "Place samplers and vents now", "Looking for vents"] {
             XCTAssertFalse(texts.contains { $0.hasPrefix(gone) }, gone)
         }
         XCTAssertFalse(app.buttons["More"].exists, "the More control goes")

@@ -128,9 +128,49 @@ final class HVACCandidateReviewModel {
             alignmentWarningIsShown = !allowsPlacement && !candidates.isEmpty
             confirmIsBlocked = !allowsPlacement
             state = .loaded
+            await keepMarkedAsTheyWere()
         } catch {
             AppLog.hvac.error("HVAC candidates could not be loaded: \(String(describing: error), privacy: .public)")
             state = .failed
+        }
+    }
+
+    /// Task b85: the scan-finished screen, as new candidates arrive from the search. The list, the
+    /// marks and the pictures are read again; the room's alignment was settled by `load`, so it is
+    /// not checked again here (the scan flow runs its own check on that screen).
+    func refreshCandidates() async {
+        guard state == .loaded, savingCandidateID == nil else { return }
+        do {
+            let candidates = try await pipeline.loadCandidates(projectID: projectID, roomID: roomID)
+            // Read from the file again, so a save here never writes an older copy of the room.
+            annotations = try await editor.load()
+            let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
+            dismissedCandidates = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
+            scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
+            let next = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
+            guard next != list else { return }
+            list = next
+            revision += 1
+            await loadPictures()
+            await keepMarkedAsTheyWere()
+        } catch {
+            AppLog.hvac.error("HVAC candidates could not be read again: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Task b85, ruling 2: a vent the person confirmed during the scan (a tapped outline) is saved
+    /// as it was, with no question here or on the scan-finished screen. The answer given in the
+    /// chooser during the scan sets its type; without one the type stays unknown and its air
+    /// question waits in the Vents tab of Review in 3D. While the room's alignment does not allow
+    /// placing, the marks wait (as every Vent button does) and are saved on a later load.
+    private func keepMarkedAsTheyWere() async {
+        guard !confirmIsBlocked, savingCandidateID == nil else { return }
+        // On the camera screen a save needs the iPad's place confirmed now; until then the marks
+        // wait quietly (no alert for a save nobody asked for) and are kept on a later load.
+        if let confirmGate, confirmGate.refusal(confirmGate.token()) != nil { return }
+        for kept in HVACScanMarks.keptAsTheyWere(list, marks: scanMarks) {
+            AppLog.record("hvac", "marked vent kept as it was candidate=\(kept.row.id.uuidString.prefix(8)) answer=\(kept.airAnswer?.rawValue ?? "none") type=\(kept.type.rawValue)")
+            _ = await confirm(kept.row, type: kept.type, airAnswer: kept.airAnswer, direction: .none, shownSuggestion: nil)
         }
     }
 
@@ -217,28 +257,6 @@ final class HVACCandidateReviewModel {
         await removeFromList(row.id)
         await unmark(row.id)
         return true
-    }
-
-    /// Task 66, the one step of the group "Marked during the scan": the answer is the type, and
-    /// saving it places the vent as Confirm does. No second question, no Save.
-    @discardableResult
-    func saveMarked(_ row: HVACCandidateRow, answer: VentAirAnswer) async -> Bool {
-        AppLog.record("hvac", "marked vent answered candidate=\(row.id.uuidString.prefix(8)) answer=\(answer.rawValue)")
-        return await confirm(
-            row, type: VentAirAnswerRule.storedType(answer: answer, shape: row.candidate.shape), airAnswer: answer,
-            direction: .none, shownSuggestion: suggestionStates[row.id]?.suggestion
-        )
-    }
-
-    /// Design A: a row of the group shows the answer given during the scan, or asks with the
-    /// suggested tile preselected.
-    func markedRowState(for row: HVACCandidateRow) -> HVACMarkedRowState {
-        HVACScanMarks.rowState(of: row, marks: scanMarks, likely: likelyAnswer(for: row))
-    }
-
-    /// Preselected in the group: from where the vent is and the shape it was seen as.
-    func likelyAnswer(for row: HVACCandidateRow) -> VentAirAnswer? {
-        VentAirAnswerRule.likely(surface: row.score.surfaceContext, shape: row.candidate.shape, suggestedType: suggestionStates[row.id]?.suggestion?.suggestedType)
     }
 
     /// A mark leaves once its candidate is saved or rejected.
