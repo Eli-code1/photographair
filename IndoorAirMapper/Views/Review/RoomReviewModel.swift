@@ -416,6 +416,8 @@ enum ReviewAirflowStatus: Equatable {
         case .success(let estimate):
             airflowDocument.estimate = estimate
             airflowStatus = airflowDocument.settings.isEnabled ? .shown : .off
+            // Task b85: a vent the estimate still had to put on a surface is recorded, never shown.
+            await VentMoveRecording.recordEstimateFallback(input: input, store: store, projectID: projectID, roomID: roomID)
         case .failure(let error):
             // Airflow fails, airflow hides; the rest of the review keeps working (spec §134).
             AppLog.airflow.error("Airflow estimate failed: \(error.localizedDescription, privacy: .public)")

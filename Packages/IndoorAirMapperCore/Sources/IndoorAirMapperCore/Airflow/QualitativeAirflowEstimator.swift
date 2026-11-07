@@ -119,8 +119,9 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
     public init() {}
 
     public func estimate(_ input: AirflowInput) throws -> AirflowEstimate {
-        // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only.
-        let (input, moved) = AirflowVentPlacement.placed(input)
+        // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only. Since
+        // task b85 they are moved in when saved, so this is a safety net the app records when it acts.
+        let input = AirflowVentPlacement.placed(input).input
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
         // Task 68: the jet lines are traced even when they are not drawn, because where a supply's air is decides
         // which places walls hide from it.
@@ -130,7 +131,7 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let gridArrows = input.settings.detail == .more
             ? AirflowDirectionGrid.arrows(field: field(for: input)).map { AirflowRoomAirMixed.nearFans($0, streamlines: streamlines) }
             : nil
-        let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, traced: pathways.traced)
+        let ventNotes = AirflowVentPlacement.notes(input: input, traced: pathways.traced)
         let sources = input.hvac.filter { $0.type == .supply }.map { vent in
             AirflowNotEstimated.SupplyAir(grille: vent.transform.position, alongFan: AirflowNotEstimated.airPlaces(of: fans.traced.filter { $0.sourceHVACID == vent.id }))
         }

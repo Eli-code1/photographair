@@ -44,8 +44,11 @@ extension AnnotationEditor {
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
             hvac.provenance = markedForTheVisit(hvac.provenance)
             hvac.updatedAt = now
-            annotations.hvac[index] = hvac
+            // Task b85: saved inside the room model.
+            let (placed, move) = await intoRoom(hvac)
+            annotations.hvac[index] = placed
             try await persist(annotations)
+            if let move { await recordMoves([move], source: placementMethod == .roomModelTap ? .reviewMove : .cameraMove, now: now) }
         }
     }
 }

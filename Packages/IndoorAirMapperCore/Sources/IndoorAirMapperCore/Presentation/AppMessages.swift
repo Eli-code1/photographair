@@ -96,6 +96,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case settingsCandidateReasons
     // Task 71: Settings, Diagnostics, Share pictures for research.
     case settingsSharePictures
+    // Task b85: Settings, Diagnostics, how many vents were moved into their rooms.
+    case settingsVentsMovedIn
     // Design A: the words of the screens that were written in the views (one vocabulary).
     case projectsWords, roomWords, annotationWords, reviewWords, ventListWords, settingsWords
     // Design B: the scan complete screen in three lines.
@@ -196,7 +198,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewAirNotEstimated:
             return .shouldKnow
         // Task 66.
-        case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures:
+        case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures, .settingsVentsMovedIn:
             return .information
         // Design A.
         case .projectsWords, .roomWords, .annotationWords, .reviewWords, .ventListWords, .settingsWords:
@@ -305,7 +307,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
-        case .settingsCandidateReasons, .settingsSharePictures, .settingsSync, .settingsConsent:
+        case .settingsCandidateReasons, .settingsSharePictures, .settingsSync, .settingsConsent, .settingsVentsMovedIn:
             return .settings
         case .consentScreen:
             return .firstScreen
@@ -473,6 +475,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
         case .settingsSharePictures:
             return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.nothingToShareLine, PicturesForResearch.checkFirstLine, PicturesForResearch.checkSectionTitle, PicturesForResearch.waitingLine(count: 1), PicturesForResearch.waitingLine(count: 5), PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
+        case .settingsVentsMovedIn: return VentMoveText.allTexts
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         // Task 81.
         case .settingsSync: return SyncText.allTexts

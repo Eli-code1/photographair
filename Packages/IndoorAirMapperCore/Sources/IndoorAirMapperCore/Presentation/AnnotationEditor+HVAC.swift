@@ -75,7 +75,9 @@ extension AnnotationEditor {
                 blowsBothWays: blowing.blowsBothWays ? true : nil,
                 airAnswer: airAnswer
             )
-            annotations.hvac.append(hvac)
+            // Task b85: saved inside the room model.
+            let (placed, move) = await intoRoom(hvac)
+            annotations.hvac.append(placed)
             if let photo { annotations.photos.append(photo) }
             do {
                 try await persist(annotations)
@@ -85,7 +87,8 @@ extension AnnotationEditor {
                 }
                 throw error
             }
-            return hvac
+            if let move { await recordMoves([move], source: placementMethod == .roomModelTap ? .reviewPlacement : .cameraPlacement, now: now) }
+            return placed
         }
     }
 
@@ -162,7 +165,9 @@ extension AnnotationEditor {
                 blowsBothWays: blowing.blowsBothWays ? true : nil,
                 airAnswer: airAnswer
             )
-            annotations.hvac.append(hvac)
+            // Task b85: saved inside the room model.
+            let (placed, move) = await intoRoom(hvac)
+            annotations.hvac.append(placed)
             if let photo { annotations.photos.append(photo) }
             do {
                 try await persist(annotations)
@@ -172,7 +177,8 @@ extension AnnotationEditor {
                 }
                 throw error
             }
-            return hvac
+            if let move { await recordMoves([move], source: markedDuringScan ? .scanOutlineKept : .scanCandidateKept, now: now) }
+            return placed
         }
     }
 
@@ -218,8 +224,10 @@ extension AnnotationEditor {
             VentDirectionStoredValues(vent: annotation).forType(annotation.type).apply(to: &updated)
             updated.createdAt = annotations.hvac[index].createdAt
             updated.updatedAt = now
-            annotations.hvac[index] = updated
+            let (placed, move) = await intoRoom(updated)
+            annotations.hvac[index] = placed
             try await persist(annotations)
+            if let move { await recordMoves([move], source: .edited, now: now) }
         }
     }
 
@@ -236,8 +244,10 @@ extension AnnotationEditor {
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
             hvac.provenance = markedForTheVisit(hvac.provenance)
             hvac.updatedAt = now
-            annotations.hvac[index] = hvac
+            let (placed, move) = await intoRoom(hvac)
+            annotations.hvac[index] = placed
             try await persist(annotations)
+            if let move { await recordMoves([move], source: .turned, now: now) }
         }
     }
 

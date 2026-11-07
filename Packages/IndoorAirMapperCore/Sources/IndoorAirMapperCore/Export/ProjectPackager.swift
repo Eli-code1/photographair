@@ -112,6 +112,9 @@ struct ProjectPackager: Sendable {
         for file in try await OpeningStateExport.files(store: store, room: room, projectID: projectID, folderName: folderName, geometry: geometry, annotations: annotations) {
             try write(file.data, to: directory.appendingPathComponent(file.name))
         }
+        // Task b85: every vent moved into the room, an empty list for a room without one.
+        let ventMoves = try await VentMoveExport.file(store: store, room: room, projectID: projectID)
+        try write(ventMoves.data, to: directory.appendingPathComponent(ventMoves.name))
         // Task 82: the CO2 readings of the room, the header alone for a room without a sensor.
         let readings = try await CO2ReadingsExport.file(store: store, room: room, projectID: projectID)
         try write(readings.data, to: directory.appendingPathComponent(readings.name))
