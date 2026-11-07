@@ -46,32 +46,23 @@ public enum RoomFirstButtonRule {
     /// the room can be found again with the map of its scan). `listsCandidates`: the automatic
     /// detection is on.
     ///
-    /// Task b85, the owner (2026-11-06): "If samplers and vents are already placed please add the
-    /// option to place them again above the Scan Again button ... not as a separate button because
-    /// they have been placed." `hasSamplers`: the room has at least one sampler. Then Review in 3D
-    /// is the big button and placing is a plain row above Scan Again; before, Place stays the big
-    /// button.
-    public static func layout(isScanned: Bool, offersAnnotateInAR: Bool, listsCandidates: Bool, hasSamplers: Bool = false) -> RoomActionsLayout {
+    /// The owner, 2026-11-06 (build 82): "I want the button to always be in the white thing even when a sampler
+    /// hasn't been placed yet", since someone who already placed vents was told by a big button to place
+    /// vents. So a scanned room has Review in 3D as the big button and placing is a plain row above Scan
+    /// Again, placed in or not.
+    public static func layout(isScanned: Bool, offersAnnotateInAR: Bool, listsCandidates: Bool) -> RoomActionsLayout {
         guard isScanned else {
             // Nothing to review before a scan (the owner, 2026-10-11: "If there is no room scan, why can you review in 3D?").
             return RoomActionsLayout(first: .scanRoom, showsScanAgainRow: false, showsAnnotateInAR: false, showsCandidates: false, showsReviewRow: false)
         }
-        let placesAsBigButton = offersAnnotateInAR && !hasSamplers
-        let first: RoomFirstButton = placesAsBigButton ? .annotateInAR : .reviewIn3D
         return RoomActionsLayout(
-            first: first,
+            first: .reviewIn3D,
             showsScanAgainRow: true,
             showsAnnotateInAR: offersAnnotateInAR,
             showsCandidates: listsCandidates,
-            showsReviewRow: first != .reviewIn3D,
-            showsPlaceRow: offersAnnotateInAR && hasSamplers
+            showsReviewRow: false,
+            showsPlaceRow: offersAnnotateInAR
         )
-    }
-
-    /// Task b85: placing moves into the rows once the room has at least one sampler. Vents alone
-    /// do not move it: the samplers are what the room is placed for.
-    public static func hasSamplers(_ annotations: RoomAnnotations?) -> Bool {
-        !(annotations?.samplers.isEmpty ?? true)
     }
 
     /// The project screen's row of a room: a room not yet scanned offers "Scan Room" directly.

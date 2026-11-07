@@ -21,14 +21,17 @@ final class RoomFirstButtonTests: XCTestCase {
         XCTAssertFalse(layout.showsCandidates)
     }
 
-    func testAScannedRoomThatCanBeFoundShowsAnnotateInARFirstAndScanAgainAsARow() {
+    /// The owner, 2026-11-06 (build 82): "I want the button to always be in the white thing even when a sampler
+    /// hasn't been placed yet": someone who placed vents was told by a big button to place vents.
+    func testAScannedRoomThatCanBeFoundShowsReviewFirstAndPlaceAndScanAgainAsRows() {
         let layout = RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: true, listsCandidates: true)
-        XCTAssertEqual(layout.first, .annotateInAR)
-        XCTAssertEqual(RoomFirstButtonRule.title(of: layout.first), "Place Samplers and Vents")
+        XCTAssertEqual(layout.first, .reviewIn3D)
+        XCTAssertTrue(layout.showsPlaceRow)
         XCTAssertTrue(layout.showsScanAgainRow)
         XCTAssertEqual(RoomFirstButtonRule.scanAgainTitle, "Scan Again")
         XCTAssertTrue(layout.showsCandidates)
-        XCTAssertTrue(layout.showsReviewRow)
+        XCTAssertFalse(layout.showsReviewRow)
+        XCTAssertEqual(RoomScreenRules.rows(of: layout), [.vents, .placeSamplersAndVents, .scanAgain])
     }
 
     func testAScannedRoomThatCannotBeFoundAgainShowsReviewIn3DFirst() {
