@@ -30,6 +30,15 @@ public struct MonitorPlacementZone: Equatable, Sendable {
         case grownBall(center: SIMD3<Float>, core: Double, reach: Double)
     }
 
+    /// What the camera draws, from the shape alone (fix round 1: the drawn sizes live here and are tested against
+    /// the check; the renderer reads only these).
+    public enum Drawing: Equatable, Sendable {
+        /// A box of full `size` centred on `transform`, its edges and corners rounded with `cornerRadius`: the
+        /// zone's box grown by the reach on every side, rounded by the reach.
+        case roundedBox(transform: SpatialTransform, size: SIMD3<Float>, cornerRadius: Float)
+        case sphere(center: SIMD3<Float>, radius: Float)
+    }
+
     /// The object's, surface's, or vent's ID.
     public var id: UUID
     public var kind: Kind
@@ -54,6 +63,16 @@ public struct MonitorPlacementZone: Equatable, Sendable {
         switch shape {
         case .grownBox(_, _, let reach): return reach
         case .grownBall(_, let core, let reach): return core + reach
+        }
+    }
+
+    public var drawing: Drawing {
+        switch shape {
+        case .grownBox(let transform, let size, let reach):
+            let grow = Float(reach)
+            return .roundedBox(transform: transform, size: abs(size) + SIMD3(repeating: grow * 2), cornerRadius: grow)
+        case .grownBall(let center, let core, let reach):
+            return .sphere(center: center, radius: Float(core + reach))
         }
     }
 
@@ -118,6 +137,11 @@ public struct MonitorAim: Equatable, Sendable {
     public var line: String
 
     public var isGood: Bool { look == .good }
+
+    /// Fix round 1: a good spot is information; a nudge to move is worth knowing, as on the CO2 page.
+    public var messageKind: MessageKind {
+        isGood ? AppMessage.annotateSensorSpotGood.kind : AppMessage.annotateSensorSpotMove.kind
+    }
 
     /// The marker and the zones look the same: the check's distances may differ, so the screen needn't redraw.
     public func showsTheSame(as other: MonitorAim?) -> Bool {
@@ -241,7 +265,7 @@ public struct MonitorPlacementZones: Equatable, Sendable {
 
 /// Task b89: the short line under the aim marker while the CO2 sensor is placed, and its symbol. The owner
 /// (2026-11-07): "well there can be text like place here!! or there or how bout moving it". The line is also the
-/// marker's VoiceOver label (`AppMessage.annotateSensorSpot`).
+/// marker's VoiceOver label (`AppMessage.annotateSensorSpotGood` and `annotateSensorSpotMove`).
 public enum SensorSpotText {
     public static let good = "Good spot, place it here"
     public static let higher = "A little higher"
@@ -308,8 +332,11 @@ public enum SensorSpotText {
         }
     }
 
-    /// Every line, for the message table.
-    public static var allTexts: [String] {
-        [good, higher, lower] + MonitorPlacementZone.Thing.allCases.map(fartherFrom)
+    /// Every line that asks to move the sensor.
+    public static var moveTexts: [String] {
+        [higher, lower] + MonitorPlacementZone.Thing.allCases.map(fartherFrom)
     }
+
+    /// Every line.
+    public static var allTexts: [String] { [good] + moveTexts }
 }
