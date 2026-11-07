@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-07 (build 83 at the release gate: the free-background fresh air method with screening, monitor placement advice and CAiMIRA kept for comparison in the export and Diagnostics; no CAiMIRA number on any screen; a room recorded while sending was off asks whether to send it; Review in 3D is the big button of a scanned room with Place as a row; the reading pages alike; build 82 is on TestFlight, tagged testflight-0.2.0-82; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-07 (build 84 at the release gate: a CO2 reading stops by itself at the sensor's last safe date; the running page and Stop say what a reading still needs (the free-background method decides "enough"); Fresh air is Air exchange on screens; the CO2 sensor is placed with soft amber zones, a head-height stripe and an aim line in the camera, and the camera fills its height; a scanned room has no big button; a device without LiDAR opens to one "needs LiDAR" screen; build 83 is on TestFlight, tagged testflight-0.2.0-83; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 83 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 84 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
