@@ -263,7 +263,9 @@ public enum RoomModelPlacementText {
     }
 
     /// "Intake 1.24 m above the floor, 0.49 m above the Table": the intake is the stored position,
-    /// and the second part appears when the surface under it is not the floor.
+    /// and the second part appears when the surface under it is not the floor. A sampler standing on its
+    /// own base on that surface says "on the Table" instead (the owner, 2026-11-06: the intake's few
+    /// centimeters over a mattress read as a gap).
     private static func samplerDescription(of placement: RoomModelPlacement, geometry: RoomGeometry?, locale: Locale) -> String {
         guard let height = DerivedMetrics.heightAboveFloor(of: placement.position, geometry: geometry) else {
             return "Intake height above the floor not available."
@@ -271,7 +273,12 @@ public enum RoomModelPlacementText {
         var text = "Intake \(LocalizedNumberParser.formatMeters(height, locale: locale)) above the floor"
         if let geometry, let below = SamplerStand.surfaceBelow(placement.position, geometry: geometry) {
             if case .surface(.floor, _) = below.target {} else {
-                text += ", \(LocalizedNumberParser.formatMeters(Double(below.distance), locale: locale)) above the \(name(of: below.target))"
+                let baseGap = below.distance - SamplerMount.body(forSamplerType: placement.samplerType).intakeAboveBaseMeters
+                if placement.mounting != .onBack, baseGap <= SamplerStand.minimumGapMeters {
+                    text += ", on the \(name(of: below.target))"
+                } else {
+                    text += ", \(LocalizedNumberParser.formatMeters(Double(below.distance), locale: locale)) above the \(name(of: below.target))"
+                }
             }
         }
         return text
