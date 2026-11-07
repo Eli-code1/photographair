@@ -125,7 +125,8 @@ public enum CO2SessionText {
             + "so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap \(workOutAir)."
     }
 
-    /// The line for a number that doesn't fit the readings: where it levelled off when that's why.
+    /// The line for a number that doesn't fit the readings: where it levelled off when that's why. Since task b85j no
+    /// screen shows a CAiMIRA number or its doubt (the owner's decision A); kept with its tests for now (task b86, M3).
     public static func doubtLine(_ estimate: CO2SessionAir.Estimate) -> String {
         estimate.levelsOffAtPPM.map(airMayStillHavePeople(levelPPM:)) ?? airLooksOff
     }
@@ -141,10 +142,15 @@ public enum CO2SessionText {
     // The infection estimate, behind a closed group. CERN says the number is for comparing, not an absolute risk:
     // docs/CAIMIRA.md.
     public static let betaLabel = "Infection estimate (beta)"
+    /// Task b86 (the owner, 2026-11-06): the small tag beside the CO2 row and the CO2 page's title, the same word as
+    /// `betaLabel`. Information, not a button.
+    public static let betaTag = "Beta"
     public static let betaNotSafety = "A low number doesn't mean no risk, and it can't tell you whether this room is safe. Use it to compare rooms and changes, like more fresh air. Nobody here is known to be infected."
     public static let betaAssumes = "It assumes people seated, talking a third of the time, no masks, the original virus, and room air only (nobody face to face). It leaves out touching surfaces and other ways of catching it, and it's only as good as what you entered."
     public static let betaCERNSays = "CERN says CAiMIRA hasn't been reviewed, approved or certified by health authorities, that its absolute risk is uncertain, and that it's provided as is, with no warranty. CERN can't advise on medical questions, and this isn't medical advice."
-    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model and starts the CO2 curve at your first reading, where CAiMIRA starts from outdoor air. CERN hasn't reviewed or endorsed this app."
+    /// Task b86: since b85j the estimate takes the app's own fresh air answer, and only when the air coming in looks
+    /// like outdoor air (the old line described CAiMIRA's own fit of the curve).
+    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model, with the fresh air it worked out from your reading. It gives a number only when the air coming in looks like outdoor air. CERN hasn't reviewed or endorsed this app."
     public static let betaCitation = "Henriques et al. 2022, Interface Focus 12:20210076. CAiMIRA is open source (Apache 2.0, Copyright 2020 CERN)."
     /// What follows `riskLine` when the group is open, in order.
     public static let betaLines = [betaNotSafety, betaAssumes, betaCERNSays, betaOurVersion, betaCitation]
@@ -193,7 +199,8 @@ public enum CO2SessionText {
         return "A room's worth of fresh air \(every)."
     }
 
-    /// One line for each number of the fit. With more than one, each says the times it's for.
+    /// One line for each number of the fit. With more than one, each says the times it's for. Like `doubtLine`, no
+    /// screen shows it since task b85j.
     public static func airAnswerLines(air: CO2SessionAir, minutes: [CO2SessionMinute], timeZone: TimeZone = .current) -> [CO2AirAnswerLine] {
         guard let estimate = air.estimate else { return [] }
         let stretches = CO2AirRules.stretches(minutes: minutes, airChangedAt: air.airChangedAt)
@@ -449,7 +456,7 @@ public enum CO2SessionText {
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
-         airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",
+         airLooksOff, airModelFooter, betaLabel, betaTag, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)) ?? "",

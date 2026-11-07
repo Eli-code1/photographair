@@ -144,12 +144,14 @@ final class AirExchangeValidationTests: XCTestCase {
         func study(correlation: Double, widens: Bool) -> (good: Int, held: Int, rough: Int, none: Int) {
             var good = 0, held = 0, rough = 0, none = 0
             var errors: [Double] = []
+            var tally: [String: Int] = [:]
             for seed in 1_000...1_099 as ClosedRange<UInt64> {
                 var synthetic = AirExchangeSyntheticReadings(seed: seed, correlation: correlation)
                 let readings = synthetic.readings(minutes: 391, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.25, excess: 400))
                 let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom,
                                                         widensForCorrelation: widens)
                 if let rate = result.ratePerHour { errors.append(rate / 0.25 - 1) }
+                for reason in result.reasons { tally[reason.rawValue, default: 0] += 1 }
                 switch result.quality {
                 case .good:
                     good += 1
@@ -162,6 +164,7 @@ final class AirExchangeValidationTests: XCTestCase {
             let median = sorted.isEmpty ? Double.nan : sorted[sorted.count / 2]
             print(String(format: "CORRELATED | %.1f | %@ | %d of 100 | %d of %d | %d | %d | %+.1f%% |", correlation, widens ? "yes" : "no",
                          good, held, good, rough, none, median * 100))
+            print("CORRELATED REASONS | \(correlation) | \(widens) | " + tally.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
             return (good, held, rough, none)
         }
         let before = study(correlation: 0, widens: false)
@@ -172,6 +175,11 @@ final class AirExchangeValidationTests: XCTestCase {
             }
             if correlation == 0 {
                 XCTAssertGreaterThanOrEqual(Double(found.good), 0.85 * Double(before.good), "independent noise still gives good nearly as often")
+            }
+            // Task b86: the poor-fit rule takes the means' noise from short lags, so noise that carries 0.7 from minute
+            // to minute no longer refuses clean falls. The 0.9 row is reported as it comes.
+            if correlation <= 0.7 {
+                XCTAssertGreaterThanOrEqual(found.good + found.rough, 90, "correlation \(correlation): clean falls give a rate")
             }
         }
         _ = study(correlation: 0.7, widens: false)

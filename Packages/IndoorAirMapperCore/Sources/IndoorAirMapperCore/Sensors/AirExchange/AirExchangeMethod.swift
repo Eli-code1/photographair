@@ -36,8 +36,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         case wideRange
         /// The whole-reading fit's breathing sat on an end of the adult range.
         case breathingUnsettled
-        /// Someone stayed, and their breath at an adult's rate at home would need incoming air below 380 ppm (or
-        /// below zero): the people count or the breathing doesn't fit the reading, so no level is said.
+        /// Someone stayed, and their breath even at the lowest rate people have (0.002 L/s, a child or a sleeper)
+        /// would need incoming air below 380 ppm (or below zero): the people count or the breathing doesn't fit the
+        /// reading, so no level is said (task b86: it was an adult's rate at home, the re-review's M2).
         case breathingDoesNotFit
         /// More than three times the same day's good long fall: off the headline (the door question decides).
         case shortFastFall
@@ -117,6 +118,11 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     /// The fit itself, kept even with quality none, for the export and Diagnostics.
     public var fit: FreeBackgroundDecayFit?
     public var minuteNoisePPM: Double?
+    /// The noise of a five-minute mean the poor-fit rule held the fit to, in ppm, from short lags of the minute
+    /// readings less the fitted curve (task b86). Nil in results made before it, and where it couldn't be read.
+    public var meanNoisePPM: Double?
+    /// How much of one minute's noise carried into the next, as the short lags read it (0 to 0.9; task b86).
+    public var minuteCarry: Double?
     public var settleSkipMinutes: Double
     /// Everything the screening left out of the whole log, with its reason.
     public var setAsides: [AirExchangeSetAside]
@@ -177,13 +183,33 @@ public enum AirExchangeMethod {
     /// app's CAiMIRA check uses for a fall levelling off (docs/CAIMIRA.md).
     public static let outdoorMarginInSensorErrors = 2.0
     /// "Poor fit": error more than about three times the stretch's own noise, or R squared below 0.94 (Batterman
-    /// 2017). The error is of five-minute means, so it is held to the means' own noise, the minute noise over the
-    /// square root of five (fix round 1, the review's note 10): three times the minute noise let a bend of 30 ppm pass.
+    /// 2017). The error is of five-minute means, so it is held to the means' own noise (fix round 1, the review's
+    /// note 10): three times the minute noise let a bend of 30 ppm pass. Since task b86 the means' noise comes from
+    /// short lags of the minute readings less the fitted curve (`AirExchangeBins.meanNoise`), so noise that carries
+    /// from minute to minute isn't counted as a bad fit; the minute noise over the square root of five stays where
+    /// that can't be read, and for the whole-reading cross-check.
     public static let poorFitNoiseMultiple = 3.0
 
-    /// The most a fit's error may be, from the stretch's minute noise.
+    /// The most a fit's error may be, from the stretch's minute noise (as if independent).
     static func poorFitLimitPPM(minuteNoise: Double) -> Double {
-        poorFitNoiseMultiple * minuteNoise / AirExchangeBins.binMinutes.squareRoot()
+        poorFitLimitPPM(meanNoise: minuteNoise / AirExchangeBins.binMinutes.squareRoot())
+    }
+
+    /// The most a fit's error may be, from the noise of a five-minute mean.
+    static func poorFitLimitPPM(meanNoise: Double) -> Double {
+        poorFitNoiseMultiple * meanNoise
+    }
+
+    /// The noise of the fall's five-minute means: the minute readings of `piece` less the fitted curve, read at short
+    /// lags. The fit's times start at the first mean, `firstMeanHours` after the piece's first reading.
+    static func fallMeanNoise(_ piece: [(time: Date, ppm: Double)], fit: FreeBackgroundDecayFit, firstMeanHours: Double)
+        -> (meanNoisePPM: Double, carry: Double)? {
+        guard let first = piece.first else { return nil }
+        let residuals = piece.map { reading -> (time: Date, ppm: Double) in
+            let hours: Double = reading.time.timeIntervalSince(first.time) / 3600 - firstMeanHours
+            return (reading.time, reading.ppm - fit.backgroundPPM - fit.startExcessPPM * exp(-fit.ratePerHour * hours))
+        }
+        return AirExchangeBins.meanNoise(residuals: residuals)
     }
     public static let poorFitRSquared = 0.94
     /// "Good" only when the 95 percent range lies within 20 percent either side of the rate: about a 10 percent
@@ -231,9 +257,17 @@ public enum AirExchangeMethod {
         guard highest - lowest >= minimumSwingPPM else { return nothing(.tooLittleChange) }
         guard let fit = fallFit(means, noise: noise, widensForCorrelation: widensForCorrelation) else { return nothing(.notAFall) }
         guard fit.startExcessPPM > 0 else { return nothing(.notAFall, fit: fit) }
-        guard fit.rootMeanSquarePPM <= poorFitLimitPPM(minuteNoise: noise), fit.rSquared >= poorFitRSquared else { return nothing(.poorFit, fit: fit) }
+        let meanNoise = fallMeanNoise(piece, fit: fit, firstMeanHours: means.first?.hours ?? 0)
+        func withNoise(_ result: AirExchangeResult) -> AirExchangeResult {
+            var noted = result
+            noted.meanNoisePPM = meanNoise?.meanNoisePPM
+            noted.minuteCarry = meanNoise?.carry
+            return noted
+        }
+        let limit: Double = meanNoise.map { poorFitLimitPPM(meanNoise: $0.meanNoisePPM) } ?? poorFitLimitPPM(minuteNoise: noise)
+        guard fit.rootMeanSquarePPM <= limit, fit.rSquared >= poorFitRSquared else { return withNoise(nothing(.poorFit, fit: fit)) }
         let covered = fit.ratePerHour * stretch.duration / 3600
-        guard covered >= roughTimeConstants else { return nothing(.shorterThanHalfATimeConstant, fit: fit) }
+        guard covered >= roughTimeConstants else { return withNoise(nothing(.shorterThanHalfATimeConstant, fit: fit)) }
 
         var reasons: [AirExchangeResult.Reason] = []
         if covered < goodTimeConstants { reasons.append(.shorterThanATimeConstant) }
@@ -263,13 +297,16 @@ public enum AirExchangeMethod {
                 let high: Double = level(breathing: PersilyGeneration.lowestPerson)
                 span = low...high
                 incoming = central
-                if central < lowestBackgroundPPM {
+                // Breathing doesn't fit only when even the lowest breathing would need incoming air under 380 ppm (task
+                // b86, the re-review's M2); a central level under it with a plausible lowest one is unclear below.
+                if high < lowestBackgroundPPM {
                     incoming = nil
                     finalQuality = .rough
                     kind = .unclear
                     reasons.insert(.breathingDoesNotFit, at: reasons.firstIndex(of: .monitorNearPeople) ?? reasons.count)
                 } else if fit.backgroundOnBound {
                     kind = .unclear
+                    if central < lowestBackgroundPPM { incoming = nil }
                 } else {
                     let lowKind = incomingAir(backgroundPPM: low, onBound: false)
                     let highKind = incomingAir(backgroundPPM: high, onBound: false)
@@ -293,7 +330,7 @@ public enum AirExchangeMethod {
                                        setAsides: setAsides, monitorNearPeople: near)
         result.peopleDuringFall = peopleDuringFall
         result.incomingAirSpanPPM = span
-        return result
+        return withNoise(result)
     }
 
     /// The fall's fit on five-minute means, the background between 380 ppm and the last mean (with its allowance).

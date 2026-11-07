@@ -57,6 +57,66 @@ enum AirExchangeBins {
         return max(spread, noiseFloorPPM)
     }
 
+    /// The readings a five-minute mean holds at one a minute.
+    static let readingsPerMean = 5
+    /// The short lags, in minutes, the means' noise is read from: within a mean, and one past it.
+    static let shortLags = 1...5
+    /// A lag needs this many pairs of readings, or the means' noise isn't read (the caller keeps the old one).
+    static let minimumPairsPerLag = 20
+    /// The most the minute noise is taken to carry from one minute to the next: the same 0.9 the range's
+    /// correlation is held to.
+    static let largestCarry = 0.9
+
+    /// The variance of a mean of five readings whose noise has variance `sill` and carries `carry` from one minute
+    /// to the next (an AR(1)): (sill / 25) x (5 + 2 x the sum over k from 1 to 4 of (5 - k) x carry^k).
+    static func meanVariance(sill: Double, carry: Double) -> Double {
+        let count = Double(readingsPerMean)
+        var together = count
+        for lag in 1..<readingsPerMean { together += 2 * Double(readingsPerMean - lag) * pow(carry, Double(lag)) }
+        return sill * together / (count * count)
+    }
+
+    /// The noise of a five-minute mean in ppm, from the minute readings less the fitted curve (task b86, the
+    /// re-review's concern 1). The steps between readings see only the part of the noise that changes from one
+    /// minute to the next, so noise that carries (a sensor that smooths, air that wanders for a few minutes) read as
+    /// a bad fit. Here the differences 1 to 5 minutes apart give the noise's variogram at each lag (half their mean
+    /// square, taken robustly as the minute noise is); an AR(1) is fitted to those five (the carry on a grid from 0
+    /// to 0.9, the sill by least squares for each); and the variance of a mean of five follows from it. A bend in
+    /// the curve hardly moves a difference five minutes across, so a bend still counts against the fit. Nil when a
+    /// lag has fewer than 20 pairs. Also gives the carry the AR(1) found.
+    static func meanNoise(residuals: [(time: Date, ppm: Double)]) -> (meanNoisePPM: Double, carry: Double)? {
+        let sorted = residuals.sorted { $0.time < $1.time }
+        var variogram: [Double] = []
+        for lag in shortLags {
+            let target = Double(lag) * 60
+            var differences: [Double] = []
+            var later = 0
+            for index in sorted.indices {
+                later = max(later, index + 1)
+                while later < sorted.count && sorted[later].time.timeIntervalSince(sorted[index].time) < target - 20 { later += 1 }
+                guard later < sorted.count, sorted[later].time.timeIntervalSince(sorted[index].time) <= target + 20 else { continue }
+                differences.append(sorted[later].ppm - sorted[index].ppm)
+            }
+            guard differences.count >= minimumPairsPerLag else { return nil }
+            let middle = median(differences)
+            let spread = 1.4826 * median(differences.map { abs($0 - middle) })
+            variogram.append(spread * spread / 2)
+        }
+        var best: (carry: Double, sill: Double, misses: Double) = (0, 0, .infinity)
+        for hundredth in 0...Int((largestCarry * 100).rounded()) {
+            let carry = Double(hundredth) / 100
+            let shape: [Double] = shortLags.map { 1 - pow(carry, Double($0)) }
+            let across: Double = zip(shape, variogram).map { $0 * $1 }.reduce(0, +)
+            let square: Double = shape.map { $0 * $0 }.reduce(0, +)
+            let sill: Double = square > 0 ? across / square : 0
+            let misses: Double = zip(shape, variogram).map { (sill * $0 - $1) * (sill * $0 - $1) }.reduce(0, +)
+            if misses < best.misses { best = (carry, sill, misses) }
+        }
+        let floor: Double = noiseFloorPPM / Double(readingsPerMean).squareRoot()
+        let meanNoise: Double = max(meanVariance(sill: best.sill, carry: best.carry).squareRoot(), floor)
+        return (meanNoise, best.carry)
+    }
+
     static func median(_ values: [Double]) -> Double {
         guard !values.isEmpty else { return 0 }
         let sorted = values.sorted()

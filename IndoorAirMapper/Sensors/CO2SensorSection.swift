@@ -11,7 +11,7 @@ struct CO2RoomSection: View {
     var body: some View {
         Section {
             Button(action: open) {
-                LabeledContent(CO2SessionText.rowTitle) {
+                LabeledContent {
                     HStack(spacing: 6) {
                         Text(model.rowValue)
                             .multilineTextAlignment(.trailing)
@@ -19,6 +19,12 @@ struct CO2RoomSection: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
+                    }
+                } label: {
+                    // Task b86 (the owner, 2026-11-06): a small Beta tag beside the CO2 row.
+                    HStack(spacing: 6) {
+                        Text(CO2SessionText.rowTitle)
+                        BetaTag()
                     }
                 }
                 .contentShape(Rectangle())
@@ -50,5 +56,21 @@ struct CO2SensorAccessLine: View {
                 }
             }
         }
+    }
+}
+
+/// Task b86 (the owner, 2026-11-06: "maybe in a future build add a beta label next to the CO2 stuff"): the small
+/// "Beta" tag in the system's capsule style, like Apple's own beta tags: the secondary color, a caption font, a
+/// rounded fill. Information, not a button.
+struct BetaTag: View {
+    var body: some View {
+        Text(CO2SessionText.betaTag)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Color(.tertiarySystemFill)))
+            // Its whole word always: the title bar squeezed it to "B..." (task b86's first picture).
+            .fixedSize()
     }
 }

@@ -154,9 +154,27 @@ public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
         return min(max(rho + (1 + 3 * rho) / Double(points), 0), 0.9)
     }
 
-    /// Student's t at 97.5 percent, by the Cornish and Fisher expansion around the normal point (good to about
-    /// 0.001 from 3 degrees of freedom up).
-    static func studentT975(degreesOfFreedom v: Double) -> Double {
+    /// Student's t at 97.5 percent at 1 to 10 degrees of freedom, from the t distribution's own integral (the
+    /// textbook values at whole numbers, with the halves and quarters where it changes fastest). Task b86, the
+    /// re-review's M1: the expansion below reads low under about 5 (9.7 for 12.7 at one, 3.16 for 3.18 at three),
+    /// and the effective count often lands there when the noise carries.
+    static let studentT975Table: [(freedom: Double, t: Double)] = [
+        (1, 12.7062), (1.25, 8.0280), (1.5, 6.0167), (1.75, 4.9488), (2, 4.3027), (2.5, 3.5747), (3, 3.1824),
+        (3.5, 2.9401), (4, 2.7764), (5, 2.5706), (6, 2.4469), (8, 2.3060), (10, 2.2281),
+    ]
+
+    /// Student's t at 97.5 percent. Up to 10 degrees of freedom from the table, between its rows on a straight line
+    /// in log t against 1 / v (within 0.4 percent of the exact value; never below one degree of freedom); above 10
+    /// by the Cornish and Fisher expansion around the normal point (within 0.001 there).
+    static func studentT975(degreesOfFreedom freedom: Double) -> Double {
+        let table = studentT975Table
+        let v: Double = max(freedom, table[0].freedom)
+        if let last = table.last, v <= last.freedom {
+            for (low, high) in zip(table, table.dropFirst()) where v <= high.freedom {
+                let share: Double = (1 / v - 1 / low.freedom) / (1 / high.freedom - 1 / low.freedom)
+                return exp(log(low.t) + share * (log(high.t) - log(low.t)))
+            }
+        }
         let z = 1.959963985
         let z3 = z * z * z, z5 = z3 * z * z, z7 = z5 * z * z
         return z + (z3 + z) / (4 * v) + (5 * z5 + 16 * z3 + 3 * z) / (96 * v * v)

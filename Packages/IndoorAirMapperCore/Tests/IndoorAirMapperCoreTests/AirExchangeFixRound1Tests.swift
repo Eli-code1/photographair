@@ -88,7 +88,9 @@ final class AirExchangeFixRound1Tests: XCTestCase {
     }
 
     /// A sleeping adult (about 0.0027 L/s) in a 20 m3 room at 0.3 an hour with house air at 880: the derived level
-    /// (with an adult at rest) is about 310 ppm, under outdoor air, so it isn't called outdoor-like.
+    /// (with an adult at rest) is about 310 ppm, under outdoor air, so it isn't called outdoor-like. At the lowest
+    /// breathing (0.002 L/s) it is about 1,300 ppm, which fits, so since task b86 (the re-review's M2) it is unclear
+    /// rather than "breathing doesn't fit".
     func testASleeperInASmallRoomIsNotCalledOutdoorAir() throws {
         let sleeping = 0.0027 * 3.6e6 / (20 * 0.3)
         var synthetic = AirExchangeSyntheticReadings(seed: 32)
@@ -96,7 +98,8 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         let small = AirExchangeScreening.Room(volumeCubicMeters: 20, people: 1, monitorNearPeople: false)
         let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: small, peopleDuringFall: 1)
         XCTAssertNotEqual(result.incomingAir, .outdoorLike)
-        XCTAssertTrue(result.reasons.contains(.breathingDoesNotFit), "\(result.reasons)")
+        XCTAssertEqual(result.incomingAir, .unclear)
+        XCTAssertFalse(result.reasons.contains(.breathingDoesNotFit), "\(result.reasons)")
     }
 
     // MARK: Finding 3: the Airflow panel follows the new answer

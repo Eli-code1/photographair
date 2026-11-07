@@ -74,6 +74,19 @@ struct CO2PageView: View {
         .navigationTitle(CO2SessionText.pageTitle)
         // Small, as on a reading's own page: the large title stood further left than every plain line under it.
         .navigationBarTitleDisplayMode(.inline)
+        // Task b86: the title with its small Beta tag; the plain title above stays for the back button.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 6) {
+                    Text(CO2SessionText.pageTitle)
+                        .font(.headline)
+                    BetaTag()
+                }
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("co2.pageTitle")
+            }
+        }
         .navigationDestination(item: $openedSession) { id in
             CO2SessionDetailView(model: model, sessionID: id)
         }
