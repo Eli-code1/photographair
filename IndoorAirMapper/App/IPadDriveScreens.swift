@@ -107,9 +107,66 @@ extension IPadDrive {
         let aimLine = model.sensorAim?.line ?? "none"
         note("the sensor zones in the shot", "zones=\(zones?.zones.count ?? 0) wallStrips=\(zones?.band?.strips.count ?? 0) aim=\"" + aimLine + "\"")
         await cameraShot("co2-placement")
+        // Fix round 1: the iPad inside a zone, which reads as a light amber wash.
+        let keptView = AnnotateARView.Coordinator.debugCurrent?.debugArView
+        if await moveTheChairUnderTheIPad(projectID: room.project.id, roomID: room.room.id) {
+            await model.debugRemakeSensorZones()
+            await pause(1)
+            let camera = manager.currentFrameWhileRunning?.camera.transform.columns.3
+            let inside = camera.map { camera in
+                model.sensorZones?.zones.contains { $0.thing == .chair && $0.contains(SIMD3(camera.x, camera.y, camera.z)) } ?? false
+            } ?? false
+            let insideLine = model.sensorAim?.line ?? "none"
+            note("the iPad inside the chair's zone", "inside=\(inside) aim=\"" + insideLine + "\"")
+            await cameraShot("co2-placement-inside-zone")
+        }
         model.close()
         await controller.closeCameraScreen(.annotationClosed, projectID: room.project.id, roomID: room.room.id)
         show(nil)
+        // Fix round 1: nothing of the zones stays on the room's kept camera view.
+        await pause(1)
+        if let keptView {
+            let left = Self.sensorZoneEntities(in: keptView.scene.anchors.compactMap { $0 as? Entity })
+            check(left == 0, "no sensor zones left after the screen closes", "left=\(left)")
+        } else {
+            note("no sensor zones left after the screen closes", "the camera view wasn't found, so not counted")
+        }
+    }
+
+    /// Every entity of the zones, anywhere under `entities`.
+    private static func sensorZoneEntities(in entities: [Entity]) -> Int {
+        entities.reduce(0) { count, entity in
+            count + (entity.name.hasPrefix("sensorZone") ? 1 : 0) + sensorZoneEntities(in: entity.children.map { $0 })
+        }
+    }
+
+    /// The made-up chair moves to 0.75 m straight ahead of the camera, so the iPad stands inside its zone.
+    private func moveTheChairUnderTheIPad(projectID: UUID, roomID: UUID) async -> Bool {
+        guard let camera = manager.currentFrameWhileRunning?.camera.transform,
+              var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
+            note("the iPad inside the chair's zone", "no camera or no room model")
+            return false
+        }
+        let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+        let ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
+        guard simd_length(ahead) > 0.1 else {
+            note("the iPad inside the chair's zone", "the camera looks straight up or down")
+            return false
+        }
+        let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
+        let chairAt = position + simd_normalize(ahead) * 0.75
+        do {
+            geometry.objects.removeAll { $0.category == "chair" }
+            geometry.objects.append(RoomObject(
+                category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
+                dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
+            ))
+            try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+            return true
+        } catch {
+            note("the iPad inside the chair's zone", "not saved: \(String(describing: error))")
+            return false
+        }
     }
 
     /// Task b89: the drive's room is walls and a floor from the planes the camera found, with nothing in it. A
