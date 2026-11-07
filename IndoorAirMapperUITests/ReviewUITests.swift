@@ -172,17 +172,15 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Classroom 101", "Classroom 101")).firstMatch.waitUntilExists(timeout: 5), "opens: names the room")
         XCTAssertFalse(element("review.noScanNote", in: app).exists, "opens: the demo room has geometry")
 
-        // Task 17: RoomPlan objects are listed with their icon, name, and count. Design D (review D,
-        // J7): the objects show in the Room tab's one plain list.
+        // Task 17: RoomPlan objects load and are drawn (read from the scene's DEBUG value, never
+        // from pixels). Task b85 (the owner): the Room tab has no key of object types any more.
+        let drawnObjects = element("review.debug.drawnObjects", in: app)
+        XCTAssertTrue(drawnObjects.waitUntilExists(timeout: 5), "objects: the scene's value")
         for name in ["Table", "Storage"] {
-            let row = element("review.objectLegend.\(name)", in: app)
-            for _ in 0..<3 {
-                guard !row.exists else { break }
-                element("review.roomPanel", in: app).swipeUp()
-            }
-            XCTAssertTrue(row.waitUntilExists(timeout: 5), "objects: \(name)")
+            XCTAssertTrue(((drawnObjects.value as? String) ?? "").contains(name), "objects: \(name) is drawn: \(drawnObjects.value ?? "")")
         }
-        XCTAssertTrue(app.staticTexts["Objects"].exists || app.staticTexts["OBJECTS"].exists, "objects: the header")
+        XCTAssertFalse(app.staticTexts["Objects"].exists || app.staticTexts["OBJECTS"].exists, "objects: no key in the Room tab")
+        XCTAssertFalse(element("review.objectLegend.Table", in: app).exists, "objects: no key in the Room tab")
         XCTAssertFalse(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists, "objects: design batch C cut the disclaimer (J8)")
 
         // No airflow numbers before the airflow is on.

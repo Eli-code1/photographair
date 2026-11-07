@@ -13,6 +13,12 @@ extension RoomReviewModel {
         openingsState.selectedSurfaceID.flatMap { openings.item(for: $0) }
     }
 
+    /// Task b85: the door or window lit up in the scene, the one whose panel shows. The suggestion
+    /// panel takes the place of the door's panel, so nothing is lit while it shows.
+    var litOpeningID: UUID? {
+        suggestionState == nil ? selectedOpening?.id : nil
+    }
+
     var canChangeOpeningStates: Bool { openingsState.editor != nil }
 
     /// Selecting a door or window closes a sampler's or vent's inspector, and the other way round.
@@ -68,6 +74,11 @@ extension RoomReviewModel {
     /// What is drawn for a door or window, for UI tests only. Never shown on screen.
     func openingDrawnDescription(_ item: RoomOpeningItem) -> String {
         openings.drawingPlan(for: item.surface, depth: RoomSceneBuilder.insetThickness)?.drawnDescription ?? ""
+    }
+
+    /// The name of the door or window the scene lights up, or "none", for UI tests only.
+    var litOpeningDescription: String {
+        litOpeningID.flatMap { openings.item(for: $0)?.name } ?? "none"
     }
     #endif
 }

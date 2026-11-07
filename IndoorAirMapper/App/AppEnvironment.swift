@@ -114,9 +114,12 @@ enum LaunchArgument {
         // Task 81: every write to the store tells the sync engine a room changed. The engine is made
         // after the store it reads, so a relay carries the call.
         let changes = SyncChangeRelay()
-        let projectStore: any ProjectStoring = SyncWatchingStore(projectStore) { changes.fire() }
+        // Task b85a: what the store saves while Send to the lab is off is marked to stay on the iPad;
+        // the engine, which knows the answer, sets the switch.
+        let offSwitch = SyncOffSwitch()
+        let projectStore: any ProjectStoring = SyncWatchingStore(projectStore, offSwitch: offSwitch) { changes.fire() }
         self.projectStore = projectStore
-        let syncEngine = SyncEngine.make(arguments: ProcessInfo.processInfo.arguments, store: projectStore, keepsSettings: keepsSyncSettings)
+        let syncEngine = SyncEngine.make(arguments: ProcessInfo.processInfo.arguments, store: projectStore, keepsSettings: keepsSyncSettings, offSwitch: offSwitch)
         self.syncEngine = syncEngine
         changes.set { Task { @MainActor in syncEngine.roomChanged() } }
         co2Sensors = Self.makeCO2Sensors(arguments: ProcessInfo.processInfo.arguments)

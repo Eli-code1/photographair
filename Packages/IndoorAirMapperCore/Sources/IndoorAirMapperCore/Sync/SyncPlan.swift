@@ -60,6 +60,8 @@ public struct SyncPlan: Sendable {
     }
 
     public let projects: [ProjectItem]
+    /// Task b85a: what the marks of the off time kept out of this plan (`SyncOffMarks`).
+    public let held: SyncOffSweep.Result
     /// Task 90: the finished background uploads this plan wrote into the records, for
     /// `SyncHandoffBook.forgetFinished`.
     public let handoffApplied: [String]
@@ -71,9 +73,10 @@ public struct SyncPlan: Sendable {
 
     public var filesLeft: Int { unsentFiles.count }
 
-    public init(projects: [ProjectItem], handoffApplied: [String] = []) {
+    public init(projects: [ProjectItem], handoffApplied: [String] = [], held: SyncOffSweep.Result = SyncOffSweep.Result()) {
         self.projects = projects
         self.handoffApplied = handoffApplied
+        self.held = held
     }
 
     /// Reads every project and room of the store, their files and their records. A room the store
@@ -86,12 +89,17 @@ public struct SyncPlan: Sendable {
     ///
     /// `onlyCheckedPictures`: a picture goes only once a person let it go on Check pictures
     /// (`SyncPeopleFilter`). The engine always asks for it; the tests of the plan alone don't.
+    ///
+    /// Task b85a: whatever was recorded while Send to the lab was off stays out (`SyncOffMarks`): a
+    /// marked room is not read at all, a project made while off is left out with all its rooms, and a
+    /// project whose details were saved while off keeps project.json (and its rows) back.
     public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook(), onlyCheckedPictures: Bool = false) async throws -> SyncPlan {
         let summaries = try await store.listProjects().sorted {
             ($0.project.createdAt, $0.project.id.uuidString) < ($1.project.createdAt, $1.project.id.uuidString)
         }
         var projects: [ProjectItem] = []
         var applied: [String] = []
+        var held = SyncOffSweep.Result()
         /// The record of a folder with the finished background uploads written in, and the manifest
         /// without the ones still uploading.
         func handed(_ manifest: [SyncFile], directory: URL) -> (manifest: [SyncFile], record: SendRecord) {
@@ -103,9 +111,20 @@ public struct SyncPlan: Sendable {
         for summary in summaries {
             let projectID = summary.project.id
             var rooms: [Room] = []
-            var projectDirectory: URL?
+            var hadRoom = false
+            var projectDirectory = await store.projectDirectoryURL(projectID: projectID)
+            if let projectDirectory, SyncOffMarks.projectHold(projectDirectory: projectDirectory) == .everything {
+                held.projects += 1
+                continue
+            }
             for room in try await store.roomSummaries(projectID: projectID) {
                 guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) else { continue }
+                if projectDirectory == nil { projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent() }
+                hadRoom = true
+                if SyncOffMarks.roomStays(roomDirectory: directory) {
+                    held.rooms += 1
+                    continue
+                }
                 let roomID = room.room.id
                 var manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
                 var keptBack = 0
@@ -119,13 +138,26 @@ public struct SyncPlan: Sendable {
                 )
                 item.picturesKeptBack = keptBack
                 rooms.append(item)
-                if projectDirectory == nil { projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent() }
             }
             guard let projectDirectory else { continue }
-            let manifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID) }.value
+            // A project whose own folder the store can't name: its rooms' folder says it.
+            switch SyncOffMarks.projectHold(projectDirectory: projectDirectory) {
+            case .everything:
+                held.projects += 1
+                continue
+            case .details, .none:
+                break
+            }
+            // A project without a room has nothing to send yet (as before the store could name its folder).
+            guard hadRoom else { continue }
+            var manifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID) }.value
+            if SyncOffMarks.projectHold(projectDirectory: projectDirectory) == .details {
+                held.projectDetails += 1
+                manifest = []
+            }
             let projectFiles = handed(manifest, directory: projectDirectory)
             projects.append(ProjectItem(project: summary.project, directory: projectDirectory, manifest: projectFiles.manifest, record: projectFiles.record, rooms: rooms))
         }
-        return SyncPlan(projects: projects, handoffApplied: applied)
+        return SyncPlan(projects: projects, handoffApplied: applied, held: held)
     }
 }

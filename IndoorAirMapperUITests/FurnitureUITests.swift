@@ -91,13 +91,13 @@ final class FurnitureUITests: XCTestCase {
         room.tap()
         element("room.reviewButton", in: app).tap()
         XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
-        // Design D: the objects are in the Room tab's plain list.
-        let table = element("review.objectLegend.Table", in: app)
-        for _ in 0..<4 {
-            guard !table.exists else { break }
-            element("review.roomPanel", in: app).swipeUp()
+        // Task b85: the Room tab has no Objects key any more; the scene's DEBUG value says the
+        // demo room's furniture is drawn.
+        let drawn = element("review.debug.drawnObjects", in: app)
+        XCTAssertTrue(drawn.waitUntilExists(timeout: 5))
+        for name in ["Table", "Storage"] {
+            XCTAssertTrue(((drawn.value as? String) ?? "").contains(name), "\(name) is drawn: \(drawn.value ?? "")")
         }
-        XCTAssertTrue(table.waitUntilExists(timeout: 5))
         pauseForThePicture(2)
         capture("demo-room-perspective")
         element("review.view.top", in: app).tap()

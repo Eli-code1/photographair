@@ -125,18 +125,45 @@ final class OpeningDrawingTests: XCTestCase {
         XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .doesNotOpen).parts, closed.parts)
     }
 
-    func testNotKnownIsDrawnClosedWithAQuestionMark() throws {
+    func testNotKnownIsDrawnClosed() throws {
         let unknown = try plan(OpeningTestRooms.southDoorID, .unknown)
-        XCTAssertTrue(unknown.showsQuestionMark)
         XCTAssertEqual(unknown.leafAngleDegrees, 0)
-        XCTAssertFalse(try plan(OpeningTestRooms.southDoorID, .closed).showsQuestionMark)
-        // The plate sits on the room side of the opening.
-        XCTAssertGreaterThan(unknown.questionMarkPosition.z, 0)
+        XCTAssertEqual(unknown.parts, try plan(OpeningTestRooms.southDoorID, .closed).parts)
+    }
+
+    // MARK: Name plates (task b85: a name instead of the "?")
+
+    func testEveryDoorAndWindowCarriesItsNameInEveryState() throws {
+        let room = try OpeningTestRooms.classroom()
+        for id in [OpeningTestRooms.southDoorID, OpeningTestRooms.northDoorID, OpeningTestRooms.eastWindowID, OpeningTestRooms.westWindowID] {
+            let surface = try XCTUnwrap(OpeningTestRooms.surface(id, in: room))
+            for state in SurfaceOpeningState.allCases {
+                let drawn = OpeningDrawing.plan(surface: surface, geometry: room, state: state, details: nil, name: "Front Window", depth: depth)
+                XCTAssertEqual(drawn.namePlate, "Front Window", "\(id) \(state)")
+                // Where the "?" sat: the middle of the opening, a little way out on the room side.
+                XCTAssertEqual(drawn.namePlatePosition.x, 0, "\(id) \(state)")
+                XCTAssertEqual(drawn.namePlatePosition.y, 0, "\(id) \(state)")
+                XCTAssertGreaterThan(drawn.namePlatePosition.z * drawn.swingSign, depth / 2, "on the room side: \(id) \(state)")
+            }
+        }
+    }
+
+    func testAnOpeningWithoutANameIsCalledDoorOrWindow() throws {
+        let room = try OpeningTestRooms.classroom()
+        let door = try XCTUnwrap(OpeningTestRooms.surface(OpeningTestRooms.southDoorID, in: room))
+        let window = try XCTUnwrap(OpeningTestRooms.surface(OpeningTestRooms.eastWindowID, in: room))
+        XCTAssertEqual(OpeningDrawing.plan(surface: door, geometry: room, state: .closed, details: nil, depth: depth).namePlate, "Door")
+        XCTAssertEqual(OpeningDrawing.plan(surface: window, geometry: room, state: .unknown, details: nil, name: "  ", depth: depth).namePlate, "Window")
+    }
+
+    func testTheKeyUnderTheListNoLongerTalksOfAQuestionMark() {
+        XCTAssertFalse(OpeningStateText.legend.lowercased().contains("question"), OpeningStateText.legend)
+        XCTAssertTrue(OpeningStateText.legend.contains("name"), OpeningStateText.legend)
     }
 
     func testTheDescriptionSaysWhatIsDrawn() throws {
-        XCTAssertEqual(try plan(OpeningTestRooms.southDoorID, .open).drawnDescription, "open leaf=80")
-        XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .closed).drawnDescription, "closed pane=0")
-        XCTAssertEqual(try plan(OpeningTestRooms.southDoorID, .unknown).drawnDescription, "unknown leaf=0 question")
+        XCTAssertEqual(try plan(OpeningTestRooms.southDoorID, .open).drawnDescription, "open leaf=80 plate=Door")
+        XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .closed).drawnDescription, "closed pane=0 plate=Window")
+        XCTAssertEqual(try plan(OpeningTestRooms.southDoorID, .unknown).drawnDescription, "unknown leaf=0 plate=Door")
     }
 }

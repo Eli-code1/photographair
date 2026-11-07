@@ -14,15 +14,17 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
     public var swingSign: Float
     public var leafAngleDegrees: Float
     public var paneTiltDegrees: Float
-    public var showsQuestionMark: Bool
-    /// Where the "?" plate of a not known state goes, on the room side.
-    public var questionMarkPosition: SIMD3<Float>
+    /// Task b85: every door and window carries a small plate with its name as the Doors and
+    /// windows list shows it, whatever its state (it replaced the "?" of a not known state).
+    public var namePlate: String
+    /// Where the name plate goes: the middle of the opening, a little way out on the room side.
+    public var namePlatePosition: SIMD3<Float>
     public var parts: [FurniturePart]
 
     /// What is drawn, for UI tests (read through an accessibility value, never shown).
     public var drawnDescription: String {
         let angle = kind == .window ? "pane=\(Int(paneTiltDegrees.rounded()))" : "leaf=\(Int(leafAngleDegrees.rounded()))"
-        return "\(state.rawValue) \(angle)" + (showsQuestionMark ? " question" : "")
+        return "\(state.rawValue) \(angle) plate=\(namePlate)"
     }
 }
 
@@ -30,7 +32,8 @@ public enum OpeningDrawing {
     static let doorParts: Set<String> = ["leaf", "handle"]
     static let paneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
 
-    public static func plan(surface: RoomSurface, geometry: RoomGeometry?, state: SurfaceOpeningState, details: OpeningAnnotation?, depth: Float) -> OpeningDrawingPlan {
+    /// `name` is the name the Doors and windows list shows; nil or blank gives "Door" or "Window".
+    public static func plan(surface: RoomSurface, geometry: RoomGeometry?, state: SurfaceOpeningState, details: OpeningAnnotation?, name: String? = nil, depth: Float) -> OpeningDrawingPlan {
         let width = surface.dimensions.x, height = surface.dimensions.y
         var parts = FurnitureDesigner.openingParts(kind: surface.kind, width: width, height: height, depth: depth)
         let hinge = defaultHingeSign(for: surface, in: geometry) * (details?.hingeFlipped == true ? -1 : 1)
@@ -64,10 +67,16 @@ public enum OpeningDrawing {
         return OpeningDrawingPlan(
             surfaceID: surface.id, kind: surface.kind, state: state, hingeSign: hinge, swingSign: swing,
             leafAngleDegrees: isWindow ? 0 : degrees, paneTiltDegrees: isWindow ? degrees : 0,
-            showsQuestionMark: state == .unknown,
-            questionMarkPosition: SIMD3(0, 0, swing * (max(depth, 0) / 2 + 0.04)),
+            namePlate: plateName(name, kind: surface.kind),
+            namePlatePosition: SIMD3(0, 0, swing * (max(depth, 0) / 2 + 0.04)),
             parts: parts
         )
+    }
+
+    private static func plateName(_ name: String?, kind: SurfaceKind) -> String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmed.isEmpty { return trimmed }
+        return kind == .window ? "Window" : "Door"
     }
 
     /// The vertical edge nearer to a wall corner hinges: doors usually hang close to the corner of

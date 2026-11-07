@@ -79,11 +79,21 @@ public struct ReleaseNotes: Sendable {
     public func highlights(forBuild build: Int) -> [ReleaseNoteHighlight] {
         entry(forBuild: build)?.highlights ?? []
     }
+
+    /// Task b85: the highlights of every build newer than `lastSeen` up to `current`, newest build
+    /// first, at most `limit`. A first install (nothing seen), the same build and an older build give none.
+    public func highlights(after lastSeen: Int?, upTo current: Int, limit: Int = 3) -> [ReleaseNoteHighlight] {
+        guard let lastSeen, current > lastSeen else { return [] }
+        let rows = entries
+            .filter { $0.build > lastSeen && $0.build <= current }
+            .flatMap(\.highlights)
+        return Array(rows.prefix(limit))
+    }
 }
 
 /// The What's new card. Design E (review D, B4, L10): the Release Notes page and its link are cut.
 public enum ReleaseNotesText {
-    public static let whatsNewTitle = "What's new in PhotographAir"
+    public static let whatsNewTitle = "What's New in PhotographAir"
     public static let continueButton = "Continue"
 }
 
