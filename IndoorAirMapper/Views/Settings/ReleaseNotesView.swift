@@ -7,9 +7,6 @@ import SwiftUI
 struct ReleaseNotesView: View {
     private let notes = ReleaseNotesFile.load()
 
-    /// The readable column on the iPad.
-    private static let columnMaxWidth: CGFloat = 640
-
     var body: some View {
         List {
             ForEach(notes?.entries ?? [], id: \.build) { entry in
@@ -34,14 +31,16 @@ struct ReleaseNotesView: View {
                     }
                 }
                 .padding(.vertical, 8)
-                .frame(maxWidth: Self.columnMaxWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .readingPageColumn()
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("releaseNotes.entry.\(entry.build)")
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
+        // Build 83: the grey of Acknowledgements and the privacy policy (`ReadingPage`).
+        .readingPageBackground()
         .accessibilityIdentifier("releaseNotes.list")
         .navigationTitle(SettingsText.releaseNotesTitle)
     }
