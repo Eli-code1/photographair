@@ -1,5 +1,40 @@
 [
   {
+    "build": 83,
+    "date": "2026-11-07",
+    "title": "Fresh air that works in a closed house",
+    "lines": [
+      "The fresh air comes from a new method that works when the air settles high, as in a closed house in winter, and says whether the room traded air mostly with outdoors or with the rest of the house.",
+      "Readings worked out before this build ask to be worked out again, so the new answer shows.",
+      "Stretches when someone breathed on the sensor, the sensor went outdoors, or readings were missing are left out.",
+      "The sensor's place gets advice: about head height, and at least 1 m from where people sit or sleep.",
+      "The infection estimate uses the new fresh air, and only when the air coming in is outdoor air.",
+      "CO2 has a Beta tag on the room screen and its page.",
+      "A room recorded while Send to the lab was off asks whether to send it, and its menu can ask again.",
+      "A scanned room has Review in 3D as its big button and Place Samplers and Vents as a row.",
+      "A sampler on a bed or table says it sits on it.",
+      "Acknowledgements, the privacy policy and Release Notes look alike.",
+      "The spinner beside a working line sits level with its text."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-fresh-air-house",
+        "title": "Fresh air in a closed house",
+        "text": "The answer works when CO2 settles high, and says whether the air came from outdoors or the rest of the house."
+      },
+      {
+        "image": "whatsnew-send-room-later",
+        "title": "Send a room later",
+        "text": "A room recorded while sending was off asks whether to send it. Keep on This iPad keeps it here."
+      },
+      {
+        "image": "whatsnew-room-rows",
+        "title": "Review in 3D first",
+        "text": "A scanned room opens Review in 3D from its big button, with Place Samplers and Vents in the rows below."
+      }
+    ]
+  },
+  {
     "build": 82,
     "date": "2026-11-06",
     "title": "Clearer CO2 readings and scans",
