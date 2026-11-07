@@ -6,6 +6,7 @@
     "lines": [
       "A CO2 reading stops by itself when the sensor's memory is full (3.5 days at one reading a minute), even with the app closed, and says so on its row and its page. The iPad copies its minutes when it next hears the sensor.",
       "The reminder half a day before says when the reading will stop by itself.",
+      "While a reading runs, the CO2 page and Stop say when CO2 hasn't fallen in an empty room yet, and what to do: leave the room for about 2 hours with the sensor running, then mark when you left.",
       "Fresh air is now Air exchange, since the air a room trades usually comes from the rest of the house, not outdoors. The button is Work Out the Air Exchange."
     ],
     "highlights": [
