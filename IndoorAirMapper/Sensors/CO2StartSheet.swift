@@ -12,7 +12,8 @@ struct CO2StartSheet: View {
 
     @State private var sensorID: String?
     @State private var place: CO2PlaceChoice = .undecided
-    @State private var heightText = ""
+    /// b87b: the camera fills the height unless the person typed one (`CO2HeightField`).
+    @State private var heightField = CO2HeightField()
     @State private var notes = ""
     @State private var isPlacingWithCamera = false
     /// Placing with the camera couldn't happen on the last try.
@@ -22,9 +23,7 @@ struct CO2StartSheet: View {
         model.sensorsInRange.first { $0.id == sensorID }
     }
 
-    private var height: Double? {
-        Double(heightText.replacingOccurrences(of: ",", with: ".")).flatMap { $0 >= 0 && $0 < 10 ? $0 : nil }
-    }
+    private var height: Double? { heightField.meters }
 
     /// The readings that hold the chosen sensor in other rooms.
     private var elsewhere: [CO2RunningReading] {
@@ -84,7 +83,7 @@ struct CO2StartSheet: View {
                     placeSection
                 }
                 Section {
-                    TextField(CO2SessionText.height, text: $heightText)
+                    TextField(CO2SessionText.height, text: Binding(get: { heightField.text }, set: { heightField.edited(to: $0) }))
                         .keyboardType(.decimalPad)
                         .accessibilityIdentifier("co2.start.height")
                 } header: {
@@ -129,6 +128,7 @@ struct CO2StartSheet: View {
             .fullScreenCover(isPresented: $isPlacingWithCamera) {
                 AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
                     place = .placed(position)
+                    heightField.placed(at: position, floorY: model.floorY)
                 }, cannotPlaceCO2Sensor: {
                     place = place.afterPlacingFailed
                     couldNotPlace = true
