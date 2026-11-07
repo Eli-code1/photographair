@@ -277,8 +277,16 @@ struct RoomDetailView: View {
             .accessibilityIdentifier("room.hvacCandidatesButton")
         case .placeSamplersAndVents:
             // Task b85: once samplers are placed, placing again is a plain row, not the big button.
-            Button(RoomScreenRules.title(of: .placeSamplersAndVents), systemImage: "mappin.and.ellipse") { open(.annotate) }
-                .accessibilityIdentifier("room.annotateButton")
+            // Drawn like its neighbors: the words in the text color, the symbol in the tint.
+            Button { open(.annotate) } label: {
+                Label {
+                    Text(RoomScreenRules.title(of: .placeSamplersAndVents))
+                        .foregroundStyle(Color.primary)
+                } icon: {
+                    Image(systemName: "mappin.and.ellipse")
+                }
+            }
+            .accessibilityIdentifier("room.annotateButton")
         case .scanAgain:
             Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
                 .disabled(!environment.isLiDARSupported)
