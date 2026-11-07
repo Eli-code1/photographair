@@ -55,6 +55,23 @@ extension IPadDrive {
         await pause(4)
         try await guidedSession(named: "most change in two hours", window: IPadDriveLogWindow.mostChange(in: log, minutes: 120), sensor: sensor, model: model, directory: directory)
         model.pageDisappeared()
+        await everyWindowOfTheLastDay(log)
+    }
+
+    /// Task b85: what real readings in the owner's room give. Every 2 hour window of the last 24 hours, one
+    /// an hour, read as a finished reading: the page's own reason, then what Work out gives for one person
+    /// throughout and for each answer to the question about a fall. The rules answer, so every line is a note.
+    private func everyWindowOfTheLastDay(_ log: [CO2Reading]) async {
+        let windows = IPadDriveLogWindow.every(in: log, minutes: 120, stepMinutes: 60, withinHours: 24)
+        let volume = Self.statedVolumeCubicMeters
+        let people = Self.enteredPeople
+        note("every window of the last day", "windows=\(windows.count) minutes=120 step=60 people=\(people) volume=\(volume) m3")
+        for (index, window) in windows.enumerated() {
+            let outcome = await Task.detached(priority: .userInitiated) {
+                IPadDriveWindowSweep.outcome(of: window, log: log, volumeCubicMeters: volume, people: people)
+            }.value
+            note("window \(index + 1)", outcome.line)
+        }
     }
 
     /// The real setup, then what the sensor says afterwards, read back over its own connection.

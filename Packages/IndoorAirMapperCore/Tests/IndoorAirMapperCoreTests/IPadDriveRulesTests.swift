@@ -114,6 +114,57 @@ final class IPadDriveRulesTests: XCTestCase {
         XCTAssertNil(IPadDriveLogWindow.mostChange(in: [], minutes: 120))
     }
 
+    // MARK: Task b85: every window of the last day
+
+    func testEveryWindowOfTheLastDayStepsBackFromTheNewestReading() throws {
+        // Two days of minutes.
+        let readings = log(Array(repeating: 500, count: 48 * 60))
+        let windows = IPadDriveLogWindow.every(in: readings, minutes: 120, stepMinutes: 60, withinHours: 24)
+        let last = try XCTUnwrap(readings.last?.time)
+        // 2 hour windows, one an hour, all inside the last 24 hours: 23 of them, oldest first.
+        XCTAssertEqual(windows.count, 23)
+        XCTAssertTrue(windows.allSatisfy { abs($0.duration - 7200) < 0.001 })
+        let newest = try XCTUnwrap(windows.last)
+        XCTAssertGreaterThan(newest.end, last)
+        XCTAssertLessThanOrEqual(newest.end.timeIntervalSince(last), 1)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(windows.first).start, newest.end.addingTimeInterval(-24 * 3600))
+        XCTAssertEqual(zip(windows, windows.dropFirst()).map { $1.start.timeIntervalSince($0.start) }, Array(repeating: 3600, count: 22))
+    }
+
+    func testEveryWindowOfAShortLogStaysInsideIt() throws {
+        let readings = log(Array(repeating: 500, count: 200))
+        let windows = IPadDriveLogWindow.every(in: readings, minutes: 120, stepMinutes: 60, withinHours: 24)
+        let first = try XCTUnwrap(readings.first?.time)
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertTrue(windows.allSatisfy { $0.start >= first })
+        XCTAssertTrue(IPadDriveLogWindow.every(in: [], minutes: 120, stepMinutes: 60, withinHours: 24).isEmpty)
+    }
+
+    func testAWindowsOutcomeSaysWhatThePageWouldSayAndWhatEachAnswerGives() throws {
+        // Flat for 20 minutes, a rise of 400 ppm over an hour with one person, then everyone leaves and it falls.
+        var values = Array(repeating: 520, count: 20)
+        values += (0..<60).map { 520 + Int(400 * (1 - exp(-Double($0) / 30))) }
+        let top = values.last ?? 0
+        values += (0..<60).map { 440 + Int(Double(top - 440) * exp(-Double($0) / 25)) }
+        let readings = log(values)
+        let window = DateInterval(start: start, end: start.addingTimeInterval(Double(values.count) * 60))
+        let outcome = IPadDriveWindowSweep.outcome(of: window, log: readings, volumeCubicMeters: 40, people: 1)
+        XCTAssertNil(outcome.whyNot)
+        XCTAssertGreaterThan(outcome.swingPPM, 300)
+        XCTAssertNotNil(outcome.fall)
+        XCTAssertEqual(outcome.tries.map(\.answer), ["one person throughout", "everyone left at the fall", "air changed at the fall"])
+        XCTAssertTrue(outcome.line.contains("whyNot=none"), outcome.line)
+        XCTAssertTrue(outcome.line.contains("everyone left at the fall"), outcome.line)
+
+        // A flat hour: the page's own reason, and nothing is tried.
+        // A wobble, as a real sensor has: a reading that never changes is flagged as stuck.
+        let flat = log((0..<60).map { 600 + ($0 % 4) * 3 })
+        let still = IPadDriveWindowSweep.outcome(of: DateInterval(start: start, duration: 3600), log: flat, volumeCubicMeters: 40, people: 1)
+        XCTAssertEqual(still.whyNot, .tooLittleChange)
+        XCTAssertTrue(still.tries.isEmpty)
+        XCTAssertTrue(still.line.contains("whyNot=tooLittleChange"), still.line)
+    }
+
     // MARK: A room made of what the camera sees
 
     private func wall(center: SIMD3<Float>, normal: SIMD3<Float>, width: Float, height: Float) -> IPadDriveSeenPlane {
