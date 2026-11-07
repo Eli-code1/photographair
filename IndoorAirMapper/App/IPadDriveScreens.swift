@@ -107,8 +107,24 @@ extension IPadDrive {
         let aimLine = model.sensorAim?.line ?? "none"
         note("the sensor zones in the shot", "zones=\(zones?.zones.count ?? 0) wallStrips=\(zones?.band?.strips.count ?? 0) aim=\"" + aimLine + "\"")
         await cameraShot("co2-placement")
-        // Fix round 1: the iPad inside a zone, which reads as a light amber wash.
         let keptView = AnnotateARView.Coordinator.debugCurrent?.debugArView
+        // Fix round 2: real surfaces in front of a zone hide it, only while placing.
+        let occlusionWhilePlacing = keptView?.environment.sceneUnderstanding.options.contains(.occlusion)
+        note("occlusion of the sensor zones", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found")")
+        // Fix round 2: the iPad may stand too close to anything to measure (aim="none"), so one shot judges a
+        // made-up point 0.75 m above the made-up chair instead, inside its zone: the marker and its line show and
+        // the chair's zone is the strong one. Debug builds only; a person always sees the real aim.
+        if case .grownBox(let chair, _, _)? = model.sensorZones?.zones.first(where: { $0.thing == .chair })?.shape {
+            model.debugAimPoint = chair.position + SIMD3(0, 0.75, 0)
+            await pause(1.5)
+            let madeUpLine = model.sensorAim?.line ?? "none"
+            note("the aim marker at a made-up point by the chair", "aim=\"" + madeUpLine + "\" strongZone=\(model.sensorAim?.strongZoneID != nil)")
+            await cameraShot("co2-placement-aim")
+            model.debugAimPoint = nil
+        } else {
+            note("the aim marker at a made-up point by the chair", "the made-up chair has no zone")
+        }
+        // Fix round 1: the iPad inside a zone, which reads as a light amber wash.
         if await moveTheChairUnderTheIPad(projectID: room.project.id, roomID: room.room.id) {
             await model.debugRemakeSensorZones()
             await pause(1)
@@ -128,6 +144,8 @@ extension IPadDrive {
         if let keptView {
             let left = Self.sensorZoneEntities(in: keptView.scene.anchors.compactMap { $0 as? Entity })
             check(left == 0, "no sensor zones left after the screen closes", "left=\(left)")
+            let occlusionAfter = keptView.environment.sceneUnderstanding.options.contains(.occlusion)
+            note("occlusion of the sensor zones", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found") afterTheScreenClosed=\(occlusionAfter)")
         } else {
             note("no sensor zones left after the screen closes", "the camera view wasn't found, so not counted")
         }

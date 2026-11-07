@@ -844,6 +844,8 @@ final class ARSessionManager {
 
     /// What a screen left behind must not show on the next one.
     private static func empty(_ view: ARView) {
+        // Task b89, fix round 2: as a new view, whatever a screen switched on (the zones' occlusion).
+        view.environment.sceneUnderstanding.options = []
         for anchor in view.scene.anchors.map({ $0 }) {
             view.scene.removeAnchor(anchor)
         }
