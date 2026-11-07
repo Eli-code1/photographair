@@ -203,6 +203,9 @@ final class CO2DesignShotsUITests: XCTestCase {
         XCTAssertFalse(element("co2.pageLine", in: app).exists, "only before the first reading")
         save("27-dark-past-list")
         both("11-past-list")
+        // Task b86 (the re-review's M5): the row of a reading worked out before the new method says to open it.
+        let old = element("co2.pastSession.1", in: app)
+        XCTAssertTrue(old.label.contains("Open this reading and tap Work Out the Fresh Air."), old.label)
 
         // Long enough, nothing worked out, a window change from the room's log already in the form.
         open(0, in: app)
@@ -341,6 +344,14 @@ final class CO2DesignShotsUITests: XCTestCase {
         app.swipeUp()
         XCTAssertTrue(element("co2.air.risk", in: app).waitUntilExists(timeout: 5))
         both("42-new-answer-outdoor-air-estimate-open")
+        // Task b86: the beta's line about this app says what is true now.
+        let ours = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "It gives a number only when the air coming in looks like outdoor air.")).firstMatch
+        for _ in 0..<4 {
+            guard !(ours.exists && ours.isHittable) else { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(ours.exists, "the new beta text")
+        both("50-beta-text-now")
         back(app)
 
         open(1, in: app)
