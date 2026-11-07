@@ -11,6 +11,12 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         case rough
         /// No rate: too little to read, or the curve isn't a fall.
         case none
+        /// A file from a later build said something this build doesn't know: not worth losing the file for.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = Quality(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     public enum Reason: String, Codable, Sendable, CaseIterable {
@@ -30,19 +36,35 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         case wideRange
         /// The whole-reading fit's breathing sat on an end of the adult range.
         case breathingUnsettled
+        /// Someone stayed, and their breath at an adult's rate at home would need incoming air below 380 ppm (or
+        /// below zero): the people count or the breathing doesn't fit the reading, so no level is said.
+        case breathingDoesNotFit
         /// More than three times the same day's good long fall: off the headline (the door question decides).
         case shortFastFall
         // A note that changes nothing by itself.
         /// The monitor sat within a metre of a seat or bed; the stricter breath screen ran.
         case monitorNearPeople
+        /// A file from a later build said something this build doesn't know: not worth losing the file for.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = Reason(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     /// Which fit the rate came from.
     public enum Method: String, Codable, Sendable, CaseIterable {
         /// The fall after everyone left, the background free (the main method).
         case fallAfterEveryoneLeft
-        /// The whole reading with the people named (Batterman's transient fit), when no empty fall gives a rate.
+        /// The whole reading with the people named (Batterman's transient fit). Since fix round 1 never the answer:
+        /// it rides along in `wholeReadingFit`, for the export and Diagnostics.
         case wholeReadingWithPeople
+        /// A file from a later build said something this build doesn't know: not worth losing the file for.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = Method(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     /// What the room traded air with, by the fitted background.
@@ -53,6 +75,31 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         case houseAir
         /// No settled background to say.
         case unclear
+        /// A file from a later build said something this build doesn't know: not worth losing the file for.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = IncomingAir(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
+    /// Why no infection estimate goes with this answer (the owner, 2026-11-06: CAiMIRA's risk takes the incoming
+    /// air as free of virus, so the new rate stands in for its rate only when the incoming air is outdoor-like).
+    public enum RiskLeftOut: String, Codable, Sendable, CaseIterable {
+        case noRate
+        /// The room traded air with the rest of the house, which isn't free of what people breathe out.
+        case houseAir
+        case incomingAirUnclear
+        /// CO2 can't see what an air cleaner removes.
+        case airCleaner
+        case nobodyInTheRoom
+        case noRoomSize
+        /// A file from a later build said something this build doesn't know: not worth losing the file for.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = RiskLeftOut(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     public var quality: Quality
@@ -82,9 +129,15 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     public var placement: MonitorPlacementCheck?
     /// People still in the room during the fall (0: everyone left).
     public var peopleDuringFall: Int = 0
+    /// The room's size the answer was worked out with, so a scan since can mark it out of date.
+    public var volumeCubicMeters: Double?
+    /// The chance, in percent, for one other person, from one infected person, by CAiMIRA's Monte Carlo with this
+    /// rate (`CO2AirExchange.withRisk`). Nil with `riskLeftOut`.
+    public var infectionRiskPercent: Double?
+    public var riskLeftOut: RiskLeftOut?
 
-    /// A rate to show: good or rough.
-    public var hasRate: Bool { quality != .none && ratePerHour != nil }
+    /// A rate to show: good or rough (an unknown quality from a later build isn't one).
+    public var hasRate: Bool { (quality == .good || quality == .rough) && ratePerHour != nil }
 
     static func nothing(reason: Reason, setAsides: [AirExchangeSetAside], monitorNearPeople: Bool, settleSkipMinutes: Double,
                         stretch: DateInterval? = nil, fit: FreeBackgroundDecayFit? = nil, noise: Double? = nil) -> AirExchangeResult {
@@ -120,9 +173,15 @@ public enum AirExchangeMethod {
     /// A background within twice the sensor's stated error of outdoor air is outdoor-like: the same margin the
     /// app's CAiMIRA check uses for a fall levelling off (docs/CAIMIRA.md).
     public static let outdoorMarginInSensorErrors = 2.0
-    /// "Poor fit": error more than about three times the stretch's own minute-to-minute noise, or R squared
-    /// below 0.94 (Batterman 2017).
+    /// "Poor fit": error more than about three times the stretch's own noise, or R squared below 0.94 (Batterman
+    /// 2017). The error is of five-minute means, so it is held to the means' own noise, the minute noise over the
+    /// square root of five (fix round 1, the review's note 10): three times the minute noise let a bend of 30 ppm pass.
     public static let poorFitNoiseMultiple = 3.0
+
+    /// The most a fit's error may be, from the stretch's minute noise.
+    static func poorFitLimitPPM(minuteNoise: Double) -> Double {
+        poorFitNoiseMultiple * minuteNoise / AirExchangeBins.binMinutes.squareRoot()
+    }
     public static let poorFitRSquared = 0.94
     /// "Good" only when the 95 percent range lies within 20 percent either side of the rate: about a 10 percent
     /// standard error, the statistical error E741 aims for over one time constant (Laussmann and Helm 2011). On
@@ -131,8 +190,10 @@ public enum AirExchangeMethod {
     /// "Short fast fall": more than three times the same day's good long-fall rate (the report; Du et al. 2012).
     public static let shortFastFallMultiple = 3.0
 
-    /// The settle is never shorter than the sensor's own settle after it was placed (`CO2SessionRules.settleMinutes`).
-    public static let shortestSettleSkipMinutes = Double(CO2SessionRules.settleMinutes)
+    /// The settle is never shorter than 15 minutes (fix round 1, the review's note 9): the first fit it is read from
+    /// includes the cloud that hasn't mixed yet, which makes it faster, and mixing without a fan doesn't speed up
+    /// with the air exchange. Half of Few and Elwell's 30 minutes; judgment.
+    public static let shortestSettleSkipMinutes = 15.0
 
     /// The rate from the fall after people left at `emptyFrom`, until someone came back at `emptyUntil` (nil: the
     /// end of the readings), with `peopleDuringFall` still in the room (0: everyone left). `readings` is the whole
@@ -141,7 +202,7 @@ public enum AirExchangeMethod {
     /// The settle (nil: worked out) is Few and Elwell's 30 minutes, or half a time constant when the fall is faster
     /// than that, read from a first fit of the whole fall: they set 30 minutes in homes whose time constant is
     /// hours, and a room that changes its air in 20 minutes mixes a cloud away as fast. Half a time constant keeps
-    /// 60 percent of the fall to read. Never under the sensor's 5 minute settle. A ruling, not from a paper.
+    /// 60 percent of the fall to read. Never under 15 minutes. A ruling, not from a paper.
     ///
     /// With people still in the room the fall heads for the incoming air plus their breath, so the incoming air is
     /// the fitted level less N x G / (V x rate) with Persily's G for an adult at home; the rate needs no G.
@@ -167,7 +228,7 @@ public enum AirExchangeMethod {
         guard highest - lowest >= minimumSwingPPM else { return nothing(.tooLittleChange) }
         guard let fit = fallFit(means, noise: noise) else { return nothing(.notAFall) }
         guard fit.startExcessPPM > 0 else { return nothing(.notAFall, fit: fit) }
-        guard fit.rootMeanSquarePPM <= poorFitNoiseMultiple * noise, fit.rSquared >= poorFitRSquared else { return nothing(.poorFit, fit: fit) }
+        guard fit.rootMeanSquarePPM <= poorFitLimitPPM(minuteNoise: noise), fit.rSquared >= poorFitRSquared else { return nothing(.poorFit, fit: fit) }
         let covered = fit.ratePerHour * stretch.duration / 3600
         guard covered >= roughTimeConstants else { return nothing(.shorterThanHalfATimeConstant, fit: fit) }
 
@@ -180,18 +241,25 @@ public enum AirExchangeMethod {
         if !fit.rangeIsOpen && halfWidth > goodRangeShare * fit.ratePerHour { reasons.append(.wideRange) }
         let quality: AirExchangeResult.Quality = reasons.isEmpty ? .good : .rough
         if near { reasons.append(.monitorNearPeople) }
-        // The incoming air: the fitted level, less the breath of whoever stayed.
+        // The incoming air: the fitted level, less the breath of whoever stayed. A level under 380 ppm (the fit's own
+        // floor, below any outdoor air) means the people or the breathing don't fit the reading: no level, rough.
         var incoming: Double? = fit.backgroundPPM
+        var finalQuality = quality
         if peopleDuringFall > 0 {
             if let volume = room.volumeCubicMeters, volume > 0 {
                 let breath: Double = Double(peopleDuringFall) * PersilyGeneration.adultAtHome * 3.6e6 / (volume * fit.ratePerHour)
                 incoming = fit.backgroundPPM - breath
+                if let level = incoming, level < lowestBackgroundPPM {
+                    incoming = nil
+                    finalQuality = .rough
+                    reasons.insert(.breathingDoesNotFit, at: reasons.firstIndex(of: .monitorNearPeople) ?? reasons.count)
+                }
             } else {
                 incoming = nil
             }
         }
         let kind: AirExchangeResult.IncomingAir = incoming.map { incomingAir(backgroundPPM: $0, onBound: fit.backgroundOnBound) } ?? .unclear
-        var result = AirExchangeResult(quality: quality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
+        var result = AirExchangeResult(quality: finalQuality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
                                        backgroundPPM: incoming, incomingAir: kind,
                                        stretch: stretch, timeConstantsCovered: covered, fit: fit, minuteNoisePPM: noise, settleSkipMinutes: skip,
                                        setAsides: setAsides, monitorNearPeople: near)
@@ -207,7 +275,7 @@ public enum AirExchangeMethod {
     }
 
     /// The settle for this fall: 30 minutes, or half the time constant of a first fit over the whole fall when
-    /// that is shorter (and the first fit is a clean fall), never under 5 minutes.
+    /// that is shorter (and the first fit is a clean fall), never under 15 minutes.
     static func settleSkip(_ sorted: [AirExchangeReading], from: Date, until: Date?, setAsides: [AirExchangeSetAside]) -> Double {
         let whole = longestPiece(sorted, from: from, until: until, setAsides: setAsides)
         guard let first = whole.first else { return settleSkipMinutes }
@@ -245,7 +313,7 @@ public enum AirExchangeMethod {
         guard let fit = TransientMassBalanceFit.fit(readings: used, occupancy: occupancy, volumeCubicMeters: volume) else {
             return nothing(.notAFall, stretch: stretch, noise: noise)
         }
-        guard fit.rootMeanSquarePPM <= poorFitNoiseMultiple * noise, fit.rSquared >= poorFitRSquared else {
+        guard fit.rootMeanSquarePPM <= poorFitLimitPPM(minuteNoise: noise), fit.rSquared >= poorFitRSquared else {
             return nothing(.poorFit, stretch: stretch, fit: fit, noise: noise)
         }
         let covered: Double = fit.ratePerHour * stretch.duration / 3600

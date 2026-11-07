@@ -13,6 +13,12 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         case lowerToHeadHeight
         case fartherFromWindowOrDoor
         case fartherFromSupplyVent
+        /// A file from a later build said something this build doesn't know: no line on the screen.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = Advice(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     public enum Verdict: Codable, Equatable, Hashable, Sendable {
@@ -21,6 +27,32 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         case advice([Advice])
         /// No placed spot to judge.
         case notPlaced
+        /// A file from a later build had a verdict this build doesn't know.
+        case unknown
+
+        /// The file's shape, as Swift writes an enum with a value: `{"fine": {}}`, `{"advice": {"_0": [...]}}`.
+        private enum Stored: Codable {
+            case fine
+            case advice([Advice])
+            case notPlaced
+        }
+
+        public init(from decoder: any Decoder) throws {
+            switch try? Stored(from: decoder) {
+            case .fine: self = .fine
+            case .advice(let advice): self = .advice(advice)
+            case .notPlaced: self = .notPlaced
+            case nil: self = .unknown
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            switch self {
+            case .fine: try Stored.fine.encode(to: encoder)
+            case .advice(let advice): try Stored.advice(advice).encode(to: encoder)
+            case .notPlaced, .unknown: try Stored.notPlaced.encode(to: encoder)
+            }
+        }
     }
 
     /// From the scanned floor, or the height the person gave when the room has no floor.
@@ -57,7 +89,12 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
             .map { distance(from: point, toBox: $0.transform, size: $0.dimensions.simd) }.min()
         let openings = geometry?.surfaces.filter { (surface: RoomSurface) -> Bool in surface.kind == .door || surface.kind == .window || surface.kind == .opening }
             .map { distance(from: point, toBox: $0.transform, size: SIMD3($0.dimensions.x, $0.dimensions.y, 0)) }.min()
-        let supplies = vents.filter { $0.type == .supply }.map { Double(simd_distance(point, $0.transform.position)) }.min()
+        // To the grille's nearest edge, near enough: its centre less half its longer side (fix round 1, the review's
+        // note 16). A vent's own plane isn't fixed by its transform, so its rectangle isn't drawn exactly.
+        let supplies = vents.filter { $0.type == .supply }.map { (vent: HVACAnnotation) -> Double in
+            let half: Double = max(vent.widthMeters ?? 0, vent.heightMeters ?? 0) / 2
+            return max(Double(simd_distance(point, vent.transform.position)) - half, 0)
+        }.min()
 
         var advice: [Advice] = []
         if let seats, seats < minimumFromPeopleMeters { advice.append(.fartherFromSeatOrBed) }

@@ -43,11 +43,14 @@ final class AirExchangeMethodTests: XCTestCase {
         XCTAssertEqual(result.incomingAir, .unclear)
     }
 
-    /// A fall at 3 an hour settles for half its time constant, 10 minutes; one at 0.4 an hour for the full 30.
+    /// A fall at 1.5 an hour settles for half its time constant, 20 minutes; one at 3 an hour for the floor of 15
+    /// (half its time constant is 10); one at 0.4 an hour for the full 30.
     func testAFastFallSettlesForHalfATimeConstant() throws {
         var synthetic = AirExchangeSyntheticReadings(seed: 11)
+        let quicker = estimate(synthetic.readings(minutes: 150, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 1.5, excess: 1_000)))
+        XCTAssertEqual(quicker.settleSkipMinutes, 20, accuracy: 2)
         let fast = estimate(synthetic.readings(minutes: 120, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 3, excess: 1_000)))
-        XCTAssertEqual(fast.settleSkipMinutes, 10, accuracy: 1)
+        XCTAssertEqual(fast.settleSkipMinutes, 15)
         XCTAssertEqual(try XCTUnwrap(fast.ratePerHour), 3, accuracy: 0.3)
         let slow = estimate(synthetic.readings(minutes: 330, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 500)))
         XCTAssertEqual(slow.settleSkipMinutes, 30)

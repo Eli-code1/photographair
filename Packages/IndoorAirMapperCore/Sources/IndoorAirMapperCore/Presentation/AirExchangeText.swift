@@ -1,8 +1,15 @@
 import Foundation
 
-/// The words for the new fresh air result (task b85j) and for where the sensor sits. With no rate from the new
-/// method the screens keep the CAiMIRA fit's own lines (its number only when its checks pass, else its doubt or
-/// refusal), so a reading never loses what it said before. The answer's lines are
+/// Which answer a finished reading shows: the new method's, its reason when it has no rate (the owner, 2026-11-06:
+/// never CAiMIRA's number on a screen then), or, for a reading worked out before this build, what it said then.
+public enum CO2AirAnswerChoice: Equatable, Sendable {
+    case newAnswer(AirExchangeResult)
+    case noRate(String)
+    case legacy
+}
+
+/// The words for the new fresh air result (task b85j) and for where the sensor sits. CAiMIRA's number stays in the
+/// export and Settings > Diagnostics. The answer's lines are
 /// `AppMessage.roomCO2AirExchange` (information, and the one-sensor note shouldKnow); the placement advice is
 /// `AppMessage.roomCO2SensorPlacement` (shouldKnow). How a stretch was found, the fit's numbers and reasons stay
 /// in the export, the flight recorder and Settings > Diagnostics; a screen says at most that a stretch was left out.
@@ -35,7 +42,7 @@ public enum AirExchangeText {
             return "The air coming in held about \(tens(level)) ppm of CO2, so most of it came from other rooms, not outdoors."
         case .outdoorLike:
             return "The air coming in held about \(tens(level)) ppm of CO2, about what outdoor air holds."
-        case .unclear:
+        case .unclear, .unknown:
             return nil
         }
     }
@@ -54,6 +61,42 @@ public enum AirExchangeText {
         return "\(outdoorsLeftOut) It read about \(tens(readOutside)) ppm outside, a good sign it reads true."
     }
 
+    /// What the answer says under its headline: what came in, then each kind of stretch left out. The CO2 page and
+    /// the Airflow panel of Review in 3D say the same.
+    public static func answerLines(_ result: AirExchangeResult, readings: [AirExchangeReading]) -> [String] {
+        [incomingLine(result)].compactMap { $0 } + leftOutLines(result, readings: readings)
+    }
+
+    /// The answer a reading shows. With a saved new answer: its rate, or its reason. Without one: the old lines.
+    public static func choice(for air: CO2SessionAir) -> CO2AirAnswerChoice {
+        guard let exchange = air.exchange else { return .legacy }
+        if exchange.hasRate { return .newAnswer(exchange) }
+        return .noRate(whyNoRate(exchange) ?? noRateLine)
+    }
+
+    /// Why the new method has no rate, as what to do next time, in calm words. Nil with a rate.
+    public static func whyNoRate(_ result: AirExchangeResult) -> String? {
+        guard !result.hasRate else { return nil }
+        let reason = result.reasons.first { $0 != .monitorNearPeople } ?? .noFallReadings
+        switch reason {
+        case .noFallReadings:
+            return "The app couldn't tell how fast the air changes: mark when everyone left, so it can read how CO2 falls after that."
+        case .tooShort:
+            return "The app couldn't tell how fast the air changes: this reading's fall was too short. Next time, keep reading for at least an hour and a half after everyone leaves."
+        case .tooLittleChange:
+            return "The app couldn't tell how fast the air changes: CO2 fell by less than 100 ppm after everyone left. Next time, keep reading longer, or have more people in the room before they leave."
+        case .shorterThanHalfATimeConstant:
+            return "The app couldn't tell how fast the air changes: this room's air changes slowly, so next time keep reading for a few hours after everyone leaves."
+        case .notAFall, .poorFit:
+            return "The app couldn't tell how fast the air changes: CO2 didn't fall the way an empty room's does. Check when everyone left and when a window or door changed."
+        case .shorterThanATimeConstant, .smallExcess, .backgroundUnsettled, .rangeOpen, .wideRange, .breathingUnsettled, .breathingDoesNotFit,
+             .shortFastFall, .monitorNearPeople, .unknown:
+            return noRateLine
+        }
+    }
+
+    public static let noRateLine = "The app couldn't tell how fast the air changes from this reading. A longer reading after everyone leaves will tell."
+
     /// One line per kind of stretch left out inside the reading, breath first. Gaps and calibration steps say
     /// nothing here: the reading's own lines already say what was lost.
     public static func leftOutLines(_ result: AirExchangeResult, readings: [AirExchangeReading]) -> [String] {
@@ -71,10 +114,11 @@ public enum AirExchangeText {
     /// One line per piece of advice, in the check's order. Empty when the spot is fine or wasn't placed.
     public static func placementLines(_ check: MonitorPlacementCheck?) -> [String] {
         guard let check, case .advice(let advice) = check.verdict else { return [] }
-        return advice.map(placementLine)
+        return advice.compactMap(placementLine)
     }
 
-    public static func placementLine(_ advice: MonitorPlacementCheck.Advice) -> String {
+    /// Nil for advice from a later build this one doesn't know.
+    public static func placementLine(_ advice: MonitorPlacementCheck.Advice) -> String? {
         switch advice {
         case .fartherFromSeatOrBed:
             return "Move the sensor at least 1 m from where people sit or sleep, so their breath doesn't reach it first."
@@ -86,6 +130,8 @@ public enum AirExchangeText {
             return "Move the sensor at least 1 m from windows and doors, so a draft doesn't decide what it reads."
         case .fartherFromSupplyVent:
             return "Move the sensor at least 1 m from the supply vent, so it reads the room's air, not the air coming in."
+        case .unknown:
+            return nil
         }
     }
 
@@ -122,7 +168,13 @@ public enum AirExchangeText {
             case .fine: rows.append((label: "Sensor placement", value: "fine"))
             case .notPlaced: rows.append((label: "Sensor placement", value: "not placed"))
             case .advice(let advice): rows.append((label: "Sensor placement", value: advice.map(\.rawValue).joined(separator: ", ")))
+            case .unknown: rows.append((label: "Sensor placement", value: "unknown"))
             }
+        }
+        if let risk = result.infectionRiskPercent {
+            rows.append((label: "Infection estimate percent", value: number(risk, 3) + " (from this rate)"))
+        } else if let leftOut = result.riskLeftOut {
+            rows.append((label: "Infection estimate", value: "none: " + leftOut.rawValue))
         }
         if let caimira {
             let rates: String = caimira.airChangesPerHour.map { number($0) }.joined(separator: ", then ")
@@ -139,8 +191,8 @@ public enum AirExchangeText {
 
     // MARK: Every text, for the message table
 
-    /// The answer's texts with example numbers: a good outdoor-like answer, a rough house-air one, and the lines
-    /// for stretches left out.
+    /// The answer's texts with example numbers: a good outdoor-like answer, a rough house-air one, the lines for
+    /// stretches left out, and every reason there's no rate.
     public static var answerExamples: [String] {
         var outdoor = AirExchangeResult.nothing(reason: .noFallReadings, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
         outdoor.quality = .good
@@ -158,6 +210,11 @@ public enum AirExchangeText {
             texts += [headline(result), detail(result), incomingLine(result)].compactMap { $0 }
         }
         texts += [breathLeftOut, outdoorsLeftOut, outdoorsLeftOut(readOutside: 420)]
+        for reason in AirExchangeResult.Reason.allCases {
+            var none = AirExchangeResult.nothing(reason: reason, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
+            none.reasons = [reason]
+            if let line = whyNoRate(none), !texts.contains(line) { texts.append(line) }
+        }
         return texts
     }
 

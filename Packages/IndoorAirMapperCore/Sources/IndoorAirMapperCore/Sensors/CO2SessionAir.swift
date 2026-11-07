@@ -355,7 +355,7 @@ public enum CO2AirRules {
     }
 
     /// Half a percent: a saved number and its scan read back the same, and a new scan never lands this close.
-    private static let roomSizeTolerance = 0.005
+    static let roomSizeTolerance = 0.005
 
     /// The most people in the room during a stretch, by the fit's reading of the changes.
     public static func mostPeople(in stretch: DateInterval, changes: [CO2SessionAir.PeopleChange]) -> Int {

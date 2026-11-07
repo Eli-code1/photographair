@@ -67,6 +67,8 @@ public struct TransientMassBalanceFit: Codable, Equatable, Hashable, Sendable {
         let solved = rates.map { solve(rate: $0, times: times, ppm: ppm, changes: changes, bounds: bounds, breath: breathBounds) }
         guard let bestIndex = solved.indices.min(by: { solved[$0].squares < solved[$1].squares }) else { return nil }
         let best = solved[bestIndex]
+        // No way of holding the bounds worked at any rate: nothing to say, and nothing that isn't a number for the file.
+        guard best.squares.isFinite, best.start.isFinite, best.background.isFinite, best.breath.isFinite else { return nil }
         let range = FreeBackgroundDecayFit.profileRange(rates: rates, squares: solved.map(\.squares), best: bestIndex, points: ppm.count)
         let rate = rates[bestIndex]
         let mean: Double = ppm.reduce(0, +) / Double(ppm.count)

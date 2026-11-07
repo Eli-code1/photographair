@@ -11,10 +11,14 @@ struct AirExchangeSyntheticReadings {
 
     private var generator: Caimira.SeededGenerator
     private let bandInDeviations: Double
+    /// How much of one minute's noise carries into the next (an AR(1)); 0 is independent minutes.
+    private let correlation: Double
+    private var carried = 0.0
 
-    init(seed: UInt64, bandInDeviations: Double = 3) {
+    init(seed: UInt64, bandInDeviations: Double = 3, correlation: Double = 0) {
         generator = Caimira.SeededGenerator(seed: seed)
         self.bandInDeviations = bandInDeviations
+        self.correlation = correlation
     }
 
     /// A normal number, by Box and Muller.
@@ -27,7 +31,8 @@ struct AirExchangeSyntheticReadings {
     /// One reading as the sensor would give it.
     mutating func noisy(_ clean: Double) -> Double {
         let deviation = (10 + 0.03 * clean) / bandInDeviations
-        return (clean + deviation * gaussian()).rounded()
+        carried = correlation * carried + (1 - correlation * correlation).squareRoot() * gaussian()
+        return (clean + deviation * carried).rounded()
     }
 
     /// `minutes` readings from `start`, one a minute, from the clean curve and temperature (minute number in).

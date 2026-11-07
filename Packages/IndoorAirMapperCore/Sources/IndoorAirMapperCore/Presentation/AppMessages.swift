@@ -499,7 +499,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2StopEarly: return CO2StopWarning.allTexts
         case .roomCO2AirExchange: return AirExchangeText.answerExamples
         case .roomCO2AirExchangeNote: return [AirExchangeText.oneSensorNote]
-        case .roomCO2SensorPlacement: return MonitorPlacementCheck.Advice.allCases.map(AirExchangeText.placementLine)
+        case .roomCO2SensorPlacement: return MonitorPlacementCheck.Advice.allCases.compactMap(AirExchangeText.placementLine)
         case .roomCO2ReadingElsewhere:
             return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),
                     CO2SessionText.stopElsewhereAndStartHere(rooms: 1), CO2SessionText.stopElsewhereAndStartHere(rooms: 2), CO2SessionText.chooseWhereItSitsFirst]

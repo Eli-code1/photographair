@@ -25,8 +25,8 @@ public enum CO2AirExchange {
 
     /// The result to show and save. A fall comes first: each stretch of the form (between two rows, or to the end)
     /// with nobody in the room, or that starts where people left while someone stayed, is read, and the best kept.
-    /// When none gives a rate and people were named, the whole reading with the people (on the longest stretch
-    /// between changes of the air) gives it instead. The other fit rides along as the cross-check.
+    /// The whole reading with the people (on the longest stretch between changes of the air) rides along as the
+    /// cross-check, for the export and Diagnostics; it is never the answer.
     public static func result(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
                               placement: MonitorPlacementCheck?) -> AirExchangeResult {
         let all = readings(minutes)
@@ -56,7 +56,7 @@ public enum CO2AirExchange {
             switch result.quality {
             case .good: order = 2
             case .rough: order = 1
-            case .none: order = 0
+            case .none, .unknown: order = 0
             }
             return (order, -result.peopleDuringFall, result.stretch?.duration ?? 0)
         }
@@ -77,19 +77,69 @@ public enum CO2AirExchange {
             withPeople = AirExchangeMethod.estimateWithPeople(readings: inside, occupancy: occupancy, room: room)
         }
 
-        var chosen: AirExchangeResult
-        if let bestFall, bestFall.hasRate {
-            chosen = bestFall
-            chosen.wholeReadingFit = withPeople?.wholeReadingFit
-        } else if let withPeople, withPeople.hasRate {
-            chosen = withPeople
-        } else {
-            // Neither gives a rate: the fall's own reason when there was a fall to read, else the whole reading's.
-            chosen = bestFall ?? withPeople ?? AirExchangeResult.nothing(reason: .noFallReadings, setAsides: [], monitorNearPeople: room.monitorNearPeople,
-                                                                         settleSkipMinutes: AirExchangeMethod.settleSkipMinutes)
-            if chosen.wholeReadingFit == nil { chosen.wholeReadingFit = withPeople?.wholeReadingFit }
-        }
+        // The whole-reading fit is never the answer (the brief: for the export and Diagnostics, as a cross-check);
+        // it rides along beside whatever the falls said.
+        var chosen: AirExchangeResult = bestFall ?? AirExchangeResult.nothing(
+            reason: .noFallReadings, setAsides: withPeople?.setAsides ?? AirExchangeScreening.setAsides(all, room: room),
+            monitorNearPeople: room.monitorNearPeople, settleSkipMinutes: AirExchangeMethod.settleSkipMinutes)
+        chosen.wholeReadingFit = withPeople?.wholeReadingFit
+        chosen.volumeCubicMeters = volumeCubicMeters
         chosen.placement = placement
         return chosen
+    }
+
+    // MARK: The infection estimate (the owner, 2026-11-06)
+
+    /// How long the reading ran, first reading to last, in hours: the time the people are taken to be exposed, as
+    /// the CAiMIRA estimate takes it.
+    public static func readingHours(_ minutes: [CO2SessionMinute]) -> Double? {
+        let kept = readings(minutes)
+        guard let first = kept.first?.time, let last = kept.last?.time, last > first else { return nil }
+        return last.timeIntervalSince(first) / 3600
+    }
+
+    /// CAiMIRA's infection estimate with the new rate, only where its assumptions hold: CAiMIRA takes the incoming
+    /// air as free of virus (outdoor air), so the new rate stands in for its rate only when the incoming air is
+    /// outdoor-like. House air, an unclear level, no rate, an air cleaner or nobody in the room: no estimate, and
+    /// `riskLeftOut` says why. `hours` is how long the people were exposed (the reading's length), the answer's
+    /// stretch when not given.
+    public static func withRisk(_ result: AirExchangeResult, air: CO2SessionAir, volumeCubicMeters: Double?, hours: Double? = nil) -> AirExchangeResult {
+        var made = result
+        made.infectionRiskPercent = nil
+        made.riskLeftOut = nil
+        let most = occupancy(air).map(\.people).max() ?? 0
+        guard made.hasRate, let rate = made.ratePerHour, rate > 0 else { made.riskLeftOut = .noRate; return made }
+        switch made.incomingAir {
+        case .outdoorLike: break
+        case .houseAir: made.riskLeftOut = .houseAir; return made
+        case .unclear, .unknown: made.riskLeftOut = .incomingAirUnclear; return made
+        }
+        guard air.airCleanerRunning != true else { made.riskLeftOut = .airCleaner; return made }
+        guard most > 0 else { made.riskLeftOut = .nobodyInTheRoom; return made }
+        guard let volumeCubicMeters, volumeCubicMeters > 0 else { made.riskLeftOut = .noRoomSize; return made }
+        let exposedHours: Double = hours ?? ((made.stretch?.duration ?? 3600) / 3600)
+        let risk = try? CO2AirRules.infectionRisk(volume: volumeCubicMeters, ventilationTimes: [0, exposedHours], airChanges: [rate],
+                                                  hours: exposedHours, exposed: max(most - 1, 1))
+        // Not a number can't be saved in JSON, and would cost the whole sessions file.
+        if let risk, risk.isFinite { made.infectionRiskPercent = risk } else { made.riskLeftOut = .noRate }
+        return made
+    }
+
+    /// The infection estimate the beta section shows: the new answer's when there is one (none with house air),
+    /// CAiMIRA's own only for a reading worked out before this build.
+    public static func riskPercent(of air: CO2SessionAir) -> Double? {
+        if let exchange = air.exchange { return exchange.infectionRiskPercent.flatMap { $0.isFinite ? $0 : nil } }
+        return air.estimate?.infectionRiskPercent.flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    /// Whether the room's size moved under the answer shown: the new answer's own size, or CAiMIRA's for a
+    /// reading worked out before this build.
+    public static func roomSizeChanged(air: CO2SessionAir?, volumeCubicMeters: Double?) -> Bool {
+        guard let air else { return false }
+        if let exchange = air.exchange {
+            guard let saved = exchange.volumeCubicMeters, let volumeCubicMeters else { return false }
+            return abs(volumeCubicMeters - saved) > CO2AirRules.roomSizeTolerance * saved
+        }
+        return CO2AirRules.roomSizeChanged(since: air.estimate, volumeCubicMeters: volumeCubicMeters)
     }
 }

@@ -6,13 +6,19 @@ public struct AirExchangeSetAside: Codable, Equatable, Hashable, Sendable {
     public enum Reason: String, Codable, Sendable, CaseIterable {
         /// Someone breathed close to the monitor: a rise faster than the room can rise, then back down.
         case breathNearMonitor
-        /// The monitor was carried outdoors (or into the cold): a sharp temperature drop, outdoor-like CO2 and
-        /// lost readings together.
+        /// The monitor was carried outdoors (or into the cold): a sharp temperature drop with outdoor-like CO2, with
+        /// or without lost readings.
         case monitorOutdoors
         /// The readings stopped for longer than three logging intervals.
         case missingReadings
         /// The sensor's level moved in one step with nothing else changing: it set itself again.
         case calibrationStep
+        /// A file from a later build said something this build doesn't know: it still ends a fit window.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = Reason(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     public var start: Date
@@ -91,7 +97,9 @@ public enum AirExchangeScreening {
 
     // MARK: The monitor outdoors
 
-    /// "A temperature drop of 3 C or more within 10 minutes" (the report; inferred from physics, not validated).
+    /// "A temperature drop of 3 C or more within 10 minutes" (the report; inferred from physics, not validated). With
+    /// outdoor-like CO2 near it that is enough (fix round 1, the review's note 17): the Aranet4 keeps its own
+    /// history while carried, so a short trip often loses no reading. A lost reading nearby only moves the start.
     static let outdoorDropCelsius = 3.0
     static let outdoorDropMinutes = 10.0
     /// Outdoor air reads about 420 ppm; the report's band is 380 to 480.
@@ -233,8 +241,8 @@ public enum AirExchangeScreening {
                 if outdoorBandPPM.contains(reading.ppm) || reading.ppm < tooLow { firstOutdoor = reading.time; break }
             }
             let firstGap: (start: Date, end: Date)? = gaps.first { (gap: (start: Date, end: Date)) -> Bool in gap.end >= from && gap.start <= to }
-            guard let firstOutdoor, let firstGap else { continue }
-            let firstSign: Date = min(warm.time, firstGap.start, firstOutdoor)
+            guard let firstOutdoor else { continue }
+            let firstSign: Date = min(warm.time, firstGap?.start ?? firstOutdoor, firstOutdoor)
             let start: Date = firstSign.addingTimeInterval(-outdoorBeforeMinutes * 60)
             let warmAgain = temperatures[index...].first { $0.celsius >= warm.celsius - warmAgainWithinCelsius }
             let end = warmAgain.map { $0.time.addingTimeInterval(outdoorAfterWarmMinutes * 60) } ?? (readings.last?.time ?? cold.time)

@@ -134,6 +134,30 @@ final class AirExchangeValidationTests: XCTestCase {
         }
     }
 
+    /// Note 12 of the review: real one-minute noise is correlated, which makes ranges too narrow. The same closed
+    /// house (880 ppm, 0.25 an hour, 1.5 time constants, 20 seeds) with noise that carries 70 percent from one
+    /// minute to the next: how often a good result's range still holds the truth. Printed for the report.
+    func testCorrelatedNoise() throws {
+        print("CORRELATED | correlation | good | good ranges holding the truth | median error |")
+        for correlation in [0.0, 0.7] {
+            var good = 0, held = 0
+            var errors: [Double] = []
+            for seed in 200...219 as ClosedRange<UInt64> {
+                var synthetic = AirExchangeSyntheticReadings(seed: seed, correlation: correlation)
+                let readings = synthetic.readings(minutes: 391, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.25, excess: 400))
+                let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom)
+                if let rate = result.ratePerHour { errors.append(rate / 0.25 - 1) }
+                guard result.quality == .good, let range = result.rateRange else { continue }
+                good += 1
+                if range.contains(0.25) { held += 1 }
+            }
+            let sorted = errors.sorted()
+            let median = sorted.isEmpty ? Double.nan : sorted[sorted.count / 2]
+            print(String(format: "CORRELATED | %.1f | %d of 20 | %d of %d | %+.1f%% |", correlation, good, held, good, median * 100))
+            if correlation == 0 { XCTAssertGreaterThanOrEqual(held, good - 2) }
+        }
+    }
+
     /// The same houses on a shorter fall, two thirds of a time constant: never good.
     func testTheClosedHouseOnAShortFallIsRough() throws {
         for background in [700.0, 880, 1_000] {
@@ -153,12 +177,12 @@ final class AirExchangeValidationTests: XCTestCase {
     }
 
     /// At 5 an hour a full 30 minute settle would take 2.5 time constants and leave a room that started at 1,500 ppm
-    /// under 100 ppm to fall. The settle is half a time constant instead (6 minutes), so the fall is read.
+    /// under 100 ppm to fall. The settle is half a time constant instead, floored at 15 minutes, so the fall is read.
     func testTheSettlingSkipAtAFastRate() throws {
         var synthetic = AirExchangeSyntheticReadings(seed: 6)
         let readings = synthetic.readings(minutes: 150, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 5, excess: 1_080))
         let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: bedroom)
-        XCTAssertEqual(result.settleSkipMinutes, 6, accuracy: 1)
+        XCTAssertEqual(result.settleSkipMinutes, 15)
         XCTAssertTrue(result.hasRate, "\(result.reasons)")
         XCTAssertEqual(try XCTUnwrap(result.ratePerHour), 5, accuracy: 0.5)
         XCTAssertEqual(result.incomingAir, .outdoorLike)

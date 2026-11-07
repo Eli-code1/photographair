@@ -61,7 +61,7 @@ final class CO2AirExchangeTests: XCTestCase {
 
     /// The owner's 3:47 PM shape as t8's test made it (`CO2AirDesignTests.twoThenOne`): two people for 25 minutes,
     /// then one stays, 3 air changes an hour, 430 ppm a person. The fall where one person left is read with the
-    /// person still there, after a 10 minute settle (half a time constant). It gives a number once 60 minutes of
+    /// person still there, after a 15 minute settle (half a time constant, 10, floored at 15). It gives a number once 60 minutes of
     /// fall are left after the settle; on shorter falls it says too short, as the method's minimum data says.
     func testSomeoneWhoStayedGivesANumber() throws {
         let curve: (Double) -> Double = { minute in
@@ -164,10 +164,10 @@ final class CO2AirExchangeTests: XCTestCase {
         var finished = session(minutes: 240)
         finished.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 1)], exchange: answer(rate: 0.3, quality: .good, background: 880, incoming: .houseAir))
         XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), "About 0.3 air changes an hour, mostly with the rest of the house")
-        // No rate from the new method: the row says what it said before (here, the CAiMIRA refusal).
+        // No rate from the new method: its own reason, never the CAiMIRA refusal or number (the owner, 2026-11-06).
         finished.air?.exchange = AirExchangeResult.nothing(reason: .tooShort, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
         finished.air?.refusal = CO2AirRules.Refusal.tooLittleChange.rawValue
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), CO2SessionText.airNeedsChange)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), AirExchangeText.whyNoRate(finished.air!.exchange!))
     }
 
     func testStretchesLeftOutAreSaidWithoutHow() {
