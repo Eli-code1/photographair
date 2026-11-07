@@ -96,11 +96,14 @@ public enum CO2ReadingCoach {
         // The whole log, screened once, as the answer reads it (b87 fix round 1, S2).
         let readings = CO2AirExchange.readings(minutes)
         let room = AirExchangeScreening.Room(volumeCubicMeters: volumeCubicMeters, people: peopleWhileItRuns, monitorNearPeople: monitorNearPeople)
-        var screened: [AirExchangeSetAside]?
-        let kept = CO2AirRules.keptReadings(minutes)
+        let falls = CO2FallFinder.falls(minutes: minutes)
+        guard !falls.isEmpty else { return Assessment(look: .needsEmptyRoom, reason: .noFallReadings) }
+        // The screening once: the method reads it, and the rise that ends a stretch leaves out what it sets aside (b87b).
+        let screened = AirExchangeScreening.setAsides(readings, room: room)
+        let kept = CO2FallFinder.keptOutsideSetAsides(minutes, setAsides: screened)
         let medians = CO2AirRules.runningMedians(kept.map(\.ppm))
         var newest: (fall: CO2Fall, result: AirExchangeResult, stillFalling: Bool)?
-        for fall in CO2FallFinder.falls(minutes: minutes).reversed() {
+        for fall in falls.reversed() {
             let back = CO2FallFinder.comeBack(after: fall.startedAt, kept: kept, medians: medians)
             let opening = airChangedAt.filter { $0 > fall.startedAt }.min()
             let until = [opening, back].compactMap { $0 }.min()
@@ -112,7 +115,6 @@ public enum CO2ReadingCoach {
             if let key, let known = memory.results[key] {
                 result = known
             } else {
-                if screened == nil { screened = AirExchangeScreening.setAsides(readings, room: room) }
                 result = AirExchangeMethod.estimate(readings: readings, emptyFrom: fall.startedAt, emptyUntil: until, room: room, screened: screened)
                 if let key { memory.results[key] = result }
             }

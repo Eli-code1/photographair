@@ -43,20 +43,30 @@ public enum CO2FallFinder {
         falls(minutes: minutes).first
     }
 
-    /// Build 84 (b87 fix round 1, S1): when CO2 began to rise again after falling from `from`, as when people came back
-    /// to an emptied room. Once the running median has fallen the fit's swing (`CO2AirRules.minimumSwingPPM`) below
-    /// its highest since `from`, a rise of more than the sensor's error above the lowest so far (the same rise that
-    /// ends a fall above) says they came back; the time given is the lowest reading before it, where the rise began,
-    /// so none of the rise is read as the fall. Nil while it hasn't risen, or never fell that far.
-    public static func comeBack(after from: Date, minutes: [CO2SessionMinute]) -> Date? {
-        let kept = CO2AirRules.keptReadings(minutes)
+    /// Build 84 (b87 fix round 1, S1; b87b): when CO2 began to rise again after falling from `from`, as when people came
+    /// back to an emptied room. Read on the kept minutes the method itself keeps: whatever its screening sets aside
+    /// for `room` (a breath on the sensor, a trip outdoors) is left out, so a plume never reads as people coming back
+    /// (b87b: the UI seed's house-air reading lost its answer that way). Once the running median has fallen the fit's
+    /// swing (`CO2AirRules.minimumSwingPPM`) below its highest since `from`, a clear rise ends it, by the fall
+    /// finder's own rule for a clear fall turned round: at least that swing above the bottom, reached over at least
+    /// `CO2AirRules.swingMedianReadings` readings after it left the bottom. The time given is where it left the bottom
+    /// (within `levelWobblePPM`), so none of the rise is read as the fall. Nil while it hasn't, or never fell that far.
+    public static func comeBack(after from: Date, minutes: [CO2SessionMinute], room: AirExchangeScreening.Room) -> Date? {
+        let kept = keptOutsideSetAsides(minutes, setAsides: AirExchangeScreening.setAsides(CO2AirExchange.readings(minutes), room: room))
         return comeBack(after: from, kept: kept, medians: CO2AirRules.runningMedians(kept.map(\.ppm)))
+    }
+
+    /// The kept minutes' readings, those the method's screening set aside left out.
+    static func keptOutsideSetAsides(_ minutes: [CO2SessionMinute], setAsides: [AirExchangeSetAside]) -> [(time: Date, ppm: Double)] {
+        let kept = CO2AirRules.keptReadings(minutes)
+        guard !setAsides.isEmpty else { return kept }
+        return kept.filter { reading in !setAsides.contains { $0.covers(reading.time) } }
     }
 
     static func comeBack(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double]) -> Date? {
         var top = -Double.infinity
         var lowest = Double.infinity
-        var lowestAt: Date?
+        var leftBottom: Int?
         var fell = false
         for index in kept.indices where kept[index].time >= from {
             let median = medians[index]
@@ -64,15 +74,19 @@ public enum CO2FallFinder {
             if !fell, median > top {
                 top = median
                 lowest = median
-                lowestAt = kept[index].time
+                leftBottom = index
                 continue
             }
             if median <= lowest {
                 lowest = median
-                lowestAt = kept[index].time
+                leftBottom = index
+            } else if median <= lowest + levelWobblePPM {
+                leftBottom = index
             }
             if top - lowest >= CO2AirRules.minimumSwingPPM { fell = true }
-            if fell, median - lowest > CO2AirRules.sensorErrorPPM(atAverage: lowest) { return lowestAt }
+            if fell, median - lowest >= CO2AirRules.minimumSwingPPM, let leftBottom, index - leftBottom >= CO2AirRules.swingMedianReadings {
+                return kept[leftBottom].time
+            }
         }
         return nil
     }
