@@ -25,10 +25,16 @@ final class CO2PageUITests: XCTestCase {
     /// second on the stub, longer when the app is busy), and a tap on it then does nothing. In a class run the
     /// app was quick enough to reach Start inside that second, so the gap test's tap fell on a Start that was
     /// still off and the sheet stayed open; alone the slower first launch hid it.
+    /// Under Xcode 27.1 a toolbar button that is off still reads as enabled, so waiting for `isEnabled` proves
+    /// nothing (the review of task b86b). Start is tapped until the sheet closes, while the sensor gets ready.
     private func tapStart(in app: XCUIApplication) {
         let go = element("co2.start.go", in: app)
-        XCTAssertTrue(QuickWait.until(timeout: 15) { go.exists && go.isEnabled }, "Start can be tapped")
-        go.tap()
+        XCTAssertTrue(go.waitUntilExists(timeout: 15), "Start shows")
+        let closed = QuickWait.until(timeout: 15) {
+            if go.exists, go.isHittable { go.tap() }
+            return QuickWait.until(timeout: 2) { !go.exists }
+        }
+        XCTAssertTrue(closed, "the start sheet closes once Start is on")
     }
 
     /// Stop, and Stop Anyway if the page asks first (a short reading can't give the fresh air).
