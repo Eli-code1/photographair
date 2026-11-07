@@ -70,5 +70,7 @@ struct BetaTag: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(Capsule().fill(Color(.tertiarySystemFill)))
+            // Its whole word always: the title bar squeezed it to "B..." (task b86's first picture).
+            .fixedSize()
     }
 }

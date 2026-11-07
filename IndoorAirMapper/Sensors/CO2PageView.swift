@@ -82,6 +82,7 @@ struct CO2PageView: View {
                         .font(.headline)
                     BetaTag()
                 }
+                .fixedSize()
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("co2.pageTitle")
             }
