@@ -326,59 +326,63 @@ struct RoomDetailView: View {
                     .accessibilityIdentifier("room.unsupportedDeviceMessage")
             }
         }
-        Section {
-            ForEach(RoomScreenRules.rows(of: layout), id: \.self) { row in
-                actionRow(row)
-            }
-            // Task b86a: the way back from Keep on This iPad, a plain row with the room's other actions.
-            if SyncOffChoice.offersMenuRow(offFacts.state, sendsToLab: environment.syncEngine.sendsToLab, walkPending: walkPending) {
-                Button {
-                    flushPendingSave()
-                    asksAgain = true
-                } label: {
-                    Label {
-                        Text(SyncText.sendRoomRow)
-                            .foregroundStyle(Color.primary)
-                    } icon: {
-                        Image(systemName: "arrow.up.circle")
+        // An unscanned room has no rows under its big button: no empty section and its gap then (build 83).
+        let offersSendRow = SyncOffChoice.offersMenuRow(offFacts.state, sendsToLab: environment.syncEngine.sendsToLab, walkPending: walkPending)
+        if layout.first != .scanRoom || offersSendRow || !duplicateSamplerLines.isEmpty || (answerNotSaved && !asksOnScreen) || isModelFileMissing {
+            Section {
+                ForEach(RoomScreenRules.rows(of: layout), id: \.self) { row in
+                    actionRow(row)
+                }
+                // Task b86a: the way back from Keep on This iPad, a plain row with the room's other actions.
+                if SyncOffChoice.offersMenuRow(offFacts.state, sendsToLab: environment.syncEngine.sendsToLab, walkPending: walkPending) {
+                    Button {
+                        flushPendingSave()
+                        asksAgain = true
+                    } label: {
+                        Label {
+                            Text(SyncText.sendRoomRow)
+                                .foregroundStyle(Color.primary)
+                        } icon: {
+                            Image(systemName: "arrow.up.circle")
+                        }
                     }
+                    .accessibilityIdentifier("room.sendThisRoomToLab")
                 }
-                .accessibilityIdentifier("room.sendThisRoomToLab")
+                ForEach(duplicateSamplerLines, id: \.self) { line in
+                    NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
+                        Text(line)
+                            .detailLine()
+                    }
+                    .accessibilityIdentifier("room.duplicateSamplerID")
+                }
+            } footer: {
+                // The notes about the room, under the white rows: they say something, they do nothing.
+                VStack(alignment: .leading, spacing: 4) {
+                    // Task b86a, fix round 1: the menu row's answer couldn't be saved (the question isn't
+                    // on the screen then, so the line sits under the row that asked).
+                    if answerNotSaved, !asksOnScreen {
+                        Text(SyncText.roomAnswerNotSaved)
+                            .foregroundStyle(Color.primary)
+                            .accessibilityIdentifier("room.answerNotSaved")
+                    }
+                    if isModelFileMissing {
+                        Text(ScanRules.modelFileMissingNote)
+                            .accessibilityIdentifier("room.modelFileMissingNote")
+                    }
+                    // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing
+                    // about the iPad's place; the camera runs only while a camera screen shows.
+                    RoomSessionRows(
+                        roomID: roomID,
+                        scanStatus: scanState.status,
+                        geometrySource: scanState.source,
+                        sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
+                        olderScanNote: environment.arSessionManager.hasPassedPositionCheck
+                            && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
+                        canComeBack: canComeBack
+                    )
+                }
+                // Build 79: the system grey of a footer, as Apple's footers are.
             }
-            ForEach(duplicateSamplerLines, id: \.self) { line in
-                NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
-                    Text(line)
-                        .detailLine()
-                }
-                .accessibilityIdentifier("room.duplicateSamplerID")
-            }
-        } footer: {
-            // The notes about the room, under the white rows: they say something, they do nothing.
-            VStack(alignment: .leading, spacing: 4) {
-                // Task b86a, fix round 1: the menu row's answer couldn't be saved (the question isn't
-                // on the screen then, so the line sits under the row that asked).
-                if answerNotSaved, !asksOnScreen {
-                    Text(SyncText.roomAnswerNotSaved)
-                        .foregroundStyle(Color.primary)
-                        .accessibilityIdentifier("room.answerNotSaved")
-                }
-                if isModelFileMissing {
-                    Text(ScanRules.modelFileMissingNote)
-                        .accessibilityIdentifier("room.modelFileMissingNote")
-                }
-                // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing
-                // about the iPad's place; the camera runs only while a camera screen shows.
-                RoomSessionRows(
-                    roomID: roomID,
-                    scanStatus: scanState.status,
-                    geometrySource: scanState.source,
-                    sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
-                    olderScanNote: environment.arSessionManager.hasPassedPositionCheck
-                        && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
-                    canComeBack: canComeBack
-                )
-            }
-            // Build 79: the system grey of a footer, as Apple's footers are.
         }
     }
 
