@@ -21,6 +21,9 @@ enum RenderStyle {
     /// estimated pathway is never mistaken for an annotated vent (spec §57).
     static let airflow = UIColor(red: 0.00, green: 0.80, blue: 0.75, alpha: 1)
 
+    /// Task b85: the door or window open in the inspector, in the app's accent color (teal).
+    static let selectedOpening = UIColor(named: "AccentColor") ?? UIColor(red: 0.0, green: 0.478, blue: 0.522, alpha: 1)
+
     static let wall = UIColor(white: 0.80, alpha: 1)
     static let floor = UIColor(white: 0.62, alpha: 1)
     static let door = UIColor(red: 0.55, green: 0.36, blue: 0.20, alpha: 1)
