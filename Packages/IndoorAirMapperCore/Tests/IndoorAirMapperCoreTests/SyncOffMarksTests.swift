@@ -549,13 +549,10 @@ final class SyncOffMarksTests: XCTestCase {
         XCTAssertEqual(record.files["flight-a.log"]?.sentBytes, 10)
     }
 
-    // MARK: The room's line
+    // MARK: The Settings footer
 
-    func testTheRoomLineIsCalmInformation() {
-        XCTAssertEqual(AppMessage.roomStaysOnThisIPad.kind, .information)
-        XCTAssertEqual(AppMessage.roomStaysOnThisIPad.place, .roomScreen)
-        XCTAssertEqual(AppMessage.roomStaysOnThisIPad.texts, [SyncText.roomStaysOnThisIPad])
-        XCTAssertEqual(SyncText.roomStaysOnThisIPad, "Recorded while Send to the lab was off, so it stays on this iPad.")
+    /// Task b86a: the line became a question (`SyncOffChoiceTests`); the Settings footer still holds.
+    func testTheSettingsFooterNoLongerPromisesEveryRoom() {
         XCTAssertFalse(ConsentText.settingsOffFooter.contains("the rooms on this iPad start going"), "the footer no longer promises every room goes")
         XCTAssertTrue(ConsentText.settingsOffFooter.contains("stays"))
     }

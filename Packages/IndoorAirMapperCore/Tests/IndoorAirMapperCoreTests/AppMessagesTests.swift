@@ -162,7 +162,7 @@ final class AppMessagesTests: XCTestCase {
         // Build 79: the projects screen's storage line, calm.
         .projectsStorageNotOpened: .shouldKnow,
         // Task b85a: a room recorded while sending was off stays on the iPad.
-        .roomStaysOnThisIPad: .information,
+        .roomNotSentQuestion: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {
