@@ -27,8 +27,10 @@ final class CO2StopWarningTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(warning(90, .tooSoon)).message, CO2SessionText.stopWarnTooFew)
     }
 
-    func testFlatAirSaysSomeoneShouldComeInOrLeave() throws {
-        XCTAssertEqual(try XCTUnwrap(warning(60, .barelyMoved)).message, CO2SessionText.stopWarnBarelyMoved)
+    /// Build 84: CO2 that never fell in an empty room says to leave the room, and a fall under way says to wait.
+    func testNoFallInAnEmptyRoomSaysToLeaveTheRoom() throws {
+        XCTAssertEqual(try XCTUnwrap(warning(60, .needsEmptyRoom)).message, CO2SessionText.stopWarnNeedsEmptyRoom)
+        XCTAssertEqual(try XCTUnwrap(warning(60, .fallUnderWay)).message, CO2SessionText.stopWarnFallUnderWay)
     }
 
     func testNoRoomSizeSaysToScan() throws {

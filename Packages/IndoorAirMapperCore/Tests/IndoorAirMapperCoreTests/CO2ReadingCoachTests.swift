@@ -58,7 +58,7 @@ final class CO2ReadingCoachTests: XCTestCase {
         XCTAssertEqual(CO2ReadingCoach.look(minutes: before, volumeCubicMeters: 75), .tooSoon)
         let log = (0..<120).map { reading($0, steady($0)) }
         let after = CO2SessionRules.minutes(start: start, stop: stop, sensorID: sensor, readings: seenBeforeClosing + log)
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: after, volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: after, volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
     /// The fit wants readings as well as length, so a sensor logging every 5 minutes takes longer.
@@ -68,45 +68,44 @@ final class CO2ReadingCoachTests: XCTestCase {
         XCTAssertEqual(CO2ReadingCoach.look(minutes: longEnoughButFew, volumeCubicMeters: 75), .tooSoon)
         let enough = minutes(run: settle + 11 * 5 + 1, every: 5, ppm: steady)
         XCTAssertEqual(enough.filter(\.isKept).count, 2 * CO2AirRules.readingsPerFittedValue)
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: enough, volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: enough, volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
-    // MARK: Long enough, barely moved
+    // MARK: Long enough, never fell in an empty room (build 84: the free-background method decides)
 
     func testLongEnoughWithAFlatLineSaysSo() {
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: firstLongEnough, ppm: steady), volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: firstLongEnough, ppm: steady), volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
-    func testJustUnderTheFitsSwingIsBarelyMoved() {
+    func testJustUnderTheFitsSwingNeedsAnEmptyRoom() {
         let half = firstLongEnough / 2 + settle
         let run = minutes(run: firstLongEnough + 10) { $0 < half ? 600 : 600 + self.swing - 1 }
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
     func testMovingOnlyDuringTheSettleDoesntCount() {
         let run = minutes(run: firstLongEnough) { $0 < self.settle ? 1500 : self.steady($0) }
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
     func testOneOddReadingDoesntCountAsMoved() {
         let run = minutes(run: firstLongEnough + 10) { $0 == 20 ? 1400 : self.steady($0) }
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
-    // MARK: Long enough, moved
+    // MARK: Long enough, moved (build 84: moving is no longer enough)
 
-    func testExactlyTheFitsSwingCanBeTried() {
+    /// The older rule called these enough. A rise, however big, can't separate the rate from the incoming air.
+    func testARiseOfTheFitsSwingStillNeedsAnEmptyRoom() {
         let half = firstLongEnough / 2 + settle
         let run = minutes(run: firstLongEnough + 10) { $0 < half ? 600 : 600 + self.swing }
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .canTry)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: run, volumeCubicMeters: 75), .needsEmptyRoom)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: firstLongEnough) { 600 + $0 * 10 }, volumeCubicMeters: 75), .needsEmptyRoom)
     }
 
-    func testTheFirstMinuteItsLongEnoughCountsWhenCO2Moved() {
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: firstLongEnough) { 600 + $0 * 10 }, volumeCubicMeters: 75), .canTry)
-    }
-
-    func testAFallCountsAsMuchAsARise() {
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: firstLongEnough) { 1400 - $0 * 10 }, volumeCubicMeters: 75), .canTry)
+    /// Half an hour of a fall is too little of it for the method.
+    func testAShortFallIsNotEnoughYet() {
+        XCTAssertNotEqual(CO2ReadingCoach.look(minutes: minutes(run: firstLongEnough) { 1400 - $0 * 10 }, volumeCubicMeters: 75), .canTry)
     }
 
     // MARK: Agreeing with the fit
@@ -130,17 +129,17 @@ final class CO2ReadingCoachTests: XCTestCase {
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)])
         let session = CO2Session(roomID: UUID(), sensorID: sensor, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: nil), notes: "")
         let flat = minutes(run: firstLongEnough + 30, ppm: steady)
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: flat, volumeCubicMeters: 75), .barelyMoved)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: flat, volumeCubicMeters: 75), .needsEmptyRoom)
         XCTAssertThrowsError(try CO2AirRules.estimate(session: session, minutes: flat, air: air, volumeCubicMeters: 60)) {
             XCTAssertEqual($0 as? CO2AirRules.Refusal, .tooLittleChange)
         }
     }
 
-    /// While it runs nobody has said who's in the room, and the look doesn't wait for that. It's also why
-    /// a passing look promises nothing: the fit can still refuse.
-    func testPeopleNotKnownYetDontChangeTheLookAndAPassingLookIsNoPromise() {
+    /// While it runs nobody has said who's in the room, and the look doesn't wait for that. A rise that the older
+    /// look passed is no longer enough (build 84), and the fit refuses it too.
+    func testPeopleNotKnownYetDontChangeTheLookAndARiseIsNotEnough() {
         let moved = minutes(run: firstLongEnough + 30) { 600 + $0 * 10 }
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: moved, volumeCubicMeters: 75), .canTry)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: moved, volumeCubicMeters: 75), .needsEmptyRoom)
         let session = CO2Session(roomID: UUID(), sensorID: sensor, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: nil), notes: "")
         XCTAssertNil(session.air)
         XCTAssertThrowsError(try CO2AirRules.estimate(session: session, minutes: moved, air: CO2SessionAir(peopleChanges: []), volumeCubicMeters: 60)) {
@@ -148,9 +147,9 @@ final class CO2ReadingCoachTests: XCTestCase {
         }
     }
 
-    /// The look can't see this one coming: the CO2 rises plenty with the same people all along, and the
-    /// fit can't tell the air from the breathing. So the line says "try", and asks for people coming or going.
-    func testARiseWithTheSamePeoplePassesTheLookAndTheFitCanStillRefuse() throws {
+    /// The CO2 rises plenty with the same people all along, and the fit can't tell the air from the breathing.
+    /// Build 84: the look now sees it coming and asks for an emptied room.
+    func testARiseWithTheSamePeopleNeedsAnEmptyRoomAndTheFitRefusesToo() throws {
         let count = 120
         let end = Double(count - 1) / 60
         let times = (0..<count).map { Double($0) / 60 }
@@ -159,7 +158,7 @@ final class CO2ReadingCoachTests: XCTestCase {
                                              concentrations: times.map { _ in 0 }, startConcentration: 500)
         let curve = model.predicted(exhalationRate: 0.5, airChanges: [0.2])
         let rise = minutes(run: count) { Int(curve[$0].rounded()) }
-        XCTAssertEqual(CO2ReadingCoach.look(minutes: rise, volumeCubicMeters: 75), .canTry)
+        XCTAssertEqual(CO2ReadingCoach.look(minutes: rise, volumeCubicMeters: 75), .needsEmptyRoom)
         let session = CO2Session(roomID: UUID(), sensorID: sensor, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: nil), notes: "")
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 6)])
         XCTAssertThrowsError(try CO2AirRules.estimate(session: session, minutes: rise, air: air, volumeCubicMeters: 60)) {
@@ -170,12 +169,13 @@ final class CO2ReadingCoachTests: XCTestCase {
     // MARK: The words
 
     func testTheLines() {
-        XCTAssertEqual(CO2SessionText.coachLine(.barelyMoved), "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the air exchange yet.")
+        XCTAssertEqual(CO2SessionText.coachLine(.needsEmptyRoom), "CO2 hasn't fallen in an empty room yet, so the app can't work out the air exchange.")
+        XCTAssertEqual(CO2SessionText.coachLine(.fallUnderWay), "CO2 is falling, so if everyone has left, the app needs about 2 hours of it to work out the air exchange.")
         XCTAssertEqual(CO2SessionText.coachLine(.canTry), "When you stop, you can try working out the air exchange (it works best with people coming in or leaving).")
     }
 
     func testTheLinesArentAPromiseAndSayNothingAboutRisk() {
-        let lines = [CO2SessionText.coachBarelyMoved, CO2SessionText.coachCanTry]
+        let lines = [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay, CO2SessionText.coachCanTry]
         for line in lines {
             let lower = line.lowercased()
             for word in ["risk", "infect", "virus", "safe", "will work", "guarantee", "tracking", "frame", "coordinate", "relocalize", "features", "\u{2014}"] {
@@ -186,9 +186,9 @@ final class CO2ReadingCoachTests: XCTestCase {
     }
 
     func testEachLineHasItsMessageAndKind() {
-        XCTAssertEqual(AppMessage.roomCO2BarelyMoved.texts, [CO2SessionText.coachBarelyMoved])
+        XCTAssertEqual(AppMessage.roomCO2BarelyMoved.texts, [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay])
         XCTAssertEqual(AppMessage.roomCO2BarelyMoved.kind, .shouldKnow)
-        XCTAssertFalse(AppMessage.roomCO2Page.texts.contains(CO2SessionText.coachBarelyMoved))
+        XCTAssertFalse(AppMessage.roomCO2Page.texts.contains(CO2SessionText.coachNeedsEmptyRoom))
         XCTAssertTrue(AppMessage.roomCO2Page.texts.contains(CO2SessionText.coachCanTry))
     }
 }

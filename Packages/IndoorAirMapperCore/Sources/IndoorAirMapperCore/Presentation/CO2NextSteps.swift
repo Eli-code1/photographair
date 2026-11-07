@@ -30,9 +30,14 @@ public struct CO2NextSteps: Equatable, Sendable {
         switch look {
         case .canTry:
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.nextEnough,
-                                steps: [CO2SessionText.nextStopWheneverYouLike, "Tap Stop by \(date) at the latest so nothing's lost."])
-        case .barelyMoved:
-            return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextChangeTheAir, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextStopWheneverYouLike, CO2SessionText.nextMarkWhenYouLeft, "Tap Stop by \(date) at the latest so nothing's lost."])
+        case .needsEmptyRoom:
+            // Build 84: an occupied room's CO2 can't give the air exchange, however much it moved.
+            return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachNeedsEmptyRoom,
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextLeaveTheRoom, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+        case .fallUnderWay:
+            return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachFallUnderWay,
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepItEmpty, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
         case .needsScan:
             return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextLeaveTheSensor, "Come back by \(date) to tap Stop."], note: CO2SessionText.coachNeedsScan)
         case .tooSoon:
@@ -48,7 +53,11 @@ extension CO2SessionText {
     public static let nextStepsHeading = "Next steps:"
     public static let nextLeaveTheSensor = "Leave the sensor where it is."
     public static let nextLetItRun = "Let it run \(CO2AirRules.promisedMinutes) minutes or more, ideally with people coming or going."
-    public static let nextChangeTheAir = "Have someone come in or leave, so CO2 changes more."
+    /// Build 84: the steps when CO2 hasn't fallen in an empty room. The hours come from the method (`CO2ReadingCoach`).
+    public static let nextLeaveTheRoom = "Leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours, with the door the way it usually is."
+    public static let nextKeepItEmpty = "Keep the room empty for about \(CO2ReadingCoach.emptyRoomHours) hours from when you left."
+    /// Names the form's real controls: the fall question's answer and the row button.
+    public static let nextMarkWhenYouLeft = "When you stop, mark when you left: tap \(fallEveryoneLeft) when the app asks what happened, or \(addPeopleChange)."
     public static let nextEnough = "You have enough readings for a good estimate."
     public static let nextStopWheneverYouLike = "Tap Stop whenever you like (a longer reading still helps)."
     public static let nextStopSoon = "Tap Stop soon so nothing's lost."

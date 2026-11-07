@@ -42,16 +42,19 @@ final class CO2NextStepsTests: XCTestCase {
         XCTAssertFalse(result.steps.contains { $0.hasPrefix("Let it run") })
     }
 
-    func testFlatAirAsksForPeopleComingOrGoing() {
-        let result = steps(60, .barelyMoved)
-        XCTAssertTrue(result.steps.contains("Have someone come in or leave, so CO2 changes more."))
-        XCTAssertNil(result.lead)
+    /// Build 84: CO2 that never fell in an empty room asks to leave the room and mark when.
+    func testNoFallInAnEmptyRoomAsksToLeaveTheRoom() {
+        let result = steps(60, .needsEmptyRoom)
+        XCTAssertEqual(result.lead, CO2SessionText.coachNeedsEmptyRoom)
+        XCTAssertTrue(result.steps.contains("Leave the room for about 2 hours, with the door the way it usually is."))
+        XCTAssertTrue(result.steps.contains(CO2SessionText.nextMarkWhenYouLeft))
     }
 
     func testEnoughSaysSoPlainlyAndLetsThePersonStopWhenTheyLike() {
         let result = steps(60, .canTry)
         XCTAssertEqual(result.lead, "You have enough readings for a good estimate.")
         XCTAssertEqual(result.steps.first, "Tap Stop whenever you like (a longer reading still helps).")
+        XCTAssertEqual(result.steps[1], CO2SessionText.nextMarkWhenYouLeft, "the form needs to know when the room emptied")
         XCTAssertFalse(result.steps.contains("Leave the sensor where it is."))
     }
 
@@ -75,7 +78,7 @@ final class CO2NextStepsTests: XCTestCase {
     }
 
     func testEveryTextIsCalmAndPlain() {
-        let all = [steps(0.5, .tooSoon), steps(60, .barelyMoved), steps(60, .canTry), steps(60, .needsScan), steps(4380, .tooSoon), steps(5100, .tooSoon)]
+        let all = [steps(0.5, .tooSoon), steps(60, .needsEmptyRoom), steps(60, .fallUnderWay), steps(60, .canTry), steps(60, .needsScan), steps(4380, .tooSoon), steps(5100, .tooSoon)]
         let texts = all.flatMap { [$0.runningFor, $0.lead, $0.note].compactMap { $0 } + $0.steps } + [CO2SessionText.nextStepsHeading]
         for text in texts {
             XCTAssertFalse(text.contains("\u{2014}"), text)

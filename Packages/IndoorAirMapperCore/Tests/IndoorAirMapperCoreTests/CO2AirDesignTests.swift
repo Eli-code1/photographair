@@ -57,8 +57,9 @@ final class CO2AirDesignTests: XCTestCase {
             let coach = CO2ReadingCoach.look(minutes: built, volumeCubicMeters: 75)
             switch CO2AirRules.whyNot(minutes: built, volumeCubicMeters: 75) {
             case .tooFewReadings: XCTAssertEqual(coach, .tooSoon)
-            case .tooLittleChange: XCTAssertEqual(coach, .barelyMoved)
-            case nil: XCTAssertEqual(coach, .canTry)
+            // Build 84: past the length, the free-background method decides; a flat line never fell in an empty room.
+            case .tooLittleChange: XCTAssertEqual(coach, .needsEmptyRoom)
+            case nil: XCTAssertNotEqual(coach, .tooSoon)
             default: XCTFail("run \(run)")
             }
         }

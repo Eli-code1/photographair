@@ -108,7 +108,7 @@ final class AirExchangeFixRound2Tests: XCTestCase {
             none.reasons = [reason]
             return AirExchangeText.whyNoRate(none)
         }
-        XCTAssertEqual(line(.tooLittleChange), "CO2 fell by less than 100 ppm, so the app couldn't tell how fast the air changes. A longer reading will tell.")
+        XCTAssertEqual(line(.tooLittleChange), "CO2 fell by less than 100 ppm. Next time, leave the room for about 2 hours with the sensor running, and mark when you left.")
         XCTAssertEqual(line(.tooShort), "Keep reading for at least an hour and a half after people leave next time, so the app can tell how fast the air changes.")
         for reason in AirExchangeResult.Reason.allCases {
             let text = line(reason) ?? ""
