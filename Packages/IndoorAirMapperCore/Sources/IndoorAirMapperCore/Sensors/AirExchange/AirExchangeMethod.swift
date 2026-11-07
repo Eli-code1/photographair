@@ -237,8 +237,11 @@ public enum AirExchangeMethod {
     /// the fitted level less N x G / (V x rate) with Persily's G for an adult at home; the rate needs no G.
     public static func estimate(readings: [AirExchangeReading], emptyFrom: Date, emptyUntil: Date?, room: AirExchangeScreening.Room,
                                 peopleDuringFall: Int = 0, settleSkipMinutes chosenSkip: Double? = nil,
-                                loggingIntervalSeconds: Double = 60, widensForCorrelation: Bool = true) -> AirExchangeResult {
-        let setAsides = AirExchangeScreening.setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)
+                                loggingIntervalSeconds: Double = 60, widensForCorrelation: Bool = true,
+                                screened: [AirExchangeSetAside]? = nil) -> AirExchangeResult {
+        // `screened`: the set-asides of these same readings and room, worked out once by a caller that reads several
+        // falls of one log (b87 fix round 1, S2: the running look). The same as screening here.
+        let setAsides = screened ?? AirExchangeScreening.setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)
         let near = room.monitorNearPeople
         let sorted = readings.sorted { $0.time < $1.time }
         let skip: Double = chosenSkip ?? settleSkip(sorted, from: emptyFrom, until: emptyUntil, setAsides: setAsides)

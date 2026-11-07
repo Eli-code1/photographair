@@ -7,9 +7,11 @@ import Foundation
 /// free-background method (`AirExchangeMethod`, the answer the page shows since task b85j) would give a rate, not
 /// the older swing rule of `CO2AirRules`. An occupied room's CO2 can swing plenty all night and still can't separate
 /// the rate from the incoming air's CO2: only a fall in an emptied room can. Nobody says who's in the room while it
-/// runs, so each clear fall (`CO2FallFinder`, the same falls the form asks about afterwards) is read as the room
-/// emptying there, with the openings the room's log already holds ending its stretch. It's still a look: whether
-/// everyone really left is the person's answer afterwards.
+/// runs, so each clear fall (`CO2FallFinder`) is read as the room emptying there, exactly as the answer reads it
+/// afterwards when the person taps Everyone Left on it: the same readings and screening, the same people (the form's
+/// one person at the start), the stretch ending at the next opening in the room's log or where CO2 rose again. The
+/// form then asks "What happened?" about the fall the look used (`fallToAsk`), so the page and the answer agree. It's
+/// still a look: whether everyone really left is the person's answer afterwards.
 public enum CO2ReadingCoach {
     public enum Look: Equatable, Sendable {
         /// Not enough kept minutes yet, so there's nothing to act on.
@@ -18,20 +20,25 @@ public enum CO2ReadingCoach {
         case needsEmptyRoom
         /// A fall that is still going on, too short so far for a rate: if everyone left, it needs more of it.
         case fallUnderWay
+        /// The same, past `emptyRoomHours` (a slow room): it needs a little longer, not the same hours again.
+        case fallNeedsALittleLonger
         /// The method gives a rate from what's here.
         case canTry
         /// The room has no size, so no arranging of people can give a number.
         case needsScan
     }
 
-    /// The look, and the method's reason when it gives no rate (the same reasons `AirExchangeText.whyNoRate` reads).
+    /// The look, the method's reason when it gives no rate (the same reasons `AirExchangeText.whyNoRate` reads), and
+    /// the fall it read: the one that gave the rate with `.canTry`, otherwise the newest one tried.
     public struct Assessment: Equatable, Sendable {
         public var look: Look
         public var reason: AirExchangeResult.Reason?
+        public var fall: CO2Fall?
 
-        public init(look: Look, reason: AirExchangeResult.Reason? = nil) {
+        public init(look: Look, reason: AirExchangeResult.Reason? = nil, fall: CO2Fall? = nil) {
             self.look = look
             self.reason = reason
+            self.fall = fall
         }
     }
 
@@ -39,9 +46,13 @@ public enum CO2ReadingCoach {
     /// rounded up (30 + 60 minutes, so 2).
     public static let emptyRoomHours = Int(((AirExchangeMethod.settleSkipMinutes + AirExchangeMethod.minimumFitMinutes) / 60).rounded(.up))
 
-    /// What the method said about each fall that has ended (CO2 rose again after it), so the page's look every minute
-    /// on a days-long reading reads only the newest fall again. Keyed by the fall's stretch and how many readings it
-    /// held, so a log that fills a gap in it is read again.
+    /// The people the look screens with: the form's own default at the start (`CO2AirForm.peopleAtStart`), which is
+    /// what the answer screens with when the person only taps Everyone Left.
+    static let peopleWhileItRuns = CO2AirForm().peopleAtStart
+
+    /// What the method said about each fall that has ended (CO2 rose again after it, or an opening ended it), so the
+    /// page's look every minute on a days-long reading reads only the newest fall again. Keyed by the fall's stretch,
+    /// how many readings it held and the room, so a log that fills a gap in it is read again.
     public struct Memory: Sendable {
         struct Key: Hashable, Sendable {
             var from: Date
@@ -64,8 +75,17 @@ public enum CO2ReadingCoach {
         return assess(minutes: minutes, volumeCubicMeters: volumeCubicMeters, airChangedAt: airChangedAt, monitorNearPeople: monitorNearPeople, memory: &memory)
     }
 
+    /// The fall the finished reading's form asks "What happened?" about: the one whose stretch gave the rate, picked as
+    /// the running look picks it, so Everyone Left lands where the page said there was enough. With no rate anywhere,
+    /// the first clear fall, as before.
+    public static func fallToAsk(minutes: [CO2SessionMinute], volumeCubicMeters: Double?, airChangedAt: [Date] = [], monitorNearPeople: Bool = false) -> CO2Fall? {
+        let assessment = assess(minutes: minutes, volumeCubicMeters: volumeCubicMeters, airChangedAt: airChangedAt, monitorNearPeople: monitorNearPeople)
+        if assessment.look == .canTry, let fall = assessment.fall { return fall }
+        return CO2FallFinder.firstFall(minutes: minutes)
+    }
+
     /// No size comes first, at any time: nobody should leave a room for a number they can't get. Then the fit's own
-    /// length (`CO2AirRules`), then the method on each clear fall: any rate is enough.
+    /// length (`CO2AirRules`), then the method on each clear fall, newest first: any rate is enough.
     public static func assess(minutes: [CO2SessionMinute], volumeCubicMeters: Double?, airChangedAt: [Date], monitorNearPeople: Bool,
                               memory: inout Memory) -> Assessment {
         switch CO2AirRules.whyNot(minutes: minutes, volumeCubicMeters: volumeCubicMeters) {
@@ -73,42 +93,40 @@ public enum CO2ReadingCoach {
         case .tooFewReadings: return Assessment(look: .tooSoon)
         case nil, .tooLittleChange, .noPeople, .airChangesTooClose, .airChangesNotPinned: break
         }
+        // The whole log, screened once, as the answer reads it (b87 fix round 1, S2).
         let readings = CO2AirExchange.readings(minutes)
-        let room = AirExchangeScreening.Room(volumeCubicMeters: volumeCubicMeters, people: 1, monitorNearPeople: monitorNearPeople)
+        let room = AirExchangeScreening.Room(volumeCubicMeters: volumeCubicMeters, people: peopleWhileItRuns, monitorNearPeople: monitorNearPeople)
+        var screened: [AirExchangeSetAside]?
         let kept = CO2AirRules.keptReadings(minutes)
         let medians = CO2AirRules.runningMedians(kept.map(\.ppm))
-        // Newest first: the fall the person may be in the middle of right now.
-        var newest: (result: AirExchangeResult, stillFalling: Bool)?
+        var newest: (fall: CO2Fall, result: AirExchangeResult, stillFalling: Bool)?
         for fall in CO2FallFinder.falls(minutes: minutes).reversed() {
-            let rise = riseAfter(fall, kept: kept, medians: medians)
-            let until = (airChangedAt.filter { $0 > fall.startedAt } + [rise].compactMap { $0 }).min()
-            // Only the fall's own readings: people came back at the rise, and the method's screening needn't go
-            // through days of minutes on every look.
-            let inside = readings.filter { reading in reading.time >= fall.startedAt && (until.map { reading.time <= $0 } ?? true) }
-            let key = until.map { Memory.Key(from: fall.startedAt, until: $0, readings: inside.count, volume: volumeCubicMeters, monitorNearPeople: monitorNearPeople) }
+            let back = CO2FallFinder.comeBack(after: fall.startedAt, kept: kept, medians: medians)
+            let opening = airChangedAt.filter { $0 > fall.startedAt }.min()
+            let until = [opening, back].compactMap { $0 }.min()
+            let key = until.map { end in
+                Memory.Key(from: fall.startedAt, until: end, readings: readings.filter { $0.time >= fall.startedAt && $0.time <= end }.count,
+                           volume: volumeCubicMeters, monitorNearPeople: monitorNearPeople)
+            }
             let result: AirExchangeResult
             if let key, let known = memory.results[key] {
                 result = known
             } else {
-                result = AirExchangeMethod.estimate(readings: inside, emptyFrom: fall.startedAt, emptyUntil: until, room: room)
+                if screened == nil { screened = AirExchangeScreening.setAsides(readings, room: room) }
+                result = AirExchangeMethod.estimate(readings: readings, emptyFrom: fall.startedAt, emptyUntil: until, room: room, screened: screened)
                 if let key { memory.results[key] = result }
             }
-            if result.hasRate { return Assessment(look: .canTry) }
-            if newest == nil { newest = (result, rise == nil) }
+            if result.hasRate { return Assessment(look: .canTry, fall: fall) }
+            if newest == nil { newest = (fall, result, back == nil) }
         }
         guard let newest else { return Assessment(look: .needsEmptyRoom, reason: .noFallReadings) }
         let reason = newest.result.reasons.first { $0 != .monitorNearPeople } ?? .noFallReadings
         let waitsForMore: Set<AirExchangeResult.Reason> = [.noFallReadings, .tooShort, .shorterThanHalfATimeConstant]
-        if waitsForMore.contains(reason), newest.stillFalling {
-            return Assessment(look: .fallUnderWay, reason: reason)
+        guard waitsForMore.contains(reason), newest.stillFalling else {
+            return Assessment(look: .needsEmptyRoom, reason: reason, fall: newest.fall)
         }
-        return Assessment(look: .needsEmptyRoom, reason: reason)
-    }
-
-    /// When CO2 rose again after the fall's bottom: the first running median more than the sensor's error above it,
-    /// the same rise that ends a fall in `CO2FallFinder`. Nil while it hasn't, so the fall is still going on.
-    static func riseAfter(_ fall: CO2Fall, kept: [(time: Date, ppm: Double)], medians: [Double]) -> Date? {
-        let margin = CO2AirRules.sensorErrorPPM(atAverage: fall.toPPM)
-        return kept.indices.first { kept[$0].time > fall.endedAt && medians[$0] - fall.toPPM > margin }.map { kept[$0].time }
+        let fallHours = (kept.last?.time ?? newest.fall.startedAt).timeIntervalSince(newest.fall.startedAt) / 3600
+        let look: Look = fallHours >= Double(emptyRoomHours) ? .fallNeedsALittleLonger : .fallUnderWay
+        return Assessment(look: look, reason: reason, fall: newest.fall)
     }
 }

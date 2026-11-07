@@ -81,13 +81,15 @@ final class CO2SensorLimitStopTests: ProjectStoreTestCase {
 
     func testTheStoppedReadingGetsItsQualityFromItsOwnReadings() {
         let reading = session()
-        let other = session(startMinute: 0, sensor: "Aranet4 99999")
-        let readings = (0..<5040).map { self.reading($0, for: reading) } + [self.reading(10, for: other)]
+        // The other reading is on the same sensor, inside this one's time, in the one minute this one has none.
+        let other = session(startMinute: 0)
+        let readings = (0..<5040).filter { $0 != 10 }.map { self.reading($0, for: reading) } + [self.reading(10, for: other)]
         let outcome = CO2SensorLimitStop.apply([reading], readings: readings, now: at(6000))
         let quality = outcome.sessions.first?.quality
         XCTAssertEqual(quality?.minutesRun, 5040)
         XCTAssertEqual(quality?.settling, CO2SessionRules.settleMinutes)
-        XCTAssertEqual(quality?.kept, 5040 - CO2SessionRules.settleMinutes)
+        XCTAssertEqual(quality?.kept, 5040 - CO2SessionRules.settleMinutes - 1, "minute 10 is the other reading's, so it's a gap here")
+        XCTAssertEqual(quality?.gap, 1)
     }
 
     func testTheNextDateIsTheEarliestRunningReadingsDate() {

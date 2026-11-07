@@ -70,7 +70,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertEqual(steps.steps, [
             "Leave the sensor where it is.",
             "Leave the room for about 2 hours, with the door the way it usually is.",
-            "When you stop, mark when you left: tap Everyone Left when the app asks what happened, or Add a Change in People.",
+            "When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left.",
             "Come back by Mon, Jan 18 at 8:00 AM to tap Stop.",
         ])
     }
@@ -83,8 +83,8 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertEqual(CO2ReadingCoach.look(minutes: emptied, volumeCubicMeters: volume), .canTry)
         XCTAssertNil(CO2StopWarning.make(session: session(), now: start.addingTimeInterval(Double(run) * 60), look: .canTry))
         let steps = CO2NextSteps.make(session: session(), now: start.addingTimeInterval(Double(run) * 60), look: .canTry, timeZone: utc)
-        XCTAssertEqual(steps.lead, "You have enough readings for a good estimate.")
-        XCTAssertTrue(steps.steps.contains("When you stop, mark when you left: tap Everyone Left when the app asks what happened, or Add a Change in People."))
+        XCTAssertEqual(steps.lead, "If everyone had left when CO2 fell, there's enough for the air exchange.")
+        XCTAssertTrue(steps.steps.contains("When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left."))
     }
 
     func testHalfAnHourAfterLeavingTheFallIsUnderWay() {
@@ -98,7 +98,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertEqual(steps.steps.prefix(3), [
             "Leave the sensor where it is.",
             "Keep the room empty for about 2 hours from when you left.",
-            "When you stop, mark when you left: tap Everyone Left when the app asks what happened, or Add a Change in People.",
+            "When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left.",
         ])
     }
 
@@ -108,6 +108,87 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         let emptied = minutes(run: run, ppm: occupiedThenEmptied)
         let opened = start.addingTimeInterval(Double(nightMinutes + 40) * 60)
         XCTAssertNotEqual(CO2ReadingCoach.look(minutes: emptied, volumeCubicMeters: volume, airChangedAt: [opened]), .canTry)
+    }
+
+    /// N1 of the review: a slow room's fall needs more than the shortest 2 hours. Past them the words say "a little
+    /// longer", not 2 hours again.
+    func testASlowFallPastTwoHoursAsksForALittleLonger() throws {
+        let left = 3 * 60, run = left + 150
+        let slow = minutes(run: run) { minute in
+            guard minute >= left else { return 1400 + Double(minute % 5) }
+            return 600 + 800 * exp(-0.1 * Double(minute - left) / 60)
+        }
+        let assessment = CO2ReadingCoach.assess(minutes: slow, volumeCubicMeters: volume)
+        XCTAssertEqual(assessment.look, .fallNeedsALittleLonger)
+        let now = start.addingTimeInterval(Double(run) * 60)
+        let steps = CO2NextSteps.make(session: session(), now: now, look: assessment.look, timeZone: utc)
+        XCTAssertEqual(steps.lead, "CO2 is still falling slowly, so if everyone has left, the app needs a little more of it to work out the air exchange.")
+        XCTAssertTrue(steps.steps.contains("Keep the room empty a little longer."), "\(steps.steps)")
+        XCTAssertEqual(try XCTUnwrap(CO2StopWarning.make(session: session(), now: now, look: assessment.look)).message,
+                       "CO2 is still falling slowly. If everyone has left, keep the room empty a little longer, then stop, so the app can work out the air exchange.")
+    }
+
+    // MARK: The page and the answer agree (B1, S1, S2 of the review)
+
+    /// The finished reading, with the form filled in exactly as the steps say: Everyone Left on the fall the app asks
+    /// about, the people at the start as the form has them.
+    private func answer(_ minutes: [CO2SessionMinute], run: Int, everyoneLeft: Bool) -> AirExchangeResult {
+        var finished = session()
+        finished.stoppedAt = start.addingTimeInterval(Double(run) * 60)
+        var form = CO2AirForm()
+        if everyoneLeft, let fall = CO2ReadingCoach.fallToAsk(minutes: minutes, volumeCubicMeters: volume) {
+            form.answer(.everyoneLeft, about: fall, at: finished.stoppedAt ?? start)
+        }
+        return CO2AirExchange.result(session: finished, minutes: minutes, air: form.air(startedAt: start), volumeCubicMeters: volume, placement: nil)
+    }
+
+    func testTheEmptiedNightsFormAnsweredAsTheStepsSayGivesTheRatePromised() throws {
+        let run = nightMinutes + 120
+        let emptied = minutes(run: run, ppm: occupiedThenEmptied)
+        let assessment = CO2ReadingCoach.assess(minutes: emptied, volumeCubicMeters: volume)
+        XCTAssertEqual(assessment.look, .canTry)
+        let used = try XCTUnwrap(assessment.fall, "the look says which fall gave the rate")
+        XCTAssertEqual(CO2ReadingCoach.fallToAsk(minutes: emptied, volumeCubicMeters: volume), used, "the form asks about that fall")
+        XCTAssertGreaterThan(used.startedAt, start.addingTimeInterval(Double(nightMinutes - 60) * 60), "the emptied room (and the drift just before it), not the night's first fall")
+        XCTAssertTrue(answer(emptied, run: run, everyoneLeft: true).hasRate)
+    }
+
+    func testTheOccupiedNightGivesNoRateWhateverTheFormSays() {
+        let night = minutes(run: nightMinutes, ppm: occupied)
+        XCTAssertNotEqual(CO2ReadingCoach.look(minutes: night, volumeCubicMeters: volume), .canTry)
+        XCTAssertFalse(answer(night, run: nightMinutes, everyoneLeft: false).hasRate, "nobody left, nothing marked")
+        XCTAssertFalse(answer(night, run: nightMinutes, everyoneLeft: true).hasRate, "even Everyone Left on the drift gives none, as the page said")
+    }
+
+    /// S1: leave for 2.5 hours, come back, and let it run overnight. The page said enough once the room had emptied;
+    /// afterwards Everyone Left gives the rate, its stretch ending where CO2 rose again with no row to say so.
+    func testLeavingThenComingBackStillGivesTheRatePromised() throws {
+        let away = 4 * 60, back = away + 150, run = back + 8 * 60
+        let night = minutes(run: run) { minute in
+            if minute < away { return 900 + Double(minute % 5) }
+            if minute < back { return 600 + 300 * exp(-1.0 * Double(minute - away) / 60) }
+            let returned = 600 + 300 * exp(-1.0 * Double(back - away) / 60)
+            return returned + 250 * (1 - exp(-Double(minute - back) / 90))
+        }
+        let assessment = CO2ReadingCoach.assess(minutes: night, volumeCubicMeters: volume)
+        XCTAssertEqual(assessment.look, .canTry)
+        let used = try XCTUnwrap(assessment.fall)
+        XCTAssertEqual(CO2ReadingCoach.fallToAsk(minutes: night, volumeCubicMeters: volume), used)
+        XCTAssertTrue(answer(night, run: run, everyoneLeft: true).hasRate)
+        let comeBack = try XCTUnwrap(CO2FallFinder.comeBack(after: used.startedAt, minutes: night))
+        XCTAssertGreaterThan(comeBack, start.addingTimeInterval(Double(back - 15) * 60), "where the rise began")
+        XCTAssertLessThan(comeBack, start.addingTimeInterval(Double(back + 15) * 60))
+    }
+
+    /// S2: the look screens the whole log once and reuses it, as the answer does; the method gives the same with it.
+    func testTheMethodGivesTheSameWithTheScreeningDoneOnce() {
+        let emptied = minutes(run: nightMinutes + 120, ppm: occupiedThenEmptied)
+        let readings = CO2AirExchange.readings(emptied)
+        let room = AirExchangeScreening.Room(volumeCubicMeters: volume, people: 1, monitorNearPeople: false)
+        let from = start.addingTimeInterval(Double(nightMinutes) * 60)
+        let screened = AirExchangeScreening.setAsides(readings, room: room)
+        XCTAssertEqual(AirExchangeMethod.estimate(readings: readings, emptyFrom: from, emptyUntil: nil, room: room),
+                       AirExchangeMethod.estimate(readings: readings, emptyFrom: from, emptyUntil: nil, room: room, screened: screened))
     }
 
     // MARK: The rest stays as it was
@@ -158,6 +239,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         _ = CO2ReadingCoach.assess(minutes: longest, volumeCubicMeters: volume)
         let seconds = Date().timeIntervalSince(began)
         print("CO2ReadingCoach.assess on \(longest.count) minutes took \(String(format: "%.3f", seconds)) s")
+        XCTAssertLessThan(seconds, 5, "a generous bound for a debug build: a big slowdown fails")
         let night = minutes(run: nightMinutes + 120, ppm: occupiedThenEmptied)
         let nightBegan = Date()
         _ = CO2ReadingCoach.assess(minutes: night, volumeCubicMeters: volume)
