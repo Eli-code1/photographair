@@ -124,16 +124,16 @@ final class RoomScreenDesignUITests: XCTestCase {
     }
 
     /// Before any sampler, Place stays the big button (today's layout).
-    /// The owner, build 82: Place Samplers and Vents is always a row, even before a sampler is placed, so
-    /// someone who already placed vents isn't told to place them by the big button.
-    func testARoomWithoutSamplersKeepsReviewAsTheBigButtonAndPlaceAsARow() {
+    /// The owner, build 82: Place Samplers and Vents is always a row, even before a sampler is placed. Build 84:
+    /// a scanned room has no big button at all ("I just wanted to have no big button"), Review in 3D first.
+    func testAScannedRoomHasEveryActionAsARowWithReviewFirst() {
         let app = openRoom("HVAC Candidate Test Room", arguments: ["-seedHVACCandidates", "-uiTestingRoomCanComeBack"])
         let place = app.buttons["room.annotateButton"]
         XCTAssertTrue(place.waitUntilExists(timeout: 5))
         XCTAssertEqual(place.label, "Place Samplers and Vents")
         let review = app.buttons["room.reviewButton"]
         XCTAssertTrue(review.exists)
-        XCTAssertLessThan(review.frame.maxY, place.frame.minY, "Review in 3D is the big button on top, Place a row")
+        XCTAssertLessThan(review.frame.maxY, place.frame.minY, "Review in 3D is the first row, Place below it")
         save("b85-room-without-samplers")
     }
 }

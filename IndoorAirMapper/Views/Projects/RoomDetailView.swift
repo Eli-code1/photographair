@@ -315,10 +315,13 @@ struct RoomDetailView: View {
         // Task 66: the step the room needs next, one big filled button at the top, alone.
         // Design batch B: the line that this iPad cannot scan, once, under it.
         Section {
-            // Task b80 (item 7): inside the margins, on the white rows' text edge.
-            firstButton(layout.first)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            // Task b80 (item 7): inside the margins, on the white rows' text edge. Build 84: only a room not
+            // scanned yet has a big button (Scan Room); a scanned room's actions are all rows.
+            if let first = layout.first {
+                firstButton(first)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if RoomScreenRules.showsCannotScanLine(isLiDARSupported: environment.isLiDARSupported, layout: layout) {
                 Text(ScanError.unsupportedDevice.localizedDescription)
                     .detailLine()
@@ -402,16 +405,9 @@ struct RoomDetailView: View {
             .accessibilityIdentifier("room.hvacCandidatesButton")
         case .placeSamplersAndVents:
             // Build 83 (the owner): placing is always a plain row in a scanned room, never the big button.
-            // Drawn like its neighbors: the words in the text color, the symbol in the tint.
-            Button { open(.annotate) } label: {
-                Label {
-                    Text(RoomScreenRules.title(of: .placeSamplersAndVents))
-                        .foregroundStyle(Color.primary)
-                } icon: {
-                    Image(systemName: "mappin.and.ellipse")
-                }
-            }
-            .accessibilityIdentifier("room.annotateButton")
+            // Build 84 (the owner): its words in the tint, like Scan Again, since both open the camera.
+            Button(RoomScreenRules.title(of: .placeSamplersAndVents), systemImage: "mappin.and.ellipse") { open(.annotate) }
+                .accessibilityIdentifier("room.annotateButton")
         case .scanAgain:
             Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
                 .disabled(!environment.isLiDARSupported)

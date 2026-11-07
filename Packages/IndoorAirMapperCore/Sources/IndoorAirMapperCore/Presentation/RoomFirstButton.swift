@@ -9,18 +9,18 @@ public enum RoomFirstButton: String, Sendable, CaseIterable {
 
 /// What the room screen's actions section shows. The view only draws it.
 public struct RoomActionsLayout: Equatable, Sendable {
-    /// The big filled button at the top.
-    public var first: RoomFirstButton
+    /// The big filled button at the top, or nil for a scanned room, whose actions are all rows (the owner,
+    /// 2026-11-07: "I just wanted to have no big button").
+    public var first: RoomFirstButton?
     /// "Scan Again" as a plain row under the big button, for a room scanned before.
     public var showsScanAgainRow: Bool
     /// "Annotate in AR" is offered at all (it is then the big button).
     public var showsAnnotateInAR: Bool
     /// "HVAC Candidates" as a row: only after a scan, since the candidates come from it.
     public var showsCandidates: Bool
-    /// "Review in 3D" as a row, unless it is already the big button.
+    /// "Review in 3D" as a row: every scanned room.
     public var showsReviewRow: Bool
-    /// Task b85: "Place Samplers and Vents" as a plain row right above Scan Again, once the room
-    /// has a sampler (Review in 3D is then the big button).
+    /// "Place Samplers and Vents" as a plain row right above Scan Again, whenever placing is offered.
     public var showsPlaceRow: Bool = false
 }
 
@@ -48,19 +48,19 @@ public enum RoomFirstButtonRule {
     ///
     /// The owner, 2026-11-06 (build 82): "I want the button to always be in the white thing even when a sampler
     /// hasn't been placed yet", since someone who already placed vents was told by a big button to place
-    /// vents. So a scanned room has Review in 3D as the big button and placing is a plain row above Scan
-    /// Again, placed in or not.
+    /// vents. And 2026-11-07: "I just wanted to have no big button." So a scanned room has no big button:
+    /// Review in 3D, Vents Found, Place Samplers and Vents and Scan Again are rows, placed in or not.
     public static func layout(isScanned: Bool, offersAnnotateInAR: Bool, listsCandidates: Bool) -> RoomActionsLayout {
         guard isScanned else {
             // Nothing to review before a scan (the owner, 2026-10-11: "If there is no room scan, why can you review in 3D?").
             return RoomActionsLayout(first: .scanRoom, showsScanAgainRow: false, showsAnnotateInAR: false, showsCandidates: false, showsReviewRow: false)
         }
         return RoomActionsLayout(
-            first: .reviewIn3D,
+            first: nil,
             showsScanAgainRow: true,
             showsAnnotateInAR: offersAnnotateInAR,
             showsCandidates: listsCandidates,
-            showsReviewRow: false,
+            showsReviewRow: true,
             showsPlaceRow: offersAnnotateInAR
         )
     }
