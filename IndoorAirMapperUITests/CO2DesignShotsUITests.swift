@@ -229,7 +229,8 @@ final class CO2DesignShotsUITests: XCTestCase {
         // Task b85j: nobody in the room and no fall to read, so the new method's reason, not CAiMIRA's refusal.
         let note = element("co2.air.noRate", in: app)
         XCTAssertTrue(note.waitUntilExists(timeout: 30))
-        XCTAssertTrue(note.label.contains("how fast the air changes"), note.label)
+        // Build 84: the line says what to do next time.
+        XCTAssertTrue(note.label.contains("leave the room for about 2 hours"), note.label)
         both("14-past-refused-by-the-fit")
         back(app)
         // The reason is still there after reopening.
