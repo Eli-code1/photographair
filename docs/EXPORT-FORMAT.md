@@ -437,6 +437,30 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `air` | What the person said on the fresh air form and what came of it; absent until then. `peopleChanges`, `airChangedAt`, `airChangedSources`, `refusal` (why Work out gave no number the last time: `noRoomSize`, `tooFewReadings`, `noPeople`, `tooLittleChange`, `airChangesTooClose`, `airChangesNotPinned`, or `notWorkedOut` for any other failure; absent with a number and in older files), `estimate` (its `exhalationRate` is 0 when nobody was in the kept minutes, where the fit has no breath to find, and `levelsOffAtPPM` is present when the fall after everyone left was levelling off well above outdoor air, with `fitsTheReadings` false), and `airCleanerRunning` (true when an air cleaner ran; `estimate.infectionRiskPercent` is then absent; absent in files from before the question). `peopleChanges` and `airChangedAt` are what Work out the fresh air last used, so `peopleChanges` is an empty list when only `fallQuestion` has been answered so far. `fallQuestion` is below. |
 | `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The flight recorder's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". The screens say the length, and what was left out only when something real was. |
 
+`air.exchange` is the fresh air by the free-background method (task b85j), the answer the screens show since then;
+`air.estimate` beside it is the CAiMIRA fit, kept for comparison with the published tool. Absent until Work out the
+fresh air ran with this build, and in older files. The method and every number in it are in the task's report
+(`.superpowers/sdd/2026-09-27-indoor-air-mapper/task-b85-free-background-fit-report.md`); none was set from the
+owner's rooms, and none is yet measured on held-out buildings.
+
+| Key | Meaning |
+|---|---|
+| `method` | `fallAfterEveryoneLeft` (the fall after a people row of 0, the background free: C = B + (C0 - B) e^(-rate t) on five-minute means, after a 30 minute settle) or `wholeReadingWithPeople` (Batterman's transient fit over the longest stretch between changes of the air, with the people of the form and the breathing free between 0.0032 and 0.0053 L/s a person, NIST TN 2213), used when no empty fall gives a rate. |
+| `quality` | `good`, `rough` or `none`. |
+| `reasons` | Why it isn't good: `noFallReadings`, `tooShort` (under 60 minutes after the settle), `tooLittleChange` (under 100 ppm), `notAFall`, `poorFit` (error over 3 times the minute-to-minute noise, or R squared under 0.94), `shorterThanHalfATimeConstant` (these six give no rate), `shorterThanATimeConstant`, `smallExcess` (under 200 ppm above the background), `backgroundUnsettled`, `rangeOpen`, `wideRange` (the 95 percent range more than 20 percent either side), `breathingUnsettled`, `shortFastFall`; and the note `monitorNearPeople`. |
+| `ratePerHour`, `rateRange` | Air changes an hour with the room's surroundings, and its 95 percent range (a list of two numbers, low then high, from the profile of the error; every range in `exchange` is written this way). Absent with quality `none`. |
+| `backgroundPPM`, `incomingAir` | The level of the air coming in, and `outdoorLike` (within twice the sensor's stated error of 420 ppm), `houseAir` (above that: mostly air from the rest of the house) or `unclear`. |
+| `stretch` | `{start, duration}` of the readings the fit used. |
+| `timeConstantsCovered`, `minuteNoisePPM`, `settleSkipMinutes` | The rate times the stretch's hours; the stretch's minute-to-minute noise; the settle skipped (0 for the whole-reading fit). |
+| `fit` | The fall's fit: `ratePerHour`, `rateRange`, `rangeIsOpen`, `backgroundPPM`, `startExcessPPM`, `backgroundBounds`, `backgroundOnBound`, `rootMeanSquarePPM`, `rSquared`, `points`. |
+| `wholeReadingFit` | The whole-reading fit: the answer for `wholeReadingWithPeople`, the cross-check beside a fall's answer otherwise. `ratePerHour`, `rateRange`, `litersPerSecond`, `backgroundPPM`, `startPPM`, `perPersonLitersPerSecond`, `perPersonRange`, `breathingOnBound`, `rootMeanSquarePPM`, `rSquared`, `stretch`. |
+| `setAsides` | Each stretch the screening left out, with `start`, `end` and `reason`: `breathNearMonitor` (a rise faster than the room can rise, 1.5 x 60,000 x people x 0.0053 / volume ppm a minute, then back down; without the 1.5 when the sensor sat within 1 m of a seat or bed), `monitorOutdoors` (a 3 C drop within 10 minutes, outdoor-like CO2 and a lost reading together), `missingReadings` (more than 3 intervals apart), `calibrationStep` (a step in the sensor's level with nothing else changing). The screens say at most that a stretch was left out. |
+| `monitorNearPeople`, `placement` | Whether the sensor sat within 1 m of a sofa, chair or bed, and the placement check: `heightAboveFloorMeters`, `nearestSeatOrBedMeters`, `nearestWindowOrDoorMeters`, `nearestSupplyVentMeters`, `verdict` (`{"fine": {}}`, `{"notPlaced": {}}`, or `{"advice": {"_0": [...]}}` with `fartherFromSeatOrBed`, `raiseToHeadHeight`, `lowerToHeadHeight`, `fartherFromWindowOrDoor`, `fartherFromSupplyVent`). Absent when the sensor wasn't placed with the camera. |
+
+`air.estimate.fitsTheReadings` (the CAiMIRA fit's own check, a 60 ppm margin) now gates only the CAiMIRA comparison:
+whether its infection estimate is worked out and shown in the beta section. It no longer decides whether the reading
+has a fresh air answer.
+
 `air.fallQuestion` is what the app asked about a fall of the CO2 in the finished reading, and what the person answered (build 78). It says when CO2 fell and nothing about why: an open window and an emptied room make the same fall. Absent when no question was answered, which covers a reading with no clear fall, a fall a row of the form already spoke of, a question shown and left alone, and files from before the question. A rule of the app and not a measurement: it is unmeasured on held-out buildings. The rule is `CO2FallFinder`.
 
 | Key | Meaning |

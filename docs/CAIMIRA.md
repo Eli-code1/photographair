@@ -154,6 +154,22 @@ breath in those minutes to find; the risk model never reads it.
 CERN's fitting report, doi 10.17181/CERN.US5U.4OJ4, has not been read, because its site blocks automated readers. So the
 fit's limits (`CO2AirRules`) aren't checked against it.
 
+## The free-background method takes over the screen (task b85j, 2026-11-06)
+
+The owner (2026-11-06): "Yes, build it." The CO2 fit above holds the incoming air at 440.44 ppm and starts every curve
+there, so a closed house that never falls below 850 ppm can only be explained by too little air exchange (the research
+report `reports/CO2 air change estimation methods.md`). The fresh air on the screens now comes from the free-background
+method in `Sensors/AirExchange/` (the fall after people left, the background free, with its own screening and minimum
+data; the whole reading with the people when no fall gives a rate), saved as `air.exchange`. This CAiMIRA fit still
+runs on every Work Out, is saved as `air.estimate`, and stays in the export and in Settings > Diagnostics for comparison
+with the published tool. On made-up rooms that air out to 410 to 440 ppm the two agree within 15 percent; in a closed
+house this fit reads a quarter to a half of the true rate (the task's report has the tables).
+
+What `fitsTheReadings` (the 60 ppm margin above) gates now: whether this fit's own number and infection estimate are
+worked out and shown, which happens only when the new method gives no rate (the page then says what it said before)
+and, for the infection estimate in the beta section, whenever this fit passes. It no longer decides whether a reading
+has a fresh air answer.
+
 ## Part 2 still owes
 The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and
 distances, the short-range terms of `ExposureModel.concentration` and `deposited_exposure`), `ExposureModelGroup`, the
