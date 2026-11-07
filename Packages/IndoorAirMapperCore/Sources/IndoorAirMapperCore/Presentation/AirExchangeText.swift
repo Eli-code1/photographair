@@ -1,0 +1,186 @@
+import Foundation
+
+/// The words for the new fresh air result (task b85j) and for where the sensor sits. With no rate from the new
+/// method the screens keep the CAiMIRA fit's own lines (its number only when its checks pass, else its doubt or
+/// refusal), so a reading never loses what it said before. The answer's lines are
+/// `AppMessage.roomCO2AirExchange` (information, and the one-sensor note shouldKnow); the placement advice is
+/// `AppMessage.roomCO2SensorPlacement` (shouldKnow). How a stretch was found, the fit's numbers and reasons stay
+/// in the export, the flight recorder and Settings > Diagnostics; a screen says at most that a stretch was left out.
+public enum AirExchangeText {
+    // MARK: The answer
+
+    /// "About 0.3 air changes an hour", "Roughly 0.3 air changes an hour" for a rough one, "..., mostly with the
+    /// rest of the house" when house air came in. Nil without a rate.
+    public static func headline(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate, let rate = result.ratePerHour else { return nil }
+        let lead = result.quality == .good ? "About" : "Roughly"
+        let withHouse = result.incomingAir == .houseAir ? ", mostly with the rest of the house" : ""
+        return "\(lead) \(rateText(rate)) air changes an hour\(withHouse)"
+    }
+
+    /// "A room's worth of fresh air about every 3 hours." with outdoor-like air, "A room's worth of air about
+    /// every 3 hours." otherwise: air from the rest of the house isn't fresh.
+    public static func detail(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate, let rate = result.ratePerHour, rate > 0 else { return nil }
+        let air = result.incomingAir == .outdoorLike ? "fresh air" : "air"
+        return "A room's worth of \(air) \(every(rate))."
+    }
+
+    /// What the incoming air held, when the background is settled: "The air coming in held about 880 ppm of CO2,
+    /// so most of it came from other rooms, not outdoors." or "... about 430 ppm of CO2, about what outdoor air holds."
+    public static func incomingLine(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate, let level = result.backgroundPPM else { return nil }
+        switch result.incomingAir {
+        case .houseAir:
+            return "The air coming in held about \(tens(level)) ppm of CO2, so most of it came from other rooms, not outdoors."
+        case .outdoorLike:
+            return "The air coming in held about \(tens(level)) ppm of CO2, about what outdoor air holds."
+        case .unclear:
+            return nil
+        }
+    }
+
+    /// Kind shouldKnow: said once beside a house-air result.
+    public static let oneSensorNote = "One sensor shows how fast this room trades air with the air around it. With windows shut that's mostly air from the rest of the house, not outdoor air."
+
+    public static let breathLeftOut = "A stretch when someone sat close to the sensor was left out."
+    public static let outdoorsLeftOut = "A stretch when the sensor was outdoors was left out."
+
+    /// "A stretch when the sensor was outdoors was left out. It read about 420 ppm outside, a good sign it reads
+    /// true." The reading outdoors is the lowest five-reading median inside the stretch, said only when it was
+    /// near outdoor air.
+    public static func outdoorsLeftOut(readOutside: Double?) -> String {
+        guard let readOutside, AirExchangeScreening.outdoorBandPPM.contains(readOutside) else { return outdoorsLeftOut }
+        return "\(outdoorsLeftOut) It read about \(tens(readOutside)) ppm outside, a good sign it reads true."
+    }
+
+    /// One line per kind of stretch left out inside the reading, breath first. Gaps and calibration steps say
+    /// nothing here: the reading's own lines already say what was lost.
+    public static func leftOutLines(_ result: AirExchangeResult, readings: [AirExchangeReading]) -> [String] {
+        var lines: [String] = []
+        if result.setAsides.contains(where: { $0.reason == .breathNearMonitor }) { lines.append(breathLeftOut) }
+        if let outdoors = result.setAsides.first(where: { $0.reason == .monitorOutdoors }) {
+            let inside = readings.filter { outdoors.covers($0.time) }.compactMap(\.ppm)
+            lines.append(outdoorsLeftOut(readOutside: AirExchangeScreening.runningMedians(inside).min()))
+        }
+        return lines
+    }
+
+    // MARK: Where the sensor sits
+
+    /// One line per piece of advice, in the check's order. Empty when the spot is fine or wasn't placed.
+    public static func placementLines(_ check: MonitorPlacementCheck?) -> [String] {
+        guard let check, case .advice(let advice) = check.verdict else { return [] }
+        return advice.map(placementLine)
+    }
+
+    public static func placementLine(_ advice: MonitorPlacementCheck.Advice) -> String {
+        switch advice {
+        case .fartherFromSeatOrBed:
+            return "Move the sensor at least 1 m from where people sit or sleep, so their breath doesn't reach it first."
+        case .raiseToHeadHeight:
+            return "Put the sensor at head height or a little above (about 1.1 to 2.2 m), so it reads the air people breathe."
+        case .lowerToHeadHeight:
+            return "Put the sensor a little lower, at head height or a little above (about 1.1 to 2.2 m)."
+        case .fartherFromWindowOrDoor:
+            return "Move the sensor at least 1 m from windows and doors, so a draft doesn't decide what it reads."
+        case .fartherFromSupplyVent:
+            return "Move the sensor at least 1 m from the supply vent, so it reads the room's air, not the air coming in."
+        }
+    }
+
+    // MARK: Settings > Diagnostics and the flight recorder
+
+    /// Label and value rows for Diagnostics: everything a researcher needs to judge the number, with the
+    /// CAiMIRA fit beside it for comparison.
+    public static func diagnosticsRows(_ result: AirExchangeResult, caimira: CO2SessionAir.Estimate?) -> [(label: String, value: String)] {
+        func number(_ value: Double?, _ digits: Int = 2) -> String { value.map { String(format: "%.\(digits)f", $0) } ?? "none" }
+        var rows: [(label: String, value: String)] = []
+        rows.append((label: "Method", value: result.method.rawValue))
+        rows.append((label: "Quality", value: result.quality.rawValue))
+        let reasons: String = result.reasons.isEmpty ? "none" : result.reasons.map(\.rawValue).joined(separator: ", ")
+        rows.append((label: "Reasons", value: reasons))
+        rows.append((label: "Rate an hour", value: number(result.ratePerHour)))
+        var range = "none"
+        if let found = result.rateRange { range = number(found.lowerBound) + " to " + number(found.upperBound) }
+        rows.append((label: "Range", value: range))
+        rows.append((label: "Incoming air ppm", value: number(result.backgroundPPM, 0)))
+        rows.append((label: "Incoming air", value: result.incomingAir.rawValue))
+        rows.append((label: "Time constants", value: number(result.timeConstantsCovered)))
+        let error: Double? = result.fit?.rootMeanSquarePPM ?? result.wholeReadingFit?.rootMeanSquarePPM
+        rows.append((label: "Fit error ppm", value: number(error, 1)))
+        rows.append((label: "Minute noise ppm", value: number(result.minuteNoisePPM, 1)))
+        let setAside: String = result.setAsides.isEmpty ? "none" : result.setAsides.map(\.reason.rawValue).joined(separator: ", ")
+        rows.append((label: "Set aside", value: setAside))
+        if let whole = result.wholeReadingFit {
+            let wholeRange: String = number(whole.rateRange.lowerBound) + " to " + number(whole.rateRange.upperBound)
+            rows.append((label: "Whole reading rate", value: number(whole.ratePerHour) + " (" + wholeRange + ")"))
+            rows.append((label: "Whole reading breathing L/s", value: number(whole.perPersonLitersPerSecond, 4)))
+        }
+        if let placement = result.placement {
+            switch placement.verdict {
+            case .fine: rows.append((label: "Sensor placement", value: "fine"))
+            case .notPlaced: rows.append((label: "Sensor placement", value: "not placed"))
+            case .advice(let advice): rows.append((label: "Sensor placement", value: advice.map(\.rawValue).joined(separator: ", ")))
+            }
+        }
+        if let caimira {
+            let rates: String = caimira.airChangesPerHour.map { number($0) }.joined(separator: ", then ")
+            rows.append((label: "CAiMIRA rate", value: rates))
+            rows.append((label: "CAiMIRA fits the readings", value: caimira.fitsTheReadings ? "yes" : "no"))
+        }
+        return rows
+    }
+
+    /// One line for the flight recorder.
+    public static func recorderLine(_ result: AirExchangeResult, caimira: CO2SessionAir.Estimate?) -> String {
+        diagnosticsRows(result, caimira: caimira).map { "\($0.label.lowercased().replacingOccurrences(of: " ", with: "_"))=\($0.value)" }.joined(separator: " ")
+    }
+
+    // MARK: Every text, for the message table
+
+    /// The answer's texts with example numbers: a good outdoor-like answer, a rough house-air one, and the lines
+    /// for stretches left out.
+    public static var answerExamples: [String] {
+        var outdoor = AirExchangeResult.nothing(reason: .noFallReadings, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
+        outdoor.quality = .good
+        outdoor.reasons = []
+        outdoor.ratePerHour = 2.7
+        outdoor.backgroundPPM = 430
+        outdoor.incomingAir = .outdoorLike
+        var house = outdoor
+        house.quality = .rough
+        house.ratePerHour = 0.3
+        house.backgroundPPM = 880
+        house.incomingAir = .houseAir
+        var texts: [String] = []
+        for result in [outdoor, house] {
+            texts += [headline(result), detail(result), incomingLine(result)].compactMap { $0 }
+        }
+        texts += [breathLeftOut, outdoorsLeftOut, outdoorsLeftOut(readOutside: 420)]
+        return texts
+    }
+
+    // MARK: Numbers
+
+    /// One decimal under 10, whole above: "0.3", "2.7", "12".
+    static func rateText(_ rate: Double) -> String {
+        rate >= 10 ? String(Int(rate.rounded())) : CO2SessionText.oneDecimal(rate)
+    }
+
+    /// The nearest 10 ppm, "880", "1,010".
+    static func tens(_ ppm: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: Int((ppm / 10).rounded()) * 10)) ?? String(Int(ppm))
+    }
+
+    /// "about every 3 hours", "about every 22 minutes", as the CAiMIRA answer says it.
+    static func every(_ rate: Double) -> String {
+        let minutes = 60 / rate
+        if minutes >= 120 { return "about every \(Int((minutes / 60).rounded())) hours" }
+        let whole = max(Int(minutes.rounded()), 1)
+        return whole == 1 ? "about every minute" : "about every \(whole) minutes"
+    }
+}

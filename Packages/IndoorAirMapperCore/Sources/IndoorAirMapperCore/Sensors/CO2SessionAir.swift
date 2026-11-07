@@ -104,9 +104,13 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     /// Why Work out gave no number the last time, so the reason is still there after reopening: a
     /// `CO2AirRules.Refusal`'s raw value, or `CO2AirRules.notWorkedOut`. Nil with a number, and in older files.
     public var refusal: String?
+    /// Task b85j: the fresh air by the free-background method (`CO2AirExchange.result`), the main result.
+    /// `estimate` beside it is the CAiMIRA fit, kept for comparison. Nil until worked out, and in older files.
+    public var exchange: AirExchangeResult?
 
-    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil) {
+    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil, exchange: AirExchangeResult? = nil) {
         self.peopleChanges = peopleChanges
+        self.exchange = exchange
         self.airChangedAt = airChangedAt
         self.airChangedSources = airChangedSources
         self.refusal = refusal

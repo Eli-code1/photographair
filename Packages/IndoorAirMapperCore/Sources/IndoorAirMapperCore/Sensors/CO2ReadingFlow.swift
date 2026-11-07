@@ -290,6 +290,10 @@ extension CO2SessionText {
     /// and a reading with no number says why in its page's own words (task b85: the owner's reading stayed on the
     /// list with no line at all, and a refused Work out still said "tap to work it out").
     public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?, minutes: [CO2SessionMinute] = []) -> String? {
+        // Task b85j: the free-background answer is the main one; without a rate from it, the CAiMIRA lines as before.
+        if let exchange = session.air?.exchange, let headline = AirExchangeText.headline(exchange) {
+            return headline
+        }
         if let estimate = session.air?.estimate {
             guard estimate.fitsTheReadings else { return doubtLine(estimate) }
             guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }
