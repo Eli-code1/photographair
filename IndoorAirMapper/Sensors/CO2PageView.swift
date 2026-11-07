@@ -191,6 +191,12 @@ struct CO2RunningSection: View {
                 Text(placement)
                     .detailLine()
             }
+            // Task b85j: where the sensor sits, said while it reads, so it can still be moved.
+            ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
+                Text(line)
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("co2.placement.\(index)")
+            }
             CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)))
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
@@ -296,6 +302,10 @@ struct CO2SessionDetailView: View {
                 Text(CO2SessionText.sensorLine(session.sensorID))
                 if let placement = CO2SessionText.placement(session.placement) {
                     Text(placement)
+                }
+                ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
+                    Text(line)
+                        .accessibilityIdentifier("co2.placement.\(index)")
                 }
                 if session.logReadAt == nil {
                     Text(session.logWaitingLine)
@@ -404,6 +414,37 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
                     .plainLine()
             }
+        } else if let air = session.air, let exchange = air.exchange, let headline = AirExchangeText.headline(exchange) {
+            // Task b85j: the free-background answer is the one shown; the CAiMIRA fit stays in the file. Without a
+            // rate from it, the CAiMIRA lines below say what they said before.
+            Section {
+                StatusLine(headline: headline, detail: AirExchangeText.detail(exchange), isMuted: isStale, identifier: "co2.air.result.0")
+                    .plainLine()
+                    .id(answerAnchor)
+                ForEach(Array(exchangeLines(exchange).enumerated()), id: \.offset) { index, line in
+                    Text(line)
+                        .detailLine()
+                        .accessibilityIdentifier("co2.air.exchange.\(index)")
+                        .plainLine()
+                }
+                if exchange.incomingAir == .houseAir {
+                    Text(AirExchangeText.oneSensorNote)
+                        .foregroundStyle(.primary)
+                        .accessibilityIdentifier("co2.air.oneSensor")
+                        .plainLine()
+                }
+                if air.airCleanerRunning == true {
+                    Text(CO2SessionText.airCleanerLine)
+                        .detailLine()
+                        .accessibilityIdentifier("co2.air.cleanerLine")
+                        .plainLine()
+                }
+                staleLine
+            } footer: {
+                if modelFooterPlace == .answer {
+                    modelFooter
+                }
+            }
         } else if let air = session.air, let estimate = air.estimate {
             Section {
                 if estimate.fitsTheReadings {
@@ -438,6 +479,12 @@ struct CO2AirSection: View {
                 staleLine
             }
         }
+    }
+
+    /// What came in, and what was left out of the reading, under the answer.
+    private func exchangeLines(_ exchange: AirExchangeResult) -> [String] {
+        [AirExchangeText.incomingLine(exchange)].compactMap { $0 }
+            + AirExchangeText.leftOutLines(exchange, readings: CO2AirExchange.readings(minutes))
     }
 
     @ViewBuilder private var staleLine: some View {
