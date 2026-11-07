@@ -22,8 +22,9 @@ enum SensorZoneRenderer {
     private static let strongOpacity: Float = 0.19
     private static let softStripOpacity: Float = 0.16
     private static let strongStripOpacity: Float = 0.36
-    /// The stripe stands a little proud of the wall so it shows from either side.
-    private static let stripDepth: Float = 0.03
+    /// The stripe stands 8 cm proud of the wall on each side (16 cm deep, centred on the scanned wall), so the real
+    /// wall's live mesh can't hide it or make it flicker while occlusion is on (the zones' re-review 2).
+    private static let stripDepth: Float = 0.16
 
     static func root(for zones: MonitorPlacementZones) -> Entity {
         let root = Entity()
