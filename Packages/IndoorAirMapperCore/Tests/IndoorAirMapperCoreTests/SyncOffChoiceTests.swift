@@ -52,8 +52,8 @@ final class SyncOffChoiceTests: XCTestCase {
         let state = SyncOffChoice.state(roomDirectory: try await roomDirectory(store, project, room))
         XCTAssertEqual(state, .notRecordedWhileOff)
         XCTAssertFalse(state.recordedWhileOff)
-        XCTAssertFalse(SyncOffChoice.asksOnScreen(state, sendsToLab: true))
-        XCTAssertFalse(SyncOffChoice.offersMenuRow(state, sendsToLab: true))
+        XCTAssertFalse(SyncOffChoice.asksOnScreen(state, sendsToLab: true, walkPending: false))
+        XCTAssertFalse(SyncOffChoice.offersMenuRow(state, sendsToLab: true, walkPending: false))
     }
 
     func testAMarkedRoomIsNotAskedYetAndAsksOnlyWhileSendingIsOn() async throws {
@@ -61,9 +61,9 @@ final class SyncOffChoiceTests: XCTestCase {
         let state = SyncOffChoice.state(roomDirectory: try await roomDirectory(store, project, first))
         XCTAssertEqual(state, .notAskedYet)
         XCTAssertTrue(state.recordedWhileOff)
-        XCTAssertTrue(SyncOffChoice.asksOnScreen(state, sendsToLab: true))
-        XCTAssertFalse(SyncOffChoice.asksOnScreen(state, sendsToLab: false), "while sending is off nothing goes, so nothing asks")
-        XCTAssertFalse(SyncOffChoice.offersMenuRow(state, sendsToLab: true), "the question is on the screen already")
+        XCTAssertTrue(SyncOffChoice.asksOnScreen(state, sendsToLab: true, walkPending: false))
+        XCTAssertFalse(SyncOffChoice.asksOnScreen(state, sendsToLab: false, walkPending: false), "while sending is off nothing goes, so nothing asks")
+        XCTAssertFalse(SyncOffChoice.offersMenuRow(state, sendsToLab: true, walkPending: false), "the question is on the screen already")
     }
 
     /// Task b85a wrote marks without an answer: they read as "not asked yet".
@@ -153,7 +153,7 @@ final class SyncOffChoiceTests: XCTestCase {
         let projectFolder = try await projectDirectory(store, project)
         XCTAssertEqual(SyncOffMarks.projectHold(projectDirectory: projectFolder), .details)
         XCTAssertTrue(SyncOffChoice.projectGoesToo(roomDirectory: folder))
-        XCTAssertEqual(SyncOffChoice.questionDetail(projectGoesToo: true), "Project and room names are attached as well.")
+        XCTAssertEqual(SyncOffChoice.questionDetail(projectGoesToo: true), "Its project's details go too: the name, date, site, investigator and notes.")
 
         let sent = try SyncOffChoice.send(roomDirectory: folder, at: answer)
         XCTAssertEqual(sent.projectReleased, .details)
@@ -213,9 +213,9 @@ final class SyncOffChoiceTests: XCTestCase {
 
         let state = SyncOffChoice.state(roomDirectory: folder)
         XCTAssertEqual(state, .keptOnThisIPad)
-        XCTAssertFalse(SyncOffChoice.asksOnScreen(state, sendsToLab: true), "the question doesn't come back")
-        XCTAssertTrue(SyncOffChoice.offersMenuRow(state, sendsToLab: true), "the way back is in the room's menu")
-        XCTAssertFalse(SyncOffChoice.offersMenuRow(state, sendsToLab: false))
+        XCTAssertFalse(SyncOffChoice.asksOnScreen(state, sendsToLab: true, walkPending: false), "the question doesn't come back")
+        XCTAssertTrue(SyncOffChoice.offersMenuRow(state, sendsToLab: true, walkPending: false), "the way back is in the room's menu")
+        XCTAssertFalse(SyncOffChoice.offersMenuRow(state, sendsToLab: false, walkPending: false))
         let mark = try XCTUnwrap(SyncOffMarks.mark(in: folder))
         XCTAssertEqual(mark.choice, .keptOnThisIPad)
         XCTAssertEqual(mark.answeredAt, answer)
@@ -285,6 +285,45 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(found8, [])
     }
 
+    // MARK: Fix round 1
+
+    /// Review note 4: while the turn-on walk is owed or running, a Send would be undone by the walk, so
+    /// nothing asks and the menu row waits too.
+    func testNothingAsksWhileTheTurnOnWalkIsPending() {
+        XCTAssertFalse(SyncOffChoice.asksOnScreen(.notAskedYet, sendsToLab: true, walkPending: true))
+        XCTAssertFalse(SyncOffChoice.offersMenuRow(.keptOnThisIPad, sendsToLab: true, walkPending: true))
+        XCTAssertTrue(SyncOffChoice.asksOnScreen(.notAskedYet, sendsToLab: true, walkPending: false))
+        XCTAssertTrue(SyncOffChoice.offersMenuRow(.keptOnThisIPad, sendsToLab: true, walkPending: false))
+    }
+
+    /// Review note 6: a room the lab already has (an earlier version went) asks about its changes.
+    func testARoomTheLabHasAsksAboutItsChanges() async throws {
+        let (store, project, first, _) = try await twoRoomsRecordedWhileOff("changes")
+        let folder = try await roomDirectory(store, project, first)
+        XCTAssertFalse(SyncOffChoice.labHasAnEarlierVersion(roomDirectory: folder))
+        XCTAssertEqual(SyncOffChoice.question(labHasAnEarlierVersion: false), SyncText.roomNotSentQuestion)
+        var record = SendRecord()
+        let file = try XCTUnwrap(SyncManifest.files(forRoomDirectory: folder, deviceID: "D", projectID: project.id, roomID: first.id).first)
+        record.record(file, answer: .created, at: decline)
+        try record.save(toDirectory: folder)
+        XCTAssertTrue(SyncOffChoice.labHasAnEarlierVersion(roomDirectory: folder))
+        XCTAssertEqual(SyncOffChoice.question(labHasAnEarlierVersion: true), SyncText.roomChangesNotSentQuestion)
+    }
+
+    /// Ruling 2: an answer that can't be saved changes nothing (the screen then says so).
+    func testAnAnswerThatCanNotBeSavedChangesNothing() throws {
+        let missing = try SyncTestFixtures.temporaryDirectory("missing").appendingPathComponent("rooms").appendingPathComponent("gone")
+        XCTAssertThrowsError(try SyncOffChoice.send(roomDirectory: missing, at: answer))
+        XCTAssertThrowsError(try SyncOffChoice.keep(roomDirectory: missing, at: answer))
+        XCTAssertEqual(SyncOffChoice.state(roomDirectory: missing), .notRecordedWhileOff)
+    }
+
+    /// Ruling 3: the Settings footer while off agrees with the policy.
+    func testTheSettingsFooterOffersTheRoomsChoice() {
+        XCTAssertEqual(ConsentText.settingsOffFooter, "Nothing goes to the lab from this iPad, and what you record while this is off stays here, also after you turn it on, unless you send a room from its screen. If you turn this on, the other rooms on this iPad start going, and the pictures go once you check them. What the lab already has stays there.")
+        XCTAssertFalse(ConsentText.settingsOffFooter.contains("\u{2014}"))
+    }
+
     // MARK: The texts
 
     func testTheQuestionIsInTheOwnersVoice() {
@@ -292,11 +331,16 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(SyncText.sendRoomButton, "Send to the Lab")
         XCTAssertEqual(SyncText.keepRoomButton, "Keep on This iPad")
         XCTAssertEqual(SyncText.sendRoomRow, "Send This Room to the Lab")
-        XCTAssertEqual(SyncText.roomNotSentProjectToo, "Project and room names are attached as well.")
+        XCTAssertEqual(SyncText.roomNotSentProjectToo, "Its project's details go too: the name, date, site, investigator and notes.")
+        XCTAssertEqual(SyncText.roomChangesNotSentQuestion, "This room's changes haven't gone to the lab. Send them now?")
+        XCTAssertEqual(SyncText.roomAnswerNotSaved, "Your answer couldn't be saved, so this room stays on this iPad for now. Try again.")
+        XCTAssertEqual(AppMessage.roomAnswerNotSaved.kind, .shouldKnow)
+        XCTAssertEqual(AppMessage.roomAnswerNotSaved.place, .roomScreen)
+        XCTAssertEqual(AppMessage.roomAnswerNotSaved.texts, [SyncText.roomAnswerNotSaved])
         XCTAssertEqual(AppMessage.roomNotSentQuestion.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.roomNotSentQuestion.place, .roomScreen)
-        XCTAssertEqual(AppMessage.roomNotSentQuestion.texts, [SyncText.roomNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow])
-        for text in AppMessage.roomNotSentQuestion.texts {
+        XCTAssertEqual(AppMessage.roomNotSentQuestion.texts, [SyncText.roomNotSentQuestion, SyncText.roomChangesNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow])
+        for text in AppMessage.roomNotSentQuestion.texts + AppMessage.roomAnswerNotSaved.texts {
             for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "please", "!", "\u{2014}", "\u{2013}", "simply"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
             }
