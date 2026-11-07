@@ -168,6 +168,8 @@ final class AppMessagesTests: XCTestCase {
         .roomCO2AirExchange: .information,
         .roomCO2AirExchangeNote: .shouldKnow,
         .roomCO2SensorPlacement: .shouldKnow,
+        // Task b89: the line under the aim marker while the CO2 sensor is placed.
+        .annotateSensorSpot: .information,
     ]
 
     func testEveryMessageHasItsKind() {
