@@ -140,6 +140,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task b85j: the fresh air by the free-background method, the note beside a house-air answer, and the
     // advice about where the sensor sits.
     case roomCO2AirExchange, roomCO2AirExchangeNote, roomCO2SensorPlacement
+    // Task b89: the line under the aim marker while the CO2 sensor is placed, also its VoiceOver label: a good
+    // spot, and a nudge to move (fix round 1).
+    case annotateSensorSpotGood, annotateSensorSpotMove
 
     public var kind: MessageKind {
         switch self {
@@ -248,6 +251,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         case .roomCO2AirExchangeNote, .roomCO2SensorPlacement:
             return .shouldKnow
+        // Task b89: a good spot is information. A nudge to move is worth knowing, as the same advice on the CO2
+        // page; Place Here still works anywhere.
+        case .annotateSensorSpotGood:
+            return .information
+        case .annotateSensorSpotMove:
+            return .shouldKnow
         }
     }
 
@@ -343,6 +352,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .roomCO2AirExchange, .roomCO2AirExchangeNote, .roomCO2SensorPlacement:
             return .roomScreen
+        case .annotateSensorSpotGood, .annotateSensorSpotMove:
+            return .annotationScreen
         }
     }
 
@@ -563,6 +574,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [SyncText.roomNotSentQuestion, SyncText.roomChangesNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
         case .roomAnswerNotSaved:
             return [SyncText.roomAnswerNotSaved]
+        case .annotateSensorSpotGood:
+            return [SensorSpotText.good]
+        case .annotateSensorSpotMove:
+            return SensorSpotText.moveTexts
         }
     }
 

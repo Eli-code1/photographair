@@ -289,6 +289,15 @@ final class AnnotateModel {
     @ObservationIgnored var cannotPlaceCO2Sensor: (() -> Void)?
     /// Build 78: the line while the middle of the screen has no surface the iPad can measure.
     private(set) var aimLine: String?
+    /// Task b89: where the sensor shouldn't go, made once per placing visit from the room's scan and vents. Nil
+    /// outside the placing of the CO2 sensor.
+    private(set) var sensorZones: MonitorPlacementZones?
+    /// Task b89: the aim marker's verdict on the point in the middle of the screen, from the same check that runs
+    /// after the reading. Nil while there's no point to judge (the marker is the plain cross then).
+    private(set) var sensorAim: MonitorAim?
+    /// Fix round 1: a changed line is spoken to VoiceOver, at most once a second, the newest one last.
+    @ObservationIgnored private var spokenLinePacing = SpokenLinePacing()
+    @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
     @ObservationIgnored private var aimWatch = AimWatch()
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
     @ObservationIgnored private var automaticCheck: Task<Void, Never>?
@@ -401,7 +410,13 @@ final class AnnotateModel {
         do {
             annotations = try await editor.load()
             markerRevision += 1
-            roomFloorY = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID))?.spatialContext.floorY
+            let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+            roomFloorY = geometry?.spatialContext.floorY
+            if mode == .placingCO2Sensor {
+                let zones = MonitorPlacementZones(geometry: geometry, vents: annotations.hvac)
+                sensorZones = zones
+                AppLog.record("sensor", "co2 sensor zones room=\(roomID.uuidString) zones=\(zones.zones.count) wallStrips=\(zones.band?.strips.count ?? 0)")
+            }
             await refreshScanMarks()
         } catch {
             message = AppWords.placedNotReadable(error.localizedDescription)
@@ -467,6 +482,8 @@ final class AnnotateModel {
         AppLog.record("annotate", "close \(sessionManager.sessionDescription)")
         refreshTask?.cancel()
         refreshTask = nil
+        spokenLineTask?.cancel()
+        spokenLineTask = nil
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -559,6 +576,50 @@ final class AnnotateModel {
         }
         startPositionCheckIfOneWaits()
         watchTheAim()
+        judgeTheSensorAim()
+    }
+
+    /// Task b89: the aimed point is only looked at, as `watchTheAim` does; a position comes from `place()`.
+    private func judgeTheSensorAim() {
+        var aim: MonitorAim?
+        if mode == .placingCO2Sensor, let sensorZones, canPlace {
+            aim = sensorZones.aim(at: raycaster.aimedPoint())
+        }
+        guard !(aim?.showsTheSame(as: sensorAim) ?? (sensorAim == nil)) else { return }
+        if aim?.line != sensorAim?.line {
+            let facts = aim.map { aim in "line=\"" + aim.line + "\" strongZone=\(aim.strongZoneID != nil) band=\(aim.bandIsStrong)" } ?? "none"
+            AppLog.record("sensor", "co2 sensor aim " + facts)
+            speakTheSensorLine(aim?.line)
+        }
+        sensorAim = aim
+    }
+
+    #if DEBUG
+    /// The iPad drive moved its made-up chair: the zones are made again from the saved room, as at the start of a
+    /// visit.
+    func debugRemakeSensorZones() async {
+        guard mode == .placingCO2Sensor else { return }
+        let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+        sensorZones = MonitorPlacementZones(geometry: geometry, vents: annotations.hvac)
+    }
+    #endif
+
+    /// Only with VoiceOver on. A line that changes again before it was spoken replaces the waiting one.
+    private func speakTheSensorLine(_ line: String?) {
+        spokenLineTask?.cancel()
+        spokenLineTask = nil
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let line, let wait = spokenLinePacing.wait(before: line, at: now) else {
+            if line == nil { spokenLinePacing.spoke(nil, at: now) }
+            return
+        }
+        spokenLineTask = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard let self, !Task.isCancelled, self.sensorAim?.line == line else { return }
+            self.spokenLinePacing.spoke(line, at: ProcessInfo.processInfo.systemUptime)
+            UIAccessibility.post(notification: .announcement, argument: line)
+        }
     }
 
     /// Build 78: a frame that became unverified is checked again without a tap.
@@ -891,7 +952,8 @@ final class AnnotateModel {
                 message = refusal
                 return
             }
-            AppLog.record("sensor", "co2 sensor placed room=\(roomID.uuidString) x=\(hit.position.x) y=\(hit.position.y) z=\(hit.position.z)")
+            let spot = sensorZones?.aim(at: hit.position)?.line ?? "not judged"
+            AppLog.record("sensor", "co2 sensor placed room=\(roomID.uuidString) x=\(hit.position.x) y=\(hit.position.y) z=\(hit.position.z) spot=\"" + spot + "\"")
             placesCO2Sensor?(CodableVector3(hit.position))
             placesCO2Sensor = nil
             mode = .idle

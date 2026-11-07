@@ -95,6 +95,7 @@ extension IPadDrive {
     /// The real placement screen of the CO2 page.
     private func shootThePlacementScreen() async throws {
         guard let room = try await startARRoom(named: "Drive Placement") else { return }
+        await furnishForTheZones(projectID: room.project.id, roomID: room.room.id)
         let model = AnnotateModel(projectID: room.project.id, roomID: room.room.id, environment: environment)
         model.placesCO2Sensor = { _ in }
         model.mode = .placingCO2Sensor
@@ -102,10 +103,110 @@ extension IPadDrive {
         let open = await wait(upTo: 30) { !model.isPreparing && model.isPlacementAllowedNow }
         check(open, "placing opens for the shot", "status=\"\(model.placementStatusMessage ?? "none")\"")
         await pause(2)
+        let zones = model.sensorZones
+        let aimLine = model.sensorAim?.line ?? "none"
+        note("the sensor zones in the shot", "zones=\(zones?.zones.count ?? 0) wallStrips=\(zones?.band?.strips.count ?? 0) aim=\"" + aimLine + "\"")
         await cameraShot("co2-placement")
+        // Fix round 1: the iPad inside a zone, which reads as a light amber wash.
+        let keptView = AnnotateARView.Coordinator.debugCurrent?.debugArView
+        if await moveTheChairUnderTheIPad(projectID: room.project.id, roomID: room.room.id) {
+            await model.debugRemakeSensorZones()
+            await pause(1)
+            let camera = manager.currentFrameWhileRunning?.camera.transform.columns.3
+            let inside = camera.map { camera in
+                model.sensorZones?.zones.contains { $0.thing == .chair && $0.contains(SIMD3(camera.x, camera.y, camera.z)) } ?? false
+            } ?? false
+            let insideLine = model.sensorAim?.line ?? "none"
+            note("the iPad inside the chair's zone", "inside=\(inside) aim=\"" + insideLine + "\"")
+            await cameraShot("co2-placement-inside-zone")
+        }
         model.close()
         await controller.closeCameraScreen(.annotationClosed, projectID: room.project.id, roomID: room.room.id)
         show(nil)
+        // Fix round 1: nothing of the zones stays on the room's kept camera view.
+        await pause(1)
+        if let keptView {
+            let left = Self.sensorZoneEntities(in: keptView.scene.anchors.compactMap { $0 as? Entity })
+            check(left == 0, "no sensor zones left after the screen closes", "left=\(left)")
+        } else {
+            note("no sensor zones left after the screen closes", "the camera view wasn't found, so not counted")
+        }
+    }
+
+    /// Every entity of the zones, anywhere under `entities`.
+    private static func sensorZoneEntities(in entities: [Entity]) -> Int {
+        entities.reduce(0) { count, entity in
+            count + (entity.name.hasPrefix("sensorZone") ? 1 : 0) + sensorZoneEntities(in: entity.children.map { $0 })
+        }
+    }
+
+    /// The made-up chair moves to 0.75 m straight ahead of the camera, so the iPad stands inside its zone.
+    private func moveTheChairUnderTheIPad(projectID: UUID, roomID: UUID) async -> Bool {
+        guard let camera = manager.currentFrameWhileRunning?.camera.transform,
+              var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
+            note("the iPad inside the chair's zone", "no camera or no room model")
+            return false
+        }
+        let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+        let ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
+        guard simd_length(ahead) > 0.1 else {
+            note("the iPad inside the chair's zone", "the camera looks straight up or down")
+            return false
+        }
+        let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
+        let chairAt = position + simd_normalize(ahead) * 0.75
+        do {
+            geometry.objects.removeAll { $0.category == "chair" }
+            geometry.objects.append(RoomObject(
+                category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
+                dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
+            ))
+            try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+            return true
+        } catch {
+            note("the iPad inside the chair's zone", "not saved: \(String(describing: error))")
+            return false
+        }
+    }
+
+    /// Task b89: the drive's room is walls and a floor from the planes the camera found, with nothing in it. A
+    /// made-up chair on the floor ahead and to the left of the camera, and a supply vent high ahead and to the
+    /// right, so the zones show in the `co2-placement` shot. Only this made-up room gets them.
+    private func furnishForTheZones(projectID: UUID, roomID: UUID) async {
+        guard let camera = manager.currentFrameWhileRunning?.camera.transform,
+              var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
+            note("things for the sensor zones", "no camera or no room model, so the shot has the head-height stripe only")
+            return
+        }
+        let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+        var ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
+        guard simd_length(ahead) > 0.1 else {
+            note("things for the sensor zones", "the camera looks straight up or down")
+            return
+        }
+        ahead = simd_normalize(ahead)
+        let right = simd_cross(ahead, SIMD3(0, 1, 0))
+        let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
+        let chairAt = position + ahead * 2.0 - right * 0.7
+        let ventAt = position + ahead * 2.2 + right * 0.9
+        do {
+            geometry.objects.append(RoomObject(
+                category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
+                dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
+            ))
+            try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+            var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+            let now = Date()
+            annotations.hvac.append(HVACAnnotation(
+                type: .supply, transform: try SpatialTransform(translation: SIMD3(ventAt.x, floorY + 2.3, ventAt.z)),
+                widthMeters: 0.4, heightMeters: 0.2, detectionMethod: .manual, userConfirmed: true, createdAt: now, updatedAt: now,
+                provenance: AnnotationProvenance(placementMethod: .fixture, classificationMethod: .userEntered, detectionMethod: .manual, estimated: true)
+            ))
+            try await store.saveAnnotations(annotations, projectID: projectID)
+            note("things for the sensor zones", "a made-up chair 2 m ahead and to the left, a made-up supply 2.2 m ahead and to the right")
+        } catch {
+            note("things for the sensor zones", "not saved: \(String(describing: error))")
+        }
     }
 
     // MARK: The shots

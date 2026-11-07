@@ -52,11 +52,16 @@ protocol Raycasting {
     /// Build 78: whether the middle of the screen has a surface to measure now, for the line that
     /// says so. Nothing is kept. True when it can't be told, so no line shows for another reason.
     @MainActor func hasSurfaceInAim() -> Bool
+    /// Task b89: the point in the middle of the screen, only looked at for the aim marker while the CO2 sensor
+    /// is placed. Never stored: a position comes from `raycastFromScreenCenter` in `place()`. Nil when the iPad
+    /// can't measure it or placing isn't allowed now.
+    @MainActor func aimedPoint() -> SIMD3<Float>?
 }
 
 extension Raycasting {
     /// The form harness has fake hits in turn, and a look must not use one up.
     @MainActor func hasSurfaceInAim() -> Bool { true }
+    @MainActor func aimedPoint() -> SIMD3<Float>? { nil }
 }
 
 @MainActor
@@ -120,6 +125,12 @@ final class RaycastService: Raycasting, CandidateRaycasting {
         guard let frame = sessionManager.currentFrameWhileRunning else { return true }
         let query = frame.raycastQuery(from: CGPoint(x: 0.5, y: 0.5), allowing: .estimatedPlane, alignment: .any)
         return !sessionManager.session.raycast(query).isEmpty
+    }
+
+    /// The same raycast as the Place button's, with the same rule for when it may run.
+    func aimedPoint() -> SIMD3<Float>? {
+        guard case .success(let hit) = raycastFromScreenCenter() else { return nil }
+        return hit.position
     }
 
     func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError> {
