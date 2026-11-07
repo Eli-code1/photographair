@@ -81,7 +81,7 @@ struct DiagnosticsView: View {
             // The screens only say the answer; the reasons are for the researchers.
             let airRows = RoomSensorModel.lastAirExchangeRows
             if !airRows.isEmpty {
-                Section("Fresh air, last worked out") {
+                Section("Air exchange, last worked out") {
                     ForEach(Array(airRows.enumerated()), id: \.offset) { _, row in
                         LabeledContent(row.label, value: row.value)
                     }

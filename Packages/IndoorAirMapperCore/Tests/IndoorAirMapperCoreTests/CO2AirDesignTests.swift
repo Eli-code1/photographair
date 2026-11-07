@@ -79,23 +79,23 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testEveryPromiseSaysTheSameLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's fresh air.")
+        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's air exchange.")
         XCTAssertEqual(CO2SessionText.airNeedsReadings, "This reading is too short: read for at least 40 minutes, then try again.")
     }
 
     // MARK: The plain line in place of the form
 
     func testTheLinesInPlaceOfTheForm() {
-        XCTAssertEqual(CO2SessionText.whyNotLine(.tooFewReadings, minutes: minutes(run: 18, ppm: moving)), "Read for at least 40 minutes to get the fresh air: this one ran 18.")
+        XCTAssertEqual(CO2SessionText.whyNotLine(.tooFewReadings, minutes: minutes(run: 18, ppm: moving)), "Read for at least 40 minutes to get the air exchange: this one ran 18.")
         // Task b85: the owner read the old line ("Read again while people come in or leave: CO2 barely moved in
         // this one") and still didn't know there was no fresh air, or why. It says that first now, then why with
         // the reading's own swing and the swing the fit needs, then what to do next time.
         XCTAssertEqual(CO2SessionText.whyNotLine(.tooLittleChange, minutes: minutes(run: 90, ppm: { $0 < 45 ? 870 : 900 })),
-                       "The app couldn't work out the fresh air: CO2 changed by only 30 ppm, and it needs to rise or fall by at least 100 ppm to show how fast fresh air comes in. Next time, have people come in or leave partway through the reading.")
+                       "The app couldn't work out the air exchange: CO2 changed by only 30 ppm, and it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, have people come in or leave partway through the reading.")
         // Refused by Work out with the people entered: the readings fit too many answers.
         XCTAssertEqual(CO2SessionText.refusalLine(.tooLittleChange),
-                       "The app couldn't work out the fresh air: these readings fit too wide a range of fresh air to give one number. Next time, have people come in or leave partway through, then keep reading until CO2 levels off.")
-        XCTAssertEqual(CO2SessionText.whyNotLine(.noRoomSize, minutes: []), "Scan the room first: the fresh air depends on its size.")
+                       "The app couldn't work out the air exchange: these readings fit too wide a range to give one number. Next time, have people come in or leave partway through, then keep reading until CO2 levels off.")
+        XCTAssertEqual(CO2SessionText.whyNotLine(.noRoomSize, minutes: []), "Scan the room first: the air exchange depends on its size.")
     }
 
     /// A long reading with few usable minutes: "this one ran 90" would read as a mistake.
@@ -103,7 +103,7 @@ final class CO2AirDesignTests: XCTestCase {
         var built = minutes(run: 90, ppm: moving)
         for index in built.indices where index >= 25 { built[index].reading = nil; built[index].flags.insert(.gap) }
         XCTAssertEqual(CO2AirRules.whyNot(minutes: built, volumeCubicMeters: 75), .tooFewReadings)
-        XCTAssertEqual(CO2SessionText.whyNotLine(.tooFewReadings, minutes: built), "Read for at least 40 minutes to get the fresh air: only 20 of this one's minutes could be used.")
+        XCTAssertEqual(CO2SessionText.whyNotLine(.tooFewReadings, minutes: built), "Read for at least 40 minutes to get the air exchange: only 20 of this one's minutes could be used.")
     }
 
     // MARK: The past row
@@ -141,7 +141,7 @@ final class CO2AirDesignTests: XCTestCase {
             XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: built.count), whyNot: why, minutes: built), CO2SessionText.whyNotLine(why, minutes: built))
         }
         XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 18), whyNot: .tooFewReadings, minutes: minutes(run: 18, ppm: moving)),
-                       "Read for at least 40 minutes to get the fresh air: this one ran 18.")
+                       "Read for at least 40 minutes to get the air exchange: this one ran 18.")
     }
 
     /// Task b85: the owner's 3:47 PM reading (CO2 rose from about 880 to 1,100 ppm, then fell and levelled off
@@ -177,7 +177,7 @@ final class CO2AirDesignTests: XCTestCase {
         reading.air = left.air(startedAt: start)
         reading.air?.estimate = doubted
         let rounded = Int((level / 10).rounded()) * 10
-        let line = "CO2 leveled off around \(rounded) ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air."
+        let line = "CO2 leveled off around \(rounded) ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Air Exchange."
         // Task b85j, fix round 2: the doubt stays in the CAiMIRA fit's own words, and no screen shows it now.
         XCTAssertEqual(CO2SessionText.pastRowAirLine(reading, whyNot: nil), AirExchangeText.legacyRowLine)
         XCTAssertEqual(CO2SessionText.doubtLine(doubted), line)
@@ -507,7 +507,7 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testThePlaceFooterIsTrueToTheRoom() {
-        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: false), "Scan the room first to mark the sensor's place and get the fresh air.")
+        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: false), "Scan the room first to mark the sensor's place and get the air exchange.")
         XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: true), "Mark the sensor's place after a new scan of this room.")
         XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: true, hasRoomSize: true), CO2SessionText.placeFooter)
     }

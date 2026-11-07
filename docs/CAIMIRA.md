@@ -51,7 +51,7 @@ same presence). The fixture records null for both.
 ## The CO2 fit and the screen (2026-10-31)
 `Caimira.CO2DataModel` (CaimiraCO2Fit.swift) is `CO2DataModel` and `CO2ConcentrationModel`, with SciPy's bounded Powell
 ported step for step. `CO2AirRules` (Sensors/CO2SessionAir.swift) runs it on a finished reading's kept minutes, and the
-Fresh air section of a past reading shows the answer. The estimate is saved in `co2-sessions.json` as `air`.
+Fresh air section of a past reading (Air exchange since build 84) shows the answer. The estimate is saved in `co2-sessions.json` as `air`.
 
 Checked against the real package by `Scripts/caimira-oracle/make_co2_fixtures.py`: eight made up curves (the curve to 1e-9,
 the fit to 1 percent), and the risk recipe at a million samples against a seeded 5,000 (5 percent).

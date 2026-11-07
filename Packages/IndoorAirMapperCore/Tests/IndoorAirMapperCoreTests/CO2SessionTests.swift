@@ -298,9 +298,27 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertNil(CO2SessionText.placement(.notPlaced(heightMeters: nil)), "nothing to act on, so nothing said")
     }
 
+    /// Build 84 (the owner, 2026-11-07): the new method usually measures air traded with the rest of the house, so the
+    /// screens say "air exchange". "Fresh air" stays only where outdoor air is meant.
+    func testTheScreensSayAirExchangeAndFreshAirOnlyForOutdoorAir() {
+        XCTAssertEqual(CO2SessionText.airSection, "Air exchange")
+        XCTAssertEqual(CO2SessionText.workOutAir, "Work Out the Air Exchange")
+        XCTAssertEqual(CO2SessionText.workingOutAir, "Working out the air exchange")
+        XCTAssertEqual(CO2SessionText.freshAirTapToWorkOut, "Air exchange: tap to work it out")
+        XCTAssertEqual(CO2SessionText.airNotWorkedOut, "The air exchange couldn't be worked out this time: check the people and times, then try again.")
+        XCTAssertEqual(CO2SessionText.airNeedsPeople, "Add at least one person: the air exchange estimate needs someone breathing in the room.")
+        XCTAssertTrue(CO2SessionText.betaOurVersion.hasPrefix("PhotographAir uses its own Swift version of the model, with the air exchange it worked out from your reading."))
+        XCTAssertTrue(CO2SessionText.betaNotSafety.contains("like more fresh air"), "outdoor air is meant there")
+        let shown = CO2SessionText.allTexts.filter { $0 != CO2SessionText.betaNotSafety && $0 != CO2SessionText.airDetail(airChangesPerHour: 2.7) }
+            + CO2StopWarning.allTexts + [AirExchangeText.legacyLine, AirExchangeText.legacyRowLine]
+        for text in shown {
+            XCTAssertFalse(text.lowercased().contains("fresh air"), text)
+        }
+    }
+
     func testTheWordsOfThePageAreCalmAndSayWhatCO2Shows() {
         XCTAssertEqual(CO2SessionText.rowTitle, "CO2")
-        XCTAssertEqual(CO2SessionText.pageLine, "CO2 shows how breath and fresh air move in the room. It doesn't show where viruses are.")
+        XCTAssertEqual(CO2SessionText.pageLine, "CO2 shows how breath builds up and clears in the room. It doesn't show where viruses are.")
         for text in CO2SessionText.allTexts {
             for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "please", "!", "\u{2014}", "\u{2013}", "simply", "bluetooth"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\(text) has \(word)")

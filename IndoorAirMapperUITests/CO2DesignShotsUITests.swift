@@ -111,7 +111,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         element("co2.start", in: noScan).tap()
         let reason = element("co2.start.placeNeedsScan", in: noScan)
         XCTAssertTrue(reason.waitUntilExists(timeout: 5))
-        XCTAssertEqual(reason.label, "Scan the room first to mark the sensor's place and get the fresh air.")
+        XCTAssertEqual(reason.label, "Scan the room first to mark the sensor's place and get the air exchange.")
         both("03-start-sheet-no-scan")
         noScan.terminate()
 
@@ -205,7 +205,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("11-past-list")
         // Task b86 (the re-review's M5): the row of a reading worked out before the new method says to open it.
         let old = element("co2.pastSession.1", in: app)
-        XCTAssertTrue(old.label.contains("Open this reading and tap Work Out the Fresh Air."), old.label)
+        XCTAssertTrue(old.label.contains("Open this reading and tap Work Out the Air Exchange."), old.label)
 
         // Long enough, nothing worked out, a window change from the room's log already in the form.
         open(0, in: app)
@@ -242,7 +242,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         // the line to work it out again.
         let again = element("co2.air.workOutAgain", in: app)
         XCTAssertTrue(again.waitUntilExists(timeout: 5))
-        XCTAssertEqual(again.label, "Tap Work Out the Fresh Air to see this reading's answer.")
+        XCTAssertEqual(again.label, "Tap Work Out the Air Exchange to see this reading's answer.")
         XCTAssertFalse(element("co2.air.looksOff", in: app).exists)
         both("45-past-worked-out-before-asks-again")
         back(app)
@@ -250,15 +250,15 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(2, in: app)
         let flat = element("co2.air.whyNot", in: app)
         XCTAssertTrue(flat.waitUntilExists(timeout: 5))
-        XCTAssertTrue(flat.label.hasPrefix("The app couldn't work out the fresh air: CO2 changed by only "), flat.label)
-        XCTAssertTrue(flat.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast fresh air comes in. Next time, have people come in or leave partway through the reading."), flat.label)
+        XCTAssertTrue(flat.label.hasPrefix("The app couldn't work out the air exchange: CO2 changed by only "), flat.label)
+        XCTAssertTrue(flat.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, have people come in or leave partway through the reading."), flat.label)
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         both("16-past-refused-barely-moved")
         back(app)
 
         open(3, in: app)
         XCTAssertTrue(flat.waitUntilExists(timeout: 5))
-        XCTAssertEqual(flat.label, "Read for at least 40 minutes to get the fresh air: this one ran 18.")
+        XCTAssertEqual(flat.label, "Read for at least 40 minutes to get the air exchange: this one ran 18.")
         XCTAssertTrue(element("co2.detail.notes", in: app).exists)
         both("17-past-refused-too-short")
         back(app)
@@ -300,7 +300,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         for _ in 0..<8 { app.swipeDown() }
         let stale = element("co2.air.stale", in: app)
         XCTAssertTrue(stale.waitUntilExists(timeout: 5))
-        XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
+        XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Air Exchange to update it.")
         both("23-past-stale-answer")
         back(app)
 
@@ -381,7 +381,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(0, in: app)
         let line = element("co2.air.whyNot", in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 5))
-        XCTAssertEqual(line.label, "Scan the room first: the fresh air depends on its size.")
+        XCTAssertEqual(line.label, "Scan the room first: the air exchange depends on its size.")
         both("26-past-refused-no-scan")
     }
 
@@ -436,7 +436,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
         let coach = element("co2.coach.note", in: app)
         XCTAssertTrue(coach.waitUntilExists(timeout: 5))
-        XCTAssertEqual(coach.label, "Scan the room first: the fresh air depends on its size.")
+        XCTAssertEqual(coach.label, "Scan the room first: the air exchange depends on its size.")
         XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
         both("35-running-no-scan")
     }

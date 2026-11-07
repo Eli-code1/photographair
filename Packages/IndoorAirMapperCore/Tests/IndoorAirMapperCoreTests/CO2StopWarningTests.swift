@@ -18,7 +18,7 @@ final class CO2StopWarningTests: XCTestCase {
     func testAShortReadingSaysHowLongToLetItRun() throws {
         let result = try XCTUnwrap(warning(10, .tooSoon))
         XCTAssertEqual(result.title, "Stop the reading now?")
-        XCTAssertEqual(result.message, "There aren't enough readings yet to work out the room's fresh air. Let it run 40 minutes or more, with people coming in or leaving, to get one.")
+        XCTAssertEqual(result.message, "There aren't enough readings yet to work out the room's air exchange. Let it run 40 minutes or more, with people coming in or leaving, to get one.")
         XCTAssertEqual(result.stopButton, "Stop Anyway")
         XCTAssertEqual(result.keepButton, "Keep Running")
     }

@@ -107,9 +107,9 @@ public enum AirExchangeText {
     /// A reading worked out before task b85j (a CAiMIRA number saved, no new answer): no number, no doubt and no
     /// estimate on a screen, only this (fix round 2, the re-review's N1; the owner's decision A). The saved fit
     /// stays in the export.
-    public static let legacyLine = "Tap Work Out the Fresh Air to see this reading's answer."
+    public static let legacyLine = "Tap Work Out the Air Exchange to see this reading's answer."
     /// The same on the past list, where the button isn't (task b86, the re-review's M5): the reading's page has it.
-    public static let legacyRowLine = "Open this reading and tap Work Out the Fresh Air."
+    public static let legacyRowLine = "Open this reading and tap Work Out the Air Exchange."
 
     /// What the Airflow panel of Review in 3D shows: only a new answer with a rate (fix round 2, N7).
     public static func panelAnswer(for air: CO2SessionAir) -> AirExchangeResult? {

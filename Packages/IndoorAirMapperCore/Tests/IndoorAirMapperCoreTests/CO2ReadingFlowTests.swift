@@ -32,12 +32,12 @@ final class CO2ReadingFlowTests: XCTestCase {
     // MARK: The fresh air lines
 
     func testTheRunningHintUsesThePromisedLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's fresh air.")
+        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's air exchange.")
         XCTAssertTrue(CO2SessionText.runningAirHint.contains("\(CO2AirRules.promisedMinutes) minutes"))
     }
 
     func testALongEnoughReadingWithNoAnswerOffersFreshAir() {
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil), "Fresh air: tap to work it out")
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil), "Air exchange: tap to work it out")
     }
 
     /// The row and the fit agree at the edge: the first kept minute comes after the settle, and the

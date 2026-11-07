@@ -170,8 +170,8 @@ final class CO2ReadingCoachTests: XCTestCase {
     // MARK: The words
 
     func testTheLines() {
-        XCTAssertEqual(CO2SessionText.coachLine(.barelyMoved), "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the fresh air yet.")
-        XCTAssertEqual(CO2SessionText.coachLine(.canTry), "When you stop, you can try working out the fresh air (it works best with people coming in or leaving).")
+        XCTAssertEqual(CO2SessionText.coachLine(.barelyMoved), "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the air exchange yet.")
+        XCTAssertEqual(CO2SessionText.coachLine(.canTry), "When you stop, you can try working out the air exchange (it works best with people coming in or leaving).")
     }
 
     func testTheLinesArentAPromiseAndSayNothingAboutRisk() {

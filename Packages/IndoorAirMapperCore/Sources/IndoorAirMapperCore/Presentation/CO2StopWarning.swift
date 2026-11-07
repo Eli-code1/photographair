@@ -33,10 +33,10 @@ public struct CO2StopWarning: Equatable, Sendable {
 
 extension CO2SessionText {
     public static let stopWarnTitle = "Stop the reading now?"
-    public static let stopWarnTooShort = "There aren't enough readings yet to work out the room's fresh air. Let it run \(CO2AirRules.promisedMinutes) minutes or more, with people coming in or leaving, to get one."
-    public static let stopWarnTooFew = "There aren't enough readings yet to work out the room's fresh air. Let it run a little longer, with people coming in or leaving, to get one."
-    public static let stopWarnBarelyMoved = "CO2 hasn't changed enough yet to work out the room's fresh air. Have someone come in or leave, then give it 15 minutes."
-    public static let stopWarnNeedsScan = "The app can't work out the room's fresh air without its size. Scan the room first, then start a new reading."
+    public static let stopWarnTooShort = "There aren't enough readings yet to work out the room's air exchange. Let it run \(CO2AirRules.promisedMinutes) minutes or more, with people coming in or leaving, to get one."
+    public static let stopWarnTooFew = "There aren't enough readings yet to work out the room's air exchange. Let it run a little longer, with people coming in or leaving, to get one."
+    public static let stopWarnBarelyMoved = "CO2 hasn't changed enough yet to work out the room's air exchange. Have someone come in or leave, then give it 15 minutes."
+    public static let stopWarnNeedsScan = "The app can't work out the room's air exchange without its size. Scan the room first, then start a new reading."
     public static let stopAnyway = "Stop Anyway"
     public static let keepRunning = "Keep Running"
 }

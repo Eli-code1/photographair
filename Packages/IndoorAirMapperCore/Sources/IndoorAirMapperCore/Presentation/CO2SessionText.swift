@@ -5,7 +5,7 @@ import Foundation
 public enum CO2SessionText {
     public static let rowTitle = "CO2"
     public static let pageTitle = "CO2"
-    public static let pageLine = "CO2 shows how breath and fresh air move in the room. It doesn't show where viruses are."
+    public static let pageLine = "CO2 shows how breath builds up and clears in the room. It doesn't show where viruses are."
     public static let startReading = "Start a Reading"
     public static let start = "Start"
     public static let cancel = "Cancel"
@@ -24,7 +24,7 @@ public enum CO2SessionText {
     public static let notPlacedButton = "Not Placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not Placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
-    public static let placeNeedsScan = "Scan the room first to mark the sensor's place and get the fresh air."
+    public static let placeNeedsScan = "Scan the room first to mark the sensor's place and get the air exchange."
     /// The room has a scan with its size, but no map to place in. A new scan of a room with marks in it
     /// is a new room, so these words don't say "scan the room again".
     public static let placeNeedsNewScan = "Mark the sensor's place after a new scan of this room."
@@ -55,15 +55,15 @@ public enum CO2SessionText {
     public static let setupNotDone = "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again."
     public static let tryAgain = "Try Again"
     /// Under the running reading, so the fresh air can be found before the reading ends.
-    public static let runningAirHint = "After \(CO2AirRules.promisedMinutes) minutes or more with people coming or going, the app can work out the room's fresh air."
+    public static let runningAirHint = "After \(CO2AirRules.promisedMinutes) minutes or more with people coming or going, the app can work out the room's air exchange."
     /// While the chart waits for minutes the sensor is keeping.
     public static let runningAway = "The sensor keeps reading while you're away: the chart fills in when you're back near it."
-    public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
+    public static let freshAirTapToWorkOut = "Air exchange: tap to work it out"
     /// What a running reading still needs. A quick look, so it never says the fresh air will come out.
-    public static let coachBarelyMoved = "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the fresh air yet."
+    public static let coachBarelyMoved = "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the air exchange yet."
     /// The same sentence as `airNeedsScan`: one sentence for one thing (the voice pass of build 79).
     public static let coachNeedsScan = airNeedsScan
-    public static let coachCanTry = "When you stop, you can try working out the fresh air (it works best with people coming in or leaving)."
+    public static let coachCanTry = "When you stop, you can try working out the air exchange (it works best with people coming in or leaving)."
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
     /// The same try, for a sensor that already has its place from before.
@@ -71,7 +71,7 @@ public enum CO2SessionText {
     public static let aimHint = "Aim at the CO2 sensor"
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
-    public static let airSection = "Fresh air"
+    public static let airSection = "Air exchange"
     public static let airFooter = "Say who was there and when that changed. It's for a closed-off room: in an open area, the scan's size isn't all the air."
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
@@ -85,14 +85,14 @@ public enum CO2SessionText {
     public static let addAirChange = "Add a Window, Door, or Fan Change"
     public static let airChangedAt = "Window, door, or fan changed at"
     public static let remove = "Remove"
-    public static let workOutAir = "Work Out the Fresh Air"
-    public static let workingOutAir = "Working out the fresh air"
-    public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
+    public static let workOutAir = "Work Out the Air Exchange"
+    public static let workingOutAir = "Working out the air exchange"
+    public static let airNeedsScan = "Scan the room first: the air exchange depends on its size."
     public static let airNeedsReadings = "This reading is too short: read for at least \(CO2AirRules.promisedMinutes) minutes, then try again."
-    public static let airNeedsPeople = "Add at least one person: the fresh air estimate needs someone breathing in the room."
+    public static let airNeedsPeople = "Add at least one person: the air exchange estimate needs someone breathing in the room."
     /// Work out refused with the people entered: the readings fit too wide a range of fresh air (task b85: says
     /// first that there's no fresh air, then why, then what to do next time).
-    public static let airNeedsChange = "The app couldn't work out the fresh air: these readings fit too wide a range of fresh air to give one number. Next time, have people come in or leave partway through, then keep reading until CO2 levels off."
+    public static let airNeedsChange = "The app couldn't work out the air exchange: these readings fit too wide a range to give one number. Next time, have people come in or leave partway through, then keep reading until CO2 levels off."
     /// A marked change leaves too few minutes beside it for its own number.
     public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes on one side: remove it, or read longer."
     /// When the form no longer says what the answer was worked out from.
@@ -105,8 +105,8 @@ public enum CO2SessionText {
     /// then why with the reading's own swing (the fit's: highest less lowest of the running median of the kept
     /// minutes) and the swing the fit needs, then what to do next time.
     public static func whyNotBarelyMoved(swingPPM: Double) -> String {
-        "The app couldn't work out the fresh air: CO2 changed by only \(Int(swingPPM.rounded())) ppm, and it needs to rise or fall by at least "
-            + "\(Int(CO2AirRules.minimumSwingPPM)) ppm to show how fast fresh air comes in. Next time, have people come in or leave partway through the reading."
+        "The app couldn't work out the air exchange: CO2 changed by only \(Int(swingPPM.rounded())) ppm, and it needs to rise or fall by at least "
+            + "\(Int(CO2AirRules.minimumSwingPPM)) ppm to show how fast the air changes. Next time, have people come in or leave partway through the reading."
     }
     /// The same sentence as `airNeedsScan`.
     public static let whyNotScan = airNeedsScan
@@ -130,8 +130,8 @@ public enum CO2SessionText {
     public static func doubtLine(_ estimate: CO2SessionAir.Estimate) -> String {
         estimate.levelsOffAtPPM.map(airMayStillHavePeople(levelPPM:)) ?? airLooksOff
     }
-    public static let airNeedsFewerChanges = "This reading can't tell the fresh air apart on each side of a window, door, or fan change: try removing one."
-    public static let airNotWorkedOut = "The fresh air couldn't be worked out this time: check the people and times, then try again."
+    public static let airNeedsFewerChanges = "This reading can't tell the air exchange apart on each side of a window, door, or fan change: try removing one."
+    public static let airNotWorkedOut = "The air exchange couldn't be worked out this time: check the people and times, then try again."
     /// On a row the room's log filled in.
     public static let fromRoomLog = "From this room's log"
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them. Check the people and times."
@@ -150,7 +150,7 @@ public enum CO2SessionText {
     public static let betaCERNSays = "CERN says CAiMIRA hasn't been reviewed, approved or certified by health authorities, that its absolute risk is uncertain, and that it's provided as is, with no warranty. CERN can't advise on medical questions, and this isn't medical advice."
     /// Task b86: since b85j the estimate takes the app's own fresh air answer, and only when the air coming in looks
     /// like outdoor air (the old line described CAiMIRA's own fit of the curve).
-    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model, with the fresh air it worked out from your reading. It gives a number only when the air coming in looks like outdoor air. CERN hasn't reviewed or endorsed this app."
+    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model, with the air exchange it worked out from your reading. It gives a number only when the air coming in looks like outdoor air. CERN hasn't reviewed or endorsed this app."
     public static let betaCitation = "Henriques et al. 2022, Interface Focus 12:20210076. CAiMIRA is open source (Apache 2.0, Copyright 2020 CERN)."
     /// What follows `riskLine` when the group is open, in order.
     public static let betaLines = [betaNotSafety, betaAssumes, betaCERNSays, betaOurVersion, betaCitation]
@@ -250,7 +250,7 @@ public enum CO2SessionText {
 
     /// The form's line when the fit would refuse this reading whoever was there.
     public static func whyNotLine(_ refusal: CO2AirRules.Refusal, minutes: [CO2SessionMinute]) -> String {
-        let promise = "Read for at least \(CO2AirRules.promisedMinutes) minutes to get the fresh air"
+        let promise = "Read for at least \(CO2AirRules.promisedMinutes) minutes to get the air exchange"
         switch refusal {
         case .noRoomSize: return whyNotScan
         case .tooLittleChange: return whyNotBarelyMoved(swingPPM: CO2AirRules.swingPPM(CO2AirRules.keptReadings(minutes).map(\.ppm)))
