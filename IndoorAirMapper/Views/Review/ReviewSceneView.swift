@@ -121,6 +121,11 @@ struct ReviewSceneView: View {
             for (id, highlight) in cache.selectionHighlights {
                 highlight.isEnabled = id == selectedSampler
             }
+            // Task b85: the door or window open in the inspector lights up, and only while it is.
+            let litOpening = model.litOpeningID
+            for (id, highlight) in cache.openingHighlights {
+                highlight.isEnabled = id == litOpening
+            }
             applyTurnPreview(in: holder, selected: selectedSampler)
             if let ghost = content.entities.first(where: { $0.name == ReviewPlacementGhost.name }) {
                 ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, apparentDistance: model.apparentDistance(to:), viewportHeight: Float(model.viewportSize.height), cameraRotation: cameraTransform.rotation)
@@ -331,6 +336,8 @@ struct ReviewSceneView: View {
             }
             current = candidate.parent
         }
+        // Task b85: a tap that finds nothing closes a door's or window's panel, and its light goes.
+        model.clearOpeningSelection()
     }
 }
 
@@ -350,6 +357,8 @@ struct ReviewSceneView: View {
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
     var selectionHighlights: [UUID: Entity] = [:]
+    /// Each door's and window's light, by surface ID (task b85).
+    var openingHighlights: [UUID: Entity] = [:]
     /// The selected sampler turned by two fingers, with the transform it has in the scene.
     var turnPreview: (UUID, Transform)?
     /// Every drawn piece of furniture, and what its look was last worked out for.
@@ -370,6 +379,7 @@ struct ReviewSceneView: View {
         co2SensorLabels = []
         labelPositions = [:]
         selectionHighlights = [:]
+        openingHighlights = [:]
         turnPreview = nil
         furnitureEntities = []
         furnitureLookKey = nil
@@ -379,6 +389,9 @@ struct ReviewSceneView: View {
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }
             if entity.name == AnnotationMarkerFactory.selectionHighlightName, let id = Self.annotationID(above: entity) {
                 selectionHighlights[id] = entity
+            }
+            if entity.name == OpeningRenderer.highlightName, let parent = entity.parent, let id = OpeningRenderer.surfaceID(of: parent) {
+                openingHighlights[id] = entity
             }
             if entity.name == SamplerFacingArrow.frontLabelName {
                 entity.components.remove(BillboardComponent.self)
@@ -429,6 +442,12 @@ private struct ReviewMarkerAccessibilityLayer: View {
                     sensorMarker(position: spot.position.simd, identifier: "review.co2Sensor.\(index)")
                 }
             }
+            #if DEBUG
+            // Task b85: what the scene draws, for UI tests only (they can't see pixels): the door
+            // or window lit up, and the objects drawn.
+            debugValue("review.debug.litOpening", label: "lit door or window", value: model.litOpeningDescription)
+            debugValue("review.debug.drawnObjects", label: "drawn objects", value: drawnObjectsDescription)
+            #endif
         }
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)
@@ -448,6 +467,27 @@ private struct ReviewMarkerAccessibilityLayer: View {
                 .accessibilityAction { model.select(annotationID: id) }
         }
     }
+
+    #if DEBUG
+    private func debugValue(_ identifier: String, label: String, value: String) -> some View {
+        Color.clear
+            .frame(width: 4, height: 4)
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+            .accessibilityIdentifier(identifier)
+    }
+
+    /// "Storage, Table": the names of the objects drawn (not hidden), once each, in name order.
+    private var drawnObjectsDescription: String {
+        guard model.isLoaded else { return "" }
+        let drawings = model.furnitureDrawings
+        let names = (model.geometry?.objects ?? [])
+            .filter { drawings[$0.id] != .hidden }
+            .map { RoomObjectPresentation.forCategory($0.category).displayName }
+        return Set(names).sorted().joined(separator: ", ")
+    }
+    #endif
 
     /// A placed CO2 sensor can be read but not selected, so it isn't a button and has no action.
     @ViewBuilder

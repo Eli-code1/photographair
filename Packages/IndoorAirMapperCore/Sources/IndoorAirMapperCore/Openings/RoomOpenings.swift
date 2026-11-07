@@ -51,7 +51,7 @@ public struct RoomOpenings: Equatable, Sendable {
         guard surface.kind == .door || surface.kind == .window else { return nil }
         let item = item(for: surface.id)
         let state = item?.resolved.state ?? (surface.doorIsOpen.map { $0 ? SurfaceOpeningState.open : .closed } ?? .unknown)
-        return OpeningDrawing.plan(surface: surface, geometry: geometry, state: state, details: item?.details, depth: depth)
+        return OpeningDrawing.plan(surface: surface, geometry: geometry, state: state, details: item?.details, name: item?.name, depth: depth)
     }
 
     /// The one place airflow and placement get the current states from: the same geometry with each
