@@ -1,5 +1,27 @@
 [
   {
+    "build": 84,
+    "date": "2026-11-07",
+    "title": "CO2 readings that stop by themselves, and Air exchange",
+    "lines": [
+      "A CO2 reading stops by itself when the sensor's memory is full (3.5 days at one reading a minute), even with the app closed, and says so on its row and its page. The iPad copies its minutes when it next hears the sensor.",
+      "The reminder half a day before says when the reading will stop by itself.",
+      "Fresh air is now Air exchange, since the air a room trades usually comes from the rest of the house, not outdoors. The button is Work Out the Air Exchange."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-stops-by-itself",
+        "title": "Readings stop by themselves",
+        "text": "A CO2 reading stops when the sensor's memory is full, so it doesn't run on for days. Bring the iPad near the sensor soon after."
+      },
+      {
+        "image": "whatsnew-air-exchange",
+        "title": "Air exchange, not fresh air",
+        "text": "The CO2 page says air exchange, since the air a room trades usually comes from the rest of the house, not outdoors."
+      }
+    ]
+  },
+  {
     "build": 83,
     "date": "2026-11-07",
     "title": "Fresh air that works in a closed house",
