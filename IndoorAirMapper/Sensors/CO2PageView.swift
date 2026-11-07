@@ -304,6 +304,8 @@ struct CO2SessionDetailView: View {
         // that weren't there yet.
         .task(id: session?.logReadAt) {
             guard let session else { return }
+            // b87 fix round 1 (B1): the openings, so the question asks about the fall the running page used.
+            await model.loadOpenings(of: session)
             let prefilled = CO2AirForm.needsPrefill(saved: session.air) ? await model.prefilledAirChanges(of: session) : []
             if formIsLoaded {
                 form.addPrefilled(prefilled)
@@ -507,7 +509,7 @@ struct CO2AirSection: View {
     // MARK: The form
 
     @ViewBuilder private var formSections: some View {
-        if formIsLoaded, !isWorking, let fall = form.fallToAsk(model.firstFall(of: session)) {
+        if formIsLoaded, !isWorking, let fall = form.fallToAsk(model.fallToAsk(of: session)) {
             fallQuestion(fall)
         }
         Section {

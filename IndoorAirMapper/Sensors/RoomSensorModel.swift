@@ -69,7 +69,12 @@ import Observation
     /// The read of a finished reading's log that started when the sensor was heard.
     @ObservationIgnored private var waitingLogTask: Task<Void, Never>?
     /// A finished reading's first fall, worked out once, by the same reasoning as `finishedMinutes`.
-    @ObservationIgnored private var finishedFalls: [UUID: (readings: Int, fall: CO2Fall?)] = [:]
+    @ObservationIgnored private var finishedFalls: [UUID: (readings: Int, openings: [Date], volume: Double?, fall: CO2Fall?)] = [:]
+    /// b87 fix round 1 (B1): a finished reading's openings from the room's log, as the running look read them, so
+    /// its question asks about the same fall the page used.
+    @ObservationIgnored private var finishedOpenings: [UUID: [Date]] = [:]
+    /// When the running reading's openings were last read (N5: on the page's minute tick, not only on opening it).
+    @ObservationIgnored private var runningAirChangesReadAt: Date?
     /// A finished reading's minutes and its answer to `CO2AirRules.whyNot`, worked out once: a list of past
     /// readings and a form that redraws on every tap shouldn't go through 4,000 minutes each time.
     @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
@@ -217,6 +222,10 @@ import Observation
         let reminders = reminders
         reminderTask = Task { await reminders.schedule(for: session) }
         armLimitTimer()
+        // N5: the last reading's openings don't belong to this one.
+        runningAirChanges = []
+        runningAirChangesReadAt = Date()
+        Task { await refreshRunningAirChanges() }
     }
 
     /// Stops the running session, then reads the sensor's log for it.
@@ -228,6 +237,7 @@ import Observation
         saveSessions()
         AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
         armLimitTimer()
+        runningAirChanges = []
         updateScanning()
         catchUpWanted = false
         let scheduling = reminderTask
@@ -537,6 +547,11 @@ import Observation
     /// asks every minute and on Stop; the answer is kept until a minute or a reading is added, so a 12 hour reading's
     /// look runs once a minute at most.
     func coachLook(of session: CO2Session, minutes: [CO2SessionMinute]) -> CO2ReadingCoach.Look {
+        // N5: the openings again on the minute tick, read in the background; the next look uses them.
+        if runningAirChangesReadAt.map({ Date().timeIntervalSince($0) >= CO2Clock.realSeconds(60) }) ?? true {
+            runningAirChangesReadAt = Date()
+            Task { await refreshRunningAirChanges() }
+        }
         let nearPeople = placementCheck(of: session)?.monitorNearPeople ?? false
         let key = LookKey(session: session.id, minutes: minutes.count, readingsHeld: readings.count, airChanges: runningAirChanges, volume: roomVolume, nearPeople: nearPeople)
         if let lastLook, lastLook.key == key { return lastLook.look }
@@ -550,18 +565,35 @@ import Observation
 
     /// The openings the room's log holds since the running reading began.
     private func refreshRunningAirChanges() async {
-        guard let session = running, let logs = OpeningStateLogStorage.logStore(for: store),
+        guard let session = running else {
+            runningAirChanges = []
+            return
+        }
+        guard let logs = OpeningStateLogStorage.logStore(for: store),
               let log = try? await logs.loadOpeningStateLog(projectID: projectID, roomID: roomID) else { return }
+        // The reading may have stopped, or another begun, while the log was read.
+        guard running?.id == session.id else { return }
         runningAirChanges = CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: CO2Clock.now())
     }
 
     /// The first clear fall of a finished reading's kept minutes.
-    func firstFall(of session: CO2Session) -> CO2Fall? {
+    /// The fall a finished reading's form asks "What happened?" about. b87 fix round 1 (B1): the one the running page
+    /// used when it said there was enough (`CO2ReadingCoach.fallToAsk`), otherwise the first clear fall as before.
+    func fallToAsk(of session: CO2Session) -> CO2Fall? {
         let held = readings.count
-        if let kept = finishedFalls[session.id], kept.readings == held { return kept.fall }
-        let fall = CO2FallFinder.firstFall(minutes: minutes(of: session))
-        finishedFalls[session.id] = (held, fall)
+        let openings = finishedOpenings[session.id] ?? []
+        if let kept = finishedFalls[session.id], kept.readings == held, kept.openings == openings, kept.volume == roomVolume { return kept.fall }
+        let fall = CO2ReadingCoach.fallToAsk(minutes: minutes(of: session), volumeCubicMeters: roomVolume, airChangedAt: openings,
+                                             monitorNearPeople: placementCheck(of: session)?.monitorNearPeople ?? false)
+        finishedFalls[session.id] = (held, openings, roomVolume, fall)
         return fall
+    }
+
+    /// The openings the room's log holds inside a finished reading, for `fallToAsk`.
+    func loadOpenings(of session: CO2Session) async {
+        guard let stop = session.stoppedAt, let logs = OpeningStateLogStorage.logStore(for: store),
+              let log = try? await logs.loadOpeningStateLog(projectID: projectID, roomID: roomID) else { return }
+        finishedOpenings[session.id] = CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: stop)
     }
 
     /// Saves the answer to the question about a fall, right away: it's never asked twice. The people and
