@@ -56,7 +56,14 @@ struct StatusLine: View {
         switch mark {
         case .none: EmptyView()
         case .info: Image(systemName: "info.circle").foregroundStyle(.secondary)
-        case .working: ProgressView()
+        case .working:
+            // A spinner has no text baseline, so in the first-baseline row it sat high (the owner, build 82:
+            // "vertically misaligned"). An invisible line of the headline's font gives it one, and the
+            // spinner sits centered on that line.
+            ZStack {
+                Text(verbatim: "A").font(.body).hidden()
+                ProgressView()
+            }
         case .symbol(let name, let color): Image(systemName: name).foregroundStyle(color)
         }
     }
