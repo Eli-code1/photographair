@@ -55,8 +55,19 @@ The controller names the kind in every brief. Robust testing happens once per bu
 
 - After merging a batch, the controller builds once and runs every UI class the batch touched, with the screenshots, in
   ONE simulator run. Helpers never cold-build the simulator just to run a few tests.
-- At most three writing helpers at once, in the warm worktrees `.worktrees/t1` to `t4`; never a fresh worktree (a cold
-  simulator build costs 10 to 15 minutes under load). More tasks wait in the ledger.
+- Lanes (the owner, 2026-11-06: "bunch tasks together and work in fewer folders"): at most three writing helpers at
+  once, one per lane, each in its own warm worktree, never a fresh one (a cold simulator build costs 10 to 15 minutes
+  under load):
+
+  | Lane | Worktree | Area |
+  |---|---|---|
+  | CO2 and fresh air | `.worktrees/t1` | the CO2 page and readings, the sensor, the fresh air fit |
+  | Review in 3D | `.worktrees/t2` | the 3D view, vents, doors and windows, placing, airflow |
+  | Screens and the rest | `.worktrees/t3` | scan screens, room and project screens, Settings, sync, release notes |
+  | Spare | `.worktrees/t4` | one risky task that must stay apart |
+
+  The controller batches every open request of a lane into one brief for one fresh helper; requests that arrive while
+  it works join its next batch (or its current one when they touch the same files). More tasks wait in the ledger.
 - Delete a finished task's .xcresult bundles once its results are in the report.
 
 ## Helper rules
