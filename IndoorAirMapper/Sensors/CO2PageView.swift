@@ -449,31 +449,13 @@ struct CO2AirSection: View {
                     .id(answerAnchor)
                 staleLine
             }
-        } else if let air = session.air, let estimate = air.estimate {
+        } else if let air = session.air, case .legacy = AirExchangeText.choice(for: air) {
+            // Fix round 2 (the re-review's N1, the owner's decision A): worked out by CAiMIRA before the new method,
+            // so no number, no doubt and no estimate here, only the line to work it out again. The fit stays in the file.
             Section {
-                if estimate.fitsTheReadings {
-                    ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: minutes).enumerated()), id: \.offset) { index, line in
-                        StatusLine(headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
-                            .plainLine()
-                            .id(index == 0 ? answerAnchor : "\(answerAnchor).\(index)")
-                    }
-                    // What was saved with this number, not the toggle as it stands now.
-                    if air.airCleanerRunning == true {
-                        Text(CO2SessionText.airCleanerLine)
-                            .detailLine()
-                            .accessibilityIdentifier("co2.air.cleanerLine")
-                            .plainLine()
-                    }
-                } else {
-                    StatusLine(mark: .info, headline: CO2SessionText.doubtLine(estimate), isMuted: isStale, identifier: "co2.air.looksOff")
-                        .plainLine()
-                        .id(answerAnchor)
-                }
-                staleLine
-            } footer: {
-                if modelFooterPlace == .answer {
-                    modelFooter
-                }
+                StatusLine(mark: .info, headline: AirExchangeText.legacyLine, identifier: "co2.air.workOutAgain")
+                    .plainLine()
+                    .id(answerAnchor)
             }
         } else if let note = model.airNote(of: session.id) {
             Section {
