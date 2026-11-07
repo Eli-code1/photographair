@@ -14,9 +14,12 @@ enum SensorZoneRenderer {
     private static let zonePrefix = "sensorZone-"
     private static let stripName = "sensorZoneHeadHeight"
 
-    /// Unlit, like the opening highlight, so the light of the room never washes it out.
-    private static let softOpacity: Float = 0.14
-    private static let strongOpacity: Float = 0.34
+    /// Unlit, like the opening highlight, so the light of the room never washes it out. Fix round 1: both faces
+    /// are drawn, so a zone the iPad stands in is a light amber wash (one face in every direction), and from
+    /// outside the front and the back add up to about what one face of 0.14 and 0.34 gave before
+    /// (1 - (1 - 0.08)^2 = 0.15, 1 - (1 - 0.19)^2 = 0.34).
+    private static let softOpacity: Float = 0.08
+    private static let strongOpacity: Float = 0.19
     private static let softStripOpacity: Float = 0.16
     private static let strongStripOpacity: Float = 0.36
     /// The stripe stands a little proud of the wall so it shows from either side.
@@ -26,13 +29,13 @@ enum SensorZoneRenderer {
         let root = Entity()
         root.name = rootName
         for zone in zones.zones {
-            guard let mesh = mesh(for: zone.shape) else { continue }
+            guard let mesh = mesh(for: zone.drawing) else { continue }
             let entity = ModelEntity(mesh: mesh, materials: [zoneMaterial(strong: false)])
             entity.name = zonePrefix + zone.id.uuidString
-            switch zone.shape {
-            case .grownBox(let transform, _, _):
+            switch zone.drawing {
+            case .roundedBox(let transform, _, _):
                 entity.transform = Transform(matrix: transform.simdMatrix)
-            case .grownBall(let center, _, _):
+            case .sphere(let center, _):
                 entity.position = center
             }
             root.addChild(entity)
@@ -61,23 +64,23 @@ enum SensorZoneRenderer {
         }
     }
 
-    /// The box grown by its reach with its edges rounded by it (RealityKit's rounded box), or the ball.
-    private static func mesh(for shape: MonitorPlacementZone.Shape) -> MeshResource? {
-        switch shape {
-        case .grownBox(_, let size, let reach):
-            let grow = Float(reach)
-            let outer = abs(size) + SIMD3(repeating: grow * 2)
-            guard grow > 0, outer.x.isFinite, outer.y.isFinite, outer.z.isFinite else { return nil }
-            return .generateBox(size: outer, cornerRadius: grow)
-        case .grownBall(_, let core, let reach):
-            let radius = Float(core + reach)
+    /// Only the package's drawn sizes (`MonitorPlacementZone.drawing`, tested against the check): RealityKit's
+    /// rounded box or a sphere.
+    private static func mesh(for drawing: MonitorPlacementZone.Drawing) -> MeshResource? {
+        switch drawing {
+        case .roundedBox(_, let size, let cornerRadius):
+            guard cornerRadius > 0, size.x.isFinite, size.y.isFinite, size.z.isFinite else { return nil }
+            return .generateBox(size: size, cornerRadius: cornerRadius)
+        case .sphere(_, let radius):
             guard radius > 0, radius.isFinite else { return nil }
             return .generateSphere(radius: radius)
         }
     }
 
     private static func zoneMaterial(strong: Bool) -> UnlitMaterial {
-        RenderStyle.unlit(RenderStyle.sensorZone, opacity: strong ? strongOpacity : softOpacity)
+        var material = RenderStyle.unlit(RenderStyle.sensorZone, opacity: strong ? strongOpacity : softOpacity)
+        material.faceCulling = .none
+        return material
     }
 
     private static func stripMaterial(strong: Bool) -> UnlitMaterial {

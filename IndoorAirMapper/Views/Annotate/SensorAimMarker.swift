@@ -10,6 +10,8 @@ struct SensorAimMarker: View {
 
     private static let size: CGFloat = 54
     private static let amber = Color(red: 1.0, green: 0.72, blue: 0.0)
+    /// Fix round 1: dark enough for the white checkmark to read in a bright room (about 5 to 1).
+    private static let green = Color(red: 0.0, green: 0.48, blue: 0.20)
 
     var body: some View {
         Group {
@@ -25,7 +27,7 @@ struct SensorAimMarker: View {
     private func marker(_ aim: MonitorAim) -> some View {
         ZStack {
             Circle()
-                .fill(aim.isGood ? Color.green : Self.amber)
+                .fill(aim.isGood ? Self.green : Self.amber)
                 .opacity(0.9)
             Circle()
                 .strokeBorder(.white.opacity(0.9), lineWidth: 2)

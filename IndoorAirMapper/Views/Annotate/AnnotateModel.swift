@@ -295,6 +295,9 @@ final class AnnotateModel {
     /// Task b89: the aim marker's verdict on the point in the middle of the screen, from the same check that runs
     /// after the reading. Nil while there's no point to judge (the marker is the plain cross then).
     private(set) var sensorAim: MonitorAim?
+    /// Fix round 1: a changed line is spoken to VoiceOver, at most once a second, the newest one last.
+    @ObservationIgnored private var spokenLinePacing = SpokenLinePacing()
+    @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
     @ObservationIgnored private var aimWatch = AimWatch()
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
     @ObservationIgnored private var automaticCheck: Task<Void, Never>?
@@ -479,6 +482,8 @@ final class AnnotateModel {
         AppLog.record("annotate", "close \(sessionManager.sessionDescription)")
         refreshTask?.cancel()
         refreshTask = nil
+        spokenLineTask?.cancel()
+        spokenLineTask = nil
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -584,8 +589,37 @@ final class AnnotateModel {
         if aim?.line != sensorAim?.line {
             let facts = aim.map { aim in "line=\"" + aim.line + "\" strongZone=\(aim.strongZoneID != nil) band=\(aim.bandIsStrong)" } ?? "none"
             AppLog.record("sensor", "co2 sensor aim " + facts)
+            speakTheSensorLine(aim?.line)
         }
         sensorAim = aim
+    }
+
+    #if DEBUG
+    /// The iPad drive moved its made-up chair: the zones are made again from the saved room, as at the start of a
+    /// visit.
+    func debugRemakeSensorZones() async {
+        guard mode == .placingCO2Sensor else { return }
+        let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+        sensorZones = MonitorPlacementZones(geometry: geometry, vents: annotations.hvac)
+    }
+    #endif
+
+    /// Only with VoiceOver on. A line that changes again before it was spoken replaces the waiting one.
+    private func speakTheSensorLine(_ line: String?) {
+        spokenLineTask?.cancel()
+        spokenLineTask = nil
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let line, let wait = spokenLinePacing.wait(before: line, at: now) else {
+            if line == nil { spokenLinePacing.spoke(nil, at: now) }
+            return
+        }
+        spokenLineTask = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard let self, !Task.isCancelled, self.sensorAim?.line == line else { return }
+            self.spokenLinePacing.spoke(line, at: ProcessInfo.processInfo.systemUptime)
+            UIAccessibility.post(notification: .announcement, argument: line)
+        }
     }
 
     /// Build 78: a frame that became unverified is checked again without a tap.
