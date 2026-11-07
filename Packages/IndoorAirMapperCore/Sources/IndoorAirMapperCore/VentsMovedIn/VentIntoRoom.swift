@@ -169,9 +169,24 @@ struct VentWallPlan {
         }
         let gap = VentIntoRoomConstants.wallEndGapMeters
         let ends = segments.enumerated().flatMap { index, segment in [(index, segment.a), (index, segment.b)] }
-        isClosed = segments.count >= 3 && ends.allSatisfy { index, point in
-            Set(ends.filter { $0.0 != index && simd_distance($0.1, point) <= gap }.map(\.0)).count == 1
+        let neighbors = ends.map { index, point in
+            Set(ends.filter { $0.0 != index && simd_distance($0.1, point) <= gap }.map(\.0))
         }
+        isClosed = segments.count >= 3 && neighbors.allSatisfy { $0.count == 1 }
+            && Self.formOneLoop(segmentCount: segments.count, neighbors: neighbors)
+    }
+
+    /// Every wall reached by walking from the first one end to end. Two loops (a closet scanned as its own
+    /// walls inside the room) each close but aren't one outline, and parity would call the closet outside.
+    private static func formOneLoop(segmentCount: Int, neighbors: [Set<Int>]) -> Bool {
+        var reached: Set<Int> = [0]
+        var waiting = [0]
+        while let index = waiting.popLast() {
+            for next in neighbors[2 * index].union(neighbors[2 * index + 1]) where reached.insert(next).inserted {
+                waiting.append(next)
+            }
+        }
+        return reached.count == segmentCount
     }
 
     /// How many of the rays from `point` cross the walls an even number of times, which says outside.

@@ -69,6 +69,19 @@ final class VentsMovedInRoomShapesTests: XCTestCase {
         ], in: try lRoom())
     }
 
+    /// A closet scanned as its own four walls inside the box (x 1...3, z -2...0): two closed loops are not one
+    /// outline to trust, so a vent in the closet stays, and so does one outside the box.
+    func testAClosetScannedAsItsOwnWallsInsideTheRoomMovesNothing() throws {
+        let closet: [SIMD2<Float>] = [SIMD2(1, -2), SIMD2(3, -2), SIMD2(3, 0), SIMD2(1, 0)]
+        let closetWalls = try closet.indices.map { try wall(closet[$0], closet[($0 + 1) % closet.count]) }
+        let geometry = room(try boxWalls() + closetWalls + [try floor(minX: -4, maxX: 4, minZ: -3, maxZ: 3)])
+        assertStays([
+            try vent(.supply, 2, 2.9, -1, normal: down),
+            try vent(.returnAir, 2, 1.5, -1.9, normal: SIMD3(0, 0, 1)),
+            try vent(.supply, 5, 2.9, 0, normal: down),
+        ], in: geometry)
+    }
+
     func testInAnLShapedRoomAVentInTheCutOutCornerIsMovedIntoTheRoom() throws {
         let geometry = try lRoom()
         let cutOut = try vent(.supply, 2, 2.95, 1.5, normal: down)
