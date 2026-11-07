@@ -293,14 +293,110 @@ final class MonitorPlacementZonesTests: XCTestCase {
     func testTheLineUnderTheMarkerIsShortCalmAndAMessage() {
         // The owner: "well there can be text like place here!! or there or how bout moving it".
         XCTAssertEqual(SensorSpotText.line(for: .advice(.fartherFromSeatOrBed), thing: .sofa), "A bit farther from the sofa")
-        XCTAssertEqual(AppMessage.annotateSensorSpot.kind, .information)
-        XCTAssertEqual(AppMessage.annotateSensorSpot.place, .annotationScreen)
-        XCTAssertEqual(AppMessage.annotateSensorSpot.texts, SensorSpotText.allTexts)
+        // Fix round 1: the good line is information; a nudge to move is worth knowing, as the same advice is on
+        // the CO2 page (`roomCO2SensorPlacement`).
+        XCTAssertEqual(AppMessage.annotateSensorSpotGood.kind, .information)
+        XCTAssertEqual(AppMessage.annotateSensorSpotMove.kind, .shouldKnow)
+        XCTAssertEqual(AppMessage.annotateSensorSpotMove.kind, AppMessage.roomCO2SensorPlacement.kind)
+        XCTAssertEqual(AppMessage.annotateSensorSpotGood.place, .annotationScreen)
+        XCTAssertEqual(AppMessage.annotateSensorSpotMove.place, .annotationScreen)
+        XCTAssertEqual(AppMessage.annotateSensorSpotGood.texts, [SensorSpotText.good])
+        XCTAssertEqual(AppMessage.annotateSensorSpotMove.texts, SensorSpotText.moveTexts)
+        XCTAssertEqual([SensorSpotText.good] + SensorSpotText.moveTexts, SensorSpotText.allTexts)
         XCTAssertEqual(SensorSpotText.allTexts.count, Set(SensorSpotText.allTexts).count)
         for text in SensorSpotText.allTexts {
             XCTAssertLessThanOrEqual(text.split(separator: " ").count, 6, text)
             XCTAssertFalse(text.contains("!"), text)
             XCTAssertFalse(text.contains("."), text)
         }
+    }
+
+    func testAnAimSaysItsKind() throws {
+        let (geometry, vents) = try bedroom()
+        let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
+        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(2.0, 1.5, 1.2))).messageKind, AppMessage.annotateSensorSpotGood.kind)
+        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.6, 1.7))).messageKind, AppMessage.annotateSensorSpotMove.kind)
+    }
+
+    // MARK: - What is drawn (fix round 1)
+
+    /// The drawn rounded box or ball, read from its drawn sizes alone: inside when nearer than the corner radius
+    /// to the box left after taking the radius off every side.
+    private static func insideTheDrawing(_ zone: MonitorPlacementZone, _ point: SIMD3<Float>) -> Bool {
+        switch zone.drawing {
+        case .roundedBox(let transform, let size, let cornerRadius):
+            let core = size - SIMD3(repeating: cornerRadius * 2)
+            let local4 = transform.simdMatrix.inverse * SIMD4<Float>(point, 1)
+            let local = SIMD3<Float>(local4.x, local4.y, local4.z)
+            let outside = simd_max(abs(local) - core / 2, SIMD3<Float>(repeating: 0))
+            return simd_length(outside) < cornerRadius
+        case .sphere(let center, let radius):
+            return simd_distance(point, center) < radius
+        }
+    }
+
+    func testTheDrawnSizesAreTheZoneGrownByItsReach() throws {
+        let (geometry, vents) = try bedroom()
+        let zones = MonitorPlacementZones(geometry: geometry, vents: vents).zones
+        try Self.assertBox(zones[0].drawing, transform: geometry.objects[0].transform, size: SIMD3(3.4, 2.6, 4.0), cornerRadius: 1)
+        // A door is flat in the check: its drawing is 2 m thick, all of it the rounding.
+        try Self.assertBox(zones[3].drawing, transform: geometry.surfaces[2].transform, size: SIMD3(2.9, 4.0, 2.0), cornerRadius: 1)
+        guard case .sphere(let center, let radius) = zones[6].drawing else { return XCTFail("a vent is a ball") }
+        XCTAssertEqual(center, SIMD3(2, 2.3, 3.95))
+        XCTAssertEqual(radius, 1.3, accuracy: 1e-6)
+    }
+
+    private static func assertBox(_ drawing: MonitorPlacementZone.Drawing, transform: SpatialTransform, size: SIMD3<Float>, cornerRadius: Float,
+                                  line: UInt = #line) throws {
+        guard case .roundedBox(let drawnTransform, let drawnSize, let drawnRadius) = drawing else {
+            return XCTFail("a box is drawn as a rounded box", line: line)
+        }
+        XCTAssertEqual(drawnTransform, transform, line: line)
+        XCTAssertLessThan(simd_length(drawnSize - size), 1e-5, "\(drawnSize)", line: line)
+        XCTAssertEqual(drawnRadius, cornerRadius, accuracy: 1e-6, line: line)
+    }
+
+    /// The drawing and the check agree everywhere, not only the zone's own measure: a drawn edge in the wrong place
+    /// fails here even though the check's distance is right.
+    func testEveryPointIsInsideTheDrawingExactlyWhenTheCheckCountsIt() throws {
+        let (geometry, vents) = try bedroom()
+        let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
+        var inside = 0
+        var disagreements = 0
+        for xi in stride(from: -1.0, through: 5.0, by: 0.23) {
+            for yi in stride(from: -0.2, through: 3.0, by: 0.17) {
+                for zi in stride(from: -1.0, through: 5.0, by: 0.21) {
+                    let point = SIMD3<Float>(Float(xi), Float(yi), Float(zi))
+                    for zone in zones.zones {
+                        let drawn = Self.insideTheDrawing(zone, point)
+                        // Points right on the edge may round either way in Float.
+                        guard abs(zone.distance(to: point) - zone.reach) > 1e-4 else { continue }
+                        if drawn != zone.contains(point) { disagreements += 1 }
+                        if drawn { inside += 1 }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(disagreements, 0)
+        XCTAssertGreaterThan(inside, 500)
+    }
+
+    // MARK: - The line spoken to VoiceOver (fix round 1)
+
+    func testAChangedLineIsSpokenAtMostOnceASecondAndTheLastOneIsNotLost() {
+        var pacing = SpokenLinePacing()
+        XCTAssertEqual(pacing.wait(before: "Good spot, place it here", at: 10), 0)
+        pacing.spoke("Good spot, place it here", at: 10)
+        // The same line again: nothing to say.
+        XCTAssertNil(pacing.wait(before: "Good spot, place it here", at: 10.5))
+        // A new line within the second waits for the rest of it.
+        XCTAssertEqual(try XCTUnwrap(pacing.wait(before: "A little higher", at: 10.4)), 0.6, accuracy: 1e-9)
+        XCTAssertEqual(pacing.wait(before: "A little higher", at: 11.2), 0)
+        pacing.spoke("A little higher", at: 11.2)
+        // No point to judge: nothing is spoken, and the next line is new again.
+        XCTAssertNil(pacing.wait(before: nil, at: 13))
+        pacing.spoke(nil, at: 13)
+        XCTAssertEqual(pacing.wait(before: "A little higher", at: 15), 0)
+        XCTAssertEqual(SpokenLinePacing.minimumSeconds, 1)
     }
 }
