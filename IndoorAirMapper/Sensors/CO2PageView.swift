@@ -236,6 +236,12 @@ struct CO2PastSessionRow: View {
             Text(session.logReadAt == nil ? session.logWaitingLine : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
                 .detailLine()
                 .accessibilityIdentifier("co2.quality")
+            // Build 84: a reading that stopped by itself at the sensor's limit says so, calmly.
+            if let line = CO2SessionText.stoppedByItselfLine(session) {
+                Text(line)
+                    .detailLine()
+                    .accessibilityIdentifier("co2.pastRowStoppedByItself")
+            }
             if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot, minutes: minutes) {
                 Text(air)
                     .detailLine()
@@ -319,6 +325,10 @@ struct CO2SessionDetailView: View {
                 ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
                     Text(line)
                         .accessibilityIdentifier("co2.placement.\(index)")
+                }
+                if let line = CO2SessionText.stoppedByItselfLine(session) {
+                    Text(line)
+                        .accessibilityIdentifier("co2.detail.stoppedByItself")
                 }
                 if session.logReadAt == nil {
                     Text(session.logWaitingLine)

@@ -30,6 +30,7 @@ struct IndoorAirMapperApp: App {
                 .onAppear {
                     keepScreenAwake()
                     environment.syncEngine.start()
+                    stopCO2ReadingsPastTheirLimit(when: "launch")
                 }
                 .preferredColorScheme(Self.uiTestColorScheme)
         }
@@ -37,7 +38,17 @@ struct IndoorAirMapperApp: App {
             if phase == .active {
                 keepScreenAwake()
                 environment.syncEngine.appBecameActive()
+                stopCO2ReadingsPastTheirLimit(when: "the app came to the front")
             }
+        }
+    }
+
+    /// Build 84: a CO2 reading that reached its last safe date while the app was closed stops at that date.
+    private func stopCO2ReadingsPastTheirLimit(when: String) {
+        let environment = environment
+        Task {
+            let engine = environment.syncEngine
+            await CO2LimitSweep.run(store: environment.projectStore, when: when) { engine.roomChanged() }
         }
     }
 

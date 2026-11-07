@@ -412,6 +412,26 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("34-log-gone")
     }
 
+    /// Build 84: a reading left running past the sensor's limit has stopped by itself at that date when the room
+    /// opens, says so on its row and its page, and waits for its log.
+    func test9BAReadingPastTheSensorsLimitStopsByItself() {
+        let app = launch(["-uiTestingCO2Seed", "autostop", "-uiTestingAranetSilent"])
+        let row = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(row.waitUntilExists(timeout: 5))
+        XCTAssertFalse(element("co2.stop", in: app).exists, "it no longer runs")
+        XCTAssertTrue(element("co2.start", in: app).exists)
+        XCTAssertTrue(row.label.contains("It stopped by itself on "), row.label)
+        both("36-stopped-by-itself-list")
+        open(0, in: app)
+        let line = element("co2.detail.stoppedByItself", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertTrue(line.label.hasPrefix("It stopped by itself on "), line.label)
+        XCTAssertTrue(line.label.hasSuffix(", when the sensor's memory was full."), line.label)
+        let waits = element("co2.detail.quality", in: app)
+        XCTAssertTrue(waits.label.hasPrefix("Bring the iPad near the sensor and open this room soon"), waits.label)
+        both("37-stopped-by-itself-reading")
+    }
+
     func test10RunningWithNoScanSaysToScanFirst() {
         let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
         let coach = element("co2.coach.note", in: app)

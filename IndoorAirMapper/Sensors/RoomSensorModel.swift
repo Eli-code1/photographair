@@ -76,6 +76,8 @@ import Observation
     /// False for the short-lived model that stops a reading of another room: the radio and its
     /// announcements stay with the room on screen.
     @ObservationIgnored private let listens: Bool
+    /// Build 84: wakes at the running reading's last safe date, so it stops by itself on time while the app is open.
+    @ObservationIgnored private var limitTask: Task<Void, Never>?
 
     /// In-memory keeping for a store without files.
     private struct Memory {
@@ -169,6 +171,8 @@ import Observation
             Self.memory[roomID] = Memory(chosen: nil, readings: readings, sessions: sessions)
         }
         #endif
+        // Build 84: a reading that reached its last safe date while the app was closed stops at that date.
+        stopReadingsPastTheirLimit(when: "the room opened")
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
         await refreshRoomVolume()
         guard listens else { return }
@@ -197,6 +201,7 @@ import Observation
         updateScanning()
         let reminders = reminders
         reminderTask = Task { await reminders.schedule(for: session) }
+        armLimitTimer()
     }
 
     /// Stops the running session, then reads the sensor's log for it.
@@ -207,6 +212,7 @@ import Observation
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
         AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
+        armLimitTimer()
         updateScanning()
         catchUpWanted = false
         let scheduling = reminderTask
@@ -335,6 +341,8 @@ import Observation
     /// read quietly, so the chart catches up; the session goes on, and its log still counts as
     /// unread until Stop reads it. The sensor may be out of range, so a failure only gets logged.
     func catchUpRunningSession() {
+        // Build 84: first, a reading past its last safe date stops at that date; the catch-up then has nothing to read.
+        stopReadingsPastTheirLimit(when: "the app came to the front or the page opened")
         guard let session = running else { return }
         AppLog.record("sensor", "co2 session catch up asked id=\(session.id.uuidString) sensorHeard=\(runningSensor != nil)")
         catchUpWanted = true
@@ -408,6 +416,58 @@ import Observation
             AppLog.record("sensor", "co2 session catch up read nothing id=\(sessionID.uuidString): \(why)")
         }
         return inside.count
+    }
+
+    // MARK: The sensor's limit (build 84)
+
+    /// A running reading whose last safe date has passed stops at that date (`CO2SensorLimitStop`), is saved, and
+    /// then waits for its log like any reading the person stopped: the iPad reads it when it next hears the sensor.
+    func stopReadingsPastTheirLimit(when: String) {
+        let outcome = CO2SensorLimitStop.apply(sessions, readings: readings, now: CO2Clock.now())
+        defer { armLimitTimer() }
+        guard !outcome.stopped.isEmpty else { return }
+        sessions = outcome.sessions
+        saveSessions()
+        catchUpWanted = false
+        let scheduling = reminderTask
+        scheduling?.cancel()
+        reminderTask = nil
+        let reminders = reminders
+        for session in sessions where outcome.stopped.contains(session.id) {
+            AppLog.record("sensor", "co2 session stopped by itself at the sensor's limit id=\(session.id.uuidString) room=\(roomID.uuidString) stoppedAt=\(session.stoppedAt.map { ISO8601DateFormatter().string(from: $0) } ?? "none") when=\(when)")
+            // The running reading's reminder no longer applies; the log's own reminder follows the same rule as a Stop.
+            Task {
+                await scheduling?.value
+                await reminders.afterStop(for: session)
+            }
+        }
+        updateScanning()
+    }
+
+    /// One timer, for the earliest running reading's last safe date. None while nothing runs.
+    private func armLimitTimer() {
+        limitTask?.cancel()
+        limitTask = nil
+        guard listens, let date = CO2SensorLimitStop.nextDate(sessions) else { return }
+        let wait = CO2Clock.realSeconds(max(date.timeIntervalSince(CO2Clock.now()), 0))
+        limitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.stopReadingsPastTheirLimit(when: "its time came with the app open")
+        }
+    }
+
+    /// Build 84: the readings a store without files keeps (UI tests), in rooms not open on screen.
+    static func stopKeptReadingsPastTheirLimit(skipping open: Set<UUID>) -> Int {
+        var count = 0
+        for (roomID, kept) in memory where !open.contains(roomID) {
+            let outcome = CO2SensorLimitStop.apply(kept.sessions, readings: kept.readings, now: CO2Clock.now())
+            guard !outcome.stopped.isEmpty else { continue }
+            memory[roomID]?.sessions = outcome.sessions
+            count += outcome.stopped.count
+            AppLog.record("sensor", "co2 sessions stopped by themselves at the sensor's limit count=\(outcome.stopped.count) room=\(roomID.uuidString) by=sweep")
+        }
+        return count
     }
 
     /// A Stop can come while the schedule is under way: it ends first, so nothing scheduled outlives the

@@ -19,4 +19,9 @@ import Foundation
     static func model(roomID: UUID) -> RoomSensorModel? {
         held[roomID]?.model
     }
+
+    /// Build 84: every room screen's CO2 model still open, for the stop at the sensor's limit.
+    static var models: [RoomSensorModel] {
+        held.values.compactMap(\.model)
+    }
 }
