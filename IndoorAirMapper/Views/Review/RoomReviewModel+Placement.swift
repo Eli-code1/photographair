@@ -106,7 +106,7 @@ extension RoomReviewModel {
     func placementTap(normalized point: SIMD2<Float>) {
         guard let session = placementSession, !session.isSaving, let geometry else { return }
         let ray = ray(throughNormalized: point)
-        land(PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: session.surface, geometry: geometry, isPlanView: viewMode == .top, wallHeight: wallHeightToKeep(session)))
+        land(PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: session.surface, geometry: geometry, isPlanView: viewMode == .top, wallHeight: wallHeightToKeep(session), tops: drawnTops))
     }
 
     func nudgePlacement(_ direction: PlacementNudge, stepMeters: Float = RoomModelPlacement.nudgeStepMeters) {
@@ -156,7 +156,7 @@ extension RoomReviewModel {
     /// The stand drawn under the ghost while it is raised above the surface below it.
     var placementStandPole: SamplerStandPole? {
         guard let placement = placementSession?.placement, case .sampler(let type) = placement.kind else { return nil }
-        return SamplerStand.pole(intake: placement.position, samplerType: type, surfaceNormal: placement.normal, geometry: geometry)
+        return SamplerStand.pole(intake: placement.position, samplerType: type, surfaceNormal: placement.normal, geometry: geometry, tops: drawnTops)
     }
 
     /// Stands drawn under saved samplers that have a gap below them, meeting the tripod thread of the
@@ -164,7 +164,7 @@ extension RoomReviewModel {
     var savedStandPoles: [(samplerID: String, pole: SamplerStandPole)] {
         annotations.samplers.compactMap { sampler in
             let yaw = SamplerDrawingPlanner.facing(of: sampler, geometry: geometry).yaw
-            return SamplerStand.pole(intake: sampler.transform.position, samplerType: sampler.samplerType, surfaceNormal: sampler.surfaceNormal?.simd, geometry: geometry, facingYawRadians: yaw)
+            return SamplerStand.pole(intake: sampler.transform.position, samplerType: sampler.samplerType, surfaceNormal: sampler.surfaceNormal?.simd, geometry: geometry, facingYawRadians: yaw, tops: drawnTops)
                 .map { (sampler.samplerID, $0) }
         }
     }
