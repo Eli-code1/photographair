@@ -255,8 +255,8 @@ public enum CO2SessionText {
     /// Where a reading's log stands while it waits: what to do, and by when, from the sensor's own limit.
     public static func logWaits(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
         let lastSafe = CO2LogLimit.lastSafeDate(for: session)
-        guard now < lastSafe else { return "Open this room near the sensor soon to bring in this reading's minutes: the earliest may have gone from the sensor already." }
-        return "Open this room near the sensor by \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: lastSafe)) to bring in this reading's minutes."
+        guard now < lastSafe else { return "Bring the iPad near the sensor and open this room soon. The sensor is starting to lose this reading's earliest minutes." }
+        return "Bring the iPad near the sensor and open this room by \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: lastSafe)), so the app can copy this reading's minutes from the sensor."
     }
 
     /// The log came in late: "The sensor had already lost this reading's earliest minutes, up to 8:12 AM."
@@ -273,19 +273,9 @@ public enum CO2SessionText {
         "\(sensorSection): \(sensorID)"
     }
 
-    /// For the first minutes "You can go now" comes first, then the sentence keeps the reading's length up to date.
-    static let youCanGoMinutes = 10
-
-    /// The running reading: how long it has run, and the date to come back by, from the reminder's own rule.
-    public static func runningLine(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
-        let run = max(Int(now.timeIntervalSince(session.startedAt) / 60), 0)
-        let cameBack = CO2LogLimit.reminderDate(for: session)
-        guard now < CO2LogLimit.lastSafeDate(for: session) else { return "Running for \(duration(minutes: run)). The sensor has already lost some of the earliest minutes: tap Stop soon to keep the rest." }
-        guard now < cameBack else { return "Running for \(duration(minutes: run)). Tap Stop soon so nothing's lost." }
-        let date = clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: cameBack)
-        let leave = "eave the sensor where it is and come back by \(date) to tap Stop."
-        guard run < youCanGoMinutes else { return "Running for \(duration(minutes: run)). L\(leave)" }
-        return "You can go now: l\(leave)" + (run > 0 ? " Running for \(duration(minutes: run))." : "")
+    /// "Mon, Jan 18 at 8:00 AM": the date to come back by.
+    public static func stopDate(_ date: Date, timeZone: TimeZone = .current) -> String {
+        clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: date)
     }
 
     /// Only when something real was left out, never the settle: "4 minutes left out: someone breathed on the sensor."
@@ -433,7 +423,7 @@ public enum CO2SessionText {
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
-         runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
+         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextChangeTheAir, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople, fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),

@@ -362,20 +362,6 @@ final class CO2AirDesignTests: XCTestCase {
         }
     }
 
-    // MARK: The running line
-
-    func testTheRunningLineStartsWithYouCanGoForTenMinutes() {
-        let running = session()
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(0.5), timeZone: utc), "You can go now: leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop.")
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(9.9), timeZone: utc), "You can go now: leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop. Running for 9 min.")
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(10), timeZone: utc), "Running for 10 min. Leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop.")
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(130), timeZone: utc), "Running for 2 h 10 min. Leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop.")
-    }
-
-    func testTheRunningLineStaysTruePastTheDateItGave() {
-        XCTAssertEqual(CO2SessionText.runningLine(session: session(), now: at(4380), timeZone: utc), "Running for 3 days 1 h. Tap Stop soon so nothing's lost.")
-    }
-
     func testTheCurrentLineUnderTheValue() {
         XCTAssertEqual(CO2SensorText.currentLine(ageSeconds: 5, sensorID: sensor), "Aranet4 12345, just now")
         XCTAssertEqual(CO2SensorText.currentLine(ageSeconds: 130, sensorID: sensor), "Aranet4 12345, 2 min ago")
@@ -401,7 +387,7 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testTheWaitingLogLineSaysItComesInByItself() {
-        XCTAssertEqual(CO2SessionText.logWaits(session: session(), now: at(10), timeZone: utc), "Open this room near the sensor by Mon, Jan 18 at 8:00 PM to bring in this reading's minutes.")
+        XCTAssertEqual(CO2SessionText.logWaits(session: session(), now: at(10), timeZone: utc), "Bring the iPad near the sensor and open this room by Mon, Jan 18 at 8:00 PM, so the app can copy this reading's minutes from the sensor.")
     }
 
     // MARK: The other words
