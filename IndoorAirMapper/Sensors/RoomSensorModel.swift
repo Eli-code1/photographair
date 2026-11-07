@@ -78,6 +78,21 @@ import Observation
     @ObservationIgnored private let listens: Bool
     /// Build 84: wakes at the running reading's last safe date, so it stops by itself on time while the app is open.
     @ObservationIgnored private var limitTask: Task<Void, Never>?
+    /// Build 84: the window, door, or fan changes the room's log holds since the running reading began, for the look.
+    @ObservationIgnored private var runningAirChanges: [Date] = []
+    /// Build 84: the running reading's last look, kept while its minutes, readings and room stay the same.
+    @ObservationIgnored private var lastLook: (key: LookKey, look: CO2ReadingCoach.Look)?
+    /// What the method said about the running reading's ended falls, so each look reads only the newest again.
+    @ObservationIgnored private var lookMemory: (session: UUID, memory: CO2ReadingCoach.Memory)?
+
+    private struct LookKey: Equatable {
+        var session: UUID
+        var minutes: Int
+        var readingsHeld: Int
+        var airChanges: [Date]
+        var volume: Double?
+        var nearPeople: Bool
+    }
 
     /// In-memory keeping for a store without files.
     private struct Memory {
@@ -518,6 +533,28 @@ import Observation
         saveSessions()
     }
 
+    /// Build 84: what the running reading still needs, by the free-background method (`CO2ReadingCoach`). The page
+    /// asks every minute and on Stop; the answer is kept until a minute or a reading is added, so a 12 hour reading's
+    /// look runs once a minute at most.
+    func coachLook(of session: CO2Session, minutes: [CO2SessionMinute]) -> CO2ReadingCoach.Look {
+        let nearPeople = placementCheck(of: session)?.monitorNearPeople ?? false
+        let key = LookKey(session: session.id, minutes: minutes.count, readingsHeld: readings.count, airChanges: runningAirChanges, volume: roomVolume, nearPeople: nearPeople)
+        if let lastLook, lastLook.key == key { return lastLook.look }
+        var memory = lookMemory?.session == session.id ? lookMemory?.memory ?? CO2ReadingCoach.Memory() : CO2ReadingCoach.Memory()
+        let look = CO2ReadingCoach.assess(minutes: minutes, volumeCubicMeters: roomVolume, airChangedAt: runningAirChanges, monitorNearPeople: nearPeople,
+                                          memory: &memory).look
+        lookMemory = (session.id, memory)
+        lastLook = (key, look)
+        return look
+    }
+
+    /// The openings the room's log holds since the running reading began.
+    private func refreshRunningAirChanges() async {
+        guard let session = running, let logs = OpeningStateLogStorage.logStore(for: store),
+              let log = try? await logs.loadOpeningStateLog(projectID: projectID, roomID: roomID) else { return }
+        runningAirChanges = CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: CO2Clock.now())
+    }
+
     /// The first clear fall of a finished reading's kept minutes.
     func firstFall(of session: CO2Session) -> CO2Fall? {
         let held = readings.count
@@ -725,7 +762,10 @@ import Observation
         pageWasOpened = true
         updateScanning()
         catchUpRunningSession()
-        Task { await refreshRoomVolume() }
+        Task {
+            await refreshRoomVolume()
+            await refreshRunningAirChanges()
+        }
     }
 
     func pageDisappeared() {

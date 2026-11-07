@@ -368,7 +368,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(2, in: app)
         let noRate = element("co2.air.noRate", in: app)
         XCTAssertTrue(noRate.waitUntilExists(timeout: 5))
-        XCTAssertEqual(noRate.label, "CO2 fell by less than 100 ppm, so the app couldn't tell how fast the air changes. A longer reading will tell.")
+        XCTAssertEqual(noRate.label, "CO2 fell by less than 100 ppm. Next time, leave the room for about 2 hours with the sensor running, and mark when you left.")
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists, "CAiMIRA's 0.1 stays in the file")
         both("44-new-method-no-rate")

@@ -146,7 +146,7 @@ struct CO2RunningSection: View {
             Button(CO2SessionText.stop, systemImage: "stop.circle") {
                 // A reading that couldn't give the fresh air gets a calm word first (the owner, 2026-11-06).
                 let now = CO2Clock.now()
-                let look = CO2ReadingCoach.look(minutes: model.minutes(of: session, now: now), volumeCubicMeters: model.roomVolume)
+                let look = model.coachLook(of: session, minutes: model.minutes(of: session, now: now))
                 if let warning = CO2StopWarning.make(session: session, now: now, look: look) {
                     stopWarning = warning
                 } else {
@@ -210,7 +210,7 @@ struct CO2RunningSection: View {
                     .foregroundStyle(.primary)
                     .accessibilityIdentifier("co2.placement.\(index)")
             }
-            CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)))
+            CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: model.coachLook(of: session, minutes: minutes)))
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
                     .detailLine()
