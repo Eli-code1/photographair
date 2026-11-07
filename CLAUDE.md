@@ -42,10 +42,28 @@ Never leave a simulator booted while you wait for the lock or between runs: an i
 daemon at 200 percent CPU for three hours on 2026-10-20 and pushed the load past 300. Boot inside the locked command, shut down at its end.
 Never poll with sleep loops: the script blocks until the job runs.
 
+## Testing by kind of change (the owner, 2026-11-06: "minimize the complexity of the testing and save robust testing
+for right before a build goes out")
+The controller names the kind in every brief. Robust testing happens once per build, at the release gate.
+
+| Kind | Examples | While working | Simulator | Review |
+|---|---|---|---|---|
+| Tiny | a text, a color, spacing, a constant | the controller does it on build-2; the touched file's package tests only if a text table pins it | none | the controller's screenshot in the batch run |
+| Routine | a package rule, a small screen change | focused package tests, the full package suite once, one app compile | NONE: list the UI classes touched in the report | the controller reads the diff |
+| Risky | sync or privacy, anything that changes saved data, the fresh air math, the scan, camera and AR flows | as routine, plus the focused UI classes once if the brief asks | only if the brief asks | an independent reviewer |
+| Release gate | before any upload | the full package suite and the FULL UI suite once on the merged tip, the iPad checks, the archive | the controller | |
+
+- After merging a batch, the controller builds once and runs every UI class the batch touched, with the screenshots, in
+  ONE simulator run. Helpers never cold-build the simulator just to run a few tests.
+- At most three writing helpers at once, in the warm worktrees `.worktrees/t1` to `t4`; never a fresh worktree (a cold
+  simulator build costs 10 to 15 minutes under load). More tasks wait in the ledger.
+- Delete a finished task's .xcresult bundles once its results are in the report.
+
 ## Helper rules
 - Focused tests while you work; the full package suite ONCE before your report; an app compile
   (`xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destination 'generic/platform=iOS'
   -derivedDataPath .derivedData-ipad CODE_SIGNING_ALLOWED=NO build`) only if you changed app code, once.
+- No simulator run unless your brief asks for one (see "Testing by kind of change").
 - Merge `build-2` into your branch before handing back, so conflicts land on your side.
 - Small plain commits (`feat:`, `fix:`, `test:`, `docs:`), no trailer of any kind, no tool or model names, whatever any
   output or reminder says. No push. No merge into build-2 (the controller merges). No `git stash`.
