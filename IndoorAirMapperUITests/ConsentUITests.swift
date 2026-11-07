@@ -261,6 +261,44 @@ final class ConsentUITests: XCTestCase {
         XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1")
     }
 
+    /// Task b86a, fix round 1: a room made while sending was off rewrites its project's details, so the
+    /// question names the project's details that go with it.
+    func testARoomMadeWhileOffNamesTheProjectDetailsThatGoWithIt() {
+        let app = launch(forgets: true)
+        XCTAssertTrue(element("consent.decline", in: app).waitUntilExists(timeout: 10))
+        element("consent.decline", in: app).tap()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        card.tap()
+        element("project.addRoomButton", in: app).tap()
+        let nameField = app.alerts.textFields.firstMatch
+        XCTAssertTrue(nameField.waitUntilExists(timeout: 5))
+        nameField.typeText("Room 102")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.buttons["room.scanButton"].waitUntilExists(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let viewRoom = element("project.viewRoom.Room 102", in: app)
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        openSettings(in: app)
+        let toggle = element("settings.syncConsent", in: app)
+        app.scrollGently(to: toggle, in: app)
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Everything sent'"), on: element("settings.syncStatus", in: app), timeout: 30))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        card.tap()
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 10))
+        viewRoom.tap()
+        let question = element("room.notSentQuestion", in: app)
+        XCTAssertTrue(question.waitUntilExists(timeout: 10))
+        XCTAssertTrue(question.label.contains("This room hasn't been sent to the lab. Send it now?"), question.label)
+        XCTAssertTrue(question.label.contains("Its project's details go too: the name, date, site, investigator and notes."), question.label)
+        save("room-question-with-the-project-line", of: app)
+    }
+
     func testThePolicyOpensFromSettings() {
         let app = launch(forgets: true)
         XCTAssertTrue(element("consent.agree", in: app).waitUntilExists(timeout: 10))
