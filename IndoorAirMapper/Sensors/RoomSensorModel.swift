@@ -21,9 +21,10 @@ import Observation
     private(set) var workingOutAirOf: UUID?
     /// The room's size from its scan, nil without one.
     private(set) var roomVolume: Double?
-    /// Task b85j: the scan and the vents, so the sensor's spot can be checked (`MonitorPlacementCheck`).
-    @ObservationIgnored private var roomGeometry: RoomGeometry?
-    @ObservationIgnored private var roomVents: [HVACAnnotation] = []
+    /// Task b85j: the scan and the vents, so the sensor's spot can be checked (`MonitorPlacementCheck`). Observed,
+    /// so the advice appears as soon as they're loaded.
+    private var roomGeometry: RoomGeometry?
+    private var roomVents: [HVACAnnotation] = []
     /// The last fresh air worked out on this iPad, for Settings > Diagnostics: label and value rows.
     static var lastAirExchangeRows: [(label: String, value: String)] = []
     /// The sensor being set up right now.
@@ -436,7 +437,8 @@ import Observation
         // The CAiMIRA fit for comparison, and the free-background method (task b85j), the answer the page shows.
         let (result, exchange) = await Task.detached(priority: .userInitiated) {
             (Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) },
-             CO2AirExchange.result(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: placement))
+             CO2AirExchange.withRisk(CO2AirExchange.result(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: placement),
+                                     air: air, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes)))
         }.value
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         var saved = air

@@ -369,12 +369,12 @@ struct CO2AirSection: View {
     private var estimate: CO2SessionAir.Estimate? { session.air?.estimate }
     private var formIsStale: Bool { formIsLoaded && form.differs(from: session.air, startedAt: session.startedAt) }
     /// A room with nothing placed in it can be scanned again, and its size changes under the number.
-    private var sizeIsStale: Bool { CO2AirRules.roomSizeChanged(since: estimate, volumeCubicMeters: model.roomVolume) }
+    private var sizeIsStale: Bool { CO2AirExchange.roomSizeChanged(air: session.air, volumeCubicMeters: model.roomVolume) }
     private var isStale: Bool { formIsStale || sizeIsStale }
 
     /// The reason to show instead of the form. An answer saved earlier keeps its form.
     private var whyNot: CO2AirRules.Refusal? {
-        guard estimate == nil, session.logReadAt != nil else { return nil }
+        guard estimate == nil, session.air?.exchange == nil, session.logReadAt != nil else { return nil }
         return model.whyNoAir(of: session)
     }
 
@@ -414,9 +414,8 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
                     .plainLine()
             }
-        } else if let air = session.air, let exchange = air.exchange, let headline = AirExchangeText.headline(exchange) {
-            // Task b85j: the free-background answer is the one shown; the CAiMIRA fit stays in the file. Without a
-            // rate from it, the CAiMIRA lines below say what they said before.
+        } else if let air = session.air, case .newAnswer(let exchange) = AirExchangeText.choice(for: air), let headline = AirExchangeText.headline(exchange) {
+            // Task b85j: the free-background answer is the one shown; CAiMIRA's number stays in the file and Diagnostics.
             Section {
                 StatusLine(headline: headline, detail: AirExchangeText.detail(exchange), isMuted: isStale, identifier: "co2.air.result.0")
                     .plainLine()
@@ -440,10 +439,15 @@ struct CO2AirSection: View {
                         .plainLine()
                 }
                 staleLine
-            } footer: {
-                if modelFooterPlace == .answer {
-                    modelFooter
-                }
+            }
+        } else if let air = session.air, case .noRate(let line) = AirExchangeText.choice(for: air) {
+            // The owner, 2026-11-06: with no rate from the new method, its reason and what to do next time, never
+            // CAiMIRA's number.
+            Section {
+                StatusLine(mark: .info, headline: line, isMuted: isStale, identifier: "co2.air.noRate")
+                    .plainLine()
+                    .id(answerAnchor)
+                staleLine
             }
         } else if let air = session.air, let estimate = air.estimate {
             Section {
@@ -483,8 +487,7 @@ struct CO2AirSection: View {
 
     /// What came in, and what was left out of the reading, under the answer.
     private func exchangeLines(_ exchange: AirExchangeResult) -> [String] {
-        [AirExchangeText.incomingLine(exchange)].compactMap { $0 }
-            + AirExchangeText.leftOutLines(exchange, readings: CO2AirExchange.readings(minutes))
+        AirExchangeText.answerLines(exchange, readings: CO2AirExchange.readings(minutes))
     }
 
     @ViewBuilder private var staleLine: some View {
@@ -556,18 +559,13 @@ struct CO2AirSection: View {
     private enum ModelFooterPlace { case none, answer, workOut, beta }
 
     private var showsBeta: Bool {
-        guard let estimate, !isWorking, !isStale, let risk = estimate.infectionRiskPercent else { return false }
-        return risk.isFinite
+        guard let air = session.air, !isWorking, !isStale else { return false }
+        return CO2AirExchange.riskPercent(of: air) != nil
     }
 
-    private var showsWorkOut: Bool { session.logReadAt != nil && whyNot == nil && !isWorking }
-
     private var modelFooterPlace: ModelFooterPlace {
-        // The line goes with an answer worked out with the model, as before.
-        guard !isWorking, whyNot == nil, estimate != nil else { return .none }
-        if showsBeta { return .beta }
-        if showsWorkOut { return .workOut }
-        return .answer
+        // Task b85j: the CERN line goes only with the beta, the one thing on the page CAiMIRA still makes.
+        showsBeta ? .beta : .none
     }
 
     private var modelFooter: some View {
@@ -685,7 +683,7 @@ struct CO2AirSection: View {
 
     /// It goes with a stale answer, until the number is worked out again.
     @ViewBuilder private var betaSection: some View {
-        if let estimate, !isWorking, !isStale, let risk = estimate.infectionRiskPercent, risk.isFinite {
+        if let air = session.air, !isWorking, !isStale, let risk = CO2AirExchange.riskPercent(of: air) {
             Section {
                 DisclosureGroup(isExpanded: $betaIsOpen) {
                     VStack(alignment: .leading, spacing: 10) {
