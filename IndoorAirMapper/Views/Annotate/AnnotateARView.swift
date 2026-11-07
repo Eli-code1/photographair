@@ -17,6 +17,10 @@ struct AnnotateARView: UIViewRepresentable {
     /// False while the frame is not verified: no marker is drawn then, because markers in the
     /// wrong place look right and are not.
     let showsMarkers: Bool
+    /// Task b89: what the aim marker says while the CO2 sensor is placed, so the zone it sits in is drawn stronger.
+    var sensorAim: MonitorAim?
+    /// Task b89: the zones are drawn once they are made, only while the CO2 sensor is placed.
+    var showsSensorZones = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(model: model)
@@ -39,6 +43,7 @@ struct AnnotateARView: UIViewRepresentable {
         context.coordinator.model = model
         context.coordinator.setMarkersShown(showsMarkers)
         context.coordinator.syncMarkers()
+        context.coordinator.syncSensorZones(shown: showsSensorZones, aim: sensorAim)
     }
 
     static func dismantleUIView(_ container: CameraPictureContainer, coordinator: Coordinator) {
@@ -64,6 +69,11 @@ struct AnnotateARView: UIViewRepresentable {
         private let markerAnchor = AnchorEntity(world: matrix_identity_float4x4)
         /// Points and lines of a placement that is not saved yet.
         private let previewRoot = Entity()
+        /// Task b89: the zones where the CO2 sensor shouldn't go. Under the marker anchor, so they hide with the
+        /// markers while the position isn't confirmed (rule 11).
+        private var sensorZoneRoot: Entity?
+        private var renderedSensorZones: MonitorPlacementZones?
+        private var renderedSensorAim: MonitorAim?
         private var renderedRevision = -1
         private var renderedPreview: PreviewState?
         private var updateSubscription: (any Cancellable)?
@@ -249,6 +259,9 @@ struct AnnotateARView: UIViewRepresentable {
             updateSubscription?.cancel()
             updateSubscription = nil
             arView?.scene.removeAnchor(markerAnchor)
+            sensorZoneRoot?.removeFromParent()
+            sensorZoneRoot = nil
+            renderedSensorZones = nil
             // The view lives on after this screen, so nothing of this screen stays on it.
             if let tapRecognizer {
                 arView?.removeGestureRecognizer(tapRecognizer)
@@ -273,6 +286,11 @@ struct AnnotateARView: UIViewRepresentable {
             if markerAnchor.position.y != shift {
                 markerAnchor.position = SIMD3<Float>(0, shift, 0)
             }
+            // Task b89: the zones stay where the check measures, in the frame of the scan without the shift, so
+            // the marker's verdict and the drawn zone agree at the aim (the aimed point isn't shifted either).
+            if let sensorZoneRoot, sensorZoneRoot.position.y != -shift {
+                sensorZoneRoot.position = SIMD3<Float>(0, -shift, 0)
+            }
             if renderedRevision != model.markerRevision {
                 renderedRevision = model.markerRevision
                 rebuildMarkers()
@@ -287,7 +305,7 @@ struct AnnotateARView: UIViewRepresentable {
         /// Every saved annotation gets a marker from the shared factory (Task 11), placed with
         /// its stored transform exactly.
         private func rebuildMarkers() {
-            for child in markerAnchor.children.map({ $0 }) where child !== previewRoot {
+            for child in markerAnchor.children.map({ $0 }) where child !== previewRoot && child !== sensorZoneRoot {
                 child.removeFromParent()
             }
             let annotations = model.annotations
@@ -329,6 +347,27 @@ struct AnnotateARView: UIViewRepresentable {
                 let pending = [model.pendingSampler?.hit.position, ventCenter]
                 return model.sheet == nil ? [] : pending.compactMap { $0 }
             }
+        }
+
+        /// Task b89: built once per placing visit, taken away when placing ends; the aim only swaps materials.
+        func syncSensorZones(shown: Bool, aim: MonitorAim?) {
+            let zones = shown ? model.sensorZones : nil
+            if zones != renderedSensorZones {
+                renderedSensorZones = zones
+                renderedSensorAim = nil
+                sensorZoneRoot?.removeFromParent()
+                sensorZoneRoot = nil
+                if let zones {
+                    let root = SensorZoneRenderer.root(for: zones)
+                    root.position = SIMD3<Float>(0, -Float(model.sessionManager.trueFloorShiftMeters), 0)
+                    markerAnchor.addChild(root)
+                    sensorZoneRoot = root
+                    AppLog.record("annotate", "sensor zones drawn zones=\(zones.zones.count) wallStrips=\(zones.band?.strips.count ?? 0)")
+                }
+            }
+            guard let sensorZoneRoot, !(aim?.showsTheSame(as: renderedSensorAim) ?? (renderedSensorAim == nil)) else { return }
+            renderedSensorAim = aim
+            SensorZoneRenderer.apply(aim, to: sensorZoneRoot)
         }
 
         private func rebuildPreview(_ preview: PreviewState) {
@@ -386,7 +425,7 @@ struct AnnotateARView: UIViewRepresentable {
             guard let fov = verticalFieldOfView(of: arView) else { return }
             let camera = arView.cameraTransform.translation
             let viewportHeight = Float(arView.bounds.height)
-            for marker in markerAnchor.children where marker !== previewRoot {
+            for marker in markerAnchor.children where marker !== previewRoot && marker !== sensorZoneRoot {
                 for label in labels(in: marker) {
                     let distance = simd_distance(label.position(relativeTo: nil), camera)
                     let scale = LiveMarkerLabelScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: fov)
