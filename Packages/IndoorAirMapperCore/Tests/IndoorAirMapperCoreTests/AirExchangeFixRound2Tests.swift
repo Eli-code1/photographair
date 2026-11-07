@@ -30,7 +30,7 @@ final class AirExchangeFixRound2Tests: XCTestCase {
         XCTAssertNil(air.exchange)
         XCTAssertEqual(AirExchangeText.choice(for: air), .legacy)
         XCTAssertEqual(AirExchangeText.legacyLine, "Tap Work Out the Fresh Air to see this reading's answer.")
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(session, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(session, whyNot: nil), AirExchangeText.legacyRowLine)
         XCTAssertNil(CO2AirExchange.riskPercent(of: air), "no estimate from CAiMIRA's rate")
         XCTAssertNil(CO2AirRules.newestAnswer(in: [session]), "the Airflow panel skips it")
         XCTAssertNil(AirExchangeText.panelAnswer(for: air))

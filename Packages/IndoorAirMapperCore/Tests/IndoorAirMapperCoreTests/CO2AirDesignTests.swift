@@ -125,9 +125,9 @@ final class CO2AirDesignTests: XCTestCase {
     func testThePastRowSaysTheNumberOnEveryStretch() {
         var answered = finished(minutes: 90)
         answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)], estimate: estimate([1.1], [50]))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyRowLine)
         answered.air?.estimate = estimate([1.1, 3], [50, 96])
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyRowLine)
     }
 
     /// Task b85: the owner's reading on build 81 stayed on the list with no fresh air line and no reason. A
@@ -179,7 +179,7 @@ final class CO2AirDesignTests: XCTestCase {
         let rounded = Int((level / 10).rounded()) * 10
         let line = "CO2 leveled off around \(rounded) ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air."
         // Task b85j, fix round 2: the doubt stays in the CAiMIRA fit's own words, and no screen shows it now.
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(reading, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(reading, whyNot: nil), AirExchangeText.legacyRowLine)
         XCTAssertEqual(CO2SessionText.doubtLine(doubted), line)
     }
 

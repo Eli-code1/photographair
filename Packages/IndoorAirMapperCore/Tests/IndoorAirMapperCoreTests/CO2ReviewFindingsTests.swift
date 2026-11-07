@@ -156,7 +156,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
         // Task b85: where it levelled off, and what to change on the form.
         XCTAssertEqual(CO2SessionText.doubtLine(estimate), "CO2 leveled off around 800 ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air.")
         // Task b85j, fix round 2: no CAiMIRA doubt on a screen; the row asks to work it out again.
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyRowLine)
     }
 
     /// Nobody in the kept minutes: there's no breath to find, so the file doesn't pretend it found one.

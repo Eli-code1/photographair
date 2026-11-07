@@ -81,7 +81,7 @@ final class CO2ReadingFlowTests: XCTestCase {
         var answered = finished(minutes: 90)
         answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)], estimate: estimate(airChanges: [2.1], litersPerSecond: [50], fits: false))
         // Task b85j, fix round 2: a CAiMIRA answer from before the new method asks to be worked out again.
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyRowLine)
     }
 
     /// Who was there was saved, but the fit refused: there's still no answer.

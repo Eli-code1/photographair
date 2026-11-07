@@ -94,7 +94,8 @@ public enum AirExchangeText {
         case .shorterThanHalfATimeConstant:
             return "Keep reading a few hours after people leave next time, since this room's air changes slowly."
         case .notAFall, .poorFit:
-            return "Check when people left and when a window or door changed, since CO2 didn't fall the way the form says."
+            // Task b86, the re-review's M4: the form doesn't say how CO2 falls, and the cause can be the sensor.
+            return "Check when people left and when a window or door changed, since CO2 didn't fall the way it does in an emptied room."
         case .shorterThanATimeConstant, .smallExcess, .backgroundUnsettled, .rangeOpen, .wideRange, .breathingUnsettled, .breathingDoesNotFit,
              .shortFastFall, .monitorNearPeople, .unknown:
             return noRateLine
@@ -107,6 +108,8 @@ public enum AirExchangeText {
     /// estimate on a screen, only this (fix round 2, the re-review's N1; the owner's decision A). The saved fit
     /// stays in the export.
     public static let legacyLine = "Tap Work Out the Fresh Air to see this reading's answer."
+    /// The same on the past list, where the button isn't (task b86, the re-review's M5): the reading's page has it.
+    public static let legacyRowLine = "Open this reading and tap Work Out the Fresh Air."
 
     /// What the Airflow panel of Review in 3D shows: only a new answer with a rate (fix round 2, N7).
     public static func panelAnswer(for air: CO2SessionAir) -> AirExchangeResult? {
@@ -175,6 +178,8 @@ public enum AirExchangeText {
         let error: Double? = result.fit?.rootMeanSquarePPM ?? result.wholeReadingFit?.rootMeanSquarePPM
         rows.append((label: "Fit error ppm", value: number(error, 1)))
         rows.append((label: "Minute noise ppm", value: number(result.minuteNoisePPM, 1)))
+        rows.append((label: "Mean noise ppm", value: number(result.meanNoisePPM, 1)))
+        rows.append((label: "Minute carry", value: number(result.minuteCarry)))
         rows.append((label: "Residual correlation", value: number(result.fit?.residualCorrelation)))
         if let span = result.incomingAirSpanPPM {
             rows.append((label: "Incoming air span ppm", value: number(span.lowerBound, 0) + " to " + number(span.upperBound, 0)))
@@ -232,7 +237,7 @@ public enum AirExchangeText {
         for result in [outdoor, house] {
             texts += [headline(result), detail(result), incomingLine(result)].compactMap { $0 }
         }
-        texts += [breathLeftOut, outdoorsLeftOut, outdoorsLeftOut(readOutside: 420), legacyLine]
+        texts += [breathLeftOut, outdoorsLeftOut, outdoorsLeftOut(readOutside: 420), legacyLine, legacyRowLine]
         for reason in AirExchangeResult.Reason.allCases {
             var none = AirExchangeResult.nothing(reason: reason, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
             none.reasons = [reason]

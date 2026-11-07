@@ -296,14 +296,9 @@ extension CO2SessionText {
             switch AirExchangeText.choice(for: air) {
             case .newAnswer(let exchange): return AirExchangeText.headline(exchange)
             case .noRate(let line): return line
-            case .legacy: return AirExchangeText.legacyLine
+            case .legacy: return AirExchangeText.legacyRowLine
             case .notWorkedOut: break
             }
-        }
-        if let estimate = session.air?.estimate {
-            guard estimate.fitsTheReadings else { return doubtLine(estimate) }
-            guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }
-            return estimate.airChangesPerHour.map(oneDecimal).joined(separator: ", then ") + " air changes an hour"
         }
         guard !session.isRunning, session.logReadAt != nil else { return nil }
         if let whyNot { return whyNotLine(whyNot, minutes: minutes) }
