@@ -47,8 +47,8 @@ final class RoomScreenDesignUITests: XCTestCase {
         let scanAgain = app.buttons["room.scanButton"]
         let vents = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(vents.exists)
-        // The big button alone at the top, the rows under it, Scan Again last.
-        XCTAssertLessThan(review.frame.maxY, vents.frame.minY)
+        // Build 84: no big button; Review in 3D is the first row, Vents Found under it, Scan Again last.
+        XCTAssertLessThanOrEqual(review.frame.maxY, vents.frame.minY)
         XCTAssertLessThan(vents.frame.minY, scanAgain.frame.minY)
         // The line that this iPad cannot scan, once.
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "room.unsupportedDeviceMessage").count, 1)

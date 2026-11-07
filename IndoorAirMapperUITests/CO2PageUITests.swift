@@ -668,7 +668,7 @@ final class CO2PageUITests: XCTestCase {
         let whyNot = element("co2.air.whyNot", in: app)
         XCTAssertTrue(whyNot.waitUntilExists(timeout: 5))
         XCTAssertTrue(whyNot.label.hasPrefix("The app couldn't work out the air exchange: CO2 changed by only "), whyNot.label)
-        XCTAssertTrue(whyNot.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, have people come in or leave partway through the reading."), whyNot.label)
+        XCTAssertTrue(whyNot.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, leave the room for about 2 hours with the sensor running, and mark when you left."), whyNot.label)
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         save("11-fresh-air-flat-reading", of: app)
