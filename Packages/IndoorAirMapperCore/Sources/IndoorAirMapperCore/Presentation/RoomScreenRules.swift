@@ -3,7 +3,8 @@ import Foundation
 /// Design batch B, point 2 (review D, rank 7): the room screen. The big button of task 66 stays
 /// alone at the top; these are the plain rows under it and the words of the form.
 public enum RoomScreenRow: String, Sendable, CaseIterable {
-    case reviewIn3D, vents, scanAgain
+    /// Task b85: `placeSamplersAndVents` once the room has a sampler, right above Scan Again.
+    case reviewIn3D, vents, placeSamplersAndVents, scanAgain
 }
 
 public enum RoomScreenRules {
@@ -13,8 +14,19 @@ public enum RoomScreenRules {
         var rows: [RoomScreenRow] = []
         if layout.showsReviewRow { rows.append(.reviewIn3D) }
         if layout.showsCandidates { rows.append(.vents) }
+        if layout.showsPlaceRow { rows.append(.placeSamplersAndVents) }
         if layout.showsScanAgainRow { rows.append(.scanAgain) }
         return rows
+    }
+
+    /// The words of a row: the same as the big button of the same step.
+    public static func title(of row: RoomScreenRow) -> String {
+        switch row {
+        case .reviewIn3D: return RoomFirstButtonRule.title(of: .reviewIn3D)
+        case .vents: return RoomFirstButtonRule.candidatesTitle
+        case .placeSamplersAndVents: return RoomFirstButtonRule.title(of: .annotateInAR)
+        case .scanAgain: return RoomFirstButtonRule.scanAgainTitle
+        }
     }
 
     /// The line that this iPad cannot scan: once, under the big button, only on an iPad without

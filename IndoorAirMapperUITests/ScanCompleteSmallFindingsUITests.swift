@@ -51,8 +51,9 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("scan.weakMapLine", in: app).exists, "no weak map: no line")
         XCTAssertEqual(element("scan.completeTitle", in: app).label, "Room Scanned")
-        // Design batch B: three lines. The search line, the big button, "Later"; no invitation line.
-        XCTAssertTrue(element("scan.lookingForVents", in: app).exists)
+        // Design batch B: the big button, "Later"; no invitation line. Task b85: no spinner line
+        // for the vent search (the candidates are listed instead, and this harness has none).
+        XCTAssertFalse(element("scan.lookingForVents", in: app).exists)
         XCTAssertFalse(element("scan.placeNowNote", in: app).exists)
         XCTAssertEqual(element("scan.continueButton", in: app).label, "Place Samplers and Vents")
         XCTAssertEqual(element("scan.completeCloseButton", in: app).label, "Later")

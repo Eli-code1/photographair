@@ -1,11 +1,10 @@
 import Foundation
 
 /// Design batch B, point 1 (review D, rank 6): the words of the scan complete screen besides
-/// the notices. Three lines: the title, the line while the vents are looked for, and the one
-/// big button with a plain "Later" under it.
+/// the notices: the title, and the one big button with a plain "Later" under it. Task b85: the
+/// line "Looking for vents" with its spinner is gone; the candidates are listed instead
+/// (`ScanCompletionVents`), under the words of the Vents Found list.
 public enum ScanCompletionText {
-    /// Shown with a small spinner while the vent search runs (it runs until the room is left).
-    public static let lookingForVents = "Looking for vents"
     /// The one big button: the same words as the room screen's next step.
     public static let placeButton = "Place Samplers and Vents"
     /// Closes the screen. The room can be placed later.

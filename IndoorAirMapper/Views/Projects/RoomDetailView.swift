@@ -43,6 +43,8 @@ struct RoomDetailView: View {
     @State private var scansAfterAnnotation = false
     /// Task 66: the room has a room model, so it counts as scanned.
     @State private var hasRoomModel = false
+    /// Task b85: at least one sampler is placed, so placing again is a row above Scan Again.
+    @State private var hasSamplers = false
     /// Task 82: the room's CO2 sensor and its readings.
     @State private var sensors: RoomSensorModel?
     /// Task 89: the room's CO2 page shows.
@@ -220,7 +222,8 @@ struct RoomDetailView: View {
         RoomFirstButtonRule.layout(
             isScanned: RoomFirstButtonRule.isScanned(scanStatus: scanState.status, hasRoomModel: hasRoomModel),
             offersAnnotateInAR: RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack),
-            listsCandidates: environment.featureFlags.automaticHVACDetection
+            listsCandidates: environment.featureFlags.automaticHVACDetection,
+            hasSamplers: hasSamplers
         )
     }
 
@@ -289,6 +292,18 @@ struct RoomDetailView: View {
                 Label(RoomFirstButtonRule.candidatesTitle, systemImage: "fan")
             }
             .accessibilityIdentifier("room.hvacCandidatesButton")
+        case .placeSamplersAndVents:
+            // Task b85: once samplers are placed, placing again is a plain row, not the big button.
+            // Drawn like its neighbors: the words in the text color, the symbol in the tint.
+            Button { open(.annotate) } label: {
+                Label {
+                    Text(RoomScreenRules.title(of: .placeSamplersAndVents))
+                        .foregroundStyle(Color.primary)
+                } icon: {
+                    Image(systemName: "mappin.and.ellipse")
+                }
+            }
+            .accessibilityIdentifier("room.annotateButton")
         case .scanAgain:
             Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
                 .disabled(!environment.isLiDARSupported)
@@ -373,7 +388,9 @@ struct RoomDetailView: View {
             values = RoomMetadataFormValues(room: room)
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
-            if let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID) {
+            let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID)
+            hasSamplers = RoomFirstButtonRule.hasSamplers(annotations)
+            if let annotations {
                 let ids = annotations.samplers.map(\.samplerID)
                 duplicateSamplerLines = SamplerFormValidator.duplicateIDs(in: ids).map {
                     SamplerFormValidator.duplicateLine(id: $0, count: SamplerFormValidator.count(of: $0, in: ids))

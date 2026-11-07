@@ -172,45 +172,25 @@ struct HVACCandidateReviewView: View {
         }
     }
 
-    /// Task 66: what was tapped during the scan, at the top. Each row has its picture, where and
-    /// how big, and one step: the type question. The answer saves the vent. Design A: an answer
-    /// given in the chooser during the scan is already set.
+    /// Task 66: what was tapped during the scan, at the top. Task b85 (ruling 2): such a vent is
+    /// kept as it was, with no question; the model saves it as soon as the room allows placing,
+    /// so the group shows only while it waits (or for the moment of the save): the picture and
+    /// where and how big.
     private func markedSection(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
         Section {
             ForEach(rows) { row in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 12) {
-                        if let picture = model.pictures[row.id] {
-                            Button { enlargedPicture = picture } label: {
-                                HVACCandidatePictureView(picture: picture, width: HVACCandidateRowView.thumbnailWidth)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            HVACCandidatePicturePlaceholder(width: HVACCandidateRowView.thumbnailWidth)
+                HStack(alignment: .center, spacing: 12) {
+                    if let picture = model.pictures[row.id] {
+                        Button { enlargedPicture = picture } label: {
+                            HVACCandidatePictureView(picture: picture, width: HVACCandidateRowView.thumbnailWidth)
                         }
-                        Text(row.placeAndSizeText)
-                            .font(.headline)
-                            .accessibilityIdentifier("hvacReview.markedPlace.\(row.number)")
+                        .buttonStyle(.plain)
+                    } else {
+                        HVACCandidatePicturePlaceholder(width: HVACCandidateRowView.thumbnailWidth)
                     }
-                    // Design A: the answer given during the scan is set, one tap on another tile
-                    // changes it; without one the suggested tile is preselected. A tap on a tile
-                    // saves the vent with that answer, and Vent saves it with the one shown.
-                    let shown = model.markedRowState(for: row).shownChoice
-                    VentAirQuestion(
-                        choice: .constant(shown), likely: nil,
-                        identifierPrefix: "hvacReview.marked.\(row.number)", showsMore: false, preselects: false
-                    ) { answer in
-                        Task { await model.saveMarked(row, answer: answer) }
-                    }
-                    .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
-                    if let answer = shown.answer {
-                        Button(HVACCandidateText.ventButton) {
-                            Task { await model.saveMarked(row, answer: answer) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
-                        .accessibilityIdentifier("hvacReview.marked.\(row.number).save")
-                    }
+                    Text(row.placeAndSizeText)
+                        .font(.headline)
+                        .accessibilityIdentifier("hvacReview.markedPlace.\(row.number)")
                 }
                 .padding(.vertical, 4)
             }
@@ -305,7 +285,7 @@ struct HVACCandidateReviewView: View {
 
 /// One vent found: its picture and number, where, how big, and the decisions (spec §34, Task 18).
 /// Design A (review D, rank 1): no word of confidence; the buttons say Vent and Not a Vent.
-private struct HVACCandidateRowView: View {
+struct HVACCandidateRowView: View {
     static let thumbnailWidth: CGFloat = 120
 
     let row: HVACCandidateRow

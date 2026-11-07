@@ -523,7 +523,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return SettingsText.allTexts + [AppWords.findVentsSwitch]
         // Design B.
         case .scanCompleteLines:
-            return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),
+            return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton]
         case .roomScreenLines:
             return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
