@@ -262,6 +262,8 @@ struct AnnotateARView: UIViewRepresentable {
             sensorZoneRoot?.removeFromParent()
             sensorZoneRoot = nil
             renderedSensorZones = nil
+            // The view is the next screen's already when it isn't restored: what it set stays.
+            if restoringTheView { setOcclusion(false) }
             // The view lives on after this screen, so nothing of this screen stays on it.
             if let tapRecognizer {
                 arView?.removeGestureRecognizer(tapRecognizer)
@@ -364,10 +366,27 @@ struct AnnotateARView: UIViewRepresentable {
                     sensorZoneRoot = root
                     AppLog.record("annotate", "sensor zones drawn zones=\(zones.zones.count) wallStrips=\(zones.band?.strips.count ?? 0)")
                 }
+                setOcclusion(sensorZoneRoot != nil)
             }
             guard let sensorZoneRoot, !(aim?.showsTheSame(as: renderedSensorAim) ?? (renderedSensorAim == nil)) else { return }
             renderedSensorAim = aim
             SensorZoneRenderer.apply(aim, to: sensorZoneRoot)
+        }
+
+        /// Fix round 2 of task b89: real surfaces in front of a zone hide it. On only while the zones are drawn,
+        /// so only while the CO2 sensor is placed; off when they go and when the screen closes. A setting of the
+        /// view: the annotation configuration already builds the room's mesh (LiDAR), so the session isn't run
+        /// again or paused (rule 2). The markers of vents and samplers are hidden behind real surfaces too while
+        /// it is on.
+        private func setOcclusion(_ on: Bool) {
+            guard let arView, ARSessionManager.isLiDARSupported,
+                  arView.environment.sceneUnderstanding.options.contains(.occlusion) != on else { return }
+            if on {
+                arView.environment.sceneUnderstanding.options.insert(.occlusion)
+            } else {
+                arView.environment.sceneUnderstanding.options.remove(.occlusion)
+            }
+            AppLog.record("annotate", "sensor zones occlusion \(on ? "on" : "off")")
         }
 
         private func rebuildPreview(_ preview: PreviewState) {
