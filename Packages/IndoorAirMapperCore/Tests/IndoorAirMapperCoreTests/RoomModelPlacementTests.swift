@@ -179,6 +179,13 @@ final class RoomModelPlacementTests: XCTestCase {
         XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "Intake 1.24 m above the floor, 0.49 m above the Table")
     }
 
+    /// The owner, 2026-11-06: "it still says that the sampler is being placed 0.07 m above the bed". An Apollo
+    /// resting on a top has its intake 6.7 cm over it, which read as a gap: resting, it says what it sits on.
+    func testSamplerBannerSaysOnTheTableWhenTheSamplerRestsOnIt() {
+        let placement = RoomModelPlacement(hit: hit(.object(category: "table", id: tableID, face: .top), at: SIMD3<Float>(0.2, 0.75, 0.1)), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
+        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "Intake 0.82 m above the floor, on the Table")
+    }
+
     // MARK: setGhost entry point
 
     func testGhostAtAPointAboveTheFloorDropsAndRaises() throws {
