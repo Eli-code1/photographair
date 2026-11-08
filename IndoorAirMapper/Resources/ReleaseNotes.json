@@ -12,6 +12,13 @@
       "The sensor's own small jumps (when it recalibrates) are now told apart from a fast fall in CO2.",
       "PhotographAir has its own page in the iPad's Settings app, with the same main switches as in the app.",
       "A spot just below the floor shows 0 m up, and Not Placed clears a height the camera filled in."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-settings-app",
+        "title": "PhotographAir in Settings",
+        "text": "PhotographAir has its own page in the iPad's Settings app, with the same main switches as in the app."
+      }
     ]
   },
   {
