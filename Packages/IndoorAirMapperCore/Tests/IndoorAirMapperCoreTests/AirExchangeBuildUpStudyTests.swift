@@ -161,9 +161,16 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
 
     /// Fix round 1's verdict: 200,000 passed every bin; 300,000 failed the slowest bin (7 of 8 answers within 50
     /// percent, one miss where the incoming air's drift turned at the arrival), so the switch is off.
+    ///
+    /// Task b93's ruling: the test goes one way only. With the switch on, every seed set must pass; off with a passing
+    /// gate is allowed. Since b93's step rule both sets pass, but they already judged the rise answer once and failed,
+    /// and the rule has changed since, so they can't give a fresh verdict: turning it on waits for one run on fresh seeds
+    /// after b93's review.
     func testTheBuildUpAnswerPassesTheGateBeforeItIsOn() {
         let verdicts = Self.seedOffsets.map { gate(offset: $0) }
-        XCTAssertEqual(AirExchangeBuildUp.isOn, verdicts.allSatisfy { $0 }, "on only when every seed set passes the gate")
+        if AirExchangeBuildUp.isOn {
+            XCTAssertTrue(verdicts.allSatisfy { $0 }, "on only when every seed set passes the gate")
+        }
     }
 
     private func gate(offset: UInt64) -> Bool {
