@@ -42,19 +42,20 @@ final class CO2NextStepsTests: XCTestCase {
         XCTAssertFalse(result.steps.contains { $0.hasPrefix("Let it run") })
     }
 
-    /// Build 84: CO2 that never fell in an empty room asks to leave the room and mark when.
+    /// Build 84: CO2 that never fell in an empty room asks to leave the room. Build 85: what to tap at Stop shows on the
+    /// stopped reading, not here (the owner: "that will be evident after but confusing before").
     func testNoFallInAnEmptyRoomAsksToLeaveTheRoom() {
         let result = steps(60, .needsEmptyRoom)
         XCTAssertEqual(result.lead, CO2SessionText.coachNeedsEmptyRoom)
         XCTAssertTrue(result.steps.contains("Leave the room for about 2 hours, and close the door behind you."))
-        XCTAssertTrue(result.steps.contains(CO2SessionText.nextMarkWhenYouLeft))
+        XCTAssertFalse(result.steps.contains { $0.hasPrefix("When you stop") })
     }
 
     func testEnoughSaysSoPlainlyAndLetsThePersonStopWhenTheyLike() {
         let result = steps(60, .canTry)
         XCTAssertEqual(result.lead, "If everyone had left when CO2 fell, there's enough for the air exchange.")
         XCTAssertEqual(result.steps.first, "Tap Stop whenever you like (a longer reading still helps).")
-        XCTAssertEqual(result.steps[1], CO2SessionText.nextMarkWhenYouLeft, "the form needs to know when the room emptied")
+        XCTAssertFalse(result.steps.contains { $0.hasPrefix("When you stop") }, "the stopped reading's form asks what happened")
         XCTAssertFalse(result.steps.contains("Leave the sensor where it is."))
     }
 

@@ -71,7 +71,6 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
             "Leave the sensor where it is.",
             "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house.",
             "Leave the room for about 2 hours, and close the door behind you.",
-            "When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left.",
             "Come back by Mon, Jan 18 at 8:00 AM to tap Stop.",
         ])
     }
@@ -85,7 +84,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertNil(CO2StopWarning.make(session: session(), now: start.addingTimeInterval(Double(run) * 60), look: .canTry))
         let steps = CO2NextSteps.make(session: session(), now: start.addingTimeInterval(Double(run) * 60), look: .canTry, timeZone: utc)
         XCTAssertEqual(steps.lead, "If everyone had left when CO2 fell, there's enough for the air exchange.")
-        XCTAssertTrue(steps.steps.contains("When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left."))
+        XCTAssertFalse(steps.steps.contains { $0.hasPrefix("When you stop") }, "what to tap shows on the stopped reading, not before")
     }
 
     func testHalfAnHourAfterLeavingTheFallIsUnderWay() {
@@ -96,11 +95,10 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertEqual(warning?.message, "CO2 is still falling. If everyone has left, keep the room empty for about 2 hours from when you left, then stop, so the app can work out the air exchange.")
         let steps = CO2NextSteps.make(session: session(), now: start.addingTimeInterval(Double(nightMinutes + 30) * 60), look: assessment.look, timeZone: utc)
         XCTAssertEqual(steps.lead, "CO2 is falling, so if everyone has left, the app needs about 2 hours of it to work out the air exchange.")
-        XCTAssertEqual(steps.steps.prefix(4), [
+        XCTAssertEqual(steps.steps.prefix(3), [
             "Leave the sensor where it is.",
             "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house.",
             "Keep the room empty for about 2 hours from when you left.",
-            "When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left.",
         ])
     }
 
@@ -225,7 +223,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
             XCTAssertTrue(CO2SessionText.allTexts.contains(text), text)
         }
         XCTAssertEqual(AppMessage.roomCO2BarelyMoved.kind, .shouldKnow)
-        for text in [CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextLeaveTheRoom, CO2SessionText.nextKeepItEmpty, CO2SessionText.nextMarkWhenYouLeft] {
+        for text in [CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextLeaveTheRoom, CO2SessionText.nextKeepItEmpty] {
             XCTAssertTrue(AppMessage.roomCO2Page.texts.contains(text), text)
         }
         XCTAssertTrue(CO2StopWarning.allTexts.contains(CO2SessionText.stopWarnNeedsEmptyRoom))

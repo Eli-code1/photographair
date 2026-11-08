@@ -30,17 +30,17 @@ public struct CO2NextSteps: Equatable, Sendable {
         switch look {
         case .canTry:
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.nextEnough,
-                                steps: [CO2SessionText.nextStopWheneverYouLike, CO2SessionText.nextMarkWhenYouLeft, "Tap Stop by \(date) at the latest so nothing's lost."])
+                                steps: [CO2SessionText.nextStopWheneverYouLike, "Tap Stop by \(date) at the latest so nothing's lost."])
         case .needsEmptyRoom:
             // Build 84: an occupied room's CO2 can't give the air exchange, however much it moved.
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachNeedsEmptyRoom,
-                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextLeaveTheRoom, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextLeaveTheRoom, "Come back by \(date) to tap Stop."])
         case .fallUnderWay:
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachFallUnderWay,
-                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextKeepItEmpty, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextKeepItEmpty, "Come back by \(date) to tap Stop."])
         case .fallNeedsALittleLonger:
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachFallNeedsALittleLonger,
-                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextKeepItEmptyALittleLonger, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextKeepItEmptyALittleLonger, "Come back by \(date) to tap Stop."])
         case .needsScan:
             return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, "Come back by \(date) to tap Stop."], note: CO2SessionText.coachNeedsScan)
         case .tooSoon:
@@ -63,9 +63,6 @@ extension CO2SessionText {
     public static let nextLeaveTheRoom = "Leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours, and close the door behind you."
     public static let nextKeepItEmpty = "Keep the room empty for about \(CO2ReadingCoach.emptyRoomHours) hours from when you left."
     public static let nextKeepItEmptyALittleLonger = "Keep the room empty a little longer."
-    /// Names the form's real controls: the fall question's answer and the row button.
-    /// The form asks "What happened?" about the fall the look used (`CO2ReadingCoach.fallToAsk`), so the answer lands there.
-    public static let nextMarkWhenYouLeft = "When you stop, tap \(fallEveryoneLeft) when the app asks what happened, or \(addPeopleChange), so the app knows when you left."
     /// b87 fix round 1 (S4): the look can't know the room emptied (a window makes the same fall), so it says "if".
     public static let nextEnough = "If everyone had left when CO2 fell, there's enough for the air exchange."
     public static let nextStopWheneverYouLike = "Tap Stop whenever you like (a longer reading still helps)."

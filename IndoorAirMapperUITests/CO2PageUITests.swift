@@ -477,7 +477,7 @@ final class CO2PageUITests: XCTestCase {
 
         // A second is a minute here: the fit's 30 minutes after the settle. The stub's announcements stay flat.
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS %@", "Leave the room for about 2 hours, and close the door behind you."), on: steps, timeout: 90), steps.label)
-        XCTAssertTrue(steps.label.contains("When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left."), steps.label)
+        XCTAssertFalse(steps.label.contains("When you stop"), steps.label)
         XCTAssertTrue(element("co2.coach", in: app).label.hasPrefix("CO2 hasn't fallen in an empty room yet"), element("co2.coach", in: app).label)
         XCTAssertFalse(steps.label.contains("Let it run"), steps.label)
         XCTAssertFalse(app.buttons["co2.coach"].exists, "status is never a button")
