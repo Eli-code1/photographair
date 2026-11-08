@@ -59,6 +59,10 @@ enum LaunchArgument {
     /// Nil for test environments, so toggling a flag in a UI test never changes the real settings.
     @ObservationIgnored private var featureFlagStorage: FeatureFlagStorage?
 
+    /// Task b94: the main switches on PhotographAir's page in the iPad's Settings app. Nil for test
+    /// environments, like `featureFlagStorage`. Started by the app once the sync engine is wired.
+    @ObservationIgnored private(set) var settingsAppMirror: SettingsAppMirrorLink?
+
     // MARK: - Task 14 additions
     let exportService: any ProjectExporting
 
@@ -204,6 +208,7 @@ enum LaunchArgument {
             keepsSyncSettings: true
         )
         environment.featureFlagStorage = storage
+        environment.settingsAppMirror = SettingsAppMirrorLink(environment: environment)
         return environment
     }
 
