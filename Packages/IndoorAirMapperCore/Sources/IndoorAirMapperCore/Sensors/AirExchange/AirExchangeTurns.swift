@@ -113,22 +113,24 @@ enum AirExchangeTurns {
     /// fall. Nil when it never turned up, or never fell that far.
     ///
     /// `steps` are the ends of the calibration steps the screening found (fix round 2, the re-review's R1): a step
-    /// moves the sensor's level, not the room's, so it is no return. After one, the means, their noise and the bottom's
-    /// level count only readings from `upturnMeanMinutes` after it, and no upturn is read until the means' noise can be
-    /// read again there (`AirExchangeBins.minimumPairsPerLag` second differences, about 40 minutes).
+    /// moves the sensor's level, not the room's, so it is no return. Task b93 (the re-review 2's S1 and S2): only the
+    /// steps after the fall's first reading count, and each one's own size (`AirExchangeScreening.stepJump`, read on
+    /// these readings) is taken out of every reading after it (`levelledAcrossSteps`), so the bottom's level, the means
+    /// and their noise carry straight across the step with no wait. Fix round 2 waited about 40 minutes after a step
+    /// and missed a small return that began in that time.
     ///
     /// Fix round 2 (R5): the noise and the level are carried along as the bottom moves, in sorted windows, instead of
     /// rebuilt at each reading; the cuts are the same (`UpturnReference` in the tests), and a 3-day reading takes a
     /// fraction of a second.
-    static func firstUpturnAfterAFall(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double], steps: [Date] = []) -> Int? {
-        guard let firstIndex = kept.firstIndex(where: { $0.time >= from }) else { return nil }
+    static func firstUpturnAfterAFall(after from: Date, kept unlevelled: [(time: Date, ppm: Double)], medians unlevelledMedians: [Double],
+                                      steps: [Date] = []) -> Int? {
+        guard let firstIndex = unlevelled.firstIndex(where: { $0.time >= from }) else { return nil }
+        // Task b93: the steps since the fall began taken out (S2: a step before it changes nothing).
+        let levelled = levelledAcrossSteps(unlevelled, steps: steps, after: unlevelled[firstIndex].time)
+        let kept = levelled ?? unlevelled
+        let medians = levelled.map { CO2AirRules.runningMedians($0.map(\.ppm)) } ?? unlevelledMedians
         let means = trailingMeans(kept, from: firstIndex)
         let floorNoise = AirExchangeBins.noiseFloorPPM / upturnMeanMinutes.squareRoot()
-        let sortedSteps = steps.sorted()
-        var stepIndex = 0
-        // The earliest reading the windows may hold: the fall's start, or 10 minutes after the latest step.
-        var floorTime = kept[firstIndex].time
-        var afterAStep = false
 
         // Every second difference of the means, 10 minutes apart, found once (as `secondDifferenceNoise` finds them),
         // with the readings it spans: it belongs to a window that holds all three.
@@ -156,30 +158,14 @@ enum AirExchangeTurns {
         var levelStart = firstIndex, levelEnd = firstIndex - 1
         var lowestQueue: [Int] = []
         var lowestHead = 0
-        var lowestStart = firstIndex
-        var known: (bottom: Int, noise: Double?, level: Double?)?
+        var known: (bottom: Int, noise: Double, level: Double?)?
 
-        func reset(at index: Int) {
-            noiseWindow = SortedWindow()
-            inWindow = [Bool](repeating: false, count: differences.count)
-            nextDifference = 0
-            oldestDifference = 0
-            levelWindow = SortedWindow()
-            lowestQueue = []
-            lowestHead = 0
-            noiseStart = index
-            levelStart = index
-            lowestStart = index
-            levelEnd = index - 1
-            known = nil
-        }
-
-        /// The means' noise and the bottom's level at `bottom`; nil noise when it can't be read yet after a step.
-        func measure(at bottom: Int) -> (noise: Double?, level: Double?) {
+        /// The means' noise and the bottom's level at `bottom`.
+        func measure(at bottom: Int) -> (noise: Double, level: Double?) {
             if let known, known.bottom == bottom { return (known.noise, known.level) }
             let now = kept[bottom].time
             // The noise: second differences wholly inside the 90 minutes up to the bottom.
-            let reach = max(now.addingTimeInterval(-bottomNoiseMinutes * 60), floorTime)
+            let reach = now.addingTimeInterval(-bottomNoiseMinutes * 60)
             while noiseStart < bottom && kept[noiseStart].time < reach { noiseStart += 1 }
             while nextDifference < differences.count && differences[nextDifference].last <= bottom {
                 if differences[nextDifference].first >= noiseStart {
@@ -195,32 +181,32 @@ enum AirExchangeTurns {
                 }
                 oldestDifference += 1
             }
-            var noise: Double?
+            let noise: Double
             if noiseWindow.count >= AirExchangeBins.minimumPairsPerLag {
                 noise = max(1.4826 * noiseWindow.medianAbsoluteDeviation(from: noiseWindow.median) / 6.0.squareRoot(), floorNoise)
-            } else if !afterAStep {
+            } else {
                 // Too little bottom to read the means' noise: the readings' own noise, as if independent.
                 noise = max(turnNoise(Array(kept[noiseStart...bottom])) / upturnMeanMinutes.squareRoot(), floorNoise)
             }
             // The level: the median of the last half hour of means, the lowest of the last hour.
             while levelEnd < bottom {
                 levelEnd += 1
-                if let mean = means[levelEnd], kept[levelEnd].time >= floorTime {
+                if let mean = means[levelEnd] {
                     levelWindow.insert(mean)
                     while lowestQueue.count > lowestHead, let last = lowestQueue.last, let value = means[last], value >= mean { lowestQueue.removeLast() }
                     if lowestQueue.count < lowestHead { lowestHead = lowestQueue.count }
                     lowestQueue.append(levelEnd)
                 }
             }
-            let medianFrom = max(now.addingTimeInterval(-bottomMedianMinutes * 60), floorTime)
+            let medianFrom = now.addingTimeInterval(-bottomMedianMinutes * 60)
             while levelStart <= bottom && kept[levelStart].time < medianFrom {
-                if let mean = means[levelStart], kept[levelStart].time >= floorTime { levelWindow.remove(mean) }
+                if let mean = means[levelStart] { levelWindow.remove(mean) }
                 levelStart += 1
             }
-            let lowestFrom = max(now.addingTimeInterval(-bottomLowestMinutes * 60), floorTime)
+            let lowestFrom = now.addingTimeInterval(-bottomLowestMinutes * 60)
             while lowestHead < lowestQueue.count && kept[lowestQueue[lowestHead]].time < lowestFrom { lowestHead += 1 }
             var level: Double?
-            if let noise, levelWindow.count > 0, lowestHead < lowestQueue.count, let lowest = means[lowestQueue[lowestHead]] {
+            if levelWindow.count > 0, lowestHead < lowestQueue.count, let lowest = means[lowestQueue[lowestHead]] {
                 level = min(levelWindow.median, lowest + bottomLowestAllowanceInNoises * noise)
             }
             known = (bottom, noise, level)
@@ -231,15 +217,7 @@ enum AirExchangeTurns {
         var fell = false
         var atBottom = firstIndex
         var above = 0
-        var needsReset = false
         for index in firstIndex..<kept.count {
-            // A calibration step: the windows start again 10 minutes after it, when no mean straddles it any more.
-            while stepIndex < sortedSteps.count && sortedSteps[stepIndex] <= kept[index].time {
-                floorTime = sortedSteps[stepIndex].addingTimeInterval(upturnMeanMinutes * 60)
-                afterAStep = true
-                needsReset = true
-                stepIndex += 1
-            }
             let median = medians[index]
             // Before the fall is clear, a new top starts it again from there (CO2 may still be rising as people leave).
             if !fell {
@@ -248,17 +226,9 @@ enum AirExchangeTurns {
                 atBottom = index
                 continue
             }
-            if afterAStep && kept[index].time < floorTime {
-                atBottom = index
-                above = 0
-                continue
-            }
-            if needsReset {
-                reset(at: kept[firstIndex...index].firstIndex { $0.time >= floorTime } ?? index)
-                needsReset = false
-            }
             let measured = measure(at: atBottom)
-            guard let unit = measured.noise, let mean = means[index], let bottomLevel = measured.level,
+            let unit = measured.noise
+            guard let mean = means[index], let bottomLevel = measured.level,
                   mean > bottomLevel + upturnNoiseMultiple * unit else {
                 atBottom = index
                 above = 0
@@ -266,15 +236,14 @@ enum AirExchangeTurns {
             }
             above += 1
             if isSustained(kept, from: atBottom, to: index, readings: above) {
-                // Never back across the latest step.
-                let earliest = max(firstIndex, kept.firstIndex { $0.time >= floorTime } ?? firstIndex)
+                let earliest = firstIndex
                 var began = index
                 while began > earliest, let earlier = means[began], earlier > bottomLevel + upturnDatingBandInNoises * unit { began -= 1 }
                 let lagged = kept[began].time.addingTimeInterval(-upturnMeanMinutes * 60)
                 while began > earliest && kept[began].time > lagged { began -= 1 }
                 // Or earlier: the rise began no later than the lowest 10-minute mean of the half hour before it showed
                 // (less half the mean's minutes, where that mean sits).
-                let lookFrom = max(kept[atBottom].time.addingTimeInterval(-bottomMedianMinutes * 60), floorTime)
+                let lookFrom = kept[atBottom].time.addingTimeInterval(-bottomMedianMinutes * 60)
                 var lowestAt: Int?
                 for candidate in firstIndex...index where kept[candidate].time >= lookFrom {
                     guard let value = means[candidate] else { continue }
@@ -290,6 +259,23 @@ enum AirExchangeTurns {
             }
         }
         return nil
+    }
+
+    /// Task b93 (the re-review 2's S1 and S2): the readings with every calibration step that ends after `start` taken
+    /// out, oldest first. Each step's size is the jump between the straight lines through its two sides, read on these
+    /// readings as the screening reads it (`AirExchangeScreening.stepJump`), and it comes off every reading from the
+    /// step's end on. A step whose sides are too short to read stays in. Nil when no step ends after `start`, so a
+    /// reading without one is read exactly as before.
+    static func levelledAcrossSteps(_ kept: [(time: Date, ppm: Double)], steps: [Date], after start: Date) -> [(time: Date, ppm: Double)]? {
+        let since = steps.filter { $0 > start }.sorted()
+        guard !since.isEmpty else { return nil }
+        var levelled = kept
+        for step in since {
+            guard let split = levelled.firstIndex(where: { $0.time >= step }),
+                  let jump = AirExchangeScreening.stepJump(levelled, at: split) else { continue }
+            for index in split..<levelled.count { levelled[index].ppm -= jump }
+        }
+        return levelled
     }
 
     /// Build 84's rule, kept beside the upturn so the fall ends at whichever comes first (the review's I2: the new
