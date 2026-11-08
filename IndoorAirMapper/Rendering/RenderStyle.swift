@@ -27,6 +27,8 @@ enum RenderStyle {
     /// Task b91: where the CO2 sensor can go on a furniture top, a calm green, drawn see-through. Lighter than the aim
     /// marker's dark green, so it reads on a wooden or white top.
     static let sensorSpot = UIColor(red: 0.20, green: 0.78, blue: 0.35, alpha: 1)
+    /// Task b96: the dashed line around each green patch, the same green darker, so its edge reads from across a room.
+    static let sensorSpotOutline = UIColor(red: 0.06, green: 0.46, blue: 0.18, alpha: 1)
 
     static let wall = UIColor(white: 0.80, alpha: 1)
     static let floor = UIColor(white: 0.62, alpha: 1)

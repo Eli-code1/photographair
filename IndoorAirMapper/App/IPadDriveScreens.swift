@@ -124,6 +124,7 @@ extension IPadDrive {
             note("the sensor spots are in the scene", "the camera view wasn't found, so not counted")
         }
         checkTheGreenShows(in: "co2-placement", view: keptView, spots: spots, deskID: desk?.id)
+        checkTheOutlines(in: "co2-placement", view: keptView, spots: spots)
         await cameraShot("co2-placement")
         // Fix round 2 of task b89: real surfaces in front of a spot hide it, only while placing.
         let occlusionWhilePlacing = keptView?.environment.sceneUnderstanding.options.contains(.occlusion)
@@ -138,6 +139,7 @@ extension IPadDrive {
             let goodLine = model.sensorAim?.line ?? "none"
             check(goodLine == SensorSpotText.good, "the aim marker over the green patch", "aim=\"" + goodLine + "\"")
             checkTheGreenShows(in: "co2-placement-good", view: keptView, spots: model.sensorZones?.spots, deskID: desk?.id)
+            checkTheOutlines(in: "co2-placement-good", view: keptView, spots: model.sensorZones?.spots)
             await cameraShot("co2-placement-good")
             model.debugAimPoint = nil
         } else {
@@ -167,6 +169,7 @@ extension IPadDrive {
                 await pause(1.5)
                 let bestLine = model.sensorAim?.line ?? "none"
                 check(bestLine == SensorSpotText.bestInRoom, "the aim marker over the marked spot", "aim=\"" + bestLine + "\" on=\(fallback.objectID == nil ? "floor" : "top")")
+                checkTheOutlines(in: "co2-placement-best-spot", view: keptView, spots: model.sensorZones?.spots)
                 await cameraShot("co2-placement-best-spot")
                 model.debugAimPoint = nil
             }
@@ -179,6 +182,9 @@ extension IPadDrive {
         if let keptView {
             let left = Self.sensorSpotEntities(in: keptView.scene.anchors.compactMap { $0 as? Entity })
             check(left == 0, "no sensor spots left after the screen closes", "left=\(left)")
+            // Task b96: nor any of their dashed outlines.
+            let outlinesLeft = Self.entities(named: SensorZoneRenderer.outlinePrefix, in: keptView.scene.anchors.compactMap { $0 as? Entity })
+            check(outlinesLeft == 0, "no spot outlines left after the screen closes", "left=\(outlinesLeft)")
             let occlusionAfter = keptView.environment.sceneUnderstanding.options.contains(.occlusion)
             note("occlusion of the sensor spots", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found") afterTheScreenClosed=\(occlusionAfter)")
         } else {
@@ -188,9 +194,42 @@ extension IPadDrive {
 
     /// Every drawn patch of the spots, anywhere under `entities`.
     private static func sensorSpotEntities(in entities: [Entity]) -> Int {
+        Self.entities(named: SensorZoneRenderer.spotPrefix, in: entities)
+    }
+
+    /// Every entity whose name starts with `prefix`, anywhere under `entities`.
+    private static func entities(named prefix: String, in entities: [Entity]) -> Int {
         entities.reduce(0) { count, entity in
-            count + (entity.name.hasPrefix(SensorZoneRenderer.spotPrefix) ? 1 : 0) + sensorSpotEntities(in: entity.children.map { $0 })
+            count + (entity.name.hasPrefix(prefix) ? 1 : 0) + self.entities(named: prefix, in: entity.children.map { $0 })
         }
+    }
+
+    /// Task b96: each good patch (or the marked spot) has its dashed outline in the scene, one entity each, and the
+    /// best one's outline moves. Logs every outline's length.
+    private func checkTheOutlines(in shot: String, view: ARView?, spots: MonitorPlacementSpots?) {
+        let name = "a dashed outline for each patch in \(shot)"
+        guard let spots else {
+            fail(name, "no spots")
+            return
+        }
+        let outlines = spots.outlineDrawings
+        let lengths = outlines.map { String(format: "%.2f", $0.lengthMeters) + ($0.isBest ? " best" : "") }.joined(separator: ", ")
+        let facts = "patches=\(spots.patches.count) fallback=\(spots.fallback != nil) outlines=\(outlines.count) lengthsMeters=[\(lengths)] "
+            + "dash=\(Self.meters(MonitorSpotOutline.dashMeters)) gap=\(Self.meters(MonitorSpotOutline.gapMeters)) width=\(Self.meters(MonitorSpotOutline.widthMeters)) "
+            + "speedMetersPerSecond=\(Self.meters(MonitorSpotOutline.speedMetersPerSecond))"
+        guard let view else {
+            fail(name, facts + " the camera view wasn't found, so it can't be told")
+            return
+        }
+        let anchors = view.scene.anchors.compactMap { $0 as? Entity }
+        let missing = outlines.indices.filter { Self.entity(named: SensorZoneRenderer.outlineName(index: $0, objectID: outlines[$0].objectID), in: anchors) == nil }
+        let inScene = Self.entities(named: SensorZoneRenderer.outlinePrefix, in: anchors)
+        let expected = spots.patches.count + (spots.fallback == nil ? 0 : 1)
+        // The best outline's dashes are moving: its texture offset is not where it started (or the iPad asks for less motion).
+        let best = outlines.firstIndex(where: \.isBest).flatMap { Self.entity(named: SensorZoneRenderer.outlineName(index: $0, objectID: outlines[$0].objectID), in: anchors) as? ModelEntity }
+        let offset = (best?.model?.materials.first as? UnlitMaterial)?.textureCoordinateTransform.offset.x
+        check(expected > 0 && outlines.count == expected && missing.isEmpty && inScene == expected, name,
+              facts + " entities=\(inScene) missing=\(missing) bestOffset=\(offset.map { String(format: "%.3f", $0) } ?? "none") reduceMotion=\(UIAccessibility.isReduceMotionEnabled)")
     }
 
     /// Task b91: the made-up desk moves to 0.3 m beside the made-up chair, so all of its top is within a metre of it.

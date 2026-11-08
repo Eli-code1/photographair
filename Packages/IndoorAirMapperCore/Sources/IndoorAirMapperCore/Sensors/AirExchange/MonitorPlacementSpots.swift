@@ -30,6 +30,9 @@ public struct MonitorPlacementPatch: Equatable, Sendable {
     /// The middle of every grid cell of the patch, on the top: each one passes the check.
     public var points: [SIMD3<Float>]
     public var areaSquareMeters: Double
+    /// Task b96: the patch's edge on the top (not lifted), as closed loops of corners in the room's scan: the outer
+    /// edge first, then each hole (`MonitorSpotOutline.loops`). The camera runs its dashed line along these.
+    public var outline: [[SIMD3<Float>]]
     /// The patch with the most room inside it, drawn a little stronger.
     public var isBest: Bool
 }
@@ -336,6 +339,11 @@ struct TopGrid {
         return SIMD3(world.x, world.y, world.z)
     }
 
+    /// Task b96: the corner of the grid where cell (c, r) has its near corner, on the top.
+    func corner(_ corner: SIMD2<Int>) -> SIMD3<Float> {
+        world(local(x: -size.x / 2 + Float(corner.x) * cellWidth, z: -size.z / 2 + Float(corner.y) * cellDepth))
+    }
+
     func point(column: Int, row: Int) -> SIMD3<Float> {
         world(local(x: -size.x / 2 + (Float(column) + 0.5) * cellWidth, z: -size.z / 2 + (Float(row) + 0.5) * cellDepth))
     }
@@ -382,10 +390,12 @@ struct TopGrid {
             cells.sort()
             let rectangles = joined(Set(cells))
             let topY = point(column: cells[0] % columns, row: cells[0] / columns).y
+            let loops = MonitorSpotOutline.loops(of: Set(cells.map { MonitorSpotOutline.Cell(column: $0 % columns, row: $0 / columns) }))
             patches.append(MonitorPlacementPatch(
                 objectID: objectID, topY: topY, rectangles: rectangles,
                 points: cells.map { point(column: $0 % columns, row: $0 / columns) },
-                areaSquareMeters: Double(cells.count) * Double(cellWidth) * Double(cellDepth), isBest: false
+                areaSquareMeters: Double(cells.count) * Double(cellWidth) * Double(cellDepth),
+                outline: loops.map { $0.map(corner) }, isBest: false
             ))
         }
         return patches

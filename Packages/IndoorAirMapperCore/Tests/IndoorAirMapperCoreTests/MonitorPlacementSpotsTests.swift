@@ -388,6 +388,117 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(MonitorPlacementSpots.drawingLiftMeters, 0.02)
     }
 
+    // MARK: - Task b96: the dashed outline
+
+    /// The length of a loop of points, closed.
+    private func loopLength(_ loop: [SIMD3<Float>]) -> Float {
+        loop.indices.reduce(0) { $0 + simd_distance(loop[$1], loop[($1 + 1) % loop.count]) }
+    }
+
+    /// Each patch's outline follows its real edge on the top: the dresser's strip with its corner step is one loop of
+    /// six corners, as long as the cells' perimeter, not the four of its box.
+    func testAPatchOutlineIsItsCellsEdgeOnTheTop() throws {
+        let room = try bedroom()
+        let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: room.vents)
+        let dresser = try XCTUnwrap(spots.patches.first { $0.objectID == room.dresser.id })
+        XCTAssertEqual(dresser.outline.count, 1)
+        let loop = try XCTUnwrap(dresser.outline.first)
+        XCTAssertEqual(loop.count, 6)
+        // The strip is 1 m by 25 cm; the two cells at its far end add their two 5 cm sides.
+        XCTAssertEqual(loopLength(loop), 2 * (1.0 + 0.25) + 2 * 0.05, accuracy: 1e-4)
+        for point in loop {
+            XCTAssertEqual(point.y, dresser.topY, accuracy: 1e-5)
+            XCTAssertTrue((0.5 - 1e-4...1.5 + 1e-4).contains(point.x))
+            XCTAssertTrue((-1e-4...0.3 + 1e-4).contains(point.z))
+        }
+        // Every patch of the room: as long as the sides of its cells no other cell of it shares (5 cm cells here).
+        for patch in spots.patches {
+            let cell: Float = 0.05
+            var sides = 0
+            for point in patch.points {
+                let neighbours = [SIMD3<Float>(cell, 0, 0), SIMD3(-cell, 0, 0), SIMD3(0, 0, cell), SIMD3(0, 0, -cell)]
+                    .filter { step in patch.points.contains { simd_distance($0, point + step) < 1e-3 } }
+                sides += 4 - neighbours.count
+            }
+            XCTAssertEqual(patch.outline.map(loopLength).reduce(0, +), Float(sides) * cell, accuracy: 1e-3)
+        }
+    }
+
+    /// A whole turned table: its outline is the table's own four corners, turned with it.
+    func testATurnedTablesOutlineIsItsFourCorners() throws {
+        let turned = try transform(2.0, 0.375, 2.0).rotatedAboutWorldY(radians: 0.4)
+        let table = RoomObject(category: "table", transform: turned, dimensions: CodableVector3(x: 1.2, y: 0.75, z: 0.8))
+        let spots = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [table], capturedAt: date), vents: [])
+        let patch = try XCTUnwrap(spots.patches.first)
+        XCTAssertEqual(patch.outline.count, 1)
+        let loop = try XCTUnwrap(patch.outline.first)
+        XCTAssertEqual(loop.count, 4)
+        XCTAssertEqual(loopLength(loop), 2 * (1.2 + 0.8), accuracy: 1e-4)
+        let matrix = turned.simdMatrix
+        for (x, z) in [(-0.6, -0.4), (0.6, -0.4), (0.6, 0.4), (-0.6, 0.4)] as [(Float, Float)] {
+            let corner4 = matrix * SIMD4<Float>(x, 0.375, z, 1)
+            let corner = SIMD3(corner4.x, corner4.y, corner4.z)
+            XCTAssertTrue(loop.contains { simd_distance($0, corner) < 1e-4 }, "\(corner)")
+        }
+    }
+
+    /// One outline mesh per patch, then the marked spot's ring: a flat 2 cm ribbon facing up, just above the green,
+    /// as long as the patch's outline, its dashes running along it with a whole number of them around each loop.
+    func testEachPatchHasOneOutlineRibbonAndTheMarkedSpotARing() throws {
+        let room = try bedroom()
+        let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: room.vents)
+        let outlines = spots.outlineDrawings
+        XCTAssertEqual(outlines.count, spots.patches.count)
+        XCTAssertEqual(outlines.filter(\.isBest).count, 1)
+        for (outline, patch) in zip(outlines, spots.patches) {
+            XCTAssertEqual(outline.objectID, patch.objectID)
+            XCTAssertEqual(outline.isBest, patch.isBest)
+            XCTAssertEqual(outline.lengthMeters, patch.outline.map(loopLength).reduce(0, +), accuracy: 1e-4)
+            XCTAssertEqual(outline.positions.count, outline.textureCoordinates.count)
+            XCTAssertEqual(outline.triangles.count % 3, 0)
+            XCTAssertFalse(outline.triangles.isEmpty)
+            var area: Float = 0
+            for triangle in stride(from: 0, to: outline.triangles.count, by: 3) {
+                let a = outline.positions[Int(outline.triangles[triangle])]
+                let b = outline.positions[Int(outline.triangles[triangle + 1])]
+                let c = outline.positions[Int(outline.triangles[triangle + 2])]
+                let normal = simd_cross(b - a, c - a)
+                XCTAssertGreaterThanOrEqual(normal.y, 0, "faces up")
+                area += simd_length(normal) / 2
+            }
+            // A ribbon 2 cm wide along the whole edge (its mitred corners give and take the same).
+            XCTAssertEqual(area, outline.lengthMeters * MonitorSpotOutline.widthMeters, accuracy: 0.002)
+            for position in outline.positions {
+                XCTAssertEqual(position.y, patch.topY + MonitorSpotOutline.liftMeters, accuracy: 1e-5)
+            }
+            // The dashes count along the edge: the texture's u is in dash periods, a whole number around each loop.
+            let us = outline.textureCoordinates.map(\.x)
+            XCTAssertEqual(us.min() ?? -1, 0, accuracy: 1e-5)
+            let period = MonitorSpotOutline.dashMeters + MonitorSpotOutline.gapMeters
+            XCTAssertEqual((us.max() ?? 0) * period, patch.outline.map(loopLength).max() ?? 0, accuracy: period / 2)
+            XCTAssertEqual(us.max() ?? 0, (us.max() ?? 0).rounded(), accuracy: 1e-4)
+            XCTAssertTrue(outline.textureCoordinates.allSatisfy { $0.y == 0 || $0.y == 1 })
+        }
+        // The marked spot: one ring 15 cm across, on its top, around the middle of its drawn square.
+        let bed = RoomObject(category: "bed", transform: try transform(2.0, 0.3, 3.5), dimensions: CodableVector3(x: 1.6, y: 0.6, z: 2.0))
+        let nightstand = RoomObject(category: "table", transform: try transform(0.9, 0.275, 4.25), dimensions: CodableVector3(x: 0.45, y: 0.55, z: 0.4))
+        let marked = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [bed, nightstand], capturedAt: date), vents: [])
+        let fallback = try XCTUnwrap(marked.fallback)
+        let rings = marked.outlineDrawings
+        XCTAssertEqual(rings.count, 1)
+        let ring = try XCTUnwrap(rings.first)
+        XCTAssertEqual(ring.objectID, nightstand.id)
+        XCTAssertTrue(ring.isBest)
+        XCTAssertEqual(ring.lengthMeters, .pi * MonitorSpotOutline.ringDiameterMeters, accuracy: 0.005)
+        let middle = fallback.rectangle.transform.position
+        for position in ring.positions {
+            let level = SIMD2(position.x - middle.x, position.z - middle.z)
+            XCTAssertEqual(simd_length(level), MonitorSpotOutline.ringDiameterMeters / 2, accuracy: MonitorSpotOutline.widthMeters / 2 + 1e-3)
+            XCTAssertEqual(position.y, 0.55 + MonitorSpotOutline.liftMeters, accuracy: 1e-5)
+        }
+        XCTAssertTrue(MonitorPlacementSpots.find(geometry: nil, vents: []).outlineDrawings.isEmpty)
+    }
+
     // MARK: - The words
 
     func testTheNewLinesAreCalmShortAndMessages() {

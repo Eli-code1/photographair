@@ -71,6 +71,8 @@ struct AnnotateARView: UIViewRepresentable {
         /// the markers while the position isn't confirmed (rule 11).
         private var sensorZoneRoot: Entity?
         private var renderedSensorZones: MonitorPlacementZones?
+        /// Task b96: when the spots' dashed outlines were drawn, so their dashes move on from there.
+        private var sensorOutlinesDrawnAt: TimeInterval = 0
         private var renderedRevision = -1
         private var renderedPreview: PreviewState?
         private var updateSubscription: (any Cancellable)?
@@ -360,7 +362,8 @@ struct AnnotateARView: UIViewRepresentable {
                     root.position = SIMD3<Float>(0, -Float(model.sessionManager.trueFloorShiftMeters), 0)
                     markerAnchor.addChild(root)
                     sensorZoneRoot = root
-                    AppLog.record("annotate", "sensor spots drawn planes=\(root.children.count) patches=\(zones.spots.patches.count) fallback=\(zones.spots.fallback != nil)")
+                    sensorOutlinesDrawnAt = ProcessInfo.processInfo.systemUptime
+                    AppLog.record("annotate", "sensor spots drawn planes=\(root.children.filter { $0.name.hasPrefix(SensorZoneRenderer.spotPrefix) }.count) outlines=\(root.children.filter { $0.name.hasPrefix(SensorZoneRenderer.outlinePrefix) }.count) patches=\(zones.spots.patches.count) fallback=\(zones.spots.fallback != nil)")
                 }
                 setOcclusion(sensorZoneRoot != nil)
             }
@@ -426,6 +429,11 @@ struct AnnotateARView: UIViewRepresentable {
             // (review A, I1).
             if let arView, model.needsViewCamera {
                 updateViewCamera(of: arView)
+            }
+            // Task b96: the dashes around the green move slowly along its edge, only the texture's offset, every
+            // frame while the spots are drawn. Still when the iPad asks for less motion.
+            if let sensorZoneRoot, !UIAccessibility.isReduceMotionEnabled {
+                SensorZoneRenderer.moveOutlines(in: sensorZoneRoot, seconds: ProcessInfo.processInfo.systemUptime - sensorOutlinesDrawnAt)
             }
             guard let arView else { return }
             let now = ProcessInfo.processInfo.systemUptime
