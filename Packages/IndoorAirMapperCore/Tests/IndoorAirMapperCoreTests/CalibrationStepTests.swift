@@ -199,8 +199,9 @@ final class CalibrationStepTests: XCTestCase {
             // Fix round 1 (the review's M2): where the fall ends, for a return that begins within 5 minutes of the step.
             // Build-2's wait read no return before 10 minutes after the step, so with the return 2 minutes after it the
             // median end was 8 minutes after the return began (no step: 2); levelled, it must be within 4 minutes of the
-            // no-step reading's, half the wait's 8 (b93: -3 to +1).
-            if delay <= 5 {
+            // no-step reading's, half the wait's 8 (b93: -3 to +1). Full form only: the median of 20 readings swings too far
+            // (b93's own on seeds 1 to 10 was +11 against +1 on all 60).
+            if full, delay <= 5 {
                 XCTAssertLessThanOrEqual(forced.medianOffset, noStep.medianOffset + 4, "\(name), \(delay) minutes after: where the fall ends", file: file, line: line)
             }
             XCTAssertLessThanOrEqual(forced.late + forced.none, noStep.late + noStep.none + (full ? 8 : 6), "\(name), \(delay) minutes after: late or never", file: file, line: line)
@@ -219,7 +220,8 @@ final class CalibrationStepTests: XCTestCase {
     /// minutes after the step, so where the fall ends gives it away (the check in `assertCaught`); only 2 and 5 minutes
     /// after, where the wait bites. (At 30 minutes after, build 84's rule gave only 48 rates of 120, its best ones, so
     /// the fix round 2 measure, which compares the medians of two different sets, says nothing there.) Quick: 2 minutes
-    /// after, each. In the quick form only the step-down test is red on build-2's code; in the full form both are.
+    /// after, each. In the quick form only the step-down test is red on build-2's code (on late or never); in the full
+    /// form both are.
     func testAReturnSoonAfterAStepUpIsFound() {
         assertCaught("step +60 at 240, 40 ppm back", step: 60, rise: 40, quickDelays: [2])
         assertCaught("step +30 at 240, 60 ppm back", step: 30, rise: 60, quickDelays: [2], fullDelays: [2, 5])
