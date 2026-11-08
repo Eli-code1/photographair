@@ -212,10 +212,19 @@ private struct ReviewAirflowCO2Answer: View {
                         .plainLine()
                     ForEach(Array(AirExchangeText.answerLines(exchange, readings: CO2AirExchange.readings(sensors.minutes(of: session))).enumerated()),
                             id: \.offset) { index, line in
-                        Text(line)
-                            .detailLine()
-                            .accessibilityIdentifier("review.airflowCO2Answer.line.\(index)")
-                            .plainLine()
+                        // Task b97 fix round 1 (M4): the rough answer's line is kind shouldKnow, in the primary color
+                        // as on the CO2 page; the other lines stay detail lines.
+                        if line == AirExchangeText.methodLine(exchange) {
+                            Text(line)
+                                .foregroundStyle(.primary)
+                                .accessibilityIdentifier("review.airflowCO2Answer.line.\(index)")
+                                .plainLine()
+                        } else {
+                            Text(line)
+                                .detailLine()
+                                .accessibilityIdentifier("review.airflowCO2Answer.line.\(index)")
+                                .plainLine()
+                        }
                     }
                     if exchange.incomingAir == .houseAir {
                         Text(AirExchangeText.oneSensorNote)

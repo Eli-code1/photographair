@@ -436,11 +436,11 @@ struct CO2AirSection: View {
             // Task b97: a used rough answer shows as rough, with its way back.
             switch AirExchangeText.answerKind(exchange) {
             case .firm: firmAnswer(exchange, air: air, value: value)
-            case .rough: roughAnswer(value: value, reason: AirExchangeText.firmReasonLine(for: air), isUsed: true)
+            case .rough: roughAnswer(value: value, reason: AirExchangeText.firmReasonLine(for: air), isTheAnswer: true, button: air.roughAnswerButton)
             }
         } else if let air = session.air, case .roughOffered(let rise, let reason) = AirExchangeText.choice(for: air), let value = AirExchangeText.answerValue(rise) {
             // Task b97: no fall gave a number, the rise did: offered, never used by itself.
-            roughAnswer(value: value, reason: reason, isUsed: false)
+            roughAnswer(value: value, reason: reason, isTheAnswer: false, button: air.roughAnswerButton)
         } else if let air = session.air, case .noRate(let line) = AirExchangeText.choice(for: air) {
             // The owner, 2026-11-06: with no rate from the new method, its reason and what to do next time, never
             // CAiMIRA's number.
@@ -512,8 +512,10 @@ struct CO2AirSection: View {
 
     /// Task b97: the rough answer from CO2 rising after people came in, offered (Use the Rough Answer) or used (Leave It
     /// Out). The reason no fall gave a number comes first, as with no answer; the header stays Rough Answer after it's
-    /// used. Stale, the row is muted and the button waits for Work Out, as the beta section does.
-    @ViewBuilder private func roughAnswer(value: String, reason: String?, isUsed: Bool) -> some View {
+    /// used. Stale, the row is muted and the button waits for Work Out, as the beta section does. Fix round 1 (M1): the
+    /// button is the one the saved answer says the tap can do (`CO2SessionAir.roughAnswerButton`), so the page and
+    /// Leave It Out always agree.
+    @ViewBuilder private func roughAnswer(value: String, reason: String?, isTheAnswer: Bool, button: CO2SessionAir.RoughAnswerButton?) -> some View {
         if let reason {
             Section {
                 StatusLine(mark: .info, headline: reason, isMuted: isStale, identifier: "co2.air.noRate")
@@ -522,7 +524,7 @@ struct CO2AirSection: View {
             }
         }
         Section {
-            answerRow(value, identifier: isUsed ? "co2.air.result.0" : "co2.air.rough.offer")
+            answerRow(value, identifier: isTheAnswer ? "co2.air.result.0" : "co2.air.rough.offer")
                 .id(reason == nil ? answerAnchor : "co2.air.rough.row")
         } header: {
             Text(AirExchangeText.roughHeader)
@@ -534,13 +536,19 @@ struct CO2AirSection: View {
                 .accessibilityIdentifier("co2.air.rough.footer")
         }
         Section {
-            if !isStale {
-                Button(isUsed ? AirExchangeText.leaveOutRoughAnswer : AirExchangeText.useRoughAnswer) {
-                    if isUsed { model.leaveOutRoughAnswer(of: session.id) } else { model.useRoughAnswer(of: session.id) }
+            if !isStale, let button {
+                switch button {
+                case .useIt:
+                    Button(AirExchangeText.useRoughAnswer) { model.useRoughAnswer(of: session.id) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("co2.air.rough.use")
+                        .plainLine()
+                case .leaveItOut:
+                    Button(AirExchangeText.leaveOutRoughAnswer) { model.leaveOutRoughAnswer(of: session.id) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("co2.air.rough.leaveOut")
+                        .plainLine()
                 }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier(isUsed ? "co2.air.rough.leaveOut" : "co2.air.rough.use")
-                .plainLine()
             }
             staleLine
         }
