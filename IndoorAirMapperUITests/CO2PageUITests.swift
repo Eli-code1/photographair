@@ -476,7 +476,7 @@ final class CO2PageUITests: XCTestCase {
         save("20-steps-before-enough", of: app)
 
         // A second is a minute here: the fit's 30 minutes after the settle. The stub's announcements stay flat.
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS %@", "Leave the room for about 2 hours"), on: steps, timeout: 90), steps.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS %@", "Leave the room for about 2 hours, and close the door behind you."), on: steps, timeout: 90), steps.label)
         XCTAssertTrue(steps.label.contains("When you stop, tap Everyone Left when the app asks what happened, or Add a Change in People, so the app knows when you left."), steps.label)
         XCTAssertTrue(element("co2.coach", in: app).label.hasPrefix("CO2 hasn't fallen in an empty room yet"), element("co2.coach", in: app).label)
         XCTAssertFalse(steps.label.contains("Let it run"), steps.label)
@@ -668,7 +668,7 @@ final class CO2PageUITests: XCTestCase {
         let whyNot = element("co2.air.whyNot", in: app)
         XCTAssertTrue(whyNot.waitUntilExists(timeout: 5))
         XCTAssertTrue(whyNot.label.hasPrefix("The app couldn't work out the air exchange: CO2 changed by only "), whyNot.label)
-        XCTAssertTrue(whyNot.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, leave the room for about 2 hours with the sensor running, and mark when you left."), whyNot.label)
+        XCTAssertTrue(whyNot.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left."), whyNot.label)
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         save("11-fresh-air-flat-reading", of: app)

@@ -34,17 +34,17 @@ public struct CO2NextSteps: Equatable, Sendable {
         case .needsEmptyRoom:
             // Build 84: an occupied room's CO2 can't give the air exchange, however much it moved.
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachNeedsEmptyRoom,
-                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextLeaveTheRoom, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextLeaveTheRoom, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
         case .fallUnderWay:
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachFallUnderWay,
-                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepItEmpty, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextKeepItEmpty, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
         case .fallNeedsALittleLonger:
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.coachFallNeedsALittleLonger,
-                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepItEmptyALittleLonger, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
+                                steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, CO2SessionText.nextKeepItEmptyALittleLonger, CO2SessionText.nextMarkWhenYouLeft, "Come back by \(date) to tap Stop."])
         case .needsScan:
-            return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextLeaveTheSensor, "Come back by \(date) to tap Stop."], note: CO2SessionText.coachNeedsScan)
+            return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed, "Come back by \(date) to tap Stop."], note: CO2SessionText.coachNeedsScan)
         case .tooSoon:
-            var steps = [CO2SessionText.nextLeaveTheSensor]
+            var steps = [CO2SessionText.nextLeaveTheSensor, CO2SessionText.nextKeepTheDoorClosed]
             if run < CO2AirRules.promisedMinutes { steps.append(CO2SessionText.nextLetItRun) }
             steps.append("Come back by \(date) to tap Stop.")
             return CO2NextSteps(runningFor: runningFor, lead: nil, steps: steps)
@@ -55,10 +55,12 @@ public struct CO2NextSteps: Equatable, Sendable {
 extension CO2SessionText {
     public static let nextStepsHeading = "Next steps:"
     public static let nextLeaveTheSensor = "Leave the sensor where it is."
+    /// Build 85: with the door open the room and the hall are one space, so the fall is slow and the room's size is wrong.
+    public static let nextKeepTheDoorClosed = "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house."
     /// b87 fix round 1 (S3): the answer needs a fall in an emptied room, not people coming and going.
     public static let nextLetItRun = "Let it run with people in the room as usual, then leave it empty for about \(CO2ReadingCoach.emptyRoomHours) hours before you stop."
     /// Build 84: the steps when CO2 hasn't fallen in an empty room. The hours come from the method (`CO2ReadingCoach`).
-    public static let nextLeaveTheRoom = "Leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours, with the door the way it usually is."
+    public static let nextLeaveTheRoom = "Leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours, and close the door behind you."
     public static let nextKeepItEmpty = "Keep the room empty for about \(CO2ReadingCoach.emptyRoomHours) hours from when you left."
     public static let nextKeepItEmptyALittleLonger = "Keep the room empty a little longer."
     /// Names the form's real controls: the fall question's answer and the row button.

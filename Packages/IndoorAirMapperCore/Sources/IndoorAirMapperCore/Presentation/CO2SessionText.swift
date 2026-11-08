@@ -94,7 +94,7 @@ public enum CO2SessionText {
     public static let airNeedsPeople = "Add at least one person: the air exchange estimate needs someone breathing in the room."
     /// Work out refused with the people entered: the readings fit too wide a range of fresh air (task b85: says
     /// first that there's no fresh air, then why, then what to do next time).
-    public static let airNeedsChange = "The app couldn't work out the air exchange: these readings fit too wide a range to give one number. Next time, leave the room for about 2 hours with the sensor running, and mark when you left."
+    public static let airNeedsChange = "The app couldn't work out the air exchange: these readings fit too wide a range to give one number. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left."
     /// A marked change leaves too few minutes beside it for its own number.
     public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes on one side: remove it, or read longer."
     /// When the form no longer says what the answer was worked out from.
@@ -108,7 +108,7 @@ public enum CO2SessionText {
     /// minutes) and the swing the fit needs, then what to do next time.
     public static func whyNotBarelyMoved(swingPPM: Double) -> String {
         "The app couldn't work out the air exchange: CO2 changed by only \(Int(swingPPM.rounded())) ppm, and it needs to rise or fall by at least "
-            + "\(Int(CO2AirRules.minimumSwingPPM)) ppm to show how fast the air changes. Next time, leave the room for about 2 hours with the sensor running, and mark when you left."
+            + "\(Int(CO2AirRules.minimumSwingPPM)) ppm to show how fast the air changes. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left."
     }
     /// The same sentence as `airNeedsScan`.
     public static let whyNotScan = airNeedsScan
@@ -460,7 +460,7 @@ public enum CO2SessionText {
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
-         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextMarkWhenYouLeft, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
+         nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextMarkWhenYouLeft, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),

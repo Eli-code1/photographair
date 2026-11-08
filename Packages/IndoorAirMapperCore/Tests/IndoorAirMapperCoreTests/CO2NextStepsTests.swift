@@ -46,7 +46,7 @@ final class CO2NextStepsTests: XCTestCase {
     func testNoFallInAnEmptyRoomAsksToLeaveTheRoom() {
         let result = steps(60, .needsEmptyRoom)
         XCTAssertEqual(result.lead, CO2SessionText.coachNeedsEmptyRoom)
-        XCTAssertTrue(result.steps.contains("Leave the room for about 2 hours, with the door the way it usually is."))
+        XCTAssertTrue(result.steps.contains("Leave the room for about 2 hours, and close the door behind you."))
         XCTAssertTrue(result.steps.contains(CO2SessionText.nextMarkWhenYouLeft))
     }
 
@@ -97,5 +97,18 @@ final class CO2NextStepsTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: 0.75)), "0.75 m up")
         XCTAssertNil(CO2SessionText.placement(.notPlaced(heightMeters: nil)))
         XCTAssertNil(CO2SessionText.placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: nil)))
+    }
+
+    /// Build 85: the room's door stays closed for the whole reading, so the step sits right after "Leave the sensor".
+    func testTheDoorStepFollowsLeaveTheSensorInEveryListThatKeepsTheSensorRunning() {
+        XCTAssertEqual(CO2SessionText.nextKeepTheDoorClosed, "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house.")
+        for look in [CO2ReadingCoach.Look.tooSoon, .needsEmptyRoom, .fallUnderWay, .fallNeedsALittleLonger, .needsScan] {
+            let result = steps(60, look)
+            XCTAssertEqual(result.steps.first, CO2SessionText.nextLeaveTheSensor, "\(look)")
+            XCTAssertEqual(result.steps.dropFirst().first, CO2SessionText.nextKeepTheDoorClosed, "\(look)")
+        }
+        XCTAssertFalse(steps(60, .canTry).steps.contains(CO2SessionText.nextKeepTheDoorClosed))
+        let stopSoon = CO2NextSteps.make(session: session(), now: CO2LogLimit.reminderDate(for: session()).addingTimeInterval(60), look: .tooSoon, timeZone: utc)
+        XCTAssertFalse(stopSoon.steps.contains(CO2SessionText.nextKeepTheDoorClosed))
     }
 }
