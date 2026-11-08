@@ -1,0 +1,493 @@
+import Foundation
+import simd
+
+/// Task b91: one good patch for the CO2 sensor, the part of one furniture top where every rule of the check passes.
+/// The owner (2026-11-08): "all of these will be table required so you wanna find a place to put it on a table".
+public struct MonitorPlacementPatch: Equatable, Sendable {
+    /// A flat rectangle lying on a top: centred on `transform`, turned as the top's furniture, `width` along its
+    /// local x and `depth` along its local z, facing up.
+    public struct Rectangle: Equatable, Sendable {
+        public var transform: SpatialTransform
+        public var width: Float
+        public var depth: Float
+
+        /// Over the rectangle, and no farther above or below it than `heightToleranceMeters`.
+        public func contains(_ point: SIMD3<Float>, heightToleranceMeters: Float = MonitorPlacementSpots.heightToleranceMeters) -> Bool {
+            let matrix = transform.simdMatrix
+            guard SpatialMath.isFinite(point), abs(matrix.determinant) > 1e-9 else { return false }
+            let local4 = matrix.inverse * SIMD4<Float>(point, 1)
+            let edge: Float = 1e-5
+            return abs(local4.x) <= width / 2 + edge && abs(local4.z) <= depth / 2 + edge && abs(local4.y) <= heightToleranceMeters
+        }
+    }
+
+    /// The furniture the top belongs to.
+    public var objectID: UUID
+    /// The top's height in the room's scan (world y), where the check measures.
+    public var topY: Float
+    /// The patch's grid cells joined into as few rectangles as a row by row sweep gives, largest first.
+    public var rectangles: [Rectangle]
+    /// The middle of every grid cell of the patch, on the top: each one passes the check.
+    public var points: [SIMD3<Float>]
+    public var areaSquareMeters: Double
+    /// The patch with the most room inside it, drawn a little stronger.
+    public var isBest: Bool
+}
+
+/// Task b91: where the CO2 sensor can go, as the camera draws it while the person places it. Every table, desk,
+/// nightstand, dresser and other level furniture top (the categories the sampler guidance treats as a level top,
+/// `PlacementCandidateGenerator.surfaceCategories`) is sampled on a grid, and every grid point runs
+/// `MonitorPlacementCheck.check`, the same check the aim marker runs, so the green and the marker never disagree
+/// at a grid point. The passing points of a top, joined where they touch, are one patch. When no top passes
+/// anywhere, one spot is still marked: the point on a top (or, with no tops, on the floor) that breaks the fewest
+/// rules, then the one farthest from what it breaks. Fix round 1: only tops a person can see from above and reach
+/// count, from 0.5 m up to `highestTopMeters`; a higher top is never drawn and never chosen.
+public struct MonitorPlacementSpots: Equatable, Sendable {
+    /// The spot marked when no top passes: the aim marker over it says "Best spot in this room".
+    public struct Fallback: Equatable, Sendable {
+        /// The chosen grid point.
+        public var position: SIMD3<Float>
+        /// The top it lies on; nil on the floor.
+        public var objectID: UUID?
+        /// The check at `position`: what it breaks.
+        public var check: MonitorPlacementCheck
+        /// What is drawn: a square of `fallbackSideMeters` (or the top, when that is smaller) holding the spot,
+        /// kept on its top.
+        public var rectangle: MonitorPlacementPatch.Rectangle
+
+        /// The aim is over the drawn spot.
+        public func contains(_ point: SIMD3<Float>) -> Bool { rectangle.contains(point) }
+    }
+
+    public private(set) var patches: [MonitorPlacementPatch]
+    public private(set) var fallback: Fallback?
+
+    public var best: MonitorPlacementPatch? { patches.first(where: \.isBest) }
+
+    /// A grid cell is at most this wide along each side of a top: fine enough to follow a metre's curve.
+    public static let gridSpacingMeters: Float = 0.05
+    /// The floor is only looked at when the room has no tops; a coarser grid keeps a big room quick.
+    public static let floorGridSpacingMeters: Float = 0.10
+    /// The marked spot is a square a little bigger than a desk CO2 sensor, so it can be seen and aimed at.
+    public static let fallbackSideMeters: Float = 0.2
+    /// The aim counts as over a spot this far above or below it: a real top is seldom exactly where the scan put its
+    /// box.
+    public static let heightToleranceMeters: Float = 0.1
+    /// Fix round 1 (the controller's ruling): the highest top the camera draws or picks a spot on, above the floor. A
+    /// person holding the iPad at about 1.3 m sees a top up to here from above and can reach it; a wardrobe or
+    /// upper cabinet top at 1.8 to 2.1 m is seen from below, so its green couldn't be seen or aimed at. A fact about
+    /// people and furniture, not tuned to any room. The check itself still passes up to 2.2 m (a sensor held on a
+    /// wall). The low end is the check's own 0.5 m.
+    public static let highestTopMeters: Float = 1.5
+    /// Fix round 1: two tops whose scanned boxes overlap within this height are one surface (tables pushed together,
+    /// a box reported inside a table). Each cell is kept on the larger top only, so no green is drawn twice there.
+    public static let sameTopHeightMeters: Float = 0.02
+    /// Fix round 1: the drawn green lies this far above the scanned top (moved here from the renderer, so it is
+    /// tested), so the real table's live mesh doesn't hide it or make it flicker while occlusion is on.
+    public static let drawingLiftMeters: Float = 0.02
+
+    public init(patches: [MonitorPlacementPatch], fallback: Fallback?) {
+        self.patches = patches
+        self.fallback = fallback
+    }
+
+    /// The good patches of the room, or the one fallback spot when there are none. Empty for a room without a scan.
+    public static func find(geometry: RoomGeometry?, vents: [HVACAnnotation]) -> MonitorPlacementSpots {
+        guard let geometry else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
+        func judge(_ point: SIMD3<Float>) -> MonitorPlacementCheck {
+            MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents)
+        }
+
+        var patches: [MonitorPlacementPatch] = []
+        var candidates: [(point: SIMD3<Float>, check: MonitorPlacementCheck, top: RoomObject)] = []
+        let tops = reachableTops(in: geometry)
+        for (index, grid) in tops.enumerated() {
+            let object = grid.object
+            var passes = [Bool](repeating: false, count: grid.columns * grid.rows)
+            for row in 0..<grid.rows {
+                for column in 0..<grid.columns {
+                    let point = grid.point(column: column, row: row)
+                    // Furniture the scan saw through a door is not in this room, a top under something standing
+                    // on it is not free, and where two tops overlap at one height the larger one keeps the cell.
+                    guard SpatialMath.isFinite(point), walls.contains(point),
+                          !isCovered(point, in: geometry, excluding: object.id),
+                          !isOnALargerTop(point, index: index, of: tops) else { continue }
+                    let check = judge(point)
+                    if check.verdict == .fine {
+                        passes[row * grid.columns + column] = true
+                    } else {
+                        candidates.append((point, check, object))
+                    }
+                }
+            }
+            patches += grid.patches(passing: passes, objectID: object.id)
+        }
+
+        if let best = patches.indices.max(by: { patches[$0].areaSquareMeters < patches[$1].areaSquareMeters
+                || (patches[$0].areaSquareMeters == patches[$1].areaSquareMeters && $0 > $1) }) {
+            patches[best].isBest = true
+            return MonitorPlacementSpots(patches: patches, fallback: nil)
+        }
+
+        if let index = leastBroken(candidates.map(\.check)) {
+            let pick = candidates[index]
+            let rectangle = TopGrid(pick.top)?.square(around: pick.point)
+            return MonitorPlacementSpots(patches: [], fallback: rectangle.map {
+                Fallback(position: pick.point, objectID: pick.top.id, check: pick.check, rectangle: $0)
+            })
+        }
+        // No tops: the floor.
+        let floor = floorPoints(in: geometry).map { (point: $0.point, check: judge($0.point), turn: $0.turn) }
+        guard let index = leastBroken(floor.map(\.check)) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        let pick = floor[index]
+        let side = fallbackSideMeters
+        var matrix = pick.turn
+        matrix.columns.3 = SIMD4(pick.point, 1)
+        guard let transform = try? SpatialTransform(validating: matrix) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        return MonitorPlacementSpots(patches: [], fallback: Fallback(
+            position: pick.point, objectID: nil, check: pick.check,
+            rectangle: MonitorPlacementPatch.Rectangle(transform: transform, width: side, depth: side)
+        ))
+    }
+
+    /// The middle of every grid cell of `object`'s top, row by row (along its local z), whatever rules they break.
+    /// Empty for furniture that has no level top.
+    public static func gridPoints(on object: RoomObject) -> [SIMD3<Float>] {
+        guard isTop(object), let grid = TopGrid(object) else { return [] }
+        return (0..<grid.rows).flatMap { row in (0..<grid.columns).map { grid.point(column: $0, row: row) } }
+    }
+
+    // MARK: The tops
+
+    /// A level, rigid top that holds things, as the sampler guidance reads it, standing upright.
+    static func isTop(_ object: RoomObject) -> Bool {
+        PlacementCandidateGenerator.surfaceCategories.contains(MonitorPlacementCheck.seatCategory(of: object))
+            && PlacementObjectGeometry.isUpright(object)
+    }
+
+    /// Fix round 1: the tops from 0.5 m up to `highestTopMeters` above the check's floor, in scan order. In a room
+    /// without a floor no height is judged, as in the check, so every top counts.
+    static func reachableTops(in geometry: RoomGeometry) -> [TopGrid] {
+        let floorY = geometry.floorY
+        return geometry.objects.compactMap { object in
+            guard isTop(object), let grid = TopGrid(object) else { return nil }
+            guard let floorY else { return grid }
+            // To the millimetre: a scan's floor a hair under 0 must not push a 1.5 m top out.
+            let height = ((grid.point(column: 0, row: 0).y - floorY) * 1000).rounded() / 1000
+            guard height >= Float(MonitorPlacementCheck.headHeightMeters.lowerBound), height <= highestTopMeters else { return nil }
+            return grid
+        }
+    }
+
+    /// Fix round 1: the point lies on another reachable top at the same height (within `sameTopHeightMeters`)
+    /// that is larger, or as large and earlier in the scan. That top keeps the cell.
+    private static func isOnALargerTop(_ point: SIMD3<Float>, index: Int, of tops: [TopGrid]) -> Bool {
+        let own = tops[index].area
+        for (other, top) in tops.enumerated() where other != index {
+            guard top.area > own || (top.area == own && other < index), top.holdsOnItsTop(point, within: sameTopHeightMeters) else { continue }
+            return true
+        }
+        return false
+    }
+
+    /// Just above the point lies inside another piece of furniture: something stands there.
+    private static func isCovered(_ point: SIMD3<Float>, in geometry: RoomGeometry, excluding id: UUID) -> Bool {
+        let probe = point + SIMD3(0, PlacementCandidateGenerator.coveredCheckHeightMeters, 0)
+        return geometry.objects.contains { other in
+            other.id != id && MonitorPlacementCheck.distance(from: probe, toBox: other.transform, size: other.dimensions.simd) == 0
+        }
+    }
+
+    /// The fewest rules broken, then the least shortfall (the farthest from what it breaks), then the first.
+    private static func leastBroken(_ checks: [MonitorPlacementCheck]) -> Int? {
+        var best: (index: Int, broken: Int, shortfall: Double)?
+        for (index, check) in checks.enumerated() {
+            let (broken, shortfall) = brokenRules(check)
+            if let current = best, current.broken < broken || (current.broken == broken && current.shortfall <= shortfall) { continue }
+            best = (index, broken, shortfall)
+        }
+        return best?.index
+    }
+
+    /// How many rules a check breaks, and by how many metres in all.
+    static func brokenRules(_ check: MonitorPlacementCheck) -> (count: Int, shortfallMeters: Double) {
+        guard case .advice(let advice) = check.verdict else { return (0, 0) }
+        var count = 0
+        var shortfall = 0.0
+        for item in advice {
+            switch item {
+            case .fartherFromSeatOrBed:
+                count += 1
+                shortfall += MonitorPlacementCheck.minimumFromPeopleMeters - (check.nearestSeatOrBedMeters ?? 0)
+            case .raiseToHeadHeight:
+                count += 1
+                shortfall += MonitorPlacementCheck.headHeightMeters.lowerBound - (check.heightAboveFloorMeters ?? 0)
+            case .lowerToHeadHeight:
+                count += 1
+                shortfall += (check.heightAboveFloorMeters ?? 0) - MonitorPlacementCheck.headHeightMeters.upperBound
+            case .fartherFromWindowOrDoor:
+                count += 1
+                shortfall += MonitorPlacementCheck.minimumFromOpeningsMeters - (check.nearestWindowOrDoorMeters ?? 0)
+            case .fartherFromSupplyVent:
+                count += 1
+                shortfall += MonitorPlacementCheck.minimumFromSupplyMeters - (check.nearestSupplyVentMeters ?? 0)
+            case .unknown:
+                continue
+            }
+        }
+        return (count, shortfall)
+    }
+
+    // MARK: The floor
+
+    /// Points on the scanned floor, inside the walls and not under furniture, each with the floor's turn about the
+    /// vertical. Without a scanned floor, the walls' outline at the check's floor height.
+    static func floorPoints(in geometry: RoomGeometry) -> [(point: SIMD3<Float>, turn: simd_float4x4)] {
+        let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
+        let spacing = floorGridSpacingMeters
+        var points: [(point: SIMD3<Float>, turn: simd_float4x4)] = []
+        func keep(_ point: SIMD3<Float>, turn: simd_float4x4) {
+            guard SpatialMath.isFinite(point), walls.contains(point) else { return }
+            let probe = point + SIMD3(0, PlacementCandidateGenerator.coveredCheckHeightMeters, 0)
+            guard !geometry.objects.contains(where: { MonitorPlacementCheck.distance(from: probe, toBox: $0.transform, size: $0.dimensions.simd) == 0 }) else { return }
+            points.append((point, turn))
+        }
+        let floors = geometry.surfaces.filter { $0.kind == .floor }
+        for floor in floors {
+            let matrix = floor.transform.simdMatrix
+            let turn = levelTurn(alongX: SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z))
+            // A floor's rectangle lies in its local x and y.
+            for y in cellMiddles(across: abs(floor.dimensions.y), spacing: spacing) {
+                for x in cellMiddles(across: abs(floor.dimensions.x), spacing: spacing) {
+                    let world = matrix * SIMD4<Float>(x, y, 0, 1)
+                    keep(SIMD3(world.x, world.y, world.z), turn: turn)
+                }
+            }
+        }
+        if floors.isEmpty, let floorY = geometry.floorY {
+            let feet = geometry.surfaces.filter { $0.kind == .wall }.flatMap(\.worldCorners).filter(SpatialMath.isFinite)
+            guard let minX = feet.map(\.x).min(), let maxX = feet.map(\.x).max(),
+                  let minZ = feet.map(\.z).min(), let maxZ = feet.map(\.z).max() else { return points }
+            for z in cellMiddles(across: maxZ - minZ, spacing: spacing) {
+                for x in cellMiddles(across: maxX - minX, spacing: spacing) {
+                    keep(SIMD3((minX + maxX) / 2 + x, floorY, (minZ + maxZ) / 2 + z), turn: matrix_identity_float4x4)
+                }
+            }
+        }
+        return points
+    }
+
+    /// A turn about the vertical that takes x to `alongX` laid level; none when that has no level part.
+    private static func levelTurn(alongX: SIMD3<Float>) -> simd_float4x4 {
+        let level = SIMD3<Float>(alongX.x, 0, alongX.z)
+        guard SpatialMath.isFinite(level), simd_length(level) > 1e-6 else { return matrix_identity_float4x4 }
+        let x = simd_normalize(level)
+        let y = SIMD3<Float>(0, 1, 0)
+        let z = simd_cross(x, y)
+        return simd_float4x4(SIMD4(x, 0), SIMD4(y, 0), SIMD4(z, 0), SIMD4(0, 0, 0, 1))
+    }
+
+    /// The middles of equal cells no wider than `spacing` that tile a side of `length`, centred on 0.
+    static func cellMiddles(across length: Float, spacing: Float) -> [Float] {
+        guard length.isFinite, length > 0 else { return [] }
+        let count = max(1, Int((length / spacing - 1e-4).rounded(.up)))
+        let cell = length / Float(count)
+        return (0..<count).map { -length / 2 + (Float($0) + 0.5) * cell }
+    }
+}
+
+/// One top cut into equal cells no wider than the grid spacing, in the furniture's own frame.
+struct TopGrid {
+    let object: RoomObject
+    let matrix: simd_float4x4
+    let size: SIMD3<Float>
+    let columns: Int
+    let rows: Int
+    let cellWidth: Float
+    let cellDepth: Float
+
+    init?(_ object: RoomObject) {
+        let size = simd_abs(object.dimensions.simd)
+        guard SpatialMath.isFinite(size), size.x > 0, size.z > 0 else { return nil }
+        let spacing = MonitorPlacementSpots.gridSpacingMeters
+        self.object = object
+        matrix = object.transform.simdMatrix
+        self.size = size
+        columns = MonitorPlacementSpots.cellMiddles(across: size.x, spacing: spacing).count
+        rows = MonitorPlacementSpots.cellMiddles(across: size.z, spacing: spacing).count
+        cellWidth = size.x / Float(columns)
+        cellDepth = size.z / Float(rows)
+    }
+
+    var area: Float { size.x * size.z }
+
+    /// The point lies over this top, no farther above or below it than `tolerance`.
+    func holdsOnItsTop(_ point: SIMD3<Float>, within tolerance: Float) -> Bool {
+        let local4 = matrix.inverse * SIMD4<Float>(point, 1)
+        return abs(local4.x) <= size.x / 2 && abs(local4.z) <= size.z / 2 && abs(local4.y - size.y / 2) <= tolerance
+    }
+
+    /// The local point on the top.
+    private func local(x: Float, z: Float) -> SIMD3<Float> { SIMD3(x, size.y / 2, z) }
+
+    private func world(_ local: SIMD3<Float>) -> SIMD3<Float> {
+        let world = matrix * SIMD4<Float>(local, 1)
+        return SIMD3(world.x, world.y, world.z)
+    }
+
+    func point(column: Int, row: Int) -> SIMD3<Float> {
+        world(local(x: -size.x / 2 + (Float(column) + 0.5) * cellWidth, z: -size.z / 2 + (Float(row) + 0.5) * cellDepth))
+    }
+
+    /// A rectangle on the top centred on the local point, turned as the furniture.
+    private func rectangle(centerX: Float, centerZ: Float, width: Float, depth: Float) -> MonitorPlacementPatch.Rectangle? {
+        var placed = matrix
+        placed.columns.3 = SIMD4(world(local(x: centerX, z: centerZ)), 1)
+        guard let transform = try? SpatialTransform(validating: placed) else { return nil }
+        return MonitorPlacementPatch.Rectangle(transform: transform, width: width, depth: depth)
+    }
+
+    /// The fallback's square holding `point`, kept on the top.
+    func square(around point: SIMD3<Float>) -> MonitorPlacementPatch.Rectangle? {
+        let local4 = matrix.inverse * SIMD4<Float>(point, 1)
+        let width = min(MonitorPlacementSpots.fallbackSideMeters, size.x)
+        let depth = min(MonitorPlacementSpots.fallbackSideMeters, size.z)
+        let x = min(max(local4.x, -size.x / 2 + width / 2), size.x / 2 - width / 2)
+        let z = min(max(local4.z, -size.z / 2 + depth / 2), size.z / 2 - depth / 2)
+        return rectangle(centerX: x, centerZ: z, width: width, depth: depth)
+    }
+
+    /// The passing cells, joined where they share a side, one patch each.
+    func patches(passing: [Bool], objectID: UUID) -> [MonitorPlacementPatch] {
+        var seen = [Bool](repeating: false, count: passing.count)
+        var patches: [MonitorPlacementPatch] = []
+        for start in passing.indices where passing[start] && !seen[start] {
+            var cells: [Int] = []
+            var queue = [start]
+            seen[start] = true
+            while let cell = queue.popLast() {
+                cells.append(cell)
+                let row = cell / columns
+                let column = cell % columns
+                for (r, c) in [(row - 1, column), (row + 1, column), (row, column - 1), (row, column + 1)]
+                where r >= 0 && r < rows && c >= 0 && c < columns {
+                    let next = r * columns + c
+                    if passing[next] && !seen[next] {
+                        seen[next] = true
+                        queue.append(next)
+                    }
+                }
+            }
+            cells.sort()
+            let rectangles = joined(Set(cells))
+            let topY = point(column: cells[0] % columns, row: cells[0] / columns).y
+            patches.append(MonitorPlacementPatch(
+                objectID: objectID, topY: topY, rectangles: rectangles,
+                points: cells.map { point(column: $0 % columns, row: $0 / columns) },
+                areaSquareMeters: Double(cells.count) * Double(cellWidth) * Double(cellDepth), isBest: false
+            ))
+        }
+        return patches
+    }
+
+    /// Row by row: each run of cells along x, carried on to the next row while that row has the same run.
+    private func joined(_ cells: Set<Int>) -> [MonitorPlacementPatch.Rectangle] {
+        var open: [ClosedRange<Int>: (firstRow: Int, rows: Int)] = [:]
+        var done: [(columns: ClosedRange<Int>, firstRow: Int, rows: Int)] = []
+        for row in 0...rows {
+            var runs: [ClosedRange<Int>] = []
+            if row < rows {
+                var column = 0
+                while column < columns {
+                    guard cells.contains(row * columns + column) else { column += 1; continue }
+                    let first = column
+                    while column + 1 < columns, cells.contains(row * columns + column + 1) { column += 1 }
+                    runs.append(first...column)
+                    column += 1
+                }
+            }
+            for (run, span) in open where !runs.contains(run) {
+                done.append((run, span.firstRow, span.rows))
+                open[run] = nil
+            }
+            for run in runs {
+                if let span = open[run] {
+                    open[run] = (span.firstRow, span.rows + 1)
+                } else {
+                    open[run] = (row, 1)
+                }
+            }
+        }
+        // Largest first, then nearest the top's first corner, so the same top always gives the same list.
+        done.sort { lhs, rhs in
+            let left = lhs.columns.count * lhs.rows
+            let right = rhs.columns.count * rhs.rows
+            if left != right { return left > right }
+            if lhs.firstRow != rhs.firstRow { return lhs.firstRow < rhs.firstRow }
+            return lhs.columns.lowerBound < rhs.columns.lowerBound
+        }
+        return done.compactMap { span in
+            let width = Float(span.columns.count) * cellWidth
+            let depth = Float(span.rows) * cellDepth
+            let centerX = -size.x / 2 + Float(span.columns.lowerBound) * cellWidth + width / 2
+            let centerZ = -size.z / 2 + Float(span.firstRow) * cellDepth + depth / 2
+            return rectangle(centerX: centerX, centerZ: centerZ, width: width, depth: depth)
+        }
+    }
+}
+
+/// Fix round 1: what the camera draws for one top (or the floor's marked spot), as one mesh: every rectangle of every
+/// patch on that top, two triangles each, lifted `drawingLiftMeters` above the top and facing up. The renderer makes
+/// one entity of it, so a top cut along a curve is still one entity.
+public struct MonitorSpotDrawing: Equatable, Sendable {
+    /// The top; nil for the marked spot on the floor.
+    public var objectID: UUID?
+    /// In the room's scan, where the check measures.
+    public var positions: [SIMD3<Float>]
+    /// Three indices into `positions` per triangle, counter-clockwise seen from above.
+    public var triangles: [UInt32]
+    /// One per triangle: drawn a little stronger (the best patch, or the marked spot).
+    public var strong: [Bool]
+}
+
+extension MonitorPlacementSpots {
+    /// One drawing per top that has a patch, in scan order, then the marked spot.
+    public var drawings: [MonitorSpotDrawing] {
+        var order: [UUID] = []
+        var byTop: [UUID: MonitorSpotDrawing] = [:]
+        for patch in patches {
+            if byTop[patch.objectID] == nil {
+                order.append(patch.objectID)
+                byTop[patch.objectID] = MonitorSpotDrawing(objectID: patch.objectID, positions: [], triangles: [], strong: [])
+            }
+            for rectangle in patch.rectangles {
+                byTop[patch.objectID]?.add(rectangle, strong: patch.isBest)
+            }
+        }
+        var drawings = order.compactMap { byTop[$0] }
+        if let fallback {
+            var drawing = MonitorSpotDrawing(objectID: fallback.objectID, positions: [], triangles: [], strong: [])
+            drawing.add(fallback.rectangle, strong: true)
+            drawings.append(drawing)
+        }
+        return drawings
+    }
+}
+
+extension MonitorSpotDrawing {
+    mutating func add(_ rectangle: MonitorPlacementPatch.Rectangle, strong isStrong: Bool) {
+        let matrix = rectangle.transform.simdMatrix
+        let halfWidth = rectangle.width / 2
+        let halfDepth = rectangle.depth / 2
+        let lift = SIMD3<Float>(0, MonitorPlacementSpots.drawingLiftMeters, 0)
+        let first = UInt32(positions.count)
+        // Seen from above: (-x, -z), (-x, +z), (+x, +z), (+x, -z), so both triangles face up.
+        for (x, z) in [(-halfWidth, -halfDepth), (-halfWidth, halfDepth), (halfWidth, halfDepth), (halfWidth, -halfDepth)] {
+            let world = matrix * SIMD4<Float>(x, 0, z, 1)
+            positions.append(SIMD3(world.x, world.y, world.z) + lift)
+        }
+        triangles += [first, first + 1, first + 2, first, first + 2, first + 3]
+        strong += [isStrong, isStrong]
+    }
+}

@@ -2,8 +2,9 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task b89: the zones drawn in the camera while the CO2 sensor is placed, and the aim marker's verdict. The
-/// picture and the check never disagree: a point lies in a zone exactly when the check gives that zone's advice.
+/// Task b89: the zones around what the CO2 sensor should keep away from, and the aim marker's verdict. A point lies
+/// in a zone exactly when the check gives that zone's advice. Task b91: the zones aren't drawn any more (the good
+/// spots on tops are, `MonitorPlacementSpotsTests`), and there's no head-height band.
 final class MonitorPlacementZonesTests: XCTestCase {
     private func transform(_ x: Float, _ y: Float, _ z: Float) throws -> SpatialTransform {
         try SpatialTransform(translation: SIMD3(x, y, z))
@@ -75,67 +76,22 @@ final class MonitorPlacementZonesTests: XCTestCase {
     func testARoomWithNothingInItHasNoZones() {
         let zones = MonitorPlacementZones(geometry: nil, vents: [])
         XCTAssertTrue(zones.zones.isEmpty)
-        XCTAssertNil(zones.band)
+        XCTAssertEqual(zones.spots, MonitorPlacementSpots.find(geometry: nil, vents: []))
     }
 
-    // MARK: - The head-height band
-
-    func testTheBandRunsAlongEveryWallFromOnePointOneToTwoPointTwoAboveTheFloor() throws {
+    /// Task b91: the spots the camera draws are made with the zones, from the same room and vents.
+    func testTheZonesCarryTheRoomsSpots() throws {
         let (geometry, vents) = try bedroom()
-        let band = try XCTUnwrap(MonitorPlacementZones(geometry: geometry, vents: vents).band)
-        XCTAssertEqual(band.floorY, 0, accuracy: 1e-5)
-        XCTAssertEqual(band.lowY, 1.1, accuracy: 1e-6)
-        XCTAssertEqual(band.highY, 2.2, accuracy: 1e-6)
-        XCTAssertEqual(band.strips.count, 1)
-        let strip = band.strips[0]
-        XCTAssertEqual(strip.wallID, geometry.surfaces[0].id)
-        XCTAssertEqual(strip.width, 4, accuracy: 1e-6)
-        XCTAssertEqual(strip.height, 1.1, accuracy: 1e-6)
-        XCTAssertEqual(strip.transform.position.x, 2, accuracy: 1e-6)
-        XCTAssertEqual(strip.transform.position.y, 1.65, accuracy: 1e-6)
-        XCTAssertEqual(strip.transform.position.z, 0, accuracy: 1e-6)
-    }
-
-    func testALowWallGetsTheBandOnlyAsHighAsItGoesAndATurnedWallKeepsItsTurn() throws {
-        let turned = try transform(0, 1.0, 2).rotatedAboutWorldY(radians: .pi / 2)
-        let geometry = RoomGeometry(source: .fixture, surfaces: [
-            RoomSurface(kind: .floor, transform: try flat(2, 0.1, 2), dimensions: CodableVector3(x: 4, y: 4, z: 0)),
-            RoomSurface(kind: .wall, transform: turned, dimensions: CodableVector3(x: 4, y: 2.0, z: 0)),
-            // A wall that ends under the band has none.
-            RoomSurface(kind: .wall, transform: try transform(2, 0.5, 4), dimensions: CodableVector3(x: 4, y: 1.0, z: 0)),
-        ], capturedAt: date)
-        let band = try XCTUnwrap(MonitorPlacementZones(geometry: geometry, vents: []).band)
-        // The check's floor, read the same way.
-        XCTAssertEqual(band.floorY, geometry.floorY)
-        XCTAssertEqual(band.floorY, 0.1, accuracy: 1e-6)
-        let floorY = try XCTUnwrap(geometry.floorY)
-        XCTAssertEqual(band.lowY, floorY + 1.1, accuracy: 1e-6)
-        XCTAssertEqual(band.strips.count, 1)
-        let strip = band.strips[0]
-        XCTAssertEqual(strip.wallID, geometry.surfaces[1].id)
-        XCTAssertEqual(strip.transform.position.y, (band.lowY + min(band.highY, 2.0)) / 2, accuracy: 1e-5)
-        XCTAssertEqual(strip.height, min(band.highY, 2.0) - band.lowY, accuracy: 1e-5)
-        // The strip faces the way its wall faces.
-        let wallNormal = geometry.surfaces[1].worldNormal
-        let stripNormal = RoomSurface(kind: .wall, transform: strip.transform, dimensions: CodableVector3(x: 1, y: 1, z: 0)).worldNormal
-        XCTAssertEqual(simd_dot(wallNormal, stripNormal), 1, accuracy: 1e-5)
-    }
-
-    func testNoFloorAndNoWallsMeansNoBand() throws {
-        let geometry = RoomGeometry(source: .fixture, objects: [
-            RoomObject(category: "bed", transform: try transform(1, 0.3, 3), dimensions: CodableVector3(x: 1.4, y: 0.6, z: 2.0)),
-        ], capturedAt: date)
-        XCTAssertNil(MonitorPlacementZones(geometry: geometry, vents: []).band)
+        XCTAssertEqual(MonitorPlacementZones(geometry: geometry, vents: vents).spots, MonitorPlacementSpots.find(geometry: geometry, vents: vents))
     }
 
     // MARK: - The picture and the check agree
 
     /// Every point of a grid through the room and a little beyond: in a zone of a kind exactly when the check
-    /// gives that kind's advice, and in the band exactly when the check says nothing about height.
+    /// gives that kind's advice.
     func testEveryPointIsInAZoneExactlyWhenTheCheckGivesItsAdvice() throws {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
-        let band = try XCTUnwrap(zones.band)
         var counted: [MonitorPlacementZone.Kind: Int] = [:]
         var checked = 0
         for xi in stride(from: -1.0, through: 5.0, by: 0.17) {
@@ -151,9 +107,6 @@ final class MonitorPlacementZonesTests: XCTestCase {
                         XCTAssertEqual(inZone, advised, "\(kind) at \(point)")
                         if inZone { counted[kind, default: 0] += 1 }
                     }
-                    let inBand = band.contains(y: point.y)
-                    let heightAdvised = advice.contains(.raiseToHeadHeight) || advice.contains(.lowerToHeadHeight)
-                    XCTAssertEqual(inBand, !heightAdvised, "band at \(point)")
                 }
             }
         }
@@ -193,8 +146,7 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertTrue(aim.isGood)
         XCTAssertEqual(aim.symbol, "checkmark")
         XCTAssertEqual(aim.line, "Good spot, place it here")
-        XCTAssertNil(aim.strongZoneID)
-        XCTAssertFalse(aim.bandIsStrong)
+        XCTAssertNil(aim.nearestZoneID)
         // A step to the side changes the distances, not the marker: the screen doesn't redraw for it.
         let beside = try XCTUnwrap(zones.aim(at: point + SIMD3(0.05, 0, 0)))
         XCTAssertNotEqual(beside, aim)
@@ -207,12 +159,11 @@ final class MonitorPlacementZonesTests: XCTestCase {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
         // Low and beside the bed: people come first, as in the check.
-        let aim = try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.6, 1.7)))
+        let aim = try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.3, 1.7)))
         XCTAssertEqual(aim.check.verdict, .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]))
         XCTAssertEqual(aim.look, .advice(.fartherFromSeatOrBed))
         XCTAssertFalse(aim.isGood)
-        XCTAssertEqual(aim.strongZoneID, geometry.objects[0].id)
-        XCTAssertFalse(aim.bandIsStrong)
+        XCTAssertEqual(aim.nearestZoneID, geometry.objects[0].id)
         XCTAssertEqual(aim.symbol, "bed.double.fill")
         XCTAssertEqual(aim.line, "A bit farther from the bed")
     }
@@ -228,24 +179,27 @@ final class MonitorPlacementZonesTests: XCTestCase {
         let sofa = try XCTUnwrap(zones.zones.first { $0.thing == .sofa })
         XCTAssertTrue(sofa.contains(point))
         XCTAssertLessThan(chair.distance(to: point), sofa.distance(to: point))
-        XCTAssertEqual(aim.strongZoneID, chair.id)
+        XCTAssertEqual(aim.nearestZoneID, chair.id)
         XCTAssertEqual(aim.symbol, "chair.fill")
         XCTAssertEqual(aim.line, "A bit farther from the chair")
     }
 
-    func testTooHighMakesTheBandStrongWithAnArrowDown() throws {
+    func testTooHighOrTooLowHasAnArrowAndNoZone() throws {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
         let high = try XCTUnwrap(zones.aim(at: SIMD3(1.6, 2.4, 2.1)))
         XCTAssertEqual(high.look, .advice(.lowerToHeadHeight))
-        XCTAssertTrue(high.bandIsStrong)
-        XCTAssertNil(high.strongZoneID)
+        XCTAssertNil(high.nearestZoneID)
         XCTAssertEqual(high.symbol, "arrow.down")
         XCTAssertEqual(high.line, "A little lower")
-        let low = try XCTUnwrap(zones.aim(at: SIMD3(2.1, 0.8, 1.0)))
+        // Task b91: low means under a table top, 0.5 m.
+        let low = try XCTUnwrap(zones.aim(at: SIMD3(2.2, 0.2, 0.9)))
         XCTAssertEqual(low.look, .advice(.raiseToHeadHeight))
+        XCTAssertNil(low.nearestZoneID)
         XCTAssertEqual(low.symbol, "arrow.up")
-        XCTAssertEqual(low.line, "A little higher")
+        XCTAssertEqual(low.line, "Put it on a table or shelf")
+        // A table top's height is fine.
+        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(2.3, 0.75, 1.1))).look, .good)
     }
 
     func testWindowsDoorsOpeningsAndSuppliesHaveTheirOwnSymbols() throws {
@@ -253,22 +207,22 @@ final class MonitorPlacementZonesTests: XCTestCase {
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
         let window = try XCTUnwrap(zones.aim(at: SIMD3(3, 1.5, 0.4)))
         XCTAssertEqual(window.look, .advice(.fartherFromWindowOrDoor))
-        XCTAssertEqual(window.strongZoneID, geometry.surfaces[3].id)
+        XCTAssertEqual(window.nearestZoneID, geometry.surfaces[3].id)
         XCTAssertEqual(window.symbol, "window.vertical.closed")
         XCTAssertEqual(window.line, "Farther from the window")
         let door = try XCTUnwrap(zones.aim(at: SIMD3(0.8, 1.5, 0.5)))
-        XCTAssertEqual(door.strongZoneID, geometry.surfaces[2].id)
+        XCTAssertEqual(door.nearestZoneID, geometry.surfaces[2].id)
         XCTAssertEqual(door.symbol, "door.left.hand.open")
         XCTAssertEqual(door.line, "Farther from the door")
         let opening = try XCTUnwrap(zones.aim(at: SIMD3(3.5, 1.5, 0.9)))
-        XCTAssertEqual(opening.strongZoneID, geometry.surfaces[4].id)
+        XCTAssertEqual(opening.nearestZoneID, geometry.surfaces[4].id)
         XCTAssertEqual(opening.symbol, "door.left.hand.open")
         XCTAssertEqual(opening.line, "Farther from the opening")
         let supply = try XCTUnwrap(zones.aim(at: SIMD3(1.6, 1.5, 3.6)))
         XCTAssertEqual(supply.check.verdict, .advice([.fartherFromSeatOrBed, .fartherFromSupplyVent]))
         let onlySupply = try XCTUnwrap(zones.aim(at: SIMD3(2.0, 2.1, 3.2)))
         XCTAssertEqual(onlySupply.look, .advice(.fartherFromSupplyVent))
-        XCTAssertEqual(onlySupply.strongZoneID, vents[0].id)
+        XCTAssertEqual(onlySupply.nearestZoneID, vents[0].id)
         XCTAssertEqual(onlySupply.symbol, "wind")
         XCTAssertEqual(onlySupply.line, "Farther from the vent")
     }
@@ -300,12 +254,13 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertEqual(AppMessage.annotateSensorSpotMove.kind, AppMessage.roomCO2SensorPlacement.kind)
         XCTAssertEqual(AppMessage.annotateSensorSpotGood.place, .annotationScreen)
         XCTAssertEqual(AppMessage.annotateSensorSpotMove.place, .annotationScreen)
-        XCTAssertEqual(AppMessage.annotateSensorSpotGood.texts, [SensorSpotText.good])
+        XCTAssertEqual(AppMessage.annotateSensorSpotGood.texts, [SensorSpotText.good, SensorSpotText.bestInRoom])
         XCTAssertEqual(AppMessage.annotateSensorSpotMove.texts, SensorSpotText.moveTexts)
-        XCTAssertEqual([SensorSpotText.good] + SensorSpotText.moveTexts, SensorSpotText.allTexts)
+        XCTAssertEqual(SensorSpotText.goodTexts + SensorSpotText.moveTexts, SensorSpotText.allTexts)
         XCTAssertEqual(SensorSpotText.allTexts.count, Set(SensorSpotText.allTexts).count)
         for text in SensorSpotText.allTexts {
-            XCTAssertLessThanOrEqual(text.split(separator: " ").count, 6, text)
+            // Task b91: seven words for "Put it on a table or shelf", the brief's own words.
+            XCTAssertLessThanOrEqual(text.split(separator: " ").count, 7, text)
             XCTAssertFalse(text.contains("!"), text)
             XCTAssertFalse(text.contains("."), text)
         }
@@ -315,7 +270,7 @@ final class MonitorPlacementZonesTests: XCTestCase {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
         XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(2.0, 1.5, 1.2))).messageKind, AppMessage.annotateSensorSpotGood.kind)
-        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.6, 1.7))).messageKind, AppMessage.annotateSensorSpotMove.kind)
+        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.3, 1.7))).messageKind, AppMessage.annotateSensorSpotMove.kind)
     }
 
     // MARK: - What is drawn (fix round 1)
@@ -390,13 +345,13 @@ final class MonitorPlacementZonesTests: XCTestCase {
         // The same line again: nothing to say.
         XCTAssertNil(pacing.wait(before: "Good spot, place it here", at: 10.5))
         // A new line within the second waits for the rest of it.
-        XCTAssertEqual(try XCTUnwrap(pacing.wait(before: "A little higher", at: 10.4)), 0.6, accuracy: 1e-9)
-        XCTAssertEqual(pacing.wait(before: "A little higher", at: 11.2), 0)
-        pacing.spoke("A little higher", at: 11.2)
+        XCTAssertEqual(try XCTUnwrap(pacing.wait(before: "A little lower", at: 10.4)), 0.6, accuracy: 1e-9)
+        XCTAssertEqual(pacing.wait(before: "A little lower", at: 11.2), 0)
+        pacing.spoke("A little lower", at: 11.2)
         // No point to judge: nothing is spoken, and the next line is new again.
         XCTAssertNil(pacing.wait(before: nil, at: 13))
         pacing.spoke(nil, at: 13)
-        XCTAssertEqual(pacing.wait(before: "A little higher", at: 15), 0)
+        XCTAssertEqual(pacing.wait(before: "A little lower", at: 15), 0)
         XCTAssertEqual(SpokenLinePacing.minimumSeconds, 1)
     }
 }

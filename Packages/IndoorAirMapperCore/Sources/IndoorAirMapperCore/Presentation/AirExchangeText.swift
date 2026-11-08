@@ -147,9 +147,9 @@ public enum AirExchangeText {
         case .fartherFromSeatOrBed:
             return "Move the sensor at least 1 m from where people sit or sleep, so their breath doesn't reach it first."
         case .raiseToHeadHeight:
-            return "Put the sensor at head height or a little above (about 1.1 to 2.2 m), so it reads the air people breathe."
+            return "Put the sensor on a table or shelf (about 0.5 to 2.2 m up), so it reads the room's air, not the floor's."
         case .lowerToHeadHeight:
-            return "Put the sensor a little lower, at head height or a little above (about 1.1 to 2.2 m)."
+            return "Put the sensor a little lower, no higher than about 2.2 m."
         case .fartherFromWindowOrDoor:
             return "Move the sensor at least 1 m from windows and doors, so a draft doesn't decide what it reads."
         case .fartherFromSupplyVent:
