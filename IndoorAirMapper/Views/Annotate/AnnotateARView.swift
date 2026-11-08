@@ -17,9 +17,7 @@ struct AnnotateARView: UIViewRepresentable {
     /// False while the frame is not verified: no marker is drawn then, because markers in the
     /// wrong place look right and are not.
     let showsMarkers: Bool
-    /// Task b89: what the aim marker says while the CO2 sensor is placed, so the zone it sits in is drawn stronger.
-    var sensorAim: MonitorAim?
-    /// Task b89: the zones are drawn once they are made, only while the CO2 sensor is placed.
+    /// Task b91: the good spots for the CO2 sensor are drawn once they are made, only while it is placed.
     var showsSensorZones = false
 
     func makeCoordinator() -> Coordinator {
@@ -43,7 +41,7 @@ struct AnnotateARView: UIViewRepresentable {
         context.coordinator.model = model
         context.coordinator.setMarkersShown(showsMarkers)
         context.coordinator.syncMarkers()
-        context.coordinator.syncSensorZones(shown: showsSensorZones, aim: sensorAim)
+        context.coordinator.syncSensorZones(shown: showsSensorZones)
     }
 
     static func dismantleUIView(_ container: CameraPictureContainer, coordinator: Coordinator) {
@@ -69,11 +67,10 @@ struct AnnotateARView: UIViewRepresentable {
         private let markerAnchor = AnchorEntity(world: matrix_identity_float4x4)
         /// Points and lines of a placement that is not saved yet.
         private let previewRoot = Entity()
-        /// Task b89: the zones where the CO2 sensor shouldn't go. Under the marker anchor, so they hide with the
-        /// markers while the position isn't confirmed (rule 11).
+        /// Task b91: the good spots for the CO2 sensor on furniture tops. Under the marker anchor, so they hide with
+        /// the markers while the position isn't confirmed (rule 11).
         private var sensorZoneRoot: Entity?
         private var renderedSensorZones: MonitorPlacementZones?
-        private var renderedSensorAim: MonitorAim?
         private var renderedRevision = -1
         private var renderedPreview: PreviewState?
         private var updateSubscription: (any Cancellable)?
@@ -288,8 +285,8 @@ struct AnnotateARView: UIViewRepresentable {
             if markerAnchor.position.y != shift {
                 markerAnchor.position = SIMD3<Float>(0, shift, 0)
             }
-            // Task b89: the zones stay where the check measures, in the frame of the scan without the shift, so
-            // the marker's verdict and the drawn zone agree at the aim (the aimed point isn't shifted either).
+            // Task b89: the spots stay where the check measures, in the frame of the scan without the shift, so
+            // the marker's verdict and the drawn green agree at the aim (the aimed point isn't shifted either).
             if let sensorZoneRoot, sensorZoneRoot.position.y != -shift {
                 sensorZoneRoot.position = SIMD3<Float>(0, -shift, 0)
             }
@@ -351,12 +348,11 @@ struct AnnotateARView: UIViewRepresentable {
             }
         }
 
-        /// Task b89: built once per placing visit, taken away when placing ends; the aim only swaps materials.
-        func syncSensorZones(shown: Bool, aim: MonitorAim?) {
+        /// Task b91: built once per placing visit, taken away when placing ends. The aim changes nothing drawn.
+        func syncSensorZones(shown: Bool) {
             let zones = shown ? model.sensorZones : nil
             if zones != renderedSensorZones {
                 renderedSensorZones = zones
-                renderedSensorAim = nil
                 sensorZoneRoot?.removeFromParent()
                 sensorZoneRoot = nil
                 if let zones {
@@ -364,16 +360,13 @@ struct AnnotateARView: UIViewRepresentable {
                     root.position = SIMD3<Float>(0, -Float(model.sessionManager.trueFloorShiftMeters), 0)
                     markerAnchor.addChild(root)
                     sensorZoneRoot = root
-                    AppLog.record("annotate", "sensor zones drawn zones=\(zones.zones.count) wallStrips=\(zones.band?.strips.count ?? 0)")
+                    AppLog.record("annotate", "sensor spots drawn planes=\(root.children.count) patches=\(zones.spots.patches.count) fallback=\(zones.spots.fallback != nil)")
                 }
                 setOcclusion(sensorZoneRoot != nil)
             }
-            guard let sensorZoneRoot, !(aim?.showsTheSame(as: renderedSensorAim) ?? (renderedSensorAim == nil)) else { return }
-            renderedSensorAim = aim
-            SensorZoneRenderer.apply(aim, to: sensorZoneRoot)
         }
 
-        /// Fix round 2 of task b89: real surfaces in front of a zone hide it. On only while the zones are drawn,
+        /// Fix round 2 of task b89: real surfaces in front of a spot hide it. On only while the spots are drawn,
         /// so only while the CO2 sensor is placed; off when they go and when the screen closes. A setting of the
         /// view: the annotation configuration already builds the room's mesh (LiDAR), so the session isn't run
         /// again or paused (rule 2). The markers of vents and samplers are hidden behind real surfaces too while

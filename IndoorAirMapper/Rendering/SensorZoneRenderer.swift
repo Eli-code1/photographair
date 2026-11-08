@@ -3,88 +3,54 @@ import UIKit
 import simd
 import IndoorAirMapperCore
 
-/// Task b89: the zones where the CO2 sensor shouldn't go, drawn in the camera only while the sensor is placed.
-/// Soft see-through amber shapes around seats and beds, windows and doors, and supply vents, each exactly the
-/// zone the check counts (`MonitorPlacementZones` in the package), and a faint stripe in the app's tint along the
-/// walls at head height. The zone the aim sits in, or the stripe when the aim is too high or too low, is drawn
-/// a little stronger. A handful of simple meshes, built once per placing visit; the aim only swaps materials.
+/// Task b91: where the CO2 sensor can go, drawn in the camera only while the sensor is placed. A calm, flat green
+/// patch lies on each part of a table, desk, nightstand or dresser top that passes every rule
+/// (`MonitorPlacementSpots` in the package, sampled with the same check the aim marker runs); the best patch is a
+/// little stronger. When no top passes, the one marked spot is drawn the same as the best. Before task b91 this
+/// drew amber zones around what to keep away from and a head-height stripe; neither is drawn now. A handful of
+/// thin planes, built once per placing visit: no glow, no animation, and the aim changes nothing here.
 @MainActor
 enum SensorZoneRenderer {
-    static let rootName = "sensorZones"
-    private static let zonePrefix = "sensorZone-"
-    private static let stripName = "sensorZoneHeadHeight"
+    static let rootName = "sensorSpots"
+    static let spotPrefix = "sensorSpot-"
 
-    /// Unlit, like the opening highlight, so the light of the room never washes it out. Fix round 1: both faces
-    /// are drawn, so a zone the iPad stands in is a light amber wash (one face in every direction), and from
-    /// outside the front and the back add up to about what one face of 0.14 and 0.34 gave before
-    /// (1 - (1 - 0.08)^2 = 0.15, 1 - (1 - 0.19)^2 = 0.34).
-    private static let softOpacity: Float = 0.08
-    private static let strongOpacity: Float = 0.19
-    private static let softStripOpacity: Float = 0.16
-    private static let strongStripOpacity: Float = 0.36
-    /// The stripe stands 8 cm proud of the wall on each side (16 cm deep, centred on the scanned wall), so the real
-    /// wall's live mesh can't hide it or make it flicker while occlusion is on (the zones' re-review 2).
-    private static let stripDepth: Float = 0.16
+    /// Unlit, like the opening highlight, so the light of the room never washes it out. About what the amber
+    /// zones showed from outside (0.15 soft, 0.34 for the aimed one).
+    private static let softOpacity: Float = 0.2
+    private static let strongOpacity: Float = 0.34
+    /// The patch lies this far above the scanned top, so the real table's live mesh doesn't hide it or make it
+    /// flicker while occlusion is on: a real top is seldom exactly where the scan put its box.
+    static let liftMeters: Float = 0.02
 
     static func root(for zones: MonitorPlacementZones) -> Entity {
         let root = Entity()
         root.name = rootName
-        for zone in zones.zones {
-            guard let mesh = mesh(for: zone.drawing) else { continue }
-            let entity = ModelEntity(mesh: mesh, materials: [zoneMaterial(strong: false)])
-            entity.name = zonePrefix + zone.id.uuidString
-            switch zone.drawing {
-            case .roundedBox(let transform, _, _):
-                entity.transform = Transform(matrix: transform.simdMatrix)
-            case .sphere(let center, _):
-                entity.position = center
+        let spots = zones.spots
+        for patch in spots.patches {
+            for (index, rectangle) in patch.rectangles.enumerated() {
+                guard let entity = entity(for: rectangle, strong: patch.isBest) else { continue }
+                entity.name = spotPrefix + patch.objectID.uuidString + "-\(index)"
+                root.addChild(entity)
             }
-            root.addChild(entity)
         }
-        for strip in zones.band?.strips ?? [] where strip.width > 0 && strip.height > 0 {
-            let entity = ModelEntity(mesh: .generateBox(width: strip.width, height: strip.height, depth: stripDepth),
-                                     materials: [stripMaterial(strong: false)])
-            entity.name = stripName
-            entity.transform = Transform(matrix: strip.transform.simdMatrix)
+        if let fallback = spots.fallback, let entity = entity(for: fallback.rectangle, strong: true) {
+            entity.name = spotPrefix + "best"
             root.addChild(entity)
         }
         return root
     }
 
-    /// The zone of the first advice and the stripe for height get the stronger look; the rest go back to soft.
-    static func apply(_ aim: MonitorAim?, to root: Entity) {
-        let strongID = aim?.strongZoneID.map { zonePrefix + $0.uuidString }
-        let bandIsStrong = aim?.bandIsStrong ?? false
-        for child in root.children {
-            guard let model = child as? ModelEntity else { continue }
-            if child.name == stripName {
-                model.model?.materials = [stripMaterial(strong: bandIsStrong)]
-            } else {
-                model.model?.materials = [zoneMaterial(strong: child.name == strongID)]
-            }
-        }
+    /// A flat plane facing up, turned as its top, centred on the rectangle and lifted a little.
+    private static func entity(for rectangle: MonitorPlacementPatch.Rectangle, strong: Bool) -> ModelEntity? {
+        guard rectangle.width > 0, rectangle.depth > 0, rectangle.width.isFinite, rectangle.depth.isFinite else { return nil }
+        let entity = ModelEntity(mesh: .generatePlane(width: rectangle.width, depth: rectangle.depth),
+                                 materials: [material(strong: strong)])
+        entity.transform = Transform(matrix: rectangle.transform.simdMatrix)
+        entity.position += SIMD3<Float>(0, liftMeters, 0)
+        return entity
     }
 
-    /// Only the package's drawn sizes (`MonitorPlacementZone.drawing`, tested against the check): RealityKit's
-    /// rounded box or a sphere.
-    private static func mesh(for drawing: MonitorPlacementZone.Drawing) -> MeshResource? {
-        switch drawing {
-        case .roundedBox(_, let size, let cornerRadius):
-            guard cornerRadius > 0, size.x.isFinite, size.y.isFinite, size.z.isFinite else { return nil }
-            return .generateBox(size: size, cornerRadius: cornerRadius)
-        case .sphere(_, let radius):
-            guard radius > 0, radius.isFinite else { return nil }
-            return .generateSphere(radius: radius)
-        }
-    }
-
-    private static func zoneMaterial(strong: Bool) -> UnlitMaterial {
-        var material = RenderStyle.unlit(RenderStyle.sensorZone, opacity: strong ? strongOpacity : softOpacity)
-        material.faceCulling = .none
-        return material
-    }
-
-    private static func stripMaterial(strong: Bool) -> UnlitMaterial {
-        RenderStyle.unlit(RenderStyle.selectedOpening, opacity: strong ? strongStripOpacity : softStripOpacity)
+    private static func material(strong: Bool) -> UnlitMaterial {
+        RenderStyle.unlit(RenderStyle.sensorSpot, opacity: strong ? strongOpacity : softOpacity)
     }
 }

@@ -24,8 +24,9 @@ enum RenderStyle {
     /// Task b85: the door or window open in the inspector, in the app's accent color (teal).
     static let selectedOpening = UIColor(named: "AccentColor") ?? UIColor(red: 0.0, green: 0.478, blue: 0.522, alpha: 1)
 
-    /// Task b89: where the CO2 sensor shouldn't go, a calm amber (never red), drawn see-through.
-    static let sensorZone = UIColor(red: 1.0, green: 0.72, blue: 0.0, alpha: 1)
+    /// Task b91: where the CO2 sensor can go on a furniture top, a calm green, drawn see-through. Lighter than the aim
+    /// marker's dark green, so it reads on a wooden or white top.
+    static let sensorSpot = UIColor(red: 0.20, green: 0.78, blue: 0.35, alpha: 1)
 
     static let wall = UIColor(white: 0.80, alpha: 1)
     static let floor = UIColor(white: 0.62, alpha: 1)

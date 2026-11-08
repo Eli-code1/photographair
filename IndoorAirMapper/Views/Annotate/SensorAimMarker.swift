@@ -1,10 +1,11 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task b89: the aim marker while the CO2 sensor is placed. Green with a checkmark on a good spot; amber with a
-/// symbol for the first thing to move from (a bed, a chair, a window, a vent, an arrow for height) otherwise; one
-/// short line under it ("Good spot, place it here", "A bit farther from the bed"). The plain cross while there's no
-/// point to judge. Place Here works wherever it aims: the person may have no better spot.
+/// Task b89: the aim marker while the CO2 sensor is placed. Green with a checkmark on a good spot (task b91: and
+/// over the one spot marked in a room where no top passes, "Best spot in this room"); amber with a symbol for the
+/// first thing to move from (a bed, a chair, a window, a vent, an arrow for height) otherwise; one short line under
+/// it ("Good spot, place it here", "A bit farther from the bed"). The plain cross while there's no point to judge.
+/// Place Here works wherever it aims: the person may have no better spot.
 struct SensorAimMarker: View {
     let aim: MonitorAim?
 
