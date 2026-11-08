@@ -231,5 +231,126 @@ final class IPadDriveRulesTests: XCTestCase {
         XCTAssertEqual(IPadDriveWalk.progressLine(best: .mapped, secondsLeft: 12), "The map is done.")
         XCTAssertEqual(IPadDriveWalk.progressLine(best: .extending, secondsLeft: -3), "The map is filling in. Up to 0 more seconds.")
     }
+
+    // MARK: Task b95: the made-up things of the placing shot, where the camera looks
+
+    func testALevelPlaneJustUnderTheCameraIsATopAndTheFloorIsATableHeightBelowIt() {
+        // The drive of 2026-11-08: the iPad on the floor looked down at a dresser top 0.145 m below it.
+        let dresser = IPadDriveSpotsRoom.floor(lowestLevelY: -0.145, cameraY: 0)
+        XCTAssertEqual(dresser.source, .belowATop)
+        XCTAssertEqual(dresser.y, -0.145 - 0.75, accuracy: 0.0001)
+        // At 0.5 m or more below the camera, the lowest plane is the floor.
+        let floor = IPadDriveSpotsRoom.floor(lowestLevelY: -1.2, cameraY: 0.1)
+        XCTAssertEqual(floor.source, .lowestPlane)
+        XCTAssertEqual(floor.y, -1.2, accuracy: 0.0001)
+        XCTAssertEqual(IPadDriveSpotsRoom.floor(lowestLevelY: -0.5, cameraY: 0).source, .lowestPlane)
+        XCTAssertEqual(IPadDriveSpotsRoom.floor(lowestLevelY: -0.49, cameraY: 0).source, .belowATop)
+        // No level plane, or only one above the camera: the guess of before, 1.3 m under the camera.
+        for lowest in [nil, Float(0.4)] {
+            let guessed = IPadDriveSpotsRoom.floor(lowestLevelY: lowest, cameraY: 0.2)
+            XCTAssertEqual(guessed.source, .guessed)
+            XCTAssertEqual(guessed.y, 0.2 - 1.3, accuracy: 0.0001)
+        }
+    }
+
+    func testTheLevelWayAheadIsWhereTheCameraFacesAndItsUpWhenItLooksStraightDown() throws {
+        let tilted = try XCTUnwrap(IPadDriveSpotsRoom.ahead(forward: simd_normalize(SIMD3<Float>(0, -1, -1)), up: simd_normalize(SIMD3<Float>(0, 1, -1))))
+        XCTAssertEqual(simd_distance(tilted, SIMD3(0, 0, -1)), 0, accuracy: 0.0001)
+        let down = try XCTUnwrap(IPadDriveSpotsRoom.ahead(forward: SIMD3(0, -1, 0), up: SIMD3(1, 0, 0)))
+        XCTAssertEqual(simd_distance(down, SIMD3(1, 0, 0)), 0, accuracy: 0.0001)
+        XCTAssertNil(IPadDriveSpotsRoom.ahead(forward: SIMD3(0, -1, 0), up: SIMD3(0, 1, 0)))
+    }
+
+    func testTheAimIsOnATopOnlyWhenTheMiddleOfTheScreenHitsOneATableHeightUp() {
+        let camera = SIMD3<Float>(0, 0, 0)
+        let forward = simd_normalize(SIMD3<Float>(0, -0.3, -1))
+        let ahead = SIMD3<Float>(0, 0, -1)
+        // The dresser top, with the floor a table height under it.
+        let onTop = IPadDriveSpotsRoom.aim(hit: SIMD3(0, -0.145, -0.5), cameraPosition: camera, forward: forward, ahead: ahead, floorY: -0.895)
+        XCTAssertTrue(onTop.isOnATop)
+        XCTAssertEqual(simd_distance(onTop.point, SIMD3(0, -0.145, -0.5)), 0, accuracy: 0.0001)
+        // The floor itself is no top: the made-up top is where the ray crosses a table height, in view.
+        let onFloor = IPadDriveSpotsRoom.aim(hit: SIMD3(0, -1.3, -4.33), cameraPosition: camera, forward: forward, ahead: ahead, floorY: -1.3)
+        XCTAssertFalse(onFloor.isOnATop)
+        XCTAssertEqual(onFloor.point.y, -0.55, accuracy: 0.0001)
+        XCTAssertEqual(onFloor.point.z, -0.55 / 0.3, accuracy: 0.001)
+        // A top higher than 1.5 m is seen from below: no top either.
+        XCTAssertFalse(IPadDriveSpotsRoom.aim(hit: SIMD3(0, 0.3, -1), cameraPosition: camera, forward: forward, ahead: ahead, floorY: -1.3).isOnATop)
+        // Nothing hit, the camera looking level: a metre ahead at a table height.
+        let level = IPadDriveSpotsRoom.aim(hit: nil, cameraPosition: camera, forward: ahead, ahead: ahead, floorY: -1.3)
+        XCTAssertFalse(level.isOnATop)
+        XCTAssertEqual(simd_distance(level.point, SIMD3(0, -0.55, -1)), 0, accuracy: 0.0001)
+        // Then the log says how to point the iPad, plainly.
+        XCTAssertEqual(IPadDriveSpotsRoom.pointTheIPadLine, "Point the iPad at a table or desk top about a metre away, from a little above.")
+    }
+
+    func testTheMadeUpDeskLiesUnderTheAimAndAllOfItsTopIsGreen() throws {
+        // The drive of 2026-11-08, in the drive's own steps: a dresser top 0.145 m under the camera, half a metre ahead.
+        let camera = SIMD3<Float>(0.2, 0, 0.1)
+        let ahead = simd_normalize(SIMD3<Float>(1, 0, -2))
+        let floor = IPadDriveSpotsRoom.floor(lowestLevelY: -0.145, cameraY: camera.y)
+        let hit = camera + ahead * 0.5 + SIMD3(0, -0.145, 0)
+        let aim = IPadDriveSpotsRoom.aim(hit: hit, cameraPosition: camera, forward: simd_normalize(hit - camera), ahead: ahead, floorY: floor.y)
+        XCTAssertTrue(aim.isOnATop)
+        let layout = try IPadDriveSpotsRoom.layout(aim: aim.point, ahead: ahead, floorY: floor.y)
+
+        // The desk: 1.2 by 0.6 m, standing on the floor, its top at the aimed top, centred under the aim.
+        XCTAssertEqual(layout.desk.category, "table")
+        XCTAssertEqual(layout.desk.dimensions.x, 1.2, accuracy: 0.0001)
+        XCTAssertEqual(layout.desk.dimensions.z, 0.6, accuracy: 0.0001)
+        XCTAssertEqual(layout.desk.transform.position.y - layout.desk.dimensions.y / 2, floor.y, accuracy: 0.0001)
+        XCTAssertEqual(layout.desk.transform.position.y + layout.desk.dimensions.y / 2, hit.y, accuracy: 0.0001)
+        XCTAssertEqual(layout.desk.transform.position.x, hit.x, accuracy: 0.0001)
+        XCTAssertEqual(layout.desk.transform.position.z, hit.z, accuracy: 0.0001)
+        // Its long side runs across the view.
+        let along = layout.desk.transform.simdMatrix.columns.0
+        XCTAssertEqual(simd_dot(SIMD3(along.x, along.y, along.z), ahead), 0, accuracy: 0.0001)
+
+        // The chair and the supply more than 1.5 m from the desk's edge.
+        let deskSize = layout.desk.dimensions.simd
+        let chairGap = (0..<8).map { corner -> Double in
+            let local = SIMD3<Float>(corner & 1 == 0 ? -0.5 : 0.5, corner & 2 == 0 ? -0.5 : 0.5, corner & 4 == 0 ? -0.5 : 0.5) * deskSize
+            let world = layout.desk.transform.simdMatrix * SIMD4(local, 1)
+            return MonitorPlacementCheck.distance(from: SIMD3(world.x, world.y, world.z), toBox: layout.chair.transform, size: layout.chair.dimensions.simd)
+        }.min() ?? 0
+        XCTAssertGreaterThan(chairGap, 1.5)
+        let supplyGap = MonitorPlacementCheck.distance(from: layout.supply, toBox: layout.desk.transform, size: deskSize)
+        XCTAssertGreaterThan(supplyGap, 1.5)
+
+        // The room as the drive saves it: its floor moved down, the desk, the chair, the supply.
+        let seen = try XCTUnwrap(IPadDriveSeenRoom.geometry(from: [level(y: -0.145, x: hit.x, width: 0.8, depth: 0.5)], at: start))
+        var geometry = IPadDriveSpotsRoom.settingTheFloor(of: seen, to: floor.y, around: camera)
+        XCTAssertEqual(try XCTUnwrap(geometry.floorY), floor.y, accuracy: 0.0001)
+        geometry.objects = [layout.chair, layout.desk]
+        let vent = HVACAnnotation(type: .supply, transform: try SpatialTransform(translation: layout.supply), widthMeters: 0.4, heightMeters: 0.2,
+                                  detectionMethod: .manual, userConfirmed: true, createdAt: start, updatedAt: start,
+                                  provenance: AnnotationProvenance(placementMethod: .fixture, classificationMethod: .userEntered, detectionMethod: .manual, estimated: true))
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [vent])
+        let best = try XCTUnwrap(zones.spots.best)
+        XCTAssertEqual(best.objectID, layout.desk.id)
+        XCTAssertEqual(best.areaSquareMeters, 1.2 * 0.6, accuracy: 0.001, "all of the top passes")
+        XCTAssertNil(zones.spots.fallback)
+        XCTAssertTrue(best.rectangles.contains { $0.contains(hit) })
+        XCTAssertEqual(zones.aim(at: hit)?.line, SensorSpotText.good)
+    }
+
+    func testSettingTheFloorMovesItKeepingItsSizeAndTheWallsOrAddsOne() throws {
+        let walls = [wall(center: SIMD3(0, 1, -2), normal: SIMD3(0, 0, 1), width: 3, height: 2)]
+        let seen = try XCTUnwrap(IPadDriveSeenRoom.geometry(from: walls + [level(y: -0.1)], at: start))
+        let moved = IPadDriveSpotsRoom.settingTheFloor(of: seen, to: -0.85, around: .zero)
+        XCTAssertEqual(moved.surfaces.filter { $0.kind == .wall }, seen.surfaces.filter { $0.kind == .wall })
+        let floor = try XCTUnwrap(moved.surfaces.first { $0.kind == .floor })
+        XCTAssertEqual(floor.transform.position.y, -0.85, accuracy: 0.0001)
+        XCTAssertEqual(floor.dimensions, try XCTUnwrap(seen.surfaces.first { $0.kind == .floor }).dimensions)
+        XCTAssertEqual(try XCTUnwrap(moved.floorY), -0.85, accuracy: 0.0001)
+
+        // Only a wall seen: the check would take the wall's foot for the floor, so a floor is added under the camera.
+        let wallOnly = try XCTUnwrap(IPadDriveSeenRoom.geometry(from: walls, at: start))
+        let added = IPadDriveSpotsRoom.settingTheFloor(of: wallOnly, to: -1.3, around: SIMD3(0.5, 0, -1))
+        XCTAssertEqual(try XCTUnwrap(added.floorY), -1.3, accuracy: 0.0001)
+        let addedFloor = try XCTUnwrap(added.surfaces.first { $0.kind == .floor })
+        XCTAssertEqual(addedFloor.transform.position.x, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(addedFloor.transform.position.z, -1, accuracy: 0.0001)
+    }
 }
 #endif

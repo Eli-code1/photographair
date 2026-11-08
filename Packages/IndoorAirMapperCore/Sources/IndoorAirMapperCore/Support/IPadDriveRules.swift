@@ -279,4 +279,147 @@ public enum IPadDriveSeenRoom {
         return high - low
     }
 }
+
+/// Task b95: the made-up things of the `screens` drive's placing shot, laid out where the camera looks, so the shot
+/// shows green on the top the camera sees. The drive's room has no scan: its floor is the lowest level plane the
+/// camera found, and an iPad standing on the floor and looking down at a dresser takes the dresser top for the
+/// floor. Only the drive's made-up room uses this; a real room has RoomPlan's floor.
+public enum IPadDriveSpotsRoom {
+    /// A level plane less than this far below the camera is a top, not the floor: an iPad held or standing on a
+    /// floor is higher above it than this.
+    public static let topBelowCameraMeters: Float = 0.5
+    /// A usual table height: the floor under a top the camera took for the floor, and the made-up top's height
+    /// when the camera hits no top.
+    public static let tableHeightMeters: Float = 0.75
+    /// With no level plane under the camera, the floor is guessed this far below it (as before task b95).
+    public static let guessedCameraHeightMeters: Float = 1.3
+    /// The made-up desk: its long side across the view, its short side along it.
+    public static let deskWidthMeters: Float = 1.2
+    public static let deskDepthMeters: Float = 0.6
+    /// From the desk's edge to the made-up chair's and to the made-up supply's, more than the 1.5 m the brief asks,
+    /// so the check's metre around each leaves all of the desk top passing.
+    public static let clearanceMeters: Float = 1.6
+    public static let chairSize = SIMD3<Float>(0.5, 0.9, 0.5)
+    public static let supplyHeightMeters: Float = 2.3
+    /// When the camera hits no top, the made-up top is where the middle of the screen crosses a table height, if
+    /// that is this close; else a metre ahead.
+    public static let farthestCrossingMeters: Float = 3
+    public static let missedAimAheadMeters: Float = 1
+    /// The drive's log, when the middle of the screen hits no top: how to stand the iPad for the next drive.
+    public static let pointTheIPadLine = "Point the iPad at a table or desk top about a metre away, from a little above."
+
+    public enum FloorSource: String, Sendable {
+        /// The lowest level plane is the floor.
+        case lowestPlane
+        /// The lowest level plane is a top: the floor is a table height under it.
+        case belowATop
+        /// No level plane under the camera.
+        case guessed
+    }
+
+    public struct Floor: Equatable, Sendable {
+        public var y: Float
+        public var source: FloorSource
+    }
+
+    /// The floor from the lowest level plane the camera found and the camera's height.
+    public static func floor(lowestLevelY: Float?, cameraY: Float) -> Floor {
+        guard let lowest = lowestLevelY, lowest.isFinite, lowest < cameraY else {
+            return Floor(y: cameraY - guessedCameraHeightMeters, source: .guessed)
+        }
+        if cameraY - lowest < topBelowCameraMeters {
+            return Floor(y: lowest - tableHeightMeters, source: .belowATop)
+        }
+        return Floor(y: lowest, source: .lowestPlane)
+    }
+
+    /// The level way the camera faces (`forward` laid level), or with the camera looking straight down, the way
+    /// the top of its picture faces (`up` laid level). Nil when neither has a level part.
+    public static func ahead(forward: SIMD3<Float>, up: SIMD3<Float>) -> SIMD3<Float>? {
+        for direction in [forward, up] {
+            let level = SIMD3<Float>(direction.x, 0, direction.z)
+            if SpatialMath.isFinite(level), simd_length(level) > 0.1 { return simd_normalize(level) }
+        }
+        return nil
+    }
+
+    public struct Aim: Equatable, Sendable {
+        /// The middle of the made-up desk's top.
+        public var point: SIMD3<Float>
+        /// The middle of the screen hit a level surface a person sees from above and can reach (0.5 to 1.5 m up,
+        /// as `MonitorPlacementSpots` counts a top).
+        public var isOnATop: Bool
+    }
+
+    /// Where the made-up desk's top goes: at the level surface the middle of the screen hit when it is a top; else
+    /// a table height up, where the middle of the screen crosses it, or a metre ahead.
+    public static func aim(hit: SIMD3<Float>?, cameraPosition: SIMD3<Float>, forward: SIMD3<Float>, ahead: SIMD3<Float>, floorY: Float) -> Aim {
+        if let hit, SpatialMath.isFinite(hit) {
+            let height = ((hit.y - floorY) * 1000).rounded() / 1000
+            if height >= Float(MonitorPlacementCheck.headHeightMeters.lowerBound), height <= MonitorPlacementSpots.highestTopMeters {
+                return Aim(point: hit, isOnATop: true)
+            }
+        }
+        let topY = floorY + tableHeightMeters
+        if forward.y < -1e-4 {
+            let distance = (topY - cameraPosition.y) / forward.y
+            if distance > 0, distance <= farthestCrossingMeters {
+                return Aim(point: cameraPosition + forward * distance, isOnATop: false)
+            }
+        }
+        let spot = cameraPosition + ahead * missedAimAheadMeters
+        return Aim(point: SIMD3(spot.x, topY, spot.z), isOnATop: false)
+    }
+
+    public struct Layout: Equatable, Sendable {
+        /// A table from the floor up to the aim, centred under it, its long side across the view.
+        public var desk: RoomObject
+        /// A chair to the left of the desk, `clearanceMeters` from its edge, turned as the desk.
+        public var chair: RoomObject
+        /// Where a supply vent goes: to the right of the desk, `clearanceMeters` from its edge, high on a wall.
+        public var supply: SIMD3<Float>
+    }
+
+    public static func layout(aim: SIMD3<Float>, ahead: SIMD3<Float>, floorY: Float) throws -> Layout {
+        let up = SIMD3<Float>(0, 1, 0)
+        let right = simd_normalize(simd_cross(ahead, up))
+        func turned(at position: SIMD3<Float>) throws -> SpatialTransform {
+            try SpatialTransform(validating: simd_float4x4(SIMD4(right, 0), SIMD4(up, 0), SIMD4(-ahead, 0), SIMD4(position, 1)))
+        }
+        let height = aim.y - floorY
+        let desk = RoomObject(
+            category: "table", transform: try turned(at: SIMD3(aim.x, floorY + height / 2, aim.z)),
+            dimensions: CodableVector3(x: deskWidthMeters, y: height, z: deskDepthMeters)
+        )
+        let chairAt = aim - right * (deskWidthMeters / 2 + clearanceMeters + chairSize.x / 2)
+        let chair = RoomObject(
+            category: "chair", transform: try turned(at: SIMD3(chairAt.x, floorY + chairSize.y / 2, chairAt.z)),
+            dimensions: CodableVector3(chairSize)
+        )
+        let supplyAt = aim + right * (deskWidthMeters / 2 + clearanceMeters)
+        return Layout(desk: desk, chair: chair, supply: SIMD3(supplyAt.x, floorY + supplyHeightMeters, supplyAt.z))
+    }
+
+    /// The room with its floor at `y`, so the check measures heights from the drive's floor: its floor surfaces
+    /// moved there, their size and turn kept. A room with no floor surface gets one, a square of
+    /// `addedFloorSideMeters` around `around`, since without one the check would take the lowest wall corner.
+    public static func settingTheFloor(of geometry: RoomGeometry, to y: Float, around: SIMD3<Float>) -> RoomGeometry {
+        var moved = geometry
+        guard moved.surfaces.contains(where: { $0.kind == .floor }) else {
+            if let transform = try? SpatialTransform.planeAligned(center: SIMD3(around.x, y, around.z), normal: SIMD3(0, 1, 0)) {
+                moved.surfaces.append(RoomSurface(kind: .floor, transform: transform,
+                                                  dimensions: CodableVector3(x: addedFloorSideMeters, y: addedFloorSideMeters, z: 0)))
+            }
+            return moved
+        }
+        for index in moved.surfaces.indices where moved.surfaces[index].kind == .floor {
+            var matrix = moved.surfaces[index].transform.simdMatrix
+            matrix.columns.3.y = y
+            if let transform = try? SpatialTransform(validating: matrix) { moved.surfaces[index].transform = transform }
+        }
+        return moved
+    }
+
+    public static let addedFloorSideMeters: Float = 4
+}
 #endif

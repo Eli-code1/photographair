@@ -96,7 +96,7 @@ extension IPadDrive {
     /// the sensor can go (no amber zones, no head-height stripe).
     private func shootThePlacementScreen() async throws {
         guard let room = try await startARRoom(named: "Drive Placement") else { return }
-        await furnishForTheSpots(projectID: room.project.id, roomID: room.room.id)
+        let desk = await furnishForTheSpots(projectID: room.project.id, roomID: room.room.id)
         let model = AnnotateModel(projectID: room.project.id, roomID: room.room.id, environment: environment)
         model.placesCO2Sensor = { _ in }
         model.mode = .placingCO2Sensor
@@ -108,11 +108,13 @@ extension IPadDrive {
         check(ready, "the sensor spots are worked out", "aim=\"" + (model.sensorAim?.line ?? "none") + "\"")
         await pause(2)
         let spots = model.sensorZones?.spots
-        // Fix round 1: whether the made-up desk gets green depends on where the iPad faces (a near wall puts it
-        // outside the room), so that is a note. What must hold on a correct build is that something is drawn in the
-        // scene, a patch or the marked spot. The shots are for the controller's eye, not judged by their pixels.
+        // Task b95: the made-up desk stands where the camera looks, so its green must be drawn and on screen.
         note("the made-up desk's green", "zones=\(model.sensorZones?.zones.count ?? 0) " + (spots.map(AnnotateModel.spotFacts) ?? "no spots")
              + " aim=\"" + (model.sensorAim?.line ?? "none") + "\"")
+        // Task b95: the drive of 2026-11-08 got no patch on its made-up desk, and the log couldn't say which rule failed.
+        // The same check the aim marker runs, at the middle of the desk's top.
+        let middleCheck = desk.flatMap { model.sensorZones?.aim(at: $0.top)?.check }
+        note("the check at the made-up desk's middle", middleCheck.map(Self.checkFacts) ?? "not judged")
         let keptView = AnnotateARView.Coordinator.debugCurrent?.debugArView
         let drawn = keptView.map { Self.sensorSpotEntities(in: $0.scene.anchors.compactMap { $0 as? Entity }) }
         let expected = spots?.drawings.count ?? 0
@@ -121,21 +123,25 @@ extension IPadDrive {
         } else {
             note("the sensor spots are in the scene", "the camera view wasn't found, so not counted")
         }
+        checkTheGreenShows(in: "co2-placement", view: keptView, spots: spots, deskID: desk?.id)
         await cameraShot("co2-placement")
         // Fix round 2 of task b89: real surfaces in front of a spot hide it, only while placing.
         let occlusionWhilePlacing = keptView?.environment.sceneUnderstanding.options.contains(.occlusion)
         note("occlusion of the sensor spots", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found")")
         // The iPad may stand too close to anything to measure (aim="none"), so these shots judge made-up points
-        // instead. Debug builds only; a person always sees the real aim.
-        if let point = spots?.best?.points.first {
+        // instead. Debug builds only; a person always sees the real aim. Task b95: the point of the best patch
+        // nearest the made-up desk's middle, where the camera looks.
+        let middle = desk?.top ?? .zero
+        if let best = spots?.best, let point = best.points.min(by: { simd_distance($0, middle) < simd_distance($1, middle) }) {
             model.debugAimPoint = point
             await pause(1.5)
             let goodLine = model.sensorAim?.line ?? "none"
             check(goodLine == SensorSpotText.good, "the aim marker over the green patch", "aim=\"" + goodLine + "\"")
+            checkTheGreenShows(in: "co2-placement-good", view: keptView, spots: model.sensorZones?.spots, deskID: desk?.id)
             await cameraShot("co2-placement-good")
             model.debugAimPoint = nil
         } else {
-            note("the aim marker over the green patch", "the made-up desk has no patch")
+            fail("the aim marker over the green patch", "the made-up desk has no patch, so co2-placement-good wasn't taken")
         }
         // A made-up point 0.75 m above the made-up chair, inside its metre: the marker says what to move from.
         if case .grownBox(let chair, _, _)? = model.sensorZones?.zones.first(where: { $0.thing == .chair })?.shape {
@@ -207,50 +213,130 @@ extension IPadDrive {
         }
     }
 
-    /// Task b89: the drive's room is walls and a floor from the planes the camera found, with nothing in it. A
-    /// made-up chair on the floor ahead and to the left of the camera, a supply vent high ahead and to the right,
-    /// and (task b91) a made-up desk ahead and to the right under the vent's metre, so the `co2-placement` shot has a
-    /// green patch. Only this made-up room gets them.
-    private func furnishForTheSpots(projectID: UUID, roomID: UUID) async {
+    /// Task b89: the drive's room is walls and a floor from the planes the camera found, with nothing in it. Task b95:
+    /// the made-up desk stands under the middle of the screen, its top at the level surface the camera looks at (or a
+    /// table height up when that isn't a top), so the `co2-placement` shot has green on the top the camera sees. A
+    /// made-up chair to its left and a supply high to its right, each 1.6 m from its edge, so all of its top passes.
+    /// Only this made-up room gets them. Returns the desk and the middle of its top, nil when nothing was made up.
+    private func furnishForTheSpots(projectID: UUID, roomID: UUID) async -> (id: UUID, top: SIMD3<Float>)? {
         guard let camera = manager.currentFrameWhileRunning?.camera.transform,
-              var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
-            note("things for the sensor spots", "no camera or no room model, so the shot has no tops")
-            return
+              let saved = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
+            fail("things for the sensor spots", "no camera or no room model, so the shot has no tops")
+            return nil
         }
         let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
-        var ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
-        guard simd_length(ahead) > 0.1 else {
-            note("things for the sensor spots", "the camera looks straight up or down")
-            return
+        let forward = simd_normalize(-SIMD3(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z))
+        guard let ahead = IPadDriveSpotsRoom.ahead(forward: forward, up: SIMD3(camera.columns.1.x, camera.columns.1.y, camera.columns.1.z)) else {
+            fail("things for the sensor spots", "the camera's way ahead can't be told")
+            return nil
         }
-        ahead = simd_normalize(ahead)
-        let right = simd_cross(ahead, SIMD3(0, 1, 0))
-        let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
-        let chairAt = position + ahead * 2.0 - right * 0.7
-        let ventAt = position + ahead * 2.2 + right * 0.9
-        let deskAt = position + ahead * 1.6 + right * 0.9
+        // Task b95: a level plane less than 0.5 m under the camera is a top (the drive of 2026-11-08 took a dresser
+        // top for the floor), so the floor is a table height under it.
+        let lowest = saved.surfaces.first { $0.kind == .floor }?.transform.position.y
+        let floor = IPadDriveSpotsRoom.floor(lowestLevelY: lowest, cameraY: position.y)
+        note("the drive's floor", "source=\(floor.source.rawValue) floorY=\(Self.meters(floor.y)) lowestLevelPlaneY=\(lowest.map(Self.meters) ?? "none") cameraY=\(Self.meters(position.y)) cameraAboveFloor=\(Self.meters(position.y - floor.y))")
+        let hit = await levelSurfaceInTheMiddle()
+        let aim = IPadDriveSpotsRoom.aim(hit: hit, cameraPosition: position, forward: forward, ahead: ahead, floorY: floor.y)
+        let aimFacts = "hit=\(hit.map { Self.point($0) } ?? "none") hitAboveFloor=\(hit.map { Self.meters($0.y - floor.y) } ?? "none") "
+            + "metersFromCamera=\(hit.map { Self.meters(simd_distance($0, position)) } ?? "none") deskTop=\(Self.point(aim.point)) deskTopAboveFloor=\(Self.meters(aim.point.y - floor.y))"
+        // Don't pass silently: without a top in view, green from above isn't shown, whatever else passes.
+        if aim.isOnATop {
+            pass("the camera looks at a top", aimFacts)
+        } else {
+            fail("the camera looks at a top", IPadDriveSpotsRoom.pointTheIPadLine + " The made-up desk stands where the middle of the screen crosses a table height instead. " + aimFacts)
+        }
         do {
-            geometry.objects.append(RoomObject(
-                category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
-                dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
-            ))
-            geometry.objects.append(RoomObject(
-                category: "table", transform: try SpatialTransform(translation: SIMD3(deskAt.x, floorY + 0.375, deskAt.z)),
-                dimensions: CodableVector3(x: 1.0, y: 0.75, z: 0.6)
-            ))
+            let layout = try IPadDriveSpotsRoom.layout(aim: aim.point, ahead: ahead, floorY: floor.y)
+            var geometry = IPadDriveSpotsRoom.settingTheFloor(of: saved, to: floor.y, around: position)
+            geometry.objects += [layout.chair, layout.desk]
             try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
             var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
             let now = Date()
             annotations.hvac.append(HVACAnnotation(
-                type: .supply, transform: try SpatialTransform(translation: SIMD3(ventAt.x, floorY + 2.3, ventAt.z)),
+                type: .supply, transform: try SpatialTransform(translation: layout.supply),
                 widthMeters: 0.4, heightMeters: 0.2, detectionMethod: .manual, userConfirmed: true, createdAt: now, updatedAt: now,
                 provenance: AnnotationProvenance(placementMethod: .fixture, classificationMethod: .userEntered, detectionMethod: .manual, estimated: true)
             ))
             try await store.saveAnnotations(annotations, projectID: projectID)
-            note("things for the sensor spots", "a made-up chair 2 m ahead and to the left, a made-up desk 1.6 m ahead and to the right, a made-up supply above and behind it")
+            note("things for the sensor spots", "a made-up desk \(Self.meters(IPadDriveSpotsRoom.deskWidthMeters)) by \(Self.meters(IPadDriveSpotsRoom.deskDepthMeters)) m under the middle of the screen, "
+                 + "a made-up chair to its left and a made-up supply high to its right, each \(Self.meters(IPadDriveSpotsRoom.clearanceMeters)) m from its edge "
+                 + "desk=\(Self.point(layout.desk.transform.position)) chair=\(Self.point(layout.chair.transform.position)) supply=\(Self.point(layout.supply))")
+            return (layout.desk.id, aim.point)
         } catch {
-            note("things for the sensor spots", "not saved: \(String(describing: error))")
+            fail("things for the sensor spots", "not saved: \(String(describing: error))")
+            return nil
         }
+    }
+
+    /// Task b95: the level surface the middle of the screen hits, as ARKit measures it (from the depth on a LiDAR
+    /// iPad). Looks for a few seconds: an iPad that stands still finds a surface slowly. Nil when it hits none.
+    private func levelSurfaceInTheMiddle() async -> SIMD3<Float>? {
+        var found: SIMD3<Float>?
+        _ = await wait(upTo: 5) {
+            guard let frame = manager.currentFrameWhileRunning else { return false }
+            let query = frame.raycastQuery(from: CGPoint(x: 0.5, y: 0.5), allowing: .estimatedPlane, alignment: .horizontal)
+            guard let hit = manager.session.raycast(query).first else { return false }
+            let column = hit.worldTransform.columns.3
+            let point = SIMD3(column.x, column.y, column.z)
+            guard point.x.isFinite, point.y.isFinite, point.z.isFinite else { return false }
+            found = point
+            return true
+        }
+        return found
+    }
+
+    /// Task b95: the green must show in the shot. Judged by entities, not pixels (as task b91 does): the best patch's
+    /// entity is in the scene, and the middle of its drawn bounds projects inside the camera view.
+    private func checkTheGreenShows(in shot: String, view: ARView?, spots: MonitorPlacementSpots?, deskID: UUID?) {
+        let name = "the green shows in \(shot)"
+        guard let spots, let best = spots.best else {
+            fail(name, "no green patch: " + (spots.map(AnnotateModel.spotFacts) ?? "no spots"))
+            return
+        }
+        let facts = "area=\(String(format: "%.2f", best.areaSquareMeters)) m2 onTheMadeUpDesk=\(deskID.map { $0 == best.objectID }.map(String.init) ?? "unknown")"
+        guard let view else {
+            fail(name, facts + " the camera view wasn't found, so it can't be told")
+            return
+        }
+        let entityName = SensorZoneRenderer.spotPrefix + best.objectID.uuidString
+        guard let entity = Self.entity(named: entityName, in: view.scene.anchors.compactMap { $0 as? Entity }) else {
+            fail(name, facts + " no entity \(entityName)")
+            return
+        }
+        let bounds = entity.visualBounds(relativeTo: nil)
+        let screen = view.bounds
+        let projected = view.project(bounds.center)
+        let onScreen = projected.map { screen.contains($0) } ?? false
+        check(onScreen, name, facts + " centre=\(Self.point(bounds.center)) onScreen="
+              + (projected.map { "(\(Int($0.x.rounded())),\(Int($0.y.rounded())))" } ?? "behind the camera")
+              + " view=\(Int(screen.width))x\(Int(screen.height)) inside=\(onScreen)")
+    }
+
+    private static func entity(named name: String, in entities: [Entity]) -> Entity? {
+        for entity in entities {
+            if entity.name == name { return entity }
+            if let found = self.entity(named: name, in: entity.children.map { $0 }) { return found }
+        }
+        return nil
+    }
+
+    private static func meters(_ value: Float) -> String { String(format: "%.2f", value) }
+
+    private static func checkFacts(_ check: MonitorPlacementCheck) -> String {
+        func value(_ meters: Double?) -> String { meters.map { String(format: "%.2f", $0) } ?? "none" }
+        let verdict: String
+        switch check.verdict {
+        case .fine: verdict = "fine"
+        case .advice(let advice): verdict = advice.map(\.rawValue).joined(separator: ",")
+        case .notPlaced: verdict = "notPlaced"
+        case .unknown: verdict = "unknown"
+        }
+        return "verdict=\(verdict) heightAboveFloor=\(value(check.heightAboveFloorMeters)) seatOrBed=\(value(check.nearestSeatOrBedMeters)) "
+            + "windowOrDoor=\(value(check.nearestWindowOrDoorMeters)) supply=\(value(check.nearestSupplyVentMeters))"
+    }
+
+    private static func point(_ vector: SIMD3<Float>) -> String {
+        "(\(meters(vector.x)),\(meters(vector.y)),\(meters(vector.z)))"
     }
 
     // MARK: The shots
