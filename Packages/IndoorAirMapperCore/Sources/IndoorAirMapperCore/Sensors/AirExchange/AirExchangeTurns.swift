@@ -288,7 +288,13 @@ enum AirExchangeTurns {
             let margin = noiseMultiple * level.noise
             if medians[index] > level.level + margin {
                 above += 1
-                if isSustained(kept, from: atLevel, to: index, readings: above) { return (atLevel, level.noise, settledEnd) }
+                if isSustained(kept, from: atLevel, to: index, readings: above) {
+                    // Fix round 1 (M1): dated back to the last reading within one noise of the flat level, as the turns
+                    // after a fall and a rise are.
+                    var began = index
+                    while began > settledEnd && medians[began] > level.level + level.noise { began -= 1 }
+                    return (began, level.noise, min(settledEnd, began))
+                }
             } else if medians[index] < level.level - margin {
                 settled = nil
                 above = 0

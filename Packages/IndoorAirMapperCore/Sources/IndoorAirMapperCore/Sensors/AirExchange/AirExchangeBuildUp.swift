@@ -21,13 +21,21 @@ public enum AirExchangeBuildUp {
     static let gateMedianError = 0.25
     static let gateShareWithinHalf = 0.9
 
-    /// Accept only when the rise bent: the fitted rate times the stretch's hours at least 1 (the brief; E741's span
-    /// of about one time constant).
+    /// Accept only when the rise bent: the rate times the stretch's hours at least 1 (the brief; E741's span of about
+    /// one time constant). Since fix round 1 (the review's I1) the slowest rate of the range must pass it, so a rise
+    /// counts as bent only if it is bent even at its slowest plausible rate.
     public static let minimumTimeConstants = 1.0
     /// The rate's 95 percent profile range within 50 percent either side of it (the brief's "plus or minus 50 percent").
     public static let largestRangeShare = 0.5
     /// The shortest stretch read: 30 minutes, the shortest the brief's synthetic set holds, six five-minute means.
     public static let shortestStretchMinutes = 30.0
+    /// Fix round 1 (the review's I1): an unmarked rise needs an hour. Its start is found, not told, and its end is often
+    /// the rounded top where it turns into the fall as people leave, which on a short rise reads as a bend; every miss
+    /// over 50 percent in the reviewer's fresh seeds was unmarked and under an hour (judgment).
+    public static let shortestUnmarkedStretchMinutes = 60.0
+    /// Fix round 1 (M1): the flat start the drift is read from ends this long before the rise starts, so the rise's
+    /// first minutes never tilt it (judgment: the dating of an unmarked start is good to a few minutes).
+    public static let flatEndGapMinutes = 5.0
     /// The rise's level is held below the Aranet4's top of range, 9,999 ppm: a level pressed against it means the
     /// rise barely bent.
     public static let highestLevelPPM = 9_999.0
@@ -75,6 +83,40 @@ public enum AirExchangeBuildUp {
         return Drift(perHour: slope, standardError: variance.squareRoot())
     }
 
+    /// Fix round 1 (the review's I3): a flat start can be the tail of an earlier fall instead of a drifting incoming
+    /// air. Such a tail falls at the room's own rate, the rise's, so the two are compared on equal terms: a straight
+    /// line (level and slope) against the tail B + E e^(-rate t) at the rise's rate (level and size), each by least
+    /// squares. The straight line explains it at least as well unless the tail's misses are smaller by more than noise
+    /// allows: by more than the 95 percent point of chi-square with one degree of freedom (3.84) times the misses'
+    /// variance, widened for noise that carries from minute to minute. Over an hour a tail at 1 an hour is nearly a
+    /// straight line too, so without the allowance noise alone decided half the time.
+    static let tailBeatsLineChiSquare = 3.84
+
+    static func lineExplainsAtLeastAsWellAsATail(_ flat: [(time: Date, ppm: Double)], ratePerHour: Double) -> Bool {
+        guard flat.count >= 4, let first = flat.first?.time else { return true }
+        let hours = flat.map { $0.time.timeIntervalSince(first) / 3600 }
+        func misses(_ x: [Double]) -> Double {
+            fitted(x).map { $0 * $0 }.reduce(0, +)
+        }
+        func fitted(_ x: [Double]) -> [Double] {
+            let count = Double(x.count)
+            let meanX = x.reduce(0, +) / count
+            let meanY = flat.map(\.ppm).reduce(0, +) / count
+            var spread = 0.0, together = 0.0
+            for index in x.indices {
+                spread += (x[index] - meanX) * (x[index] - meanX)
+                together += (x[index] - meanX) * (flat[index].ppm - meanY)
+            }
+            let slope = spread > 0 ? together / spread : 0
+            return x.indices.map { index in flat[index].ppm - meanY - slope * (x[index] - meanX) }
+        }
+        let tail = hours.map { exp(-ratePerHour * $0) }
+        let tailMisses = fitted(tail)
+        let rho = FreeBackgroundDecayFit.correctedCorrelation(rho: lagOne(tailMisses), points: flat.count)
+        let variance = tailMisses.map { $0 * $0 }.reduce(0, +) / Double(max(flat.count - 2, 1)) * (1 + rho) / (1 - rho)
+        return misses(hours) <= misses(tail) + tailBeatsLineChiSquare * variance
+    }
+
     private static func lagOne(_ residuals: [Double]) -> Double {
         var together = 0.0, across = 0.0
         for index in residuals.indices {
@@ -111,7 +153,9 @@ public enum AirExchangeBuildUp {
         guard let first = piece.first, let last = piece.last else { return nothing(.noSettledRise) }
         let span = DateInterval(start: first.time, end: last.time)
         let noise = AirExchangeBins.minuteNoisePPM(piece.map(\.ppm))
-        guard span.duration >= shortestStretchMinutes * 60 else { return nothing(.tooShort, stretch: span, noise: noise) }
+        guard span.duration >= (found.marked ? shortestStretchMinutes : shortestUnmarkedStretchMinutes) * 60 else {
+            return nothing(.tooShort, stretch: span, noise: noise)
+        }
         let means = AirExchangeBins.means(piece, origin: first.time)
         guard let highest = means.map(\.ppm).max(), let lowest = means.map(\.ppm).min() else {
             return nothing(.noSettledRise, stretch: span, noise: noise)
@@ -147,12 +191,20 @@ public enum AirExchangeBuildUp {
         }
         let covered = fit.ratePerHour * span.duration / 3600
         guard covered >= minimumTimeConstants else { return withNoise(nothing(.riseDidNotBend, stretch: span, fit: fit, noise: noise)) }
-        // The range: the fit's own, and the fits with the drift two standard errors either side, all together. An open
-        // range, a level on its bound, or a range wider than 50 percent either side: the rise didn't settle it.
+        // Fix round 1 (I3): a drift the flat start shows comes off only when a straight line explains the flat start at
+        // least as well as the tail of an earlier fall at the rise's own rate; otherwise the flat start can't say which
+        // it was, and there is no rise answer. A slope within its own noise isn't a drift to judge.
+        if abs(drift.perHour) > driftDoubtInErrors * drift.standardError, let still = fitted(driftPerHour: 0)?.fit,
+           !lineExplainsAtLeastAsWellAsATail(flat, ratePerHour: still.ratePerHour) {
+            return withNoise(nothing(.flatStartUnclear, stretch: span, fit: fit, noise: noise))
+        }
+        // The range: the fit's own, the fits with the drift two standard errors either side, and (fix round 1, I3) the
+        // fit with no drift at all, all together. An open range, a level on its bound, or a range wider than 50 percent
+        // either side: the rise didn't settle it.
         var low = fit.rateRange.lowerBound, high = fit.rateRange.upperBound
         var settled = !fit.rangeIsOpen && !fit.backgroundOnBound
-        for side in [-1.0, 1.0] {
-            guard let other = fitted(driftPerHour: drift.perHour + side * driftDoubtInErrors * drift.standardError)?.fit, other.startExcessPPM < 0 else {
+        for other in [drift.perHour - driftDoubtInErrors * drift.standardError, drift.perHour + driftDoubtInErrors * drift.standardError, 0] {
+            guard let other = fitted(driftPerHour: other)?.fit, other.startExcessPPM < 0 else {
                 settled = false
                 continue
             }
@@ -160,7 +212,8 @@ public enum AirExchangeBuildUp {
             high = max(high, other.rateRange.upperBound)
             if other.rangeIsOpen || other.backgroundOnBound { settled = false }
         }
-        guard settled, low >= (1 - largestRangeShare) * fit.ratePerHour, high <= (1 + largestRangeShare) * fit.ratePerHour else {
+        guard settled, low >= (1 - largestRangeShare) * fit.ratePerHour, high <= (1 + largestRangeShare) * fit.ratePerHour,
+              low * span.duration / 3600 >= minimumTimeConstants else {
             return withNoise(nothing(.riseDidNotBend, stretch: span, fit: fit, noise: noise))
         }
         var reasons: [AirExchangeResult.Reason] = [.fromARise]
@@ -199,6 +252,7 @@ public enum AirExchangeBuildUp {
             let downTime = kept[down].time
             end = min(end ?? downTime, downTime)
         }
-        return Stretch(start: startTime, end: end, marked: start.marked, noise: start.noise, flatFrom: kept[flatStart].time, flatTo: kept[start.flatEnd].time)
+        let flatTo = min(kept[start.flatEnd].time, startTime.addingTimeInterval(-flatEndGapMinutes * 60))
+        return Stretch(start: startTime, end: end, marked: start.marked, noise: start.noise, flatFrom: kept[flatStart].time, flatTo: flatTo)
     }
 }

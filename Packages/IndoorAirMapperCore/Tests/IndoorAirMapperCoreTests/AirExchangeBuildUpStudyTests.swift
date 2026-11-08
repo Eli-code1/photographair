@@ -8,8 +8,9 @@ import XCTest
 /// 420 to 900 ppm drifting by up to 100 ppm an hour either way, and occupied stretches of 30 minutes to 4 hours after a
 /// settled empty start of 30 to 60 minutes. Half the readings mark the arrival, half don't; half run on after people
 /// leave, half stop as they leave. The gate (the brief): wherever it gives an answer, the median error within 25
-/// percent and 90 percent of answers within 50 percent, in every bin of the true rate and overall. The table prints
-/// for the report; `AirExchangeBuildUp.isOn` must match the gate.
+/// percent and 90 percent of answers within 50 percent, in every bin of the true rate, every bin of the stay, and
+/// overall. Fix round 1 added flat starts that are an earlier fall's tail and drifts that stop or turn at the arrival.
+/// The table prints for the report; `AirExchangeBuildUp.isOn` must match the gate.
 final class AirExchangeBuildUpStudyTests: XCTestCase {
     private let origin = Date(timeIntervalSince1970: 1_810_000_000)
     private let sensor = "Aranet4 STUDY"
@@ -27,6 +28,21 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
         var marked: Bool
         var plumes: [(at: Int, rise: Double)]
         var correlation: Double
+        /// Fix round 1 (the review's I3): what the flat start is.
+        var arm: Arm = .steadyDrift
+        /// For `fallTail`: how far above its level the room still was at the reading's start, in ppm.
+        var tailPPM: Double = 0
+    }
+
+    enum Arm: String, CaseIterable {
+        /// The incoming air drifts in a straight line for the whole reading (the first study's only arm).
+        case steadyDrift
+        /// No drift: the flat start is the tail of an earlier fall, still sinking at the room's own rate.
+        case fallTail
+        /// The incoming air drifts until the arrival, then holds.
+        case driftStops
+        /// The incoming air drifts until the arrival, then turns back at the same speed.
+        case driftTurns
     }
 
     static func makeCase(seed: UInt64) -> Case {
@@ -46,8 +62,13 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
             (flat + Int(random.uniform() * Double(stay)), random.uniform(low: 60, high: 150))
         }
         let correlation = random.uniform() < 0.5 ? 0 : 0.5
-        return Case(volume: volume, rate: rate, people: people, perPerson: perPerson, background: background, driftPerHour: drift,
-                    flatMinutes: flat, stayMinutes: stay, afterMinutes: after, marked: marked, plumes: plumes, correlation: correlation)
+        // Fix round 1: 40 percent a steady drift, 20 percent each of the other three.
+        let pick = random.uniform()
+        let arm: Arm = pick < 0.4 ? .steadyDrift : pick < 0.6 ? .fallTail : pick < 0.8 ? .driftStops : .driftTurns
+        let tail = random.uniform(low: 30, high: 300)
+        return Case(volume: volume, rate: rate, people: people, perPerson: perPerson, background: background, driftPerHour: arm == .fallTail ? 0 : drift,
+                    flatMinutes: flat, stayMinutes: stay, afterMinutes: after, marked: marked, plumes: plumes, correlation: correlation,
+                    arm: arm, tailPPM: arm == .fallTail ? tail : 0)
     }
 
     /// The room's CO2 minute by minute: dC/dt = rate (B(t) - C) + N(t) g, in 6-second steps, from the level an empty
@@ -56,15 +77,22 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
     static func clean(_ made: Case) -> [Double] {
         let run = made.flatMinutes + made.stayMinutes + made.afterMinutes
         let perPersonPPMPerHour = made.perPerson * 3.6e6 / made.volume
-        var level = made.background - made.driftPerHour / made.rate
+        var level = made.background - made.driftPerHour / made.rate + made.tailPPM
         var curve: [Double] = []
         let steps = 10
+        let arrivalHours = Double(made.flatMinutes) / 60
         for minute in 0..<run {
             curve.append(level)
             let inRoom = minute >= made.flatMinutes && minute < made.flatMinutes + made.stayMinutes ? made.people : 0
             for step in 0..<steps {
                 let hours = (Double(minute) + Double(step) / Double(steps)) / 60
-                let incoming = made.background + made.driftPerHour * hours
+                let drifted: Double
+                switch made.arm {
+                case .steadyDrift, .fallTail: drifted = made.driftPerHour * hours
+                case .driftStops: drifted = made.driftPerHour * min(hours, arrivalHours)
+                case .driftTurns: drifted = made.driftPerHour * (hours < arrivalHours ? hours : 2 * arrivalHours - hours)
+                }
+                let incoming = made.background + drifted
                 let change = made.rate * (incoming - level) + Double(inRoom) * perPersonPPMPerHour
                 level += change / 60 / Double(steps)
             }
@@ -121,28 +149,33 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
         var passes: Bool { errors.isEmpty || (medianSize <= AirExchangeBuildUp.gateMedianError && share(within: 0.5) >= AirExchangeBuildUp.gateShareWithinHalf) }
     }
 
-    static let caseCount = 600
-    /// The seeds of the gate: 10,001 to 10,600, a set no rule was shaped on. The rules were worked out on seeds 1 to 600
-    /// (`B92_STUDY_OFFSET=0` runs those), so the gate reads readings the rules never saw.
-    static var seedOffset: UInt64 { ProcessInfo.processInfo.environment["B92_STUDY_OFFSET"].flatMap(UInt64.init) ?? 10_000 }
+    /// Fix round 1 (the review's I1): 1,200 readings, so the short stays have answers enough to judge.
+    static let caseCount = 1_200
+    /// The seeds of the gate. Fix round 1: 200,001 to 201,200 (`B92_STUDY_OFFSET` 200000), a set no rule was shaped on
+    /// and run once after the rules were fixed, with 300,001 to 301,200 beside it (the task b92 report gives both).
+    /// The rules were worked out on seeds 1 to 600, 10,001 to 10,600 and the reviewer's 50,001 and 90,001 sets.
+    static var seedOffset: UInt64 { ProcessInfo.processInfo.environment["B92_STUDY_OFFSET"].flatMap(UInt64.init) ?? 200_000 }
 
     func testTheBuildUpAnswerPassesTheGateBeforeItIsOn() {
         let bins: [(name: String, range: Range<Double>)] = [("0.2 to 0.5", 0.2..<0.5), ("0.5 to 1", 0.5..<1), ("1 to 2", 1..<2), ("2 to 3", 2..<3.01)]
         var byRate = [Tally](repeating: Tally(), count: bins.count)
         var byLength: [String: Tally] = [:]
         var byMarked: [Bool: Tally] = [:]
+        var byArm: [Arm: Tally] = [:]
         var overall = Tally()
         var refused: [String: Int] = [:]
         for seed in (Self.seedOffset + 1)...(Self.seedOffset + UInt64(Self.caseCount)) {
             let made = Self.makeCase(seed: seed)
             let built = reading(made, seed: seed)
-            let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: built.air, volumeCubicMeters: made.volume,
-                                               placement: nil, buildUp: true, crossCheck: false)
+            let both = CO2AirExchange.resultAndRise(session: built.session, minutes: built.minutes, air: built.air, volumeCubicMeters: made.volume,
+                                                    placement: nil, buildUp: true, crossCheck: false)
+            let result = both.result
             let bin = bins.firstIndex { $0.range.contains(made.rate) } ?? bins.count - 1
             let length = made.stayMinutes < 60 ? "30 to 60 min" : made.stayMinutes < 120 ? "1 to 2 h" : "2 to 4 h"
             byRate[bin].cases += 1
             byLength[length, default: Tally()].cases += 1
             byMarked[made.marked, default: Tally()].cases += 1
+            byArm[made.arm, default: Tally()].cases += 1
             overall.cases += 1
             if result.method != .riseAfterPeopleCame, result.hasRate {
                 byRate[bin].fallAnswers += 1
@@ -150,9 +183,8 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
                 continue
             }
             guard result.hasRate, let found = result.ratePerHour else {
-                let rise = AirExchangeBuildUp.estimate(readings: CO2AirExchange.readings(built.minutes), arrivals: made.marked ? [origin.addingTimeInterval(Double(made.flatMinutes) * 60)] : [],
-                                                       changes: [], room: AirExchangeScreening.Room(volumeCubicMeters: made.volume, people: made.people, monitorNearPeople: false))
-                refused[rise.reasons.first?.rawValue ?? "none", default: 0] += 1
+                // Fix round 1 (M2): why the rise gave none, from the very call that made the answer.
+                refused[both.rise?.reasons.first?.rawValue ?? "notRead", default: 0] += 1
                 continue
             }
             XCTAssertEqual(result.quality, .rough, "a rise is always rough")
@@ -161,10 +193,12 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
             byRate[bin].errors.append(error)
             byLength[length]?.errors.append(error)
             byMarked[made.marked]?.errors.append(error)
+            byArm[made.arm]?.errors.append(error)
             overall.errors.append(error)
             if abs(error) > 0.5 {
-                print(String(format: "BUILDUP MISS | seed %llu | true %.2f | found %.2f | V %.0f | N %d | drift %+.0f | stay %d | marked %@ | plumes %d | carry %.1f",
-                             seed, made.rate, found, made.volume, made.people, made.driftPerHour, made.stayMinutes, made.marked ? "yes" : "no", made.plumes.count, made.correlation))
+                print(String(format: "BUILDUP MISS | seed %llu | true %.2f | found %.2f | V %.0f | N %d | drift %+.0f | stay %d | marked %@ | plumes %d | carry %.1f | %@",
+                             seed, made.rate, found, made.volume, made.people, made.driftPerHour, made.stayMinutes, made.marked ? "yes" : "no", made.plumes.count,
+                             made.correlation, made.arm.rawValue))
             }
         }
         func row(_ name: String, _ tally: Tally) -> String {
@@ -176,11 +210,15 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
         for name in ["30 to 60 min", "1 to 2 h", "2 to 4 h"] { print(row("stay " + name, byLength[name] ?? Tally())) }
         print(row("marked", byMarked[true] ?? Tally()))
         print(row("unmarked", byMarked[false] ?? Tally()))
+        for arm in Arm.allCases { print(row("arm " + arm.rawValue, byArm[arm] ?? Tally())) }
         print(row("all", overall))
         print("BUILDUP fall answers instead: \(overall.fallAnswers)")
-        print("BUILDUP refused: " + refused.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
-        let passes = overall.passes && byRate.allSatisfy(\.passes)
-        XCTAssertGreaterThan(overall.errors.count, Self.caseCount / 10, "it answers often enough to judge")
+        let refusedCount = refused.values.reduce(0, +)
+        print("BUILDUP refused (\(refusedCount)): " + refused.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        XCTAssertEqual(refusedCount + overall.errors.count + overall.fallAnswers, overall.cases, "the tally sums")
+        // Fix round 1 (I1): every bin the brief names: the true rate and the stay, and all together.
+        let passes = overall.passes && byRate.allSatisfy(\.passes) && byLength.values.allSatisfy(\.passes)
+        XCTAssertGreaterThan(overall.errors.count, Self.caseCount / 20, "it answers often enough to judge (fix round 1: the stricter rules answer about 1 reading in 12)")
         XCTAssertEqual(AirExchangeBuildUp.isOn, passes, "on only when the study passes the gate")
     }
 }

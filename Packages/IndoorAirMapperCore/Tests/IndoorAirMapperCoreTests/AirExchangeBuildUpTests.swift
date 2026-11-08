@@ -37,11 +37,17 @@ final class AirExchangeBuildUpTests: XCTestCase {
         return CO2SessionAir(peopleChanges: rows, airCleanerRunning: false)
     }
 
+    /// Fix round 1: seed 1's rise is split at minute 85 by the screening's calibration-step rule (the review's I5,
+    /// queued as its own task), and since the slowest rate of the range must bend, that shorter piece gives none. So
+    /// at least two of the three seeds answer, and every answer is right.
     func testAMarkedArrivalInASettledRoomGivesARoughRate() throws {
+        var answers = 0
         for seed in 1...3 as ClosedRange<UInt64> {
             let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: seed)
             let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: marked(arrival: 40, people: 2), volumeCubicMeters: volume,
                                                placement: nil, buildUp: true)
+            guard result.hasRate else { continue }
+            answers += 1
             XCTAssertEqual(result.method, .riseAfterPeopleCame, "seed \(seed): \(result.reasons)")
             XCTAssertEqual(result.quality, .rough, "always rough")
             XCTAssertEqual(result.reasons.first, .fromARise)
@@ -53,12 +59,13 @@ final class AirExchangeBuildUpTests: XCTestCase {
             XCTAssertTrue(range.contains(try XCTUnwrap(result.ratePerHour)))
             XCTAssertGreaterThanOrEqual(range.lowerBound, 0.5 * (result.ratePerHour ?? 0))
             XCTAssertLessThanOrEqual(range.upperBound, 1.5 * (result.ratePerHour ?? 0))
-            // From the arrival on, no flat minute in it. (The screening's calibration-step rule can split a fast rise and
-            // the longest piece is read then: seed 1 reads from minute 86; the task b92 report names it.)
+            let duration = try XCTUnwrap(result.stretch?.duration)
+            XCTAssertGreaterThanOrEqual(range.lowerBound * duration / 3600, 1, "bent even at its slowest rate")
             let began = try XCTUnwrap(result.stretch?.start)
-            XCTAssertGreaterThanOrEqual(began, at(40), "seed \(seed)")
+            XCTAssertGreaterThanOrEqual(began, at(40), "seed \(seed): no flat minute in it")
             XCTAssertLessThanOrEqual(began, at(100), "seed \(seed)")
         }
+        XCTAssertGreaterThanOrEqual(answers, 2)
     }
 
     func testAnUnmarkedArrivalIsTheStartOfTheFirstSustainedRise() throws {
@@ -132,6 +139,28 @@ final class AirExchangeBuildUpTests: XCTestCase {
         XCTAssertEqual(rise.reasons.first, .noSettledRise)
     }
 
+    /// Fix round 1 (the review's I4): the rise needs people in the room. A form that names nobody (rows of 0, or no
+    /// rows) gets no rise answer, whatever the curve does: the house air can climb on its own.
+    func testNobodyOnTheFormNoRiseAnswer() {
+        let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 1)
+        for air in [CO2SessionAir(peopleChanges: [.init(at: start, people: 0)], airCleanerRunning: false),
+                    CO2SessionAir(peopleChanges: [], airCleanerRunning: false)] {
+            let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: air, volumeCubicMeters: volume, placement: nil, buildUp: true)
+            XCTAssertFalse(result.hasRate, "\(air.peopleChanges)")
+            XCTAssertNotEqual(result.method, .riseAfterPeopleCame)
+        }
+    }
+
+    /// An unmarked rise counts only where the form says people were in the room when it began.
+    func testAnUnmarkedRiseNeedsPeopleOnTheFormWhenItBegan() {
+        let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 1)
+        // People named only from minute 150, long after the rise began at 40.
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 0), .init(at: at(150), people: 2)], airCleanerRunning: false)
+        let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: air, volumeCubicMeters: volume, placement: nil, buildUp: true)
+        XCTAssertFalse(result.hasRate && result.method == .riseAfterPeopleCame && (result.stretch?.start ?? .distantFuture) < at(150),
+                       "the rise from minute 40 had nobody on the form")
+    }
+
     func testTheSwitchOffLeavesTheAnswerAsBefore() {
         let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 1)
         let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: marked(arrival: 40, people: 2), volumeCubicMeters: volume,
@@ -162,7 +191,8 @@ final class AirExchangeBuildUpTests: XCTestCase {
     // MARK: What is saved and what shows
 
     func testTheMethodIsSavedAndOldResultsDecodeAsBefore() throws {
-        let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 1)
+        // Seed 2: seed 1 is split by the calibration-step rule (I5).
+        let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 2)
         let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: marked(arrival: 40, people: 2), volumeCubicMeters: volume,
                                            placement: nil, buildUp: true)
         let data = try JSONEncoder().encode(result)
@@ -177,7 +207,8 @@ final class AirExchangeBuildUpTests: XCTestCase {
     }
 
     func testTheScreenSaysItIsRoughWithOneCalmLine() throws {
-        let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 1)
+        // Seed 2: seed 1 is split by the calibration-step rule (I5).
+        let built = reading(curve(rate: 1, people: 2, flat: 40, stay: 180), seed: 2)
         let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: marked(arrival: 40, people: 2), volumeCubicMeters: volume,
                                            placement: nil, buildUp: true)
         XCTAssertEqual(result.method, .riseAfterPeopleCame)

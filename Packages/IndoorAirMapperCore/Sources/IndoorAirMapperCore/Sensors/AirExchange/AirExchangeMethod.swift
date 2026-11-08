@@ -53,6 +53,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         /// The rise hadn't bent toward its level: under one time constant, its range open or wider than 50 percent
         /// either side, or its level on a bound.
         case riseDidNotBend
+        /// Fix round 1: the flat start sloped, and the tail of an earlier fall explained it better than a drifting
+        /// incoming air, so the rise couldn't be read.
+        case flatStartUnclear
         // A note that changes nothing by itself.
         /// The monitor sat within a metre of a seat or bed; the stricter breath screen ran.
         case monitorNearPeople

@@ -32,6 +32,15 @@ public enum CO2AirExchange {
     /// (`AirExchangeBuildUp`, `buildUp` true while it is on); a rate from it is the answer, rough. A fall's rate always wins.
     public static func result(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
                               placement: MonitorPlacementCheck?, buildUp: Bool = AirExchangeBuildUp.isOn, crossCheck: Bool = true) -> AirExchangeResult {
+        resultAndRise(session: session, minutes: minutes, air: air, volumeCubicMeters: volumeCubicMeters, placement: placement,
+                      buildUp: buildUp, crossCheck: crossCheck).result
+    }
+
+    /// The result, and the rise's own try when it was read (fix round 1, M2: the study counts why the rise gave none
+    /// from the very call that made the answer). Nil when the rise wasn't read: a fall gave a rate, the switch is
+    /// off, or the form names nobody.
+    static func resultAndRise(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
+                              placement: MonitorPlacementCheck?, buildUp: Bool, crossCheck: Bool) -> (result: AirExchangeResult, rise: AirExchangeResult?) {
         let all = readings(minutes)
         let occupancy = occupancy(air)
         let named = occupancy.map(\.people).max() ?? 0
@@ -94,20 +103,29 @@ public enum CO2AirExchange {
         var chosen: AirExchangeResult = bestFall ?? AirExchangeResult.nothing(
             reason: .noFallReadings, setAsides: withPeople?.setAsides ?? AirExchangeScreening.setAsides(all, room: room),
             monitorNearPeople: room.monitorNearPeople, settleSkipMinutes: AirExchangeMethod.settleSkipMinutes)
-        if buildUp, !chosen.hasRate {
+        // Fix round 1 (the review's I4): the rise needs people in the room. With nobody named on the form it isn't read.
+        var rise: AirExchangeResult?
+        if buildUp, !chosen.hasRate, named > 0 {
             // Arrivals: a row where the count went up. Every later row and every change of the air ends the rise.
             var arrivals: [Date] = []
             for (index, row) in occupancy.enumerated() where index > 0 && row.from > start && row.people > occupancy[index - 1].people {
                 arrivals.append(row.from)
             }
             let changes = (occupancy.map(\.from) + airTimes).filter { $0 > start }
-            let rise = AirExchangeBuildUp.estimate(readings: all, arrivals: arrivals, changes: changes, room: room, screened: bestFall?.setAsides)
-            if rise.hasRate { chosen = rise }
+            var tried = AirExchangeBuildUp.estimate(readings: all, arrivals: arrivals, changes: changes, room: room, screened: bestFall?.setAsides)
+            // An unmarked rise counts only where the form says people were in the room as it began.
+            if arrivals.isEmpty, tried.hasRate, let began = tried.stretch?.start, people(at: began) == 0 {
+                tried = AirExchangeResult.nothing(reason: .noSettledRise, setAsides: tried.setAsides, monitorNearPeople: room.monitorNearPeople,
+                                                  settleSkipMinutes: 0, stretch: tried.stretch)
+                tried.method = .riseAfterPeopleCame
+            }
+            if tried.hasRate { chosen = tried }
+            rise = tried
         }
         chosen.wholeReadingFit = withPeople?.wholeReadingFit
         chosen.volumeCubicMeters = volumeCubicMeters
         chosen.placement = placement
-        return chosen
+        return (chosen, rise)
     }
 
     // MARK: The infection estimate (the owner, 2026-11-06)

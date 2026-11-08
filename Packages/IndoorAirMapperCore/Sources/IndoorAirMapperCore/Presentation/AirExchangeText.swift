@@ -113,7 +113,7 @@ public enum AirExchangeText {
             // Task b86, the re-review's M4: the form doesn't say how CO2 falls, and the cause can be the sensor.
             return "Check when people left and when a window or door changed, since CO2 didn't fall the way it does in an emptied room."
         case .shorterThanATimeConstant, .smallExcess, .backgroundUnsettled, .rangeOpen, .wideRange, .breathingUnsettled, .breathingDoesNotFit,
-             .shortFastFall, .monitorNearPeople, .fromARise, .noSettledRise, .notARise, .riseDidNotBend, .unknown:
+             .shortFastFall, .monitorNearPeople, .fromARise, .noSettledRise, .notARise, .riseDidNotBend, .flatStartUnclear, .unknown:
             return noRateLine
         }
     }
