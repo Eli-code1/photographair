@@ -104,7 +104,7 @@ public enum CO2ReadingCoach {
         let medians = CO2AirRules.runningMedians(kept.map(\.ppm))
         var newest: (fall: CO2Fall, result: AirExchangeResult, stillFalling: Bool)?
         for fall in falls.reversed() {
-            let back = CO2FallFinder.comeBack(after: fall.startedAt, kept: kept, medians: medians)
+            let back = CO2FallFinder.comeBack(after: fall.startedAt, kept: kept, medians: medians, steps: CO2FallFinder.stepEnds(screened))
             let opening = airChangedAt.filter { $0 > fall.startedAt }.min()
             let until = [opening, back].compactMap { $0 }.min()
             let key = until.map { end in

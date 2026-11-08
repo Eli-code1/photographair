@@ -42,6 +42,20 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         case breathingDoesNotFit
         /// More than three times the same day's good long fall: off the headline (the door question decides).
         case shortFastFall
+        /// Task b92: the rate came from CO2 rising after people came in (`AirExchangeBuildUp`), which is rough by rule.
+        case fromARise
+        // Task b92: why the rise after people came in gave no rate. Never the saved answer's reason: when the rise
+        // gives none, the fall's reason stays.
+        /// No settled flat start before people came in, or no rise after it.
+        case noSettledRise
+        /// The rise's fit didn't rise.
+        case notARise
+        /// The rise hadn't bent toward its level: under one time constant, its range open or wider than 50 percent
+        /// either side, or its level on a bound.
+        case riseDidNotBend
+        /// Fix round 1: the flat start sloped, and the tail of an earlier fall explained it better than a drifting
+        /// incoming air, so the rise couldn't be read.
+        case flatStartUnclear
         // A note that changes nothing by itself.
         /// The monitor sat within a metre of a seat or bed; the stricter breath screen ran.
         case monitorNearPeople
@@ -60,6 +74,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         /// The whole reading with the people named (Batterman's transient fit). Since fix round 1 never the answer:
         /// it rides along in `wholeReadingFit`, for the export and Diagnostics.
         case wholeReadingWithPeople
+        /// Task b92: the rise after people came into a settled room, the level and the start free (`AirExchangeBuildUp`).
+        /// Only when no fall gives a rate; always rough.
+        case riseAfterPeopleCame
         /// A file from a later build said something this build doesn't know: not worth losing the file for.
         case unknown
 

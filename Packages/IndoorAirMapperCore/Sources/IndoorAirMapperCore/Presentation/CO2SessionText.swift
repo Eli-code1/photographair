@@ -406,7 +406,8 @@ public enum CO2SessionText {
     /// "1.2 m up", or nothing when no height was given. How it was placed is not said: the owner found
     /// "placed with the camera" neither relevant nor important on this screen (2026-11-06).
     public static func placement(_ placement: CO2SensorPlacement) -> String? {
-        placement.heightMeters.map { "\(meters($0)) m up" }
+        // Task b92: a height that rounds to zero (a spot a hair below the floor, or a saved -0) shows "0 m up".
+        placement.heightMeters.map { "\(meters(abs($0) < 0.005 ? 0 : $0)) m up" }
     }
 
     static func meters(_ value: Double) -> String {

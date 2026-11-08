@@ -27,8 +27,20 @@ public enum CO2AirExchange {
     /// with nobody in the room, or that starts where people left while someone stayed, is read, and the best kept.
     /// The whole reading with the people (on the longest stretch between changes of the air) rides along as the
     /// cross-check, for the export and Diagnostics; it is never the answer.
+    ///
+    /// Task b92: when no fall gives a rate, the rise after people came into a settled room is read
+    /// (`AirExchangeBuildUp`, `buildUp` true while it is on); a rate from it is the answer, rough. A fall's rate always wins.
     public static func result(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
-                              placement: MonitorPlacementCheck?) -> AirExchangeResult {
+                              placement: MonitorPlacementCheck?, buildUp: Bool = AirExchangeBuildUp.isOn, crossCheck: Bool = true) -> AirExchangeResult {
+        resultAndRise(session: session, minutes: minutes, air: air, volumeCubicMeters: volumeCubicMeters, placement: placement,
+                      buildUp: buildUp, crossCheck: crossCheck).result
+    }
+
+    /// The result, and the rise's own try when it was read (fix round 1, M2: the study counts why the rise gave none
+    /// from the very call that made the answer). Nil when the rise wasn't read: a fall gave a rate, the switch is
+    /// off, or the form names nobody.
+    static func resultAndRise(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
+                              placement: MonitorPlacementCheck?, buildUp: Bool, crossCheck: Bool) -> (result: AirExchangeResult, rise: AirExchangeResult?) {
         let all = readings(minutes)
         let occupancy = occupancy(air)
         let named = occupancy.map(\.people).max() ?? 0
@@ -71,7 +83,8 @@ public enum CO2AirExchange {
         let bestFall = falls.max { rank($0) < rank($1) }
 
         var withPeople: AirExchangeResult?
-        if named > 0, let volumeCubicMeters, volumeCubicMeters > 0 {
+        // `crossCheck` false skips it (the build-up study: it never changes the answer, and it is the slow part).
+        if crossCheck, named > 0, let volumeCubicMeters, volumeCubicMeters > 0 {
             // One rate for the whole stretch: the longest stretch between changes of the air.
             let airEdges = [start] + airTimes.sorted() + [end]
             var longestFrom: Date = start
@@ -90,10 +103,29 @@ public enum CO2AirExchange {
         var chosen: AirExchangeResult = bestFall ?? AirExchangeResult.nothing(
             reason: .noFallReadings, setAsides: withPeople?.setAsides ?? AirExchangeScreening.setAsides(all, room: room),
             monitorNearPeople: room.monitorNearPeople, settleSkipMinutes: AirExchangeMethod.settleSkipMinutes)
+        // Fix round 1 (the review's I4): the rise needs people in the room. With nobody named on the form it isn't read.
+        var rise: AirExchangeResult?
+        if buildUp, !chosen.hasRate, named > 0 {
+            // Arrivals: a row where the count went up. Every later row and every change of the air ends the rise.
+            var arrivals: [Date] = []
+            for (index, row) in occupancy.enumerated() where index > 0 && row.from > start && row.people > occupancy[index - 1].people {
+                arrivals.append(row.from)
+            }
+            let changes = (occupancy.map(\.from) + airTimes).filter { $0 > start }
+            var tried = AirExchangeBuildUp.estimate(readings: all, arrivals: arrivals, changes: changes, room: room, screened: bestFall?.setAsides)
+            // An unmarked rise counts only where the form says people were in the room as it began.
+            if arrivals.isEmpty, tried.hasRate, let began = tried.stretch?.start, people(at: began) == 0 {
+                tried = AirExchangeResult.nothing(reason: .noSettledRise, setAsides: tried.setAsides, monitorNearPeople: room.monitorNearPeople,
+                                                  settleSkipMinutes: 0, stretch: tried.stretch)
+                tried.method = .riseAfterPeopleCame
+            }
+            if tried.hasRate { chosen = tried }
+            rise = tried
+        }
         chosen.wholeReadingFit = withPeople?.wholeReadingFit
         chosen.volumeCubicMeters = volumeCubicMeters
         chosen.placement = placement
-        return chosen
+        return (chosen, rise)
     }
 
     // MARK: The infection estimate (the owner, 2026-11-06)

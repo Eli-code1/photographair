@@ -223,7 +223,7 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         XCTAssertEqual(back.method, .unknown)
         XCTAssertEqual(back.setAsides.first?.reason, .unknown)
         XCTAssertEqual(back.placement?.verdict, .advice([.unknown]))
-        XCTAssertEqual(AirExchangeText.placementLines(back.placement), [])
+        XCTAssertNil(AirExchangeText.placementLine(.unknown))
         XCTAssertNil(AirExchangeText.incomingLine(back))
         // A verdict of a kind this build doesn't know.
         let verdictText = text.replacingOccurrences(of: "\"advice\"", with: "\"elsewhere\"")

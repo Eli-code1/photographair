@@ -15,7 +15,8 @@ public struct CO2HeightField: Equatable, Sendable {
 
     /// The height in meters the box holds, nil when empty or not a height (0 up to 10 m, a comma read as a point).
     public var meters: Double? {
-        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { $0 >= 0 && $0 < 10 ? $0 : nil }
+        // Task b92: "-0.0" is 0, so it never shows as "-0".
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { $0 >= 0 && $0 < 10 ? ($0 == 0 ? 0 : $0) : nil }
     }
 
     /// The person changed the box. The same text handed back is no change; an empty box is no longer typed.
@@ -32,12 +33,20 @@ public struct CO2HeightField: Equatable, Sendable {
         text = Self.heightAboveFloor(position: position, floorY: floorY).map(Self.format) ?? ""
     }
 
-    /// The spot's height above the floor to a tenth of a meter, nil without a floor or outside what the box takes.
+    /// Task b92: the person chose Not Placed. A height the camera filled described the camera's spot, so it goes; a
+    /// typed one stays. Placing again fills it again.
+    public mutating func choseNotPlaced() {
+        guard !isTyped else { return }
+        text = ""
+    }
+
+    /// The spot's height above the floor to a tenth of a meter, nil without a floor or outside what the box takes. A
+    /// spot a hair below the floor rounds to 0.0, never "-0.0" (task b92).
     public static func heightAboveFloor(position: CodableVector3, floorY: Float?) -> Double? {
         guard let floorY else { return nil }
         let height = (Double(position.y - floorY) * 10).rounded() / 10
         guard height.isFinite, height >= 0, height < 10 else { return nil }
-        return height
+        return height == 0 ? 0 : height
     }
 
     static func format(_ meters: Double) -> String {

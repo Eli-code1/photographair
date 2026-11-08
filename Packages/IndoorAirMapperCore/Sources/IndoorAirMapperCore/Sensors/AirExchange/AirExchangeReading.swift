@@ -57,6 +57,25 @@ enum AirExchangeBins {
         return max(spread, noiseFloorPPM)
     }
 
+    /// Task b92: the noise of the level, in ppm: the spread of the differences between readings five minutes apart
+    /// (within 20 seconds), less their median (the stretch's own slope), taken robustly as the minute noise is and
+    /// divided by the square root of two. Noise that carries from one minute to the next shows here and not in the
+    /// steps between minutes. The minute noise's floor where there are too few pairs.
+    static func levelNoisePPM(_ readings: [(time: Date, ppm: Double)]) -> Double {
+        let target = Double(readingsPerMean) * 60
+        var differences: [Double] = []
+        var later = 0
+        for index in readings.indices {
+            later = max(later, index + 1)
+            while later < readings.count && readings[later].time.timeIntervalSince(readings[index].time) < target - 20 { later += 1 }
+            guard later < readings.count, readings[later].time.timeIntervalSince(readings[index].time) <= target + 20 else { continue }
+            differences.append(readings[later].ppm - readings[index].ppm)
+        }
+        guard differences.count >= minimumPairsPerLag else { return noiseFloorPPM }
+        let middle = median(differences)
+        return max(1.4826 * median(differences.map { abs($0 - middle) }) / 2.0.squareRoot(), noiseFloorPPM)
+    }
+
     /// The readings a five-minute mean holds at one a minute.
     static let readingsPerMean = 5
     /// The short lags, in minutes, the means' noise is read from: within a mean, and one past it.
