@@ -44,6 +44,21 @@ extension CO2SessionAir {
         return rise
     }
 
+    /// Task b97 fix round 1 (M1): the one button the reading's page shows beside a rough answer, the one the tap can do.
+    public enum RoughAnswerButton: Equatable, Sendable {
+        /// Use the Rough Answer: `usingRoughAnswer()` works.
+        case useIt
+        /// Leave It Out: `leavingOutRoughAnswer()` works.
+        case leaveItOut
+    }
+
+    /// Nil beside a firm answer, with no answer, and for a rise saved as the answer with no flag (neither tap would work).
+    public var roughAnswerButton: RoughAnswerButton? {
+        if usesRoughAnswer { return .leaveItOut }
+        if roughAnswerOffered != nil { return .useIt }
+        return nil
+    }
+
     /// Task b97: what Work Out saves. The form as it stands, the fall's answer, and the rise's own result beside it. A
     /// rough answer used `before` stays used (with the new rise's number) while no fall gives a number and the rise still
     /// does; a fall's number replaces it by itself, and a rise that gives none drops it. `roughAnswerUsed` is saved with

@@ -24,15 +24,17 @@ public enum CO2AirAnswerChoice: Equatable, Sendable {
 public enum AirExchangeText {
     // MARK: The answer
 
-    /// "About 0.3 air changes an hour", "Roughly 0.3 air changes an hour" for a rough one, "..., mostly with the
-    /// rest of the house" when house air came in. Nil without a rate. Task b97: a rough answer from the rise, used,
-    /// "About 0.8 air changes an hour (a rough answer)", so it reads as rough on the past list and in Review in 3D.
+    /// The past list's and Review in 3D's words for an answer: a fall's are its row's value on the reading's page,
+    /// "0.3 air changes an hour" ("Roughly 0.3 ..." for a rough fall, "..., mostly with the rest of the house" when
+    /// house air came in). Task b97: a rough answer from the rise, used, "About 0.8 air changes an hour (a rough
+    /// answer)", so it reads as rough where no header says so. Fix round 1 (M2, the controller's ruling): "About" means
+    /// a rough answer and nothing else, so a good fall no longer says it. Nil without a rate.
     public static func headline(_ result: AirExchangeResult) -> String? {
         guard result.hasRate, let rate = result.ratePerHour else { return nil }
-        if answerKind(result) == .rough { return "About \(rateText(rate)) air changes an hour (a rough answer)" }
-        let lead = result.quality == .good ? "About" : "Roughly"
-        let withHouse = result.incomingAir == .houseAir ? ", mostly with the rest of the house" : ""
-        return "\(lead) \(rateText(rate)) air changes an hour\(withHouse)"
+        switch answerKind(result) {
+        case .rough: return "About \(rateText(rate)) air changes an hour (a rough answer)"
+        case .firm: return answerValue(result)
+        }
     }
 
     /// "A room's worth of fresh air about every 3 hours." with outdoor-like air, "A room's worth of air about
