@@ -3,13 +3,15 @@ import simd
 
 /// Where the CO2 monitor sits, read from its placed spot and the scanned room: how high it is, how far from the
 /// nearest seat or bed, window or door, and supply vent, and what to change. The research report's placement
-/// section: head height or a little above, at least a metre from where people sit or sleep, away from windows,
-/// doors and supply vents. A monitor near people also gets the stricter breath screen
-/// (`AirExchangeScreening.Room.monitorNearPeople`).
+/// section: up off the floor (a table, desk, nightstand or dresser top counts, task b91), at least a metre from
+/// where people sit or sleep, away from windows, doors and supply vents. A monitor near people also gets the
+/// stricter breath screen (`AirExchangeScreening.Room.monitorNearPeople`).
 public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
     public enum Advice: String, Codable, Sendable, CaseIterable {
         case fartherFromSeatOrBed
+        /// Under 0.5 m: on a table or shelf (task b91). The stored name stays, so saved sessions read as before.
         case raiseToHeadHeight
+        /// Over 2.2 m.
         case lowerToHeadHeight
         case fartherFromWindowOrDoor
         case fartherFromSupplyVent
@@ -67,10 +69,14 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
     /// At least 1 m from a person: Aranet asks for it during calibration (Aranet help, "Calibration and its
     /// errors"); the UK Health and Safety Executive says over 50 cm. The stricter one.
     public static let minimumFromPeopleMeters = 1.0
-    /// Head height or a little above (HSE). The low end is a seated head, 1.1 m (ASHRAE 55's seated head level,
-    /// the same the sampler guidance uses); the high end is the 2.2 m wall spot that gave the fewest odd
-    /// readings among 23 Aranet4s (Honan et al. 2026), inside the 1.9 to 2.2 m the research favours (Vouriot et al. 2023).
-    public static let headHeightMeters = 1.1...2.2
+    /// From a table top up to the wall spot (task b91). The sources favour head height (HSE; ASHRAE 55's seated
+    /// head is 1.1 m), and the high end is the 2.2 m wall spot that gave the fewest odd readings among 23 Aranet4s
+    /// (Honan et al. 2026), inside the 1.9 to 2.2 m the research favours (Vouriot et al. 2023). But a closed room's
+    /// CO2 mixes within minutes, so a reading taken over hours reads the same air from a nightstand, table, desk or
+    /// dresser top (about 0.5 to 0.8 m), and a table is where a sensor really sits. The floor and low shelves
+    /// (under 0.5 m) still fail: `raiseToHeadHeight` keeps its stored name and now means "put it on a table or
+    /// shelf". The name of this range is kept so nothing that reads it changes.
+    public static let headHeightMeters = 0.5...2.2
     /// No source gives a distance from windows, doors or vents. A metre, judgment: the same as from people, and
     /// the same as the sampler guidance's "not suggested" distance from a door or a supply (docs/PLACEMENT-GUIDANCE.md).
     public static let minimumFromOpeningsMeters = 1.0
@@ -94,8 +100,10 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         var advice: [Advice] = []
         if let seats, seats < minimumFromPeopleMeters { advice.append(.fartherFromSeatOrBed) }
         if let height {
-            if height < headHeightMeters.lowerBound { advice.append(.raiseToHeadHeight) }
-            if height > headHeightMeters.upperBound { advice.append(.lowerToHeadHeight) }
+            // In the scan's own precision: a spot the scan puts 2.2 m up reads 2.2000000477 as a Double, and is 2.2.
+            let measured = Float(height)
+            if measured < Float(headHeightMeters.lowerBound) { advice.append(.raiseToHeadHeight) }
+            if measured > Float(headHeightMeters.upperBound) { advice.append(.lowerToHeadHeight) }
         }
         if let openings, openings < minimumFromOpeningsMeters { advice.append(.fartherFromWindowOrDoor) }
         if let supplies, supplies < minimumFromSupplyMeters { advice.append(.fartherFromSupplyVent) }
@@ -104,7 +112,7 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
                                      monitorNearPeople: seats.map { $0 < minimumFromPeopleMeters } ?? false)
     }
 
-    /// Where people sit or sleep (task b89: the zones in the camera read the same).
+    /// Where people sit or sleep (task b89: the aim marker's zones read the same).
     static func isSeatOrBed(_ object: RoomObject) -> Bool {
         seatCategories.contains(seatCategory(of: object))
     }

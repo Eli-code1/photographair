@@ -172,7 +172,6 @@ struct AnnotateScreen: View {
                     measurement: model.measurement,
                     sheet: model.sheet,
                     showsMarkers: model.framePresentation.showsMarkers,
-                    sensorAim: model.sensorAim,
                     showsSensorZones: model.mode == .placingCO2Sensor && model.sensorZones != nil
                 )
                 .ignoresSafeArea()
@@ -190,7 +189,8 @@ struct AnnotateScreen: View {
                     VentOutlineOverlay(model: model)
                 }
             } else if model.mode == .placingCO2Sensor {
-                // Task b89: green with a checkmark for a good spot, amber with what to move from, and one short line.
+                // Task b89: green with a checkmark for a good spot (task b91: or the best spot in the room), amber
+                // with what to move from, and one short line.
                 SensorAimMarker(aim: model.framePresentation.showsMarkers ? model.sensorAim : nil)
             } else if model.mode != .idle {
                 AnnotateReticle()

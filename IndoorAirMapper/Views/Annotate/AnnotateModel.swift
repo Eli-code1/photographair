@@ -289,14 +289,16 @@ final class AnnotateModel {
     @ObservationIgnored var cannotPlaceCO2Sensor: (() -> Void)?
     /// Build 78: the line while the middle of the screen has no surface the iPad can measure.
     private(set) var aimLine: String?
-    /// Task b89: where the sensor shouldn't go, made once per placing visit from the room's scan and vents. Nil
-    /// outside the placing of the CO2 sensor.
+    /// Task b89: what the sensor should keep away from, and (task b91) its good spots on furniture tops, made once
+    /// per placing visit from the room's scan and vents. Nil outside the placing of the CO2 sensor.
     private(set) var sensorZones: MonitorPlacementZones?
     /// Task b89: the aim marker's verdict on the point in the middle of the screen, from the same check that runs
     /// after the reading. Nil while there's no point to judge (the marker is the plain cross then).
     private(set) var sensorAim: MonitorAim?
     /// Fix round 1: a changed line is spoken to VoiceOver, at most once a second, the newest one last.
     @ObservationIgnored private var spokenLinePacing = SpokenLinePacing()
+    /// Fix round 1 of task b91: the spots being worked out, cancelled when the screen closes.
+    @ObservationIgnored private var sensorZonesTask: Task<Void, Never>?
     @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
     @ObservationIgnored private var aimWatch = AimWatch()
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
@@ -413,9 +415,7 @@ final class AnnotateModel {
             let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
             roomFloorY = geometry?.spatialContext.floorY
             if mode == .placingCO2Sensor {
-                let zones = MonitorPlacementZones(geometry: geometry, vents: annotations.hvac)
-                sensorZones = zones
-                AppLog.record("sensor", "co2 sensor zones room=\(roomID.uuidString) zones=\(zones.zones.count) wallStrips=\(zones.band?.strips.count ?? 0)")
+                startMakingSensorZones(geometry: geometry)
             }
             await refreshScanMarks()
         } catch {
@@ -484,6 +484,8 @@ final class AnnotateModel {
         refreshTask = nil
         spokenLineTask?.cancel()
         spokenLineTask = nil
+        sensorZonesTask?.cancel()
+        sensorZonesTask = nil
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -591,7 +593,7 @@ final class AnnotateModel {
         }
         guard !(aim?.showsTheSame(as: sensorAim) ?? (sensorAim == nil)) else { return }
         if aim?.line != sensorAim?.line {
-            let facts = aim.map { aim in "line=\"" + aim.line + "\" strongZone=\(aim.strongZoneID != nil) band=\(aim.bandIsStrong)" } ?? "none"
+            let facts = aim.map { aim in "line=\"" + aim.line + "\" nearZone=\(aim.nearestZoneID != nil)" } ?? "none"
             AppLog.record("sensor", "co2 sensor aim " + facts)
             speakTheSensorLine(aim?.line)
         }
@@ -603,14 +605,51 @@ final class AnnotateModel {
     /// anything to measure. Nil everywhere else, so a person always sees the real aim.
     @ObservationIgnored var debugAimPoint: SIMD3<Float>?
 
-    /// The iPad drive moved its made-up chair: the zones are made again from the saved room, as at the start of a
-    /// visit.
+    /// The iPad drive moved its made-up furniture: the zones and spots are made again from the saved room, as at the
+    /// start of a visit.
     func debugRemakeSensorZones() async {
         guard mode == .placingCO2Sensor else { return }
+        sensorZonesTask?.cancel()
+        sensorZonesTask = nil
         let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
-        sensorZones = MonitorPlacementZones(geometry: geometry, vents: annotations.hvac)
+        sensorZones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
     }
     #endif
+
+    /// Fix round 1 of task b91: the spots are worked out away from the main thread while the placing screen goes on
+    /// (the camera, the position check, the aim); the camera draws them when they arrive. A result that arrives after
+    /// the camera closed, or after placing ended, is dropped.
+    private func startMakingSensorZones(geometry: RoomGeometry?) {
+        sensorZonesTask?.cancel()
+        let vents = annotations.hvac
+        let room = roomID.uuidString
+        let started = ProcessInfo.processInfo.systemUptime
+        sensorZonesTask = Task { [weak self] in
+            let zones = await Self.makeSensorZones(geometry: geometry, vents: vents)
+            let seconds = String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started)
+            guard let self, !Task.isCancelled, self.mode == .placingCO2Sensor else {
+                AppLog.record("sensor", "co2 sensor zones room=\(room) dropped after \(seconds) s: placing ended first")
+                return
+            }
+            self.sensorZonesTask = nil
+            self.sensorZones = zones
+            AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
+        }
+    }
+
+    /// Task b91: every grid point of every top runs the check, so a furnished room is judged away from the screen.
+    private nonisolated static func makeSensorZones(geometry: RoomGeometry?, vents: [HVACAnnotation]) async -> MonitorPlacementZones {
+        await Task.detached(priority: .userInitiated) {
+            MonitorPlacementZones(geometry: geometry, vents: vents)
+        }.value
+    }
+
+    /// For the flight recorder: what the camera draws, never on a screen.
+    static func spotFacts(_ spots: MonitorPlacementSpots) -> String {
+        let best = spots.best.map { String(format: "%.2f", $0.areaSquareMeters) } ?? "none"
+        let fallback = spots.fallback.map { $0.objectID == nil ? "floor" : "top" } ?? "none"
+        return "patches=\(spots.patches.count) bestArea=\(best) fallback=\(fallback)"
+    }
 
     /// Only with VoiceOver on. A line that changes again before it was spoken replaces the waiting one.
     private func speakTheSensorLine(_ line: String?) {

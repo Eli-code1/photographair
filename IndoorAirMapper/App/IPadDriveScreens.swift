@@ -92,114 +92,135 @@ extension IPadDrive {
         note("camera pictures the scan's detection kept in the temporary store", "thumbnails=\(thumbnails)")
     }
 
-    /// The real placement screen of the CO2 page.
+    /// The real placement screen of the CO2 page. Task b91: the camera shows green patches on furniture tops where
+    /// the sensor can go (no amber zones, no head-height stripe).
     private func shootThePlacementScreen() async throws {
         guard let room = try await startARRoom(named: "Drive Placement") else { return }
-        await furnishForTheZones(projectID: room.project.id, roomID: room.room.id)
+        await furnishForTheSpots(projectID: room.project.id, roomID: room.room.id)
         let model = AnnotateModel(projectID: room.project.id, roomID: room.room.id, environment: environment)
         model.placesCO2Sensor = { _ in }
         model.mode = .placingCO2Sensor
         show(AnnotateView(projectID: room.project.id, roomID: room.room.id, model: model))
         let open = await wait(upTo: 30) { !model.isPreparing && model.isPlacementAllowedNow }
         check(open, "placing opens for the shot", "status=\"\(model.placementStatusMessage ?? "none")\"")
+        // Fix round 1: the spots are worked out after the screen opens, and drawn when they arrive.
+        let ready = await wait(upTo: 15) { model.sensorZones != nil }
+        check(ready, "the sensor spots are worked out", "aim=\"" + (model.sensorAim?.line ?? "none") + "\"")
         await pause(2)
-        let zones = model.sensorZones
-        let aimLine = model.sensorAim?.line ?? "none"
-        note("the sensor zones in the shot", "zones=\(zones?.zones.count ?? 0) wallStrips=\(zones?.band?.strips.count ?? 0) aim=\"" + aimLine + "\"")
-        await cameraShot("co2-placement")
+        let spots = model.sensorZones?.spots
+        // Fix round 1: whether the made-up desk gets green depends on where the iPad faces (a near wall puts it
+        // outside the room), so that is a note. What must hold on a correct build is that something is drawn in the
+        // scene, a patch or the marked spot. The shots are for the controller's eye, not judged by their pixels.
+        note("the made-up desk's green", "zones=\(model.sensorZones?.zones.count ?? 0) " + (spots.map(AnnotateModel.spotFacts) ?? "no spots")
+             + " aim=\"" + (model.sensorAim?.line ?? "none") + "\"")
         let keptView = AnnotateARView.Coordinator.debugCurrent?.debugArView
-        // Fix round 2: real surfaces in front of a zone hide it, only while placing.
+        let drawn = keptView.map { Self.sensorSpotEntities(in: $0.scene.anchors.compactMap { $0 as? Entity }) }
+        let expected = spots?.drawings.count ?? 0
+        if let drawn {
+            check(drawn > 0 && drawn == expected, "the sensor spots are in the scene", "entities=\(drawn) drawings=\(expected)")
+        } else {
+            note("the sensor spots are in the scene", "the camera view wasn't found, so not counted")
+        }
+        await cameraShot("co2-placement")
+        // Fix round 2 of task b89: real surfaces in front of a spot hide it, only while placing.
         let occlusionWhilePlacing = keptView?.environment.sceneUnderstanding.options.contains(.occlusion)
-        note("occlusion of the sensor zones", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found")")
-        // Fix round 2: the iPad may stand too close to anything to measure (aim="none"), so one shot judges a
-        // made-up point 0.75 m above the made-up chair instead, inside its zone: the marker and its line show and
-        // the chair's zone is the strong one. Debug builds only; a person always sees the real aim.
+        note("occlusion of the sensor spots", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found")")
+        // The iPad may stand too close to anything to measure (aim="none"), so these shots judge made-up points
+        // instead. Debug builds only; a person always sees the real aim.
+        if let point = spots?.best?.points.first {
+            model.debugAimPoint = point
+            await pause(1.5)
+            let goodLine = model.sensorAim?.line ?? "none"
+            check(goodLine == SensorSpotText.good, "the aim marker over the green patch", "aim=\"" + goodLine + "\"")
+            await cameraShot("co2-placement-good")
+            model.debugAimPoint = nil
+        } else {
+            note("the aim marker over the green patch", "the made-up desk has no patch")
+        }
+        // A made-up point 0.75 m above the made-up chair, inside its metre: the marker says what to move from.
         if case .grownBox(let chair, _, _)? = model.sensorZones?.zones.first(where: { $0.thing == .chair })?.shape {
             model.debugAimPoint = chair.position + SIMD3(0, 0.75, 0)
             await pause(1.5)
             let madeUpLine = model.sensorAim?.line ?? "none"
-            note("the aim marker at a made-up point by the chair", "aim=\"" + madeUpLine + "\" strongZone=\(model.sensorAim?.strongZoneID != nil)")
+            check(madeUpLine == SensorSpotText.fartherFrom(.chair), "the aim marker at a made-up point by the chair",
+                  "aim=\"" + madeUpLine + "\" nearZone=\(model.sensorAim?.nearestZoneID != nil)")
             await cameraShot("co2-placement-aim")
             model.debugAimPoint = nil
         } else {
             note("the aim marker at a made-up point by the chair", "the made-up chair has no zone")
         }
-        // Fix round 1: the iPad inside a zone, which reads as a light amber wash.
-        if await moveTheChairUnderTheIPad(projectID: room.project.id, roomID: room.room.id) {
+        // Task b91: with the desk moved beside the chair no top passes, and one spot is still marked.
+        if await moveTheDeskBesideTheChair(projectID: room.project.id, roomID: room.room.id) {
             await model.debugRemakeSensorZones()
             await pause(1)
-            let camera = manager.currentFrameWhileRunning?.camera.transform.columns.3
-            let inside = camera.map { camera in
-                model.sensorZones?.zones.contains { $0.thing == .chair && $0.contains(SIMD3(camera.x, camera.y, camera.z)) } ?? false
-            } ?? false
-            let insideLine = model.sensorAim?.line ?? "none"
-            note("the iPad inside the chair's zone", "inside=\(inside) aim=\"" + insideLine + "\"")
-            await cameraShot("co2-placement-inside-zone")
+            let fallback = model.sensorZones?.spots.fallback
+            let facts = model.sensorZones.map { AnnotateModel.spotFacts($0.spots) } ?? "no spots"
+            check(fallback != nil && model.sensorZones?.spots.patches.isEmpty == true, "one spot marked when no top passes", facts)
+            if let fallback {
+                model.debugAimPoint = fallback.position
+                await pause(1.5)
+                let bestLine = model.sensorAim?.line ?? "none"
+                check(bestLine == SensorSpotText.bestInRoom, "the aim marker over the marked spot", "aim=\"" + bestLine + "\" on=\(fallback.objectID == nil ? "floor" : "top")")
+                await cameraShot("co2-placement-best-spot")
+                model.debugAimPoint = nil
+            }
         }
         model.close()
         await controller.closeCameraScreen(.annotationClosed, projectID: room.project.id, roomID: room.room.id)
         show(nil)
-        // Fix round 1: nothing of the zones stays on the room's kept camera view.
+        // Fix round 1 of task b89: nothing drawn for the sensor stays on the room's kept camera view.
         await pause(1)
         if let keptView {
-            let left = Self.sensorZoneEntities(in: keptView.scene.anchors.compactMap { $0 as? Entity })
-            check(left == 0, "no sensor zones left after the screen closes", "left=\(left)")
+            let left = Self.sensorSpotEntities(in: keptView.scene.anchors.compactMap { $0 as? Entity })
+            check(left == 0, "no sensor spots left after the screen closes", "left=\(left)")
             let occlusionAfter = keptView.environment.sceneUnderstanding.options.contains(.occlusion)
-            note("occlusion of the sensor zones", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found") afterTheScreenClosed=\(occlusionAfter)")
+            note("occlusion of the sensor spots", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found") afterTheScreenClosed=\(occlusionAfter)")
         } else {
-            note("no sensor zones left after the screen closes", "the camera view wasn't found, so not counted")
+            note("no sensor spots left after the screen closes", "the camera view wasn't found, so not counted")
         }
     }
 
-    /// Every entity of the zones, anywhere under `entities`.
-    private static func sensorZoneEntities(in entities: [Entity]) -> Int {
+    /// Every drawn patch of the spots, anywhere under `entities`.
+    private static func sensorSpotEntities(in entities: [Entity]) -> Int {
         entities.reduce(0) { count, entity in
-            count + (entity.name.hasPrefix("sensorZone") ? 1 : 0) + sensorZoneEntities(in: entity.children.map { $0 })
+            count + (entity.name.hasPrefix(SensorZoneRenderer.spotPrefix) ? 1 : 0) + sensorSpotEntities(in: entity.children.map { $0 })
         }
     }
 
-    /// The made-up chair moves to 0.75 m straight ahead of the camera, so the iPad stands inside its zone.
-    private func moveTheChairUnderTheIPad(projectID: UUID, roomID: UUID) async -> Bool {
-        guard let camera = manager.currentFrameWhileRunning?.camera.transform,
-              var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
-            note("the iPad inside the chair's zone", "no camera or no room model")
+    /// Task b91: the made-up desk moves to 0.3 m beside the made-up chair, so all of its top is within a metre of it.
+    private func moveTheDeskBesideTheChair(projectID: UUID, roomID: UUID) async -> Bool {
+        guard var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil,
+              let chair = geometry.objects.first(where: { $0.category == "chair" }),
+              let desk = geometry.objects.firstIndex(where: { $0.category == "table" }) else {
+            note("one spot marked when no top passes", "no made-up chair or desk")
             return false
         }
-        let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
-        let ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
-        guard simd_length(ahead) > 0.1 else {
-            note("the iPad inside the chair's zone", "the camera looks straight up or down")
-            return false
-        }
-        let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
-        let chairAt = position + simd_normalize(ahead) * 0.75
+        let at = chair.transform.position + SIMD3(0.3 + 0.25 + 0.3, 0, 0)
         do {
-            geometry.objects.removeAll { $0.category == "chair" }
-            geometry.objects.append(RoomObject(
-                category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
-                dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
-            ))
+            geometry.objects[desk].transform = try SpatialTransform(translation: SIMD3(at.x, chair.transform.position.y - 0.45 + 0.375, at.z))
+            geometry.objects[desk].dimensions = CodableVector3(x: 0.6, y: 0.75, z: 0.5)
             try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
             return true
         } catch {
-            note("the iPad inside the chair's zone", "not saved: \(String(describing: error))")
+            note("one spot marked when no top passes", "not saved: \(String(describing: error))")
             return false
         }
     }
 
     /// Task b89: the drive's room is walls and a floor from the planes the camera found, with nothing in it. A
-    /// made-up chair on the floor ahead and to the left of the camera, and a supply vent high ahead and to the
-    /// right, so the zones show in the `co2-placement` shot. Only this made-up room gets them.
-    private func furnishForTheZones(projectID: UUID, roomID: UUID) async {
+    /// made-up chair on the floor ahead and to the left of the camera, a supply vent high ahead and to the right,
+    /// and (task b91) a made-up desk ahead and to the right under the vent's metre, so the `co2-placement` shot has a
+    /// green patch. Only this made-up room gets them.
+    private func furnishForTheSpots(projectID: UUID, roomID: UUID) async {
         guard let camera = manager.currentFrameWhileRunning?.camera.transform,
               var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
-            note("things for the sensor zones", "no camera or no room model, so the shot has the head-height stripe only")
+            note("things for the sensor spots", "no camera or no room model, so the shot has no tops")
             return
         }
         let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
         var ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
         guard simd_length(ahead) > 0.1 else {
-            note("things for the sensor zones", "the camera looks straight up or down")
+            note("things for the sensor spots", "the camera looks straight up or down")
             return
         }
         ahead = simd_normalize(ahead)
@@ -207,10 +228,15 @@ extension IPadDrive {
         let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
         let chairAt = position + ahead * 2.0 - right * 0.7
         let ventAt = position + ahead * 2.2 + right * 0.9
+        let deskAt = position + ahead * 1.6 + right * 0.9
         do {
             geometry.objects.append(RoomObject(
                 category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
                 dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
+            ))
+            geometry.objects.append(RoomObject(
+                category: "table", transform: try SpatialTransform(translation: SIMD3(deskAt.x, floorY + 0.375, deskAt.z)),
+                dimensions: CodableVector3(x: 1.0, y: 0.75, z: 0.6)
             ))
             try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
             var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
@@ -221,9 +247,9 @@ extension IPadDrive {
                 provenance: AnnotationProvenance(placementMethod: .fixture, classificationMethod: .userEntered, detectionMethod: .manual, estimated: true)
             ))
             try await store.saveAnnotations(annotations, projectID: projectID)
-            note("things for the sensor zones", "a made-up chair 2 m ahead and to the left, a made-up supply 2.2 m ahead and to the right")
+            note("things for the sensor spots", "a made-up chair 2 m ahead and to the left, a made-up desk 1.6 m ahead and to the right, a made-up supply above and behind it")
         } catch {
-            note("things for the sensor zones", "not saved: \(String(describing: error))")
+            note("things for the sensor spots", "not saved: \(String(describing: error))")
         }
     }
 

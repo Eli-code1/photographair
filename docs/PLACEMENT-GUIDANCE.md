@@ -264,6 +264,37 @@ the app and confirmed by the user. The ranking number is not recorded.
 It no longer decides anything. The test screen under Settings > Diagnostics stays, so its
 answers can be compared with the guidance. It is not shown in the normal screens.
 
+## The CO2 sensor's spot (task b91, not part of the sampler guidance version)
+
+The CO2 sensor for the air exchange reading is placed with the camera, from the CO2 page. Its rules are not the
+sampler's: they are `MonitorPlacementCheck` in the package, the same check that runs after the reading.
+
+| Rule | Value | Where it comes from |
+|---|---|---|
+| Height above the floor | 0.5 to 2.2 m | The sources favour head height, but a closed room's CO2 mixes within minutes, and a table is where a sensor really sits. The top is the 2.2 m wall spot (Honan et al. 2026). The floor and low shelves still fail. |
+| From beds, sofas and chairs | at least 1 m | Aranet's calibration help; the UK Health and Safety Executive says over 50 cm. |
+| From doors, windows and openings | at least 1 m | Judgment, the same as the sampler guidance's "not suggested" distance. |
+| From a supply vent | at least 1 m | Judgment, the same. |
+
+What the camera shows while placing:
+
+- A flat green patch lies on each part of a table, desk, nightstand, dresser or other level furniture top (the same
+  kinds of furniture as principle 9) where every rule passes. The patch with the most room is a little stronger.
+- Only tops from 0.5 m up to 1.5 m count: a person holding the iPad sees those from above and can reach them. A
+  wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
+  the wall still passes the check (up to 2.2 m).
+- Where two tops overlap at one height (tables pushed together), each part is green once, on the larger top.
+  Each top is tried on a grid of 5 cm squares, every square with the same check the aim uses, so the green and the
+  aim can't disagree by more than half a square.
+- Nothing marks where the sensor can't go: no amber zones and no stripe on the walls (build 84 had them, and in a
+  bedroom the zones covered nearly the whole room).
+- When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
+  1.5 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
+  says "Best spot in this room".
+- The aim marker in the middle says "Good spot, place it here" over a good spot, or what to change ("A bit farther
+  from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot was chosen.
+- Place Here works wherever it aims.
+
 ## Changes
 
 - Version 1 (2026-09-27): the ten principles and how a suggestion is made.

@@ -182,6 +182,15 @@ final class CO2AirExchangeTests: XCTestCase {
         ])
     }
 
+    /// Task b92: the page no longer shows these (`placementLines` went); the texts stay for the message table.
+    func testThePlacementAdviceIsOneLineEach() {
+        XCTAssertEqual([MonitorPlacementCheck.Advice.fartherFromSeatOrBed, .raiseToHeadHeight].compactMap(AirExchangeText.placementLine), [
+            "Move the sensor at least 1 m from where people sit or sleep, so their breath doesn't reach it first.",
+            "Put the sensor on a table or shelf (about 0.5 to 2.2 m up), so it reads the room's air, not the floor's.",
+        ])
+        XCTAssertNil(AirExchangeText.placementLine(.unknown))
+    }
+
     func testDiagnosticsHoldTheReasonsAndTheCAiMIRAComparison() throws {
         var result = answer(rate: 0.3, quality: .rough, background: 880, incoming: .houseAir)
         result.reasons = [.smallExcess]
