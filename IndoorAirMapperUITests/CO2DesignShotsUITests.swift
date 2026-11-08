@@ -230,7 +230,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         let note = element("co2.air.noRate", in: app)
         XCTAssertTrue(note.waitUntilExists(timeout: 30))
         // Build 84: the line says what to do next time.
-        XCTAssertTrue(note.label.contains("leave the room for about 2 hours"), note.label)
+        XCTAssertTrue(note.label.contains("close the door and leave the room for about 2 hours"), note.label)
         both("14-past-refused-by-the-fit")
         back(app)
         // The reason is still there after reopening.
@@ -252,7 +252,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         let flat = element("co2.air.whyNot", in: app)
         XCTAssertTrue(flat.waitUntilExists(timeout: 5))
         XCTAssertTrue(flat.label.hasPrefix("The app couldn't work out the air exchange: CO2 changed by only "), flat.label)
-        XCTAssertTrue(flat.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, leave the room for about 2 hours with the sensor running, and mark when you left."), flat.label)
+        XCTAssertTrue(flat.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left."), flat.label)
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         both("16-past-refused-barely-moved")
         back(app)
@@ -369,7 +369,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(2, in: app)
         let noRate = element("co2.air.noRate", in: app)
         XCTAssertTrue(noRate.waitUntilExists(timeout: 5))
-        XCTAssertEqual(noRate.label, "CO2 fell by less than 100 ppm. Next time, leave the room for about 2 hours with the sensor running, and mark when you left.")
+        XCTAssertEqual(noRate.label, "CO2 fell by less than 100 ppm. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left.")
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists, "CAiMIRA's 0.1 stays in the file")
         both("44-new-method-no-rate")

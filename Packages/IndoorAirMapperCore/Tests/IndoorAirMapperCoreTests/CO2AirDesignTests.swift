@@ -91,10 +91,10 @@ final class CO2AirDesignTests: XCTestCase {
         // this one") and still didn't know there was no fresh air, or why. It says that first now, then why with
         // the reading's own swing and the swing the fit needs, then what to do next time.
         XCTAssertEqual(CO2SessionText.whyNotLine(.tooLittleChange, minutes: minutes(run: 90, ppm: { $0 < 45 ? 870 : 900 })),
-                       "The app couldn't work out the air exchange: CO2 changed by only 30 ppm, and it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, leave the room for about 2 hours with the sensor running, and mark when you left.")
+                       "The app couldn't work out the air exchange: CO2 changed by only 30 ppm, and it needs to rise or fall by at least 100 ppm to show how fast the air changes. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left.")
         // Refused by Work out with the people entered: the readings fit too many answers.
         XCTAssertEqual(CO2SessionText.refusalLine(.tooLittleChange),
-                       "The app couldn't work out the air exchange: these readings fit too wide a range to give one number. Next time, leave the room for about 2 hours with the sensor running, and mark when you left.")
+                       "The app couldn't work out the air exchange: these readings fit too wide a range to give one number. Next time, close the door and leave the room for about 2 hours with the sensor running, and mark when you left.")
         XCTAssertEqual(CO2SessionText.whyNotLine(.noRoomSize, minutes: []), "Scan the room first: the air exchange depends on its size.")
     }
 

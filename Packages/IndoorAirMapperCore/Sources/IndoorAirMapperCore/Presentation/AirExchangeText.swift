@@ -87,12 +87,12 @@ public enum AirExchangeText {
         switch reason {
         case .noFallReadings:
             // Build 84: the owner's night in the room, when nobody left: what to do next time comes too.
-            return "Mark when people left the room. If nobody left, next time leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running."
+            return "Mark when people left the room. If nobody left, next time close the door and leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running."
         case .tooShort:
             return "Keep reading for at least an hour and a half after people leave next time, so the app can tell how fast the air changes."
         case .tooLittleChange:
             // Build 84: in an occupied room a longer reading won't tell; an emptied one will.
-            return "CO2 fell by less than 100 ppm. Next time, leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running, and mark when you left."
+            return "CO2 fell by less than 100 ppm. Next time, close the door and leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running, and mark when you left."
         case .shorterThanHalfATimeConstant:
             return "Keep reading a few hours after people leave next time, since this room's air changes slowly."
         case .notAFall, .poorFit:
