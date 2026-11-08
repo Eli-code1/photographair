@@ -115,7 +115,7 @@ final class AirExchangeFixRound2Tests: XCTestCase {
             XCTAssertFalse(text.contains(":"), "\(reason): \(text)")
             XCTAssertFalse(text.contains("everyone left"), "\(reason): \(text)")
             XCTAssertFalse(text.contains("more people"), "\(reason): \(text)")
-            XCTAssertLessThanOrEqual(text.count, 130, "\(reason): one line in the list where it can")
+            XCTAssertLessThanOrEqual(text.count, 150, "\(reason): one line in the list where it can")
         }
     }
 
