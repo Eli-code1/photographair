@@ -254,6 +254,140 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertNil(spots.best)
     }
 
+    // MARK: - Fix round 1
+
+    /// The controller's ruling: only tops from 0.5 m up to 1.5 m, which a person sees from above and can reach.
+    func testATallWardrobeTopIsNeverDrawnOrChosenEvenWithMoreRoom() throws {
+        let table = RoomObject(category: "table", transform: try transform(1.0, 0.375, 1.5), dimensions: CodableVector3(x: 1.0, y: 0.75, z: 0.6))
+        // 1.2 m by 0.6 m, more room than the table, 1.9 m up, far from everything.
+        let wardrobe = RoomObject(category: "storage", transform: try transform(3.0, 0.95, 1.5), dimensions: CodableVector3(x: 1.2, y: 1.9, z: 0.6))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [wardrobe, table], capturedAt: date)
+        // The check alone would pass the wardrobe's top: the aim keeps 0.5 to 2.2 m.
+        XCTAssertEqual(MonitorPlacementCheck.check(position: CodableVector3(x: 3.0, y: 1.9, z: 1.5), statedHeightMeters: nil, geometry: geometry, vents: []).verdict, .fine)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        XCTAssertEqual(spots.patches.map(\.objectID), [table.id])
+        XCTAssertEqual(spots.best?.objectID, table.id)
+        XCTAssertEqual(spots.drawings.map(\.objectID), [table.id])
+        XCTAssertEqual(MonitorPlacementSpots.highestTopMeters, 1.5)
+
+        // Nor is it the marked spot when the only reachable top is by the bed.
+        let bed = RoomObject(category: "bed", transform: try transform(2.0, 0.3, 3.5), dimensions: CodableVector3(x: 1.6, y: 0.6, z: 2.0))
+        let nightstand = RoomObject(category: "table", transform: try transform(0.9, 0.275, 4.25), dimensions: CodableVector3(x: 0.45, y: 0.55, z: 0.4))
+        let bedroom = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [wardrobe, bed, nightstand], capturedAt: date)
+        let fallback = MonitorPlacementSpots.find(geometry: bedroom, vents: [])
+        XCTAssertTrue(fallback.patches.isEmpty)
+        XCTAssertEqual(fallback.fallback?.objectID, nightstand.id)
+
+        // A top right at 1.5 m still counts; one a little higher doesn't.
+        let shelf = RoomObject(category: "shelf", transform: try transform(3.0, 0.75, 1.5), dimensions: CodableVector3(x: 0.8, y: 1.5, z: 0.4))
+        let higher = RoomObject(category: "shelf", transform: try transform(1.0, 0.78, 3.0), dimensions: CodableVector3(x: 0.8, y: 1.56, z: 0.4))
+        let shelves = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [shelf, higher], capturedAt: date), vents: [])
+        XCTAssertEqual(shelves.patches.map(\.objectID), [shelf.id])
+    }
+
+    /// One top breaks two rules by a few centimetres, another breaks one rule by half a metre: fewest rules wins,
+    /// even though its shortfall is bigger, and on that top the point farthest from what it breaks.
+    func testTheMarkedSpotBreaksTheFewestRulesBeforeItIsTheFarthest() throws {
+        let bed = RoomObject(category: "bed", transform: try transform(2.0, 0.3, 3.5), dimensions: CodableVector3(x: 1.6, y: 0.6, z: 2.0))
+        // z 1.9 to 2.4: a point at z 0.95 is 0.95 m from it and 0.95 m from the door.
+        let chair = RoomObject(category: "chair", transform: try transform(3.4, 0.45, 2.15), dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5))
+        let between = RoomObject(category: "table", transform: try transform(3.4, 0.375, 0.95), dimensions: CodableVector3(x: 0.1, y: 0.75, z: 0.1))
+        let nightstand = RoomObject(category: "table", transform: try transform(0.9, 0.275, 4.25), dimensions: CodableVector3(x: 0.45, y: 0.55, z: 0.4))
+        var surfaces = try walls()
+        surfaces.append(RoomSurface(kind: .door, transform: try transform(3.4, 1.0, 0), dimensions: CodableVector3(x: 0.9, y: 2.0, z: 0.05)))
+        let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [bed, chair, between, nightstand], capturedAt: date)
+        func judge(_ point: SIMD3<Float>) -> MonitorPlacementCheck {
+            MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: [])
+        }
+        // The small table's points each break two rules, by less in all than any nightstand point breaks one.
+        let twoRules = MonitorPlacementSpots.gridPoints(on: between).map { MonitorPlacementSpots.brokenRules(judge($0)) }
+        let oneRule = MonitorPlacementSpots.gridPoints(on: nightstand).map { MonitorPlacementSpots.brokenRules(judge($0)) }
+        XCTAssertTrue(twoRules.allSatisfy { $0.count == 2 })
+        XCTAssertTrue(oneRule.allSatisfy { $0.count == 1 })
+        XCTAssertLessThan(twoRules.map(\.shortfallMeters).max() ?? 9, oneRule.map(\.shortfallMeters).min() ?? 0)
+
+        let fallback = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
+        XCTAssertEqual(fallback.objectID, nightstand.id)
+        XCTAssertEqual(MonitorPlacementSpots.brokenRules(fallback.check).shortfallMeters, oneRule.map(\.shortfallMeters).min() ?? 0, accuracy: 1e-9)
+    }
+
+    /// Every floor point of a small room is within a metre of the bed in its middle: the marked spot is the floor
+    /// point farthest from it.
+    func testTheFloorSpotIsTheFloorPointFarthestFromWhatItBreaks() throws {
+        let geometry = RoomGeometry(source: .fixture, surfaces: [
+            RoomSurface(kind: .wall, transform: try transform(1, 1.25, 0), dimensions: CodableVector3(x: 2, y: 2.5, z: 0)),
+            RoomSurface(kind: .wall, transform: try transform(1, 1.25, 2), dimensions: CodableVector3(x: 2, y: 2.5, z: 0)),
+            RoomSurface(kind: .wall, transform: try transform(0, 1.25, 1).rotatedAboutWorldY(radians: .pi / 2), dimensions: CodableVector3(x: 2, y: 2.5, z: 0)),
+            RoomSurface(kind: .wall, transform: try transform(2, 1.25, 1).rotatedAboutWorldY(radians: .pi / 2), dimensions: CodableVector3(x: 2, y: 2.5, z: 0)),
+            RoomSurface(kind: .floor, transform: try flat(1, 0, 1), dimensions: CodableVector3(x: 2, y: 2, z: 0)),
+        ], objects: [
+            RoomObject(category: "bed", transform: try transform(1, 0.3, 1), dimensions: CodableVector3(x: 1.0, y: 0.6, z: 1.0)),
+        ], capturedAt: date)
+        let floor = MonitorPlacementSpots.floorPoints(in: geometry).map(\.point)
+        XCTAssertGreaterThan(floor.count, 100)
+        let distances = floor.map { MonitorPlacementCheck.check(position: CodableVector3($0), statedHeightMeters: nil, geometry: geometry, vents: []).nearestSeatOrBedMeters ?? 0 }
+        XCTAssertLessThan(distances.max() ?? 9, 1)
+        let fallback = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
+        XCTAssertNil(fallback.objectID)
+        XCTAssertEqual(fallback.check.verdict, .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]))
+        XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, distances.max() ?? 0, accuracy: 1e-6)
+        // A corner: 0.45 m out from the bed both ways.
+        XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, (0.45 * 0.45 * 2).squareRoot(), accuracy: 1e-3)
+    }
+
+    /// Two tables pushed together, their scanned boxes overlapping 10 cm at nearly one height: each cell is green
+    /// once, on the larger table.
+    func testOverlappingTopsAtOneHeightDrawEachCellOnce() throws {
+        // x 0.9 to 2.1, top at 0.75; and x 2.0 to 2.8, top at 0.76.
+        let large = RoomObject(category: "table", transform: try transform(1.5, 0.375, 2.0), dimensions: CodableVector3(x: 1.2, y: 0.75, z: 0.8))
+        let small = RoomObject(category: "table", transform: try transform(2.4, 0.38, 2.0), dimensions: CodableVector3(x: 0.8, y: 0.76, z: 0.8))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [small, large], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let largePatch = try XCTUnwrap(spots.patches.first { $0.objectID == large.id })
+        let smallPatch = try XCTUnwrap(spots.patches.first { $0.objectID == small.id })
+        XCTAssertEqual(largePatch.areaSquareMeters, 1.2 * 0.8, accuracy: 1e-4)
+        XCTAssertEqual(smallPatch.areaSquareMeters, 0.7 * 0.8, accuracy: 1e-4)
+        XCTAssertTrue(smallPatch.points.allSatisfy { $0.x > 2.1 })
+        // A top 10 cm higher over the same spot is a different surface: both keep their cells.
+        let raised = RoomObject(category: "table", transform: try transform(2.4, 0.425, 2.0), dimensions: CodableVector3(x: 0.8, y: 0.85, z: 0.8))
+        let apart = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [raised, large], capturedAt: date), vents: [])
+        XCTAssertEqual(apart.patches.first { $0.objectID == raised.id }?.areaSquareMeters ?? 0, 0.8 * 0.8, accuracy: 1e-4)
+    }
+
+    /// One drawing per top: every rectangle of its patches as two triangles facing up, 2 cm above the top, the best
+    /// patch's triangles stronger.
+    func testEachTopIsOneMeshFacingUpJustAboveIt() throws {
+        let room = try bedroom()
+        let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: room.vents)
+        let drawings = spots.drawings
+        let tops = spots.patches.map(\.objectID).reduce(into: [UUID]()) { if !$0.contains($1) { $0.append($1) } }
+        XCTAssertEqual(drawings.map(\.objectID), tops)
+        for drawing in drawings {
+            let patches = spots.patches.filter { $0.objectID == drawing.objectID }
+            XCTAssertEqual(drawing.triangles.count, 3 * drawing.strong.count)
+            XCTAssertEqual(drawing.strong.count, 2 * patches.reduce(0) { $0 + $1.rectangles.count })
+            var area = 0.0
+            for triangle in 0..<drawing.strong.count {
+                let a = drawing.positions[Int(drawing.triangles[3 * triangle])]
+                let b = drawing.positions[Int(drawing.triangles[3 * triangle + 1])]
+                let c = drawing.positions[Int(drawing.triangles[3 * triangle + 2])]
+                let normal = simd_cross(b - a, c - a)
+                XCTAssertGreaterThan(normal.y, 0, "faces up")
+                area += Double(simd_length(normal)) / 2
+                XCTAssertEqual(a.y, (patches.first?.topY ?? 0) + MonitorPlacementSpots.drawingLiftMeters, accuracy: 1e-5)
+            }
+            XCTAssertEqual(area, patches.reduce(0) { $0 + $1.areaSquareMeters }, accuracy: 1e-4)
+            XCTAssertEqual(drawing.strong.allSatisfy { $0 }, patches.contains(where: \.isBest))
+        }
+        // The marked spot is a drawing of its own, all strong.
+        let bed = RoomObject(category: "bed", transform: try transform(2.0, 0.3, 3.5), dimensions: CodableVector3(x: 1.6, y: 0.6, z: 2.0))
+        let nightstand = RoomObject(category: "table", transform: try transform(0.9, 0.275, 4.25), dimensions: CodableVector3(x: 0.45, y: 0.55, z: 0.4))
+        let marked = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [bed, nightstand], capturedAt: date), vents: []).drawings
+        XCTAssertEqual(marked.map(\.objectID), [nightstand.id])
+        XCTAssertEqual(marked.first?.strong, [true, true])
+        XCTAssertEqual(MonitorPlacementSpots.drawingLiftMeters, 0.02)
+    }
+
     // MARK: - The words
 
     func testTheNewLinesAreCalmShortAndMessages() {
