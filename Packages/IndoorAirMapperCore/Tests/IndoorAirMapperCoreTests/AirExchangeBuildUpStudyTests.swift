@@ -10,7 +10,7 @@ import XCTest
 /// leave, half stop as they leave. The gate (the brief): wherever it gives an answer, the median error within 25
 /// percent and 90 percent of answers within 50 percent, in every bin of the true rate, every bin of the stay, and
 /// overall. Fix round 1 added flat starts that are an earlier fall's tail and drifts that stop or turn at the arrival.
-/// The table prints for the report; `AirExchangeBuildUp.isOn` must match the gate.
+/// The table prints for the report; with `AirExchangeBuildUp.isOn` on, every seed set must pass the gate.
 final class AirExchangeBuildUpStudyTests: XCTestCase {
     private let origin = Date(timeIntervalSince1970: 1_810_000_000)
     private let sensor = "Aranet4 STUDY"
@@ -164,8 +164,13 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
     ///
     /// Task b93's ruling: the test goes one way only. With the switch on, every seed set must pass; off with a passing
     /// gate is allowed. Since b93's step rule both sets pass, but they already judged the rise answer once and failed,
-    /// and the rule has changed since, so they can't give a fresh verdict: turning it on waits for one run on fresh seeds
-    /// after b93's review.
+    /// and the rule has changed since, so they couldn't give a fresh verdict.
+    ///
+    /// Task b97: the switch is on. The fresh run after b93's review (build-2 7c1204a1, `B92_STUDY_OFFSET` 500,000 and
+    /// 600,000, run once, no rule changed after) passed every bin of both: 138 and 136 answers, median error 7 and 9
+    /// percent, 100 and 99 percent within 50 percent. The default seeds here stay 200,000 and 300,000, which pass too.
+    /// A future change to the rise's rules needs a fresh verdict on sets never used: 1,100,000 and 1,200,000 (used so
+    /// far: 0, 10,000, 50,000, 90,000, 200,000, 300,000, 500,000 and 600,000).
     func testTheBuildUpAnswerPassesTheGateBeforeItIsOn() {
         let verdicts = Self.seedOffsets.map { gate(offset: $0) }
         if AirExchangeBuildUp.isOn {

@@ -106,11 +106,27 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     public var refusal: String?
     /// Task b85j: the fresh air by the free-background method (`CO2AirExchange.result`), the main result.
     /// `estimate` beside it is the CAiMIRA fit, kept for comparison. Nil until worked out, and in older files.
+    /// Task b97: the answer the reading shows. The fall's result, or the rise's rough answer once the person tapped Use
+    /// the Rough Answer (its `method` is `riseAfterPeopleCame` only then).
     public var exchange: AirExchangeResult?
+    /// Task b97: the rise after people came in, its own result (a rough rate with its range, or why it gave none),
+    /// saved by every Work Out whose form names people, also when a fall gave the answer, so the export can compare the
+    /// two methods. Nil when it wasn't read, and in older files.
+    public var riseAnswer: AirExchangeResult?
+    /// Task b97: true while the person uses the rough answer; false when a rise was read and isn't used (offered and not
+    /// used, left out, or replaced by a firm answer). Nil when no rise was ever read, and in older files: not used.
+    public var roughAnswerUsed: Bool?
+    /// Task b97: the fall's own result while the rough answer is used, so Leave It Out brings its reason back. Nil
+    /// otherwise.
+    public var fallAnswer: AirExchangeResult?
 
-    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil, exchange: AirExchangeResult? = nil) {
+    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil, exchange: AirExchangeResult? = nil,
+                riseAnswer: AirExchangeResult? = nil, roughAnswerUsed: Bool? = nil, fallAnswer: AirExchangeResult? = nil) {
         self.peopleChanges = peopleChanges
         self.exchange = exchange
+        self.riseAnswer = riseAnswer
+        self.roughAnswerUsed = roughAnswerUsed
+        self.fallAnswer = fallAnswer
         self.airChangedAt = airChangedAt
         self.airChangedSources = airChangedSources
         self.refusal = refusal

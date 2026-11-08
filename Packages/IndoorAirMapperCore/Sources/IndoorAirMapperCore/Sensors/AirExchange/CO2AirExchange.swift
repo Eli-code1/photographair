@@ -28,10 +28,12 @@ public enum CO2AirExchange {
     /// The whole reading with the people (on the longest stretch between changes of the air) rides along as the
     /// cross-check, for the export and Diagnostics; it is never the answer.
     ///
-    /// Task b92: when no fall gives a rate, the rise after people came into a settled room is read
-    /// (`AirExchangeBuildUp`, `buildUp` true while it is on); a rate from it is the answer, rough. A fall's rate always wins.
+    /// Task b92: with `buildUp` true, when no fall gives a rate, the rise after people came into a settled room is read
+    /// (`AirExchangeBuildUp`); a rate from it is the answer, rough. A fall's rate always wins. Task b97: `buildUp` is
+    /// false unless asked for (the study and its tests), so the rise is never the answer by itself even with the switch
+    /// on; Work Out reads it beside the fall with `answers`, and the person chooses it.
     public static func result(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
-                              placement: MonitorPlacementCheck?, buildUp: Bool = AirExchangeBuildUp.isOn, crossCheck: Bool = true) -> AirExchangeResult {
+                              placement: MonitorPlacementCheck?, buildUp: Bool = false, crossCheck: Bool = true) -> AirExchangeResult {
         resultAndRise(session: session, minutes: minutes, air: air, volumeCubicMeters: volumeCubicMeters, placement: placement,
                       buildUp: buildUp, crossCheck: crossCheck).result
     }
@@ -41,6 +43,17 @@ public enum CO2AirExchange {
     /// off, or the form names nobody.
     static func resultAndRise(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
                               placement: MonitorPlacementCheck?, buildUp: Bool, crossCheck: Bool) -> (result: AirExchangeResult, rise: AirExchangeResult?) {
+        let parts = fallAndRise(session: session, minutes: minutes, air: air, volumeCubicMeters: volumeCubicMeters, placement: placement,
+                                buildUp: buildUp, crossCheck: crossCheck, riseBesideAFall: false)
+        if let rise = parts.rise, rise.hasRate { return (rise, rise) }
+        return (parts.fall, parts.rise)
+    }
+
+    /// The best fall's result (its rate, or why there's none) and the rise's own try. The rise is read when `buildUp`
+    /// and the form names people, and with `riseBesideAFall` false only when no fall gives a rate. Both carry the
+    /// whole-reading cross-check, the room's size and the sensor's placement.
+    static func fallAndRise(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
+                            placement: MonitorPlacementCheck?, buildUp: Bool, crossCheck: Bool, riseBesideAFall: Bool) -> (fall: AirExchangeResult, rise: AirExchangeResult?) {
         let all = readings(minutes)
         let occupancy = occupancy(air)
         let named = occupancy.map(\.people).max() ?? 0
@@ -105,7 +118,7 @@ public enum CO2AirExchange {
             monitorNearPeople: room.monitorNearPeople, settleSkipMinutes: AirExchangeMethod.settleSkipMinutes)
         // Fix round 1 (the review's I4): the rise needs people in the room. With nobody named on the form it isn't read.
         var rise: AirExchangeResult?
-        if buildUp, !chosen.hasRate, named > 0 {
+        if buildUp, riseBesideAFall || !chosen.hasRate, named > 0 {
             // Arrivals: a row where the count went up. Every later row and every change of the air ends the rise.
             var arrivals: [Date] = []
             for (index, row) in occupancy.enumerated() where index > 0 && row.from > start && row.people > occupancy[index - 1].people {
@@ -119,7 +132,9 @@ public enum CO2AirExchange {
                                                   settleSkipMinutes: 0, stretch: tried.stretch)
                 tried.method = .riseAfterPeopleCame
             }
-            if tried.hasRate { chosen = tried }
+            tried.wholeReadingFit = withPeople?.wholeReadingFit
+            tried.volumeCubicMeters = volumeCubicMeters
+            tried.placement = placement
             rise = tried
         }
         chosen.wholeReadingFit = withPeople?.wholeReadingFit

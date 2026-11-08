@@ -140,8 +140,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task b85j: the fresh air by the free-background method, the note beside a house-air answer, and the
     // advice about where the sensor sits.
     case roomCO2AirExchange, roomCO2AirExchangeNote, roomCO2SensorPlacement
-    // Task b92: the line under an answer from CO2 rising after people came in: it is rough.
-    case roomCO2RiseAnswer
+    // Task b92: the line under an answer from CO2 rising after people came in: it is rough. Task b97: the footer
+    // under the rough answer on a reading's page, and the one under a firm answer.
+    case roomCO2RiseAnswer, roomCO2FirmAnswer
     // Task b89: the line under the aim marker while the CO2 sensor is placed, also its VoiceOver label: a good
     // spot (task b91: or the best spot in a room where no top passes), and a nudge to move (fix round 1).
     case annotateSensorSpotGood, annotateSensorSpotMove
@@ -251,8 +252,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b85j: the answer is a plain line; the note and the placement advice are worth knowing.
         case .roomCO2AirExchange:
             return .information
-        // Task b92: a plain fact about the answer, never a warning.
+        // Task b97: how rough, worth knowing before the person uses it; never a warning. The firm one's footer is a
+        // plain fact.
         case .roomCO2RiseAnswer:
+            return .shouldKnow
+        case .roomCO2FirmAnswer:
             return .information
         case .roomCO2AirExchangeNote, .roomCO2SensorPlacement:
             return .shouldKnow
@@ -355,7 +359,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 82.
         case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2StopEarly, .roomCO2ReadingElsewhere:
             return .roomScreen
-        case .roomCO2AirExchange, .roomCO2AirExchangeNote, .roomCO2SensorPlacement, .roomCO2RiseAnswer:
+        case .roomCO2AirExchange, .roomCO2AirExchangeNote, .roomCO2SensorPlacement, .roomCO2RiseAnswer, .roomCO2FirmAnswer:
             return .roomScreen
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
@@ -520,6 +524,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2AirExchange: return AirExchangeText.answerExamples
         case .roomCO2AirExchangeNote: return [AirExchangeText.oneSensorNote]
         case .roomCO2RiseAnswer: return [AirExchangeText.riseAnswerLine]
+        case .roomCO2FirmAnswer: return [AirExchangeText.firmFooterEmptyRoom, AirExchangeText.firmFooterSomeoneStayed]
         case .roomCO2SensorPlacement: return MonitorPlacementCheck.Advice.allCases.compactMap(AirExchangeText.placementLine)
         case .roomCO2ReadingElsewhere:
             return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),

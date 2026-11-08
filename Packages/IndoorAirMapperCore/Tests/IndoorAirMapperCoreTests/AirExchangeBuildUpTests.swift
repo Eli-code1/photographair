@@ -212,11 +212,14 @@ final class AirExchangeBuildUpTests: XCTestCase {
         let result = CO2AirExchange.result(session: built.session, minutes: built.minutes, air: marked(arrival: 40, people: 2), volumeCubicMeters: volume,
                                            placement: nil, buildUp: true)
         XCTAssertEqual(result.method, .riseAfterPeopleCame)
-        XCTAssertTrue(try XCTUnwrap(AirExchangeText.headline(result)).hasPrefix("Roughly "))
+        // Task b97: "About" with the unit, and said to be rough where no header says so (the past list, Review in 3D).
+        let headline = try XCTUnwrap(AirExchangeText.headline(result))
+        XCTAssertTrue(headline.hasPrefix("About "), headline)
+        XCTAssertTrue(headline.hasSuffix(" air changes an hour (a rough answer)"), headline)
         XCTAssertEqual(AirExchangeText.answerLines(result, readings: []).first,
-                       "Rough answer from CO2 rising after people came in. A fall in an empty room gives a firmer one.")
+                       "From CO2 rising after people came in, so it could be off by half. CO2 falling in an empty room gives a firm answer.")
         XCTAssertNil(AirExchangeText.incomingLine(result))
-        XCTAssertEqual(AppMessage.roomCO2RiseAnswer.kind, .information)
+        XCTAssertEqual(AppMessage.roomCO2RiseAnswer.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.roomCO2RiseAnswer.texts, [AirExchangeText.riseAnswerLine])
         var fall = result
         fall.method = .fallAfterEveryoneLeft
