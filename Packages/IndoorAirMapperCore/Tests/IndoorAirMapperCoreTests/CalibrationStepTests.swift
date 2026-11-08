@@ -131,6 +131,9 @@ final class CalibrationStepTests: XCTestCase {
 
     private struct Cuts {
         var late = 0, none = 0, readings = 0
+        /// Where the fall ended, in minutes after the return began, for each reading where it ended.
+        var offsets: [Double] = []
+        var medianOffset: Double { offsets.isEmpty ? .nan : offsets.sorted()[offsets.count / 2] }
         var rates84: [Double] = [], rates93: [Double] = []
         static func medianSize(_ errors: [Double]) -> Double {
             let sizes = errors.map(abs).sorted()
@@ -156,6 +159,7 @@ final class CalibrationStepTests: XCTestCase {
                 result.readings += 1
                 let end93 = CO2FallFinder.comeBack(after: at(0), kept: kept, medians: medians, steps: steps)
                 if let end93 {
+                    result.offsets.append(end93.timeIntervalSince(at(Double(backAt))) / 60)
                     if end93 > at(Double(backAt + 10)) { result.late += 1 }
                 } else {
                     result.none += 1
@@ -176,21 +180,29 @@ final class CalibrationStepTests: XCTestCase {
     /// take 8 of 120 readings (the step's size is read with an error of about one of its noises, which can move where a
     /// return that begins just after it is seen by a few minutes). (Fix round 1, before steps were read, ended the fall at the step itself, which is why the
     /// re-review 2 saw it never late: the step was taken for the return.) A 40 ppm return is under the upturn's 60 ppm,
-    /// so it is often late or missed even with no step. Quick: the returns 2 and 10 minutes after, 10 seeds a noise kind
-    /// (20 readings), give or take 6 of 20: the full gate's 8 of 120 (about 1 in 20) plus about two standard deviations
+    /// so it is often late or missed even with no step. Quick: a few of the returns (each test says which), 10 seeds a
+    /// noise kind (20 readings), give or take 6 of 20: the full gate's 8 of 120 (about 1 in 20) plus about two standard deviations
     /// of chance between two counts out of 20 readings, so it catches a step wait coming back but not a few minutes'
     /// drift, which the full gate holds.
-    private func assertCaught(_ name: String, step: Double, rise: Double, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertCaught(_ name: String, step: Double, rise: Double, quickDelays: [Int], fullDelays: [Int] = [2, 5, 10, 20, 30],
+                              file: StaticString = #filePath, line: UInt = #line) {
         let seeds: ClosedRange<UInt64> = full ? 1...60 : 1...10
-        for delay in full ? [2, 5, 10, 20, 30] : [2, 10] {
+        for delay in full ? fullDelays : quickDelays {
             let clean = fallWithStepAndReturn(step: step, backAt: 240 + delay, rise: rise)
             let forced = cuts(clean, backAt: 240 + delay, forced: true, seeds: seeds)
             let screened = cuts(clean, backAt: 240 + delay, forced: false, seeds: seeds)
             let noStep = cuts(fallWithStepAndReturn(step: 0, backAt: 240 + delay, rise: rise), backAt: 240 + delay, forced: false, seeds: seeds)
             let size84 = Cuts.medianSize(screened.rates84), size93 = Cuts.medianSize(screened.rates93)
-            print(String(format: "B93 S1 | %@, back %d min after | step passed in: late %d, none %d of %d | as screened: late %d, none %d | no step at all: late %d, none %d | rates b84 %d (size %.1f%%) b93 %d (size %.1f%%) |",
-                         name, delay, forced.late, forced.none, forced.readings, screened.late, screened.none, noStep.late, noStep.none,
+            print(String(format: "B93 S1 | %@, back %d min after | step passed in: late %d, none %d of %d, ends %+.0f min | as screened: late %d, none %d | no step at all: late %d, none %d, ends %+.0f min | rates b84 %d (size %.1f%%) b93 %d (size %.1f%%) |",
+                         name, delay, forced.late, forced.none, forced.readings, forced.medianOffset, screened.late, screened.none, noStep.late, noStep.none, noStep.medianOffset,
                          screened.rates84.count, size84 * 100, screened.rates93.count, size93 * 100))
+            // Fix round 1 (the review's M2): where the fall ends, for a return that begins within 5 minutes of the step.
+            // Build-2's wait read no return before 10 minutes after the step, so with the return 2 minutes after it the
+            // median end was 8 minutes after the return began (no step: 2); levelled, it must be within 4 minutes of the
+            // no-step reading's, half the wait's 8 (b93: -3 to +1).
+            if delay <= 5 {
+                XCTAssertLessThanOrEqual(forced.medianOffset, noStep.medianOffset + 4, "\(name), \(delay) minutes after: where the fall ends", file: file, line: line)
+            }
             XCTAssertLessThanOrEqual(forced.late + forced.none, noStep.late + noStep.none + (full ? 8 : 6), "\(name), \(delay) minutes after: late or never", file: file, line: line)
             // No worse than build 84's rule by the rate, as the fix round 2 tests judge it.
             XCTAssertGreaterThanOrEqual(Double(screened.rates93.count), 0.9 * Double(screened.rates84.count), "\(name), \(delay): rates", file: file, line: line)
@@ -200,12 +212,23 @@ final class CalibrationStepTests: XCTestCase {
         }
     }
 
-    func testAFortyPPMReturnSoonAfterAStepUpIsFound() {
-        assertCaught("step +60 at 240, 40 ppm back", step: 60, rise: 40)
+    /// The re-review 2's case, +60 ppm then 40 ppm back, guards the rate, not the wait: build-2's code passes its late
+    /// or never bar too, since a 40 ppm return is found worse with no step at all, and build-2 ended the fall at the step
+    /// itself whenever step and return reached build 84's 100 ppm. Fix round 1 (the review's M2): a +30 ppm step then 60
+    /// ppm back (90 together, under build 84's 100) guards the wait after a step up: build-2 read no return in the 10
+    /// minutes after the step, so where the fall ends gives it away (the check in `assertCaught`); only 2 and 5 minutes
+    /// after, where the wait bites. (At 30 minutes after, build 84's rule gave only 48 rates of 120, its best ones, so
+    /// the fix round 2 measure, which compares the medians of two different sets, says nothing there.) Quick: 2 minutes
+    /// after, each. In the quick form only the step-down test is red on build-2's code; in the full form both are.
+    func testAReturnSoonAfterAStepUpIsFound() {
+        assertCaught("step +60 at 240, 40 ppm back", step: 60, rise: 40, quickDelays: [2])
+        assertCaught("step +30 at 240, 60 ppm back", step: 30, rise: 60, quickDelays: [2], fullDelays: [2, 5])
     }
 
+    /// Guards the wait after a step down; quick: 2 and 5 minutes after (the review's M2: so the guard doesn't rest on one
+    /// case).
     func testASixtyPPMReturnSoonAfterAStepDownIsFound() {
-        assertCaught("step -60 at 240, 60 ppm back", step: -60, rise: 60)
+        assertCaught("step -60 at 240, 60 ppm back", step: -60, rise: 60, quickDelays: [2, 5])
     }
 
     // MARK: S2: only steps after the fall's start count
@@ -274,14 +297,16 @@ final class CalibrationStepTests: XCTestCase {
         let answerSteps = CO2FallFinder.stepEnds(AirExchangeScreening.setAsides(readings, room: answer))
         XCTAssertFalse(pageSteps.isEmpty, "the 90 ppm step is found")
         XCTAssertEqual(pageSteps, answerSteps)
-        // The page's own path (CO2ReadingCoach.assess) and the answer's (CO2AirExchange.result through comeBack).
-        let screened = AirExchangeScreening.setAsides(readings, room: page)
-        let kept = CO2FallFinder.keptOutsideSetAsides(minutes, setAsides: screened)
-        let pageBack = CO2FallFinder.comeBack(after: at(Double(leftAt)), kept: kept, medians: CO2AirRules.runningMedians(kept.map(\.ppm)), steps: CO2FallFinder.stepEnds(screened))
-        let answerBack = CO2FallFinder.comeBack(after: at(Double(leftAt)), minutes: minutes, room: answer)
+        // The page itself (fix round 1, the review's M5): `CO2ReadingCoach.assess` keeps each stretch it worked out under
+        // its own end, so its memory says where the page ended the fall.
+        var memory = CO2ReadingCoach.Memory()
+        let assessment = CO2ReadingCoach.assess(minutes: minutes, volumeCubicMeters: 40, airChangedAt: [], monitorNearPeople: true, memory: &memory)
+        let fall = try XCTUnwrap(assessment.fall, "\(assessment.look)")
+        let pageBack = try XCTUnwrap(memory.results.keys.first { $0.from == fall.startedAt }?.until)
+        let answerBack = CO2FallFinder.comeBack(after: fall.startedAt, minutes: minutes, room: answer)
         XCTAssertEqual(pageBack, answerBack)
         let back = try XCTUnwrap(answerBack)
-        print("B93 agreement: steps at \(pageSteps.map { $0.timeIntervalSince(start) / 60 }) min, the fall ends at \(back.timeIntervalSince(start) / 60) min")
+        print("B93 agreement: steps at \(pageSteps.map { $0.timeIntervalSince(start) / 60 }) min, the page and the answer end the fall at \(back.timeIntervalSince(start) / 60) min")
         XCTAssertGreaterThan(back, at(170), "the step is no return")
     }
 }
