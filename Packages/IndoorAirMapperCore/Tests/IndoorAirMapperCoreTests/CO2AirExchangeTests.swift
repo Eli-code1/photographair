@@ -149,7 +149,8 @@ final class CO2AirExchangeTests: XCTestCase {
 
     func testTheAnswerSaysTheRateAndWhatCameIn() {
         let outdoor = answer(rate: 2.7, quality: .good, background: 432, incoming: .outdoorLike)
-        XCTAssertEqual(AirExchangeText.headline(outdoor), "About 2.7 air changes an hour")
+        // Task b97 fix round 1 (M2): "About" means a rough answer and nothing else, so a good fall says the number.
+        XCTAssertEqual(AirExchangeText.headline(outdoor), "2.7 air changes an hour")
         XCTAssertEqual(AirExchangeText.detail(outdoor), "A room's worth of fresh air about every 22 minutes.")
         XCTAssertEqual(AirExchangeText.incomingLine(outdoor), "The air coming in held about 430 ppm of CO2, about what outdoor air holds.")
         let house = answer(rate: 0.3, quality: .rough, background: 884, incoming: .houseAir)
@@ -163,7 +164,7 @@ final class CO2AirExchangeTests: XCTestCase {
     func testThePastRowSaysTheNewAnswerFirst() {
         var finished = session(minutes: 240)
         finished.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 1)], exchange: answer(rate: 0.3, quality: .good, background: 880, incoming: .houseAir))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), "About 0.3 air changes an hour, mostly with the rest of the house")
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), "0.3 air changes an hour, mostly with the rest of the house")
         // No rate from the new method: its own reason, never the CAiMIRA refusal or number (the owner, 2026-11-06).
         finished.air?.exchange = AirExchangeResult.nothing(reason: .tooShort, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
         finished.air?.refusal = CO2AirRules.Refusal.tooLittleChange.rawValue

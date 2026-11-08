@@ -109,6 +109,25 @@ final class RoughAnswerOfferTests: XCTestCase {
         XCTAssertNil(offered.leavingOutRoughAnswer(), "nothing to leave out")
     }
 
+    /// Fix round 1 (M1): the page shows Leave It Out only where the tap can leave it out, and Use the Rough Answer only
+    /// where it can be used. A rise saved as the answer with no flag (a development file of task b92) offers neither.
+    func testTheButtonIsTheOneTheTapCanDo() throws {
+        let made = riseOnly()
+        let offered = CO2SessionAir.workedOut(made.form, answers: made.answers, before: nil)
+        XCTAssertEqual(offered.roughAnswerButton, .useIt)
+        let used = try XCTUnwrap(offered.usingRoughAnswer())
+        XCTAssertEqual(used.roughAnswerButton, .leaveItOut)
+        XCTAssertNotNil(used.leavingOutRoughAnswer())
+        let firm = fallAndRise()
+        XCTAssertNil(CO2SessionAir.workedOut(firm.form, answers: firm.answers, before: nil).roughAnswerButton)
+        var unflagged = made.form
+        unflagged.exchange = made.answers.rise
+        XCTAssertNil(unflagged.roughAnswerButton, "no button the tap can't do")
+        XCTAssertNil(unflagged.leavingOutRoughAnswer())
+        XCTAssertNil(unflagged.usingRoughAnswer())
+        XCTAssertEqual(AirExchangeText.answerKind(try XCTUnwrap(unflagged.exchange)), .rough, "still under the Rough Answer header")
+    }
+
     func testWorkingOutAgainKeepsAUsedRoughAnswerWhileNoFallGivesOne() throws {
         let made = riseOnly()
         let used = try XCTUnwrap(CO2SessionAir.workedOut(made.form, answers: made.answers, before: nil).usingRoughAnswer())
@@ -196,6 +215,31 @@ final class RoughAnswerOfferTests: XCTestCase {
         guard case .noRate = AirExchangeText.choice(for: air) else { return XCTFail("as before: its reason") }
     }
 
+    /// Fix round 1 (M5): a literal sessions file as build 85 wrote it: an `exchange` with its reason and none of the
+    /// new keys.
+    func testABuild85FileReadsAsBefore() throws {
+        let build85 = """
+        {"schemaVersion":1,"sessions":[{"id":"6C1D7B9E-2D4B-4E0C-9C7F-3B1A2B3C4D5E","roomID":"0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0",
+         "sensorID":"Aranet4 12345","purpose":"spot-reading","startedAt":"2026-11-07T19:40:00Z","stoppedAt":"2026-11-08T07:10:00Z",
+         "logReadAt":"2026-11-08T07:11:00Z","placement":{"heightMeters":1.1},"notes":"","sensorIntervalSeconds":60,
+         "air":{"peopleChanges":[{"at":"2026-11-07T19:40:00Z","people":0},{"at":"2026-11-07T20:15:00Z","people":3,"timeSource":"typed"}],
+                "airChangedAt":[],"airChangedSources":[],"airCleanerRunning":false,
+                "exchange":{"quality":"none","reasons":["noFallReadings"],"incomingAir":"unclear","settleSkipMinutes":30,"setAsides":[],
+                            "monitorNearPeople":false,"method":"fallAfterEveryoneLeft","peopleDuringFall":0,"volumeCubicMeters":40,
+                            "riskLeftOut":"noRate"}}}]}
+        """
+        let session = try XCTUnwrap(try JSONCoding.decoder().decode(CO2SessionsDocument.self, from: Data(build85.utf8)).sessions.first)
+        let air = try XCTUnwrap(session.air)
+        XCTAssertNil(air.riseAnswer)
+        XCTAssertNil(air.roughAnswerUsed)
+        XCTAssertNil(air.fallAnswer)
+        XCTAssertFalse(air.usesRoughAnswer, "a missing field means not used")
+        XCTAssertNil(air.roughAnswerOffered)
+        XCTAssertNil(air.roughAnswerButton)
+        XCTAssertEqual(AirExchangeText.choice(for: air), .noRate(try XCTUnwrap(AirExchangeText.whyNoRate(try XCTUnwrap(air.exchange)))))
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(session, whyNot: nil), AirExchangeText.whyNoRate(try XCTUnwrap(air.exchange)))
+    }
+
     func testTheExportCarriesTheRoughAnswerUsedOrNot() throws {
         let made = riseOnly()
         var session = made.built.session
@@ -260,6 +304,7 @@ final class RoughAnswerOfferTests: XCTestCase {
         firm.ratePerHour = 2.7
         firm.incomingAir = .outdoorLike
         XCTAssertEqual(AirExchangeText.answerValue(firm), "2.7 air changes an hour")
+        XCTAssertEqual(AirExchangeText.headline(firm), "2.7 air changes an hour", "fix round 1 (M2): the same words on the past list and in Review in 3D")
         XCTAssertEqual(AirExchangeText.answerKind(firm), .firm)
         XCTAssertEqual(AirExchangeText.firmFooter(firm), "From CO2 falling in the empty room.")
         var stayed = firm
