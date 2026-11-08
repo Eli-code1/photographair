@@ -35,43 +35,186 @@ enum AirExchangeTurns {
         max(AirExchangeBins.minuteNoisePPM(readings.map(\.ppm)), AirExchangeBins.levelNoisePPM(readings))
     }
 
+    // MARK: The upturn after a fall (fix round 1, the review's I2)
+
+    /// The upturn is read on the mean of the last 10 minutes of readings, not one reading's median: a return that
+    /// climbs a ppm a minute stands out of a mean long before it stands out of single readings (judgment, from the
+    /// fix round's port of the rule; the brief's 60 ppm return is found in 95 to 100 of 100 made-up readings).
+    static let upturnMeanMinutes = 10.0
+    /// The mean's noise is read at the bottom of the fall only, over the 90 minutes up to the last reading at the
+    /// bottom: the fall itself never counts as noise (the review's I2: read over the whole fall, a steep fall's own
+    /// curve read as 30 ppm of noise where the sensor gave 13).
+    static let bottomNoiseMinutes = 90.0
+    /// The bottom's level: the median of the 10-minute means over the last 30 minutes at the bottom, or, when the
+    /// curve is still falling, the lowest of the last hour plus 1.5 noises, whichever is lower. The lowest alone sits
+    /// one to two noises under a flat bottom by chance, and more the longer the bottom lasts (judgment).
+    static let bottomMedianMinutes = 30.0
+    static let bottomLowestMinutes = 60.0
+    static let bottomLowestAllowanceInNoises = 1.5
+    /// "Above the noise": four and a half noises of the 10-minute mean above the bottom's level (judgment, from the fix
+    /// round's port: with four, long flat bottoms were cut 10 to 40 percent of the time; with four and a half, never
+    /// before three time constants of the fall, while a 60 ppm return is still found 97 to 100 times in 100).
+    static let upturnNoiseMultiple = 4.5
+    /// Where the rise began: the last mean within half a noise of the bottom's level, less the mean's whole 10 minutes,
+    /// or the lowest mean of the half hour before (less 5 minutes) when that is earlier. A mean over the last 10
+    /// minutes has seen the rise for up to 10 of them before it shows, and a few minutes of rise left in a fall cost
+    /// far more than a few minutes of bottom left out (judgment).
+    static let upturnDatingBandInNoises = 0.5
+
+    /// The means of the last `upturnMeanMinutes` of readings, one at each reading; nil until that much has been read.
+    static func trailingMeans(_ kept: [(time: Date, ppm: Double)], from first: Int) -> [Double?] {
+        var means = [Double?](repeating: nil, count: kept.count)
+        guard first < kept.count else { return means }
+        var low = first
+        var sum = 0.0
+        for index in first..<kept.count {
+            sum += kept[index].ppm
+            while kept[index].time.timeIntervalSince(kept[low].time) >= upturnMeanMinutes * 60 {
+                sum -= kept[low].ppm
+                low += 1
+            }
+            guard kept[index].time.timeIntervalSince(kept[first].time) >= (upturnMeanMinutes - 1) * 60 else { continue }
+            means[index] = sum / Double(index - low + 1)
+        }
+        return means
+    }
+
+    /// The noise of a series, robustly, from its second differences `lagMinutes` apart (x(t + 2 lag) - 2 x(t + lag) +
+    /// x(t), over the square root of six): a straight slope and most of a gentle curve cancel. Nil with fewer than
+    /// `AirExchangeBins.minimumPairsPerLag` of them.
+    static func secondDifferenceNoise(_ series: [(time: Date, value: Double)], lagMinutes: Double) -> Double? {
+        let lag = lagMinutes * 60
+        var differences: [Double] = []
+        var middle = 0, far = 0
+        for index in series.indices {
+            middle = max(middle, index + 1)
+            while middle < series.count && series[middle].time.timeIntervalSince(series[index].time) < lag - 20 { middle += 1 }
+            guard middle < series.count, series[middle].time.timeIntervalSince(series[index].time) <= lag + 20 else { continue }
+            far = max(far, middle + 1)
+            while far < series.count && series[far].time.timeIntervalSince(series[index].time) < 2 * lag - 20 { far += 1 }
+            guard far < series.count, series[far].time.timeIntervalSince(series[index].time) <= 2 * lag + 20 else { continue }
+            differences.append(series[far].value - 2 * series[middle].value + series[index].value)
+        }
+        guard differences.count >= AirExchangeBins.minimumPairsPerLag else { return nil }
+        let center = AirExchangeBins.median(differences)
+        return 1.4826 * AirExchangeBins.median(differences.map { abs($0 - center) }) / 6.0.squareRoot()
+    }
+
     /// The first sustained upturn after the level fell from `from`: once the running median has fallen
     /// `CO2AirRules.minimumSwingPPM` below its highest since `from` (a clear fall, as `CO2FallFinder` reads one), the
-    /// median stays more than `turnNoiseMultiple` noises (`turnNoise`) above the lowest so far for `sustainedMinutes`.
-    /// Gives the index of the last reading within one noise of the lowest before the upturn: where the rise began, so
-    /// none of it is read as the fall. Nil when it never turned up, or never fell that far.
-    static func firstUpturnAfterAFall(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double], noise: Double? = nil) -> Int? {
-        let tail = kept.indices.filter { kept[$0].time >= from }
-        guard let firstIndex = tail.first else { return nil }
-        let unit = noise ?? turnNoise(tail.map { kept[$0] })
-        let margin = turnNoiseMultiple * unit
+    /// 10-minute mean stays more than `upturnNoiseMultiple` of its noises (read at the bottom only) above the bottom's
+    /// level for `sustainedMinutes`. Gives the index of the reading where the rise began, so none of it is read as the
+    /// fall. Nil when it never turned up, or never fell that far.
+    static func firstUpturnAfterAFall(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double]) -> Int? {
+        guard let firstIndex = kept.firstIndex(where: { $0.time >= from }) else { return nil }
+        let means = trailingMeans(kept, from: firstIndex)
+        var noiseAt: [Int: Double] = [:]
+        func noise(at bottom: Int) -> Double {
+            if let known = noiseAt[bottom] { return known }
+            let reach = kept[bottom].time.addingTimeInterval(-bottomNoiseMinutes * 60)
+            var series: [(time: Date, value: Double)] = []
+            var readings: [(time: Date, ppm: Double)] = []
+            var start = bottom
+            while start > firstIndex && kept[start - 1].time >= reach { start -= 1 }
+            for index in start...bottom {
+                readings.append(kept[index])
+                if let mean = means[index] { series.append((kept[index].time, mean)) }
+            }
+            let floor = AirExchangeBins.noiseFloorPPM / upturnMeanMinutes.squareRoot()
+            // Too little bottom to read the mean's noise: the readings' own noise, as if independent.
+            let found = secondDifferenceNoise(series, lagMinutes: upturnMeanMinutes) ?? turnNoise(readings) / upturnMeanMinutes.squareRoot()
+            noiseAt[bottom] = max(found, floor)
+            return noiseAt[bottom] ?? floor
+        }
+        func level(at bottom: Int, noise unit: Double) -> Double? {
+            let now = kept[bottom].time
+            var recent: [Double] = []
+            var lowest = Double.infinity
+            var index = bottom
+            // Back from the bottom only as far as the longer of the two looks: a long reading costs no more per minute.
+            while index >= firstIndex, now.timeIntervalSince(kept[index].time) <= max(bottomMedianMinutes, bottomLowestMinutes) * 60 {
+                if let mean = means[index] {
+                    let age = now.timeIntervalSince(kept[index].time)
+                    if age <= bottomMedianMinutes * 60 { recent.append(mean) }
+                    if age <= bottomLowestMinutes * 60 { lowest = min(lowest, mean) }
+                }
+                index -= 1
+            }
+            guard !recent.isEmpty, lowest.isFinite else { return nil }
+            return min(AirExchangeBins.median(recent), lowest + bottomLowestAllowanceInNoises * unit)
+        }
         var top = -Double.infinity
-        var lowest = Double.infinity
-        var atBottom = firstIndex
         var fell = false
+        var atBottom = firstIndex
         var above = 0
-        for index in tail {
+        for index in firstIndex..<kept.count {
             let median = medians[index]
             // Before the fall is clear, a new top starts it again from there (CO2 may still be rising as people leave).
-            if !fell, median > top {
-                top = median
-                lowest = median
+            if !fell {
+                top = max(top, median)
+                if top - median >= CO2AirRules.minimumSwingPPM { fell = true }
                 atBottom = index
-                above = 0
                 continue
             }
-            if median <= lowest { lowest = median }
-            if top - lowest >= CO2AirRules.minimumSwingPPM { fell = true }
-            if median <= lowest + margin {
+            let unit = noise(at: atBottom)
+            guard let mean = means[index], let bottomLevel = level(at: atBottom, noise: unit), mean > bottomLevel + upturnNoiseMultiple * unit else {
                 atBottom = index
                 above = 0
                 continue
             }
             above += 1
-            if fell, isSustained(kept, from: atBottom, to: index, readings: above) {
+            if isSustained(kept, from: atBottom, to: index, readings: above) {
                 var began = index
-                while began > firstIndex && medians[began] > lowest + unit { began -= 1 }
+                while began > firstIndex, let earlier = means[began], earlier > bottomLevel + upturnDatingBandInNoises * unit { began -= 1 }
+                let lagged = kept[began].time.addingTimeInterval(-upturnMeanMinutes * 60)
+                while began > firstIndex && kept[began].time > lagged { began -= 1 }
+                // Or earlier: the rise began no later than the lowest 10-minute mean of the half hour before it showed
+                // (less half the mean's minutes, where that mean sits).
+                let lookFrom = kept[atBottom].time.addingTimeInterval(-bottomMedianMinutes * 60)
+                var lowestAt: Int?
+                for candidate in firstIndex...index where kept[candidate].time >= lookFrom {
+                    guard let value = means[candidate] else { continue }
+                    if lowestAt.flatMap({ means[$0] }).map({ value < $0 }) ?? true { lowestAt = candidate }
+                }
+                if let lowestAt {
+                    var atLowest = lowestAt
+                    let middle = kept[lowestAt].time.addingTimeInterval(-upturnMeanMinutes / 2 * 60)
+                    while atLowest > firstIndex && kept[atLowest].time > middle { atLowest -= 1 }
+                    began = min(began, atLowest)
+                }
                 return began
+            }
+        }
+        return nil
+    }
+
+    /// Build 84's rule, kept beside the upturn so the fall ends at whichever comes first (the review's I2: the new
+    /// rule can only end a fall earlier, never later): once the running median has fallen
+    /// `CO2AirRules.minimumSwingPPM` below its highest since `from`, a rise of that swing above the lowest, reached
+    /// over at least `CO2AirRules.swingMedianReadings` readings after it left the bottom (within
+    /// `CO2FallFinder.levelWobblePPM`). Gives where it left the bottom.
+    static func clearRiseAfterAFall(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double]) -> Int? {
+        var top = -Double.infinity
+        var lowest = Double.infinity
+        var leftBottom: Int?
+        var fell = false
+        for index in kept.indices where kept[index].time >= from {
+            let median = medians[index]
+            if !fell, median > top {
+                top = median
+                lowest = median
+                leftBottom = index
+                continue
+            }
+            if median <= lowest {
+                lowest = median
+                leftBottom = index
+            } else if median <= lowest + CO2FallFinder.levelWobblePPM {
+                leftBottom = index
+            }
+            if top - lowest >= CO2AirRules.minimumSwingPPM { fell = true }
+            if fell, median - lowest >= CO2AirRules.minimumSwingPPM, let leftBottom, index - leftBottom >= CO2AirRules.swingMedianReadings {
+                return leftBottom
             }
         }
         return nil

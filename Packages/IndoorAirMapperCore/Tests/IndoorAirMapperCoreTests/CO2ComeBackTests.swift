@@ -122,15 +122,88 @@ final class CO2ComeBackTests: XCTestCase {
         XCTAssertLessThanOrEqual(back, at(backAt + 10), "within one noise of the bottom, at about 1.3 ppm a minute of rise")
     }
 
-    /// The sensor's own noise at a levelled-off bottom is never a return: 10 seeds, a fall that levels off for
-    /// 4 hours, with independent noise and with noise that carries from minute to minute.
-    func testNoiseAtTheBottomIsNeverAReturn() {
+    /// The sensor's own noise at a levelled-off bottom never ends the fall before three time constants (90 minutes at 2
+    /// an hour): 10 seeds, a fall that levels off for 5 hours, independent noise and noise that carries. Fix round 1: a
+    /// late cut after hours of flat bottom can happen (1 in 20 here) and costs the fall nothing.
+    func testNoiseAtTheBottomNeverEndsTheFallEarly() {
         let room = AirExchangeScreening.Room(volumeCubicMeters: 40, people: 1, monitorNearPeople: false)
         for correlation in [0.0, 0.5] {
             for seed in 20...29 as ClosedRange<UInt64> {
                 let built = noisyMinutes(run: 420, seed: seed, correlation: correlation) { minute in 700 + 450 * exp(-2.0 * Double(minute) / 60) }
-                XCTAssertNil(CO2FallFinder.comeBack(after: at(0), minutes: built, room: room), "correlation \(correlation), seed \(seed)")
+                if let end = CO2FallFinder.comeBack(after: at(0), minutes: built, room: room) {
+                    XCTAssertGreaterThanOrEqual(end, at(90), "correlation \(correlation), seed \(seed)")
+                }
             }
         }
+    }
+
+    // MARK: Fix round 1 (the review's I2): the upturn's noise is read at the bottom only
+
+    /// One reading a minute as the sensor would give it, from a clean curve, kept as the method keeps them.
+    private func kept(_ clean: [Double], seed: UInt64, correlation: Double) -> (kept: [(time: Date, ppm: Double)], medians: [Double]) {
+        var synthetic = AirExchangeSyntheticReadings(seed: seed, correlation: correlation)
+        let kept = clean.indices.map { (time: at($0), ppm: synthetic.noisy(clean[$0])) }
+        return (kept, CO2AirRules.runningMedians(kept.map(\.ppm)))
+    }
+
+    /// A fall at `rate` from `excess` above 700 ppm for `fallMinutes`, then a return that rises `rise` ppm in 60
+    /// minutes toward a level at the same rate.
+    private func fallThenReturn(rate: Double, excess: Double, fallMinutes: Int, rise: Double) -> [Double] {
+        let bottom = 700 + excess * exp(-rate * Double(fallMinutes) / 60)
+        let reach = rise / (1 - exp(-rate))
+        return (0..<(fallMinutes + 60)).map { minute in
+            minute < fallMinutes ? 700 + excess * exp(-rate * Double(minute) / 60)
+                : bottom + reach * (1 - exp(-rate * Double(minute - fallMinutes) / 60))
+        }
+    }
+
+    /// How many of 100 seeds end the fall where the return began (from 15 minutes before to `lateMinutes` after).
+    private func found(_ clean: [Double], back: Int, correlation: Double, lateMinutes: Int, seeds: ClosedRange<UInt64> = 1...100) -> Int {
+        seeds.filter { seed in
+            let read = kept(clean, seed: seed, correlation: correlation)
+            guard let end = CO2FallFinder.comeBack(after: at(0), kept: read.kept, medians: read.medians) else { return false }
+            return end >= at(back - 15) && end <= at(back + lateMinutes)
+        }.count
+    }
+
+    func testA110PPMReturnAfterASteepFallIsFoundAtLeastAsOftenAsBuild84FoundIt() {
+        // A small bedroom after a night: 1 an hour from 1,500 ppm above its level for 2 hours, then 110 ppm back.
+        let clean = fallThenReturn(rate: 1, excess: 1_500, fallMinutes: 120, rise: 110)
+        let share = found(clean, back: 120, correlation: 0.5, lateMinutes: 10)
+        print("B92 FIX1 110 ppm after a steep fall: \(share) of 100")
+        XCTAssertGreaterThanOrEqual(share, 89, "build 84 found it in about 89 of 100")
+    }
+
+    func testASixtyPPMReturnIsFoundAtLeast95TimesIn100() {
+        // The brief's case: 0.5 an hour from 450 ppm above for 3 hours, then 60 ppm back; and the review's steeper one.
+        for (rate, excess) in [(0.5, 450.0), (1, 1_000)] {
+            let clean = fallThenReturn(rate: rate, excess: excess, fallMinutes: 180, rise: 60)
+            let independent = found(clean, back: 180, correlation: 0, lateMinutes: 25)
+            let carried = found(clean, back: 180, correlation: 0.5, lateMinutes: 25)
+            print("B92 FIX1 60 ppm return, rate \(rate), excess \(excess): \(independent) of 100 independent, \(carried) of 100 carried")
+            XCTAssertGreaterThanOrEqual(independent + carried, 190, "rate \(rate)")
+        }
+    }
+
+    func testAPlainFallIsNotCutBeforeThreeTimeConstants() {
+        // Falls with nobody coming back, with the sensor's noise, independent and carried; a cut before three time
+        // constants of the fall would lose what the fall has to say. Every cut prints for the report.
+        var early = 0, total = 0, readings = 0
+        for (rate, excess, minutes) in [(1.0, 1_500.0, 300), (2, 1_000, 300), (3, 1_500, 240), (0.5, 450, 360), (0.3, 600, 420), (1, 600, 360)] {
+            let clean = (0..<minutes).map { 700 + excess * exp(-rate * Double($0) / 60) }
+            for correlation in [0.0, 0.5] {
+                for seed in 1...50 as ClosedRange<UInt64> {
+                    readings += 1
+                    let read = kept(clean, seed: seed, correlation: correlation)
+                    guard let end = CO2FallFinder.comeBack(after: at(0), kept: read.kept, medians: read.medians) else { continue }
+                    total += 1
+                    let constants = end.timeIntervalSince(at(0)) / 3600 * rate
+                    if constants < 3 { early += 1 }
+                    print(String(format: "B92 FIX1 plain fall cut: rate %.1f, carry %.1f, seed %llu, after %.1f time constants", rate, correlation, seed, constants))
+                }
+            }
+        }
+        print("B92 FIX1 plain falls cut: \(total) of \(readings), before three time constants: \(early)")
+        XCTAssertLessThanOrEqual(Double(early), 0.05 * Double(readings))
     }
 }

@@ -48,10 +48,11 @@ public enum CO2FallFinder {
     /// for `room` (a breath on the sensor, a trip outdoors) is left out, so a plume never reads as people coming back
     /// (b87b: the UI seed's house-air reading lost its answer that way). Once the running median has fallen the fit's
     /// swing (`CO2AirRules.minimumSwingPPM`) below its highest since `from`, the first sustained upturn ends it (task
-    /// b92, `AirExchangeTurns.firstUpturnAfterAFall`): the median more than three minute-noises above the lowest so far
-    /// for at least 5 minutes in a row. Build 84 waited for a rise of 100 ppm, so a return that rose less left 20 to
-    /// 60 occupied minutes in the fall and pulled the rate and the incoming air up. The time given is the last reading
-    /// at the bottom, so none of the rise is read as the fall. Nil while it hasn't, or never fell that far.
+    /// b92, `AirExchangeTurns.firstUpturnAfterAFall`): the 10-minute mean more than five of its noises, read at the
+    /// bottom only, above the bottom's level for at least 5 minutes in a row. Build 84 waited for a rise of 100 ppm,
+    /// so a return that rose less left 20 to 60 occupied minutes in the fall and pulled the rate and the incoming air
+    /// up; that rule stays beside it (`clearRiseAfterAFall`), and whichever comes first ends the fall. The time given is
+    /// where the rise began, so none of it is read as the fall. Nil while it hasn't, or never fell that far.
     public static func comeBack(after from: Date, minutes: [CO2SessionMinute], room: AirExchangeScreening.Room) -> Date? {
         let kept = keptOutsideSetAsides(minutes, setAsides: AirExchangeScreening.setAsides(CO2AirExchange.readings(minutes), room: room))
         return comeBack(after: from, kept: kept, medians: CO2AirRules.runningMedians(kept.map(\.ppm)))
@@ -65,7 +66,9 @@ public enum CO2FallFinder {
     }
 
     static func comeBack(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double]) -> Date? {
-        AirExchangeTurns.firstUpturnAfterAFall(after: from, kept: kept, medians: medians).map { kept[$0].time }
+        let found = [AirExchangeTurns.firstUpturnAfterAFall(after: from, kept: kept, medians: medians),
+                     AirExchangeTurns.clearRiseAfterAFall(after: from, kept: kept, medians: medians)].compactMap { $0 }
+        return found.min().map { kept[$0].time }
     }
 
     /// Every clear fall, oldest first. The form asks about the first only.
