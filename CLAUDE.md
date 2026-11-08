@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-07 (build 84 at the release gate: a CO2 reading stops by itself at the sensor's last safe date; the running page and Stop say what a reading still needs (the free-background method decides "enough"); Fresh air is Air exchange on screens; the CO2 sensor is placed with soft amber zones, a head-height stripe and an aim line in the camera, and the camera fills its height; a scanned room has no big button; a device without LiDAR opens to one "needs LiDAR" screen; build 83 is on TestFlight, tagged testflight-0.2.0-83; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-08 (build 85 at the release gate: the CO2 sensor's camera placing shows green patches with a moving dashed edge on furniture tops 0.5 to 1.5 m up, and "Best spot in this room" when none passes; a table top passes the height check (0.5 to 2.2 m); an unmarked return ends the empty stretch at the first sustained upturn; the sensor-step rule is judged against the local trend; the rough answer from CO2 rising is built and gated but not offered until build 86; PhotographAir has a page in the iPad's Settings app; build 84 is on TestFlight, tagged testflight-0.2.0-84; everything stays local, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 84 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 85 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture

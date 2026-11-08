@@ -1,5 +1,20 @@
 [
   {
+    "build": 85,
+    "date": "2026-11-08",
+    "title": "The CO2 sensor goes on a table",
+    "lines": [
+      "When you place the CO2 sensor with the camera, green shows where it can go: on table, desk and dresser tops, with a slowly moving dashed edge. The amber zones are gone.",
+      "If no top passes every rule, one spot is still marked: the line under the aim says \"Best spot in this room\".",
+      "A table top is now high enough for the sensor (anywhere from 0.5 to 2.2 m up).",
+      "While a reading runs, the steps say to keep the room's door closed for the whole reading.",
+      "If you come back into the room without marking it, the air exchange now stops reading the empty stretch at the first small rise, so your return doesn't pull the number off.",
+      "The sensor's own small jumps (when it recalibrates) are now told apart from a fast fall in CO2.",
+      "PhotographAir has its own page in the iPad's Settings app, with the same main switches as in the app.",
+      "A spot just below the floor shows 0 m up, and Not Placed clears a height the camera filled in."
+    ]
+  },
+  {
     "build": 84,
     "date": "2026-11-07",
     "title": "CO2 readings that say what they need",
