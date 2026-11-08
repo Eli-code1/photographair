@@ -93,4 +93,61 @@ final class CO2HeightFieldTests: XCTestCase {
         field.edited(to: "abc")
         XCTAssertNil(field.meters)
     }
+
+    // MARK: Task b92
+
+    func testASpotJustBelowTheFloorShowsZeroNotMinusZero() {
+        for y: Float in [-1.001, -1.02, -1.049] {
+            var field = CO2HeightField()
+            field.placed(at: spot(y: y), floorY: -1.0)
+            XCTAssertEqual(field.text, "0.0", "y \(y)")
+            XCTAssertEqual(field.meters, 0)
+            XCTAssertEqual(field.meters?.sign, .plus, "y \(y)")
+            XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: field.meters)), "0 m up")
+        }
+    }
+
+    func testASavedMinusZeroOrAHairBelowZeroShowsZero() {
+        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: -0.0)), "0 m up")
+        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: -0.004)), "0 m up")
+        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: 1.2)), "1.2 m up")
+    }
+
+    func testTypingMinusZeroSavesZero() {
+        var field = CO2HeightField()
+        field.edited(to: "-0.0")
+        XCTAssertEqual(field.meters?.sign, .plus)
+        XCTAssertEqual(field.meters, 0)
+    }
+
+    func testNotPlacedClearsACameraFilledHeight() {
+        var field = CO2HeightField()
+        field.placed(at: spot(y: 0.17), floorY: -1.0)
+        XCTAssertEqual(field.text, "1.2")
+        field.choseNotPlaced()
+        XCTAssertEqual(field.text, "", "the camera's height described a spot that isn't the reading's any more")
+        XCTAssertNil(field.meters)
+        XCTAssertFalse(field.isTyped)
+        field.placed(at: spot(y: 0.84), floorY: -1.0)
+        XCTAssertEqual(field.text, "1.8", "placing again fills it again")
+    }
+
+    func testNotPlacedKeepsATypedHeight() {
+        var field = CO2HeightField()
+        field.edited(to: "0.9")
+        field.choseNotPlaced()
+        XCTAssertEqual(field.text, "0.9")
+        XCTAssertTrue(field.isTyped)
+        var changed = CO2HeightField()
+        changed.placed(at: spot(y: 0.17), floorY: -1.0)
+        changed.edited(to: "1.3")
+        changed.choseNotPlaced()
+        XCTAssertEqual(changed.text, "1.3", "a filled height the person changed is theirs")
+    }
+
+    func testNotPlacedOnAnEmptyBoxLeavesItEmpty() {
+        var field = CO2HeightField()
+        field.choseNotPlaced()
+        XCTAssertEqual(field, CO2HeightField())
+    }
 }

@@ -220,6 +220,8 @@ struct CO2StartSheet: View {
             .accessibilityIdentifier("co2.start.placeWithCamera")
             Button {
                 place = .notPlaced
+                // Task b92: a height the camera filled was the camera spot's; a typed one stays.
+                heightField.choseNotPlaced()
             } label: {
                 HStack {
                     Label(CO2SessionText.notPlacedButton, systemImage: "mappin.slash")
