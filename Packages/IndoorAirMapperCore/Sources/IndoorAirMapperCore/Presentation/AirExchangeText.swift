@@ -13,8 +13,8 @@ public enum CO2AirAnswerChoice: Equatable, Sendable {
 
 /// The words for the new fresh air result (task b85j) and for where the sensor sits. CAiMIRA's number stays in the
 /// export and Settings > Diagnostics. The answer's lines are
-/// `AppMessage.roomCO2AirExchange` (information, and the one-sensor note shouldKnow); the placement advice, no longer
-/// on the CO2 page since task b92, is
+/// `AppMessage.roomCO2AirExchange` (information, and the one-sensor note shouldKnow; the build-up's rise line
+/// `AppMessage.roomCO2RiseAnswer`, information); the placement advice, no longer on the CO2 page since task b92, is
 /// `AppMessage.roomCO2SensorPlacement` (shouldKnow). How a stretch was found, the fit's numbers and reasons stay
 /// in the export, the flight recorder and Settings > Diagnostics; a screen says at most that a stretch was left out.
 public enum AirExchangeText {
@@ -65,10 +65,23 @@ public enum AirExchangeText {
         return "\(outdoorsLeftOut) It read about \(tens(readOutside)) ppm outside, a good sign it reads true."
     }
 
-    /// What the answer says under its headline: what came in, then each kind of stretch left out. The CO2 page and
-    /// the Airflow panel of Review in 3D say the same.
+    /// Task b92, kind information (`AppMessage.roomCO2RiseAnswer`): said under an answer from CO2 rising after people
+    /// came in (`AirExchangeBuildUp`), so it reads as rough wherever it shows.
+    public static let riseAnswerLine = "Rough answer from CO2 rising after people came in. A fall in an empty room gives a firmer one."
+
+    /// The rise line for an answer from the build-up, nil otherwise.
+    public static func methodLine(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate else { return nil }
+        switch result.method {
+        case .riseAfterPeopleCame: return riseAnswerLine
+        case .fallAfterEveryoneLeft, .wholeReadingWithPeople, .unknown: return nil
+        }
+    }
+
+    /// What the answer says under its headline: the rise line for a build-up answer, what came in, then each kind of
+    /// stretch left out. The CO2 page and the Airflow panel of Review in 3D say the same.
     public static func answerLines(_ result: AirExchangeResult, readings: [AirExchangeReading]) -> [String] {
-        [incomingLine(result)].compactMap { $0 } + leftOutLines(result, readings: readings)
+        [methodLine(result), incomingLine(result)].compactMap { $0 } + leftOutLines(result, readings: readings)
     }
 
     /// The answer a reading shows. With a saved new answer: its rate, or its reason. With only a CAiMIRA number from
@@ -100,7 +113,7 @@ public enum AirExchangeText {
             // Task b86, the re-review's M4: the form doesn't say how CO2 falls, and the cause can be the sensor.
             return "Check when people left and when a window or door changed, since CO2 didn't fall the way it does in an emptied room."
         case .shorterThanATimeConstant, .smallExcess, .backgroundUnsettled, .rangeOpen, .wideRange, .breathingUnsettled, .breathingDoesNotFit,
-             .shortFastFall, .monitorNearPeople, .unknown:
+             .shortFastFall, .monitorNearPeople, .fromARise, .noSettledRise, .notARise, .riseDidNotBend, .unknown:
             return noRateLine
         }
     }
