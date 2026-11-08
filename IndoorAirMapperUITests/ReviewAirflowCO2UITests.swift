@@ -106,7 +106,9 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         link.tap()
         let opened = element("co2.air.result.0", in: app)
         XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
-        XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
+        // Task b97: on the reading's page the answer is a white label and value row; the same number.
+        let number = headline.split(separator: " ").first { $0.first?.isNumber ?? false }.map(String.init) ?? headline
+        XCTAssertTrue(opened.label.contains("\(number) air changes an hour"), "the same reading: \(opened.label) for \(headline)")
         both("49-co2-reading-from-airflow-new-answer")
     }
 
