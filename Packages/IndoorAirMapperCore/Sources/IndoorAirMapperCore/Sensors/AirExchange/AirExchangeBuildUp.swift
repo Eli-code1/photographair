@@ -14,9 +14,10 @@ import Foundation
 /// set from the owner's readings, which are a test set only.
 public enum AirExchangeBuildUp {
     /// On only after the synthetic study (`AirExchangeBuildUpStudyTests`) showed, wherever it gives an answer, a
-    /// median error within 25 percent and 90 percent of answers within 50 percent (the brief's gate). See the task
-    /// b92 report for the table.
-    public static let isOn = true
+    /// median error within 25 percent and 90 percent of answers within 50 percent (the brief's gate), in every bin of
+    /// two fresh seed sets. Off since fix round 1: one of the two failed the slowest bin (7 of 8 within 50 percent).
+    /// See the task b92 report for both tables. Built and tested, so it can go on when a later study passes.
+    public static let isOn = false
     /// The study's numbers: the gate it must pass to be on.
     static let gateMedianError = 0.25
     static let gateShareWithinHalf = 0.9
