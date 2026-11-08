@@ -187,7 +187,7 @@ final class CO2AirExchangeTests: XCTestCase {
                                           verdict: .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]), monitorNearPeople: true)
         XCTAssertEqual(AirExchangeText.placementLines(check), [
             "Move the sensor at least 1 m from where people sit or sleep, so their breath doesn't reach it first.",
-            "Put the sensor at head height or a little above (about 1.1 to 2.2 m), so it reads the air people breathe.",
+            "Put the sensor on a table or shelf (about 0.5 to 2.2 m up), so it reads the room's air, not the floor's.",
         ])
         var fine = check
         fine.verdict = .fine

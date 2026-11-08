@@ -1,11 +1,12 @@
 import Foundation
 import simd
 
-/// Task b89: where the CO2 sensor shouldn't go, as shapes the camera draws while the person places it, and the
-/// head-height band. Every zone is exactly what `MonitorPlacementCheck.check` counts, so the picture and the check
-/// never disagree: a point lies in a zone of a kind exactly when the check gives that kind's advice, and in the band
-/// exactly when the check says nothing about its height. No threshold of its own: the check's constants and its
-/// own measures.
+/// Task b89: where the CO2 sensor shouldn't go, as shapes around seats and beds, windows and doors, and supply
+/// vents. Every zone is exactly what `MonitorPlacementCheck.check` counts: a point lies in a zone of a kind exactly
+/// when the check gives that kind's advice. No threshold of its own: the check's constants and its own measures.
+/// Task b91: the zones are no longer drawn (the owner: "there are yellow blobs all over the room"); the camera
+/// draws the good spots instead (`MonitorPlacementSpots`). The aim marker still reads the zones to name what it is
+/// too close to ("A bit farther from the bed").
 public struct MonitorPlacementZone: Equatable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
         /// Where people sit or sleep.
@@ -30,8 +31,8 @@ public struct MonitorPlacementZone: Equatable, Sendable {
         case grownBall(center: SIMD3<Float>, core: Double, reach: Double)
     }
 
-    /// What the camera draws, from the shape alone (fix round 1: the drawn sizes live here and are tested against
-    /// the check; the renderer reads only these).
+    /// The zone's shape as a rounded box or a ball, from the shape alone (fix round 1 of task b89: tested against the
+    /// check). Not drawn since task b91.
     public enum Drawing: Equatable, Sendable {
         /// A box of full `size` centred on `transform`, its edges and corners rounded with `cornerRadius`: the
         /// zone's box grown by the reach on every side, rounded by the reach.
@@ -92,34 +93,12 @@ public struct MonitorPlacementZone: Equatable, Sendable {
     }
 }
 
-/// Head height or a little above, as a stripe on every wall.
-public struct MonitorHeadHeightBand: Equatable, Sendable {
-    /// One wall's part of the band: a rectangle in the wall's own plane, centred on `transform`, facing the way the
-    /// wall faces.
-    public struct Strip: Equatable, Sendable {
-        public var wallID: UUID
-        public var transform: SpatialTransform
-        public var width: Float
-        public var height: Float
-    }
-
-    /// The check's floor (`RoomGeometry.floorY`).
-    public var floorY: Float
-    public var lowY: Float
-    public var highY: Float
-    public var strips: [Strip]
-
-    /// The check's own test of a height: in the band exactly when the check says nothing about height.
-    public func contains(y: Float) -> Bool {
-        let height = Double(y - floorY)
-        return height >= MonitorPlacementCheck.headHeightMeters.lowerBound && height <= MonitorPlacementCheck.headHeightMeters.upperBound
-    }
-}
-
 /// What the aim marker shows for the point in the middle of the screen.
 public struct MonitorAim: Equatable, Sendable {
     public enum Look: Equatable, Sendable {
         case good
+        /// Task b91: over the one spot marked when no top passes every rule.
+        case bestInRoom
         /// The first piece of the check's advice.
         case advice(MonitorPlacementCheck.Advice)
     }
@@ -127,34 +106,39 @@ public struct MonitorAim: Equatable, Sendable {
     public var look: Look
     /// The same check that runs after the reading, on the aimed point.
     public var check: MonitorPlacementCheck
-    /// The zone the aim sits in for the first piece of advice, drawn a little stronger.
-    public var strongZoneID: UUID?
-    /// The head-height band is drawn a little stronger when the first advice is about height.
-    public var bandIsStrong: Bool
+    /// The zone the first piece of advice is about, the nearest of its kind to the aim; nil for a good spot and for
+    /// height.
+    public var nearestZoneID: UUID?
     /// An SF Symbol name for the marker.
     public var symbol: String
     /// The short line under the marker, and its VoiceOver label.
     public var line: String
 
-    public var isGood: Bool { look == .good }
+    /// Green with a checkmark: a good spot, or the best spot in the room.
+    public var isGood: Bool {
+        switch look {
+        case .good, .bestInRoom: return true
+        case .advice: return false
+        }
+    }
 
-    /// Fix round 1: a good spot is information; a nudge to move is worth knowing, as on the CO2 page.
+    /// Fix round 1 of task b89: a good spot is information; a nudge to move is worth knowing, as on the CO2 page.
     public var messageKind: MessageKind {
         isGood ? AppMessage.annotateSensorSpotGood.kind : AppMessage.annotateSensorSpotMove.kind
     }
 
-    /// The marker and the zones look the same: the check's distances may differ, so the screen needn't redraw.
+    /// The marker looks the same: the check's distances may differ, so the screen needn't redraw.
     public func showsTheSame(as other: MonitorAim?) -> Bool {
         guard let other else { return false }
-        return look == other.look && strongZoneID == other.strongZoneID && bandIsStrong == other.bandIsStrong
-            && symbol == other.symbol && line == other.line
+        return look == other.look && nearestZoneID == other.nearestZoneID && symbol == other.symbol && line == other.line
     }
 }
 
-/// The zones of one room and its vents, made once per placing visit.
+/// The zones of one room and its vents, and its good spots, made once per placing visit.
 public struct MonitorPlacementZones: Equatable, Sendable {
     public private(set) var zones: [MonitorPlacementZone]
-    public private(set) var band: MonitorHeadHeightBand?
+    /// Task b91: what the camera draws, the good patches on furniture tops or the one marked spot.
+    public private(set) var spots: MonitorPlacementSpots
     private let geometry: RoomGeometry?
     private let vents: [HVACAnnotation]
 
@@ -181,11 +165,12 @@ public struct MonitorPlacementZones: Equatable, Sendable {
             ))
         }
         self.zones = zones
-        band = geometry.flatMap(Self.band(in:))
+        spots = MonitorPlacementSpots.find(geometry: geometry, vents: vents)
     }
 
     /// The marker's verdict for the aimed point, nil when there's no point to judge. Runs the same check as after
-    /// the reading, with no stated height: a room without a floor judges no height.
+    /// the reading, with no stated height: a room without a floor judges no height. Over the one marked spot of a
+    /// room where no top passes (task b91), it says so, whatever the check gives there.
     public func aim(at point: SIMD3<Float>?) -> MonitorAim? {
         guard let point, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return nil }
         let check = MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents)
@@ -195,20 +180,24 @@ public struct MonitorPlacementZones: Equatable, Sendable {
         case .advice(let advice): first = advice.first { $0 != .unknown }
         case .notPlaced, .unknown: return nil
         }
+        if first != nil, spots.fallback?.contains(point) == true {
+            return MonitorAim(look: .bestInRoom, check: check, nearestZoneID: nil,
+                              symbol: SensorSpotText.goodSymbol, line: SensorSpotText.bestInRoom)
+        }
         guard let first else {
-            return MonitorAim(look: .good, check: check, strongZoneID: nil, bandIsStrong: false,
+            return MonitorAim(look: .good, check: check, nearestZoneID: nil,
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.good)
         }
         let kind = Self.kind(of: first)
-        let strong = kind.flatMap { kind in
+        let nearest = kind.flatMap { kind in
             zones.filter { $0.kind == kind && $0.contains(point) }.min { $0.distance(to: point) < $1.distance(to: point) }
         }
         let look = MonitorAim.Look.advice(first)
-        return MonitorAim(look: look, check: check, strongZoneID: strong?.id, bandIsStrong: kind == nil,
-                          symbol: SensorSpotText.symbol(for: look, thing: strong?.thing), line: SensorSpotText.line(for: look, thing: strong?.thing))
+        return MonitorAim(look: look, check: check, nearestZoneID: nearest?.id,
+                          symbol: SensorSpotText.symbol(for: look, thing: nearest?.thing), line: SensorSpotText.line(for: look, thing: nearest?.thing))
     }
 
-    /// Nil for height advice: that one is the band.
+    /// Nil for height advice: no zone is about height.
     private static func kind(of advice: MonitorPlacementCheck.Advice) -> MonitorPlacementZone.Kind? {
         switch advice {
         case .fartherFromSeatOrBed: return .people
@@ -233,34 +222,6 @@ public struct MonitorPlacementZones: Equatable, Sendable {
         case .opening, .wall, .floor: return .opening
         }
     }
-
-    /// The band on every upright wall, cut to the wall's own height. None without the check's floor.
-    private static func band(in geometry: RoomGeometry) -> MonitorHeadHeightBand? {
-        guard let floorY = geometry.floorY else { return nil }
-        let lowY = floorY + Float(MonitorPlacementCheck.headHeightMeters.lowerBound)
-        let highY = floorY + Float(MonitorPlacementCheck.headHeightMeters.upperBound)
-        var strips: [MonitorHeadHeightBand.Strip] = []
-        for wall in geometry.surfaces where wall.kind == .wall {
-            let matrix = wall.transform.simdMatrix
-            let upColumn = matrix.columns.1
-            let upLength = simd_length(SIMD3(upColumn.x, upColumn.y, upColumn.z))
-            // Only a wall that stands upright carries a level stripe.
-            guard upLength > 0, upColumn.y / upLength > 0.9 else { continue }
-            let up = SIMD3(upColumn.x, upColumn.y, upColumn.z) / upLength
-            let heights = wall.worldCorners.map(\.y)
-            guard let wallLow = heights.min(), let wallHigh = heights.max() else { continue }
-            let low = max(lowY, wallLow)
-            let high = min(highY, wallHigh)
-            guard high > low else { continue }
-            let center = wall.transform.position
-            let middle = center + up * (((low + high) / 2 - center.y) / up.y)
-            var stripMatrix = matrix
-            stripMatrix.columns.3 = SIMD4(middle, 1)
-            guard let transform = try? SpatialTransform(validating: stripMatrix) else { continue }
-            strips.append(MonitorHeadHeightBand.Strip(wallID: wall.id, transform: transform, width: abs(wall.dimensions.x), height: (high - low) / up.y))
-        }
-        return MonitorHeadHeightBand(floorY: floorY, lowY: lowY, highY: highY, strips: strips)
-    }
 }
 
 /// Task b89: the short line under the aim marker while the CO2 sensor is placed, and its symbol. The owner
@@ -268,7 +229,10 @@ public struct MonitorPlacementZones: Equatable, Sendable {
 /// marker's VoiceOver label (`AppMessage.annotateSensorSpotGood` and `annotateSensorSpotMove`).
 public enum SensorSpotText {
     public static let good = "Good spot, place it here"
-    public static let higher = "A little higher"
+    /// Task b91: over the one spot marked when no top passes every rule, so the person is never left with nowhere.
+    public static let bestInRoom = "Best spot in this room"
+    /// Task b91: under 0.5 m. A table top is high enough now, so the floor and a low shelf say where to go.
+    public static let higher = "Put it on a table or shelf"
     public static let lower = "A little lower"
     public static let goodSymbol = "checkmark"
 
@@ -288,6 +252,7 @@ public enum SensorSpotText {
     public static func line(for look: MonitorAim.Look, thing: MonitorPlacementZone.Thing?) -> String {
         switch look {
         case .good: return good
+        case .bestInRoom: return bestInRoom
         case .advice(let advice):
             switch advice {
             case .fartherFromSeatOrBed, .fartherFromWindowOrDoor, .fartherFromSupplyVent:
@@ -301,7 +266,7 @@ public enum SensorSpotText {
 
     public static func symbol(for look: MonitorAim.Look, thing: MonitorPlacementZone.Thing?) -> String {
         switch look {
-        case .good: return goodSymbol
+        case .good, .bestInRoom: return goodSymbol
         case .advice(let advice):
             switch advice {
             case .fartherFromSeatOrBed, .fartherFromWindowOrDoor, .fartherFromSupplyVent:
@@ -337,6 +302,9 @@ public enum SensorSpotText {
         [higher, lower] + MonitorPlacementZone.Thing.allCases.map(fartherFrom)
     }
 
+    /// Every green line.
+    public static var goodTexts: [String] { [good, bestInRoom] }
+
     /// Every line.
-    public static var allTexts: [String] { [good] + moveTexts }
+    public static var allTexts: [String] { goodTexts + moveTexts }
 }

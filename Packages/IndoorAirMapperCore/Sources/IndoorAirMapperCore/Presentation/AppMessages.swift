@@ -141,7 +141,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // advice about where the sensor sits.
     case roomCO2AirExchange, roomCO2AirExchangeNote, roomCO2SensorPlacement
     // Task b89: the line under the aim marker while the CO2 sensor is placed, also its VoiceOver label: a good
-    // spot, and a nudge to move (fix round 1).
+    // spot (task b91: or the best spot in a room where no top passes), and a nudge to move (fix round 1).
     case annotateSensorSpotGood, annotateSensorSpotMove
 
     public var kind: MessageKind {
@@ -575,7 +575,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnswerNotSaved:
             return [SyncText.roomAnswerNotSaved]
         case .annotateSensorSpotGood:
-            return [SensorSpotText.good]
+            return SensorSpotText.goodTexts
         case .annotateSensorSpotMove:
             return SensorSpotText.moveTexts
         }
