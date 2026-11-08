@@ -20,6 +20,9 @@ struct IndoorAirMapperApp: App {
         tasks.engine = engine
         engine.askSystem = { tasks.apply($0) }
         engine.askRefresh = { tasks.scheduleRefresh() }
+        // Task b94: after the engine is wired, so a switch changed in the Settings app (Pause Sync) holds
+        // from this launch's first send on, also when iOS launches the app in the background.
+        environment.settingsAppMirror?.start()
     }
 
     var body: some Scene {
@@ -37,6 +40,8 @@ struct IndoorAirMapperApp: App {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 keepScreenAwake()
+                // Task b94: before the engine looks, so a switch changed in the Settings app counts.
+                environment.settingsAppMirror?.appCameToTheFront()
                 environment.syncEngine.appBecameActive()
                 stopCO2ReadingsPastTheirLimit(when: "the app came to the front")
             }
