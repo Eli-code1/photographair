@@ -297,6 +297,8 @@ final class AnnotateModel {
     private(set) var sensorAim: MonitorAim?
     /// Fix round 1: a changed line is spoken to VoiceOver, at most once a second, the newest one last.
     @ObservationIgnored private var spokenLinePacing = SpokenLinePacing()
+    /// Fix round 1 of task b91: the spots being worked out, cancelled when the screen closes.
+    @ObservationIgnored private var sensorZonesTask: Task<Void, Never>?
     @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
     @ObservationIgnored private var aimWatch = AimWatch()
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
@@ -413,9 +415,7 @@ final class AnnotateModel {
             let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
             roomFloorY = geometry?.spatialContext.floorY
             if mode == .placingCO2Sensor {
-                let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
-                sensorZones = zones
-                AppLog.record("sensor", "co2 sensor zones room=\(roomID.uuidString) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots))
+                startMakingSensorZones(geometry: geometry)
             }
             await refreshScanMarks()
         } catch {
@@ -484,6 +484,8 @@ final class AnnotateModel {
         refreshTask = nil
         spokenLineTask?.cancel()
         spokenLineTask = nil
+        sensorZonesTask?.cancel()
+        sensorZonesTask = nil
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -607,10 +609,33 @@ final class AnnotateModel {
     /// start of a visit.
     func debugRemakeSensorZones() async {
         guard mode == .placingCO2Sensor else { return }
+        sensorZonesTask?.cancel()
+        sensorZonesTask = nil
         let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
         sensorZones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
     }
     #endif
+
+    /// Fix round 1 of task b91: the spots are worked out away from the main thread while the placing screen goes on
+    /// (the camera, the position check, the aim); the camera draws them when they arrive. A result that arrives after
+    /// the camera closed, or after placing ended, is dropped.
+    private func startMakingSensorZones(geometry: RoomGeometry?) {
+        sensorZonesTask?.cancel()
+        let vents = annotations.hvac
+        let room = roomID.uuidString
+        let started = ProcessInfo.processInfo.systemUptime
+        sensorZonesTask = Task { [weak self] in
+            let zones = await Self.makeSensorZones(geometry: geometry, vents: vents)
+            let seconds = String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started)
+            guard let self, !Task.isCancelled, self.mode == .placingCO2Sensor else {
+                AppLog.record("sensor", "co2 sensor zones room=\(room) dropped after \(seconds) s: placing ended first")
+                return
+            }
+            self.sensorZonesTask = nil
+            self.sensorZones = zones
+            AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
+        }
+    }
 
     /// Task b91: every grid point of every top runs the check, so a furnished room is judged away from the screen.
     private nonisolated static func makeSensorZones(geometry: RoomGeometry?, vents: [HVACAnnotation]) async -> MonitorPlacementZones {
