@@ -12,6 +12,11 @@ final class CalibrationStepTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
     private func at(_ minute: Double) -> Date { start.addingTimeInterval(minute * 60) }
 
+    /// The full gates (200 seeds a row, every S1 case, 60 seeds a noise kind) take about 55 minutes in a debug build, so
+    /// they run only with `CO2_FULL_GATES=1`; by default a quick version runs, with fewer seeds and its bars scaled to
+    /// them (task b93's ruling). The full gates' numbers are in the task's report.
+    private var full: Bool { ProcessInfo.processInfo.environment["CO2_FULL_GATES"] == "1" }
+
     private var seedOffset: UInt64 {
         ProcessInfo.processInfo.environment["B93_SEED_OFFSET"].flatMap(UInt64.init) ?? 940_000
     }
@@ -51,15 +56,16 @@ final class CalibrationStepTests: XCTestCase {
     }
 
     /// The gate: at most 2 percent of stretches with a false step, in every row, for each noise kind (200 seeds each).
+    /// Quick: the gate's rows only, 40 seeds each, at most 1 false step in 40.
     func testNoFalseStepInsideASmoothCurve() {
-        let seeds = 200
-        for row in smoothRows + steeperRows {
+        let seeds = full ? 200 : 40
+        for row in smoothRows + (full ? steeperRows : []) {
             for correlation in [0.0, 0.5] {
                 let now = falseSteps(row.clean, correlation: correlation, seeds: seeds) { AirExchangeScreening.calibrationSteps($0, intervalSeconds: 60) }
                 let before = falseSteps(row.clean, correlation: correlation, seeds: seeds) { CalibrationStepReference.calibrationSteps($0) }
                 print(String(format: "B93 I5 | %@ | carry %.1f | false steps: build 84 %d of %d, b93 %d of %d |", row.name, correlation, before, seeds, now, seeds))
                 if smoothRows.contains(where: { $0.name == row.name }) {
-                    XCTAssertLessThanOrEqual(Double(now), 0.02 * Double(seeds), "\(row.name), carry \(correlation)")
+                    XCTAssertLessThanOrEqual(now, full ? 4 : 1, "\(row.name), carry \(correlation)")
                 }
             }
         }
@@ -67,9 +73,11 @@ final class CalibrationStepTests: XCTestCase {
 
     /// Real steps of +40, +70 and -60 ppm at minute 120, on a flat 800 ppm and in the middle of a fall at 0.5 an hour
     /// from 450 ppm above 700 (the fix round 2 tests' fall): found (a step that ends within 2 minutes of it) at least as
-    /// often as build 84's rule found them, for each noise kind (200 seeds each).
+    /// often as build 84's rule found them, for each noise kind (200 seeds each). Quick: 20 seeds each, and at most one
+    /// seed fewer than build 84, since one seed in 20 is chance at the closest cells (the full gate: 194 against 192 and
+    /// 182 against 166 with carried noise).
     func testRealStepsAreFoundAtLeastAsOftenAsBuild84FoundThem() {
-        let seeds = 200
+        let seeds = full ? 200 : 20
         for size in [40.0, 70, -60] {
             for (name, base) in [("flat 800 ppm", { (_: Double) in 800.0 }), ("fall at 0.5 an hour", { (minute: Double) in 700 + 450 * exp(-0.5 * minute / 60) })] {
                 let clean = (0..<360).map { base(Double($0)) + ($0 >= 120 ? size : 0) }
@@ -82,7 +90,7 @@ final class CalibrationStepTests: XCTestCase {
                         if found(CalibrationStepReference.calibrationSteps(read)) { before += 1 }
                     }
                     print(String(format: "B93 I5 real | %+.0f ppm, %@ | carry %.1f | found: build 84 %d of %d, b93 %d of %d |", size, name, correlation, before, seeds, now, seeds))
-                    XCTAssertGreaterThanOrEqual(now, before, "\(Int(size)) ppm, \(name), carry \(correlation)")
+                    XCTAssertGreaterThanOrEqual(now, before - (full ? 0 : 1), "\(Int(size)) ppm, \(name), carry \(correlation)")
                 }
             }
         }
@@ -168,18 +176,22 @@ final class CalibrationStepTests: XCTestCase {
     /// take 8 of 120 readings (the step's size is read with an error of about one of its noises, which can move where a
     /// return that begins just after it is seen by a few minutes). (Fix round 1, before steps were read, ended the fall at the step itself, which is why the
     /// re-review 2 saw it never late: the step was taken for the return.) A 40 ppm return is under the upturn's 60 ppm,
-    /// so it is often late or missed even with no step.
+    /// so it is often late or missed even with no step. Quick: the returns 2 and 10 minutes after, 10 seeds a noise kind
+    /// (20 readings), give or take 6 of 20: the full gate's 8 of 120 (about 1 in 20) plus about two standard deviations
+    /// of chance between two counts out of 20 readings, so it catches a step wait coming back but not a few minutes'
+    /// drift, which the full gate holds.
     private func assertCaught(_ name: String, step: Double, rise: Double, file: StaticString = #filePath, line: UInt = #line) {
-        for delay in [2, 5, 10, 20, 30] {
+        let seeds: ClosedRange<UInt64> = full ? 1...60 : 1...10
+        for delay in full ? [2, 5, 10, 20, 30] : [2, 10] {
             let clean = fallWithStepAndReturn(step: step, backAt: 240 + delay, rise: rise)
-            let forced = cuts(clean, backAt: 240 + delay, forced: true)
-            let screened = cuts(clean, backAt: 240 + delay, forced: false)
-            let noStep = cuts(fallWithStepAndReturn(step: 0, backAt: 240 + delay, rise: rise), backAt: 240 + delay, forced: false)
+            let forced = cuts(clean, backAt: 240 + delay, forced: true, seeds: seeds)
+            let screened = cuts(clean, backAt: 240 + delay, forced: false, seeds: seeds)
+            let noStep = cuts(fallWithStepAndReturn(step: 0, backAt: 240 + delay, rise: rise), backAt: 240 + delay, forced: false, seeds: seeds)
             let size84 = Cuts.medianSize(screened.rates84), size93 = Cuts.medianSize(screened.rates93)
             print(String(format: "B93 S1 | %@, back %d min after | step passed in: late %d, none %d of %d | as screened: late %d, none %d | no step at all: late %d, none %d | rates b84 %d (size %.1f%%) b93 %d (size %.1f%%) |",
                          name, delay, forced.late, forced.none, forced.readings, screened.late, screened.none, noStep.late, noStep.none,
                          screened.rates84.count, size84 * 100, screened.rates93.count, size93 * 100))
-            XCTAssertLessThanOrEqual(forced.late + forced.none, noStep.late + noStep.none + 8, "\(name), \(delay) minutes after: late or never", file: file, line: line)
+            XCTAssertLessThanOrEqual(forced.late + forced.none, noStep.late + noStep.none + (full ? 8 : 6), "\(name), \(delay) minutes after: late or never", file: file, line: line)
             // No worse than build 84's rule by the rate, as the fix round 2 tests judge it.
             XCTAssertGreaterThanOrEqual(Double(screened.rates93.count), 0.9 * Double(screened.rates84.count), "\(name), \(delay): rates", file: file, line: line)
             if !screened.rates84.isEmpty, !screened.rates93.isEmpty {
