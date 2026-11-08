@@ -3,8 +3,12 @@ import Foundation
 /// Which answer a finished reading shows: the new method's, its reason when it has no rate (the owner, 2026-11-06:
 /// never CAiMIRA's number on a screen then), or, for a reading worked out before this build, what it said then.
 public enum CO2AirAnswerChoice: Equatable, Sendable {
+    /// A rate: the fall's (firm), or a rough answer from the rise the person used (task b97).
     case newAnswer(AirExchangeResult)
     case noRate(String)
+    /// Task b97: no fall gave a number, the rise after people came in did, and the person hasn't used it: the reading's
+    /// page offers it under the fall's reason (`reason`). Everywhere else this reads as `noRate(reason)`.
+    case roughOffered(AirExchangeResult, reason: String)
     /// Worked out before task b85j: a CAiMIRA number saved and no new answer. Asks to be worked out again.
     case legacy
     /// Nothing worked out yet (or only a refusal from before task b85j): the page's own lines.
@@ -20,13 +24,17 @@ public enum CO2AirAnswerChoice: Equatable, Sendable {
 public enum AirExchangeText {
     // MARK: The answer
 
-    /// "About 0.3 air changes an hour", "Roughly 0.3 air changes an hour" for a rough one, "..., mostly with the
-    /// rest of the house" when house air came in. Nil without a rate.
+    /// The past list's and Review in 3D's words for an answer: a fall's are its row's value on the reading's page,
+    /// "0.3 air changes an hour" ("Roughly 0.3 ..." for a rough fall, "..., mostly with the rest of the house" when
+    /// house air came in). Task b97: a rough answer from the rise, used, "About 0.8 air changes an hour (a rough
+    /// answer)", so it reads as rough where no header says so. Fix round 1 (M2, the controller's ruling): "About" means
+    /// a rough answer and nothing else, so a good fall no longer says it. Nil without a rate.
     public static func headline(_ result: AirExchangeResult) -> String? {
         guard result.hasRate, let rate = result.ratePerHour else { return nil }
-        let lead = result.quality == .good ? "About" : "Roughly"
-        let withHouse = result.incomingAir == .houseAir ? ", mostly with the rest of the house" : ""
-        return "\(lead) \(rateText(rate)) air changes an hour\(withHouse)"
+        switch answerKind(result) {
+        case .rough: return "About \(rateText(rate)) air changes an hour (a rough answer)"
+        case .firm: return answerValue(result)
+        }
     }
 
     /// "A room's worth of fresh air about every 3 hours." with outdoor-like air, "A room's worth of air about
@@ -65,9 +73,66 @@ public enum AirExchangeText {
         return "\(outdoorsLeftOut) It read about \(tens(readOutside)) ppm outside, a good sign it reads true."
     }
 
-    /// Task b92, kind information (`AppMessage.roomCO2RiseAnswer`): said under an answer from CO2 rising after people
-    /// came in (`AirExchangeBuildUp`), so it reads as rough wherever it shows.
-    public static let riseAnswerLine = "Rough answer from CO2 rising after people came in. A fall in an empty room gives a firmer one."
+    /// Task b97, kind shouldKnow (`AppMessage.roomCO2RiseAnswer`): the one footer line under a rough answer from CO2
+    /// rising after people came in (`AirExchangeBuildUp`), offered or used, and the line under it in Review in 3D, so it
+    /// reads as rough wherever it shows. "Off by half": the rise is accepted only when its range is within 50 percent
+    /// either side (`AirExchangeBuildUp.largestRangeShare`). Task b92's line before it said "a firmer one".
+    public static let riseAnswerLine = "From CO2 rising after people came in, so it could be off by half. CO2 falling in an empty room gives a firm answer."
+
+    // MARK: Task b97: rough answer and firm answer on a stopped reading's page
+
+    /// Which kind an answer with a rate is: rough from the rise after people came in, firm from a fall.
+    public enum AnswerKind: Equatable, Sendable {
+        case rough, firm
+    }
+
+    public static func answerKind(_ result: AirExchangeResult) -> AnswerKind {
+        switch result.method {
+        case .riseAfterPeopleCame: return .rough
+        case .fallAfterEveryoneLeft, .wholeReadingWithPeople, .unknown: return .firm
+        }
+    }
+
+    /// The section headers, labels (the owner: "evident, like rough answer vs exact answer"; "firm", since no air
+    /// exchange number is exact). The rough header stays after the person uses it.
+    public static let roughHeader = "Rough Answer"
+    public static let firmHeader = "Firm Answer"
+    /// The white row's label; its value carries the unit.
+    public static let answerRowLabel = "Air exchange"
+    /// The buttons: a real choice the person makes. Leave It Out takes it back with no dialog.
+    public static let useRoughAnswer = "Use the Rough Answer"
+    public static let leaveOutRoughAnswer = "Leave It Out"
+    /// Kind information (`AppMessage.roomCO2FirmAnswer`): the footer line under a firm answer. A fall where someone
+    /// stayed in the room wasn't in an empty room, so it says so.
+    public static let firmFooterEmptyRoom = "From CO2 falling in the empty room."
+    public static let firmFooterSomeoneStayed = "From CO2 falling after people left."
+
+    public static func firmFooter(_ result: AirExchangeResult) -> String {
+        result.peopleDuringFall > 0 ? firmFooterSomeoneStayed : firmFooterEmptyRoom
+    }
+
+    /// The white row's value: "About 0.8 air changes an hour" for a rough answer, "2.7 air changes an hour" for a firm
+    /// one ("Roughly 2.7 ..." for a fall that is itself rough, the word the past list uses), with "..., mostly with the
+    /// rest of the house" when house air came in. Nil without a rate.
+    public static func answerValue(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate, let rate = result.ratePerHour else { return nil }
+        switch answerKind(result) {
+        case .rough:
+            return "About \(rateText(rate)) air changes an hour"
+        case .firm:
+            let lead = result.quality == .good ? "" : "Roughly "
+            let withHouse = result.incomingAir == .houseAir ? ", mostly with the rest of the house" : ""
+            return "\(lead)\(rateText(rate)) air changes an hour\(withHouse)"
+        }
+    }
+
+    /// The fall's reason, said first above a rough answer the person used (above an offered one it comes with
+    /// `CO2AirAnswerChoice.roughOffered`). Nil otherwise.
+    public static func firmReasonLine(for air: CO2SessionAir) -> String? {
+        guard air.usesRoughAnswer else { return nil }
+        guard let fall = air.fallAnswer else { return noRateLine }
+        return whyNoRate(fall) ?? noRateLine
+    }
 
     /// The rise line for an answer from the build-up, nil otherwise.
     public static func methodLine(_ result: AirExchangeResult) -> String? {
@@ -89,7 +154,9 @@ public enum AirExchangeText {
     public static func choice(for air: CO2SessionAir) -> CO2AirAnswerChoice {
         guard let exchange = air.exchange else { return air.estimate == nil ? .notWorkedOut : .legacy }
         if exchange.hasRate { return .newAnswer(exchange) }
-        return .noRate(whyNoRate(exchange) ?? noRateLine)
+        let reason = whyNoRate(exchange) ?? noRateLine
+        if let rise = air.roughAnswerOffered { return .roughOffered(rise, reason: reason) }
+        return .noRate(reason)
     }
 
     /// Why the new method has no rate, what to do first and why after, in calm words that fit one line of the
@@ -131,7 +198,7 @@ public enum AirExchangeText {
     public static func panelAnswer(for air: CO2SessionAir) -> AirExchangeResult? {
         switch choice(for: air) {
         case .newAnswer(let exchange): return exchange
-        case .noRate, .legacy, .notWorkedOut: return nil
+        case .noRate, .roughOffered, .legacy, .notWorkedOut: return nil
         }
     }
 
@@ -249,6 +316,16 @@ public enum AirExchangeText {
             texts += [headline(result), detail(result), incomingLine(result)].compactMap { $0 }
         }
         texts += [breathLeftOut, outdoorsLeftOut, outdoorsLeftOut(readOutside: 420), legacyLine, legacyRowLine]
+        // Task b97: the headers, the row, its values and the buttons.
+        var rise = outdoor
+        rise.method = .riseAfterPeopleCame
+        rise.quality = .rough
+        rise.reasons = [.fromARise]
+        rise.ratePerHour = 0.8
+        rise.backgroundPPM = nil
+        rise.incomingAir = .unclear
+        texts += [roughHeader, firmHeader, answerRowLabel, useRoughAnswer, leaveOutRoughAnswer]
+        texts += [answerValue(rise), answerValue(outdoor), answerValue(house), headline(rise), detail(rise)].compactMap { $0 }
         for reason in AirExchangeResult.Reason.allCases {
             var none = AirExchangeResult.nothing(reason: reason, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
             none.reasons = [reason]

@@ -15,9 +15,11 @@ import Foundation
 public enum AirExchangeBuildUp {
     /// On only after the synthetic study (`AirExchangeBuildUpStudyTests`) showed, wherever it gives an answer, a
     /// median error within 25 percent and 90 percent of answers within 50 percent (the brief's gate), in every bin of
-    /// two fresh seed sets. Off since fix round 1: one of the two failed the slowest bin (7 of 8 within 50 percent).
-    /// See the task b92 report for both tables. Built and tested, so it can go on when a later study passes.
-    public static let isOn = false
+    /// two fresh seed sets. Off since task b92's fix round 1 (one set failed the slowest bin, 7 of 8 within 50 percent).
+    /// On since task b97: the fresh gate on build-2 7c1204a1 (after task b93) passed every bin on seeds 500,000 and
+    /// 600,000, run once with no rule changed after. On means the rise is read on Work Out and offered on the reading's
+    /// page; it is the answer only when the person uses it (`CO2SessionAir.usingRoughAnswer`).
+    public static let isOn = true
     /// The study's numbers: the gate it must pass to be on.
     static let gateMedianError = 0.25
     static let gateShareWithinHalf = 0.9

@@ -169,8 +169,10 @@ final class AppMessagesTests: XCTestCase {
         .roomCO2AirExchange: .information,
         .roomCO2AirExchangeNote: .shouldKnow,
         .roomCO2SensorPlacement: .shouldKnow,
-        // Task b92: the line under an answer from CO2 rising after people came in.
-        .roomCO2RiseAnswer: .information,
+        // Task b92: the line under an answer from CO2 rising after people came in. Task b97: the rough answer's
+        // footer, worth knowing before it's used; the firm answer's footer, a plain fact.
+        .roomCO2RiseAnswer: .shouldKnow,
+        .roomCO2FirmAnswer: .information,
         // Task b89: the line under the aim marker while the CO2 sensor is placed: a good spot is information, a
         // nudge to move is worth knowing (fix round 1).
         .annotateSensorSpotGood: .information,

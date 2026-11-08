@@ -520,16 +520,21 @@ import Observation
         let minutes = minutes(of: session)
         let placement = placementCheck(of: session)
         // The CAiMIRA fit for comparison, and the free-background method (task b85j), the answer the page shows.
-        let (result, exchange) = await Task.detached(priority: .userInitiated) {
+        // Task b97: the rise after people came in beside it, offered on the page and never the answer by itself.
+        let (result, answers) = await Task.detached(priority: .userInitiated) {
             (Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) },
-             CO2AirExchange.withRisk(CO2AirExchange.result(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: placement),
+             CO2AirExchange.withRisk(CO2AirExchange.answers(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: placement),
                                      air: air, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes)))
         }.value
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
-        var saved = air
-        saved.exchange = exchange
+        let before = sessions[index].air
+        var saved = CO2SessionAir.workedOut(air, answers: answers, before: before)
+        let exchange = answers.firm
         let caimira = try? result.get()
         AppLog.record("sensor", "co2 air exchange id=\(sessionID.uuidString) \(AirExchangeText.recorderLine(exchange, caimira: caimira))")
+        if let rise = answers.rise {
+            AppLog.record("sensor", "co2 air rise id=\(sessionID.uuidString) roughAnswerUsed=\(saved.usesRoughAnswer) usedBefore=\(before?.usesRoughAnswer ?? false) \(AirExchangeText.recorderLine(rise, caimira: nil))")
+        }
         Self.lastAirExchangeRows = AirExchangeText.diagnosticsRows(exchange, caimira: caimira)
         switch result {
         case .success(let estimate):
@@ -541,6 +546,31 @@ import Observation
         }
         sessions[index].air = saved
         saveSessions()
+    }
+
+    /// Task b97: Use the Rough Answer on a stopped reading's page. The rise's answer becomes the reading's, rough,
+    /// until Leave It Out or a later Work Out that finds a fall.
+    func useRoughAnswer(of sessionID: UUID) {
+        guard workingOutAirOf == nil, let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              let used = sessions[index].air?.usingRoughAnswer() else { return }
+        sessions[index].air = used
+        saveSessions()
+        AppLog.record("sensor", "co2 rough answer used id=\(sessionID.uuidString) \(Self.rateAndRange(used.exchange))")
+    }
+
+    /// Task b97: Leave It Out, the way back, with no dialog: the offer comes back as it was.
+    func leaveOutRoughAnswer(of sessionID: UUID) {
+        guard workingOutAirOf == nil, let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              let left = sessions[index].air?.leavingOutRoughAnswer() else { return }
+        sessions[index].air = left
+        saveSessions()
+        AppLog.record("sensor", "co2 rough answer left out id=\(sessionID.uuidString) \(Self.rateAndRange(left.riseAnswer))")
+    }
+
+    private static func rateAndRange(_ result: AirExchangeResult?) -> String {
+        let rate = result?.ratePerHour.map { String(format: "%.2f", $0) } ?? "none"
+        let range = result?.rateRange.map { String(format: "%.2f to %.2f", $0.lowerBound, $0.upperBound) } ?? "none"
+        return "rate=\(rate) range=\(range)"
     }
 
     /// Build 84: what the running reading still needs, by the free-background method (`CO2ReadingCoach`). The page

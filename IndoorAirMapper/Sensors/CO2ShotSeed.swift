@@ -32,6 +32,7 @@ import IndoorAirMapperCore
         switch name {
         case "past": builder.addPast()
         case "exchange": builder.addNewAnswers()
+        case "rough": builder.addRoughAnswer()
         case "falls": builder.addFalls()
         case "logs": builder.addLogCases()
         case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
@@ -127,6 +128,37 @@ import IndoorAirMapperCore
             }, workOutIn: 144, air: { session in
                 CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 20), .init(at: session.startedAt.addingTimeInterval(40 * 60), people: 0)],
                               airCleanerRunning: false)
+            })
+        }
+
+        /// Task b97: a saved answer of made-up numbers, as Work Out saves it.
+        private static func result(_ json: String) -> AirExchangeResult {
+            // Only ever these made-up numbers, so a failure here is a mistake in this file.
+            try! JSONDecoder().decode(AirExchangeResult.self, from: Data(json.utf8))
+        }
+
+        private static let noFallJSON = """
+            {"quality":"none","reasons":["noFallReadings"],"incomingAir":"unclear","settleSkipMinutes":30,"setAsides":[],"monitorNearPeople":false,
+            "method":"fallAfterEveryoneLeft","peopleDuringFall":0,"riskLeftOut":"noRate"}
+            """
+
+        private static let riseJSON = """
+            {"quality":"rough","reasons":["fromARise"],"ratePerHour":0.8,"rateRange":[0.5,1.1],"incomingAir":"unclear","settleSkipMinutes":0,"setAsides":[],
+            "monitorNearPeople":false,"method":"riseAfterPeopleCame","peopleDuringFall":0,"riskLeftOut":"incomingAirUnclear"}
+            """
+
+        /// Task b97: three people came into a settled room and nobody left, so no fall gives a number and the rise
+        /// gives a rough one, offered on the reading's page (made-up numbers, the rise's answer saved as Work Out saves it).
+        mutating func addRoughAnswer() {
+            addFinished(hoursAgo: 5, minutes: 220, ppm: { minute in
+                minute < 40 ? 600 + minute % 3 : 600 + Int(900 * (1 - exp(-0.8 * Double(minute - 40) / 60))) + minute % 3
+            }, air: { session in
+                var air = CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 0), .init(at: session.startedAt.addingTimeInterval(40 * 60), people: 3)],
+                                        airCleanerRunning: false)
+                air.exchange = Self.result(Self.noFallJSON)
+                air.riseAnswer = Self.result(Self.riseJSON)
+                air.roughAnswerUsed = false
+                return air
             })
         }
 

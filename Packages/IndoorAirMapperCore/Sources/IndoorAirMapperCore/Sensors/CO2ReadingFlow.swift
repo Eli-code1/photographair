@@ -296,6 +296,8 @@ extension CO2SessionText {
             switch AirExchangeText.choice(for: air) {
             case .newAnswer(let exchange): return AirExchangeText.headline(exchange)
             case .noRate(let line): return line
+            // Task b97: the offer lives on the reading's page; the row says the reason, as before.
+            case .roughOffered(_, let reason): return reason
             case .legacy: return AirExchangeText.legacyRowLine
             case .notWorkedOut: break
             }

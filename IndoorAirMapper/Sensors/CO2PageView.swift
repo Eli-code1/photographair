@@ -431,32 +431,16 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
                     .plainLine()
             }
-        } else if let air = session.air, case .newAnswer(let exchange) = AirExchangeText.choice(for: air), let headline = AirExchangeText.headline(exchange) {
+        } else if let air = session.air, case .newAnswer(let exchange) = AirExchangeText.choice(for: air), let value = AirExchangeText.answerValue(exchange) {
             // Task b85j: the free-background answer is the one shown; CAiMIRA's number stays in the file and Diagnostics.
-            Section {
-                StatusLine(headline: headline, detail: AirExchangeText.detail(exchange), isMuted: isStale, identifier: "co2.air.result.0")
-                    .plainLine()
-                    .id(answerAnchor)
-                ForEach(Array(exchangeLines(exchange).enumerated()), id: \.offset) { index, line in
-                    Text(line)
-                        .detailLine()
-                        .accessibilityIdentifier("co2.air.exchange.\(index)")
-                        .plainLine()
-                }
-                if exchange.incomingAir == .houseAir {
-                    Text(AirExchangeText.oneSensorNote)
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("co2.air.oneSensor")
-                        .plainLine()
-                }
-                if air.airCleanerRunning == true {
-                    Text(CO2SessionText.airCleanerLine)
-                        .detailLine()
-                        .accessibilityIdentifier("co2.air.cleanerLine")
-                        .plainLine()
-                }
-                staleLine
+            // Task b97: a used rough answer shows as rough, with its way back.
+            switch AirExchangeText.answerKind(exchange) {
+            case .firm: firmAnswer(exchange, air: air, value: value)
+            case .rough: roughAnswer(value: value, reason: AirExchangeText.firmReasonLine(for: air), isTheAnswer: true, button: air.roughAnswerButton)
             }
+        } else if let air = session.air, case .roughOffered(let rise, let reason) = AirExchangeText.choice(for: air), let value = AirExchangeText.answerValue(rise) {
+            // Task b97: no fall gave a number, the rise did: offered, never used by itself.
+            roughAnswer(value: value, reason: reason, isTheAnswer: false, button: air.roughAnswerButton)
         } else if let air = session.air, case .noRate(let line) = AirExchangeText.choice(for: air) {
             // The owner, 2026-11-06: with no rate from the new method, its reason and what to do next time, never
             // CAiMIRA's number.
@@ -482,6 +466,105 @@ struct CO2AirSection: View {
                 staleLine
             }
         }
+    }
+
+    /// Task b97 (the owner's choices of 2026-11-08): the firm answer, from a fall, in a white label and value row under
+    /// its header, then its lines as before.
+    @ViewBuilder private func firmAnswer(_ exchange: AirExchangeResult, air: CO2SessionAir, value: String) -> some View {
+        Section {
+            answerRow(value, identifier: "co2.air.result.0")
+                .id(answerAnchor)
+        } header: {
+            Text(AirExchangeText.firmHeader)
+                .accessibilityIdentifier("co2.air.answerHeader")
+        } footer: {
+            Text(AirExchangeText.firmFooter(exchange))
+                .accessibilityIdentifier("co2.air.firm.footer")
+        }
+        Section {
+            if let detail = AirExchangeText.detail(exchange) {
+                Text(detail)
+                    .detailLine()
+                    .accessibilityIdentifier("co2.air.detail")
+                    .plainLine()
+            }
+            ForEach(Array(exchangeLines(exchange).enumerated()), id: \.offset) { index, line in
+                Text(line)
+                    .detailLine()
+                    .accessibilityIdentifier("co2.air.exchange.\(index)")
+                    .plainLine()
+            }
+            if exchange.incomingAir == .houseAir {
+                Text(AirExchangeText.oneSensorNote)
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("co2.air.oneSensor")
+                    .plainLine()
+            }
+            if air.airCleanerRunning == true {
+                Text(CO2SessionText.airCleanerLine)
+                    .detailLine()
+                    .accessibilityIdentifier("co2.air.cleanerLine")
+                    .plainLine()
+            }
+            staleLine
+        }
+    }
+
+    /// Task b97: the rough answer from CO2 rising after people came in, offered (Use the Rough Answer) or used (Leave It
+    /// Out). The reason no fall gave a number comes first, as with no answer; the header stays Rough Answer after it's
+    /// used. Stale, the row is muted and the button waits for Work Out, as the beta section does. Fix round 1 (M1): the
+    /// button is the one the saved answer says the tap can do (`CO2SessionAir.roughAnswerButton`), so the page and
+    /// Leave It Out always agree.
+    @ViewBuilder private func roughAnswer(value: String, reason: String?, isTheAnswer: Bool, button: CO2SessionAir.RoughAnswerButton?) -> some View {
+        if let reason {
+            Section {
+                StatusLine(mark: .info, headline: reason, isMuted: isStale, identifier: "co2.air.noRate")
+                    .plainLine()
+                    .id(answerAnchor)
+            }
+        }
+        Section {
+            answerRow(value, identifier: isTheAnswer ? "co2.air.result.0" : "co2.air.rough.offer")
+                .id(reason == nil ? answerAnchor : "co2.air.rough.row")
+        } header: {
+            Text(AirExchangeText.roughHeader)
+                .accessibilityIdentifier("co2.air.answerHeader")
+        } footer: {
+            // Kind shouldKnow: a calm line in the normal text color.
+            Text(AirExchangeText.riseAnswerLine)
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("co2.air.rough.footer")
+        }
+        Section {
+            if !isStale, let button {
+                switch button {
+                case .useIt:
+                    Button(AirExchangeText.useRoughAnswer) { model.useRoughAnswer(of: session.id) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("co2.air.rough.use")
+                        .plainLine()
+                case .leaveItOut:
+                    Button(AirExchangeText.leaveOutRoughAnswer) { model.leaveOutRoughAnswer(of: session.id) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("co2.air.rough.leaveOut")
+                        .plainLine()
+                }
+            }
+            staleLine
+        }
+    }
+
+    /// A calculated value: one white label and value row, its unit in the value.
+    private func answerRow(_ value: String, identifier: String) -> some View {
+        LabeledContent(AirExchangeText.answerRowLabel) {
+            Text(value)
+                .foregroundStyle(isStale ? Color.secondary : Color.primary)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        }
+        .foregroundStyle(isStale ? Color.secondary : Color.primary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
     }
 
     /// What came in, and what was left out of the reading, under the answer.

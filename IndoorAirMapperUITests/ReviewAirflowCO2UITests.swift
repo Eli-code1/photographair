@@ -90,7 +90,9 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         let app = openAirflowTab(seed: "exchange")
         let answer = element("review.airflowCO2Answer", in: app)
         XCTAssertTrue(answer.waitUntilExists(timeout: 10))
-        XCTAssertTrue(answer.label.hasPrefix("About "), answer.label)
+        // Task b97 fix round 1 (M2): "About" means a rough answer only; this firm one says the number.
+        XCTAssertFalse(answer.label.hasPrefix("About "), answer.label)
+        XCTAssertTrue(answer.label.contains(" air changes an hour"), answer.label)
         XCTAssertTrue(element("review.airflowCO2Answer.line.0", in: app).label.contains("ppm of CO2"), element("review.airflowCO2Answer.line.0", in: app).label)
         XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
         // No number in the legend over the room.
@@ -106,7 +108,9 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         link.tap()
         let opened = element("co2.air.result.0", in: app)
         XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
-        XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
+        // Task b97: on the reading's page the answer is a white label and value row; the same number.
+        let number = headline.split(separator: " ").first { $0.first?.isNumber ?? false }.map(String.init) ?? headline
+        XCTAssertTrue(opened.label.contains("\(number) air changes an hour"), "the same reading: \(opened.label) for \(headline)")
         both("49-co2-reading-from-airflow-new-answer")
     }
 
