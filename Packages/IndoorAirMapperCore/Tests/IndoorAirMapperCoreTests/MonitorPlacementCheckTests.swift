@@ -1,8 +1,8 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Where the CO2 monitor sits: head height or a little above, a metre clear of seats and beds, away from
-/// windows, doors and supply vents. A made-up 4 m by 4 m bedroom.
+/// Where the CO2 monitor sits: on a table or shelf top up to the 2.2 m wall spot (task b91), a metre clear of
+/// seats and beds, away from windows, doors and supply vents. A made-up 4 m by 4 m bedroom.
 final class MonitorPlacementCheckTests: XCTestCase {
     private func transform(_ x: Float, _ y: Float, _ z: Float) throws -> SpatialTransform {
         try SpatialTransform(translation: SIMD3(x, y, z))
@@ -35,7 +35,49 @@ final class MonitorPlacementCheckTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(check.nearestSeatOrBedMeters), 0.3, accuracy: 0.001)
         XCTAssertEqual(try XCTUnwrap(check.heightAboveFloorMeters), 0.6, accuracy: 0.001)
         XCTAssertTrue(check.monitorNearPeople)
+        // Task b91: 0.6 m is a nightstand's top, high enough.
+        XCTAssertEqual(check.verdict, .advice([.fartherFromSeatOrBed]))
+    }
+
+    /// Task b91: a table top counts. 0.5 m and 2.2 m pass; 0.45 m (a low shelf) and 2.25 m don't.
+    func testATableTopIsHighEnoughAndTheFloorAndLowShelvesAreNot() throws {
+        let (geometry, vents) = try bedroom()
+        func verdict(atHeight y: Float) -> MonitorPlacementCheck.Verdict {
+            MonitorPlacementCheck.check(position: CodableVector3(x: 3.7, y: y, z: 2.5), statedHeightMeters: nil, geometry: geometry, vents: vents).verdict
+        }
+        XCTAssertEqual(MonitorPlacementCheck.headHeightMeters, 0.5...2.2)
+        XCTAssertEqual(verdict(atHeight: 0.5), .fine)
+        XCTAssertEqual(verdict(atHeight: 0.75), .fine)
+        XCTAssertEqual(verdict(atHeight: 2.2), .fine)
+        XCTAssertEqual(verdict(atHeight: 0.45), .advice([.raiseToHeadHeight]))
+        XCTAssertEqual(verdict(atHeight: 0), .advice([.raiseToHeadHeight]))
+        XCTAssertEqual(verdict(atHeight: 2.25), .advice([.lowerToHeadHeight]))
+        // A stated height is judged the same way.
+        let stated = MonitorPlacementCheck.check(position: CodableVector3(x: 3.7, y: 9, z: 2.5), statedHeightMeters: 0.45, geometry: nil, vents: [])
+        XCTAssertEqual(stated.verdict, .advice([.raiseToHeadHeight]))
+    }
+
+    /// Task b91 changes only the height range and the texts: a check saved by build 84 decodes as before, and a
+    /// check is written with the same keys and the same advice names.
+    func testACheckSavedBeforeStillDecodesAndIsWrittenTheSameWay() throws {
+        let saved = Data("""
+        {"heightAboveFloorMeters":0.6,"nearestSeatOrBedMeters":0.3,"nearestWindowOrDoorMeters":1.7,
+         "verdict":{"advice":{"_0":["fartherFromSeatOrBed","raiseToHeadHeight"]}},"monitorNearPeople":true}
+        """.utf8)
+        let check = try JSONDecoder().decode(MonitorPlacementCheck.self, from: saved)
         XCTAssertEqual(check.verdict, .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]))
+        XCTAssertEqual(check.heightAboveFloorMeters, 0.6)
+        XCTAssertEqual(check.nearestSeatOrBedMeters, 0.3)
+        XCTAssertEqual(check.nearestWindowOrDoorMeters, 1.7)
+        XCTAssertNil(check.nearestSupplyVentMeters)
+        XCTAssertTrue(check.monitorNearPeople)
+        let fine = try JSONDecoder().decode(MonitorPlacementCheck.self, from: Data(#"{"verdict":{"fine":{}},"monitorNearPeople":false}"#.utf8))
+        XCTAssertEqual(fine.verdict, .fine)
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(check)) as? [String: Any]
+        XCTAssertEqual(Set(written?.keys.map { $0 } ?? []), ["heightAboveFloorMeters", "nearestSeatOrBedMeters", "nearestWindowOrDoorMeters", "verdict", "monitorNearPeople"])
+        XCTAssertEqual(try JSONDecoder().decode(MonitorPlacementCheck.self, from: JSONEncoder().encode(check)), check)
+        XCTAssertEqual(MonitorPlacementCheck.Advice.allCases.map(\.rawValue),
+                       ["fartherFromSeatOrBed", "raiseToHeadHeight", "lowerToHeadHeight", "fartherFromWindowOrDoor", "fartherFromSupplyVent", "unknown"])
     }
 
     func testAMonitorOnAWallTwoMetresFromTheBedIsFine() throws {
