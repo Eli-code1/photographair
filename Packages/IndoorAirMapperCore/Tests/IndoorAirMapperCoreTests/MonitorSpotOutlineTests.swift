@@ -136,12 +136,14 @@ final class MonitorSpotOutlineTests: XCTestCase {
         // Just above the green fill, so the two never flicker into each other.
         XCTAssertGreaterThan(MonitorSpotOutline.liftMeters, MonitorPlacementSpots.drawingLiftMeters)
         XCTAssertLessThanOrEqual(MonitorSpotOutline.liftMeters, MonitorPlacementSpots.drawingLiftMeters + 0.005)
-        // The offset moves the dashes one dash length (8 of a 14 cm period) in a second, and wraps.
+        // The offset moves the dashes forward one dash length (8 of a 14 cm period) in a second: the texture is read
+        // that much farther back along the edge, and the offset wraps.
         let period = MonitorSpotOutline.dashMeters + MonitorSpotOutline.gapMeters
         let moved = MonitorSpotOutline.textureOffset(atSeconds: 1) - MonitorSpotOutline.textureOffset(atSeconds: 0)
         let wrapped = moved - moved.rounded(.down)
-        XCTAssertEqual(min(wrapped, 1 - wrapped), MonitorSpotOutline.dashMeters / period, accuracy: 1e-4)
-        for seconds in [0.0, 0.5, 7.25, 3600.1, 86_400 * 3] {
+        XCTAssertEqual(wrapped, 1 - MonitorSpotOutline.dashMeters / period, accuracy: 1e-4)
+        XCTAssertEqual(MonitorSpotOutline.periodMeters, period)
+        for seconds: Double in [0, 0.5, 7.25, 3600.1, 259_200] {
             let offset = MonitorSpotOutline.textureOffset(atSeconds: seconds)
             XCTAssertTrue(offset >= 0 && offset < 1, "\(seconds) gives \(offset)")
         }
