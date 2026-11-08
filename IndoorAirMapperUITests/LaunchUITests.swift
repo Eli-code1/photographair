@@ -79,10 +79,12 @@ final class LaunchUITests: XCTestCase {
         // Room metadata saves on its own, so leaving the screen right after typing keeps the edit.
         let roomNumber = app.textFields["room.roomNumberField"]
         XCTAssertTrue(roomNumber.waitUntilExists(timeout: 5), "room number: the field")
-        roomNumber.tap()
-        // The demo room already has a room number, so select it all and type over it (a tap puts the
-        // cursor where the finger lands, so deleting from there can leave part of the old number).
-        roomNumber.typeKey("a", modifierFlags: .command)
+        // The demo room already has a room number. Tap at the field's right end so the cursor sits
+        // after the old number, then delete it all and type the new one. (Command A sometimes came
+        // before the field had the keyboard, so the new number went in front of the old one.)
+        let oldNumber = (roomNumber.value as? String) ?? ""
+        roomNumber.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        roomNumber.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldNumber.count + 2))
         roomNumber.typeText("101B")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5), "room number: back on the project")
