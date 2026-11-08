@@ -127,11 +127,19 @@ public enum AirExchangeScreening {
     /// to 40 readings (judgment, from the task's development runs: a line reads its level at the step less well than a
     /// median reads a flat level, so it needs more readings to find a 60 ppm step as often as build 84 did when the noise
     /// carries; with 50 or 60 a fall of 1 an hour bends enough inside a side to read as steps), all within 1.5 times the
-    /// time they take at the logging interval, as build 84 read its 10.
+    /// time they take at the logging interval (`stepSideReach`), as build 84 read its 10.
     static let stepSideReadings = 40
+    /// A side reaches back (or on) at most this many times the time its `stepSideReadings` take at the logging
+    /// interval, so a lost reading or two doesn't shorten it, and a long gap does (build 84's 1.5).
+    static let stepSideReach = 1.5
+    /// The two readings at a step are at most this many logging intervals apart, so a step is never read across lost
+    /// readings (build 84's 1.5; a longer gap is `missingReadings`).
+    static let stepNeighbourIntervals = 1.5
     /// At least 5 on each side, as in build 84, so the running page can find a big step a few readings after it (a 150
     /// ppm step in the tests: 5 or 6). A short side reads its line less well, so its jump's noise is larger and it needs
-    /// a bigger jump.
+    /// a bigger jump. So a step in a reading's first 40 minutes is found less often than build 84 found it when the noise
+    /// carries (the review's M1: a 70 ppm step at minute 5, 136 of 200 against 192; at minute 40, 183 against 192); the
+    /// start of a reading rarely holds the fall the answer reads.
     static let stepMinimumSideReadings = 5
     /// Two steps are at least 10 readings apart: the readings after a step are not tested again (build 84's spacing).
     static let stepSpacingReadings = 10
@@ -141,11 +149,17 @@ public enum AirExchangeScreening {
     /// carried stretches through and 5 found a 60 ppm step less often than build 84 when the noise carries, so the bend
     /// test, `stepBendNoiseMultiple`, takes out the rest).
     static let stepNoiseMultiple = 4.3
-    /// Most of it at once, between the two readings at the step: their difference, less the slope of either side's line
-    /// (the one that leaves less), is at least half the jump (judgment). A corner, where a rise begins or people leave,
-    /// changes the slope but makes no jump between two readings, so it gives about none.
+    /// Most of it at once, right at the step: the `stepNearestReadings` readings on each side of it, each taken to the
+    /// step along the slope of either side's line (the one that leaves less), differ by at least half the jump in their
+    /// medians (judgment). A corner, where a rise begins or people leave, changes the slope but makes no jump at the step,
+    /// so it gives about none. Fix round 1 (the review's I2): read from medians, not from the two single readings at the
+    /// step, whose difference holds the noise of two readings and turned down 1 real 70 ppm step in about 70.
     static let stepShareAtOnce = 0.5
-    /// And seen from each side: each side's own line at the step, against the three nearest readings of the other side
+    /// The readings nearest the step on each side that "at once" (`stepShareAtOnce`) and "from each side"
+    /// (`stepShareFromEachSide`) read, by their median: three, build 84's own number for its "at once" (judgment: few
+    /// enough to sit right at the step, enough that one odd reading doesn't decide).
+    static let stepNearestReadings = 3
+    /// And seen from each side: each side's own line at the step, against the `stepNearestReadings` nearest readings of the other side
     /// taken back to the step along that line, shows at least half the jump the same way (judgment), so a corner inside
     /// one side, where that side's line misses, is no step.
     static let stepShareFromEachSide = 0.5
@@ -173,6 +187,9 @@ public enum AirExchangeScreening {
     /// one reading to the next, which the 1-interval ones miss (task b86's lesson; `AirExchangeBins.levelNoisePPM` reads
     /// 5 minutes apart for the same reason).
     static let stepNoiseLagReadings = 5
+    /// The carry is read on a grid this fine, from 0 to `AirExchangeBins.largestCarry` (as `AirExchangeBins.meanNoise`
+    /// reads its own; a finer grid moves the jump's noise by under a percent).
+    static let stepCarryGrid = 0.01
 
     /// Every stretch to leave out, oldest first.
     public static func setAsides(_ readings: [AirExchangeReading], room: Room, loggingIntervalSeconds: Double = 60) -> [AirExchangeSetAside] {
@@ -344,7 +361,7 @@ public enum AirExchangeScreening {
     static func stepSides(_ points: [(time: Date, ppm: Double)], at index: Int, intervalSeconds: Double) -> StepSides? {
         guard index > 0, index < points.count else { return nil }
         let moment = points[index - 1].time.addingTimeInterval(points[index].time.timeIntervalSince(points[index - 1].time) / 2)
-        let reach = Double(stepSideReadings) * intervalSeconds * 1.5
+        let reach = Double(stepSideReadings) * intervalSeconds * stepSideReach
         func at(_ point: (time: Date, ppm: Double)) -> (at: Double, ppm: Double) { (point.time.timeIntervalSince(moment) / intervalSeconds, point.ppm) }
         let before = points[max(index - stepSideReadings, 0)..<index].filter { points[index].time.timeIntervalSince($0.time) <= reach }.map(at)
         let after = points[index..<min(index + stepSideReadings, points.count)].filter { $0.time.timeIntervalSince(points[index].time) <= reach }.map(at)
@@ -397,8 +414,8 @@ public enum AirExchangeScreening {
         func shape(_ carry: Double, _ lag: Int) -> Double { 6 - 8 * pow(carry, Double(lag)) + 2 * pow(carry, Double(2 * lag)) }
         let ratio = (near / far) * (near / far)
         var best = (carry: 0.0, miss: Double.infinity)
-        for hundredth in 0...Int((AirExchangeBins.largestCarry * 100).rounded()) {
-            let carry = Double(hundredth) / 100
+        for place in 0...Int((AirExchangeBins.largestCarry / stepCarryGrid).rounded()) {
+            let carry = Double(place) * stepCarryGrid
             let miss = abs(shape(carry, 1) / shape(carry, stepNoiseLagReadings) - ratio)
             if miss < best.miss { best = (carry, miss) }
         }
@@ -515,7 +532,7 @@ public enum AirExchangeScreening {
         var index = 1
         while index < kept.count {
             defer { index += 1 }
-            guard kept[index].time.timeIntervalSince(kept[index - 1].time) <= 1.5 * intervalSeconds,
+            guard kept[index].time.timeIntervalSince(kept[index - 1].time) <= stepNeighbourIntervals * intervalSeconds,
                   let sides = stepSides(points, at: index, intervalSeconds: intervalSeconds) else { continue }
             let jump = sides.jump
             let size = abs(jump)
@@ -529,13 +546,15 @@ public enum AirExchangeScreening {
                 guard size > stepNoiseMultiple * max(noise.share * CO2AirRules.sensorErrorPPM(atAverage: level), AirExchangeBins.noiseFloorPPM) * alone.squareRoot() else { continue }
             }
             let last = sides.before[sides.before.count - 1], here = sides.after[0]
-            // At once: the two readings at the step, less either line's slope across them.
-            let across = here.at - last.at
-            let atOnce = min((here.ppm - last.ppm - before.slope * across) * sign, (here.ppm - last.ppm - after.slope * across) * sign)
-            guard atOnce >= stepShareAtOnce * size else { continue }
-            // From each side: its own line against the other side's three nearest readings, taken to the step along it.
-            let fromAfter = (after.value(at: 0) - AirExchangeBins.median(sides.before.suffix(3).map { $0.ppm - after.slope * $0.at })) * sign
-            let fromBefore = (AirExchangeBins.median(sides.after.prefix(3).map { $0.ppm - before.slope * $0.at }) - before.value(at: 0)) * sign
+            let nearBefore = sides.before.suffix(stepNearestReadings), nearAfter = sides.after.prefix(stepNearestReadings)
+            // At once: the nearest readings on each side, taken to the step along either line's slope, by their medians.
+            func acrossTheStep(slope: Double) -> Double {
+                (AirExchangeBins.median(nearAfter.map { $0.ppm - slope * $0.at }) - AirExchangeBins.median(nearBefore.map { $0.ppm - slope * $0.at })) * sign
+            }
+            guard min(acrossTheStep(slope: before.slope), acrossTheStep(slope: after.slope)) >= stepShareAtOnce * size else { continue }
+            // From each side: its own line against the other side's nearest readings, taken to the step along it.
+            let fromAfter = (after.value(at: 0) - AirExchangeBins.median(nearBefore.map { $0.ppm - after.slope * $0.at })) * sign
+            let fromBefore = (AirExchangeBins.median(nearAfter.map { $0.ppm - before.slope * $0.at }) - before.value(at: 0)) * sign
             guard fromAfter >= stepShareFromEachSide * size, fromBefore >= stepShareFromEachSide * size else { continue }
             // The step sits here: the last reading before nearer the old line, the first after nearer the new.
             guard abs(here.ppm - after.value(at: here.at)) < abs(here.ppm - before.value(at: here.at)),
@@ -547,7 +566,7 @@ public enum AirExchangeScreening {
             guard size > stepNoiseMultiple * read.jump else { continue }
             // No bend explains it.
             guard let least = leastJumpPastABend(sides, sign: sign, unit: read.unit, carry: read.carry), least > stepBendNoiseMultiple else { continue }
-            let reach = Double(stepSideReadings) * intervalSeconds * 1.5
+            let reach = Double(stepSideReadings) * intervalSeconds * stepSideReach
             let now = kept[index].time
             let beforeCelsius: [Double] = kept[max(index - stepSideReadings, 0)..<index].filter { now.timeIntervalSince($0.time) <= reach }.compactMap(\.celsius)
             let afterCelsius: [Double] = kept[index..<min(index + stepSideReadings, kept.count)].filter { $0.time.timeIntervalSince(now) <= reach }.compactMap(\.celsius)
