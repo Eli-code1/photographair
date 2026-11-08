@@ -204,12 +204,8 @@ struct CO2RunningSection: View {
                 Text(placement)
                     .detailLine()
             }
-            // Task b85j: where the sensor sits, said while it reads, so it can still be moved.
-            ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
-                Text(line)
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("co2.placement.\(index)")
-            }
+            // Task b92 (the owner): no placement advice on the page. The check stays in the saved answer, the export and
+            // Settings > Diagnostics.
             CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: model.coachLook(of: session, minutes: minutes)))
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
@@ -323,10 +319,6 @@ struct CO2SessionDetailView: View {
                 Text(CO2SessionText.sensorLine(session.sensorID))
                 if let placement = CO2SessionText.placement(session.placement) {
                     Text(placement)
-                }
-                ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
-                    Text(line)
-                        .accessibilityIdentifier("co2.placement.\(index)")
                 }
                 if let line = CO2SessionText.stoppedByItselfLine(session) {
                     Text(line)

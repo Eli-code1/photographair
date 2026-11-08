@@ -13,7 +13,8 @@ public enum CO2AirAnswerChoice: Equatable, Sendable {
 
 /// The words for the new fresh air result (task b85j) and for where the sensor sits. CAiMIRA's number stays in the
 /// export and Settings > Diagnostics. The answer's lines are
-/// `AppMessage.roomCO2AirExchange` (information, and the one-sensor note shouldKnow); the placement advice is
+/// `AppMessage.roomCO2AirExchange` (information, and the one-sensor note shouldKnow); the placement advice, no longer
+/// on the CO2 page since task b92, is
 /// `AppMessage.roomCO2SensorPlacement` (shouldKnow). How a stretch was found, the fit's numbers and reasons stay
 /// in the export, the flight recorder and Settings > Diagnostics; a screen says at most that a stretch was left out.
 public enum AirExchangeText {
@@ -135,13 +136,8 @@ public enum AirExchangeText {
 
     // MARK: Where the sensor sits
 
-    /// One line per piece of advice, in the check's order. Empty when the spot is fine or wasn't placed.
-    public static func placementLines(_ check: MonitorPlacementCheck?) -> [String] {
-        guard let check, case .advice(let advice) = check.verdict else { return [] }
-        return advice.compactMap(placementLine)
-    }
-
-    /// Nil for advice from a later build this one doesn't know.
+    /// Nil for advice from a later build this one doesn't know. Task b92: the CO2 page no longer shows these (the
+    /// owner asked for the advice to go); the check itself stays in the saved answer, the export and Diagnostics.
     public static func placementLine(_ advice: MonitorPlacementCheck.Advice) -> String? {
         switch advice {
         case .fartherFromSeatOrBed:

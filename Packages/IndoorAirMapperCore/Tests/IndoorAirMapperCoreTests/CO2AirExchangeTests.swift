@@ -182,19 +182,6 @@ final class CO2AirExchangeTests: XCTestCase {
         ])
     }
 
-    func testThePlacementAdviceIsOneLineEach() {
-        let check = MonitorPlacementCheck(heightAboveFloorMeters: 0.6, nearestSeatOrBedMeters: 0.3, nearestWindowOrDoorMeters: 2, nearestSupplyVentMeters: nil,
-                                          verdict: .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]), monitorNearPeople: true)
-        XCTAssertEqual(AirExchangeText.placementLines(check), [
-            "Move the sensor at least 1 m from where people sit or sleep, so their breath doesn't reach it first.",
-            "Put the sensor at head height or a little above (about 1.1 to 2.2 m), so it reads the air people breathe.",
-        ])
-        var fine = check
-        fine.verdict = .fine
-        XCTAssertEqual(AirExchangeText.placementLines(fine), [])
-        XCTAssertEqual(AirExchangeText.placementLines(nil), [])
-    }
-
     func testDiagnosticsHoldTheReasonsAndTheCAiMIRAComparison() throws {
         var result = answer(rate: 0.3, quality: .rough, background: 880, incoming: .houseAir)
         result.reasons = [.smallExcess]
