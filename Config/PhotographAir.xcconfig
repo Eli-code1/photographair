@@ -1,10 +1,11 @@
-// PhotographAir: the same app, signed by the team "a second developer team" under its own
-// bundle ID, for TestFlight. The test app "Indoor Air Mapper" (Config/Signing.xcconfig)
-// stays next to it with its own data.
+// PhotographAir: the same app, signed by the team "University of Wisconsin-Madison Shared Apps"
+// under its own bundle ID, for TestFlight (the App Store Connect app "PhotographAir: Room Air Mapper",
+// since 2026-11-13; builds up to 85 went to the a second developer team app "PhotographAir"). The test app
+// "Indoor Air Mapper" (Config/Signing.xcconfig) stays next to it with its own data.
 //
 // Used by Scripts/build-photographair.sh. Nothing in the project points at this file,
 // so the normal build is not changed by it.
-DEVELOPMENT_TEAM = YOURTEAMID
+DEVELOPMENT_TEAM = 
 APP_BUNDLE_IDENTIFIER = edu.wisc.pathology.photographair
 CODE_SIGN_STYLE = Automatic
 INFOPLIST_KEY_CFBundleDisplayName = PhotographAir

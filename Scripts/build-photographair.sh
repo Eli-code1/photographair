@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the app as "PhotographAir" for the team a second developer team.
+# Builds the app as "PhotographAir" for the team University of Wisconsin-Madison Shared Apps.
 #
 #   Scripts/build-photographair.sh device     build for an iPad (Debug), into .derivedData-photographair
 #   Scripts/build-photographair.sh archive    make a Release archive for TestFlight, into build/PhotographAir.xcarchive
