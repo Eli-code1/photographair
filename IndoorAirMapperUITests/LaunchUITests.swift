@@ -80,11 +80,21 @@ final class LaunchUITests: XCTestCase {
         let roomNumber = app.textFields["room.roomNumberField"]
         XCTAssertTrue(roomNumber.waitUntilExists(timeout: 5), "room number: the field")
         // The demo room already has a room number. Tap at the field's right end so the cursor sits
-        // after the old number, then delete it all and type the new one. (Command A sometimes came
-        // before the field had the keyboard, so the new number went in front of the old one.)
-        let oldNumber = (roomNumber.value as? String) ?? ""
+        // after the old number, wait until the field has the keyboard, then delete until it's empty
+        // and type the new one. (Under a heavy load the keys came before the field had the keyboard,
+        // so the new number went in front of the old one: builds 85 and 86.)
         roomNumber.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        roomNumber.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldNumber.count + 2))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "hasKeyboardFocus == true"), on: roomNumber, timeout: 10),
+                      "room number: the field has the keyboard")
+        func typedNumber() -> String {
+            let value = (roomNumber.value as? String) ?? ""
+            return value == roomNumber.placeholderValue ? "" : value
+        }
+        for _ in 0..<3 where !typedNumber().isEmpty {
+            roomNumber.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            roomNumber.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typedNumber().count + 2))
+        }
+        XCTAssertEqual(typedNumber(), "", "room number: the old number is gone before typing")
         roomNumber.typeText("101B")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5), "room number: back on the project")
