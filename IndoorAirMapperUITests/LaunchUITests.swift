@@ -79,12 +79,12 @@ final class LaunchUITests: XCTestCase {
         // Room metadata saves on its own, so leaving the screen right after typing keeps the edit.
         let roomNumber = app.textFields["room.roomNumberField"]
         XCTAssertTrue(roomNumber.waitUntilExists(timeout: 5), "room number: the field")
-        // The demo room already has a room number. Tap at the field's right end so the cursor sits
-        // after the old number, wait until the field has the keyboard, then delete until it's empty
-        // and type the new one. The keys go to the app, not the field: the field's own typeText can
-        // tap its middle first, and the text sits at the right, so the cursor jumped in front of the
-        // old number and the new one went before it ("101B101", builds 85 and 86).
-        roomNumber.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        // The demo room already has a room number. Wait until the field has the keyboard, select all
+        // with Command A, delete, check it's empty, then type the new one. (A tap at the field's right
+        // end still put the cursor in front of the right-aligned old number, so deletes did nothing
+        // and the new number went before it: "101B101" in builds 85 and 86. Command A failed before
+        // only because it came before the field had the keyboard.)
+        roomNumber.tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "hasKeyboardFocus == true"), on: roomNumber, timeout: 10),
                       "room number: the field has the keyboard")
         func typedNumber() -> String {
@@ -92,7 +92,8 @@ final class LaunchUITests: XCTestCase {
             return value == roomNumber.placeholderValue ? "" : value
         }
         for _ in 0..<3 where !typedNumber().isEmpty {
-            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typedNumber().count + 2))
+            app.typeKey("a", modifierFlags: .command)
+            app.typeText(XCUIKeyboardKey.delete.rawValue)
         }
         XCTAssertEqual(typedNumber(), "", "room number: the old number is gone before typing")
         app.typeText("101B")
