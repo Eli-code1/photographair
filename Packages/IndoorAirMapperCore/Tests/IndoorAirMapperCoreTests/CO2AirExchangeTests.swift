@@ -154,7 +154,7 @@ final class CO2AirExchangeTests: XCTestCase {
         XCTAssertEqual(AirExchangeText.detail(outdoor), "A room's worth of fresh air about every 22 minutes.")
         XCTAssertEqual(AirExchangeText.incomingLine(outdoor), "The air coming in held about 430 ppm of CO2, about what outdoor air holds.")
         let house = answer(rate: 0.3, quality: .rough, background: 884, incoming: .houseAir)
-        XCTAssertEqual(AirExchangeText.headline(house), "Roughly 0.3 air changes an hour, mostly with the rest of the house")
+        XCTAssertEqual(AirExchangeText.headline(house), "Roughly 0.3 air changes an hour, mostly with the rest of the building")
         XCTAssertEqual(AirExchangeText.detail(house), "A room's worth of air about every 3 hours.")
         XCTAssertEqual(AirExchangeText.incomingLine(house), "The air coming in held about 880 ppm of CO2, so most of it came from other rooms, not outdoors.")
         let unsettled = answer(rate: 0.3, quality: .rough, background: 380, incoming: .unclear)
@@ -164,7 +164,7 @@ final class CO2AirExchangeTests: XCTestCase {
     func testThePastRowSaysTheNewAnswerFirst() {
         var finished = session(minutes: 240)
         finished.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 1)], exchange: answer(rate: 0.3, quality: .good, background: 880, incoming: .houseAir))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), "0.3 air changes an hour, mostly with the rest of the house")
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished, whyNot: nil), "0.3 air changes an hour, mostly with the rest of the building")
         // No rate from the new method: its own reason, never the CAiMIRA refusal or number (the owner, 2026-11-06).
         finished.air?.exchange = AirExchangeResult.nothing(reason: .tooShort, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
         finished.air?.refusal = CO2AirRules.Refusal.tooLittleChange.rawValue

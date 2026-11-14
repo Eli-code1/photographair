@@ -102,7 +102,7 @@ final class CO2NextStepsTests: XCTestCase {
 
     /// Build 85: the room's door stays closed for the whole reading, so the step sits right after "Leave the sensor".
     func testTheDoorStepFollowsLeaveTheSensorInEveryListThatKeepsTheSensorRunning() {
-        XCTAssertEqual(CO2SessionText.nextKeepTheDoorClosed, "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house.")
+        XCTAssertEqual(CO2SessionText.nextKeepTheDoorClosed, "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the building.")
         for look in [CO2ReadingCoach.Look.tooSoon, .needsEmptyRoom, .fallUnderWay, .fallNeedsALittleLonger, .needsScan] {
             let result = steps(60, look)
             XCTAssertEqual(result.steps.first, CO2SessionText.nextLeaveTheSensor, "\(look)")

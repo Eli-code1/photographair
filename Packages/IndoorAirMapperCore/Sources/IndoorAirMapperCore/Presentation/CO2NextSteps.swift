@@ -56,7 +56,7 @@ extension CO2SessionText {
     public static let nextStepsHeading = "Next steps:"
     public static let nextLeaveTheSensor = "Leave the sensor where it is."
     /// Build 85: with the door open the room and the hall are one space, so the fall is slow and the room's size is wrong.
-    public static let nextKeepTheDoorClosed = "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house."
+    public static let nextKeepTheDoorClosed = "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the building."
     /// b87 fix round 1 (S3): the answer needs a fall in an emptied room, not people coming and going.
     public static let nextLetItRun = "Let it run with people in the room as usual, then leave it empty for about \(CO2ReadingCoach.emptyRoomHours) hours before you stop."
     /// Build 84: the steps when CO2 hasn't fallen in an empty room. The hours come from the method (`CO2ReadingCoach`).

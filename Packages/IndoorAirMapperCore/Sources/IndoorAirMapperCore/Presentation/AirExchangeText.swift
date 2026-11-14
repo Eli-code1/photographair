@@ -25,8 +25,8 @@ public enum AirExchangeText {
     // MARK: The answer
 
     /// The past list's and Review in 3D's words for an answer: a fall's are its row's value on the reading's page,
-    /// "0.3 air changes an hour" ("Roughly 0.3 ..." for a rough fall, "..., mostly with the rest of the house" when
-    /// house air came in). Task b97: a rough answer from the rise, used, "About 0.8 air changes an hour (a rough
+    /// "0.3 air changes an hour" ("Roughly 0.3 ..." for a rough fall, "..., mostly with the rest of the building" when
+    /// air from other rooms came in). Task b97: a rough answer from the rise, used, "About 0.8 air changes an hour (a rough
     /// answer)", so it reads as rough where no header says so. Fix round 1 (M2, the controller's ruling): "About" means
     /// a rough answer and nothing else, so a good fall no longer says it. Nil without a rate.
     public static func headline(_ result: AirExchangeResult) -> String? {
@@ -38,7 +38,7 @@ public enum AirExchangeText {
     }
 
     /// "A room's worth of fresh air about every 3 hours." with outdoor-like air, "A room's worth of air about
-    /// every 3 hours." otherwise: air from the rest of the house isn't fresh.
+    /// every 3 hours." otherwise: air from the rest of the building isn't fresh.
     public static func detail(_ result: AirExchangeResult) -> String? {
         guard result.hasRate, let rate = result.ratePerHour, rate > 0 else { return nil }
         let air = result.incomingAir == .outdoorLike ? "fresh air" : "air"
@@ -59,8 +59,8 @@ public enum AirExchangeText {
         }
     }
 
-    /// Kind shouldKnow: said once beside a house-air result.
-    public static let oneSensorNote = "One sensor shows how fast this room trades air with the air around it. With windows shut that's mostly air from the rest of the house, not outdoor air."
+    /// Kind shouldKnow: said once beside a result where the air came from other rooms.
+    public static let oneSensorNote = "One sensor shows how fast this room trades air with the air around it. With windows shut that's mostly air from the rest of the building, not outdoor air."
 
     public static let breathLeftOut = "A stretch when someone sat close to the sensor was left out."
     public static let outdoorsLeftOut = "A stretch when the sensor was outdoors was left out."
@@ -113,7 +113,7 @@ public enum AirExchangeText {
 
     /// The white row's value: "About 0.8 air changes an hour" for a rough answer, "2.7 air changes an hour" for a firm
     /// one ("Roughly 2.7 ..." for a fall that is itself rough, the word the past list uses), with "..., mostly with the
-    /// rest of the house" when house air came in. Nil without a rate.
+    /// rest of the building" when the air came from other rooms. Nil without a rate.
     public static func answerValue(_ result: AirExchangeResult) -> String? {
         guard result.hasRate, let rate = result.ratePerHour else { return nil }
         switch answerKind(result) {
@@ -121,7 +121,7 @@ public enum AirExchangeText {
             return "About \(rateText(rate)) air changes an hour"
         case .firm:
             let lead = result.quality == .good ? "" : "Roughly "
-            let withHouse = result.incomingAir == .houseAir ? ", mostly with the rest of the house" : ""
+            let withHouse = result.incomingAir == .houseAir ? ", mostly with the rest of the building" : ""
             return "\(lead)\(rateText(rate)) air changes an hour\(withHouse)"
         }
     }

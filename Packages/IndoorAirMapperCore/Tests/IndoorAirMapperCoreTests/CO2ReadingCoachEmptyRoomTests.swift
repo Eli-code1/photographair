@@ -69,7 +69,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertEqual(steps.lead, "CO2 hasn't fallen in an empty room yet, so the app can't work out the air exchange.")
         XCTAssertEqual(steps.steps, [
             "Leave the sensor where it is.",
-            "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house.",
+            "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the building.",
             "Leave the room for about 2 hours, and close the door behind you.",
             "Come back by Mon, Jan 18 at 8:00 AM to tap Stop.",
         ])
@@ -97,7 +97,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         XCTAssertEqual(steps.lead, "CO2 is falling, so if everyone has left, the app needs about 2 hours of it to work out the air exchange.")
         XCTAssertEqual(steps.steps.prefix(3), [
             "Leave the sensor where it is.",
-            "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the house.",
+            "Keep the door closed for the whole reading, so the room's air doesn't spread into the rest of the building.",
             "Keep the room empty for about 2 hours from when you left.",
         ])
     }

@@ -335,7 +335,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         // Task b97: the firm answer is a white label and value row, its unit in the value, under Firm Answer.
         XCTAssertTrue(outdoor.label.contains(" air changes an hour"), outdoor.label)
         XCTAssertFalse(outdoor.label.contains("About"), outdoor.label)
-        XCTAssertFalse(outdoor.label.contains("rest of the house"), outdoor.label)
+        XCTAssertFalse(outdoor.label.contains("rest of the building"), outdoor.label)
         XCTAssertEqual(element("co2.air.answerHeader", in: app).label.lowercased(), "firm answer")
         XCTAssertEqual(element("co2.air.firm.footer", in: app).label, "From CO2 falling in the empty room.")
         XCTAssertFalse(element("co2.air.rough.use", in: app).exists, "no offer beside a firm answer")
@@ -363,7 +363,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(1, in: app)
         let house = element("co2.air.result.0", in: app)
         XCTAssertTrue(house.waitUntilExists(timeout: 5))
-        XCTAssertTrue(house.label.contains("mostly with the rest of the house"), house.label)
+        XCTAssertTrue(house.label.contains("mostly with the rest of the building"), house.label)
         XCTAssertTrue(element("co2.air.oneSensor", in: app).exists)
         XCTAssertTrue(app.staticTexts["A stretch when someone sat close to the sensor was left out."].exists)
         XCTAssertFalse(element("co2.air.beta", in: app).exists, "house air: no estimate")
