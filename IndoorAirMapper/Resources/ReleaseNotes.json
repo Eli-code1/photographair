@@ -1,5 +1,23 @@
 [
   {
+    "build": 86,
+    "date": "2026-11-14",
+    "title": "A rough answer when CO2 didn't fall",
+    "lines": [
+      "When CO2 never fell in an empty room, a stopped reading's page can offer a rough air exchange from CO2 rising after people came in, such as \"About 0.8 air changes an hour\".",
+      "Use the Rough Answer makes it the reading's answer; Leave It Out takes it off again. A firm answer from a later fall replaces it.",
+      "The number sits under Rough Answer or Firm Answer, so you can tell which kind it is. \"About\" now goes only with a rough answer.",
+      "The air exchange texts say \"the rest of the building\", so they read right in any building."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-rough-answer",
+        "title": "A rough answer",
+        "text": "When CO2 never fell in an empty room, the reading's page can offer a rough number from CO2 rising. Use it or leave it out."
+      }
+    ]
+  },
+  {
     "build": 85,
     "date": "2026-11-08",
     "title": "The CO2 sensor goes on a table",
