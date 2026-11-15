@@ -32,4 +32,18 @@ final class LiDARGateTests: XCTestCase {
         }
         XCTAssertEqual(LiDARGate.title, "PhotographAir needs LiDAR")
     }
+
+    /// Task b100 (N6): "iPhone Pro" isn't a product, so the line says "an iPhone Pro model".
+    func testTheLineNamesNoProductThatDoesNotExist() {
+        XCTAssertEqual(LiDARGate.line, "Scanning rooms needs the LiDAR scanner on an iPad Pro or an iPhone Pro model. This device doesn't have one.")
+        XCTAssertFalse(LiDARGate.line.contains("or iPhone Pro."))
+    }
+
+    /// Task b100: a device without LiDAR still has something to tap, a way to see the app's screens.
+    func testTheDemoButtonIsATitleCaseInformationLabel() {
+        XCTAssertEqual(LiDARGate.demoButton, "Look at the Demo Room")
+        XCTAssertEqual(AppMessage.deviceNeedsLiDARDemo.kind, .information)
+        XCTAssertEqual(AppMessage.deviceNeedsLiDARDemo.place, .firstScreen)
+        XCTAssertEqual(AppMessage.deviceNeedsLiDARDemo.texts, [LiDARGate.demoButton])
+    }
 }

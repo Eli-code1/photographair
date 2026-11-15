@@ -23,6 +23,9 @@ struct AcknowledgementsView: View {
                     .accessibilityIdentifier("acknowledgements.caimiraNotice")
                 Text(AcknowledgementsText.caimiraUse)
                     .foregroundStyle(.secondary)
+                // Task b100 (N1): the license text, with CERN's own line first (Apache 4(a)).
+                licenseText(AcknowledgementsText.caimiraLicenseFile)
+                    .accessibilityIdentifier("acknowledgements.caimiraLicense")
 
                 heading(AcknowledgementsText.codeSection)
                 Text(AcknowledgementsText.codeUse)

@@ -15,7 +15,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
 - `docs/`: AR-SESSION-RULES.md (one shared ARSession; the camera runs only while a camera screen shows, and the saved
   map of the room brings the iPad back between camera screens), EXPORT-FORMAT.md,
   MOBILECLIP.md, VENT-DETECTOR.md, ARCHITECTURE.md, PLACEMENT-GUIDANCE.md (where a sampler should stand),
-  TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
+  TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
 - Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 86 at the time of the last check. The controller
@@ -109,5 +109,5 @@ likely rules; the look gates outlines and detector points (a middling look passe
 was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
 question waits in its edit sheet in Review in 3D); its X dismisses it. The scan-finished screen lists the other
 candidates with Vent, Not a Vent and Show in Room, the same list as Vents Found. The scan also saves a
-camera picture every 2 seconds for the dataset (on by default, never exported). Details: docs/VENT-DETECTOR.md,
+camera picture every 2 seconds for the dataset (on by default; left out of exports, but sent to the lab as dataset-frames once checked, docs/SYNC.md). Details: docs/VENT-DETECTOR.md,
 docs/MOBILECLIP.md, and the task reports.
