@@ -35,6 +35,14 @@ final class SyncConsentTests: XCTestCase {
         XCTAssertTrue(ConsentRule.allowsSending(record(.agreed, version: 2), policyVersion: 2))
     }
 
+    /// Build 87: version 2 names the Aranet4 and adds the trademarks, so an answer given in build 86 or
+    /// before asks again.
+    func testAnAnswerToVersionOneAsksAgainInBuild87() {
+        XCTAssertEqual(ConsentRule.currentPolicyVersion, 2)
+        XCTAssertTrue(ConsentRule.needsAsking(record(.agreed, version: 1), hasKey: true))
+        XCTAssertFalse(ConsentRule.allowsSending(record(.agreed, version: 1)))
+    }
+
     func testABuildThatCannotSendDoesNotAsk() {
         XCTAssertFalse(ConsentRule.needsAsking(nil, hasKey: false))
     }

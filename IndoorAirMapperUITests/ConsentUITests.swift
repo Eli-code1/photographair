@@ -152,7 +152,7 @@ final class ConsentUITests: XCTestCase {
         XCTAssertFalse(element("consent.title", in: app).exists)
         app.terminate()
 
-        app = launch(policyVersion: 2)
+        app = launch(policyVersion: 99)
         XCTAssertTrue(element("consent.title", in: app).waitUntilExists(timeout: 10), "a new version of the policy asks again")
         app.terminate()
     }

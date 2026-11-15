@@ -2,7 +2,7 @@
 
 DRAFT. This isn't the final policy. Lines that start with OWNER are facts the study still has to fill in, and nobody has reviewed this text for legal purposes yet.
 
-Policy version 1.
+Policy version 2.
 
 [OWNER: the date this policy takes effect]
 
@@ -22,7 +22,7 @@ PhotographAir helps a person document indoor air sampling in rooms, for universi
 
 ## Your choice
 
-The first time the app opens with sending built in, it asks you. Until you agree, nothing goes to the lab. That includes iPads that were already sending before this screen existed: they stop until the person answers.
+The first time the app opens with sending built in, it asks you. Until you agree, nothing goes to the lab. That includes an iPad that was already sending before this screen existed: it stops until the person answers.
 
 | Your answer | What happens |
 |---|---|
@@ -39,7 +39,7 @@ Your answer is kept on the iPad, with the policy's version and the date. It isn'
 | Room scans | The room's shape from the scan (walls, doors, windows, furniture), the 3D model, and the iPad's world map of the room, which is built from what the camera saw. |
 | Vents and samplers | Where you placed them, their types, labels, sizes and notes, your answers about the vents the app offered, and the app's own notes on what it found. |
 | Pictures | Pictures taken during the scan, pictures of vents you answered about, and photos you took, each with when it was taken and where the camera stood. Only pictures you've checked go; see below. |
-| CO2 readings | CO2, temperature, humidity and pressure from your sensor with their times, the sensor's name, where the sensor sat, your notes, how many people you said were in the room and when, and the fresh air and risk estimates the app worked out. Readings kept in the file from before guided sessions go along in the file. |
+| CO2 readings | CO2, temperature, humidity and pressure from your Aranet4 sensor (the one kind of CO2 sensor the app reads, over Bluetooth) with their times, the sensor's name, where the sensor sat, your notes, how many people you said were in the room and when, and the fresh air and risk estimates the app worked out. Readings kept in the file from before guided sessions go along in the file. |
 | Projects | The project's name, date and notes, and the site and investigator if you typed them. |
 | The app's logs | The app's record of what it did and any problems it had, plus the logs of its self tests. |
 | About the iPad | An ID Apple gives this app on this iPad (identifierForVendor), the iPad's name as the system gives it to the app (usually just "iPad"), the iPad's model, and the app's build number. |
@@ -119,6 +119,12 @@ Everything the app saves is in its own storage on the iPad. Nothing in the app r
 
 [OWNER: what testers should know about what Apple's TestFlight collects on its own, if the study wants that said here]
 
+## Trademarks
+
+Apple, iPad, Mac and TestFlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc. Aranet and Aranet4 are trademarks of SAF Tehnika JSC. The Bluetooth word mark is a registered trademark owned by Bluetooth SIG, Inc. Wi-Fi is a registered trademark of Wi-Fi Alliance. LabKey is a trademark of LabKey Corporation. Other names belong to their owners. PhotographAir isn't made, endorsed or sponsored by any of these companies or by CERN. It names their products only to say what it works with.
+
 ## Changes to this policy
 
 A new version of this policy gets a new version number, and the app asks you again before it sends anything else.
+
+Version 2 names the Aranet4 as the CO2 sensor the app reads and adds the trademarks. What the app sends and where it goes didn't change.
