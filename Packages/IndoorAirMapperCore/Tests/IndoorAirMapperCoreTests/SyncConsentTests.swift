@@ -35,8 +35,9 @@ final class SyncConsentTests: XCTestCase {
         XCTAssertTrue(ConsentRule.allowsSending(record(.agreed, version: 2), policyVersion: 2))
     }
 
-    /// Build 87: version 2 names the Aranet4 and adds the trademarks, so an answer given in build 86 or
-    /// before asks again.
+    /// Version 2 (no build with it has shipped yet) says the CO2 sensor's saved history goes too, a yes goes to the lab as
+    /// a small record, the iPad ID is in Settings, who may use the app and what to do before a scan, and that the app
+    /// runs on an iPhone too. So an answer given in build 86 or before asks again, once.
     func testAnAnswerToVersionOneAsksAgainInBuild87() {
         XCTAssertEqual(ConsentRule.currentPolicyVersion, 2)
         XCTAssertTrue(ConsentRule.needsAsking(record(.agreed, version: 1), hasKey: true))

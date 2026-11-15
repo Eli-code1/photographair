@@ -100,6 +100,8 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let settings: SyncSettings
     @ObservationIgnored private let device: SyncDeviceFacts
+    /// Task b98: the ID everything is filed under at the lab, for the iPad ID row in Settings, under Sync.
+    var deviceID: String { device.deviceID }
     @ObservationIgnored private let conditions: SyncConditionsSource
     @ObservationIgnored private var deviceRowSentAt: Date?
     @ObservationIgnored private var filesLeft = 0

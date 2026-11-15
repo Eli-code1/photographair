@@ -26,7 +26,7 @@ public enum SyncCheckSeed {
         annotations.photos.append(PhotoAnnotation(roomID: withPictures.id, relativePath: photoPath, category: .roomOverview, capturedAt: now))
         try await store.saveAnnotations(annotations, projectID: project.id)
         if let directory = await store.roomDirectoryURL(projectID: project.id, roomID: withPictures.id) {
-            let sidecar = DatasetFrameSidecar(frameTimestamp: 1, savedAt: now, scanStartedAt: now, cameraTransform: nil, intrinsics: nil, imageWidth: 64, imageHeight: 48)
+            let sidecar = DatasetFrameSidecar(secondsSinceScanStart: 1, savedAt: now, scanStartedAt: now, cameraTransform: nil, intrinsics: nil, imageWidth: 64, imageHeight: 48)
             try DatasetFrames.write(jpeg: jpeg, sidecar: sidecar, number: 1, roomDirectory: directory)
             // 2026-10-27: a picture goes only once a person let it go; the check's own made-up
             // pictures count as looked at, so the check still proves pictures reach the lab.

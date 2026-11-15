@@ -137,6 +137,80 @@ final class ConsentTextTests: XCTestCase {
         }
     }
 
+    // MARK: Task b98: the fixes the legal reviews of 2026-11-14 asked for
+
+    func testTheConsentScreenNamesTheMapCellularAndAnExactLocationLine() {
+        let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
+        XCTAssertTrue(sent.contains("a map of each room made from the camera's pictures"), sent)
+        let when = ConsentText.rows.first { $0.title == "When" }?.text ?? ""
+        XCTAssertTrue(when.contains("over Wi-Fi (or cellular if you turn it on)"), when)
+        let whereTo = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
+        XCTAssertFalse(whereTo.contains("collects no location"), "too broad: what you type and the pictures can show where a room is")
+        XCTAssertTrue(whereTo.contains("never asks for your location (GPS)"), whereTo)
+    }
+
+    func testThePolicyLeavesTheTrademarksToAcknowledgements() throws {
+        let text = try policy()
+        XCTAssertFalse(text.contains("## Trademarks"))
+        XCTAssertFalse(text.contains("trademarks of Apple Inc."))
+    }
+
+    func testThePolicySaysWhatVersionTwoChanges() throws {
+        let text = try policy()
+        let changes = try XCTUnwrap(text.components(separatedBy: "## Changes to this policy").last)
+        for fact in ["CO2 sensor", "record of your answer", "iPad ID", "Settings", "who may use the app", "before you scan", "iPhone"] {
+            XCTAssertTrue(changes.contains(fact), fact)
+        }
+        XCTAssertFalse(changes.contains("adds the trademarks"))
+    }
+
+    func testThePolicySaysWhatIPadMeansAndWhoMayUseTheApp() throws {
+        let text = try policy()
+        XCTAssertTrue(text.contains("In this policy, \"iPad\" means the iPad or iPhone the app runs on."))
+        XCTAssertTrue(text.contains("## Who may use the app"))
+        XCTAssertTrue(text.contains("adult researchers and study staff"))
+        XCTAssertTrue(text.contains("## Before you scan"))
+        XCTAssertTrue(text.contains("tell the people in the room"))
+    }
+
+    func testThePolicySaysTheSensorsHistoryGoesToo() throws {
+        let text = try policy()
+        XCTAssertTrue(text.contains("co2-sensor-log-before-setup"))
+        XCTAssertTrue(text.contains("\(CO2LogLimit.capacityReadings.formatted(.number.locale(Locale(identifier: "en_US")))) readings"), "the number the code knows")
+    }
+
+    func testThePolicySaysAYesGoesToTheLabAsASmallRecord() throws {
+        let text = try policy()
+        XCTAssertFalse(text.contains("It isn't sent to the lab."), "a yes now goes as a small record")
+        XCTAssertTrue(text.contains("the policy's version, the date, the iPad ID and the app's version"), "what ConsentLabRecord holds")
+        XCTAssertTrue(text.contains("A no is never sent"))
+    }
+
+    func testThePolicySaysWhereTheIPadIDIs() throws {
+        let text = try policy()
+        XCTAssertFalse(text.contains("isn't shown on any screen today"))
+        XCTAssertTrue(text.contains("\(DeviceIDText.rowLabel) in Settings, under Sync"))
+        XCTAssertTrue(text.contains(DeviceIDText.copyButton))
+        XCTAssertTrue(text.components(separatedBy: "\n").contains { $0.hasPrefix("[OWNER:") && $0.contains("deletion") }, "the owner's line stays")
+    }
+
+    func testThePolicysLocationLinesAreExact() throws {
+        let text = try policy()
+        XCTAssertFalse(text.contains("The app collects no location"))
+        XCTAssertTrue(text.contains("asks for no location permission"))
+        XCTAssertTrue(text.contains("saves no GPS position"))
+        XCTAssertTrue(text.contains("can still show where a room is"))
+    }
+
+    func testThePolicyNamesEveryModelThatRunsOnTheIPadAndTheWorldMapsSource() throws {
+        let text = try policy()
+        for model in ["vent search", "MobileCLIP", "people and readable text", "vent type suggestions", "sampler placement suggestions"] {
+            XCTAssertTrue(text.contains(model), model)
+        }
+        XCTAssertTrue(text.contains("doesn't recognize anyone"))
+        XCTAssertTrue(text.contains("world map of the room, which is built from the camera's pictures of the room"))
+    }
+
     func testThePolicyNamesTheFactsOfTheCode() throws {
         let text = try policy()
         for fact in [LabKeyClient.defaultBaseURL.host ?? "?", LabKeyClient.defaultFolderPath, "CO2", "world map", "investigator", "no location"] {

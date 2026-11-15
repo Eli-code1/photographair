@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import IndoorAirMapperCore
 
 /// Design batch E (review D, rank 12): short sections, About (with the version and the Release notes row, task 78), Sync (task 81), Vent types,
@@ -94,6 +95,24 @@ struct SettingsView: View {
                     Text(sync.consentAllowsSending ? SyncText.footer : ConsentText.settingsOffFooter)
                         .accessibilityIdentifier("settings.syncFooter")
                 }
+            }
+            // Task b98 (privacy review N7): the ID everything from this iPad is filed under at the lab, the same value
+            // sync sends. A white label and value row (a fact, so no button of its own) and a Copy button, so a person
+            // can send it with a request to delete what this iPad sent. Shown whenever the Sync section is.
+            Section {
+                LabeledContent(DeviceIDText.rowLabel) {
+                    Text(sync.deviceID)
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                }
+                .accessibilityIdentifier("settings.deviceID")
+                Button(DeviceIDText.copyButton, systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = sync.deviceID
+                }
+                .accessibilityIdentifier("settings.deviceIDCopy")
+            } footer: {
+                Text(DeviceIDText.footer)
+                    .accessibilityIdentifier("settings.deviceIDFooter")
             }
 
             Section {

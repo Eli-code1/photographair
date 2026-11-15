@@ -13,6 +13,7 @@ public struct HVACWorldObservation: Equatable, Sendable {
     public var planeFitErrorMeters: Float
     public var visionConfidence: Float
     public var grilleScore: Double?
+    /// Seconds from a fixed moment of this launch (task b98: never the time since the iPad started).
     public var timestamp: TimeInterval
     /// Unit length, in the plane, along the edge the image calls the width (top left to top
     /// right). It is measured from the corners, so it says how the vent is turned in its plane.

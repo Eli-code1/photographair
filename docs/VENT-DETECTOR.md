@@ -78,7 +78,7 @@ Settings, Research pictures, "Save scan pictures" (on by default, as the scan ou
 
 - into the room folder, `rooms/<room-id>/dataset-frames/frame-0001.jpg`, `frame-0001.json`, and so on; a later scan of the room goes on with the next number;
 - the camera image at its own size (1920 by 1440 on the iPads of the project, in the camera's own landscape orientation, not turned), JPEG quality 0.85, nothing of the detection drawn on it;
-- the sidecar: `frameTimestamp` (the camera image's time), `savedAt`, `scanStartedAt`, `cameraTransform` (camera to world in the frame of the scan, 16 numbers column major; null while the frame of the scan was not verified), `intrinsics` (9 numbers column major), `imageWidth`, `imageHeight`.
+- the sidecar (schema 2): `secondsSinceScanStart` (seconds from the start of the scan's pictures to this image; schema 1 had `frameTimestamp`, the camera image's time counted from the iPad's start, which task b98 took out so the lab can't tell when the iPad was switched on), `savedAt`, `scanStartedAt`, `cameraTransform` (camera to world in the frame of the scan, 16 numbers column major; null while the frame of the scan was not verified), `intrinsics` (9 numbers column major), `imageWidth`, `imageHeight`.
 
 Space: about 0.6 MB per picture (synthetic pictures at that size and quality: 0.44 to 1.0 MB), so about 90 MB for 150 pictures, up to about 150 MB. A scan of 5 minutes reaches the 150.
 

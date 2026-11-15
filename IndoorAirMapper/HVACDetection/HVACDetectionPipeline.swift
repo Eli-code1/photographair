@@ -120,6 +120,9 @@ final class HVACDetectionPipeline {
     /// System uptime when the running detection started, for the watchdog.
     @ObservationIgnored private var detectionStartedAt: TimeInterval?
     @ObservationIgnored private var lastFrameTimestamp: TimeInterval?
+    /// Task b98: the uptime the tracker's times count from, read once in this launch (the first time the vent search
+    /// runs), so no time since the iPad started reaches hvac-candidates.json.
+    private static let clockOrigin = ProcessInfo.processInfo.systemUptime
     /// Changes on every start and stop, so a detection that comes back late is ignored.
     @ObservationIgnored private var generation = 0
 
@@ -314,7 +317,10 @@ final class HVACDetectionPipeline {
 
         let handoff = CapturedImageHandoff(pixelBuffer: frame.capturedImage)
         let cameraPosition = SIMD3<Float>(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z)
-        let timestamp = frame.timestamp
+        // Task b98: the tracker's times, which become firstSeen and lastSeen in hvac-candidates.json (it goes to the
+        // lab), count from a fixed moment of this launch, not from the iPad's start (`ARFrame.timestamp`). Every
+        // difference the tracker works with stays the same.
+        let timestamp = frame.timestamp - Self.clockOrigin
         let detector = detector
         let keepsCrops = featureFlags().hvacTrainingDataCapture
         // Task 59: the switch is read per frame, so it takes effect on the next frame.

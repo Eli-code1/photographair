@@ -27,6 +27,9 @@ final class DatasetFrameRecorder {
     private let roomID: UUID
     private let roomDirectory: URL
     private let scanStartedAt: Date
+    /// Task b98: the uptime when the recorder started, so a sidecar says the seconds since then and never the camera
+    /// image's own time, which counts from the iPad's start.
+    private let scanStartedUptime: TimeInterval
     private var schedule = DatasetFrameSchedule()
     private var nextNumber: Int
     private var isWriting = false
@@ -37,6 +40,7 @@ final class DatasetFrameRecorder {
         self.roomID = roomID
         self.roomDirectory = roomDirectory
         self.scanStartedAt = scanStartedAt
+        scanStartedUptime = ProcessInfo.processInfo.systemUptime
         nextNumber = DatasetFrames.highestNumber(inRoomDirectory: roomDirectory) + 1
         AppLog.record("scan", "dataset pictures on, first number \(nextNumber)")
     }
@@ -50,7 +54,8 @@ final class DatasetFrameRecorder {
         nextNumber += 1
         let resolution = frame.camera.imageResolution
         let sidecar = DatasetFrameSidecar(
-            frameTimestamp: frame.timestamp, savedAt: Date(), scanStartedAt: scanStartedAt,
+            secondsSinceScanStart: DatasetFrameSidecar.secondsSinceScanStart(frameTimestamp: frame.timestamp, scanStartedUptime: scanStartedUptime),
+            savedAt: Date(), scanStartedAt: scanStartedAt,
             cameraTransform: sessionManager.verifiedCameraTransform(for: roomID), intrinsics: frame.camera.intrinsics,
             imageWidth: Int(resolution.width), imageHeight: Int(resolution.height)
         )

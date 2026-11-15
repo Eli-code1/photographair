@@ -10,6 +10,8 @@ Policy version 2.
 
 PhotographAir helps a person document indoor air sampling in rooms, for university research. If you agree, the iPad sends rooms, CO2 readings, what you type, the pictures you've checked, the app's logs, and a few facts about the iPad to the research lab. If you don't agree, the app works the same and sends nothing to the lab. You can change your answer at any time in Settings, under Sync.
 
+In this policy, "iPad" means the iPad or iPhone the app runs on.
+
 ## Who runs this
 
 [OWNER: the name of the study and the university's name for the responsible office]
@@ -20,29 +22,38 @@ PhotographAir helps a person document indoor air sampling in rooms, for universi
 
 [OWNER: what the data is used for, in the study's own words]
 
+## Who may use the app
+
+PhotographAir is for adult researchers and study staff, and for adults the study invites to use it.
+
+## Before you scan
+
+Scan only rooms you're allowed to scan, and tell the people in the room before you scan or take pictures. Put papers away and turn screens off or away first, so they stay out of the pictures.
+
 ## Your choice
 
-The first time the app opens with sending built in, it asks you. Until you agree, nothing goes to the lab. That includes an iPad that was already sending before this screen existed: it stops until the person answers.
+The first time the app opens with sending built in, it asks you. Until you agree, nothing goes to the lab. That also held for any iPad that was already sending before this screen was added: it stopped sending until someone answered.
 
 | Your answer | What happens |
 |---|---|
 | Agree and send | The iPad sends on its own, as described below. That includes the rooms already on the iPad from before you answered. |
 | Continue without sending | Nothing goes to the lab. Scanning, placing, readings and exports all work the same, and rooms stay on the iPad. Anything you record while sending is off stays on the iPad, also after you turn sending on later, unless you choose to send that room from its screen. |
 
-Your answer is kept on the iPad, with the policy's version and the date. It isn't sent to the lab. If this policy gets a new version, the app asks again, and it doesn't send anything until you answer. If you delete the app, your answer goes with it, and you'd be asked again after installing it.
+Your answer is kept on the iPad with the policy's version and the date. When you agree, the iPad also sends the lab a small record of it (the policy's version, the date, the iPad ID and the app's version), so the lab can show who agreed and when. A no is never sent, since nothing is sent after a no. If this policy gets a new version, the app asks again, and it doesn't send anything until you answer. If you delete the app, your answer goes with it, and you'd be asked again after installing it.
 
 ## What goes to the lab if you agree
 
 | What | What's in it |
 |---|---|
 | Rooms | The room's name, number, building and floor, whether doors and windows were open, whether the air system was on, about how many people use the room, the activity there, and your notes. |
-| Room scans | The room's shape from the scan (walls, doors, windows, furniture), the 3D model, and the iPad's world map of the room, which is built from what the camera saw. |
+| Room scans | The room's shape from the scan (walls, doors, windows, furniture), the 3D model, and the iPad's world map of the room, which is built from the camera's pictures of the room. |
 | Vents and samplers | Where you placed them, their types, labels, sizes and notes, your answers about the vents the app offered, and the app's own notes on what it found. |
 | Pictures | Pictures taken during the scan, pictures of vents you answered about, and photos you took, each with when it was taken and where the camera stood. Only pictures you've checked go; see below. |
-| CO2 readings | CO2, temperature, humidity and pressure from your Aranet4 sensor (the one kind of CO2 sensor the app reads, over Bluetooth) with their times, the sensor's name, where the sensor sat, your notes, how many people you said were in the room and when, and the fresh air and risk estimates the app worked out. Readings kept in the file from before guided sessions go along in the file. |
+| CO2 readings | CO2, temperature, humidity and pressure from your Aranet4 sensor (the one kind of CO2 sensor the app reads, over Bluetooth) with their times, the sensor's name, where the sensor sat, your notes, how many people you said were in the room and when, and the fresh air and risk estimates the app worked out. Readings kept in the file from before guided sessions go along in the file. When the app first sets up a sensor and changes how often it reads, it saves the sensor's whole history from before that (a file named co2-sensor-log-before-setup), and that file goes too. The Aranet4 keeps up to its last 5,040 readings, so this can reach back days or weeks, to places the sensor was before. |
 | Projects | The project's name, date and notes, and the site and investigator if you typed them. |
 | The app's logs | The app's record of what it did and any problems it had, plus the logs of its self tests. |
 | About the iPad | An ID Apple gives this app on this iPad (identifierForVendor), the iPad's name as the system gives it to the app (usually just "iPad"), the iPad's model, and the app's build number. |
+| Your yes | The small record of your answer: the policy's version, the date, the iPad ID and the app's version. |
 | Sending records | When each batch was sent, how many files and how big, and how it ended. |
 
 What you type goes as you typed it. So a name in the investigator field or in a note reaches the lab, and together with the iPad's ID it can connect the data to a person.
@@ -54,12 +65,12 @@ The app's logs are written to hold fixed text, numbers, states and IDs, not what
 - Pictures that are waiting to be checked, and pictures marked "Stays on this iPad"
 - The check's own results for each picture
 - The small pictures of possible vents, and any training pictures you turned on
-- Your answer to this policy
+- Your answer to this policy (a yes also goes as the small record above)
 - Everything recorded while sending was off, unless you choose to send that room (see How to stop)
 
-The app collects no location: there is no location permission in the app and no location data in what it saves. It doesn't use the microphone. It has no account, no sign in, no advertising and no analytics service. The only place the app itself sends anything is the lab's server below.
+The app asks for no location permission and saves no GPS position, but the rooms, the pictures and the site you type can still show where a room is. It doesn't use the microphone. It has no account, no sign in, no advertising and no analytics service. The only place the app itself sends anything is the lab's server below.
 
-The vent search, the look for people in pictures, and the vent type suggestions all run on the iPad, and none of them send anything anywhere.
+Everything the app works out from pictures and rooms runs on the iPad: the vent search (Apple's rectangle search, the app's own trained vent finder and Apple's MobileCLIP image model), the outline of a vent you place, the check for people and readable text, the vent type suggestions and the sampler placement suggestions (these two can use Apple's on-device model). None of them send anything anywhere. The check for people only finds that a person may be in a picture: it doesn't recognize anyone and keeps no face data, just whether a picture was marked and how many pieces of text it found.
 
 ## How pictures are checked
 
@@ -107,7 +118,7 @@ Deleting a room, a project or the app removes it from the iPad only. Stopping or
 
 [OWNER: how to ask for deletion of data already at the lab, who to ask, and what to give them so they can find it]
 
-The iPad's ID isn't shown on any screen today, so a person can't look it up themselves.
+Send the iPad ID with your request, so the lab can find what this iPad sent. It's the iPad ID in Settings, under Sync, and the Copy button there copies it. It usually changes if you delete the app and install it again, so copy it before you delete the app.
 
 ## When you share something yourself
 
@@ -119,12 +130,8 @@ Everything the app saves is in its own storage on the iPad. Nothing in the app r
 
 [OWNER: what testers should know about what Apple's TestFlight collects on its own, if the study wants that said here]
 
-## Trademarks
-
-Apple, iPad, Mac and TestFlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc. Aranet and Aranet4 are trademarks of SAF Tehnika JSC. The Bluetooth word mark is a registered trademark owned by Bluetooth SIG, Inc. Wi-Fi is a registered trademark of Wi-Fi Alliance. LabKey is a trademark of LabKey Corporation. Other names belong to their owners. PhotographAir isn't made, endorsed or sponsored by any of these companies or by CERN. It names their products only to say what it works with.
-
 ## Changes to this policy
 
 A new version of this policy gets a new version number, and the app asks you again before it sends anything else.
 
-Version 2 names the Aranet4 as the CO2 sensor the app reads and adds the trademarks. What the app sends and where it goes didn't change.
+Version 2 says that the CO2 sensor's saved history from before setup goes to the lab too, that a yes goes to the lab as a small record of your answer, and that the iPad ID is in Settings, under Sync. It also names the Aranet4 as the CO2 sensor the app reads, says who may use the app and what to do before you scan, and says that the app runs on an iPhone too.

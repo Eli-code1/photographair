@@ -118,6 +118,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomPictureCheck
     // The first-launch ask, and its switch and policy row in Settings.
     case consentScreen, settingsConsent
+    // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
+    case settingsDeviceID
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
     case roomCO2Sensor, roomCO2SensorBluetooth
@@ -221,6 +223,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         // Task 81.
         case .settingsSync, .settingsConsent:
+            return .information
+        // Task b98.
+        case .settingsDeviceID:
             return .information
         case .roomPictureCheck:
             return .information
@@ -330,6 +335,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
         case .settingsCandidateReasons, .settingsSharePictures, .settingsSync, .settingsConsent, .settingsVentsMovedIn:
+            return .settings
+        case .settingsDeviceID:
             return .settings
         case .consentScreen:
             return .firstScreen
@@ -509,6 +516,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsSync: return SyncText.allTexts
         case .consentScreen: return ConsentText.allTexts
         case .settingsConsent: return ConsentText.settingsTexts
+        // Task b98.
+        case .settingsDeviceID: return DeviceIDText.allTexts
         case .roomPictureCheck: return PictureReviewText.allTexts + PictureReviewGroup.Kind.allCases.map(\.title)
         // Task 82.
         case .roomCO2Sensor:

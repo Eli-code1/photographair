@@ -91,12 +91,18 @@ public struct DatasetFrameSchedule: Equatable, Sendable {
 }
 
 /// The sidecar of one picture.
-public struct DatasetFrameSidecar: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 1
+/// A version of its own (`SchemaVersionedDocument`), so `FileStore` reads version 2 as well as 1 (sync reads the pose and
+/// time of a picture from here).
+public struct DatasetFrameSidecar: Codable, Equatable, Sendable, SchemaVersionedDocument {
+    /// Version 2 (task b98, App Store review N11): `secondsSinceScanStart` took the place of `frameTimestamp`, the camera
+    /// image's own time (`ARFrame.timestamp`), which counts from the iPad's start and so told the lab when it was
+    /// switched on.
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion = DatasetFrameSidecar.currentSchemaVersion
-    /// The camera image's own time (`ARFrame.timestamp`, seconds of the system's uptime clock).
-    public var frameTimestamp: TimeInterval
+    /// Seconds from the start of the scan's pictures to this camera image. Nil only in a sidecar of version 1, whose
+    /// `frameTimestamp` counted from the iPad's start and isn't read.
+    public var secondsSinceScanStart: TimeInterval?
     public var savedAt: Date
     /// When the capture of the scan started, to tell the scans of a room apart.
     public var scanStartedAt: Date
@@ -110,10 +116,10 @@ public struct DatasetFrameSidecar: Codable, Equatable, Sendable {
     public var imageHeight: Int
 
     public init(
-        frameTimestamp: TimeInterval, savedAt: Date, scanStartedAt: Date, cameraTransform: simd_float4x4?,
+        secondsSinceScanStart: TimeInterval, savedAt: Date, scanStartedAt: Date, cameraTransform: simd_float4x4?,
         intrinsics: simd_float3x3?, imageWidth: Int, imageHeight: Int
     ) {
-        self.frameTimestamp = frameTimestamp
+        self.secondsSinceScanStart = secondsSinceScanStart
         self.savedAt = savedAt
         self.scanStartedAt = scanStartedAt
         self.cameraTransform = cameraTransform
@@ -122,14 +128,21 @@ public struct DatasetFrameSidecar: Codable, Equatable, Sendable {
         self.imageHeight = imageHeight
     }
 
+    /// The camera image's time (`ARFrame.timestamp`) less the uptime when the scan's pictures started; a camera image
+    /// from a hair before that counts as the start.
+    public static func secondsSinceScanStart(frameTimestamp: TimeInterval, scanStartedUptime: TimeInterval) -> TimeInterval {
+        max(0, frameTimestamp - scanStartedUptime)
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, frameTimestamp, savedAt, scanStartedAt, cameraTransform, intrinsics, imageWidth, imageHeight
+        case schemaVersion, secondsSinceScanStart, savedAt, scanStartedAt, cameraTransform, intrinsics, imageWidth, imageHeight
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
-        frameTimestamp = try container.decode(TimeInterval.self, forKey: .frameTimestamp)
+        // A version 1 sidecar has `frameTimestamp` instead, which is left unread.
+        secondsSinceScanStart = try container.decodeIfPresent(TimeInterval.self, forKey: .secondsSinceScanStart)
         savedAt = try container.decode(Date.self, forKey: .savedAt)
         scanStartedAt = try container.decode(Date.self, forKey: .scanStartedAt)
         imageWidth = try container.decode(Int.self, forKey: .imageWidth)
@@ -150,7 +163,7 @@ public struct DatasetFrameSidecar: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
-        try container.encode(frameTimestamp, forKey: .frameTimestamp)
+        try container.encodeIfPresent(secondsSinceScanStart, forKey: .secondsSinceScanStart)
         try container.encode(savedAt, forKey: .savedAt)
         try container.encode(scanStartedAt, forKey: .scanStartedAt)
         try container.encode(imageWidth, forKey: .imageWidth)
