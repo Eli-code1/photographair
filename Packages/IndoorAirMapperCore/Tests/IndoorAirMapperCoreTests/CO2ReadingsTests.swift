@@ -143,7 +143,10 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(CO2SensorText.ago(seconds: 90000), "1 day ago")
         XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true), "612 ppm")
         XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: nil, sharesReadings: false), "no reading yet")
-        for text in [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.noneInRange] {
+        // Build 87: the start sheet says which sensors the app reads, the one kind it's tested with.
+        XCTAssertEqual(CO2SensorText.supportedSensors, "PhotographAir reads Aranet4 CO2 sensors, the kind it's tested with.")
+        XCTAssertTrue(AppMessage.roomCO2Sensor.texts.contains(CO2SensorText.supportedSensors))
+        for text in [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.noneInRange, CO2SensorText.supportedSensors] {
             XCTAssertFalse(text.lowercased().contains("protocol") || text.lowercased().contains("gatt") || text.lowercased().contains("peripheral"), text)
         }
     }

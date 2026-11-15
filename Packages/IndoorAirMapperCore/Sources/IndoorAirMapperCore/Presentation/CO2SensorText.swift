@@ -7,6 +7,9 @@ public enum CO2SensorText {
     public static let notSeenYet = "not seen yet"
     public static let noneInRange = "No sensor seen yet: keep the iPad within a few meters of the Aranet4 and give it a minute."
     public static let noReadingYet = "no reading yet"
+    /// Build 87: under the start sheet's sensor list. The app reads only the Aranet4 (its Bluetooth
+    /// announcements and its log), the one kind the owner has to test with, so it names that one.
+    public static let supportedSensors = "\(AppIdentity.screenName) reads Aranet4 CO2 sensors, the kind it's tested with."
     public static let bluetoothOff = "Turn on Bluetooth to see the sensors in the room."
     public static let bluetoothRefused = "Allow Bluetooth for PhotographAir in Settings to read the sensor in the room."
     public static let bluetoothUnavailable = "This iPad can't read sensors over Bluetooth."

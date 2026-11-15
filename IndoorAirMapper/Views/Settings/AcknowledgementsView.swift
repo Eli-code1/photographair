@@ -29,6 +29,13 @@ struct AcknowledgementsView: View {
                     .foregroundStyle(.secondary)
                 licenseText("MobileCLIP-LICENSE")
                     .accessibilityIdentifier("acknowledgements.codeLicense")
+
+                // Build 87: whose names the screens use, and that the app is none of theirs.
+                heading(AcknowledgementsText.trademarksSection)
+                Text(AcknowledgementsText.trademarksNotice)
+                    .accessibilityIdentifier("acknowledgements.trademarks")
+                Text(AcknowledgementsText.trademarksUse)
+                    .foregroundStyle(.secondary)
             }
             .readingPageColumn()
             .padding(ReadingPage.padding)

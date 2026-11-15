@@ -462,7 +462,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .statusCameraNotAskedYet: return Self.statusRows.filter { $0.messageKind == .information }.map(\.detail)
         case .settingsAcknowledgements:
             return [AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse,
-                    AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable]
+                    AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable,
+                    AcknowledgementsText.trademarksNotice, AcknowledgementsText.trademarksUse]
 
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }
@@ -508,7 +509,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomPictureCheck: return PictureReviewText.allTexts + PictureReviewGroup.Kind.allCases.map(\.title)
         // Task 82.
         case .roomCO2Sensor:
-            return [CO2SensorText.noneInRange, CO2SensorText.noReadingYet, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true),
+            return [CO2SensorText.noneInRange, CO2SensorText.supportedSensors, CO2SensorText.noReadingYet, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true),
                     CO2SensorText.liveValue(co2PPM: 612, ageSeconds: 130), CO2SensorText.liveValue(co2PPM: nil, ageSeconds: nil)]
         case .roomCO2SensorBluetooth:
             return [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.bluetoothUnavailable, CO2SensorText.openSettings]

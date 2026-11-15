@@ -19,12 +19,25 @@ final class AcknowledgementsTextTests: XCTestCase {
         XCTAssertTrue(AcknowledgementsText.caimiraUse.contains("Swift"))
     }
 
+    /// Build 87: every other company's name a screen uses has its owner, and the app claims no tie to them.
+    func testTheTrademarksNameEachOwnerAndNoTie() {
+        XCTAssertEqual(AcknowledgementsText.trademarksSection, "Trademarks")
+        for word in ["Apple", "iPad", "Mac", "App Store", "TestFlight", "Apple Inc.", "registered in the U.S. and other countries and regions",
+                     "Aranet", "Aranet4", "SAF Tehnika", "Bluetooth", "Bluetooth SIG, Inc.", "Wi-Fi", "Wi-Fi Alliance", "LabKey", "LabKey Corporation"] {
+            XCTAssertTrue(AcknowledgementsText.trademarksNotice.contains(word), word)
+        }
+        for word in ["PhotographAir", "isn't made", "endorsed", "CERN"] {
+            XCTAssertTrue(AcknowledgementsText.trademarksUse.contains(word), word)
+        }
+    }
+
     func testTheLinesArePlainInformationInSettings() {
         XCTAssertEqual(AppMessage.settingsAcknowledgements.kind, .information)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.place, .settings)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.texts, [
             AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse,
             AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable,
+            AcknowledgementsText.trademarksNotice, AcknowledgementsText.trademarksUse,
         ])
         for text in AppMessage.settingsAcknowledgements.texts {
             XCTAssertFalse(text.contains("\u{2014}"), text)

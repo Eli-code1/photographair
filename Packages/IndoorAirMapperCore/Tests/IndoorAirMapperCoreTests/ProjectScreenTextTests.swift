@@ -25,7 +25,7 @@ final class ProjectScreenTextTests: XCTestCase {
     func testAnIPadWithoutTheScannerGetsOneQuietLine() throws {
         let notice = try XCTUnwrap(DeviceSupportNotice.notice(scannerAvailable: false))
         XCTAssertEqual(notice.quietLine, "This iPad can't scan rooms, but you can still review rooms in 3D and export.")
-        XCTAssertEqual(notice.detailsTitle, "Which iPads Work?")
+        XCTAssertEqual(notice.detailsTitle, "Which iPad Models Work?")
         XCTAssertEqual(AppMessage.deviceCannotScan.kind, .information, "nothing to do now, so not a warning (A3)")
         XCTAssertEqual(AppMessage.deviceCannotScan.texts, [notice.quietLine, notice.detailsTitle])
     }

@@ -14,6 +14,12 @@ public enum AcknowledgementsText {
     public static let caimiraSection = "CAiMIRA airborne risk model"
     public static let caimiraNotice = "The airborne infection risk model in \(AppIdentity.screenName) is a Swift port of CAiMIRA (CERN Airborne Model for Indoor Risk Assessment), version 4.19.0. Copyright 2020 CERN. Licensed under the Apache License, Version 2.0."
     public static let caimiraUse = "The model runs on this iPad, in Swift, checked number by number against the original. It is used for university research only."
+    /// Build 87: the owners of the other companies' names the screens use, as each owner asks them
+    /// written (Apple's trademark list; SAF Tehnika's US registration of ARANET), and that the app has
+    /// no tie to them. Plain names only: the app shows no one's logo.
+    public static let trademarksSection = "Trademarks"
+    public static let trademarksNotice = "Apple, iPad, Mac and TestFlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc. Aranet and Aranet4 are trademarks of SAF Tehnika JSC. The Bluetooth word mark is a registered trademark owned by Bluetooth SIG, Inc. Wi-Fi is a registered trademark of Wi-Fi Alliance. LabKey is a trademark of LabKey Corporation. Other names belong to their owners."
+    public static let trademarksUse = "\(AppIdentity.screenName) isn't made, endorsed or sponsored by any of these companies or by CERN. It names their products only to say what it works with."
     /// When a license file is missing from the app, which a correct build never is.
     public static let licenseUnreadable = "The license text is not available in this copy of the app."
 }

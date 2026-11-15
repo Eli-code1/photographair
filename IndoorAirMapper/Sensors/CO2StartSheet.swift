@@ -66,9 +66,14 @@ struct CO2StartSheet: View {
                 } header: {
                     Text(CO2SessionText.sensorHeader)
                 } footer: {
-                    if !canPlaceWithCamera {
-                        Text(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: model.roomVolume != nil))
-                            .accessibilityIdentifier("co2.start.placeNeedsScan")
+                    VStack(alignment: .leading, spacing: 6) {
+                        // Build 87: the one kind of sensor the app reads, where the sensor is chosen.
+                        Text(CO2SensorText.supportedSensors)
+                            .accessibilityIdentifier("co2.start.supportedSensors")
+                        if !canPlaceWithCamera {
+                            Text(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: model.roomVolume != nil))
+                                .accessibilityIdentifier("co2.start.placeNeedsScan")
+                        }
                     }
                 }
                 sensorStatus
