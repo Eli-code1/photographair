@@ -32,7 +32,7 @@ final class DatasetFramesTests: ExportServiceTestCase {
 
         let transform = simd_float4x4(diagonal: SIMD4(1, 1, 1, 1))
         let sidecar = DatasetFrameSidecar(
-            frameTimestamp: 1234.5, savedAt: Date(timeIntervalSince1970: 0), scanStartedAt: Date(timeIntervalSince1970: 0),
+            secondsSinceScanStart: 12.5, savedAt: Date(timeIntervalSince1970: 0), scanStartedAt: Date(timeIntervalSince1970: 0),
             cameraTransform: transform, intrinsics: simd_float3x3(diagonal: SIMD3(1500, 1500, 1)), imageWidth: 1920, imageHeight: 1440
         )
         try DatasetFrames.write(jpeg: Data([0xFF, 0xD8, 0xFF]), sidecar: sidecar, number: 1, roomDirectory: roomDirectory)
@@ -47,7 +47,9 @@ final class DatasetFramesTests: ExportServiceTestCase {
         XCTAssertEqual(read, sidecar)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual((object["cameraTransform"] as? [Double])?.count, 16)
-        XCTAssertEqual(object["frameTimestamp"] as? Double, 1234.5)
+        XCTAssertEqual(object["secondsSinceScanStart"] as? Double, 12.5)
+        XCTAssertNil(object["frameTimestamp"], "the time since the iPad started stays on the iPad")
+        XCTAssertEqual(object["schemaVersion"] as? Int, 2)
         // Without a verified pose the sidecar says so.
         var unverified = sidecar
         unverified.cameraTransform = nil
@@ -71,7 +73,7 @@ final class DatasetFramesTests: ExportServiceTestCase {
         let folder = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
         let roomDirectory = try XCTUnwrap(folder)
         let sidecar = DatasetFrameSidecar(
-            frameTimestamp: 1, savedAt: Date(), scanStartedAt: Date(), cameraTransform: nil, intrinsics: nil, imageWidth: 1920, imageHeight: 1440
+            secondsSinceScanStart: 1, savedAt: Date(), scanStartedAt: Date(), cameraTransform: nil, intrinsics: nil, imageWidth: 1920, imageHeight: 1440
         )
         try DatasetFrames.write(jpeg: Data([0xFF, 0xD8, 0xFF]), sidecar: sidecar, number: 1, roomDirectory: roomDirectory)
 
@@ -81,5 +83,25 @@ final class DatasetFramesTests: ExportServiceTestCase {
         XCTAssertFalse(paths.contains { $0.contains("dataset-frames") || $0.contains("frame-0001") }, "\(paths)")
         let readme = ExportReadme.text(projectName: "Test", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
         XCTAssertFalse(readme.contains("dataset"), "the README does not name them")
+    }
+
+    // MARK: Task b98 (App Store review N11): no time since the iPad started in a sidecar
+
+    func testTheSidecarSaysTheSecondsSinceTheScanStarted() {
+        // ARFrame.timestamp counts from the iPad's start, so only the difference goes in the sidecar.
+        XCTAssertEqual(DatasetFrameSidecar.secondsSinceScanStart(frameTimestamp: 5012.25, scanStartedUptime: 5000), 12.25, accuracy: 0.0001)
+        // A camera image taken a hair before the recorder started counts as the start.
+        XCTAssertEqual(DatasetFrameSidecar.secondsSinceScanStart(frameTimestamp: 4999.98, scanStartedUptime: 5000), 0)
+    }
+
+    func testASidecarWrittenBeforeTask98StillReads() throws {
+        let old = """
+        {"schemaVersion":1,"frameTimestamp":81234.5,"savedAt":"2026-11-01T10:00:00Z","scanStartedAt":"2026-11-01T09:59:00Z",
+         "imageWidth":1920,"imageHeight":1440}
+        """
+        let read = try JSONCoding.decoder().decode(DatasetFrameSidecar.self, from: Data(old.utf8))
+        XCTAssertEqual(read.schemaVersion, 1)
+        XCTAssertNil(read.secondsSinceScanStart, "the old value counts from the iPad's start, so it isn't taken as seconds since the scan")
+        XCTAssertEqual(read.imageWidth, 1920)
     }
 }

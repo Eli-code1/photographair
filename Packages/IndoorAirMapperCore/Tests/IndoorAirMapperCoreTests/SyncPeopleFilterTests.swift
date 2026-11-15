@@ -162,7 +162,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         sideways.columns.0 = SIMD4(0, 1, 0, 0) // the camera's x points up the room
         sideways.columns.1 = SIMD4(-1, 0, 0, 0)
         for (name, m) in [("a", upright), ("b", sideways)] {
-            let sidecar = DatasetFrameSidecar(frameTimestamp: 1, savedAt: SyncTestFixtures.day, scanStartedAt: SyncTestFixtures.day, cameraTransform: m, intrinsics: nil, imageWidth: 4, imageHeight: 3)
+            let sidecar = DatasetFrameSidecar(secondsSinceScanStart: 1, savedAt: SyncTestFixtures.day, scanStartedAt: SyncTestFixtures.day, cameraTransform: m, intrinsics: nil, imageWidth: 4, imageHeight: 3)
             try JSONCoding.encoder().encode(sidecar).write(to: directory.appendingPathComponent(name + ".json"))
         }
         XCTAssertEqual(PictureReview.turn(ofSidecarAt: directory.appendingPathComponent("a.json")), 0)

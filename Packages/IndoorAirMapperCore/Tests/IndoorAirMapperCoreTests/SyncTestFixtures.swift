@@ -44,7 +44,7 @@ enum SyncTestFixtures {
     static func scanSidecar() -> DatasetFrameSidecar {
         var pose = matrix_identity_float4x4
         pose.columns.3 = SIMD4(1, 2, 3, 1)
-        return DatasetFrameSidecar(frameTimestamp: 12.5, savedAt: laterDay, scanStartedAt: day, cameraTransform: pose, intrinsics: nil, imageWidth: 1920, imageHeight: 1440)
+        return DatasetFrameSidecar(secondsSinceScanStart: 12.5, savedAt: laterDay, scanStartedAt: day, cameraTransform: pose, intrinsics: nil, imageWidth: 1920, imageHeight: 1440)
     }
 
     static func answeredSidecar() -> HVACAnsweredPictureSidecar {
