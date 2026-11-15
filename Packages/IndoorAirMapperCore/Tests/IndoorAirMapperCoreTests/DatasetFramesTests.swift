@@ -104,4 +104,17 @@ final class DatasetFramesTests: ExportServiceTestCase {
         XCTAssertNil(read.secondsSinceScanStart, "the old value counts from the iPad's start, so it isn't taken as seconds since the scan")
         XCTAssertEqual(read.imageWidth, 1920)
     }
+
+    /// Fix round 1: sync reads the sidecar through `FileStore`, which refuses a version above 1 unless the type declares
+    /// its own. Without that the Pictures row lost its pose and time (SyncManifestTests caught it).
+    func testTheStoreReadsAVersionTwoSidecar() throws {
+        let url = root.appendingPathComponent("frame-0001.json")
+        let sidecar = DatasetFrameSidecar(
+            secondsSinceScanStart: 3, savedAt: Date(timeIntervalSince1970: 0), scanStartedAt: Date(timeIntervalSince1970: 0),
+            cameraTransform: nil, intrinsics: nil, imageWidth: 4, imageHeight: 3
+        )
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try JSONCoding.encoder().encode(sidecar).write(to: url)
+        XCTAssertEqual(try FileStore().read(DatasetFrameSidecar.self, from: url), sidecar)
+    }
 }

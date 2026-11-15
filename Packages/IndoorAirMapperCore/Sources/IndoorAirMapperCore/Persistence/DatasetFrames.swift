@@ -91,7 +91,9 @@ public struct DatasetFrameSchedule: Equatable, Sendable {
 }
 
 /// The sidecar of one picture.
-public struct DatasetFrameSidecar: Codable, Equatable, Sendable {
+/// A version of its own (`SchemaVersionedDocument`), so `FileStore` reads version 2 as well as 1 (sync reads the pose and
+/// time of a picture from here).
+public struct DatasetFrameSidecar: Codable, Equatable, Sendable, SchemaVersionedDocument {
     /// Version 2 (task b98, App Store review N11): `secondsSinceScanStart` took the place of `frameTimestamp`, the camera
     /// image's own time (`ARFrame.timestamp`), which counts from the iPad's start and so told the lab when it was
     /// switched on.
