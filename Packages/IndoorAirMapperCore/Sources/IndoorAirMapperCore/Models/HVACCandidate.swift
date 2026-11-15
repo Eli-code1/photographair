@@ -38,6 +38,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     public var positionSpreadMeters: Float
     public var meanPlaneFitErrorMeters: Float
     public var meanGrilleScore: Double?
+    /// Seconds from a fixed moment of the launch that saw it (task b98: never the time since the iPad started).
     public var firstSeen: TimeInterval
     public var lastSeen: TimeInterval
     public var status: HVACCandidateStatus
