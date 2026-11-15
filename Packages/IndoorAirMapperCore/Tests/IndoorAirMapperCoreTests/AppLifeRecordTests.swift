@@ -59,7 +59,7 @@ final class AppLifeRecordTests: XCTestCase {
         var life = record()
         let line = life.note(.background, at: moment(uptime: 1300, clockAfterLaunch: 300))
         XCTAssertTrue(line.hasPrefix("app background"), line)
-        XCTAssertTrue(line.contains("uptime=1300.0s"), line)
+        XCTAssertTrue(line.contains("sinceLaunch=300.0s"), line)
         XCTAssertTrue(line.contains("clock="), line)
         _ = life.note(.background, at: moment(uptime: 1400, clockAfterLaunch: 400))
         XCTAssertEqual(life.count(of: .background), 2)
@@ -102,5 +102,27 @@ final class AppLifeRecordTests: XCTestCase {
         XCTAssertTrue(facts.contains("memoryWarning=1"), facts)
         XCTAssertTrue(facts.contains("thermal=nominal"), facts)
         XCTAssertTrue(facts.contains("last event: memoryWarning"), facts)
+    }
+
+    /// Task b98 (App Store review N10): the logs go to the lab, and the time since the iPad started tells the lab when
+    /// the iPad was switched on, so no line holds it. A line holds the seconds since this launch; the gaps between two
+    /// moments (differences, which Apple's reason 35F9.1 allows) keep the sleep check.
+    func testNoLineHoldsTheTimeSinceTheIPadStarted() {
+        var life = record()
+        let lines = [
+            life.note(.background, at: moment(uptime: 1300, clockAfterLaunch: 300)),
+            life.note(.foreground, at: moment(uptime: 1350, clockAfterLaunch: 3900)),
+            life.noteThermalState("serious", at: moment(uptime: 1360, clockAfterLaunch: 3910)) ?? "",
+            life.scanStartLine(at: moment(uptime: 1400, clockAfterLaunch: 3950)),
+            life.facts(at: moment(uptime: 1400, clockAfterLaunch: 3950)),
+        ]
+        for line in lines {
+            for absolute in ["1000.0", "1300.0", "1350.0", "1360.0", "1400.0"] {
+                XCTAssertFalse(line.contains(absolute), "\(absolute) in: \(line)")
+            }
+        }
+        XCTAssertTrue(lines[1].contains("sinceLaunch=350.0s"), lines[1])
+        XCTAssertTrue(lines[1].contains("since background: uptime=50.0s clock=3600.0s slept=true"), lines[1])
+        XCTAssertTrue(lines[2].contains("sinceLaunch=360.0s"), lines[2])
     }
 }
