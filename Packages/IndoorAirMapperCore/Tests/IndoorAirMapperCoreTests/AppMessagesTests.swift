@@ -96,6 +96,7 @@ final class AppMessagesTests: XCTestCase {
         // The first screen
         .deviceCannotScan: .information,
         .deviceNeedsLiDAR: .information,
+        .deviceNeedsLiDARDemo: .information,
         // Task 53: coming back to a room later.
         .captureFindAgainLater: .information,
         .annotateFindingTheRoom: .information,

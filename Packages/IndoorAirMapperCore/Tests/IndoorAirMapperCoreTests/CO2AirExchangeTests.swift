@@ -201,8 +201,8 @@ final class CO2AirExchangeTests: XCTestCase {
         """#.utf8))
         let rows = AirExchangeText.diagnosticsRows(result, caimira: caimira)
         XCTAssertTrue(rows.contains { $0.label == "Reasons" && $0.value == "smallExcess" })
-        XCTAssertTrue(rows.contains { $0.label == "CAiMIRA rate" && $0.value == "0.05" })
-        XCTAssertTrue(rows.contains { $0.label == "CAiMIRA fits the readings" && $0.value == "no" })
+        XCTAssertTrue(rows.contains { $0.label == "Model rate (CAiMIRA port)" && $0.value == "0.05" })
+        XCTAssertTrue(rows.contains { $0.label == "The port's fit matches the readings" && $0.value == "no" })
         XCTAssertTrue(AirExchangeText.recorderLine(result, caimira: caimira).contains("quality=rough"))
     }
 }
