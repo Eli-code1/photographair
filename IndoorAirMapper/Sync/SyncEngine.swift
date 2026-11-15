@@ -9,6 +9,8 @@ struct SyncDeviceFacts: Sendable {
     let name: String
     let model: String
     let appBuild: String
+    /// Task b99: for the lab's record of the person's yes (`ConsentLabRecord`).
+    let appVersion: String
 
     /// `deviceID` replaces the iPad's own (the check against the lab, `simulator-check-<date>`).
     @MainActor static func current(deviceID: String? = nil) -> SyncDeviceFacts {
@@ -19,7 +21,8 @@ struct SyncDeviceFacts: Sendable {
             deviceID: deviceID ?? UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device",
             name: UIDevice.current.name,
             model: machine,
-            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         )
     }
 }
@@ -114,6 +117,8 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private var lastRefused = false
     /// Where `log-send-record.json` is kept.
     @ObservationIgnored private let logRecordDirectory: URL?
+    /// Task b99: where the lab's record of the person's yes is written and its `sync-record.json` kept.
+    @ObservationIgnored private let consentRecordDirectory: URL?
     @ObservationIgnored private let launchedAt = Date()
     /// Task 88: the time asked of the system when the app leaves the front mid-run.
     @ObservationIgnored private var backgroundTime: SyncBackgroundTime!
@@ -154,13 +159,14 @@ struct SyncDeviceFacts: Sendable {
         offState.walkOwed || offWork != nil
     }
 
-    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion, offSwitch: SyncOffSwitch = SyncOffSwitch()) {
+    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), consentRecordDirectory: URL? = SyncEngine.defaultConsentRecordDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion, offSwitch: SyncOffSwitch = SyncOffSwitch()) {
         self.client = client
         self.offSwitch = offSwitch
         self.gate = gate
         self.policyVersion = policyVersion
         self.uploads = uploads
         self.logRecordDirectory = logRecordDirectory
+        self.consentRecordDirectory = consentRecordDirectory
         self.checkMode = checkMode
         self.store = store
         self.settings = settings
@@ -209,6 +215,7 @@ struct SyncDeviceFacts: Sendable {
         var settings = SyncSettings(defaults: keepsSettings ? .standard : nil)
         var device = SyncDeviceFacts.current()
         var logRecordDirectory = try? FlightRecorder.defaultDirectory()
+        var consentRecordDirectory = defaultConsentRecordDirectory()
         var checkMode = false
         var policyVersion = ConsentRule.currentPolicyVersion
         #if DEBUG
@@ -223,6 +230,10 @@ struct SyncDeviceFacts: Sendable {
             // A UI test store: every other UI test goes straight to the app.
             settings = SyncSettings(defaults: nil, launchConsent: ConsentRecord(policyVersion: policyVersion, choice: .agreed, answeredAt: Date()))
         }
+        if !keepsSettings {
+            // A UI test: the record of the yes is kept for this launch only, like the settings.
+            consentRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("consent-record-" + UUID().uuidString, isDirectory: true)
+        }
         if arguments.contains(syncCheckArgument) {
             // The check against the lab: the demo project in a store of its own, a device id of its
             // own, settings and records that last for this launch only.
@@ -233,6 +244,7 @@ struct SyncDeviceFacts: Sendable {
             settings = SyncSettings(defaults: nil)
             device = SyncDeviceFacts.current(deviceID: "simulator-check-" + Self.checkDay(Date()))
             logRecordDirectory = folder
+            consentRecordDirectory = folder.appendingPathComponent("consent", isDirectory: true)
             handsOffBigFiles = false
         }
         #endif
@@ -242,7 +254,15 @@ struct SyncDeviceFacts: Sendable {
             client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration(), gate: gate)
         }
         let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
-        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
+        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, consentRecordDirectory: consentRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
+    }
+
+    /// Task b99: Application Support/Sync/consent, beside the book of the big files. Never in the
+    /// projects' folders, so the walk of the rooms never sees it.
+    nonisolated static func defaultConsentRecordDirectory() -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Sync", isDirectory: true)
+            .appendingPathComponent("consent", isDirectory: true)
     }
 
     /// "2026-10-22", in the Mac's time zone.
@@ -637,6 +657,8 @@ struct SyncDeviceFacts: Sendable {
         var logsDone = false
         do {
             try await ensureDeviceRow(client)
+            // Task b99: the lab's record of the person's yes, right after the Devices row (`SyncRunOrder`).
+            try await sendConsentRecord(client)
             // Task 90: the closed logs before the rooms (`SyncRunOrder`), so a short run delivers them.
             try await sendLogs(client, endOfSession: false, force: force, part: .closed)
             // Task 88: every project and every room on the iPad; with empty records (a new install,
@@ -892,6 +914,25 @@ struct SyncDeviceFacts: Sendable {
         deviceRowSentAt = Date()
         persist()
         AppLog.record("sync", "device row appended")
+    }
+
+    /// Task b99: the lab's record of the person's yes (`ConsentLabRecord`), once per answer; a no is never
+    /// sent, and the gate holds everything without a yes. A refusal of the lab is written down and the
+    /// run goes on (the record stays due and goes with the next try); a refused key or a lost link stops
+    /// the run, as for any file. A record that can't be written on the iPad waits for the next run.
+    private func sendConsentRecord(_ client: LabKeyClient) async throws {
+        guard let consentRecordDirectory else { return }
+        do {
+            guard let sent = try await ConsentLabRecord.sendIfDue(consent: consent, policyVersion: policyVersion, deviceID: device.deviceID, appVersion: device.appVersion, appBuild: device.appBuild, directory: consentRecordDirectory, client: client) else { return }
+            report.record(.consent, .success(sent.answer))
+            AppLog.record("sync", "consent record sent policy=\(sent.record.policyVersion) answer=\(sent.answer.rawValue)")
+        } catch let error as LabKeyError {
+            report.record(.consent, .failure(error))
+            AppLog.record("sync", "consent record refused: \(Self.describe(error))")
+            if Self.stopsTheRun(error) { throw error }
+        } catch {
+            AppLog.record("sync", "consent record not written on the iPad: \(Self.describe(error))")
+        }
     }
 
     /// Appends rows to one list. A refusal of the lab is written down (the list, the status, what the

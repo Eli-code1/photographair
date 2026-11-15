@@ -20,7 +20,7 @@ sending" gives the whole app with sending off. Settings, Sync has the switch "Se
 | Piece | What it does |
 |---|---|
 | `ConsentRule.currentPolicyVersion` | Raise it when the policy changes: everyone is asked again, and nobody sends until they answer. Change the number in the policy too (a test holds them equal). |
-| `ConsentStore` | The answer (version, choice, date) in `UserDefaults`, key `consent.record`. It never goes to the lab. An unreadable answer counts as none. |
+| `ConsentStore` | The answer (version, choice, date) in `UserDefaults`, key `consent.record`. The answer stays there; a yes to the current policy also goes to the lab as a small record of its own (`ConsentLabRecord`, below), a no never does. An unreadable answer counts as none. |
 | `SyncPolicy.hold` | `.noConsent`, right after `.notSetUp`. Every way in (`run`, the end of a session's logs, the big file handoff, the processing task) already asks this hold. `syncNow`'s force doesn't get past it. |
 | `SyncSendGate` | The last step: `LabKeyClient.run`, which every PUT, POST and token request passes, throws `notAllowed` when the gate is shut, and no request leaves. The tests count the requests. |
 | `answerConsent(.declined)` | Shuts the gate, cancels the run under way and the waits, and cancels the uploads the system holds (`SyncBackgroundUploads.cancelAll`); a launch that hasn't agreed cancels them too. A file the lab already answered for stays there. |
@@ -31,6 +31,27 @@ that is always open, and it never ships.
 
 After agreeing, the iPad sends everything it holds that the records don't, except what was recorded while sending was
 off: that stays on the iPad unless the person sends that room from its screen (below).
+
+### The lab's record of each yes (task b99, `ConsentLabRecord`)
+
+The legal review of 2026-11-14 (N8): with the answer on the iPad only, the lab can't show who agreed and when. So a yes
+to the current policy goes to the lab as one small JSON file, with the same PUT (`If-None-Match: *`) and the same done
+bookkeeping as the other files, right after the Devices row (`SyncRunOrder`), so even a short run delivers it.
+
+| What | Rule |
+|---|---|
+| Where | `devices/<deviceID>/consent/consent-v<policyVersion>-<answeredAt as yyyyMMdd'T'HHmmss'Z', UTC>.json`, for example `devices/<id>/consent/consent-v2-20261115T093005Z.json` |
+| What it holds | six facts, sorted keys: `deviceID`, `policyVersion`, `choice` ("agreed"), `answeredAt` (ISO 8601 UTC, to the second), `appVersion`, `appBuild`. Nothing else: no name, no device name |
+| When it is due | the answer is a yes to the current policy (`ConsentRule.allowsSending`) and the consent folder's `sync-record.json` doesn't list its name. No answer, a no, or a yes to an older policy is never due |
+| Once | the answer (created, or already there) goes into `sync-record.json` in Application Support/Sync/consent, where the file itself is written first. A refusal or no answer leaves it due; the next try sends the same bytes under the same name, so a send that landed is answered "already there" |
+| History | a new answer (a new policy version, or off and then on again) has a new date, so a new name; the lab keeps every yes. The no in between is not sent |
+| An answer from before this build | a stored yes to the current policy goes on the next run as it was recorded, with its own date |
+| A no | never sent: nothing is due, and the run itself is held (`SyncPolicy.hold` `.noConsent`, the gate) |
+| A refusal of the lab | written in the flight recorder (`consent record refused: ...`), the run goes on and tries again with the policy's waits; a refused key or a lost link stops the run, as for any file |
+
+The rules (the name, the place, the contents, when it is due, the send) are in the package; the engine calls
+`ConsentLabRecord.sendIfDue` after the Devices row. A UI test keeps the record for its launch only. The check against
+the lab has no answer, so it sends no record.
 
 ## Recorded while sending was off (task b85a, `SyncOffMarks`)
 
@@ -230,7 +251,9 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 | 6 | the world map | `worldmap` |
 | 7 | the room model, room.usdz | `model` |
 
-And per project, project.json under the project's folder (`project`), sent before its rooms.
+And per project, project.json under the project's folder (`project`), sent before its rooms. And per iPad, before every
+project: the Devices row, then the record of the person's yes (task b99, above), kind `consent`, under
+`devices/<deviceID>/consent/`, its name without a hash part (the date of the answer keeps the versions apart).
 
 Files go to `devices/<deviceID>/projects/<projectID>/rooms/<roomID>/<kind folder>/<name>`. Task 88: the name is the
 file's own name with the first 12 characters of its SHA-256 before the extension (`SyncManifest.labFileName`), so a
@@ -320,7 +343,7 @@ when it was closed, and its logs (sent last) never went. So:
 | The processing task | `BGProcessingTask` `edu.wisc.pathology.photographair.sync.catchup`, network and external power wanted. Asked for (`SyncBackgroundSchedule.catchUp`) whenever a run ends with work left (files, rows a list refused, logs not sent) and when the app goes to the background; taken back when nothing is left, when sync is paused, or in a build without a key. When iOS launches it, `SyncEngine.runInSystemTask` walks the same plan on the same ordinary session, with every rule of the policy (Wi-Fi, Low Data Mode). Its expiration cancels the run the way the end of the background time does: every file answered is in the record, the one in flight goes again. While it runs, the engine asks for no time of its own (`SyncBackgroundTime.systemTaskStarted`). |
 | The refresh task | `BGAppRefreshTask` `edu.wisc.pathology.photographair.sync.refresh`, asked for when the app goes to the background, at the earliest 4 hours later. It only asks for the processing task when the last run left work (kept in UserDefaults, `sync.workLeft`), and asks for the next refresh. |
 | Big files | Files over 4 MB (world maps, models) still queued when the app goes to the background go on a background upload session (`SyncHandoff.sessionIdentifier`, `edu.wisc.pathology.photographair.sync.bigfiles`), as the same WebDAV PUT with the key and `If-None-Match: *` (`LabKeyClient.putRequest`; a PUT needs no token). Not when paused. The file goes as a hard link in Application Support/SyncHandoff, so a save of the room meanwhile cannot change the bytes under the hash's name. The book, Application Support/Sync/sync-handoff.json (`SyncHandoffBook`), keeps what went and what the lab answered. The next run's plan writes the answers into the rooms' records and leaves out the files still uploading. A failed upload (no answer, or anything the PUT rules don't call done, a 403 too), or one the system no longer holds at launch (the app closed from the switcher), goes again on the ordinary path, and iOS is asked for the processing task. Rows never go on this session. The app delegate keeps `handleEventsForBackgroundURLSession`'s completion and calls it once the session has delivered every answer. Off in the UI tests and the check against the lab. |
-| The order | `SyncRunOrder`: the Devices row, the closed log files, the projects and rooms, the piece of the live log. The closed logs are small, so a short run still delivers them. |
+| The order | `SyncRunOrder`: the Devices row, the record of the person's yes (task b99), the closed log files, the projects and rooms, the piece of the live log. The record and the closed logs are small, so a short run still delivers them. |
 | Info.plist | `BGTaskSchedulerPermittedIdentifiers` with both names, `UIBackgroundModes` `processing` and `fetch` (Config/Info.plist). |
 
 The flight recorder writes one line per background launch, so the controller can see on the iPad whether iOS ran it:
@@ -348,7 +371,7 @@ recorder (Settings, Diagnostics) after a night on the charger.
 
 The owner: "there were definitely some issues; sending that to LabKey might work". Every flight recorder file
 (Application Support/Diagnostics/flight-*.log) and every self-test log (Documents/selftest/*.log) goes to the lab, kind
-`log`, in each run (task 90: the closed files right after the Devices row, before the rooms; the piece of the live one at the end):
+`log`, in each run (task 90: the closed files right after the Devices row and the record of the yes, before the rooms; the piece of the live one at the end):
 
 | File | When | Name on the server |
 |---|---|---|
