@@ -177,6 +177,8 @@ final class AppMessagesTests: XCTestCase {
         // nudge to move is worth knowing (fix round 1).
         .annotateSensorSpotGood: .information,
         .annotateSensorSpotMove: .shouldKnow,
+        // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
+        .settingsDeviceID: .information,
     ]
 
     func testEveryMessageHasItsKind() {
