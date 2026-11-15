@@ -12,10 +12,10 @@ public enum ConsentText {
     public static let intro = "PhotographAir is part of university research. It can send what you record to the research lab, and it's your choice. The app works the same either way."
 
     public static let rows = [
-        Row(title: "What's sent", text: "Your room scans and the 3D model, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's name, its model, and an ID for it."),
-        Row(title: "Where it goes", text: "To the research lab's LabKey server, dholk.primate.wisc.edu. The app sends to no one else, and it collects no location."),
+        Row(title: "What's sent", text: "Your room scans, the 3D model and a map of each room made from the camera's pictures, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's name, its model, and an ID for it."),
+        Row(title: "Where it goes", text: "To the research lab's LabKey server, dholk.primate.wisc.edu. The app sends to no one else. It never asks for your location (GPS), though what you type and the pictures can show where a room is."),
         Row(title: "Pictures get checked first", text: "A picture goes only after you look at it on the room's screen. The iPad first marks the ones it thinks show people or readable text, though it can miss things, so look closely. Any you mark stay on this iPad."),
-        Row(title: "When", text: "On its own, over Wi-Fi, while the app is open and while the iPad charges with the app closed. Rooms already on this iPad go too."),
+        Row(title: "When", text: "On its own, over Wi-Fi (or cellular if you turn it on), while the app is open and while the iPad charges with the app closed. Rooms already on this iPad go too."),
         Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. What the lab already has stays there; the full policy says who to ask about it."),
     ]
 
