@@ -33,7 +33,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
         # Task 85: iPhone and iPad. The setting of the project does not reach the target, so it
-        # is said here too. Scanning needs LiDAR (iPhone Pro); an iPhone without it reviews and exports.
+        # is said here too. Scanning needs LiDAR (an iPhone Pro model); an iPhone without it reviews and exports.
         TARGETED_DEVICE_FAMILY: "1,2"
         PRODUCT_NAME: Indoor Air Mapper
         PRODUCT_MODULE_NAME: IndoorAirMapper
