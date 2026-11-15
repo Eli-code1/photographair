@@ -39,7 +39,7 @@ The first time the app opens with sending built in, it asks you. Until you agree
 | Agree and send | The iPad sends on its own, as described below. That includes the rooms already on the iPad from before you answered. |
 | Continue without sending | Nothing goes to the lab. Scanning, placing, readings and exports all work the same, and rooms stay on the iPad. Anything you record while sending is off stays on the iPad, also after you turn sending on later, unless you choose to send that room from its screen. |
 
-Your answer is kept on the iPad with the policy's version and the date. When you agree, the iPad also sends the lab a small record of it (the policy's version, the date and the iPad ID), so the lab can show who agreed and when. A no is never sent, since nothing is sent after a no. If this policy gets a new version, the app asks again, and it doesn't send anything until you answer. If you delete the app, your answer goes with it, and you'd be asked again after installing it.
+Your answer is kept on the iPad with the policy's version and the date. When you agree, the iPad also sends the lab a small record of it (the policy's version, the date, the iPad ID and the app's version), so the lab can show who agreed and when. A no is never sent, since nothing is sent after a no. If this policy gets a new version, the app asks again, and it doesn't send anything until you answer. If you delete the app, your answer goes with it, and you'd be asked again after installing it.
 
 ## What goes to the lab if you agree
 
@@ -53,7 +53,7 @@ Your answer is kept on the iPad with the policy's version and the date. When you
 | Projects | The project's name, date and notes, and the site and investigator if you typed them. |
 | The app's logs | The app's record of what it did and any problems it had, plus the logs of its self tests. |
 | About the iPad | An ID Apple gives this app on this iPad (identifierForVendor), the iPad's name as the system gives it to the app (usually just "iPad"), the iPad's model, and the app's build number. |
-| Your yes | The small record of your answer: the policy's version, the date and the iPad ID. |
+| Your yes | The small record of your answer: the policy's version, the date, the iPad ID and the app's version. |
 | Sending records | When each batch was sent, how many files and how big, and how it ended. |
 
 What you type goes as you typed it. So a name in the investigator field or in a note reaches the lab, and together with the iPad's ID it can connect the data to a person.

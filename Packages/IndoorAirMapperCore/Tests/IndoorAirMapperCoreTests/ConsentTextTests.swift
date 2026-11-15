@@ -182,7 +182,7 @@ final class ConsentTextTests: XCTestCase {
     func testThePolicySaysAYesGoesToTheLabAsASmallRecord() throws {
         let text = try policy()
         XCTAssertFalse(text.contains("It isn't sent to the lab."), "a yes now goes as a small record")
-        XCTAssertTrue(text.contains("the policy's version, the date and the iPad ID"))
+        XCTAssertTrue(text.contains("the policy's version, the date, the iPad ID and the app's version"), "what ConsentLabRecord holds")
         XCTAssertTrue(text.contains("A no is never sent"))
     }
 
