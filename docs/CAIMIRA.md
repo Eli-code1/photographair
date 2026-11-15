@@ -7,9 +7,13 @@ Authors: Andre Henriques and the CAiMIRA team at CERN (A. Henriques et al., "Mod
 SARS-CoV-2 using CARA", Interface Focus 2022, https://doi.org/10.1098/rsfs.2021.0076; CERN-OPEN-2021-004).
 Repository: https://gitlab.cern.ch/caimira/caimira. Documentation: https://caimira.docs.cern.ch/.
 
-License: Apache License, Version 2.0. Copyright 2020 CERN. The app's Acknowledgements carry the NOTICE line
-(`AcknowledgementsText.caimiraNotice`). Nothing of CAiMIRA's source is copied into this repository: the Swift is a
-port written from its code, and the fixtures are numbers it computed.
+License: Apache License, Version 2.0. Copyright 2020 CERN. The app carries the full license text
+(`Resources/CAiMIRA-LICENSE.txt`: CERN's own LICENSE of 4.19.0, then the full Apache License 2.0 text) and the
+attribution (`AcknowledgementsText.caimiraNotice`), Settings, Acknowledgements. CAiMIRA 4.19.0 has no NOTICE file
+(checked on CERN's GitLab, 2026-11-15), so there is no NOTICE text to carry (Apache 4(d)). The Swift is a port
+written from its code, which is a Derivative Work under the license, so each `Risk/Caimira*.swift` file starts with
+a header that says so and that it was changed (Apache 4(b), 4(c)); the changes are listed below. The fixtures are
+numbers it computed.
 
 The owner's words (2026-10-19): "use models properly", "run locally on the devices". So the whole model is ported,
 not a subset, and every piece is checked against the real package.

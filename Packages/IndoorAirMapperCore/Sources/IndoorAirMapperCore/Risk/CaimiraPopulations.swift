@@ -1,3 +1,5 @@
+// Derived from CAiMIRA 4.19.0, Copyright 2020 CERN, Apache License, Version 2.0 (CAiMIRA-LICENSE.txt in the app).
+// Changed: ported from Python to Swift to run on the iPad, with other changes listed in docs/CAIMIRA.md.
 import Foundation
 
 extension Caimira {
