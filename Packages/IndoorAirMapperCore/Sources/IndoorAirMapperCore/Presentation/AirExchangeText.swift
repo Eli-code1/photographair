@@ -284,8 +284,8 @@ public enum AirExchangeText {
         }
         if let caimira {
             let rates: String = caimira.airChangesPerHour.map { number($0) }.joined(separator: ", then ")
-            rows.append((label: "CAiMIRA rate", value: rates))
-            rows.append((label: "CAiMIRA fits the readings", value: caimira.fitsTheReadings ? "yes" : "no"))
+            rows.append((label: "Model rate (CAiMIRA port)", value: rates))
+            rows.append((label: "The port's fit matches the readings", value: caimira.fitsTheReadings ? "yes" : "no"))
         }
         return rows
     }

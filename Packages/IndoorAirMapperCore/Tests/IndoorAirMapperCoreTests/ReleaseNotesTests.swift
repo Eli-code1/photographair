@@ -31,6 +31,24 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertThrowsError(try ReleaseNotes(data: Data(#"[{"build": 1, "date": "soon", "title": "x", "lines": ["y"]}]"#.utf8)))
     }
 
+    /// Task b100 (N8, N12): Apple's and SAF Tehnika's marks are never plural or a noun for the thing, and the
+    /// CAiMIRA line doesn't read as CERN's own model unchanged.
+    func testTheShippedFileUsesTheMarksAsTheOwnersAsk() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        for bad in ["iPads and iPhones", "iPhones", "iPhone Pro scans", "other iPhones", "an Aranet ", "choose an Aranet", "The airborne risk model from CERN (CAiMIRA)"] {
+            XCTAssertFalse(text.lowercased().contains(bad.lowercased()), bad)
+        }
+        for good in ["runs on iPad and iPhone models with LiDAR (the Pro models)", "other iPhone models review, export, read the CO2 sensor and sync",
+                     "Choose the Aranet4 sensor and the app turns on its sharing",
+                     "A Swift version of CERN's CAiMIRA model is in the app, checked against the original"] {
+            XCTAssertTrue(text.contains(good), good)
+        }
+    }
+
     func testTheShippedFileIsWholeAndPlain() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
