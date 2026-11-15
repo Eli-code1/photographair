@@ -1,0 +1,64 @@
+# PhotographAir: a guide for testers
+
+DRAFT. Lines that start with OWNER still need the study's answer.
+
+PhotographAir helps you document a room where you'll sample the air, and pick the best spot for the sampler. You scan
+the room, mark its vents, doors and windows, place samplers, and (if you have one) take a CO2 reading. Everything is
+saved on the iPad, and, if you agree, sent to the research lab.
+
+## What you need
+
+| | |
+|---|---|
+| An iPad Pro or an iPhone Pro model with the LiDAR scanner | Scanning needs LiDAR. On other devices the app opens to a screen that says so. |
+| iPadOS or iOS 18 or newer | |
+| An Aranet4 CO2 sensor (optional) | Only for CO2 readings. Everything else works without one. |
+| Permission to be in the room | Scan only rooms you're allowed to, and tell the people there before you scan or take pictures. |
+
+## Your first room, step by step
+
+1. **Answer the sharing question.** The first time the app opens it asks whether to send your rooms to the lab. Either
+   answer is fine, and you can change it later in Settings, under Sync.
+2. **Make a project** on the Projects screen, for example the building's name.
+3. **Add a room** and tap **Scan Room**. Walk slowly along the walls with the camera pointed at them, and turn the
+   lights on. The app tells you when it has enough.
+4. **Vents.** While you scan, the app outlines some of the vents it sees: tap an outline to keep it. It won't find
+   every vent, so add the rest with **Add a Vent** in Review in 3D.
+5. **Place the sampler.** In Review in 3D, **Suggest a Spot** shows where the app would put it, and you can move it.
+6. **CO2 (optional).** On the room's CO2 page, **Start a Reading** with the Aranet4 in the room. The app works out
+   roughly how much fresh air the room gets.
+7. **Check pictures.** If you agreed to send, a card on the room's screen opens **Check Pictures**. The iPad marks the
+   pictures it thinks show a person or readable text as "Stays on this iPad". Look through them, tap any it missed,
+   and tap Done. Only the pictures you leave as "can go" are sent.
+
+## Keeping your rooms safe
+
+- With sending off, the iPad holds the only copy. **Export** on the project screen makes a ZIP you can save or send.
+- Deleting the app deletes its rooms.
+
+## Moving from the old app to the new one
+
+Until build 85 the app came from a different Apple account ("PhotographAir" by a second developer team). From build 86 it
+comes from the University of Wisconsin-Madison. They're two separate apps on your iPad, and rooms don't move between
+them.
+
+| Step | |
+|---|---|
+| 1 | Before you switch, open the old app and either send every room to the lab or **Export** every project you want to keep. |
+| 2 | Keep the old app on the iPad until you've done that. |
+| 3 | Install the new app from the TestFlight invitation and start fresh there. |
+| 4 | A TestFlight build stops opening 90 days after it was uploaded. The old app's last build (84, uploaded 2026-11-07) stops opening around **5 February 2027**, so finish step 1 before then. |
+
+The lab sees the new app as a new iPad, with a new iPad ID.
+
+## Questions, problems and feedback
+
+- In TestFlight: take a screenshot in the app and tap Share Beta Feedback, or use the TestFlight app's Send Beta
+  Feedback.
+- [OWNER: the support email address for testers]
+- To ask the lab to delete what your iPad sent, copy the iPad ID from Settings, under Sync, and send it to the address
+  above.
+
+## Where to test
+
+[OWNER: testing is limited to the United States for now, unless the study says otherwise]
