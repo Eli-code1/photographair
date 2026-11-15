@@ -130,7 +130,6 @@ final class ConsentTextTests: XCTestCase {
             "Takes effect 15 November 2026.",
             "aerosolsenseprivacy@gmail.com",
             "PhotographAir support",
-            "approved",
             "research partners",
             "until someone asks for it to be deleted",
             "LabKey's enterprise edition",

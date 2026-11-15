@@ -18,8 +18,6 @@ PhotographAir is run by the David O'Connor lab at the University of Wisconsin-Ma
 
 For privacy questions, write to PhotographAir support at aerosolsenseprivacy@gmail.com.
 
-The university's review team approved PhotographAir for ongoing use in November 2026, because every picture is checked for people and readable text before it goes to the lab.
-
 The lab uses what the app sends to study the air in rooms where air samples are taken: how air moves through a room, how much fresh air it gets, and where in the room a sampler is best placed. The pictures and room scans also help the lab make the app better at finding vents.
 
 ## Who may use the app
