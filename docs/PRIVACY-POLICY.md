@@ -1,10 +1,10 @@
 # PhotographAir privacy policy
 
-DRAFT. This isn't the final policy. Lines that start with OWNER are facts the study still has to fill in, and nobody has reviewed this text for legal purposes yet.
+DRAFT. Nobody has reviewed this text for legal purposes yet.
 
 Policy version 2.
 
-[OWNER: the date this policy takes effect]
+Takes effect 15 November 2026.
 
 ## The short version
 
@@ -16,11 +16,11 @@ In this policy, "iPad" means the iPad or iPhone the app runs on.
 
 PhotographAir is run by the David O'Connor lab at the University of Wisconsin-Madison.
 
-[OWNER: the contact person for privacy questions, with an email address]
+For privacy questions, write to PhotographAir support at aerosolsenseprivacy@gmail.com.
 
-[OWNER: the study's IRB status (approved, exempt, or not reviewed), with its protocol number if it has one]
+The university's review team approved PhotographAir for ongoing use in November 2026, because every picture is checked for people and readable text before it goes to the lab.
 
-[OWNER: what the data is used for, in the study's own words]
+The lab uses what the app sends to study the air in rooms where air samples are taken: how air moves through a room, how much fresh air it gets, and where in the room a sampler is best placed. The pictures and room scans also help the lab make the app better at finding vents.
 
 ## Who may use the app
 
@@ -90,11 +90,11 @@ The check covers pictures only. The 3D model, the world map and the room's other
 
 Everything goes to the research lab's LabKey server at dholk.primate.wisc.edu, in the folder dho/projects/evirus/photographair, over an encrypted web connection (HTTPS). Every iPad uses the same account. The app only ever adds to the folder: it has no step that changes or deletes what's there.
 
-[OWNER: who can see the data at the lab, and whether it's shared with anyone outside the lab]
+The lab and its research partners can see the data, and the lab may share it with others outside the university.
 
-[OWNER: how the data is protected on the lab's server]
+The data is kept on the lab's LabKey server, which runs LabKey's enterprise edition.
 
-[OWNER: the retention period: how long the data is kept at the lab, and what happens to it after]
+The lab keeps the data until someone asks for it to be deleted.
 
 ## When it sends
 
@@ -116,7 +116,7 @@ Deleting a room, a project or the app removes it from the iPad only. Stopping or
 
 ## Asking for your data to be deleted
 
-[OWNER: how to ask for deletion of data already at the lab, who to ask, and what to give them so they can find it]
+To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com.
 
 Send the iPad ID with your request, so the lab can find what this iPad sent. It's the iPad ID in Settings, under Sync, and the Copy button there copies it. It usually changes if you delete the app and install it again, so copy it before you delete the app.
 
@@ -128,7 +128,9 @@ Exports and Share pictures for research (Settings, Research pictures) go whereve
 
 Everything the app saves is in its own storage on the iPad. Nothing in the app removes it after sending. The iPad's own backups may include it, and those follow your iPad's settings, not this app.
 
-[OWNER: what testers should know about what Apple's TestFlight collects on its own, if the study wants that said here]
+## If you test through TestFlight
+
+TestFlight is Apple's app for trying test builds, and Apple runs it under its own privacy policy, not this one. It gives the lab some facts on its own: the name and email the invitation went to, when you installed and opened the app, crash reports, the iPad's model and system version, and any feedback and screenshots you send with Send Beta Feedback.
 
 ## Changes to this policy
 

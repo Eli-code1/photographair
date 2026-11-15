@@ -1,6 +1,6 @@
 # PhotographAir: a guide for testers
 
-DRAFT. Lines that start with OWNER still need the study's answer.
+DRAFT. The line that starts with OWNER still needs the study's answer.
 
 PhotographAir helps you document a room where you'll sample the air, and pick the best spot for the sampler. You scan
 the room, mark its vents, doors and windows, place samplers, and (if you have one) take a CO2 reading. Everything is
@@ -55,7 +55,7 @@ The lab sees the new app as a new iPad, with a new iPad ID.
 
 - In TestFlight: take a screenshot in the app and tap Share Beta Feedback, or use the TestFlight app's Send Beta
   Feedback.
-- [OWNER: the support email address for testers]
+- Email PhotographAir support at aerosolsenseprivacy@gmail.com.
 - To ask the lab to delete what your iPad sent, copy the iPad ID from Settings, under Sync, and send it to the address
   above.
 

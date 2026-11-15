@@ -122,10 +122,21 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(try policy().contains("Policy version \(ConsentRule.currentPolicyVersion)."))
     }
 
-    func testEveryFactOnlyTheOwnerHasIsLeftOpen() throws {
-        let lines = try policy().components(separatedBy: "\n").filter { $0.hasPrefix("[OWNER:") }
-        for fact in ["contact", "IRB", "retention", "see the data", "deletion"] {
-            XCTAssertTrue(lines.contains { $0.lowercased().contains(fact.lowercased()) }, fact)
+    /// The owner filled in every open fact on 2026-11-15.
+    func testEveryOwnerFactIsFilledIn() throws {
+        let text = try policy()
+        XCTAssertFalse(text.contains("[OWNER:"), "no open line left")
+        for fact in [
+            "Takes effect 15 November 2026.",
+            "aerosolsenseprivacy@gmail.com",
+            "PhotographAir support",
+            "approved",
+            "research partners",
+            "until someone asks for it to be deleted",
+            "LabKey's enterprise edition",
+            "TestFlight",
+        ] {
+            XCTAssertTrue(text.contains(fact), fact)
         }
     }
 
@@ -198,7 +209,7 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertFalse(text.contains("isn't shown on any screen today"))
         XCTAssertTrue(text.contains("\(DeviceIDText.rowLabel) in Settings, under Sync"))
         XCTAssertTrue(text.contains(DeviceIDText.copyButton))
-        XCTAssertTrue(text.components(separatedBy: "\n").contains { $0.hasPrefix("[OWNER:") && $0.contains("deletion") }, "the owner's line stays")
+        XCTAssertTrue(text.contains("To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com."), "who to ask")
     }
 
     func testThePolicysLocationLinesAreExact() throws {
