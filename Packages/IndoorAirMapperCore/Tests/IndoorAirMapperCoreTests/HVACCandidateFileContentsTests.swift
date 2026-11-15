@@ -54,4 +54,37 @@ final class HVACCandidateFileContentsTests: XCTestCase {
         XCTAssertEqual(contents.unshown.count, HVACAnswerLearningConstants.maximumUnshownCandidatesKept)
         XCTAssertEqual(contents.unshown.first?.lastSeen, 249)
     }
+
+    /// Task b98 counts a candidate's times from a moment of this launch, so a candidate carried
+    /// from an earlier launch (or an older file with the iPad's uptime) can hold a larger lastSeen
+    /// than this launch's. This launch's candidates still come first, so the cap drops the carried.
+    func testThisLaunchsCandidatesComeBeforeCarriedOnesWhateverTheirTimes() {
+        let fresh = (0..<150).map { candidate(SIMD3(Float($0) * 0.01, 1, 0), normal: SIMD3(0, 0, 1), status: .tracking, lastSeen: TimeInterval($0)) }
+        let carried = (0..<150).map { index -> HVACCandidate in
+            var old = candidate(SIMD3(Float(index) * 0.01, 2, 0), normal: SIMD3(0, 0, 1), status: .seenNotShown, lastSeen: 900_000 + TimeInterval(index))
+            old.setAsideReason = .notSeenEnough
+            return old
+        }
+        let contents = HVACCandidateFileContents.make(published: [], notStable: fresh, carriedUnshown: carried, rules: nil)
+        let kept = Set(contents.unshown.map(\.id))
+        XCTAssertEqual(contents.unshown.count, HVACAnswerLearningConstants.maximumUnshownCandidatesKept)
+        XCTAssertTrue(fresh.allSatisfy { kept.contains($0.id) })
+        XCTAssertEqual(contents.unshown.first?.lastSeen, 149)
+        XCTAssertEqual(contents.unshown[150].lastSeen, 900_149)
+    }
+
+    /// A carried candidate seen again in this launch keeps its place among this launch's.
+    func testACarriedCandidateSeenAgainCountsAsThisLaunchs() {
+        let fresh = (0..<199).map { candidate(SIMD3(Float($0) * 0.01, 1, 0), normal: SIMD3(0, 0, 1), status: .tracking, lastSeen: TimeInterval($0) + 10) }
+        var again = candidate(SIMD3(3, 1, 0), normal: SIMD3(0, 0, 1), status: .tracking, lastSeen: 1)
+        var oldCopy = again
+        oldCopy.status = .seenNotShown
+        oldCopy.lastSeen = 900_000
+        let other = candidate(SIMD3(3, 2, 0), normal: SIMD3(0, 0, 1), status: .seenNotShown, lastSeen: 900_001)
+        again.status = .tracking
+        let contents = HVACCandidateFileContents.make(published: [], notStable: fresh + [again], carriedUnshown: [other, oldCopy], rules: nil)
+        let kept = Set(contents.unshown.map(\.id))
+        XCTAssertTrue(kept.contains(again.id))
+        XCTAssertFalse(kept.contains(other.id))
+    }
 }

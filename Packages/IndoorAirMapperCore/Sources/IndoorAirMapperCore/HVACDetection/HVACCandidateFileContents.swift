@@ -6,8 +6,9 @@ import Foundation
 /// - `unshown`: every other candidate the app saw, each once, with the status `seenNotShown`:
 ///   the stable ones the rules set aside, with their reason, and those that never became stable
 ///   (`notSeenEnough`, unless an earlier save gave another reason). Task 65: and the listed ones
-///   next to a confirmed or placed vent (`joinedWithConfirmedVent`). The most recently seen come
-///   first, at most `maximumUnshownCandidatesKept`. A vent added by hand can still find them.
+///   next to a confirmed or placed vent (`joinedWithConfirmedVent`). This launch's come first, then
+///   those carried from earlier saves, each the most recently seen first, at most
+///   `maximumUnshownCandidatesKept`. A vent added by hand can still find them.
 public struct HVACCandidateFileContents: Equatable, Sendable {
     public var shown: [HVACCandidate]
     public var unshown: [HVACCandidate]
@@ -44,8 +45,16 @@ public struct HVACCandidateFileContents: Equatable, Sendable {
             copy.setAsideReason = candidate.setAsideReason ?? .notSeenEnough
             unshown.append(copy)
         }
+        // Times count from a moment of each launch (task b98), so a carried candidate's lastSeen can
+        // be larger than this launch's: this launch's come first, then the carried, each newest first.
+        // A carried candidate seen again in this launch counts as this launch's.
+        let thisLaunch = Set((published + notStable + joinedWithConfirmedVent).map(\.id))
         let ordered = unshown.enumerated()
-            .sorted { $0.element.lastSeen != $1.element.lastSeen ? $0.element.lastSeen > $1.element.lastSeen : $0.offset < $1.offset }
+            .sorted { a, b in
+                let aNow = thisLaunch.contains(a.element.id), bNow = thisLaunch.contains(b.element.id)
+                if aNow != bNow { return aNow }
+                return a.element.lastSeen != b.element.lastSeen ? a.element.lastSeen > b.element.lastSeen : a.offset < b.offset
+            }
             .prefix(HVACAnswerLearningConstants.maximumUnshownCandidatesKept)
             .map { entry -> HVACCandidate in
                 var copy = entry.element
