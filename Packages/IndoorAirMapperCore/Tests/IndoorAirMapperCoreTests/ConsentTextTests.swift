@@ -124,9 +124,16 @@ final class ConsentTextTests: XCTestCase {
 
     func testEveryFactOnlyTheOwnerHasIsLeftOpen() throws {
         let lines = try policy().components(separatedBy: "\n").filter { $0.hasPrefix("[OWNER:") }
-        for fact in ["contact", "IRB", "retention", "see the data", "responsible office", "deletion"] {
+        for fact in ["contact", "IRB", "retention", "see the data", "deletion"] {
             XCTAssertTrue(lines.contains { $0.lowercased().contains(fact.lowercased()) }, fact)
         }
+    }
+
+    /// The owner, 2026-11-15: the David O'Connor lab is who runs it.
+    func testThePolicyNamesTheLabThatRunsIt() throws {
+        let text = try policy()
+        XCTAssertTrue(text.contains("PhotographAir is run by the David O'Connor lab at the University of Wisconsin-Madison."))
+        XCTAssertFalse(text.contains("responsible office"))
     }
 
     func testThePolicyIsCalmAndClaimsNoLaw() throws {

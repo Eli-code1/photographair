@@ -14,7 +14,7 @@ In this policy, "iPad" means the iPad or iPhone the app runs on.
 
 ## Who runs this
 
-[OWNER: the name of the study and the university's name for the responsible office]
+PhotographAir is run by the David O'Connor lab at the University of Wisconsin-Madison.
 
 [OWNER: the contact person for privacy questions, with an email address]
 
