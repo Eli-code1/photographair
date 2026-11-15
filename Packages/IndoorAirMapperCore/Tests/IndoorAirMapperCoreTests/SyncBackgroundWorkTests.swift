@@ -62,9 +62,16 @@ final class SyncBackgroundScheduleTests: XCTestCase {
 /// of the live file goes at the end, as before.
 final class SyncRunOrderTests: XCTestCase {
     func testTheStepsOfARun() {
-        XCTAssertEqual(SyncRunOrder.steps, [.deviceRow, .closedLogs, .projectsAndRooms, .liveLog])
+        XCTAssertEqual(SyncRunOrder.steps, [.deviceRow, .consentRecord, .closedLogs, .projectsAndRooms, .liveLog])
         let steps = SyncRunOrder.steps
         XCTAssertLessThan(steps.firstIndex(of: .closedLogs)!, steps.firstIndex(of: .projectsAndRooms)!, "the logs before the bulk pictures")
+    }
+
+    /// Task b99: the record of the person's yes goes right after the Devices row, so even a short run
+    /// delivers it.
+    func testTheRecordOfTheYesGoesRightAfterTheDevicesRow() {
+        let steps = SyncRunOrder.steps
+        XCTAssertEqual(steps.firstIndex(of: .consentRecord), steps.firstIndex(of: .deviceRow)! + 1)
     }
 
     private func logFile(_ name: String, bytes: Int64, live: Bool) -> SyncLogFile {
