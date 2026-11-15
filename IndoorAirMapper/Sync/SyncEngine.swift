@@ -89,7 +89,7 @@ struct SyncDeviceFacts: Sendable {
     }
     /// True while a camera screen shows (the scan, placing): nothing is sent then.
     @ObservationIgnored var cameraRuns: () -> Bool = { false }
-    /// The person's answer to the policy (`ConsentRule`), kept on the iPad, never sent.
+    /// The person's answer to the policy (`ConsentRule`), kept on the iPad; a yes also goes to the lab as a small record (`ConsentLabRecord`).
     private(set) var consent: ConsentRecord?
     /// The version the screen asks about: `ConsentRule.currentPolicyVersion`, but in a UI test.
     @ObservationIgnored private let policyVersion: Int
