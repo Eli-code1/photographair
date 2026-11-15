@@ -1,7 +1,5 @@
 # PhotographAir privacy policy
 
-DRAFT. Nobody has reviewed this text for legal purposes yet.
-
 Policy version 2.
 
 Takes effect 15 November 2026.
@@ -86,13 +84,13 @@ The check covers pictures only. The 3D model, the world map and the room's other
 
 ## Where it goes
 
-Everything goes to the research lab's LabKey server at dholk.primate.wisc.edu, in the folder dho/projects/evirus/photographair, over an encrypted web connection (HTTPS). Every iPad uses the same account. The app only ever adds to the folder: it has no step that changes or deletes what's there.
+Everything goes to the research lab's LabKey server at dholk.primate.wisc.edu, in the folder dho/projects/evirus/photographair, over an encrypted web connection (HTTPS). Every iPad uses the same account, and that account can only add to the folder: it can't read, change or delete what's there.
 
-The lab and its research partners can see the data, and the lab may share it with others outside the university.
+The lab can see the data, and so can researchers outside the university who work with the lab on this research. It's used only for research. The data itself is never made public, never sold, and never given to advertisers or data brokers. Results from it may appear in research presentations, and only with the consent of the site where the rooms are.
 
 The data is kept on the lab's LabKey server, which runs LabKey's enterprise edition.
 
-The lab keeps the data until someone asks for it to be deleted.
+The lab keeps the data until you ask for it to be deleted.
 
 ## When it sends
 
@@ -118,6 +116,8 @@ To ask for data already at the lab to be deleted, write to PhotographAir support
 
 Send the iPad ID with your request, so the lab can find what this iPad sent. It's the iPad ID in Settings, under Sync, and the Copy button there copies it. It usually changes if you delete the app and install it again, so copy it before you delete the app.
 
+The lab deletes what this iPad sent within 30 days of your request. It can't take back copies already shared with researchers who work with the lab, or results already presented or published.
+
 ## When you share something yourself
 
 Exports and Share pictures for research (Settings, Research pictures) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research holds only the pictures you've checked and left as "can go", plus room files with your notes on what you placed and the project and room names. That's the same whichever answer you gave. If you said no or turned sending off, the Share pictures sheet lets you check them, and the room screen doesn't ask. Your marks are kept, so a picture you left as "can go" goes to the lab if you later turn sending on, unless its room was recorded into while sending was off. Then it stays on the iPad, unless you choose to send that room. Exports leave out pictures marked "Stays on this iPad" on Check pictures. Pictures still waiting to be checked do go in an export, along with your own photos, your notes and any training pictures you turned on, so look through an export before you share it.
@@ -128,10 +128,10 @@ Everything the app saves is in its own storage on the iPad. Nothing in the app r
 
 ## If you test through TestFlight
 
-TestFlight is Apple's app for trying test builds, and Apple runs it under its own privacy policy, not this one. It gives the lab some facts on its own: the name and email the invitation went to, when you installed and opened the app, crash reports, the iPad's model and system version, and any feedback and screenshots you send with Send Beta Feedback.
+TestFlight is Apple's app for trying test builds, and Apple runs it under its own privacy policy, not this one. It gives the university's App Store team, which includes the lab, some facts on its own: the name and email the invitation went to (not if you joined with a public link), when you installed the app and how often you opened it, crash reports, and any feedback and screenshots you send with Send Beta Feedback, together with facts about the iPad at that moment, such as its model, system version, battery, free space, time zone, carrier and connection.
 
 ## Changes to this policy
 
 A new version of this policy gets a new version number, and the app asks you again before it sends anything else.
 
-Version 2 says that the CO2 sensor's saved history from before setup goes to the lab too, that a yes goes to the lab as a small record of your answer, and that the iPad ID is in Settings, under Sync. It also names the Aranet4 as the CO2 sensor the app reads, says who may use the app and what to do before you scan, and says that the app runs on an iPhone too.
+Version 2 says who runs PhotographAir and how to reach them, what the lab uses the data for, that researchers who work with the lab can see it, only for research and never made public, how long it's kept, how to ask for deletion and how soon it happens, and what TestFlight shares. It also says that the CO2 sensor's saved history from before setup goes to the lab too, that a yes goes to the lab as a small record of your answer, and that the iPad ID is in Settings, under Sync. It also names the Aranet4 as the CO2 sensor the app reads, says who may use the app and what to do before you scan, and says that the app runs on an iPhone too.

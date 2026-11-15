@@ -112,10 +112,11 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertEqual(try policy(), bundled)
     }
 
-    func testThePolicyIsMarkedDraftAtTheTop() throws {
+    /// The owner, 2026-11-15: this is the policy, not a draft.
+    func testThePolicyIsNoLongerMarkedDraft() throws {
         let blocks = PrivacyPolicyDocument.blocks(of: try policy())
-        guard case .title = blocks[0], case .marked(let notice) = blocks[1] else { return XCTFail("title, then the notice") }
-        XCTAssertTrue(notice.hasPrefix("DRAFT"))
+        guard case .title = blocks[0] else { return XCTFail("the title first") }
+        XCTAssertFalse(try policy().contains("DRAFT"))
     }
 
     func testThePolicySaysItsOwnVersion() throws {
@@ -130,8 +131,11 @@ final class ConsentTextTests: XCTestCase {
             "Takes effect 15 November 2026.",
             "aerosolsenseprivacy@gmail.com",
             "PhotographAir support",
-            "research partners",
-            "until someone asks for it to be deleted",
+            "never sold, and never given to advertisers or data brokers",
+            "within 30 days of your request",
+            "can only add to the folder",
+            "until you ask for it to be deleted",
+            "university's App Store team",
             "LabKey's enterprise edition",
             "TestFlight",
         ] {
@@ -144,6 +148,14 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertTrue(text.contains("PhotographAir is run by the David O'Connor lab at the University of Wisconsin-Madison."))
         XCTAssertFalse(text.contains("responsible office"))
+    }
+
+    /// Legal review 2026-11-15 (S10): the consent screen says who else can see the data.
+    func testTheScreenSaysWhoRunsItAndWhoElseCanSeeIt() {
+        XCTAssertTrue(ConsentText.intro.contains("David O'Connor lab"))
+        let whereItGoes = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
+        XCTAssertTrue(whereItGoes.contains("researchers who work with it on this research can see it"))
+        XCTAssertTrue(whereItGoes.contains("never made public or sold"))
     }
 
     func testThePolicyIsCalmAndClaimsNoLaw() throws {
