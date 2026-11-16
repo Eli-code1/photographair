@@ -296,10 +296,12 @@ public enum HVACCandidateText {
     public static let alignmentWarning = "The room model may not line up with the camera view, so vents found in this scan may sit in the wrong place."
 
     public static let typeChoices: [Choice<HVACType>] = [
-        Choice(title: "Supply", value: .supply),
-        Choice(title: "Return", value: .returnAir),
-        Choice(title: "Exhaust", value: .exhaust),
-        Choice(title: AppWords.notSure, value: .unknown),
+        // Task b102: the lab's ontology's labels (OntologyScreenWordsTests); the saved words don't change.
+        Choice(title: "Supply Air", value: .supply),
+        Choice(title: "Return Air", value: .returnAir),
+        Choice(title: "Exhaust Air", value: .exhaust),
+        // Fix round: Title Case like the other choices of this control; "Not sure" stays in sentences.
+        Choice(title: AppWords.notSureChoice, value: .unknown),
     ]
     public static let defaultType = HVACType.unknown
 

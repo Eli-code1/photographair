@@ -139,7 +139,9 @@ enum LaunchArgument {
         self.exportService = exportService ?? ExportService(
             store: projectStore,
             outputDirectory: Self.exportsDirectory(),
-            appVersion: Self.currentAppVersion()
+            appVersion: Self.currentAppVersion(),
+            // Task b102: the lab's term map goes in every export ZIP.
+            ontologyTerms: OntologyTermsResource.data
         )
 
         // MARK: - Task 19 additions (stored before any closure below captures self)

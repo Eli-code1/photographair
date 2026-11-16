@@ -214,4 +214,8 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     public var coordinateUnits: String
     public var rooms: [ExportManifestRoom]
     public var skippedRooms: [ExportSkippedRoom]
+    /// Task b102: "OntologyTerms.json", the lab's term map at the top of the ZIP. Left out without one.
+    public var ontologyTerms: String?
+    /// Task b102: the version of the lab's ontology the map was made from, "4.18.0".
+    public var ontologyVersion: String?
 }

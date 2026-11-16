@@ -62,7 +62,7 @@ final class SyncBackgroundScheduleTests: XCTestCase {
 /// of the live file goes at the end, as before.
 final class SyncRunOrderTests: XCTestCase {
     func testTheStepsOfARun() {
-        XCTAssertEqual(SyncRunOrder.steps, [.deviceRow, .consentRecord, .closedLogs, .projectsAndRooms, .liveLog])
+        XCTAssertEqual(SyncRunOrder.steps, [.deviceRow, .consentRecord, .ontologyTerms, .closedLogs, .projectsAndRooms, .liveLog])
         let steps = SyncRunOrder.steps
         XCTAssertLessThan(steps.firstIndex(of: .closedLogs)!, steps.firstIndex(of: .projectsAndRooms)!, "the logs before the bulk pictures")
     }

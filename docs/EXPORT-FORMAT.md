@@ -69,6 +69,7 @@ IndoorAirMapper-<ProjectName>/
 ├── manifest.json
 ├── project.json
 ├── hvac-answers.json
+├── OntologyTerms.json
 └── rooms/
     └── <room-folder>/
         ├── room.json
@@ -113,6 +114,29 @@ Before the ZIP is offered, the app opens it again and checks it. The check also 
 
 Plain text, written new for every export. It says the project name, the export time, and the app version, and then explains the coordinates, every file, the accuracy of positions, the scan check, the states of doors and windows, airflow, and the provenance words. It is meant to be the first thing opened by a colleague who was not part of the project.
 
+### `OntologyTerms.json`
+
+Task b102. The lab's term map: which term of the lab's ontology (`dholab/lungfish-ontology`, `lungfish.owl.ttl`)
+each LabKey list column, saved word, and field of the six files in the table below means (other files, such as annotations.json, are not mapped). The app ships it (`IndoorAirMapper/Resources`) and puts
+it in every export unchanged; sync sends the same file once per device per map (docs/SYNC.md). It is made
+by `Tools/ontology-terms.py` (run with `python3 -I`), never by hand: from the ontology's own `labkeyTable`,
+`labkeyField` and `labkeyValue` annotations where present, and from the table in the script (taken from the mapping
+document of 2026-11-15) otherwise. No column name or saved word of the app changes; old data reads with the map of its
+time.
+
+| Key | What it holds |
+|---|---|
+| `ontology` | `iri`, `name`, `version`, `modified`, `source` (the repository) and `commit` (the ontology commit the map came from) |
+| `lists` | per LabKey list (`VentVersions` and the rest): `class` (the term its rows are, or `null`) and `columns`, each column's term or `null` |
+| `files` | per export file (`room.json`, `project.json`, `samplers.csv`, `hvac.csv`, `co2-readings.csv`, `opening-states.csv`): `class` and `fields` the same way |
+| `values` | per group of saved words (`ventType`, `ventShape`, `openingState`, `openingKind`, `ventDetectionMethod`, `pictureKind`, `co2ReadingSource`, `airChangeMethod`, `airChangeQuality`, `samplerModel`, `hvacOperatingState`): the `property`, the vocabulary `class` (or `null`), and `values`, each word the app saves (`returnAir`, `partiallyOpen`) with its term or `null` |
+
+A term is `{"iri": "http://example.org/lungfish#hasVentType", "label": "has vent type", "matchedBy": "labkeyField"}`;
+`matchedBy` is `labkeyTable`, `labkeyField`, `labkeyValue` (the ontology's own annotation) or `mapping` (the
+script's table). `null` means no term on purpose: upload bookkeeping such as `sentAt`, or an app detail. The keys are
+sorted, so the same ontology always gives the same bytes. The export's check ("Term map parses" on the Export screen) opens it: a map that can't be read stops
+the export.
+
 ### `manifest.json`
 
 An inventory of the export.
@@ -127,6 +151,8 @@ An inventory of the export.
 | `coordinateUnits` | string | Always `"meters"`. |
 | `rooms` | array | One entry per exported room. |
 | `skippedRooms` | array | Rooms that could not be exported, each with `roomID` and `reason`. |
+| `ontologyTerms` | string | `"OntologyTerms.json"`, the lab's term map at the top of the ZIP (see above). |
+| `ontologyVersion` | string | The version of the lab's ontology the map was made from, for example `"4.18.0"`. |
 
 An entry of `rooms`:
 

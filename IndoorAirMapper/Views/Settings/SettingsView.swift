@@ -42,6 +42,17 @@ struct SettingsView: View {
                     Label(ConsentText.policyRow, systemImage: "hand.raised")
                 }
                 .accessibilityIdentifier("settings.privacyPolicyLink")
+                // Task b102: the lab's vocabulary the app's words follow, as a fact: a white label and value
+                // row, no button.
+                if let terms = OntologyTermsResource.terms {
+                    LabeledContent {
+                        Text(terms.screenValue)
+                    } label: {
+                        Label(SettingsText.vocabularyRow, systemImage: "character.book.closed")
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("settings.vocabulary")
+                }
             } header: {
                 Text(SettingsText.title(of: .about))
             } footer: {

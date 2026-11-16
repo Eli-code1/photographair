@@ -53,6 +53,27 @@ The rules (the name, the place, the contents, when it is due, the send) are in t
 `ConsentLabRecord.sendIfDue` after the Devices row. A UI test keeps the record for its launch only. The check against
 the lab has no answer, so it sends no record.
 
+### The lab's term map (task b102, `OntologyLabRecord`)
+
+The owner, 2026-11-15: matching to the lab's ontology matters, and LabKey isn't the ontology. So the lists and their
+columns stay as they are, and the term map rides beside them: `OntologyTerms.json`, the same file every export ZIP
+carries (docs/EXPORT-FORMAT.md), made by `Tools/ontology-terms.py` from the lab's `lungfish.owl.ttl`. For each list
+column, export field and saved word it names the term of the ontology (IRI and label), or null for app bookkeeping.
+
+| What | Rule |
+|---|---|
+| Where | `devices/<deviceID>/ontology/ontology-terms-v<ontology version>-<first 12 of the map's SHA-256>.json`, for example `devices/<id>/ontology/ontology-terms-v4.18.0-1a2b3c4d5e6f.json` |
+| What it holds | the file as the app ships it (`IndoorAirMapper/Resources/OntologyTerms.json`), byte for byte |
+| When it is due | with a yes to the current policy (`ConsentRule.allowsSending`), as every file, and when the ontology folder's `sync-record.json` doesn't list its name |
+| Once | once per device per map: the answer (created, or already there) goes into `sync-record.json` in Application Support/Sync/ontology. A refusal or no answer leaves it due; the next try sends the same bytes under the same name |
+| A new map | a new ontology version, or a corrected map under the same version (fix round: the ontology's version did not move through the PR's last ten commits), has new bytes, so a new name the add-only key can add; the lab keeps every map, and old rows read with the map of their time |
+| The order | right after the record of the person's yes (`SyncRunOrder`), so even a short run delivers it |
+| Refused before any PUT of the run went (task b101) | it waits like the record of the yes (`SyncRunPuts.waits(.ontology)`) and goes again at the end of the run once a PUT went; when none went, the run ends as "the key was not accepted" |
+| A map that can't be read | nothing goes (it can't happen with the shipped file; a test reads it) and the flight recorder says `ontology terms not sent: ...`; a refusal of the lab says `ontology terms refused: ...` |
+
+A package test fails when `SyncRows` writes a column, or the app saves a word for a choice, that the map has no entry
+for: add it to the table in `Tools/ontology-terms.py` (a term, or None on purpose) and run the script again.
+
 ## Recorded while sending was off (task b85a, `SyncOffMarks`)
 
 The owner, 2026-11-06: "Make sure if someone decides to send to the lab later that any data they recorded while they are
@@ -253,7 +274,8 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 
 And per project, project.json under the project's folder (`project`), sent before its rooms. And per iPad, before every
 project: the Devices row, then the record of the person's yes (task b99, above), kind `consent`, under
-`devices/<deviceID>/consent/`, its name without a hash part (the date of the answer keeps the versions apart).
+`devices/<deviceID>/consent/`, its name without a hash part (the date of the answer keeps the versions apart), then
+the lab's term map (task b102, above), kind `ontology`, under `devices/<deviceID>/ontology/`, named by the ontology's version and the map's hash.
 
 Files go to `devices/<deviceID>/projects/<projectID>/rooms/<roomID>/<kind folder>/<name>`. Task 88: the name is the
 file's own name with the first 12 characters of its SHA-256 before the extension (`SyncManifest.labFileName`), so a
@@ -343,7 +365,7 @@ when it was closed, and its logs (sent last) never went. So:
 | The processing task | `BGProcessingTask` `edu.wisc.pathology.photographair.sync.catchup`, network and external power wanted. Asked for (`SyncBackgroundSchedule.catchUp`) whenever a run ends with work left (files, rows a list refused, logs not sent) and when the app goes to the background; taken back when nothing is left, when sync is paused, or in a build without a key. When iOS launches it, `SyncEngine.runInSystemTask` walks the same plan on the same ordinary session, with every rule of the policy (Wi-Fi, Low Data Mode). Its expiration cancels the run the way the end of the background time does: every file answered is in the record, the one in flight goes again. While it runs, the engine asks for no time of its own (`SyncBackgroundTime.systemTaskStarted`). |
 | The refresh task | `BGAppRefreshTask` `edu.wisc.pathology.photographair.sync.refresh`, asked for when the app goes to the background, at the earliest 4 hours later. It only asks for the processing task when the last run left work (kept in UserDefaults, `sync.workLeft`), and asks for the next refresh. |
 | Big files | Files over 4 MB (world maps, models) still queued when the app goes to the background go on a background upload session (`SyncHandoff.sessionIdentifier`, `edu.wisc.pathology.photographair.sync.bigfiles`), as the same WebDAV PUT with the key and `If-None-Match: *` (`LabKeyClient.putRequest`; a PUT needs no token). Not when paused. The file goes as a hard link in Application Support/SyncHandoff, so a save of the room meanwhile cannot change the bytes under the hash's name. The book, Application Support/Sync/sync-handoff.json (`SyncHandoffBook`), keeps what went and what the lab answered. The next run's plan writes the answers into the rooms' records and leaves out the files still uploading. A failed upload (no answer, or anything the PUT rules don't call done, a 403 too), or one the system no longer holds at launch (the app closed from the switcher), goes again on the ordinary path, and iOS is asked for the processing task. Rows never go on this session. The app delegate keeps `handleEventsForBackgroundURLSession`'s completion and calls it once the session has delivered every answer. Off in the UI tests and the check against the lab. |
-| The order | `SyncRunOrder`: the Devices row, the record of the person's yes (task b99), the closed log files, the projects and rooms, the piece of the live log. The record and the closed logs are small, so a short run still delivers them. |
+| The order | `SyncRunOrder`: the Devices row, the record of the person's yes (task b99), the lab's term map (task b102), the closed log files, the projects and rooms, the piece of the live log. The record, the map and the closed logs are small, so a short run still delivers them. |
 | Info.plist | `BGTaskSchedulerPermittedIdentifiers` with both names, `UIBackgroundModes` `processing` and `fetch` (Config/Info.plist). |
 
 The flight recorder writes one line per background launch, so the controller can see on the iPad whether iOS ran it:

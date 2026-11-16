@@ -27,6 +27,9 @@ public enum AppWords {
     }
     /// I15: the type the person cannot tell.
     public static let notSure = "Not sure"
+    /// Task b102, fix round: the same answer as a choice among Title Case choices (the vent type picker,
+    /// the room form's doors and windows).
+    public static let notSureChoice = "Not Sure"
 
     // The 3D review.
     public static let ventsTab = "Vents"

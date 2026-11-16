@@ -132,6 +132,10 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private let logRecordDirectory: URL?
     /// Task b99: where the lab's record of the person's yes is written and its `sync-record.json` kept.
     @ObservationIgnored private let consentRecordDirectory: URL?
+    /// Task b102: where the lab's term map is written and its `sync-record.json` kept.
+    @ObservationIgnored private let ontologyRecordDirectory: URL?
+    /// Task b102: the term map as the app ships it (`OntologyTermsResource`).
+    @ObservationIgnored private let ontologyTerms: Data?
     @ObservationIgnored private let launchedAt = Date()
     /// Task 88: the time asked of the system when the app leaves the front mid-run.
     @ObservationIgnored private var backgroundTime: SyncBackgroundTime!
@@ -172,7 +176,7 @@ struct SyncDeviceFacts: Sendable {
         offState.walkOwed || offWork != nil
     }
 
-    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), consentRecordDirectory: URL? = SyncEngine.defaultConsentRecordDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion, offSwitch: SyncOffSwitch = SyncOffSwitch()) {
+    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), consentRecordDirectory: URL? = SyncEngine.defaultConsentRecordDirectory(), ontologyRecordDirectory: URL? = SyncEngine.defaultOntologyRecordDirectory(), ontologyTerms: Data? = OntologyTermsResource.data, checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion, offSwitch: SyncOffSwitch = SyncOffSwitch()) {
         self.client = client
         self.offSwitch = offSwitch
         self.gate = gate
@@ -180,6 +184,8 @@ struct SyncDeviceFacts: Sendable {
         self.uploads = uploads
         self.logRecordDirectory = logRecordDirectory
         self.consentRecordDirectory = consentRecordDirectory
+        self.ontologyRecordDirectory = ontologyRecordDirectory
+        self.ontologyTerms = ontologyTerms
         self.checkMode = checkMode
         self.store = store
         self.settings = settings
@@ -229,6 +235,7 @@ struct SyncDeviceFacts: Sendable {
         var device = SyncDeviceFacts.current()
         var logRecordDirectory = try? FlightRecorder.defaultDirectory()
         var consentRecordDirectory = defaultConsentRecordDirectory()
+        var ontologyRecordDirectory = defaultOntologyRecordDirectory()
         var checkMode = false
         var policyVersion = ConsentRule.currentPolicyVersion
         #if DEBUG
@@ -246,6 +253,7 @@ struct SyncDeviceFacts: Sendable {
         if !keepsSettings {
             // A UI test: the record of the yes is kept for this launch only, like the settings.
             consentRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("consent-record-" + UUID().uuidString, isDirectory: true)
+            ontologyRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ontology-record-" + UUID().uuidString, isDirectory: true)
         }
         if arguments.contains(syncCheckArgument) {
             // The check against the lab: the demo project in a store of its own, a device id of its
@@ -258,6 +266,7 @@ struct SyncDeviceFacts: Sendable {
             device = SyncDeviceFacts.current(deviceID: "simulator-check-" + Self.checkDay(Date()))
             logRecordDirectory = folder
             consentRecordDirectory = folder.appendingPathComponent("consent", isDirectory: true)
+            ontologyRecordDirectory = folder.appendingPathComponent("ontology", isDirectory: true)
             handsOffBigFiles = false
         }
         #endif
@@ -267,7 +276,7 @@ struct SyncDeviceFacts: Sendable {
             client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration(), gate: gate)
         }
         let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
-        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, consentRecordDirectory: consentRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
+        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, consentRecordDirectory: consentRecordDirectory, ontologyRecordDirectory: ontologyRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
     }
 
     /// Task b99: Application Support/Sync/consent, beside the book of the big files. Never in the
@@ -276,6 +285,13 @@ struct SyncDeviceFacts: Sendable {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Sync", isDirectory: true)
             .appendingPathComponent("consent", isDirectory: true)
+    }
+
+    /// Task b102: Application Support/Sync/ontology, beside the consent folder.
+    nonisolated static func defaultOntologyRecordDirectory() -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Sync", isDirectory: true)
+            .appendingPathComponent("ontology", isDirectory: true)
     }
 
     /// "2026-10-22", in the Mac's time zone.
@@ -730,7 +746,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     /// Task b101: the walk of one run, inside `SyncRunPuts.run`: the Devices row, the record of the yes,
-    /// the closed logs, every project and room, the live log. True when it got to its end (not held,
+    /// the term map (task b102), the closed logs, every project and room, the live log. True when it got to its end (not held,
     /// not stopped), so the end of the run follows. What it did is kept in `walkTally`, even when it throws.
     private func walk(_ client: LabKeyClient, force: Bool, puts: SyncRunPuts) async throws -> Bool {
         self.puts = puts
@@ -742,6 +758,8 @@ struct SyncDeviceFacts: Sendable {
         try await ensureDeviceRow(client)
         // Task b99: the lab's record of the person's yes, right after the Devices row (`SyncRunOrder`).
         try await sendConsentRecord(client)
+        // Task b102: the lab's term map, right after the record of the yes (`SyncRunOrder`).
+        try await sendOntologyTerms(client)
         // Task 90: the closed logs before the rooms (`SyncRunOrder`), so a short run delivers them.
         try await sendLogs(client, endOfSession: false, force: force, part: .closed)
         // Task 88: every project and every room on the iPad; with empty records (a new install,
@@ -809,6 +827,7 @@ struct SyncDeviceFacts: Sendable {
     private func endOfRun(_ client: LabKeyClient, force: Bool) -> SyncRunPuts.EndOfRun {
         SyncRunPuts.EndOfRun(
             consent: { try await self.sendConsentRecord(client) },
+            ontology: { try await self.sendOntologyTerms(client) },
             logs: { try await self.sendLogs(client, endOfSession: false, force: force, part: .all) },
             look: { file in
                 if let hold = self.holdNow(force: force) {
@@ -840,6 +859,7 @@ struct SyncDeviceFacts: Sendable {
             refused: { waited in
                 let notAccepted = LabKeyError.keyNotAccepted(status: 403)
                 if waited.consent { self.report.record(.consent, .failure(notAccepted)) }
+                if waited.ontology { self.report.record(.ontology, .failure(notAccepted)) }
                 if waited.logs { self.report.record(.log, .failure(notAccepted)) }
                 for item in waited.files { self.report.record(item.file.kind, .failure(notAccepted)) }
             }
@@ -1035,6 +1055,28 @@ struct SyncDeviceFacts: Sendable {
             if Self.stopsTheRun(error) { throw error }
         } catch {
             AppLog.record("sync", "consent record not written on the iPad: \(Self.describe(error))")
+        }
+    }
+
+    /// Task b102: the lab's term map (`OntologyLabRecord`), once per device per map (its version and hash), only with
+    /// a yes to the current policy. Handled as the record of the yes: a refusal is written down and the
+    /// run goes on; a refused key or a lost link stops it; refused before any PUT of the run went, it waits.
+    private func sendOntologyTerms(_ client: LabKeyClient) async throws {
+        guard let ontologyRecordDirectory, let ontologyTerms else { return }
+        let countedBefore = puts?.countedSoFar ?? 0
+        do {
+            guard let sent = try await OntologyLabRecord.sendIfDue(terms: ontologyTerms, consent: consent, policyVersion: policyVersion, deviceID: device.deviceID, directory: ontologyRecordDirectory, client: client) else { return }
+            report.record(.ontology, .success(sent.answer))
+            puts?.noteCounted(since: countedBefore, kind: .ontology)
+            AppLog.record("sync", "ontology terms sent answer=\(sent.answer.rawValue)")
+        } catch LabKeyError.setAside {
+            puts?.waits(.ontology)
+        } catch let error as LabKeyError {
+            report.record(.ontology, .failure(error))
+            AppLog.record("sync", "ontology terms refused: \(Self.describe(error))")
+            if Self.stopsTheRun(error) { throw error }
+        } catch {
+            AppLog.record("sync", "ontology terms not sent: \(Self.describe(error))")
         }
     }
 

@@ -455,7 +455,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [ExportError.failedToExportRoom(roomName: "Example"), .failedToCreateArchive(reason: "the disk is full")]
                 .compactMap(\.errorDescription)
         case .exportCheckFailed:
-            return [ExportChecklistSummary.headline(for: [ExportCheck(name: "manifest.json parses", passed: false, detail: "manifest.json failed validation.")])]
+            return [ExportChecklistSummary.headline(for: [ExportCheck(name: "manifest.json parses", passed: false, detail: "manifest.json failed validation.")]),
+                    ExportCheckNames.termMapParses, ExportCheckNames.termMapFailed]
         case .exportRoomsLeftOut: return [ExportCheckNames.roomsSkipped]
         case .exportNoCheckOfTheScan: return [ExportCheckNames.alignmentNotRecorded, ExportCheckNames.alignmentNotRecordedLine(room: "Example")]
         case .exportUserWentOn: return [ExportCheckNames.alignmentOverridden, ExportCheckNames.alignmentOverriddenLine(room: "Example")]
@@ -551,6 +552,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + ProjectScreenText.allTexts
         case .roomWords:
             return RoomFirstButton.allCases.map(RoomFirstButtonRule.title(of:)) + [RoomFirstButtonRule.candidatesTitle]
+                // Task b102, fix round: the room form's door, window and heating choices.
+                + RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)) + RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:))
         case .annotationWords:
             return [AppWords.cameraScreenTitle, AppWords.ventTool, AppWords.ventsFoundTool, AppWords.notPlacedTitle, AppWords.addVentTitle,
                     AppWords.ventFormTitle, AppWords.ventSection, AppWords.cameraNotAvailable, AppWords.placedNotReadable("the file is damaged."), AppWords.editVentTitle, AppWords.deleteVent, AppWords.notSure,
@@ -564,6 +567,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + PlacementMethod.allCases.map(ReviewInspectorFormatter.title(for:))
                 + HVACType.allCases.map { RoomModelPlacementText.instruction(for: .hvac($0)) }
                 + [HVACSurfaceContext.ceiling, .upperWall, .lowerWall, .floor, .unknown].map(ReviewListText.place) + [ReviewListText.wall]
+                // Task b102, fix round: one door's or window's choices.
+                + SurfaceOpeningState.allCases.map(OpeningStateText.title)
         case .ventListWords:
             return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
                     HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,

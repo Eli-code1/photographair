@@ -75,7 +75,7 @@ final class HVACSeenCandidateUITests: XCTestCase {
         let more = element("review.place.hvac.more", in: app)
         XCTAssertTrue(more.waitUntilExists(timeout: 10))
         more.tap()
-        let exhaust = element("review.place.hvac.moreTypes", in: app).buttons["Exhaust"]
+        let exhaust = element("review.place.hvac.moreTypes", in: app).buttons["Exhaust Air"]
         XCTAssertTrue(exhaust.waitUntilExists(timeout: 5))
         exhaust.tap()
         let use = element("review.place.hvac.seen.use", in: app)

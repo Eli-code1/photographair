@@ -36,7 +36,13 @@ enum ExportReadme {
         }.joined(separator: "\n")
     }
 
-    static func text(projectName: String, appVersion: String, exportedAt: Date) -> String {
+    static func text(projectName: String, appVersion: String, exportedAt: Date, ontologyVersion: String? = nil) -> String {
+        // Task b102: the lab's term map, when the export carries one.
+        let ontologyFiles = ontologyVersion.map { version in
+            "OntologyTerms.json    The lab's term map: for each column, field and saved word of this\n"
+                + "                      export and of the lab's lists, the term of the lab's ontology\n"
+                + "                      (lungfish \(version)) that means the same, with its link and label.\n"
+        } ?? ""
         let date = ISO8601DateFormatter().string(from: exportedAt)
         let accuracySection = wrapped(
             ScanAccuracyNotes.exportReadmeSection().replacingOccurrences(of: "Position accuracy\n\n", with: "")
@@ -94,7 +100,7 @@ enum ExportReadme {
                                   never saw it. The app learns from these answers on the iPad only.
                                   countsFrom is the date from which it does ("Forget what was
                                   learned" sets it). Scores themselves are never exported.
-            rooms/<room>/         One folder per room, named from the room name (for example
+            \(ontologyFiles)rooms/<room>/         One folder per room, named from the room name (for example
                                   room-214).
               room.json           Room details entered by the user: number, building, floor,
                                   occupancy, activity, door, window, and HVAC operating state, scan

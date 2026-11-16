@@ -45,13 +45,14 @@ public enum OpeningStateText {
 : "Only the Others")
     }
 
+    /// Task b102: the lab's ontology's labels, except Not Known (OntologyScreenWordsTests).
     public static func title(_ state: SurfaceOpeningState) -> String {
         switch state {
         case .open: return "Open"
-        case .partiallyOpen: return "Partly open"
+        case .partiallyOpen: return "Partly Open"
         case .closed: return "Closed"
-        case .doesNotOpen: return "Does not open"
-        case .unknown: return "Not known"
+        case .doesNotOpen: return "Does Not Open"
+        case .unknown: return "Not Known"
         }
     }
 

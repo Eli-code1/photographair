@@ -74,12 +74,13 @@ public enum SyncBackgroundSchedule {
 /// before every room: they are small, so a short run (a processing task iOS stops early, the little
 /// time after the app leaves the front) still delivers them. The piece of the live log goes last.
 /// Task b99: the record of the person's yes (`ConsentLabRecord`) goes right after the Devices row.
+/// Task b102: the lab's term map (`OntologyLabRecord`) right after it.
 public enum SyncRunStep: String, CaseIterable, Sendable {
-    case deviceRow, consentRecord, closedLogs, projectsAndRooms, liveLog
+    case deviceRow, consentRecord, ontologyTerms, closedLogs, projectsAndRooms, liveLog
 }
 
 public enum SyncRunOrder {
-    public static let steps: [SyncRunStep] = [.deviceRow, .consentRecord, .closedLogs, .projectsAndRooms, .liveLog]
+    public static let steps: [SyncRunStep] = [.deviceRow, .consentRecord, .ontologyTerms, .closedLogs, .projectsAndRooms, .liveLog]
 }
 
 /// Task 90: big files may go on a background upload session (`URLSessionConfiguration.background`)

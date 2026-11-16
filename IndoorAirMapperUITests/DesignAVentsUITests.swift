@@ -86,7 +86,7 @@ final class DesignAVentsUITests: XCTestCase {
         XCTAssertFalse(element("hvacConfirm.answer.airComesOut", in: app).isSelected)
         element("hvacConfirm.more", in: app).tap()
         XCTAssertTrue(element("hvacConfirm.moreTypes", in: app).waitUntilExists(timeout: 5))
-        XCTAssertTrue(app.buttons["Not sure"].exists || app.segmentedControls.buttons["Not sure"].exists, "More's unknown type reads Not sure")
+        XCTAssertTrue(app.buttons["Not Sure"].exists || app.segmentedControls.buttons["Not Sure"].exists, "More's unknown type reads Not Sure")
         save("design-a-type-question-not-sure", app)
         element("hvacConfirm.cancelButton", in: app).tap()
     }

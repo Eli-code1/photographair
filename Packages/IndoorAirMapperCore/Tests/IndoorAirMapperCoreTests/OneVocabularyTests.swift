@@ -7,6 +7,8 @@ import XCTest
 final class OneVocabularyTests: XCTestCase {
     static let bannedWords = [
         "feature", "candidate", "ar session", "annotat", "indoor air mapper", "tracking", "frame", "coordinate", "relocaliz",
+        // Task b102: the lab's ontology is never named on a screen.
+        "ontology",
     ]
 
     func testNoTextOfTheTableUsesAWordOfTheMachinery() {

@@ -90,6 +90,11 @@ struct ArchiveChecks {
         record("README.txt exists", data("README.txt") != nil, "README.txt is missing.")
         let answers = data(ExportHVACAnswersDocument.fileName).flatMap { try? JSONCoding.decoder().decode(ExportHVACAnswersDocument.self, from: $0) }
         record("hvac-answers.json parses", answers != nil, "hvac-answers.json failed validation.")
+        // Task b102: a manifest that names the term map promises a map that reads, of that version.
+        if let name = manifest?.ontologyTerms {
+            let terms = data(name).flatMap { try? OntologyTerms.decode($0) }
+            record(ExportCheckNames.termMapParses, terms != nil && terms?.ontology.version == manifest?.ontologyVersion, ExportCheckNames.termMapFailed)
+        }
 
         let expected = expectation.rooms.map(\.folderName).sorted()
         let manifestFolders = manifest?.rooms.map { $0.folder.split(separator: "/").last.map(String.init) ?? "" }.sorted()

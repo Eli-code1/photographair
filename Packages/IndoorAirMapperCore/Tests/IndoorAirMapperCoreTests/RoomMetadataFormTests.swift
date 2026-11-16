@@ -111,10 +111,10 @@ final class RoomMetadataFormTests: XCTestCase {
     /// Plain choices, mapped one to one to the stored cases, so stored values do not change.
     func testChoicesMapToTheStoredCases() {
         XCTAssertEqual(RoomMetadataForm.hvacChoices, [.on, .off, .unknown])
-        XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not running", "Not sure"])
+        XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not Running", "Not Sure"])
         XCTAssertEqual(Set(RoomMetadataForm.hvacChoices), Set(HVACOperatingState.allCases))
         XCTAssertEqual(RoomMetadataForm.openingChoices, [.open, .partiallyOpen, .closed, .unknown])
-        XCTAssertEqual(RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)), ["Open", "Partly open", "Closed", "Not sure"])
+        XCTAssertEqual(RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)), ["Open", "Partly Open", "Closed", "Not Sure"])
         XCTAssertEqual(Set(RoomMetadataForm.openingChoices), Set(OpeningState.allCases))
     }
 }

@@ -128,6 +128,8 @@ public struct SyncSetAside: Sendable {
 
     /// The lab's record of the person's yes.
     public private(set) var consent = false
+    /// Task b102: the lab's term map (`OntologyLabRecord`).
+    public private(set) var ontology = false
     /// A piece of the app's logs.
     public private(set) var logs = false
     public private(set) var files: [File] = []
@@ -135,11 +137,15 @@ public struct SyncSetAside: Sendable {
     public init() {}
 
     public var isEmpty: Bool {
-        !consent && !logs && files.isEmpty
+        !consent && !ontology && !logs && files.isEmpty
     }
 
     public mutating func addConsent() {
         consent = true
+    }
+
+    public mutating func addOntology() {
+        ontology = true
     }
 
     public mutating func addLogs() {
@@ -190,6 +196,8 @@ public struct SyncSetAside: Sendable {
     public struct EndOfRun {
         /// The record of the yes again (it goes only when due).
         public var consent: @MainActor () async throws -> Void
+        /// Task b102: the term map again (it goes only when due).
+        public var ontology: @MainActor () async throws -> Void
         /// The logs planned again.
         public var logs: @MainActor () async throws -> Void
         /// Before each file goes again.
@@ -199,8 +207,9 @@ public struct SyncSetAside: Sendable {
         /// Nothing of the run went: what waited, before the run ends as "the key was not accepted".
         public var refused: @MainActor (SyncSetAside) -> Void
 
-        public init(consent: @escaping @MainActor () async throws -> Void, logs: @escaping @MainActor () async throws -> Void, look: @escaping @MainActor (SyncFile) -> FileStep, answered: @escaping @MainActor (SyncFile, Result<LabKeyAnswer, Error>) -> Void, refused: @escaping @MainActor (SyncSetAside) -> Void) {
+        public init(consent: @escaping @MainActor () async throws -> Void, ontology: @escaping @MainActor () async throws -> Void, logs: @escaping @MainActor () async throws -> Void, look: @escaping @MainActor (SyncFile) -> FileStep, answered: @escaping @MainActor (SyncFile, Result<LabKeyAnswer, Error>) -> Void, refused: @escaping @MainActor (SyncSetAside) -> Void) {
             self.consent = consent
+            self.ontology = ontology
             self.logs = logs
             self.look = look
             self.answered = answered
@@ -242,9 +251,10 @@ public struct SyncSetAside: Sendable {
         }
     }
 
-    /// The record of the yes (`.consent`) or a log (`.log`) waits: the engine caught `setAside`.
+    /// The record of the yes (`.consent`), the term map (`.ontology`, task b102) or a log (`.log`) waits:
+    /// the engine caught `setAside`.
     public func waits(_ kind: SyncFileKind) {
-        if kind == .consent { waiting.addConsent() } else { waiting.addLogs() }
+        if kind == .consent { waiting.addConsent() } else if kind == .ontology { waiting.addOntology() } else { waiting.addLogs() }
         note(PutRun.setAsideLine(kind: kind))
     }
 
@@ -269,6 +279,7 @@ public struct SyncSetAside: Sendable {
         }
         waiting = SyncSetAside()
         if items.consent { try await end.consent() }
+        if items.ontology { try await end.ontology() }
         if items.logs { try await end.logs() }
         var sent = 0
         for item in items.files {

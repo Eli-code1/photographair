@@ -134,7 +134,7 @@ final class DesignDUITests: XCTestCase {
         for answer in ["Air comes out", "Air goes in", "Not sure"] {
             XCTAssertTrue(app.buttons[answer].waitUntilExists(timeout: 5), answer)
         }
-        XCTAssertFalse(app.buttons["Exhaust"].exists, "no fourth type in the menu")
+        XCTAssertFalse(app.buttons["Exhaust Air"].exists || app.buttons["Exhaust"].exists, "no fourth type in the menu")
         save("d-review-add-a-vent", app)
         app.buttons["Air comes out"].tap()
         element("review.debug.lookUpFromInside", in: app).tap()
@@ -153,7 +153,7 @@ final class DesignDUITests: XCTestCase {
         element("review.place.hvac.more", in: app).tap()
         let types = element("review.place.hvac.moreTypes", in: app)
         XCTAssertTrue(types.waitUntilExists(timeout: 5))
-        types.buttons["Exhaust"].tap()
+        types.buttons["Exhaust Air"].tap()
         XCTAssertTrue(element("review.place.hvac.answer.airGoesIn", in: app).isSelected, "Exhaust says air goes in")
         save("d-review-vent-form-more", app)
         saveButton.tap()
