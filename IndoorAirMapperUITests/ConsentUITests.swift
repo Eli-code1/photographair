@@ -60,7 +60,9 @@ final class ConsentUITests: XCTestCase {
         XCTAssertEqual(agree.frame.height, decline.frame.height, accuracy: 1, "the same height")
 
         element("consent.policyLink", in: app).tap()
-        XCTAssertTrue(element("privacyPolicy.draftNotice", in: app).waitUntilExists(timeout: 5), "the text from the app's bundle, marked draft")
+        XCTAssertTrue(element("privacyPolicy.scroll", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Who we are"].waitUntilExists(timeout: 5), "the policy's text from the app's bundle")
+        XCTAssertFalse(element("privacyPolicy.draftNotice", in: app).exists, "the policy has no DRAFT line")
         XCTAssertFalse(element("privacyPolicy.unreadable", in: app).exists)
         save("privacy-policy", of: app)
         element("privacyPolicy.done", in: app).tap()
@@ -307,6 +309,6 @@ final class ConsentUITests: XCTestCase {
         let link = element("settings.privacyPolicyLink", in: app)
         app.scrollGently(to: link, in: app)
         link.tap()
-        XCTAssertTrue(element("privacyPolicy.draftNotice", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Who we are"].waitUntilExists(timeout: 5), "the policy's text from the app's bundle")
     }
 }
