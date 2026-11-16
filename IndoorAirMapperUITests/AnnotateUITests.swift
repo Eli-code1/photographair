@@ -57,7 +57,7 @@ final class AnnotateUITests: XCTestCase {
         XCTAssertTrue(hvac.waitUntilExists(timeout: 5), "conditions: the heating question")
         XCTAssertEqual(hvac.label, "Is the heating or air conditioning running right now?")
         let choices = element("room.hvacQuestion.choices", in: app)
-        for choice in ["Running", "Not running", "Not sure"] {
+        for choice in ["Running", "Not Running", "Not Sure"] {
             XCTAssertTrue(choices.buttons[choice].exists, choice)
         }
         XCTAssertFalse(app.staticTexts["HVAC appears:"].exists)

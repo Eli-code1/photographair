@@ -212,7 +212,7 @@ final class OntologyScreenWordsTests: XCTestCase {
     func testThePlainWordsThatStay() throws {
         XCTAssertEqual(SamplerTypeChoice.allCases.map(\.rawValue), ["AerosolSense", "Apollo", "Other"])
         XCTAssertNotNil(try OntologyTermsTests.shipped().label(.samplerModel, "Apollo"), "the saved word still has its term")
-        XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not running", "Not sure"])
+        XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not Running", "Not Sure"])
     }
 
     /// Fix round: the door and window choices are texts of the AppMessage table, so the banned-word and
