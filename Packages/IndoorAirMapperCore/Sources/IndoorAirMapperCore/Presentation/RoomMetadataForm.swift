@@ -74,7 +74,7 @@ public enum RoomMetadataForm {
 
     /// Running = `.on`, Not running = `.off`, Not sure = `.unknown`. Stored values do not change.
     public static let hvacChoices: [HVACOperatingState] = [.on, .off, .unknown]
-    /// Open = `.open`, Partly Open = `.partiallyOpen`, Closed = `.closed`, Not sure = `.unknown`. Task b102: the
+    /// Open = `.open`, Partly Open = `.partiallyOpen`, Closed = `.closed`, Not Sure = `.unknown`. Task b102: the
     /// first three are the lab's ontology's labels (OntologyScreenWordsTests).
     public static let openingChoices: [OpeningState] = [.open, .partiallyOpen, .closed, .unknown]
 
@@ -83,7 +83,7 @@ public enum RoomMetadataForm {
         case .open: return "Open"
         case .closed: return "Closed"
         case .partiallyOpen: return "Partly Open"
-        case .unknown: return "Not sure"
+        case .unknown: return AppWords.notSureChoice
         }
     }
 

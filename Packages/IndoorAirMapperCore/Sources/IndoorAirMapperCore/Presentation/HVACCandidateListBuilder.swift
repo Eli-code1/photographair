@@ -300,7 +300,8 @@ public enum HVACCandidateText {
         Choice(title: "Supply Air", value: .supply),
         Choice(title: "Return Air", value: .returnAir),
         Choice(title: "Exhaust Air", value: .exhaust),
-        Choice(title: AppWords.notSure, value: .unknown),
+        // Fix round: Title Case like the other choices of this control; "Not sure" stays in sentences.
+        Choice(title: AppWords.notSureChoice, value: .unknown),
     ]
     public static let defaultType = HVACType.unknown
 

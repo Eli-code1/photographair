@@ -15,7 +15,7 @@ final class VentThreeTilesTests: XCTestCase {
     func testNotSureStoresUnknown() {
         XCTAssertEqual(VentAirAnswerRule.storedType(answer: .cannotTell, shape: .square), .unknown)
         XCTAssertEqual(VentAirChoice(answer: .cannotTell).storedType(shape: .fan), .unknown)
-        XCTAssertEqual(HVACCandidateText.typeChoices.last?.title, "Not sure", "More's fine type for unknown")
+        XCTAssertEqual(HVACCandidateText.typeChoices.last?.title, "Not Sure", "More's fine type for unknown")
     }
 
     func testAnOldFileWithTheSystemOffStillReadsAndOpensAsNotSure() throws {

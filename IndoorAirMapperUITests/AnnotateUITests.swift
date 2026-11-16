@@ -63,7 +63,7 @@ final class AnnotateUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["HVAC appears:"].exists)
         XCTAssertEqual(element("room.doorQuestion", in: app).label, "Are the doors open?")
         XCTAssertEqual(element("room.windowQuestion", in: app).label, "Are the windows open?")
-        for choice in ["Open", "Partly Open", "Closed", "Not sure"] {
+        for choice in ["Open", "Partly Open", "Closed", "Not Sure"] {
             XCTAssertTrue(element("room.doorQuestion.choices", in: app).buttons[choice].exists, choice)
         }
         choices.buttons["Running"].tap()

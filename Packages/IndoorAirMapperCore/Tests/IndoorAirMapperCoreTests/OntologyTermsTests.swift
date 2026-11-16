@@ -177,11 +177,11 @@ final class OntologyScreenWordsTests: XCTestCase {
             case .supply, .returnAir, .exhaust:
                 XCTAssertEqual(choice.title, try label(.ventType, choice.value.rawValue))
             case .unknown:
-                // "Unknown Vent Type" is too technical: the app's plain word stays.
-                XCTAssertEqual(choice.title, AppWords.notSure)
+                // "Unknown Vent Type" is too technical: the plain word stays, in Title Case like the others (fix round).
+                XCTAssertEqual(choice.title, "Not Sure")
             }
         }
-        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply Air", "Return Air", "Exhaust Air", "Not sure"])
+        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply Air", "Return Air", "Exhaust Air", "Not Sure"])
     }
 
     func testTheRoomFormsDoorAndWindowChoicesAreTheOntologysLabels() throws {
@@ -190,7 +190,7 @@ final class OntologyScreenWordsTests: XCTestCase {
             case .open, .partiallyOpen, .closed:
                 XCTAssertEqual(RoomMetadataForm.title(for: state), try label(.openingState, state.rawValue))
             case .unknown:
-                XCTAssertEqual(RoomMetadataForm.title(for: state), "Not sure", "Unknown Opening State is too technical")
+                XCTAssertEqual(RoomMetadataForm.title(for: state), "Not Sure", "Unknown Opening State is too technical")
             }
         }
     }
@@ -201,7 +201,7 @@ final class OntologyScreenWordsTests: XCTestCase {
             case .open, .partiallyOpen, .closed, .doesNotOpen:
                 XCTAssertEqual(OpeningStateText.title(state), try label(.openingState, state.rawValue))
             case .unknown:
-                XCTAssertEqual(OpeningStateText.title(state), "Not known", "Unknown Opening State is too technical")
+                XCTAssertEqual(OpeningStateText.title(state), "Not Known", "Unknown Opening State is too technical")
             }
         }
     }
@@ -213,5 +213,16 @@ final class OntologyScreenWordsTests: XCTestCase {
         XCTAssertEqual(SamplerTypeChoice.allCases.map(\.rawValue), ["AerosolSense", "Apollo", "Other"])
         XCTAssertNotNil(try OntologyTermsTests.shipped().label(.samplerModel, "Apollo"), "the saved word still has its term")
         XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not running", "Not sure"])
+    }
+
+    /// Fix round: the door and window choices are texts of the AppMessage table, so the banned-word and
+    /// vocabulary scans read them.
+    func testTheDoorAndWindowChoicesAreAppMessages() {
+        for title in RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)) + RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)) {
+            XCTAssertTrue(AppMessage.roomWords.texts.contains(title), title)
+        }
+        for title in SurfaceOpeningState.allCases.map(OpeningStateText.title) {
+            XCTAssertTrue(AppMessage.reviewWords.texts.contains(title), title)
+        }
     }
 }
