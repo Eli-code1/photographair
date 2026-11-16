@@ -115,9 +115,17 @@ struct SyncDeviceFacts: Sendable {
     /// Task 87: what this run did, per list and per kind of file.
     @ObservationIgnored private var report = SyncRunReport()
     @ObservationIgnored private var rowsRefusedInRun = 0
-    /// Task b101: files the lab refused before any PUT of this run went (`PutRun`). Once one went,
-    /// they are put again at the end of the run; when none went, the run ends as "the key was not accepted".
-    @ObservationIgnored private var setAside = SyncSetAside()
+    /// Task b101: this run's PUTs (`SyncRunPuts`): what waits, refused before any PUT of the run went.
+    @ObservationIgnored private var puts: SyncRunPuts?
+    /// Task b101: what the walk of the run did, kept by the walk even when it throws.
+    @ObservationIgnored private var walkTally = WalkTally()
+
+    private struct WalkTally {
+        var sentSomething = false
+        var failed = false
+        var heldUp = false
+        var logsDone = false
+    }
     /// The last run ended with a refusal of the lab: the status line says so.
     @ObservationIgnored private var lastRefused = false
     /// Where `log-send-record.json` is kept.
@@ -654,86 +662,40 @@ struct SyncDeviceFacts: Sendable {
         AppLog.record("sync", "run starts: \(reason)")
         backgroundTime.runStarted()
         stoppedForBackground = false
-        var sentSomething = false
-        var failed = false
-        var heldUp = false
         report = SyncRunReport()
         rowsRefusedInRun = 0
-        // Task b101: a refused PUT is judged by this run only (`PutRun`).
-        client.startRun()
-        setAside = SyncSetAside()
-        var logsDone = false
+        walkTally = WalkTally()
+        var ending = SyncRunPuts.Ending.notReached
+        var stopError: Error?
         do {
-            try await ensureDeviceRow(client)
-            // Task b99: the lab's record of the person's yes, right after the Devices row (`SyncRunOrder`).
-            try await sendConsentRecord(client)
-            // Task 90: the closed logs before the rooms (`SyncRunOrder`), so a short run delivers them.
-            try await sendLogs(client, endOfSession: false, force: force, part: .closed)
-            // Task 88: every project and every room on the iPad; with empty records (a new install,
-            // an update) that is all of them, the past scans too. Task 90: the background uploads'
-            // answers go into the records, and the files still uploading are left out.
-            await uploads?.ready()
-            // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
-            // so none with people in it leaves the iPad (`SyncPeopleFilter`).
-            let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true)
-            if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
-            let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
-            if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
-            uploads?.forgetFinished(plan.handoffApplied)
-            queuedBigFiles = Dictionary(plan.unsentFiles.filter { $0.bytes > SyncHandoff.minimumBytes }.map { ($0.labKeyPath, $0) }, uniquingKeysWith: { first, _ in first })
-            filesLeft = plan.filesLeft
-            status = .sending(filesLeft: filesLeft)
-            AppLog.record("sync", "plan projects=\(plan.projects.count) rooms=\(plan.projects.reduce(0) { $0 + $1.rooms.count }) files=\(filesLeft)")
-
-            walk: for project in plan.projects {
-                try Task.checkCancellation()
-                // Task b85a: the last look at the marks before the project's files go.
-                let projectHold = SyncOffMarks.projectHold(projectDirectory: project.directory)
-                if projectHold == .everything {
-                    AppLog.record("sync", "a project kept on the iPad: made while sending was off")
-                    continue walk
-                }
-                var projectRecord = project.record
-                let projectOutcome = try await send(projectRecord.unsent(from: project.manifest), client: client, force: force, record: &projectRecord, directory: project.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
-                    try await self.appendProjectRows(client, work: project, record: &record)
-                }
-                if heldUp { break walk }
-                // A refused list waits for the next try; a refused file stops the walk.
-                if projectOutcome == .stopped {
-                    failed = true
-                    break walk
-                }
-                for room in project.rooms {
-                    try Task.checkCancellation()
-                    if SyncOffMarks.roomStays(roomDirectory: room.directory) {
-                        AppLog.record("sync", "a room kept on the iPad: recorded while sending was off")
-                        filesLeft = max(0, filesLeft - room.unsent.count)
-                        continue
-                    }
-                    var roomRecord = room.record
-                    let outcome = try await send(roomRecord.unsent(from: room.manifest), client: client, force: force, record: &roomRecord, directory: room.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
-                        try await self.appendRoomRows(client, work: room, record: &record)
-                    }
-                    if heldUp { break walk }
-                    if outcome == .stopped {
-                        failed = true
-                        break walk
-                    }
-                }
-            }
-            if !heldUp {
-                try await sendLogs(client, endOfSession: false, force: force, part: .live)
-                logsDone = true
-            }
-            if !heldUp, !failed {
-                try await sendSetAside(client, force: force, sentSomething: &sentSomething)
+            // Task b101: one run's PUTs (`SyncRunPuts`). A refused PUT is judged by this run only; when the
+            // walk got to its end, what waited goes again once a PUT of the run went, or the run ends as
+            // "the key was not accepted" when none went.
+            ending = try await SyncRunPuts.run(client: client, note: { AppLog.record("sync", $0) }, end: endOfRun(client, force: force)) { puts in
+                try await self.walk(client, force: force, puts: puts)
             }
         } catch {
+            stopError = error
+        }
+        puts = nil
+        var sentSomething = walkTally.sentSomething
+        var failed = walkTally.failed
+        var heldUp = walkTally.heldUp
+        let logsDone = walkTally.logsDone
+        switch ending {
+        case .notReached: break
+        case .done(let sentAgain):
+            if sentAgain > 0 { sentSomething = true }
+        case .held(let sentAgain):
+            if sentAgain > 0 { sentSomething = true }
+            heldUp = true
+        }
+        if let stopError {
             if stoppedForBackground {
                 heldUp = true
             } else {
                 failed = true
-                AppLog.record("sync", "run stopped: \(Self.describe(error))")
+                AppLog.record("sync", "run stopped: \(Self.describe(stopError))")
             }
         }
         isRunning = false
@@ -767,11 +729,128 @@ struct SyncDeviceFacts: Sendable {
         }
     }
 
+    /// Task b101: the walk of one run, inside `SyncRunPuts.run`: the Devices row, the record of the yes,
+    /// the closed logs, every project and room, the live log. True when it got to its end (not held,
+    /// not stopped), so the end of the run follows. What it did is kept in `walkTally`, even when it throws.
+    private func walk(_ client: LabKeyClient, force: Bool, puts: SyncRunPuts) async throws -> Bool {
+        self.puts = puts
+        var sentSomething = false
+        var failed = false
+        var heldUp = false
+        var logsDone = false
+        defer { walkTally = WalkTally(sentSomething: sentSomething, failed: failed, heldUp: heldUp, logsDone: logsDone) }
+        try await ensureDeviceRow(client)
+        // Task b99: the lab's record of the person's yes, right after the Devices row (`SyncRunOrder`).
+        try await sendConsentRecord(client)
+        // Task 90: the closed logs before the rooms (`SyncRunOrder`), so a short run delivers them.
+        try await sendLogs(client, endOfSession: false, force: force, part: .closed)
+        // Task 88: every project and every room on the iPad; with empty records (a new install,
+        // an update) that is all of them, the past scans too. Task 90: the background uploads'
+        // answers go into the records, and the files still uploading are left out.
+        await uploads?.ready()
+        // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
+        // so none with people in it leaves the iPad (`SyncPeopleFilter`).
+        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true)
+        if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
+        let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
+        if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
+        uploads?.forgetFinished(plan.handoffApplied)
+        queuedBigFiles = Dictionary(plan.unsentFiles.filter { $0.bytes > SyncHandoff.minimumBytes }.map { ($0.labKeyPath, $0) }, uniquingKeysWith: { first, _ in first })
+        filesLeft = plan.filesLeft
+        status = .sending(filesLeft: filesLeft)
+        AppLog.record("sync", "plan projects=\(plan.projects.count) rooms=\(plan.projects.reduce(0) { $0 + $1.rooms.count }) files=\(filesLeft)")
+
+        walk: for project in plan.projects {
+            try Task.checkCancellation()
+            // Task b85a: the last look at the marks before the project's files go.
+            let projectHold = SyncOffMarks.projectHold(projectDirectory: project.directory)
+            if projectHold == .everything {
+                AppLog.record("sync", "a project kept on the iPad: made while sending was off")
+                continue walk
+            }
+            var projectRecord = project.record
+            let projectOutcome = try await send(projectRecord.unsent(from: project.manifest), client: client, puts: puts, force: force, record: &projectRecord, directory: project.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
+                try await self.appendProjectRows(client, work: project, record: &record)
+            }
+            if heldUp { break walk }
+            // A refused list waits for the next try; a refused file stops the walk.
+            if projectOutcome == .stopped {
+                failed = true
+                break walk
+            }
+            for room in project.rooms {
+                try Task.checkCancellation()
+                if SyncOffMarks.roomStays(roomDirectory: room.directory) {
+                    AppLog.record("sync", "a room kept on the iPad: recorded while sending was off")
+                    filesLeft = max(0, filesLeft - room.unsent.count)
+                    continue
+                }
+                var roomRecord = room.record
+                let outcome = try await send(roomRecord.unsent(from: room.manifest), client: client, puts: puts, force: force, record: &roomRecord, directory: room.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
+                    try await self.appendRoomRows(client, work: room, record: &record)
+                }
+                if heldUp { break walk }
+                if outcome == .stopped {
+                    failed = true
+                    break walk
+                }
+            }
+        }
+        if !heldUp {
+            try await sendLogs(client, endOfSession: false, force: force, part: .live)
+            logsDone = true
+        }
+        return !heldUp && !failed
+    }
+
+    /// Task b101: the engine's part of the end of the run (`SyncRunPuts.EndOfRun`): the record of the
+    /// yes and the logs again, the walk's last looks before each file (a hold, a file handed to the
+    /// background upload session meanwhile, a file kept back), and the run's report.
+    private func endOfRun(_ client: LabKeyClient, force: Bool) -> SyncRunPuts.EndOfRun {
+        SyncRunPuts.EndOfRun(
+            consent: { try await self.sendConsentRecord(client) },
+            logs: { try await self.sendLogs(client, endOfSession: false, force: force, part: .all) },
+            look: { file in
+                if let hold = self.holdNow(force: force) {
+                    AppLog.record("sync", "held: \(hold.rawValue)")
+                    return .hold
+                }
+                // Task 90: handed to the background upload session since the walk, as the walk skips it.
+                // Task b85a: the last look, right before the file goes.
+                if self.uploads?.isPending(file.labKeyPath) == true || SyncOffMarks.keepsBack(file.localURL) {
+                    self.filesLeft = max(0, self.filesLeft - 1)
+                    return .skip
+                }
+                self.inFlightPath = file.labKeyPath
+                return .send
+            },
+            answered: { file, result in
+                self.inFlightPath = nil
+                switch result {
+                case .success(let answer):
+                    self.report.record(file.kind, .success(answer))
+                    self.queuedBigFiles[file.labKeyPath] = nil
+                    self.filesLeft = max(0, self.filesLeft - 1)
+                    self.status = .sending(filesLeft: self.filesLeft)
+                case .failure(let error):
+                    self.report.record(file.kind, .failure(error))
+                    AppLog.record("sync", "refused a file put again: \(Self.describe(error))")
+                }
+            },
+            refused: { waited in
+                let notAccepted = LabKeyError.keyNotAccepted(status: 403)
+                if waited.consent { self.report.record(.consent, .failure(notAccepted)) }
+                if waited.logs { self.report.record(.log, .failure(notAccepted)) }
+                for item in waited.files { self.report.record(item.file.kind, .failure(notAccepted)) }
+            }
+        )
+    }
+
     /// Sends the files in batches, appends the rows after each batch, writes the record after every
     /// answer. Nil when nothing was done; `.sent` when every batch went; else the first bad outcome.
     /// `heldUp` is set when the conditions changed under the run (Wi-Fi gone, battery low).
     private func send(
-        _ unsent: [SyncFile], client: LabKeyClient, force: Bool, record: inout SendRecord, directory: URL, sentSomething: inout Bool, heldUp: inout Bool,
+        _ unsent: [SyncFile], client: LabKeyClient, puts: SyncRunPuts, force: Bool, record: inout SendRecord, directory: URL, sentSomething: inout Bool, heldUp: inout Bool,
         rows: (LabKeyClient, inout SendRecord) async throws -> Void
     ) async throws -> Outcome? {
         let batches = SyncPolicy.batches(unsent)
@@ -817,22 +896,20 @@ struct SyncDeviceFacts: Sendable {
                     }
                     let answer: LabKeyAnswer
                     inFlightPath = file.labKeyPath
-                    let countedBefore = client.putRun.countedAsThere
                     do {
-                        answer = try await client.putFile(at: file.localURL, to: file.labKeyPath)
+                        guard let taken = try await puts.put(file, directory: directory) else {
+                            // Task b101: refused before any PUT of this run went; it waits for the end of the run.
+                            inFlightPath = nil
+                            waiting += 1
+                            continue
+                        }
+                        answer = taken
                         report.record(file.kind, .success(answer))
-                    } catch LabKeyError.setAside {
-                        inFlightPath = nil
-                        setAside.add(file, directory: directory)
-                        AppLog.record("sync", PutRun.setAsideLine(kind: file.kind))
-                        waiting += 1
-                        continue
                     } catch {
                         inFlightPath = nil
                         report.record(file.kind, .failure(error))
                         throw error
                     }
-                    noteCountedAsThere(client, before: countedBefore, kind: file.kind)
                     inFlightPath = nil
                     queuedBigFiles[file.labKeyPath] = nil
                     record.record(file, answer: answer, at: Date())
@@ -943,16 +1020,15 @@ struct SyncDeviceFacts: Sendable {
     /// the run, as for any file. A record that can't be written on the iPad waits for the next run.
     private func sendConsentRecord(_ client: LabKeyClient) async throws {
         guard let consentRecordDirectory else { return }
-        let countedBefore = client.putRun.countedAsThere
+        let countedBefore = puts?.countedSoFar ?? 0
         do {
             guard let sent = try await ConsentLabRecord.sendIfDue(consent: consent, policyVersion: policyVersion, deviceID: device.deviceID, appVersion: device.appVersion, appBuild: device.appBuild, directory: consentRecordDirectory, client: client) else { return }
             report.record(.consent, .success(sent.answer))
-            noteCountedAsThere(client, before: countedBefore, kind: .consent)
+            puts?.noteCounted(since: countedBefore, kind: .consent)
             AppLog.record("sync", "consent record sent policy=\(sent.record.policyVersion) answer=\(sent.answer.rawValue)")
         } catch LabKeyError.setAside {
             // Task b101: no PUT of this run went yet; it goes again at the end of the run.
-            setAside.addConsent()
-            AppLog.record("sync", PutRun.setAsideLine(kind: .consent))
+            puts?.waits(.consent)
         } catch let error as LabKeyError {
             report.record(.consent, .failure(error))
             AppLog.record("sync", "consent record refused: \(Self.describe(error))")
@@ -996,58 +1072,6 @@ struct SyncDeviceFacts: Sendable {
         return true
     }
 
-    // MARK: Files set aside (task b101)
-
-    /// The end of the run for the files the lab refused before any PUT of the run went (`PutRun`).
-    /// When a PUT of this run went, they go again now, and a 403 counts as there. When none went, the
-    /// run ends as "the key was not accepted", as before, and nothing is marked done.
-    private func sendSetAside(_ client: LabKeyClient, force: Bool, sentSomething: inout Bool) async throws {
-        guard !setAside.isEmpty else { return }
-        let waiting = setAside
-        if client.putRun.keyNotAccepted {
-            AppLog.record("sync", PutRun.keyNotAcceptedLine)
-            if waiting.consent { report.record(.consent, .failure(LabKeyError.keyNotAccepted(status: 403))) }
-            if waiting.logs { report.record(.log, .failure(LabKeyError.keyNotAccepted(status: 403))) }
-            for item in waiting.files { report.record(item.file.kind, .failure(LabKeyError.keyNotAccepted(status: 403))) }
-            try client.endRun()
-            return
-        }
-        setAside = SyncSetAside()
-        if waiting.consent { try await sendConsentRecord(client) }
-        if waiting.logs { try await sendLogs(client, endOfSession: false, force: force, part: .all) }
-        for item in waiting.files {
-            try Task.checkCancellation()
-            if let hold = holdNow(force: force) {
-                AppLog.record("sync", "held: \(hold.rawValue)")
-                return
-            }
-            // Task b85a: the last look, right before the file goes.
-            if SyncOffMarks.keepsBack(item.file.localURL) { continue }
-            let countedBefore = client.putRun.countedAsThere
-            inFlightPath = item.file.labKeyPath
-            do {
-                let answer = try await SyncSetAside.sendAgain(item, client: client)
-                inFlightPath = nil
-                report.record(item.file.kind, .success(answer))
-                noteCountedAsThere(client, before: countedBefore, kind: item.file.kind)
-                queuedBigFiles[item.file.labKeyPath] = nil
-                filesLeft = max(0, filesLeft - 1)
-                status = .sending(filesLeft: filesLeft)
-                sentSomething = true
-            } catch {
-                inFlightPath = nil
-                report.record(item.file.kind, .failure(error))
-                AppLog.record("sync", "refused a file put again: \(Self.describe(error))")
-                if Self.stopsTheRun(error) { throw error }
-            }
-        }
-    }
-
-    /// One flight recorder line when the run counted a refused file as there (fixed words and the kind, never the path).
-    private func noteCountedAsThere(_ client: LabKeyClient, before: Int, kind: SyncFileKind) {
-        if client.putRun.countedAsThere > before { AppLog.record("sync", PutRun.countedLine(kind: kind)) }
-    }
-
     // MARK: The app's logs (task 87)
 
     /// Sends what the lab does not hold yet of the flight recorder files and the self-test logs, one
@@ -1084,16 +1108,15 @@ struct SyncDeviceFacts: Sendable {
                 break
             }
             let cut = record.files[send.file.name]?.offCut == true
-            let countedBefore = client.putRun.countedAsThere
+            let countedBefore = puts?.countedSoFar ?? 0
             do {
                 let bytes = send.isWhole ? try Data(contentsOf: send.file.url).prefix(Int(send.end)) : try SyncLogs.bytes(of: send)
                 let answer = try await client.putBytes(SyncLogs.redact(bytes, ids: held), to: send.labKeyPath)
                 report.record(.log, .success(answer))
-                noteCountedAsThere(client, before: countedBefore, kind: .log)
+                puts?.noteCounted(since: countedBefore, kind: .log)
             } catch LabKeyError.setAside {
                 // Task b101: no PUT of this run went yet; the logs are planned again at the end of the run.
-                setAside.addLogs()
-                AppLog.record("sync", PutRun.setAsideLine(kind: .log))
+                puts?.waits(.log)
                 continue
             } catch {
                 report.record(.log, .failure(error))
@@ -1124,13 +1147,17 @@ struct SyncDeviceFacts: Sendable {
         stoppedForBackground = false
         workTask = Task {
             do {
-                // Task b101: a send of its own, judged by itself (`PutRun`); a refused log waits for the next run.
-                client.startRun()
-                setAside = SyncSetAside()
-                try await sendLogs(client, endOfSession: true, force: false)
+                // Task b101: a send of its own (`SyncRunPuts`): a refused log waits, and goes again once a
+                // log of this send went; when none went, it ends as "the key was not accepted".
+                _ = try await SyncRunPuts.run(client: client, note: { AppLog.record("sync", $0) }, end: endOfRun(client, force: false)) { puts in
+                    self.puts = puts
+                    try await self.sendLogs(client, endOfSession: true, force: false)
+                    return true
+                }
             } catch {
                 AppLog.record("sync", "logs stopped: \(Self.describe(error))")
             }
+            puts = nil
             isRunning = false
             workTask = nil
             backgroundTime.runStopped()
