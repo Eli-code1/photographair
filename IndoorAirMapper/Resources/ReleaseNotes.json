@@ -1,5 +1,19 @@
 [
   {
+    "build": 87,
+    "date": "2026-11-16",
+    "title": "PhotographAir from UW-Madison",
+    "lines": [
+      "PhotographAir now comes from the University of Wisconsin-Madison. It's a separate app from the old one, so send or export the old app's rooms before you remove it.",
+      "The privacy policy, in Settings under Privacy policy, says who runs PhotographAir, what goes to the lab, who can see it and how to ask for it to be deleted.",
+      "Vents, doors and windows use the lab's shared words, such as Supply Air, Exhaust Air and Partly Open, and every export carries the list of those words.",
+      "The CO2 page says it reads Aranet4 sensors, and Acknowledgements lists the trademarks and CAiMIRA's license.",
+      "On an iPad or iPhone without LiDAR, Look at the Demo Room opens the demo so you can see every screen.",
+      "Sending to the lab is steadier: a file the lab turns away is tried once more at the end of the run."
+    ],
+    "highlights": []
+  },
+  {
     "build": 86,
     "date": "2026-11-14",
     "title": "A rough answer when CO2 didn't fall",
