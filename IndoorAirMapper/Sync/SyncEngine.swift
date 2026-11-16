@@ -115,6 +115,9 @@ struct SyncDeviceFacts: Sendable {
     /// Task 87: what this run did, per list and per kind of file.
     @ObservationIgnored private var report = SyncRunReport()
     @ObservationIgnored private var rowsRefusedInRun = 0
+    /// Task b101: files the lab refused before any PUT of this run went (`PutRun`). Once one went,
+    /// they are put again at the end of the run; when none went, the run ends as "the key was not accepted".
+    @ObservationIgnored private var setAside = SyncSetAside()
     /// The last run ended with a refusal of the lab: the status line says so.
     @ObservationIgnored private var lastRefused = false
     /// Where `log-send-record.json` is kept.
@@ -656,6 +659,9 @@ struct SyncDeviceFacts: Sendable {
         var heldUp = false
         report = SyncRunReport()
         rowsRefusedInRun = 0
+        // Task b101: a refused PUT is judged by this run only (`PutRun`).
+        client.startRun()
+        setAside = SyncSetAside()
         var logsDone = false
         do {
             try await ensureDeviceRow(client)
@@ -718,6 +724,9 @@ struct SyncDeviceFacts: Sendable {
             if !heldUp {
                 try await sendLogs(client, endOfSession: false, force: force, part: .live)
                 logsDone = true
+            }
+            if !heldUp, !failed {
+                try await sendSetAside(client, force: force, sentSomething: &sentSomething)
             }
         } catch {
             if stoppedForBackground {
@@ -786,6 +795,8 @@ struct SyncDeviceFacts: Sendable {
             var bytes: Int64 = 0
             var count = 0
             var skipped = 0
+            // Task b101: refused before any PUT of the run went, so put again at the end of the run.
+            var waiting = 0
             var outcome = Outcome.sent
             var stopError: Error?
             let refusedBefore = rowsRefusedInRun
@@ -806,14 +817,22 @@ struct SyncDeviceFacts: Sendable {
                     }
                     let answer: LabKeyAnswer
                     inFlightPath = file.labKeyPath
+                    let countedBefore = client.putRun.countedAsThere
                     do {
                         answer = try await client.putFile(at: file.localURL, to: file.labKeyPath)
                         report.record(file.kind, .success(answer))
+                    } catch LabKeyError.setAside {
+                        inFlightPath = nil
+                        setAside.add(file, directory: directory)
+                        AppLog.record("sync", PutRun.setAsideLine(kind: file.kind))
+                        waiting += 1
+                        continue
                     } catch {
                         inFlightPath = nil
                         report.record(file.kind, .failure(error))
                         throw error
                     }
+                    noteCountedAsThere(client, before: countedBefore, kind: file.kind)
                     inFlightPath = nil
                     queuedBigFiles[file.labKeyPath] = nil
                     record.record(file, answer: answer, at: Date())
@@ -828,7 +847,7 @@ struct SyncDeviceFacts: Sendable {
                 try? record.save(toDirectory: directory)
                 if rowsRefusedInRun > refusedBefore { outcome = .rowsNotAppended }
             } catch {
-                outcome = count + skipped == batch.count ? .rowsNotAppended : .stopped
+                outcome = count + skipped + waiting == batch.count ? .rowsNotAppended : .stopped
                 if Task.isCancelled {
                     AppLog.record("sync", "stopped at file \(count + 1) of the batch: the time in the background ran out")
                 } else {
@@ -924,10 +943,16 @@ struct SyncDeviceFacts: Sendable {
     /// the run, as for any file. A record that can't be written on the iPad waits for the next run.
     private func sendConsentRecord(_ client: LabKeyClient) async throws {
         guard let consentRecordDirectory else { return }
+        let countedBefore = client.putRun.countedAsThere
         do {
             guard let sent = try await ConsentLabRecord.sendIfDue(consent: consent, policyVersion: policyVersion, deviceID: device.deviceID, appVersion: device.appVersion, appBuild: device.appBuild, directory: consentRecordDirectory, client: client) else { return }
             report.record(.consent, .success(sent.answer))
+            noteCountedAsThere(client, before: countedBefore, kind: .consent)
             AppLog.record("sync", "consent record sent policy=\(sent.record.policyVersion) answer=\(sent.answer.rawValue)")
+        } catch LabKeyError.setAside {
+            // Task b101: no PUT of this run went yet; it goes again at the end of the run.
+            setAside.addConsent()
+            AppLog.record("sync", PutRun.setAsideLine(kind: .consent))
         } catch let error as LabKeyError {
             report.record(.consent, .failure(error))
             AppLog.record("sync", "consent record refused: \(Self.describe(error))")
@@ -967,7 +992,60 @@ struct SyncDeviceFacts: Sendable {
     /// A refused key, no answer, or anything that is not the lab's refusal.
     private static func stopsTheRun(_ error: Error) -> Bool {
         if case LabKeyError.refused = error { return false }
+        if case LabKeyError.setAside = error { return false }
         return true
+    }
+
+    // MARK: Files set aside (task b101)
+
+    /// The end of the run for the files the lab refused before any PUT of the run went (`PutRun`).
+    /// When a PUT of this run went, they go again now, and a 403 counts as there. When none went, the
+    /// run ends as "the key was not accepted", as before, and nothing is marked done.
+    private func sendSetAside(_ client: LabKeyClient, force: Bool, sentSomething: inout Bool) async throws {
+        guard !setAside.isEmpty else { return }
+        let waiting = setAside
+        if client.putRun.keyNotAccepted {
+            AppLog.record("sync", PutRun.keyNotAcceptedLine)
+            if waiting.consent { report.record(.consent, .failure(LabKeyError.keyNotAccepted(status: 403))) }
+            if waiting.logs { report.record(.log, .failure(LabKeyError.keyNotAccepted(status: 403))) }
+            for item in waiting.files { report.record(item.file.kind, .failure(LabKeyError.keyNotAccepted(status: 403))) }
+            try client.endRun()
+            return
+        }
+        setAside = SyncSetAside()
+        if waiting.consent { try await sendConsentRecord(client) }
+        if waiting.logs { try await sendLogs(client, endOfSession: false, force: force, part: .all) }
+        for item in waiting.files {
+            try Task.checkCancellation()
+            if let hold = holdNow(force: force) {
+                AppLog.record("sync", "held: \(hold.rawValue)")
+                return
+            }
+            // Task b85a: the last look, right before the file goes.
+            if SyncOffMarks.keepsBack(item.file.localURL) { continue }
+            let countedBefore = client.putRun.countedAsThere
+            inFlightPath = item.file.labKeyPath
+            do {
+                let answer = try await SyncSetAside.sendAgain(item, client: client)
+                inFlightPath = nil
+                report.record(item.file.kind, .success(answer))
+                noteCountedAsThere(client, before: countedBefore, kind: item.file.kind)
+                queuedBigFiles[item.file.labKeyPath] = nil
+                filesLeft = max(0, filesLeft - 1)
+                status = .sending(filesLeft: filesLeft)
+                sentSomething = true
+            } catch {
+                inFlightPath = nil
+                report.record(item.file.kind, .failure(error))
+                AppLog.record("sync", "refused a file put again: \(Self.describe(error))")
+                if Self.stopsTheRun(error) { throw error }
+            }
+        }
+    }
+
+    /// One flight recorder line when the run counted a refused file as there (fixed words and the kind, never the path).
+    private func noteCountedAsThere(_ client: LabKeyClient, before: Int, kind: SyncFileKind) {
+        if client.putRun.countedAsThere > before { AppLog.record("sync", PutRun.countedLine(kind: kind)) }
     }
 
     // MARK: The app's logs (task 87)
@@ -1006,10 +1084,17 @@ struct SyncDeviceFacts: Sendable {
                 break
             }
             let cut = record.files[send.file.name]?.offCut == true
+            let countedBefore = client.putRun.countedAsThere
             do {
                 let bytes = send.isWhole ? try Data(contentsOf: send.file.url).prefix(Int(send.end)) : try SyncLogs.bytes(of: send)
                 let answer = try await client.putBytes(SyncLogs.redact(bytes, ids: held), to: send.labKeyPath)
                 report.record(.log, .success(answer))
+                noteCountedAsThere(client, before: countedBefore, kind: .log)
+            } catch LabKeyError.setAside {
+                // Task b101: no PUT of this run went yet; the logs are planned again at the end of the run.
+                setAside.addLogs()
+                AppLog.record("sync", PutRun.setAsideLine(kind: .log))
+                continue
             } catch {
                 report.record(.log, .failure(error))
                 AppLog.record("sync", "log refused file=\(send.file.name): \(Self.describe(error))")
@@ -1039,6 +1124,9 @@ struct SyncDeviceFacts: Sendable {
         stoppedForBackground = false
         workTask = Task {
             do {
+                // Task b101: a send of its own, judged by itself (`PutRun`); a refused log waits for the next run.
+                client.startRun()
+                setAside = SyncSetAside()
                 try await sendLogs(client, endOfSession: true, force: false)
             } catch {
                 AppLog.record("sync", "logs stopped: \(Self.describe(error))")
@@ -1108,6 +1196,7 @@ struct SyncDeviceFacts: Sendable {
         case LabKeyError.refused(let status, let message): return "status \(status): \(message)"
         case LabKeyError.noAnswer(let reason): return "no answer: \(reason)"
         case LabKeyError.notAllowed: return "sending is off: the person's answer"
+        case LabKeyError.setAside(let status): return "set aside for this run (status \(status)): no file of this run went yet"
         default: return String(describing: error)
         }
     }
