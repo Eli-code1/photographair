@@ -11,6 +11,7 @@ final class SyncRunPutsTests: XCTestCase {
     private var client: LabKeyClient!
     private var lines: [String] = []
     private var consentAgain = 0
+    private var ontologyAgain = 0
     private var logsAgain = 0
     private var answered: [(SyncFileKind, Result<LabKeyAnswer, Error>)] = []
     private var refused: SyncSetAside?
@@ -24,6 +25,7 @@ final class SyncRunPutsTests: XCTestCase {
         client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration)
         lines = []
         consentAgain = 0
+        ontologyAgain = 0
         logsAgain = 0
         answered = []
         refused = nil
@@ -41,6 +43,7 @@ final class SyncRunPutsTests: XCTestCase {
     private func end() -> SyncRunPuts.EndOfRun {
         SyncRunPuts.EndOfRun(
             consent: { self.consentAgain += 1 },
+            ontology: { self.ontologyAgain += 1 },
             logs: { self.logsAgain += 1 },
             look: { self.looks[$0.labKeyPath] ?? .send },
             answered: { self.answered.append(($0.kind, $1)) },
@@ -124,6 +127,51 @@ final class SyncRunPutsTests: XCTestCase {
         XCTAssertEqual(answered.count, 1)
         XCTAssertNil(refused)
         XCTAssertTrue(lines.contains(PutRun.countedLine(kind: .photo)))
+    }
+
+    /// Task b102: the term map waits like the record of the yes, and is asked again at the end of the run
+    /// once a PUT of the run went; when none went, the engine hears that it waited.
+    private func sendTerms(_ puts: SyncRunPuts, folder: URL) async throws {
+        let yes = ConsentRecord(policyVersion: 2, choice: .agreed, answeredAt: Date(timeIntervalSince1970: 1_794_735_005))
+        do {
+            _ = try await OntologyLabRecord.sendIfDue(terms: try OntologyTermsTests.shippedData, consent: yes, policyVersion: 2, deviceID: "D", directory: folder, client: client)
+        } catch LabKeyError.setAside {
+            puts.waits(.ontology)
+        }
+    }
+
+    func testTheTermMapWaitsAndIsAskedAgainOnceAPutOfTheRunWent() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (201, "")]; Stub.propfind = (403, "") }
+        let folder = try SyncTestFixtures.temporaryDirectory("again-ontology")
+        let roomFolder = try SyncTestFixtures.temporaryDirectory("again-ontology-room")
+        let file = try roomFile("a")
+        let ending = try await run { puts in
+            try await sendTerms(puts, folder: folder)
+            XCTAssertTrue(puts.waiting.ontology)
+            let answer = try await puts.put(file, directory: roomFolder)
+            XCTAssertEqual(answer, .created)
+            return true
+        }
+        XCTAssertEqual(ending, .done(sentAgain: 0))
+        XCTAssertEqual(ontologyAgain, 1, "the term map is asked again")
+        XCTAssertEqual(consentAgain, 0)
+        XCTAssertTrue(SendRecord.load(fromDirectory: folder).entries.isEmpty, "not marked by the refusal")
+        XCTAssertTrue(lines.contains(PutRun.setAsideLine(kind: .ontology)))
+    }
+
+    func testATermMapThatWaitedInARunWhereNothingWentIsReported() async throws {
+        Stub.lock.withLock { Stub.answer = (403, ""); Stub.propfind = (403, "") }
+        let folder = try SyncTestFixtures.temporaryDirectory("worst-ontology")
+        do {
+            _ = try await run { puts in
+                try await sendTerms(puts, folder: folder)
+                return true
+            }
+            XCTFail("the run must end as the key was not accepted")
+        } catch LabKeyError.keyNotAccepted {}
+        XCTAssertEqual(ontologyAgain, 0)
+        XCTAssertEqual(refused?.ontology, true)
+        XCTAssertTrue(SendRecord.load(fromDirectory: folder).entries.isEmpty)
     }
 
     /// A run that stopped or was held doesn't reach its end: what waited waits for the next run, and

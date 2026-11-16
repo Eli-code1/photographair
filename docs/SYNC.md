@@ -68,6 +68,7 @@ column, export field and saved word it names the term of the ontology (IRI and l
 | Once | once per device per ontology version: the answer (created, or already there) goes into `sync-record.json` in Application Support/Sync/ontology. A refusal or no answer leaves it due; the next try sends the same bytes under the same name |
 | A new version | a build with a newer map has a new name, so it goes too; the lab keeps every version, and old rows read with the map of their time |
 | The order | right after the record of the person's yes (`SyncRunOrder`), so even a short run delivers it |
+| Refused before any PUT of the run went (task b101) | it waits like the record of the yes (`SyncRunPuts.waits(.ontology)`) and goes again at the end of the run once a PUT went; when none went, the run ends as "the key was not accepted" |
 | A map that can't be read | nothing goes (it can't happen with the shipped file; a test reads it) and the flight recorder says `ontology terms refused: ...` |
 
 A package test fails when `SyncRows` writes a column, or the app saves a word for a choice, that the map has no entry
