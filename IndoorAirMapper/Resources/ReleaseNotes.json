@@ -11,7 +11,13 @@
       "On an iPad or iPhone without LiDAR, Look at the Demo Room opens the demo so you can see every screen.",
       "Sending to the lab is steadier: a file the lab turns away is tried once more at the end of the run."
     ],
-    "highlights": []
+    "highlights": [
+      {
+        "image": "whatsnew-shared-words",
+        "title": "The lab's shared words",
+        "text": "Doors, windows, vents and heating use the lab's shared words, such as Partly Open and Not Running, so every room reads the same at the lab."
+      }
+    ]
   },
   {
     "build": 86,
