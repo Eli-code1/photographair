@@ -2,7 +2,7 @@ import Foundation
 
 /// Task b102: the lab's term map, `OntologyTerms.json`, which `Tools/ontology-terms.py` makes from the
 /// lab's ontology (`dholab/lungfish-ontology`, `lungfish.owl.ttl`). LabKey stays as it is: no list or
-/// column changes. The map rides beside the data, in every export ZIP and once per device per version
+/// column changes. The map rides beside the data, in every export ZIP and once per device per map
 /// in the lab's file area (`OntologyLabRecord`), and says which term of the ontology each list column,
 /// export field and saved word means. A null entry means "no term, on purpose" (upload bookkeeping,
 /// an app detail). The app ships the file as a resource and never changes its bytes.

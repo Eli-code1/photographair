@@ -62,14 +62,14 @@ column, export field and saved word it names the term of the ontology (IRI and l
 
 | What | Rule |
 |---|---|
-| Where | `devices/<deviceID>/ontology/ontology-terms-v<ontology version>.json`, for example `devices/<id>/ontology/ontology-terms-v4.18.0.json` |
+| Where | `devices/<deviceID>/ontology/ontology-terms-v<ontology version>-<first 12 of the map's SHA-256>.json`, for example `devices/<id>/ontology/ontology-terms-v4.18.0-1a2b3c4d5e6f.json` |
 | What it holds | the file as the app ships it (`IndoorAirMapper/Resources/OntologyTerms.json`), byte for byte |
 | When it is due | with a yes to the current policy (`ConsentRule.allowsSending`), as every file, and when the ontology folder's `sync-record.json` doesn't list its name |
-| Once | once per device per ontology version: the answer (created, or already there) goes into `sync-record.json` in Application Support/Sync/ontology. A refusal or no answer leaves it due; the next try sends the same bytes under the same name |
-| A new version | a build with a newer map has a new name, so it goes too; the lab keeps every version, and old rows read with the map of their time |
+| Once | once per device per map: the answer (created, or already there) goes into `sync-record.json` in Application Support/Sync/ontology. A refusal or no answer leaves it due; the next try sends the same bytes under the same name |
+| A new map | a new ontology version, or a corrected map under the same version (fix round: the ontology's version did not move through the PR's last ten commits), has new bytes, so a new name the add-only key can add; the lab keeps every map, and old rows read with the map of their time |
 | The order | right after the record of the person's yes (`SyncRunOrder`), so even a short run delivers it |
 | Refused before any PUT of the run went (task b101) | it waits like the record of the yes (`SyncRunPuts.waits(.ontology)`) and goes again at the end of the run once a PUT went; when none went, the run ends as "the key was not accepted" |
-| A map that can't be read | nothing goes (it can't happen with the shipped file; a test reads it) and the flight recorder says `ontology terms refused: ...` |
+| A map that can't be read | nothing goes (it can't happen with the shipped file; a test reads it) and the flight recorder says `ontology terms not sent: ...`; a refusal of the lab says `ontology terms refused: ...` |
 
 A package test fails when `SyncRows` writes a column, or the app saves a word for a choice, that the map has no entry
 for: add it to the table in `Tools/ontology-terms.py` (a term, or None on purpose) and run the script again.
@@ -275,7 +275,7 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 And per project, project.json under the project's folder (`project`), sent before its rooms. And per iPad, before every
 project: the Devices row, then the record of the person's yes (task b99, above), kind `consent`, under
 `devices/<deviceID>/consent/`, its name without a hash part (the date of the answer keeps the versions apart), then
-the lab's term map (task b102, above), kind `ontology`, under `devices/<deviceID>/ontology/`, named by the ontology's version.
+the lab's term map (task b102, above), kind `ontology`, under `devices/<deviceID>/ontology/`, named by the ontology's version and the map's hash.
 
 Files go to `devices/<deviceID>/projects/<projectID>/rooms/<roomID>/<kind folder>/<name>`. Task 88: the name is the
 file's own name with the first 12 characters of its SHA-256 before the extension (`SyncManifest.labFileName`), so a

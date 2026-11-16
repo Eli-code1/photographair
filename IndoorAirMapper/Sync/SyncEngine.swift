@@ -1058,7 +1058,7 @@ struct SyncDeviceFacts: Sendable {
         }
     }
 
-    /// Task b102: the lab's term map (`OntologyLabRecord`), once per device per ontology version, only with
+    /// Task b102: the lab's term map (`OntologyLabRecord`), once per device per map (its version and hash), only with
     /// a yes to the current policy. Handled as the record of the yes: a refusal is written down and the
     /// run goes on; a refused key or a lost link stops it; refused before any PUT of the run went, it waits.
     private func sendOntologyTerms(_ client: LabKeyClient) async throws {
@@ -1076,7 +1076,7 @@ struct SyncDeviceFacts: Sendable {
             AppLog.record("sync", "ontology terms refused: \(Self.describe(error))")
             if Self.stopsTheRun(error) { throw error }
         } catch {
-            AppLog.record("sync", "ontology terms refused: \(Self.describe(error))")
+            AppLog.record("sync", "ontology terms not sent: \(Self.describe(error))")
         }
     }
 
