@@ -48,7 +48,7 @@ extension ReviewPicture {
         case .answeredPicture: return .vent
         case .photo: return .photo
         case .scanPicture: return .scan
-        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log, .consent: return nil
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log, .consent, .ontology: return nil
         }
     }
 }

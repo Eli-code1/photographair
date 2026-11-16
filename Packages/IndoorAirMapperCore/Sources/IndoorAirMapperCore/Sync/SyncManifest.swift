@@ -27,6 +27,8 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
     case log
     /// Task b99: the lab's record of the person's yes (`ConsentLabRecord`), under `devices/<device>/consent/`.
     case consent
+    /// Task b102: the lab's term map (`OntologyLabRecord`), under `devices/<device>/ontology/`.
+    case ontology
 
     public var folder: String {
         switch self {
@@ -40,6 +42,7 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
         case .projectFile: return "project"
         case .log: return "logs"
         case .consent: return "consent"
+        case .ontology: return "ontology"
         }
     }
 
@@ -49,7 +52,7 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
         case .scanPicture: return "scan"
         case .answeredPicture: return "answered"
         case .photo: return "photo"
-        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log, .consent: return nil
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log, .consent, .ontology: return nil
         }
     }
 }
