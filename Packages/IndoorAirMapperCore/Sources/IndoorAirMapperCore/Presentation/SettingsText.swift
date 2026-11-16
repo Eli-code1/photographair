@@ -48,6 +48,8 @@ public enum SettingsText {
     public static func releaseNotesEntryTitle(build: Int, title: String) -> String {
         "Build \(build), \(title)"
     }
+    /// Task b102: the row in About with the name and version of the lab's vocabulary the app's words follow.
+    public static let vocabularyRow = "Vocabulary"
     /// L4: the switches that left Settings, in Diagnostics.
     public static let tryingOutSection = "Trying out"
 
@@ -60,7 +62,7 @@ public enum SettingsText {
     public static var allTexts: [String] {
         sections.map(title(of:)) + [
             diagnosticsRow, privacyFooter, privacyFooterNotSending, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, releaseNotesRow, releaseNotesValue(newestBuild: 66),
-            tryingOutSection, versionLine(version: "0.2.0", build: "63"),
+            tryingOutSection, versionLine(version: "0.2.0", build: "63"), vocabularyRow,
             PicturesForResearch.countsLine(pictures: 12, answered: 3), PicturesForResearch.rowTitle,
         ]
     }
