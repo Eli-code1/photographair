@@ -1,0 +1,985 @@
+{
+  "files": {
+    "co2-readings.csv": {
+      "class": {
+        "iri": "http://example.org/lungfish#CO2Reading",
+        "label": "CO2 Reading",
+        "matchedBy": "mapping"
+      },
+      "fields": {
+        "co2_ppm": {
+          "iri": "http://example.org/lungfish#hasCO2Concentration",
+          "label": "has CO2 concentration",
+          "matchedBy": "mapping"
+        },
+        "humidity_percent": {
+          "iri": "http://example.org/lungfish#hasRelativeHumidity",
+          "label": "has relative humidity",
+          "matchedBy": "mapping"
+        },
+        "pressure_hpa": {
+          "iri": "http://example.org/lungfish#hasBarometricPressure",
+          "label": "has barometric pressure",
+          "matchedBy": "mapping"
+        },
+        "sensor_id": {
+          "iri": "http://example.org/lungfish#usesCO2Monitor",
+          "label": "uses CO2 monitor",
+          "matchedBy": "mapping"
+        },
+        "session": {
+          "iri": "http://example.org/lungfish#partOfCO2Session",
+          "label": "part of CO2 session",
+          "matchedBy": "labkeyField"
+        },
+        "source": {
+          "iri": "http://example.org/lungfish#hasReadingSource",
+          "label": "has reading source",
+          "matchedBy": "labkeyField"
+        },
+        "temperature_c": {
+          "iri": "http://example.org/lungfish#hasAmbientTemperature",
+          "label": "has ambient temperature",
+          "matchedBy": "mapping"
+        },
+        "time": {
+          "iri": "http://example.org/lungfish#hasReadingTime",
+          "label": "has reading time",
+          "matchedBy": "labkeyField"
+        }
+      }
+    },
+    "hvac.csv": {
+      "class": {
+        "iri": "http://example.org/lungfish#HVACVent",
+        "label": "HVAC Vent",
+        "matchedBy": "mapping"
+      },
+      "fields": {
+        "blows_both_ways": null,
+        "detection_method": {
+          "iri": "http://example.org/lungfish#hasVentDetectionMethod",
+          "label": "has vent detection method",
+          "matchedBy": "mapping"
+        },
+        "height_m": {
+          "iri": "http://example.org/lungfish#hasVentHeight",
+          "label": "has vent height",
+          "matchedBy": "mapping"
+        },
+        "hvac_id": null,
+        "room_id": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "mapping"
+        },
+        "type": {
+          "iri": "http://example.org/lungfish#hasVentType",
+          "label": "has vent type",
+          "matchedBy": "labkeyField"
+        },
+        "user_confirmed": null,
+        "width_m": {
+          "iri": "http://example.org/lungfish#hasVentWidth",
+          "label": "has vent width",
+          "matchedBy": "mapping"
+        },
+        "x_m": {
+          "iri": "http://example.org/lungfish#hasScanPositionX",
+          "label": "has scan position X",
+          "matchedBy": "mapping"
+        },
+        "y_m": {
+          "iri": "http://example.org/lungfish#hasScanPositionY",
+          "label": "has scan position Y",
+          "matchedBy": "mapping"
+        },
+        "z_m": {
+          "iri": "http://example.org/lungfish#hasScanPositionZ",
+          "label": "has scan position Z",
+          "matchedBy": "mapping"
+        }
+      }
+    },
+    "opening-states.csv": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomOpening",
+        "label": "Room Opening",
+        "matchedBy": "mapping"
+      },
+      "fields": {
+        "entry_id": null,
+        "entry_kind": null,
+        "new_value": {
+          "iri": "http://example.org/lungfish#hasOpeningState",
+          "label": "has opening state",
+          "matchedBy": "mapping"
+        },
+        "note": null,
+        "occurred_at": null,
+        "old_value": {
+          "iri": "http://example.org/lungfish#hasOpeningState",
+          "label": "has opening state",
+          "matchedBy": "mapping"
+        },
+        "recorded_at": null,
+        "refers_to_entry_id": null,
+        "room_id": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "mapping"
+        },
+        "source": null,
+        "surface_id": null,
+        "surface_kind": {
+          "iri": "http://example.org/lungfish#hasOpeningKind",
+          "label": "has opening kind",
+          "matchedBy": "mapping"
+        },
+        "target": null,
+        "target_name": null
+      }
+    },
+    "project.json": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomSurveyProject",
+        "label": "Room Survey Project",
+        "matchedBy": "mapping"
+      },
+      "fields": {
+        "date": {
+          "iri": "http://example.org/lungfish#hasProjectDate",
+          "label": "has project date",
+          "matchedBy": "labkeyField"
+        },
+        "investigator": {
+          "iri": "http://example.org/lungfish#hasPersonName",
+          "label": "has person name",
+          "matchedBy": "mapping"
+        },
+        "name": {
+          "iri": "http://example.org/lungfish#hasProjectName",
+          "label": "has project name",
+          "matchedBy": "labkeyField"
+        },
+        "notes": {
+          "iri": "http://example.org/lungfish#hasSurveyNotes",
+          "label": "has survey notes",
+          "matchedBy": "labkeyField"
+        },
+        "site": {
+          "iri": "http://example.org/lungfish#hasFacilityName",
+          "label": "has facility name",
+          "matchedBy": "mapping"
+        }
+      }
+    },
+    "room.json": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomSurvey",
+        "label": "Room Survey",
+        "matchedBy": "mapping"
+      },
+      "fields": {
+        "activity": {
+          "iri": "http://example.org/lungfish#hasActivityLevel",
+          "label": "has activity level",
+          "matchedBy": "mapping"
+        },
+        "approximateOccupancy": {
+          "iri": "http://example.org/lungfish#hasOccupantCount",
+          "label": "has occupant count",
+          "matchedBy": "mapping"
+        },
+        "building": {
+          "iri": "http://example.org/lungfish#hasFacilityName",
+          "label": "has facility name",
+          "matchedBy": "mapping"
+        },
+        "doorState": {
+          "iri": "http://example.org/lungfish#hasDoorState",
+          "label": "has door state",
+          "matchedBy": "mapping"
+        },
+        "floor": {
+          "iri": "http://example.org/lungfish#hasFloorLevel",
+          "label": "has floor level",
+          "matchedBy": "mapping"
+        },
+        "hvacOperatingState": {
+          "iri": "http://example.org/lungfish#hasVentilationStatus",
+          "label": "has ventilation status",
+          "matchedBy": "mapping"
+        },
+        "name": {
+          "iri": "http://example.org/lungfish#hasPreciseLocation",
+          "label": "has precise location",
+          "matchedBy": "mapping"
+        },
+        "notes": {
+          "iri": "http://example.org/lungfish#hasSurveyNotes",
+          "label": "has survey notes",
+          "matchedBy": "labkeyField"
+        },
+        "projectID": {
+          "iri": "http://example.org/lungfish#partOfRoomSurveyProject",
+          "label": "part of room survey project",
+          "matchedBy": "labkeyField"
+        },
+        "roomNumber": {
+          "iri": "http://example.org/lungfish#hasRoomNumber",
+          "label": "has room number",
+          "matchedBy": "mapping"
+        },
+        "scanCompletedAt": {
+          "iri": "http://example.org/lungfish#hasScanCompletedAt",
+          "label": "has scan completed at",
+          "matchedBy": "mapping"
+        },
+        "windowState": {
+          "iri": "http://example.org/lungfish#hasWindowState",
+          "label": "has window state",
+          "matchedBy": "mapping"
+        }
+      }
+    },
+    "samplers.csv": {
+      "class": {
+        "iri": "http://example.org/lungfish#SamplerDeployment",
+        "label": "Sampler Deployment",
+        "matchedBy": "mapping"
+      },
+      "fields": {
+        "height_above_floor_m": {
+          "iri": "http://example.org/lungfish#hasHeightAboveFloor",
+          "label": "has height above floor",
+          "matchedBy": "mapping"
+        },
+        "notes": {
+          "iri": "http://example.org/lungfish#deploymentNotes",
+          "label": "deployment notes",
+          "matchedBy": "mapping"
+        },
+        "room_id": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "mapping"
+        },
+        "sampler_id": {
+          "iri": "http://example.org/lungfish#hasSamplerName",
+          "label": "has sampler name",
+          "matchedBy": "mapping"
+        },
+        "sampler_type": {
+          "iri": "http://example.org/lungfish#hasSamplerModel",
+          "label": "has sampler model",
+          "matchedBy": "mapping"
+        },
+        "x_m": {
+          "iri": "http://example.org/lungfish#hasScanPositionX",
+          "label": "has scan position X",
+          "matchedBy": "mapping"
+        },
+        "y_m": {
+          "iri": "http://example.org/lungfish#hasScanPositionY",
+          "label": "has scan position Y",
+          "matchedBy": "mapping"
+        },
+        "z_m": {
+          "iri": "http://example.org/lungfish#hasScanPositionZ",
+          "label": "has scan position Z",
+          "matchedBy": "mapping"
+        }
+      }
+    }
+  },
+  "lists": {
+    "AppLogs": {
+      "class": null,
+      "columns": {
+        "appBuild": {
+          "iri": "http://example.org/lungfish#hasSoftwareVersion",
+          "label": "has software version",
+          "matchedBy": "mapping"
+        },
+        "bytes": null,
+        "deviceID": {
+          "iri": "http://example.org/lungfish#recordedOnDevice",
+          "label": "recorded on device",
+          "matchedBy": "labkeyField"
+        },
+        "file": null,
+        "filePath": {
+          "iri": "http://example.org/lungfish#hasLabFilePath",
+          "label": "has lab file path",
+          "matchedBy": "labkeyField"
+        },
+        "sentAt": null,
+        "startedAt": null,
+        "warnings": null
+      }
+    },
+    "CO2Readings": {
+      "class": {
+        "iri": "http://example.org/lungfish#CO2Reading",
+        "label": "CO2 Reading",
+        "matchedBy": "labkeyTable"
+      },
+      "columns": {
+        "co2": {
+          "iri": "http://example.org/lungfish#hasCO2Concentration",
+          "label": "has CO2 concentration",
+          "matchedBy": "labkeyField"
+        },
+        "humidity": {
+          "iri": "http://example.org/lungfish#hasRelativeHumidity",
+          "label": "has relative humidity",
+          "matchedBy": "mapping"
+        },
+        "pressure": {
+          "iri": "http://example.org/lungfish#hasBarometricPressure",
+          "label": "has barometric pressure",
+          "matchedBy": "labkeyField"
+        },
+        "roomID": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "labkeyField"
+        },
+        "sensorID": {
+          "iri": "http://example.org/lungfish#usesCO2Monitor",
+          "label": "uses CO2 monitor",
+          "matchedBy": "labkeyField"
+        },
+        "sentAt": null,
+        "session": {
+          "iri": "http://example.org/lungfish#partOfCO2Session",
+          "label": "part of CO2 session",
+          "matchedBy": "labkeyField"
+        },
+        "source": {
+          "iri": "http://example.org/lungfish#hasReadingSource",
+          "label": "has reading source",
+          "matchedBy": "labkeyField"
+        },
+        "temperature": {
+          "iri": "http://example.org/lungfish#hasAmbientTemperature",
+          "label": "has ambient temperature",
+          "matchedBy": "mapping"
+        },
+        "time": {
+          "iri": "http://example.org/lungfish#hasReadingTime",
+          "label": "has reading time",
+          "matchedBy": "labkeyField"
+        }
+      }
+    },
+    "Devices": {
+      "class": {
+        "iri": "http://example.org/lungfish#FieldSurveyDevice",
+        "label": "Field Survey Device",
+        "matchedBy": "labkeyTable"
+      },
+      "columns": {
+        "appBuild": {
+          "iri": "http://example.org/lungfish#hasSoftwareVersion",
+          "label": "has software version",
+          "matchedBy": "mapping"
+        },
+        "deviceID": {
+          "iri": "http://example.org/lungfish#hasDeviceId",
+          "label": "has device ID",
+          "matchedBy": "labkeyField"
+        },
+        "enrolledOn": {
+          "iri": "http://example.org/lungfish#hasInstallationDate",
+          "label": "has installation date",
+          "matchedBy": "mapping"
+        },
+        "model": {
+          "iri": "http://example.org/lungfish#hasModelNumber",
+          "label": "has model number",
+          "matchedBy": "mapping"
+        },
+        "name": {
+          "iri": "http://example.org/lungfish#hasInstrumentName",
+          "label": "has instrument name",
+          "matchedBy": "mapping"
+        }
+      }
+    },
+    "Pictures": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomPicture",
+        "label": "Room Picture",
+        "matchedBy": "labkeyTable"
+      },
+      "columns": {
+        "answer": null,
+        "batchID": null,
+        "bytes": null,
+        "deviceID": {
+          "iri": "http://example.org/lungfish#recordedOnDevice",
+          "label": "recorded on device",
+          "matchedBy": "labkeyField"
+        },
+        "filePath": {
+          "iri": "http://example.org/lungfish#hasLabFilePath",
+          "label": "has lab file path",
+          "matchedBy": "labkeyField"
+        },
+        "kind": {
+          "iri": "http://example.org/lungfish#hasPictureKind",
+          "label": "has picture kind",
+          "matchedBy": "labkeyField"
+        },
+        "pose": null,
+        "projectID": {
+          "iri": "http://example.org/lungfish#partOfRoomSurveyProject",
+          "label": "part of room survey project",
+          "matchedBy": "labkeyField"
+        },
+        "roomID": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "labkeyField"
+        },
+        "sha256": {
+          "iri": "http://example.org/lungfish#hasChecksum",
+          "label": "has checksum",
+          "matchedBy": "mapping"
+        },
+        "takenAt": {
+          "iri": "http://example.org/lungfish#hasPictureTakenAt",
+          "label": "has picture taken at",
+          "matchedBy": "labkeyField"
+        }
+      }
+    },
+    "ProjectVersions": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomSurveyProject",
+        "label": "Room Survey Project",
+        "matchedBy": "labkeyTable"
+      },
+      "columns": {
+        "date": {
+          "iri": "http://example.org/lungfish#hasProjectDate",
+          "label": "has project date",
+          "matchedBy": "labkeyField"
+        },
+        "investigator": {
+          "iri": "http://example.org/lungfish#hasPersonName",
+          "label": "has person name",
+          "matchedBy": "mapping"
+        },
+        "name": {
+          "iri": "http://example.org/lungfish#hasProjectName",
+          "label": "has project name",
+          "matchedBy": "labkeyField"
+        },
+        "notes": {
+          "iri": "http://example.org/lungfish#hasSurveyNotes",
+          "label": "has survey notes",
+          "matchedBy": "labkeyField"
+        },
+        "projectID": {
+          "iri": "http://example.org/lungfish#partOfRoomSurveyProject",
+          "label": "part of room survey project",
+          "matchedBy": "labkeyField"
+        },
+        "sentAt": null,
+        "site": {
+          "iri": "http://example.org/lungfish#hasFacilityName",
+          "label": "has facility name",
+          "matchedBy": "mapping"
+        }
+      }
+    },
+    "RoomVersions": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomSurvey",
+        "label": "Room Survey",
+        "matchedBy": "labkeyTable"
+      },
+      "columns": {
+        "folder": {
+          "iri": "http://example.org/lungfish#hasLabFilePath",
+          "label": "has lab file path",
+          "matchedBy": "mapping"
+        },
+        "name": {
+          "iri": "http://example.org/lungfish#hasPreciseLocation",
+          "label": "has precise location",
+          "matchedBy": "mapping"
+        },
+        "projectID": {
+          "iri": "http://example.org/lungfish#partOfRoomSurveyProject",
+          "label": "part of room survey project",
+          "matchedBy": "labkeyField"
+        },
+        "roomFolder": {
+          "iri": "http://example.org/lungfish#hasLabFilePath",
+          "label": "has lab file path",
+          "matchedBy": "mapping"
+        },
+        "roomID": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "labkeyField"
+        },
+        "samplerCount": null,
+        "scanStatus": null,
+        "scannedAt": {
+          "iri": "http://example.org/lungfish#hasScanCompletedAt",
+          "label": "has scan completed at",
+          "matchedBy": "labkeyField"
+        },
+        "sentAt": null,
+        "ventCount": null
+      }
+    },
+    "SamplerVersions": {
+      "class": {
+        "iri": "http://example.org/lungfish#SamplerDeployment",
+        "label": "Sampler Deployment",
+        "matchedBy": "mapping"
+      },
+      "columns": {
+        "label": {
+          "iri": "http://example.org/lungfish#hasSamplerName",
+          "label": "has sampler name",
+          "matchedBy": "mapping"
+        },
+        "roomID": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "labkeyField"
+        },
+        "samplerID": null,
+        "sentAt": null,
+        "type": {
+          "iri": "http://example.org/lungfish#hasSamplerModel",
+          "label": "has sampler model",
+          "matchedBy": "mapping"
+        },
+        "x": {
+          "iri": "http://example.org/lungfish#hasScanPositionX",
+          "label": "has scan position X",
+          "matchedBy": "labkeyField"
+        },
+        "y": {
+          "iri": "http://example.org/lungfish#hasScanPositionY",
+          "label": "has scan position Y",
+          "matchedBy": "labkeyField"
+        },
+        "z": {
+          "iri": "http://example.org/lungfish#hasScanPositionZ",
+          "label": "has scan position Z",
+          "matchedBy": "labkeyField"
+        }
+      }
+    },
+    "Uploads": {
+      "class": null,
+      "columns": {
+        "batchID": null,
+        "bytes": null,
+        "deviceID": {
+          "iri": "http://example.org/lungfish#recordedOnDevice",
+          "label": "recorded on device",
+          "matchedBy": "labkeyField"
+        },
+        "files": null,
+        "finishedAt": null,
+        "outcome": null,
+        "startedAt": null
+      }
+    },
+    "VentVersions": {
+      "class": {
+        "iri": "http://example.org/lungfish#HVACVent",
+        "label": "HVAC Vent",
+        "matchedBy": "labkeyTable"
+      },
+      "columns": {
+        "heightMeters": {
+          "iri": "http://example.org/lungfish#hasVentHeight",
+          "label": "has vent height",
+          "matchedBy": "labkeyField"
+        },
+        "markedDuringScan": null,
+        "roomID": {
+          "iri": "http://example.org/lungfish#recordedInRoomSurvey",
+          "label": "recorded in room survey",
+          "matchedBy": "labkeyField"
+        },
+        "sentAt": null,
+        "source": {
+          "iri": "http://example.org/lungfish#hasVentDetectionMethod",
+          "label": "has vent detection method",
+          "matchedBy": "labkeyField"
+        },
+        "type": {
+          "iri": "http://example.org/lungfish#hasVentType",
+          "label": "has vent type",
+          "matchedBy": "labkeyField"
+        },
+        "ventID": null,
+        "widthMeters": {
+          "iri": "http://example.org/lungfish#hasVentWidth",
+          "label": "has vent width",
+          "matchedBy": "labkeyField"
+        },
+        "x": {
+          "iri": "http://example.org/lungfish#hasScanPositionX",
+          "label": "has scan position X",
+          "matchedBy": "labkeyField"
+        },
+        "y": {
+          "iri": "http://example.org/lungfish#hasScanPositionY",
+          "label": "has scan position Y",
+          "matchedBy": "labkeyField"
+        },
+        "z": {
+          "iri": "http://example.org/lungfish#hasScanPositionZ",
+          "label": "has scan position Z",
+          "matchedBy": "labkeyField"
+        }
+      }
+    }
+  },
+  "ontology": {
+    "commit": "bc516ab4efa5afd4c43f4c9a873c64fdef9cd275",
+    "iri": "http://example.org/lungfish",
+    "modified": "2026-11-15",
+    "name": "Lungfish Environmental Monitoring Ontology",
+    "source": "dholab/lungfish-ontology",
+    "version": "4.18.0"
+  },
+  "values": {
+    "airChangeMethod": {
+      "class": {
+        "iri": "http://example.org/lungfish#AirChangeMethod",
+        "label": "Air Change Method",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasAirChangeMethod",
+        "label": "has air change method",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "fallAfterEveryoneLeft": {
+          "iri": "http://example.org/lungfish#AirChangeMethod_CO2Decay",
+          "label": "CO2 Decay After Occupants Left",
+          "matchedBy": "labkeyValue"
+        },
+        "riseAfterPeopleCame": {
+          "iri": "http://example.org/lungfish#AirChangeMethod_CO2BuildUp",
+          "label": "CO2 Build-Up After Occupants Arrived",
+          "matchedBy": "labkeyValue"
+        },
+        "wholeReadingWithPeople": {
+          "iri": "http://example.org/lungfish#AirChangeMethod_CO2WholeReadingFit",
+          "label": "CO2 Whole Reading Fit",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "airChangeQuality": {
+      "class": {
+        "iri": "http://example.org/lungfish#AirChangeEstimateQuality",
+        "label": "Air Change Estimate Quality",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasAirChangeEstimateQuality",
+        "label": "has air change estimate quality",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "good": {
+          "iri": "http://example.org/lungfish#AirChangeQuality_Good",
+          "label": "Good Estimate",
+          "matchedBy": "labkeyValue"
+        },
+        "none": {
+          "iri": "http://example.org/lungfish#AirChangeQuality_None",
+          "label": "No Estimate",
+          "matchedBy": "labkeyValue"
+        },
+        "rough": {
+          "iri": "http://example.org/lungfish#AirChangeQuality_Rough",
+          "label": "Rough Estimate",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "co2ReadingSource": {
+      "class": {
+        "iri": "http://example.org/lungfish#CO2ReadingSource",
+        "label": "CO2 Reading Source",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasReadingSource",
+        "label": "has reading source",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "history": {
+          "iri": "http://example.org/lungfish#ReadingSource_History",
+          "label": "Monitor Log Reading",
+          "matchedBy": "labkeyValue"
+        },
+        "live": {
+          "iri": "http://example.org/lungfish#ReadingSource_Live",
+          "label": "Live Reading",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "hvacOperatingState": {
+      "class": null,
+      "property": {
+        "iri": "http://example.org/lungfish#hasVentilationStatus",
+        "label": "has ventilation status",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "off": null,
+        "on": null,
+        "unknown": null
+      }
+    },
+    "openingKind": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomOpeningKind",
+        "label": "Room Opening Kind",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasOpeningKind",
+        "label": "has opening kind",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "door": {
+          "iri": "http://example.org/lungfish#OpeningKind_Door",
+          "label": "Door",
+          "matchedBy": "labkeyValue"
+        },
+        "opening": {
+          "iri": "http://example.org/lungfish#OpeningKind_Doorway",
+          "label": "Open Doorway",
+          "matchedBy": "labkeyValue"
+        },
+        "window": {
+          "iri": "http://example.org/lungfish#OpeningKind_Window",
+          "label": "Window",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "openingState": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomOpeningState",
+        "label": "Room Opening State",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasOpeningState",
+        "label": "has opening state",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "closed": {
+          "iri": "http://example.org/lungfish#OpeningState_Closed",
+          "label": "Closed",
+          "matchedBy": "labkeyValue"
+        },
+        "doesNotOpen": {
+          "iri": "http://example.org/lungfish#OpeningState_DoesNotOpen",
+          "label": "Does Not Open",
+          "matchedBy": "labkeyValue"
+        },
+        "open": {
+          "iri": "http://example.org/lungfish#OpeningState_Open",
+          "label": "Open",
+          "matchedBy": "labkeyValue"
+        },
+        "partiallyOpen": {
+          "iri": "http://example.org/lungfish#OpeningState_PartiallyOpen",
+          "label": "Partly Open",
+          "matchedBy": "labkeyValue"
+        },
+        "unknown": {
+          "iri": "http://example.org/lungfish#OpeningState_Unknown",
+          "label": "Unknown Opening State",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "pictureKind": {
+      "class": {
+        "iri": "http://example.org/lungfish#RoomPictureKind",
+        "label": "Room Picture Kind",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasPictureKind",
+        "label": "has picture kind",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "answered": {
+          "iri": "http://example.org/lungfish#PictureKind_AnsweredVentPicture",
+          "label": "Answered Vent Picture",
+          "matchedBy": "labkeyValue"
+        },
+        "photo": {
+          "iri": "http://example.org/lungfish#PictureKind_Photo",
+          "label": "Room Photo",
+          "matchedBy": "labkeyValue"
+        },
+        "scan": {
+          "iri": "http://example.org/lungfish#PictureKind_ScanPicture",
+          "label": "Scan Picture",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "samplerModel": {
+      "class": {
+        "iri": "http://example.org/lungfish#AirSamplerUnit",
+        "label": "Air Sampler Unit",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasSamplerModel",
+        "label": "has sampler model",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "AerosolSense": {
+          "iri": "http://example.org/lungfish#ThemoFisherAerosolSampler",
+          "label": "Thermo Fisher Aerosol Sampler",
+          "matchedBy": "mapping"
+        },
+        "Apollo": {
+          "iri": "http://example.org/lungfish#InBioApolloSampler",
+          "label": "InBio Apollo Sampler",
+          "matchedBy": "mapping"
+        }
+      }
+    },
+    "ventDetectionMethod": {
+      "class": {
+        "iri": "http://example.org/lungfish#HVACVentDetectionMethod",
+        "label": "HVAC Vent Detection Method",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasVentDetectionMethod",
+        "label": "has vent detection method",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "manual": {
+          "iri": "http://example.org/lungfish#VentDetection_Manual",
+          "label": "Added by Hand",
+          "matchedBy": "labkeyValue"
+        },
+        "visionAutomatic": {
+          "iri": "http://example.org/lungfish#VentDetection_AppFound",
+          "label": "Found by the App",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "ventShape": {
+      "class": {
+        "iri": "http://example.org/lungfish#HVACVentDetectorLabel",
+        "label": "HVAC Vent Detector Label",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasVentDetectorLabel",
+        "label": "has vent detector label",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "fan": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_Fan",
+          "label": "Exhaust Fan Cover",
+          "matchedBy": "labkeyValue"
+        },
+        "floor": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_FloorRegister",
+          "label": "Floor Register",
+          "matchedBy": "labkeyValue"
+        },
+        "rectangle": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_Rectangle",
+          "label": "Rectangular Vent",
+          "matchedBy": "labkeyValue"
+        },
+        "round": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_Round",
+          "label": "Round Diffuser",
+          "matchedBy": "labkeyValue"
+        },
+        "slot": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_Slot",
+          "label": "Slot Diffuser",
+          "matchedBy": "labkeyValue"
+        },
+        "square": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_Square",
+          "label": "Square Diffuser",
+          "matchedBy": "labkeyValue"
+        },
+        "wall": {
+          "iri": "http://example.org/lungfish#VentDetectorLabel_WallGrille",
+          "label": "Wall Grille",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    },
+    "ventType": {
+      "class": {
+        "iri": "http://example.org/lungfish#HVACVentType",
+        "label": "HVAC Vent Type",
+        "matchedBy": "mapping"
+      },
+      "property": {
+        "iri": "http://example.org/lungfish#hasVentType",
+        "label": "has vent type",
+        "matchedBy": "mapping"
+      },
+      "values": {
+        "exhaust": {
+          "iri": "http://example.org/lungfish#VentType_Exhaust",
+          "label": "Exhaust Air",
+          "matchedBy": "labkeyValue"
+        },
+        "returnAir": {
+          "iri": "http://example.org/lungfish#VentType_ReturnAir",
+          "label": "Return Air",
+          "matchedBy": "labkeyValue"
+        },
+        "supply": {
+          "iri": "http://example.org/lungfish#VentType_Supply",
+          "label": "Supply Air",
+          "matchedBy": "labkeyValue"
+        },
+        "unknown": {
+          "iri": "http://example.org/lungfish#VentType_Unknown",
+          "label": "Unknown Vent Type",
+          "matchedBy": "labkeyValue"
+        }
+      }
+    }
+  }
+}
