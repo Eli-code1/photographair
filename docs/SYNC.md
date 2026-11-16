@@ -443,15 +443,59 @@ build can read it out of the app, and all it can do is add.
 
 ## What the account can do
 
-Note, 2026-10-31: the next paragraph, and "can only add" and "all it can do is add" above, are the plan, not today. A test
-that day showed the key stored for the app can list files and read rows. The plan is the Submitter role later (the owner's
-decision). Before that change, test `LabKeyClient.exists()` after a 403 on a write-only key first: `putOutcome` uses it to
-tell "already there" from a refusal, and a write-only key may not be allowed to ask. The policy doesn't claim write only.
+Note, 2026-10-31: a test that day showed the key stored for the app can list files and read rows. The owner moves the
+account to the Submitter role (add only), and the policy now says the account can only add. Task b101 made the app
+work under both: a PUT refused with 403 is judged as in "A refused PUT under each role" below. Before the role changes,
+run the check by hand in "Before the role changes" below.
 
 Insert only (the Submitter role): write, never read, never change, never delete. The app never reads back (it trusts the
 201), never updates, never deletes. The WebDAV PUT carries `If-None-Match: *`, so an existing name is refused, never
-replaced; 201, 200 and 204 are "created", 412, 409 and 405 are "already there", 401 and 403 are "the key was not
-accepted" (the run stops and tries again later; for a POST see "The token" above), anything else is a refusal with the start of what the server said.
+replaced; 201, 200 and 204 are "created", 412, 409 and 405 are "already there", 401 is "the key was not accepted" (the
+run stops and tries again later; for a POST see "The token" above), 403 on a PUT is judged as below, anything else is a
+refusal with the start of what the server said.
+
+## A refused PUT under each role (task b101, `PutRun`)
+
+A file the lab already holds is sent again every few days on a real iPad: the PUT in flight when a run was cut, a
+background upload whose answer was lost, a lost `sync-record.json`. A key that may add but not replace gets 403 for it.
+Today's key may look (`PROPFIND`, depth 0), so the look tells "already there" from "refused". The Submitter key may not
+look: its look is 403 too. Before b101 that turned every such file into "the key was not accepted", and every later run
+stopped at the same file. Now the run decides (`PutRun` in the package, `LabKeyClient.putRun`):
+
+| PUT answered | The look answered | PUTs of this run taken so far | What it counts as |
+|---|---|---|---|
+| 401 | not asked | any | the key was not accepted: a wrong or expired key, never "already there" |
+| 403 | 207 or 200 (today's key) | any | already there |
+| 403 | 404 (today's key) | any | the key was not accepted |
+| 403 | 401, 403 or anything else (Submitter) | at least one | already there, with a flight recorder line |
+| 403 | 401, 403 or anything else (Submitter) | none yet | set aside for now, nothing marked |
+| 403 on a PUT without `If-None-Match: *` | refused | any | the key was not accepted (the app never sends one) |
+
+"Taken" is a PUT the lab answered as done (201, 200, 204, 412, 409, 405): the key got past the lab's door in this run.
+A look that found the file is not taken.
+
+| Step | What happens |
+|---|---|
+| A file is set aside | The run goes on with the next file (or the next log, after the record of the yes). Its record is not written, so nothing is marked done; the flight recorder gets "a refused file waits: no file of this run went yet kind=photo" (fixed words and the kind, never the path) |
+| The end of the run, something was taken | The files set aside go again (`SyncSetAside`): the record of the yes, the logs (planned again), each room or project file. A 403 now counts as already there and goes into its record. A Pictures row of a picture that went this way follows on the next run |
+| The end of the run, nothing taken | Every PUT was refused, so the run ends as "the key was not accepted", as before b101: the flight recorder says "every file of this run was refused and none went, so the key was not accepted", the run stops, and it tries again with the policy's waits |
+| A file counted by the run | The flight recorder says "a refused file counted as sent: other files of this run went, so the lab most likely holds it already kind=photo" |
+
+Only this run counts, never an earlier one, and each run starts afresh (`LabKeyClient.startRun`, also before the end of
+session send of the logs). The bad case is a key that really lost its right to add: the role changes on the same
+account, with the same key and the same build, so every PUT is 403 from the start. If an earlier run's PUTs counted, the
+app would mark every file done that never reached the lab. With this run only, nothing is taken, every file is set aside,
+nothing is marked, and the run ends as "the key was not accepted" (`LabKeyClientTests`, the bad case test). What it
+costs: a run whose only file is one the lab already holds ends as "the key was not accepted" once; the next run that
+has anything new to send (usually the closed log of the launch before) puts it again after that and counts it.
+
+What the other reads do under Submitter (not tried yet, see the check below):
+
+| Request | What I expect | Sure? |
+|---|---|---|
+| `GET login/whoami.api` (the token for every POST) | 200 with a token: it sits at the server root, not in the folder, and LabKey answers it for any signed-in user, even a guest. If it were refused, every row would stop as "the key was not accepted" | a guess, not tried |
+| `insertRows.api` with a key the lab holds | the server's words for a duplicate ("duplicate", "already exists", "unique"), which the app counts as done. Submitter has insert, so the same answer as today. Not a read | a guess, not tried |
+| The background upload of a big file | the same PUT; a 403 there makes the file go again on the ordinary path, where the rule above judges it | from the code |
 
 ## Where it is written down
 
@@ -470,8 +514,56 @@ went in, and one when logs were sent. The end of each run names the lists that r
    scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn, time; boolean for markedDuringScan. Every column but
    the keys and `sentAt` should allow blanks.
 3. The saved queries Rooms, Vents, Samplers, Projects that show the newest version of each thing.
-4. Make sure the account's key can PUT under `/_webdav/dho/projects/evirus/photographair/@files/devices/`.
+4. Make sure the account's key can PUT under `/_webdav/dho/projects/evirus/photographair/@files/devices/` (the check
+   below).
 5. Put the key in the Keychain item above and make a build with `Scripts/build-photographair.sh`.
+
+## Before the role changes: the check by hand from the Mac (task b101)
+
+The owner or the controller runs this once with the Submitter key, from the Mac, before the role changes for the app's
+account (a helper never does). It adds one small test file under `devices/role-check/`. The key goes from the Keychain
+straight into a header file that curl reads, so it is never on a command line or on the screen. Paste one step at a
+time into zsh:
+
+```bash
+key_header() { printf 'apikey: %s\n' "$(security find-generic-password -a app -s photographair-app-api-key -w)"; }
+BASE=https://dholk.primate.wisc.edu
+FILES=$BASE/_webdav/dho/projects/evirus/photographair/@files
+NAME=devices/role-check/role-check-$(date -u +%Y%m%dT%H%M%SZ).txt
+printf 'role check\n' > /tmp/role-check.txt
+
+# 1. PUT a new test name. Expect 201.
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H @<(key_header) -H 'If-None-Match: *' \
+  -H 'Content-Type: application/octet-stream' --data-binary @/tmp/role-check.txt "$FILES/$NAME"
+
+# 2. PUT the same name again. Expect 412 or 403.
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H @<(key_header) -H 'If-None-Match: *' \
+  -H 'Content-Type: application/octet-stream' --data-binary @/tmp/role-check.txt "$FILES/$NAME"
+
+# 3. PROPFIND it. Expect 403 or 401 under Submitter (207 with today's key).
+curl -s -o /dev/null -w '%{http_code}\n' -X PROPFIND -H @<(key_header) -H 'Depth: 0' "$FILES/$NAME"
+
+# 4. GET whoami. Expect 200 and "token".
+curl -s -H @<(key_header) "$BASE/login/whoami.api" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("token" if d.get("CSRF") else "no token")'
+```
+
+What the answers mean for the app:
+
+| Answer | What the app does | Go ahead? |
+|---|---|---|
+| 1 is 201 | the key can add files and the server makes the folders | yes |
+| 1 is 401 or 403 | the key can't add files: every run would end as "the key was not accepted", nothing marked | no: fix the role or the file area's own permissions first |
+| 2 is 412 | already there at once, counted as taken | yes |
+| 2 is 403, 3 is 403 or 401 | the rule above: already there once a PUT of the run went | yes |
+| 2 is 403, 3 is 207 | the look still works: already there | yes |
+| 2 is 403, 3 is 404 | the server hides the file instead of refusing the look, so every repeat would end as "the key was not accepted" | no: tell the controller, the rule needs a change first |
+| 2 is 201 or 204 | the server replaced the file despite `If-None-Match: *` | no: tell the controller (nothing should ever be replaced) |
+| 4 is 200 and "token" | rows go as today | yes |
+| 4 is 401 or 403, or "no token" | no row would go: every run would stop at the Devices row or the first row | no: tell the controller |
+
+Remove `/tmp/role-check.txt` afterwards (`rm /tmp/role-check.txt`). The test file stays in the lab's file area (the
+key can't delete); the folder admin may remove `devices/role-check/` by hand.
 
 ## What stays as it is
 
