@@ -110,7 +110,7 @@ final class HVACCandidateListBuilderTests: XCTestCase {
 
     /// Spec §35 and §41: the choices and their defaults.
     func testTypeChoices() {
-        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply", "Return", "Exhaust", "Not sure"])
+        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply Air", "Return Air", "Exhaust Air", "Not sure"])
         XCTAssertEqual(HVACCandidateText.typeChoices.map(\.value), [.supply, .returnAir, .exhaust, .unknown])
         XCTAssertEqual(HVACCandidateText.defaultType, .unknown)
     }

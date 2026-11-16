@@ -114,7 +114,7 @@ final class RoomMetadataFormTests: XCTestCase {
         XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not running", "Not sure"])
         XCTAssertEqual(Set(RoomMetadataForm.hvacChoices), Set(HVACOperatingState.allCases))
         XCTAssertEqual(RoomMetadataForm.openingChoices, [.open, .partiallyOpen, .closed, .unknown])
-        XCTAssertEqual(RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)), ["Open", "Partly open", "Closed", "Not sure"])
+        XCTAssertEqual(RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)), ["Open", "Partly Open", "Closed", "Not sure"])
         XCTAssertEqual(Set(RoomMetadataForm.openingChoices), Set(OpeningState.allCases))
     }
 }

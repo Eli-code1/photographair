@@ -63,7 +63,7 @@ final class OpeningStateTextTests: XCTestCase {
     }
 
     func testStateTitles() {
-        XCTAssertEqual(SurfaceOpeningState.allCases.map(OpeningStateText.title), ["Open", "Partly open", "Closed", "Does not open", "Not known"])
+        XCTAssertEqual(SurfaceOpeningState.allCases.map(OpeningStateText.title), ["Open", "Partly Open", "Closed", "Does Not Open", "Not known"])
         XCTAssertEqual(SurfaceOpeningState.choices(for: .door), [.open, .partiallyOpen, .closed, .unknown])
         XCTAssertEqual(SurfaceOpeningState.choices(for: .window), [.open, .partiallyOpen, .closed, .doesNotOpen, .unknown])
     }

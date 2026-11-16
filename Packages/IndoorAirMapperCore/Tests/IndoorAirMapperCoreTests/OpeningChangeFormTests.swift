@@ -16,7 +16,7 @@ final class OpeningChangeFormTests: XCTestCase {
         XCTAssertEqual(targets[5].choices, ["open", "partiallyOpen", "closed", "doesNotOpen", "unknown"])
         XCTAssertEqual(OpeningChangeForm.title(forValue: "unknown", target: .allDoors), "Not sure")
         XCTAssertEqual(OpeningChangeForm.title(forValue: "on", target: .hvacRunning), "Running")
-        XCTAssertEqual(OpeningChangeForm.title(forValue: "doesNotOpen", target: targets[5].target), "Does not open")
+        XCTAssertEqual(OpeningChangeForm.title(forValue: "doesNotOpen", target: targets[5].target), "Does Not Open")
     }
 
     func testAChangeInThePastTakesItsOldValueFromBeforeThatTime() throws {
