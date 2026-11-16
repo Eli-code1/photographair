@@ -17,6 +17,9 @@ public enum LabKeyError: Error, Equatable, Sendable {
     case noAnswer(String)
     /// The gate is shut (`SyncSendGate`): the person hasn't agreed, so no request left.
     case notAllowed
+    /// Task b101: a PUT answered 403 that the key may not look up, before any PUT of this run went
+    /// (`PutRun`). Nothing is marked; the file waits for the end of the run or the next run.
+    case setAside(status: Int)
 }
 
 /// Task 81: puts a file into the lab's file store (WebDAV) and appends rows to its lists
@@ -52,6 +55,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     /// The token and the cookie header of the whoami answer, for every POST. Nil until the first POST.
     private var security: Security?
     private var securityTask: Task<Security, Error>?
+    /// Task b101: what this run's PUTs showed, for a refused PUT (`PutRun`).
+    private var run = PutRun()
 
     struct Security: Sendable {
         let token: String
@@ -125,7 +130,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         let request = putRequest(to: path)
         let answer = try await send(request, fromFile: localURL, temporary: false)
         do {
-            return try await putOutcome(status: answer.status, body: answer.body, path: path)
+            return try await putOutcome(status: answer.status, body: answer.body, path: path, request: request)
         } catch LabKeyError.refused(let status, let message) {
             throw LabKeyError.refused(status: status, message: redacted(message))
         }
@@ -137,26 +142,59 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         try data.write(to: file, options: [.atomic])
         let request = putRequest(to: path)
         let answer = try await send(request, fromFile: file, temporary: true)
-        return try await putOutcome(status: answer.status, body: answer.body, path: path)
+        return try await putOutcome(status: answer.status, body: answer.body, path: path, request: request)
+    }
+
+    /// Task b101: a new run starts, and the PUTs of earlier runs count no more (`PutRun`). The engine
+    /// calls it at the start of every run and of every end of session send of the logs.
+    public func startRun() {
+        lock.withLock { run = PutRun() }
+    }
+
+    /// What the PUTs of this run showed so far.
+    public var putRun: PutRun {
+        lock.withLock { run }
+    }
+
+    /// The end of the run: throws "the key was not accepted" (403) when no PUT of the run went and
+    /// one was set aside.
+    public func endRun() throws {
+        if putRun.keyNotAccepted { throw LabKeyError.keyNotAccepted(status: 403) }
     }
 
     /// 2026-10-22, the controller's check against dholk: an account that may add but not replace (the
-    /// Author role) gets 403 for a PUT on a name the lab already holds. So a 403 is checked: when the
-    /// file is there, it is "already there"; when it is not, the key really was refused.
-    private func putOutcome(status: Int, body: Data, path: String) async throws -> LabKeyAnswer {
-        if status == 403, try await exists(path) { return .alreadyThere }
-        return try Self.putAnswer(status: status, body: body)
+    /// Author role) gets 403 for a PUT on a name the lab already holds. So a 403 is looked up: when the
+    /// file is there, it is "already there"; when it is not, the key really was refused. Task b101: the
+    /// add-only key (Submitter) may not look, so then the run decides (`PutRun`). A 401 is the key.
+    private func putOutcome(status: Int, body: Data, path: String, request: URLRequest) async throws -> LabKeyAnswer {
+        guard status == 403 else {
+            let answer = try Self.putAnswer(status: status, body: body)
+            // Fix round: only 200, 201, 204 and 412 show the key can add (`PutRun.answered`).
+            lock.withLock { run.answered(status: status) }
+            return answer
+        }
+        let look = PropfindAnswer(status: try await lookStatus(path))
+        let conditional = request.value(forHTTPHeaderField: "If-None-Match") == "*"
+        switch lock.withLock({ run.refused(status: status, conditional: conditional, look: look) }) {
+        case .alreadyThere, .countedAsThere: return .alreadyThere
+        case .setAside: throw LabKeyError.setAside(status: status)
+        case .keyNotAccepted(let status): throw LabKeyError.keyNotAccepted(status: status)
+        }
     }
 
     /// Whether the lab's file area holds `path` (PROPFIND, depth 0).
     public func exists(_ path: String) async throws -> Bool {
+        PropfindAnswer(status: try await lookStatus(path)) == .there
+    }
+
+    /// The status of a PROPFIND, depth 0, of `path`.
+    private func lookStatus(_ path: String) async throws -> Int {
         var request = URLRequest(url: webDAVURL(for: path))
         request.httpMethod = "PROPFIND"
         request.httpShouldHandleCookies = false
         request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
         request.setValue("0", forHTTPHeaderField: "Depth")
-        let answer = try await download(request)
-        return answer.status == 207 || answer.status == 200
+        return try await download(request).status
     }
 
     public func insertRows(into list: SyncList, rows: [SyncRow]) async throws -> LabKeyAnswer {
