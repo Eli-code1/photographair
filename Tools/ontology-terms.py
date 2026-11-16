@@ -117,7 +117,9 @@ FILES = {
             "projectID": "partOfRoomSurveyProject", "name": "hasPreciseLocation", "roomNumber": "hasRoomNumber",
             "building": "hasFacilityName", "floor": "hasFloorLevel", "doorState": "hasDoorState",
             "windowState": "hasWindowState", "hvacOperatingState": "hasVentilationStatus",
-            "approximateOccupancy": "hasOccupantCount", "activity": "hasActivityLevel", "notes": "hasSurveyNotes",
+            "approximateOccupancy": "hasOccupantCount", "notes": "hasSurveyNotes",
+            # Free text, so not hasActivityLevel (a vocabulary): the ontology sends free text to hasSurveyNotes.
+            "activity": "hasSurveyNotes",
             "scanCompletedAt": "hasScanCompletedAt",
         },
     },

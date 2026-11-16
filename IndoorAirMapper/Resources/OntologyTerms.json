@@ -182,8 +182,8 @@
       },
       "fields": {
         "activity": {
-          "iri": "http://example.org/lungfish#hasActivityLevel",
-          "label": "has activity level",
+          "iri": "http://example.org/lungfish#hasSurveyNotes",
+          "label": "has survey notes",
           "matchedBy": "mapping"
         },
         "approximateOccupancy": {

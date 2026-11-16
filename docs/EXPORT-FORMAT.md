@@ -117,8 +117,8 @@ Plain text, written new for every export. It says the project name, the export t
 ### `OntologyTerms.json`
 
 Task b102. The lab's term map: which term of the lab's ontology (`dholab/lungfish-ontology`, `lungfish.owl.ttl`)
-each LabKey list column, export field and saved word means. The app ships it (`IndoorAirMapper/Resources`) and puts
-it in every export unchanged; sync sends the same file once per device per ontology version (docs/SYNC.md). It is made
+each LabKey list column, saved word, and field of the six files in the table below means (other files, such as annotations.json, are not mapped). The app ships it (`IndoorAirMapper/Resources`) and puts
+it in every export unchanged; sync sends the same file once per device per map (docs/SYNC.md). It is made
 by `Tools/ontology-terms.py` (run with `python3 -I`), never by hand: from the ontology's own `labkeyTable`,
 `labkeyField` and `labkeyValue` annotations where present, and from the table in the script (taken from the mapping
 document of 2026-11-15) otherwise. No column name or saved word of the app changes; old data reads with the map of its
@@ -134,7 +134,7 @@ time.
 A term is `{"iri": "http://example.org/lungfish#hasVentType", "label": "has vent type", "matchedBy": "labkeyField"}`;
 `matchedBy` is `labkeyTable`, `labkeyField`, `labkeyValue` (the ontology's own annotation) or `mapping` (the
 script's table). `null` means no term on purpose: upload bookkeeping such as `sentAt`, or an app detail. The keys are
-sorted, so the same ontology always gives the same bytes. The export's check opens it: a map that can't be read stops
+sorted, so the same ontology always gives the same bytes. The export's check ("Term map parses" on the Export screen) opens it: a map that can't be read stops
 the export.
 
 ### `manifest.json`
