@@ -15,6 +15,10 @@ final class LabKeyClientTests: XCTestCase {
         nonisolated(unsafe) static var answer: Answer = (201, "")
         /// Answers for the POSTs, first one first; `answer` once they are used up.
         nonisolated(unsafe) static var postAnswers: [Answer] = []
+        /// Task b101: answers for the PUTs, first one first; `answer` once they are used up.
+        nonisolated(unsafe) static var putAnswers: [Answer] = []
+        /// Task b101: the answer to every PROPFIND; `answer` when nil.
+        nonisolated(unsafe) static var propfind: Answer?
         nonisolated(unsafe) static var whoami: Answer = (200, "{\"displayName\":\"guest\",\"CSRF\":\"token-1\"}")
         nonisolated(unsafe) static var whoamiCookie = "JSESSIONID=session-1; Path=/; Secure; HttpOnly"
         nonisolated(unsafe) static var seen: [Seen] = []
@@ -28,6 +32,8 @@ final class LabKeyClientTests: XCTestCase {
                 hangs = false
                 answer = (201, "")
                 postAnswers = []
+                putAnswers = []
+                propfind = nil
                 whoami = (200, "{\"displayName\":\"guest\",\"CSRF\":\"token-1\"}")
                 whoamiCookie = "JSESSIONID=session-1; Path=/; Secure; HttpOnly"
             }
@@ -59,6 +65,8 @@ final class LabKeyClientTests: XCTestCase {
                 Self.seen.append(Seen(request: request, body: body))
                 if isWhoami { return (Self.whoami, Self.whoamiCookie) }
                 if request.httpMethod == "POST", !Self.postAnswers.isEmpty { return (Self.postAnswers.removeFirst(), nil) }
+                if request.httpMethod == "PUT", !Self.putAnswers.isEmpty { return (Self.putAnswers.removeFirst(), nil) }
+                if request.httpMethod == "PROPFIND", let propfind = Self.propfind { return (propfind, nil) }
                 return (Self.answer, nil)
             }
             var headers = ["Content-Type": "application/json"]
@@ -91,6 +99,7 @@ final class LabKeyClientTests: XCTestCase {
     private var allSeen: [Stub.Seen] { Stub.lock.withLock { Stub.seen } }
     private var whoamiCalls: Int { allSeen.filter { $0.request.url?.path.hasSuffix("whoami.api") == true }.count }
     private var posts: [Stub.Seen] { allSeen.filter { $0.request.httpMethod == "POST" } }
+    private var looks: [Stub.Seen] { allSeen.filter { $0.request.httpMethod == "PROPFIND" } }
 
     func testTheAddressesOfTheFolder() {
         XCTAssertEqual(client.webDAVURL(for: "devices/D/a.jpg").absoluteString, "https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/devices/D/a.jpg")
@@ -284,5 +293,179 @@ final class LabKeyClientTests: XCTestCase {
         let seen = try XCTUnwrap(lastSeen)
         XCTAssertEqual(seen.body, Data("log lines".utf8))
         XCTAssertEqual(seen.request.value(forHTTPHeaderField: "If-None-Match"), "*")
+    }
+
+    // MARK: Task b101: a refused PUT under today's key and under an add-only key
+
+    private func put(_ name: String) async throws -> LabKeyAnswer {
+        try await client.putFile(at: try file("bytes of \(name)"), to: "devices/D/projects/P/rooms/R/photos/\(name).jpg")
+    }
+
+    private func assertSetAside(_ name: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        do {
+            _ = try await put(name)
+            XCTFail("set aside for this run", file: file, line: line)
+        } catch LabKeyError.setAside(let status) {
+            XCTAssertEqual(status, 403, file: file, line: line)
+        }
+    }
+
+    /// Today's key may look: a 403 on a name the lab holds is "already there" by the look (Depth 0).
+    func testTodaysKeyA403ThatTheLookFindsIsAlreadyThere() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(403, "")]; Stub.propfind = (207, "") }
+        client.startRun()
+        let answer = try await put("a")
+        XCTAssertEqual(answer, .alreadyThere)
+        XCTAssertEqual(looks.count, 1)
+        XCTAssertEqual(looks.first?.request.value(forHTTPHeaderField: "Depth"), "0")
+        XCTAssertEqual(client.putRun.taken, 0, "a look is not a PUT taken")
+    }
+
+    /// Today's key: a look that finds nothing means the key was refused, even after a PUT went.
+    func testTodaysKeyA403ThatTheLookDoesNotFindIsTheKeyNotAccepted() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(201, ""), (403, "")]; Stub.propfind = (404, "") }
+        client.startRun()
+        _ = try await put("a")
+        do {
+            _ = try await put("b")
+            XCTFail("the file is not there")
+        } catch LabKeyError.keyNotAccepted(let status) {
+            XCTAssertEqual(status, 403)
+        }
+    }
+
+    /// The add-only key may not look. Once a PUT of the run went (201), a 403 means the name is taken.
+    func testAnAddOnlyKeyA403AfterATakenPutIsAlreadyThere() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(201, ""), (403, "")]; Stub.propfind = (403, "") }
+        client.startRun()
+        let answer1 = try await put("a")
+        XCTAssertEqual(answer1, .created)
+        let answer2 = try await put("b")
+        XCTAssertEqual(answer2, .alreadyThere)
+        XCTAssertEqual(client.putRun.taken, 1)
+        XCTAssertEqual(client.putRun.countedAsThere, 1)
+        XCTAssertNoThrow(try client.endRun())
+    }
+
+    /// A 412 shows the key got past the lab's door too: it counts as taken.
+    func testAnAddOnlyKeyA412CountsAsTaken() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(412, ""), (403, "")]; Stub.propfind = (401, "") }
+        client.startRun()
+        let answer3 = try await put("a")
+        XCTAssertEqual(answer3, .alreadyThere)
+        let answer4 = try await put("b")
+        XCTAssertEqual(answer4, .alreadyThere)
+    }
+
+    /// Fix round: a 409 (a missing folder) is done for its own file but proves nothing about the key,
+    /// so a later 403 the key may not look up still waits.
+    func testA409EarlierInTheRunDoesNotLetALater403CountAsDone() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(409, ""), (405, ""), (403, "")]; Stub.propfind = (403, "") }
+        client.startRun()
+        let first = try await put("a")
+        XCTAssertEqual(first, .alreadyThere, "a 409 stays done for its own file, as before")
+        let second = try await put("b")
+        XCTAssertEqual(second, .alreadyThere)
+        XCTAssertEqual(client.putRun.taken, 0)
+        try await assertSetAside("c")
+    }
+
+    /// Fix round: a look the server couldn't answer is no refused look: the run stops as before.
+    func testALook503StopsAsBeforeEvenAfterATakenPut() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(201, ""), (403, "")]; Stub.propfind = (503, "") }
+        client.startRun()
+        _ = try await put("a")
+        do {
+            _ = try await put("b")
+            XCTFail("server trouble is not a refused look")
+        } catch LabKeyError.keyNotAccepted(let status) {
+            XCTAssertEqual(status, 403)
+        }
+        XCTAssertEqual(client.putRun.countedAsThere, 0)
+    }
+
+    /// The first PUT of the run is refused before any went: it waits, the run goes on, and once a PUT
+    /// went it is put again and counts as there, written into its record.
+    func testAnAddOnlyKeyTheFirst403WaitsAndGoesOnceAPutWent() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (201, ""), (403, "")]; Stub.propfind = (403, "") }
+        client.startRun()
+        let directory = try SyncTestFixtures.temporaryDirectory("set-aside")
+        let local = try file("first")
+        let first = SyncFile(kind: .photo, localURL: local, relativePath: "photos/a.jpg", sha256: "aa", bytes: 5, labKeyPath: "devices/D/projects/P/rooms/R/photos/a.jpg", picture: nil)
+        do {
+            _ = try await client.putFile(at: first.localURL, to: first.labKeyPath)
+            XCTFail("set aside")
+        } catch LabKeyError.setAside {
+        }
+        var aside = SyncSetAside()
+        aside.add(first, directory: directory)
+        XCTAssertTrue(SendRecord.load(fromDirectory: directory).entries.isEmpty, "nothing marked while it waits")
+        let answer5 = try await put("b")
+        XCTAssertEqual(answer5, .created)
+        for item in aside.files {
+            let answer6 = try await SyncSetAside.sendAgain(item, client: client)
+            XCTAssertEqual(answer6, .alreadyThere)
+        }
+        let record = SendRecord.load(fromDirectory: directory)
+        XCTAssertEqual(record.entries.map(\.labKeyPath), [first.labKeyPath])
+        XCTAssertEqual(record.entries.first?.answer, .alreadyThere)
+        XCTAssertNoThrow(try client.endRun())
+    }
+
+    /// A 401 is a wrong or expired key: never "already there", and no look is made.
+    func testA401IsNeverAlreadyThere() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(201, ""), (401, "")]; Stub.propfind = (207, "") }
+        client.startRun()
+        _ = try await put("a")
+        do {
+            _ = try await put("b")
+            XCTFail("a 401 is the key")
+        } catch LabKeyError.keyNotAccepted(let status) {
+            XCTAssertEqual(status, 401)
+        }
+        XCTAssertTrue(looks.isEmpty)
+    }
+
+    /// What one run took says nothing about the next: the role may have changed in between.
+    func testANewRunForgetsWhatTheLastOneTook() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(201, ""), (403, "")]; Stub.propfind = (403, "") }
+        client.startRun()
+        _ = try await put("a")
+        client.startRun()
+        XCTAssertEqual(client.putRun, PutRun())
+        try await assertSetAside("b")
+    }
+
+    /// The bad case: the key really lost its right to add, so every PUT is 403 from the start and the
+    /// look is refused. Every file waits, nothing is marked done, and the run ends as "the key was not
+    /// accepted", as before this change.
+    func testTheBadCaseEveryPut403EndsAsTheKeyNotAcceptedAndMarksNothing() async throws {
+        Stub.lock.withLock { Stub.answer = (403, ""); Stub.propfind = (403, "") }
+        client.startRun()
+        let consentFolder = try SyncTestFixtures.temporaryDirectory("bad-case-consent")
+        let consent = ConsentRecord(policyVersion: 2, choice: .agreed, answeredAt: Date(timeIntervalSince1970: 1_794_735_005))
+        do {
+            _ = try await ConsentLabRecord.sendIfDue(consent: consent, policyVersion: 2, deviceID: "D", appVersion: "0.2.0", appBuild: "87", directory: consentFolder, client: client)
+            XCTFail("the consent record waits")
+        } catch LabKeyError.setAside {
+        }
+        do {
+            _ = try await client.putBytes(Data("log".utf8), to: "devices/D/logs/flight-1.log")
+            XCTFail("the log waits")
+        } catch LabKeyError.setAside {
+        }
+        try await assertSetAside("a")
+        let roomFolder = try SyncTestFixtures.temporaryDirectory("bad-case-room")
+        let again = SyncFile(kind: .photo, localURL: try file("again"), relativePath: "photos/a.jpg", sha256: "aa", bytes: 5, labKeyPath: "devices/D/projects/P/rooms/R/photos/a.jpg", picture: nil)
+        do {
+            _ = try await SyncSetAside.sendAgain(SyncSetAside.File(file: again, directory: roomFolder), client: client)
+            XCTFail("put again, still nothing taken")
+        } catch LabKeyError.setAside {
+        }
+        XCTAssertTrue(SendRecord.load(fromDirectory: consentFolder).entries.isEmpty, "the consent record is not marked")
+        XCTAssertTrue(SendRecord.load(fromDirectory: roomFolder).entries.isEmpty, "the room file is not marked")
+        XCTAssertEqual(client.putRun.taken, 0)
+        XCTAssertEqual(client.putRun.countedAsThere, 0)
+        XCTAssertThrowsError(try client.endRun()) { XCTAssertEqual($0 as? LabKeyError, .keyNotAccepted(status: 403)) }
     }
 }
