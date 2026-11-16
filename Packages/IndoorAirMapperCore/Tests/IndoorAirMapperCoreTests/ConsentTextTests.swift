@@ -13,7 +13,7 @@ final class ConsentTextTests: XCTestCase {
 
     func testTheScreenSaysWhatGoesWhereHowPicturesAreCheckedAndHowToStop() {
         let words = ConsentText.rows.map { $0.title + " " + $0.text }.joined(separator: " ")
-        XCTAssertTrue(words.contains("dholk.primate.wisc.edu"), "where it goes")
+        XCTAssertTrue(words.contains("University of Wisconsin-Madison"), "where it goes")
         for what in ["room", "CO2", "logs", "type", "model", "name"] { XCTAssertTrue(words.contains(what), what) }
         XCTAssertTrue(words.contains("Settings"), "how to stop")
         XCTAssertTrue(words.contains("you look"), "a person checks the pictures")
@@ -133,7 +133,6 @@ final class ConsentTextTests: XCTestCase {
             "PhotographAir support",
             "never sold, and never given to advertisers or data brokers",
             "within 30 days of your request",
-            "can only add to the folder",
             "until you ask for it to be deleted",
             "university's App Store team",
             "LabKey's enterprise edition",
@@ -242,8 +241,14 @@ final class ConsentTextTests: XCTestCase {
 
     func testThePolicyNamesTheFactsOfTheCode() throws {
         let text = try policy()
-        for fact in [LabKeyClient.defaultBaseURL.host ?? "?", LabKeyClient.defaultFolderPath, "CO2", "world map", "investigator", "no location"] {
+        for fact in ["LabKey", "CO2", "world map", "investigator", "no location"] {
             XCTAssertTrue(text.contains(fact), fact)
         }
+        // The owner, 2026-11-15: say only what a reader needs, not the server's name, folder or account.
+        for detail in [LabKeyClient.defaultBaseURL.host ?? "?", LabKeyClient.defaultFolderPath, "same account", "identifierForVendor"] {
+            XCTAssertFalse(text.contains(detail), detail)
+        }
+        let screen = ConsentText.rows.map(\.text).joined(separator: " ")
+        XCTAssertFalse(screen.contains(LabKeyClient.defaultBaseURL.host ?? "?"), "the consent screen too")
     }
 }
