@@ -35,7 +35,11 @@ final class PrivacyManifestTests: XCTestCase {
             "NSPrivacyCollectedDataTypeName", "NSPrivacyCollectedDataTypePhotosorVideos", "NSPrivacyCollectedDataTypeOtherUserContent",
             "NSPrivacyCollectedDataTypeOtherDataTypes", "NSPrivacyCollectedDataTypeDeviceID", "NSPrivacyCollectedDataTypeProductInteraction",
             "NSPrivacyCollectedDataTypePerformanceData", "NSPrivacyCollectedDataTypeOtherDiagnosticData",
+            "NSPrivacyCollectedDataTypeEnvironmentScanning",
         ])
+        // Apple's audit 2026-11-15: room scans, the 3D model and the world map are Apple's Environment Scanning type.
+        let scans = try XCTUnwrap(try collected().first { $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypeEnvironmentScanning" })
+        XCTAssertEqual(scans["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeOther"])
         let name = try XCTUnwrap(try collected().first { $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypeName" })
         XCTAssertEqual(name["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeOther"])
     }

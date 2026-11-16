@@ -13,7 +13,7 @@ final class ConsentTextTests: XCTestCase {
 
     func testTheScreenSaysWhatGoesWhereHowPicturesAreCheckedAndHowToStop() {
         let words = ConsentText.rows.map { $0.title + " " + $0.text }.joined(separator: " ")
-        XCTAssertTrue(words.contains("University of Wisconsin-Madison"), "where it goes")
+        XCTAssertTrue(words.contains("research database, which LabKey stores for the lab"), "where it goes")
         for what in ["room", "CO2", "logs", "type", "model", "name"] { XCTAssertTrue(words.contains(what), what) }
         XCTAssertTrue(words.contains("Settings"), "how to stop")
         XCTAssertTrue(words.contains("you look"), "a person checks the pictures")
@@ -183,18 +183,31 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertFalse(text.contains("trademarks of Apple Inc."))
     }
 
-    func testThePolicySaysWhatVersionTwoChanges() throws {
+    /// The owner, 2026-11-15: a broad policy; the changes section says how changes work, not a list.
+    func testThePolicySaysHowItChanges() throws {
         let text = try policy()
         let changes = try XCTUnwrap(text.components(separatedBy: "## Changes to this policy").last)
-        for fact in ["CO2 sensor", "record of your answer", "iPad ID", "Settings", "who may use the app", "before you scan", "iPhone"] {
-            XCTAssertTrue(changes.contains(fact), fact)
+        XCTAssertTrue(changes.contains("the app asks you again before it sends anything new"))
+        XCTAssertFalse(changes.contains("Version 2 says"))
+    }
+
+    /// The parts a broad privacy policy carries (legal review 2026-11-15).
+    func testThePolicyHasTheSectionsOfABroadPolicy() throws {
+        let text = try policy()
+        for section in ["## Who we are", "## What we collect if you agree", "## How we use it", "## Who can see it",
+                        "## Where it's kept and how it's protected", "## How long it's kept", "## Your choices",
+                        "## Asking for your data to be deleted", "## Changes to this policy", "## Contact"] {
+            XCTAssertTrue(text.contains(section), section)
         }
-        XCTAssertFalse(changes.contains("adds the trademarks"))
+        XCTAssertTrue(text.contains("isn't meant for children"))
+        XCTAssertTrue(text.contains("meant for use in the United States"), "the owner, 2026-11-15: US only")
+        XCTAssertTrue(text.contains("when the law requires it"))
+        XCTAssertTrue(text.contains("no system is perfectly secure"))
     }
 
     func testThePolicySaysWhatIPadMeansAndWhoMayUseTheApp() throws {
         let text = try policy()
-        XCTAssertTrue(text.contains("In this policy, \"iPad\" means the iPad or iPhone the app runs on."))
+        XCTAssertTrue(text.contains("In this policy, \"iPad\" means the iPad or iPhone the app runs on"))
         XCTAssertTrue(text.contains("## Who may use the app"))
         XCTAssertTrue(text.contains("adult researchers and study staff"))
         XCTAssertTrue(text.contains("## Before you scan"))
@@ -203,8 +216,8 @@ final class ConsentTextTests: XCTestCase {
 
     func testThePolicySaysTheSensorsHistoryGoesToo() throws {
         let text = try policy()
-        XCTAssertTrue(text.contains("co2-sensor-log-before-setup"))
-        XCTAssertTrue(text.contains("\(CO2LogLimit.capacityReadings.formatted(.number.locale(Locale(identifier: "en_US")))) readings"), "the number the code knows")
+        XCTAssertTrue(text.contains("the history saved on the sensor"))
+        XCTAssertTrue(text.contains("to places the sensor was before"))
     }
 
     func testThePolicySaysAYesGoesToTheLabAsASmallRecord() throws {
@@ -219,7 +232,7 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertFalse(text.contains("isn't shown on any screen today"))
         XCTAssertTrue(text.contains("\(DeviceIDText.rowLabel) in Settings, under Sync"))
         XCTAssertTrue(text.contains(DeviceIDText.copyButton))
-        XCTAssertTrue(text.contains("To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com."), "who to ask")
+        XCTAssertTrue(text.contains("To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com and include the iPad ID"), "who to ask")
     }
 
     func testThePolicysLocationLinesAreExact() throws {
@@ -236,7 +249,7 @@ final class ConsentTextTests: XCTestCase {
             XCTAssertTrue(text.contains(model), model)
         }
         XCTAssertTrue(text.contains("doesn't recognize anyone"))
-        XCTAssertTrue(text.contains("world map of the room, which is built from the camera's pictures of the room"))
+        XCTAssertTrue(text.contains("world map of each room, which is built from the camera's pictures of the room"))
     }
 
     func testThePolicyNamesTheFactsOfTheCode() throws {
