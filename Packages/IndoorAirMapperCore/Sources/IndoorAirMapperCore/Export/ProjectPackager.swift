@@ -19,6 +19,8 @@ struct ProjectPackager: Sendable {
     let store: any ProjectStoring
     let appVersion: String
     let exportedAt: Date
+    /// Task b102: the lab's term map, written unchanged at the top of the ZIP. Nil leaves it out.
+    var ontologyTerms: Data? = nil
 
     /// Copied as they are when present. The HVAC candidate cache is a device-only working file,
     /// not part of the scientific record. scan-alignment.json is part of it: it says whether the
@@ -61,7 +63,8 @@ struct ProjectPackager: Sendable {
         try write(try encode(ExportProjectDocument(project, rooms: references), file: "project.json"), to: directory.appendingPathComponent("project.json"))
         let answers = await ExportHVACAnswersDocument.make(store: store, projectID: project.id)
         try write(try encode(answers, file: ExportHVACAnswersDocument.fileName), to: directory.appendingPathComponent(ExportHVACAnswersDocument.fileName))
-        try write(Data(ExportReadme.text(projectName: project.name, appVersion: appVersion, exportedAt: exportedAt).utf8), to: directory.appendingPathComponent("README.txt"))
+        let ontologyVersion = try stageOntologyTerms(into: directory)
+        try write(Data(ExportReadme.text(projectName: project.name, appVersion: appVersion, exportedAt: exportedAt, ontologyVersion: ontologyVersion).utf8), to: directory.appendingPathComponent("README.txt"))
         let manifest = ExportManifest(
             schemaVersion: SchemaVersion.current,
             appVersion: appVersion,
@@ -70,7 +73,9 @@ struct ProjectPackager: Sendable {
             projectName: project.name,
             coordinateUnits: CoordinateUnits.meters,
             rooms: manifestRooms,
-            skippedRooms: skipped
+            skippedRooms: skipped,
+            ontologyTerms: ontologyVersion == nil ? nil : OntologyTerms.fileName,
+            ontologyVersion: ontologyVersion
         )
         try write(try encode(manifest, file: "manifest.json"), to: directory.appendingPathComponent("manifest.json"))
 
@@ -82,6 +87,21 @@ struct ProjectPackager: Sendable {
             samplerCount: manifestRooms.reduce(0) { $0 + $1.samplerCount },
             hvacCount: manifestRooms.reduce(0) { $0 + $1.hvacCount }
         )
+    }
+
+    /// Task b102: writes the term map as it ships and returns the ontology's version, nil without a
+    /// map. A map that can't be read stops the export rather than going out broken.
+    private func stageOntologyTerms(into directory: URL) throws -> String? {
+        guard let ontologyTerms else { return nil }
+        let version: String
+        do {
+            version = try OntologyTerms.decode(ontologyTerms).ontology.version
+        } catch {
+            AppLog.export.error("The term map could not be read: \(String(describing: error), privacy: .public)")
+            throw ExportError.failedToCreateArchive(reason: "the lab's term map could not be read")
+        }
+        try write(ontologyTerms, to: directory.appendingPathComponent(OntologyTerms.fileName))
+        return version
     }
 
     // MARK: Rooms

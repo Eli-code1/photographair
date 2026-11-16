@@ -12,11 +12,15 @@ public struct ExportService: ProjectExporting {
     private let store: any ProjectStoring
     private let outputDirectory: URL
     private let appVersion: String
+    /// Task b102: the lab's term map (`OntologyTerms.json`) as the app ships it, put at the top of
+    /// every ZIP and named in manifest.json. Nil leaves it out (the package's own tests).
+    private let ontologyTerms: Data?
 
-    public init(store: any ProjectStoring, outputDirectory: URL, appVersion: String) {
+    public init(store: any ProjectStoring, outputDirectory: URL, appVersion: String, ontologyTerms: Data? = nil) {
         self.store = store
         self.outputDirectory = outputDirectory
         self.appVersion = appVersion
+        self.ontologyTerms = ontologyTerms
     }
 
     public func exportProject(id: UUID) async throws -> ExportResult {
@@ -31,7 +35,7 @@ public struct ExportService: ProjectExporting {
         }
         defer { try? FileManager.default.removeItem(at: staging) }
 
-        let packaged = try await ProjectPackager(store: store, appVersion: appVersion, exportedAt: exportedAt).stage(projectID: id, into: content)
+        let packaged = try await ProjectPackager(store: store, appVersion: appVersion, exportedAt: exportedAt, ontologyTerms: ontologyTerms).stage(projectID: id, into: content)
         let archiveFileName = packaged.archiveBaseName + ".zip"
         let stagedArchive = staging.appendingPathComponent(archiveFileName)
         do {
