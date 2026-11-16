@@ -1,7 +1,5 @@
 # PhotographAir: a guide for testers
 
-DRAFT. The line that starts with OWNER still needs the study's answer.
-
 PhotographAir helps you document a room where you'll sample the air, and pick the best spot for the sampler. You scan
 the room, mark its vents, doors and windows, place samplers, and (if you have one) take a CO2 reading. Everything is
 saved on the iPad, and, if you agree, sent to the research lab.
@@ -61,4 +59,4 @@ The lab sees the new app as a new iPad, with a new iPad ID.
 
 ## Where to test
 
-[OWNER: testing is limited to the United States for now, unless the study says otherwise]
+PhotographAir is meant for use in the United States.
