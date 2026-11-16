@@ -20,7 +20,15 @@ final class OntologyExportTests: ExportServiceTestCase {
         XCTAssertEqual(manifest["ontologyTerms"] as? String, "OntologyTerms.json")
         XCTAssertEqual(manifest["ontologyVersion"] as? String, version)
         XCTAssertTrue(try text(result, "README.txt").contains("OntologyTerms.json"))
-        XCTAssertTrue(result.report.checks.contains { $0.name == "OntologyTerms.json parses" && $0.passed })
+        // Fix round: the check's name shows on the Export screen, so it never says "ontology".
+        XCTAssertTrue(result.report.checks.contains { $0.name == ExportCheckNames.termMapParses && $0.passed })
+        XCTAssertEqual(ExportCheckNames.termMapParses, "Term map parses")
+        XCTAssertEqual(ExportCheckNames.termMapFailed, "The lab's term map failed validation.")
+        XCTAssertTrue(AppMessage.exportCheckFailed.texts.contains(ExportCheckNames.termMapParses))
+        XCTAssertTrue(AppMessage.exportCheckFailed.texts.contains(ExportCheckNames.termMapFailed))
+        for check in result.report.checks {
+            XCTAssertFalse(check.name.lowercased().contains("ontology"), check.name)
+        }
     }
 
     func testAnExportWithoutTheMapLeavesTheKeysOut() async throws {

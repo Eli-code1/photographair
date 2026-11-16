@@ -26,6 +26,11 @@ public enum ExportCheckNames {
     /// room can be used as it is (`ScanFindings`).
     public static let scanNotes = "Notes of the scan check"
 
+    /// Task b102, fix round: the check of the lab's term map. Its name shows on the Export screen, so it
+    /// says "term map", never the file's name.
+    public static let termMapParses = "Term map parses"
+    public static let termMapFailed = "The lab's term map failed validation."
+
     /// The checks that are shown as a note when they passed. (The name is from before task
     /// 39, when they were shown as warnings.)
     public static let warnings: Set<String> = [

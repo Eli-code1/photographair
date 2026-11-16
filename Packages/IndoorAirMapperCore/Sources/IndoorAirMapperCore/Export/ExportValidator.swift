@@ -93,7 +93,7 @@ struct ArchiveChecks {
         // Task b102: a manifest that names the term map promises a map that reads, of that version.
         if let name = manifest?.ontologyTerms {
             let terms = data(name).flatMap { try? OntologyTerms.decode($0) }
-            record("OntologyTerms.json parses", terms != nil && terms?.ontology.version == manifest?.ontologyVersion, "OntologyTerms.json failed validation.")
+            record(ExportCheckNames.termMapParses, terms != nil && terms?.ontology.version == manifest?.ontologyVersion, ExportCheckNames.termMapFailed)
         }
 
         let expected = expectation.rooms.map(\.folderName).sorted()
