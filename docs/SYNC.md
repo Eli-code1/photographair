@@ -467,25 +467,30 @@ stopped at the same file. Now the run decides (`PutRun` in the package, `LabKeyC
 | 401 | not asked | any | the key was not accepted: a wrong or expired key, never "already there" |
 | 403 | 207 or 200 (today's key) | any | already there |
 | 403 | 404 (today's key) | any | the key was not accepted |
-| 403 | 401, 403 or anything else (Submitter) | at least one | already there, with a flight recorder line |
-| 403 | 401, 403 or anything else (Submitter) | none yet | set aside for now, nothing marked |
-| 403 on a PUT without `If-None-Match: *` | refused | any | the key was not accepted (the app never sends one) |
+| 403 | anything else (500, 503, a redirect): server trouble, not a refused look | any | the key was not accepted, as before b101: the run stops and tries again later |
+| 403 | 401 or 403 (Submitter) | at least one | already there, with a flight recorder line |
+| 403 | 401 or 403 (Submitter) | none yet | set aside for now, nothing marked |
+| 403 on a PUT without `If-None-Match: *` | 401 or 403 | any | the key was not accepted (the app never sends one) |
 
-"Taken" is a PUT the lab answered as done (201, 200, 204, 412, 409, 405): the key got past the lab's door in this run.
-A look that found the file is not taken.
+"Taken" is a PUT the lab answered 200, 201, 204 or 412: the key got past the lab's door in this run. A 409 (a missing
+folder) or a 405 (a refused method) is still "already there" for its own file, as before, but proves nothing about the
+key, so it is not taken. A look that found the file is not taken either.
 
 | Step | What happens |
 |---|---|
 | A file is set aside | The run goes on with the next file (or the next log, after the record of the yes). Its record is not written, so nothing is marked done; the flight recorder gets "a refused file waits: no file of this run went yet kind=photo" (fixed words and the kind, never the path) |
-| The end of the run, something was taken | The files set aside go again (`SyncSetAside`): the record of the yes, the logs (planned again), each room or project file. A 403 now counts as already there and goes into its record. A Pictures row of a picture that went this way follows on the next run |
+| The end of the run, something was taken | The files set aside go again (`SyncSetAside`): the record of the yes, the logs (planned again), each room or project file. A 403 now counts as already there and goes into its record. Before each file the engine looks again as the walk does: a hold (Wi-Fi gone, battery low) stops the rest and the run ends as held; a file handed to the background upload session meanwhile, or kept back on the iPad, is skipped. A Pictures row of a picture that went this way follows on the next run. A room's version rows (from room.json or annotations.json) go with the walk even when that file itself waits; the file follows at the end of the run or the next run |
 | The end of the run, nothing taken | Every PUT was refused, so the run ends as "the key was not accepted", as before b101: the flight recorder says "every file of this run was refused and none went, so the key was not accepted", the run stops, and it tries again with the policy's waits |
 | A file counted by the run | The flight recorder says "a refused file counted as sent: other files of this run went, so the lab most likely holds it already kind=photo" |
 
-Only this run counts, never an earlier one, and each run starts afresh (`LabKeyClient.startRun`, also before the end of
-session send of the logs). The bad case is a key that really lost its right to add: the role changes on the same
+Only this run counts, never an earlier one, and each run starts afresh. The run and its end live in the package
+(`SyncRunPuts.run`, fix round of b101): it starts the client's run (`LabKeyClient.startRun`), hands the engine's walk the
+run's PUTs, and when the walk got to its end (not held, not stopped) always does the end of the run, so the engine can't
+leave it out. The end of session send of the logs is a run of its own the same way. The bad case is a key that really lost its right to add: the role changes on the same
 account, with the same key and the same build, so every PUT is 403 from the start. If an earlier run's PUTs counted, the
 app would mark every file done that never reached the lab. With this run only, nothing is taken, every file is set aside,
-nothing is marked, and the run ends as "the key was not accepted" (`LabKeyClientTests`, the bad case test). What it
+nothing is marked, and the run ends as "the key was not accepted" (`SyncRunPutsTests`, the worst case end to end, and
+`LabKeyClientTests`, the bad case). What it
 costs: a run whose only file is one the lab already holds ends as "the key was not accepted" once; the next run that
 has anything new to send (usually the closed log of the launch before) puts it again after that and counts it.
 
@@ -521,7 +526,8 @@ went in, and one when logs were sent. The end of each run names the lists that r
 ## Before the role changes: the check by hand from the Mac (task b101)
 
 The owner or the controller runs this once with the Submitter key, from the Mac, before the role changes for the app's
-account (a helper never does). It adds one small test file under `devices/role-check/`. The key goes from the Keychain
+account (a helper never does). It adds one small test file three new folders deep under `devices/` (`role-check-<time>/a/b/`), as deep as the
+app's own new folders (`devices/<id>/projects/<p>/rooms/<r>/photos/`), so the check also shows the server makes them. The key goes from the Keychain
 straight into a header file that curl reads, so it is never on a command line or on the screen. Paste one step at a
 time into zsh:
 
@@ -529,7 +535,7 @@ time into zsh:
 key_header() { printf 'apikey: %s\n' "$(security find-generic-password -a app -s photographair-app-api-key -w)"; }
 BASE=https://dholk.primate.wisc.edu
 FILES=$BASE/_webdav/dho/projects/evirus/photographair/@files
-NAME=devices/role-check/role-check-$(date -u +%Y%m%dT%H%M%SZ).txt
+NAME=devices/role-check-$(date -u +%Y%m%dT%H%M%SZ)/a/b/role-check.txt
 printf 'role check\n' > /tmp/role-check.txt
 
 # 1. PUT a new test name. Expect 201.
@@ -559,11 +565,12 @@ What the answers mean for the app:
 | 2 is 403, 3 is 207 | the look still works: already there | yes |
 | 2 is 403, 3 is 404 | the server hides the file instead of refusing the look, so every repeat would end as "the key was not accepted" | no: tell the controller, the rule needs a change first |
 | 2 is 201 or 204 | the server replaced the file despite `If-None-Match: *` | no: tell the controller (nothing should ever be replaced) |
+| 1 or 2 is 409, 405 or anything not listed here | the app would count that answer as "already there" for the file without proof the key can add | no: stop, tell the controller |
 | 4 is 200 and "token" | rows go as today | yes |
 | 4 is 401 or 403, or "no token" | no row would go: every run would stop at the Devices row or the first row | no: tell the controller |
 
 Remove `/tmp/role-check.txt` afterwards (`rm /tmp/role-check.txt`). The test file stays in the lab's file area (the
-key can't delete); the folder admin may remove `devices/role-check/` by hand.
+key can't delete); the folder admin may remove the `devices/role-check-<time>/` folder by hand.
 
 ## What stays as it is
 
