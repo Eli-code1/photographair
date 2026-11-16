@@ -6,14 +6,17 @@ public enum PropfindAnswer: Equatable, Sendable {
     case there
     /// 404: the lab doesn't hold it.
     case notThere
-    /// 401, 403 or anything else: the key may not look (the add-only Submitter role can't list files).
+    /// 401 or 403: the key may not look (the add-only Submitter role can't list files).
     case notAnswered(status: Int)
+    /// Anything else (500, 503, a redirect): server trouble, not a refused look. Fix round of b101.
+    case unclear(status: Int)
 
     public init(status: Int) {
         switch status {
         case 200, 207: self = .there
         case 404: self = .notThere
-        default: self = .notAnswered(status: status)
+        case 401, 403: self = .notAnswered(status: status)
+        default: self = .unclear(status: status)
         }
     }
 }
@@ -28,12 +31,14 @@ public enum PropfindAnswer: Equatable, Sendable {
 /// | 401 | not asked | any | the key was not accepted |
 /// | 403 | there (207, 200) | any | already there (today's key) |
 /// | 403 | not there (404) | any | the key was not accepted (today's key) |
-/// | 403 without `If-None-Match: *` | refused | any | the key was not accepted |
-/// | 403 with `If-None-Match: *` | refused (401, 403, other) | at least one | counted as there |
-/// | 403 with `If-None-Match: *` | refused (401, 403, other) | none yet | set aside for this run |
+/// | 403 | anything else (500, 503) | any | the key was not accepted, as before b101: the run stops |
+/// | 403 without `If-None-Match: *` | refused (401, 403) | any | the key was not accepted |
+/// | 403 with `If-None-Match: *` | refused (401, 403) | at least one | counted as there |
+/// | 403 with `If-None-Match: *` | refused (401, 403) | none yet | set aside for this run |
 ///
-/// "Taken" is a PUT the lab answered as done (201, 200, 204, 412, 409, 405): this key got past the
-/// lab's door in this run. A run that ends with nothing taken and something set aside ends as "the key
+/// "Taken" is a PUT the lab answered 200, 201, 204 or 412: this key got past the lab's door in this
+/// run. A 409 (a missing folder) or a 405 (a refused method) is still done for its own file, but
+/// proves nothing about the key, so it is not taken (the fix round of b101). A run that ends with nothing taken and something set aside ends as "the key
 /// was not accepted" (`keyNotAccepted`), as before. Only this run counts, never an earlier one: the
 /// role can change between runs with the same key and the same build, and a key that lost its right to
 /// add must never mark a file done.
@@ -57,9 +62,17 @@ public struct PutRun: Equatable, Sendable {
 
     public init() {}
 
-    /// A PUT the lab answered as done.
+    /// The answers that show the key can add.
+    public static let takenStatuses: Set<Int> = [200, 201, 204, 412]
+
+    /// A PUT the lab took.
     public mutating func took() {
         taken += 1
+    }
+
+    /// A PUT the lab answered as done: taken only for 200, 201, 204 or 412.
+    public mutating func answered(status: Int) {
+        if Self.takenStatuses.contains(status) { took() }
     }
 
     /// A PUT answered 401 or 403. `conditional`: the PUT carried `If-None-Match: *`. `look`: what the
@@ -69,7 +82,7 @@ public struct PutRun: Equatable, Sendable {
         switch look {
         case .there:
             return .alreadyThere
-        case .notThere:
+        case .notThere, .unclear:
             return .keyNotAccepted(status: status)
         case .notAnswered, nil:
             guard conditional else { return .keyNotAccepted(status: status) }
@@ -147,5 +160,137 @@ public struct SyncSetAside: Sendable {
         // A record that can't be written only means the file goes again.
         try? record.save(toDirectory: item.directory)
         return answer
+    }
+}
+
+/// Task b101, fix round: the PUTs of one run and the end of the run, in one place so the end can't be
+/// left out. `run` starts the client's run (`LabKeyClient.startRun`), hands this to the engine's walk,
+/// and when the walk got to its end (not held, not stopped) does the end of the run (`finish`): what
+/// waited goes again once a PUT of the run went, or the run ends as "the key was not accepted" when
+/// none went. Nothing is marked done without a PUT of this run taken.
+@MainActor public final class SyncRunPuts {
+    /// What the engine says about one file before it goes again.
+    public enum FileStep: Equatable, Sendable {
+        case send
+        /// Not now: handed to the background upload session meanwhile, or kept back on the iPad.
+        case skip
+        /// The conditions changed (Wi-Fi gone, battery low): the rest waits for the next run.
+        case hold
+    }
+
+    /// How the end of the run went. A run with nothing taken and something waiting throws instead.
+    public enum Ending: Equatable, Sendable {
+        /// The walk was held or stopped: what waited waits for the next run.
+        case notReached
+        case done(sentAgain: Int)
+        case held(sentAgain: Int)
+    }
+
+    /// The engine's part of the end of the run.
+    public struct EndOfRun {
+        /// The record of the yes again (it goes only when due).
+        public var consent: @MainActor () async throws -> Void
+        /// The logs planned again.
+        public var logs: @MainActor () async throws -> Void
+        /// Before each file goes again.
+        public var look: @MainActor (SyncFile) -> FileStep
+        /// Each file put again, with the lab's answer.
+        public var answered: @MainActor (SyncFile, Result<LabKeyAnswer, Error>) -> Void
+        /// Nothing of the run went: what waited, before the run ends as "the key was not accepted".
+        public var refused: @MainActor (SyncSetAside) -> Void
+
+        public init(consent: @escaping @MainActor () async throws -> Void, logs: @escaping @MainActor () async throws -> Void, look: @escaping @MainActor (SyncFile) -> FileStep, answered: @escaping @MainActor (SyncFile, Result<LabKeyAnswer, Error>) -> Void, refused: @escaping @MainActor (SyncSetAside) -> Void) {
+            self.consent = consent
+            self.logs = logs
+            self.look = look
+            self.answered = answered
+            self.refused = refused
+        }
+    }
+
+    public let client: LabKeyClient
+    /// What waits in this run.
+    public private(set) var waiting = SyncSetAside()
+    private let note: @MainActor (String) -> Void
+
+    private init(client: LabKeyClient, note: @escaping @MainActor (String) -> Void) {
+        self.client = client
+        self.note = note
+    }
+
+    /// One run. `note` gets the flight recorder lines. `body` is the walk; it returns true when it got
+    /// to its end (not held, not stopped), and only then does the end of the run follow.
+    public static func run(client: LabKeyClient, note: @escaping @MainActor (String) -> Void, end: EndOfRun, _ body: @MainActor (SyncRunPuts) async throws -> Bool) async throws -> Ending {
+        client.startRun()
+        let puts = SyncRunPuts(client: client, note: note)
+        guard try await body(puts) else { return .notReached }
+        return try await puts.finish(end)
+    }
+
+    /// Puts one room or project file. Nil when it waits (refused before any PUT of the run went);
+    /// nothing is marked then.
+    public func put(_ file: SyncFile, directory: URL) async throws -> LabKeyAnswer? {
+        let before = countedSoFar
+        do {
+            let answer = try await client.putFile(at: file.localURL, to: file.labKeyPath)
+            noteCounted(since: before, kind: file.kind)
+            return answer
+        } catch LabKeyError.setAside {
+            waiting.add(file, directory: directory)
+            note(PutRun.setAsideLine(kind: file.kind))
+            return nil
+        }
+    }
+
+    /// The record of the yes (`.consent`) or a log (`.log`) waits: the engine caught `setAside`.
+    public func waits(_ kind: SyncFileKind) {
+        if kind == .consent { waiting.addConsent() } else { waiting.addLogs() }
+        note(PutRun.setAsideLine(kind: kind))
+    }
+
+    /// Files counted as there so far, for `noteCounted`.
+    public var countedSoFar: Int {
+        client.putRun.countedAsThere
+    }
+
+    /// One line when a PUT since `before` was counted as there by the run.
+    public func noteCounted(since before: Int, kind: SyncFileKind) {
+        if countedSoFar > before { note(PutRun.countedLine(kind: kind)) }
+    }
+
+    /// The end of the run (see the type).
+    private func finish(_ end: EndOfRun) async throws -> Ending {
+        let items = waiting
+        guard !items.isEmpty else { return .done(sentAgain: 0) }
+        if client.putRun.keyNotAccepted {
+            note(PutRun.keyNotAcceptedLine)
+            end.refused(items)
+            try client.endRun()
+        }
+        waiting = SyncSetAside()
+        if items.consent { try await end.consent() }
+        if items.logs { try await end.logs() }
+        var sent = 0
+        for item in items.files {
+            try Task.checkCancellation()
+            switch end.look(item.file) {
+            case .send: break
+            case .skip: continue
+            case .hold: return .held(sentAgain: sent)
+            }
+            let before = countedSoFar
+            do {
+                let answer = try await SyncSetAside.sendAgain(item, client: client)
+                noteCounted(since: before, kind: item.file.kind)
+                sent += 1
+                end.answered(item.file, .success(answer))
+            } catch {
+                end.answered(item.file, .failure(error))
+                // A refusal of the lab is written down and the rest goes on; a refused key or a lost link stops.
+                if case LabKeyError.refused = error { continue }
+                throw error
+            }
+        }
+        return .done(sentAgain: sent)
     }
 }

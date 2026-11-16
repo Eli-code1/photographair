@@ -169,7 +169,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     private func putOutcome(status: Int, body: Data, path: String, request: URLRequest) async throws -> LabKeyAnswer {
         guard status == 403 else {
             let answer = try Self.putAnswer(status: status, body: body)
-            lock.withLock { run.took() }
+            // Fix round: only 200, 201, 204 and 412 show the key can add (`PutRun.answered`).
+            lock.withLock { run.answered(status: status) }
             return answer
         }
         let look = PropfindAnswer(status: try await lookStatus(path))

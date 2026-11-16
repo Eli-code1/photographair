@@ -357,6 +357,33 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertEqual(answer4, .alreadyThere)
     }
 
+    /// Fix round: a 409 (a missing folder) is done for its own file but proves nothing about the key,
+    /// so a later 403 the key may not look up still waits.
+    func testA409EarlierInTheRunDoesNotLetALater403CountAsDone() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(409, ""), (405, ""), (403, "")]; Stub.propfind = (403, "") }
+        client.startRun()
+        let first = try await put("a")
+        XCTAssertEqual(first, .alreadyThere, "a 409 stays done for its own file, as before")
+        let second = try await put("b")
+        XCTAssertEqual(second, .alreadyThere)
+        XCTAssertEqual(client.putRun.taken, 0)
+        try await assertSetAside("c")
+    }
+
+    /// Fix round: a look the server couldn't answer is no refused look: the run stops as before.
+    func testALook503StopsAsBeforeEvenAfterATakenPut() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(201, ""), (403, "")]; Stub.propfind = (503, "") }
+        client.startRun()
+        _ = try await put("a")
+        do {
+            _ = try await put("b")
+            XCTFail("server trouble is not a refused look")
+        } catch LabKeyError.keyNotAccepted(let status) {
+            XCTAssertEqual(status, 403)
+        }
+        XCTAssertEqual(client.putRun.countedAsThere, 0)
+    }
+
     /// The first PUT of the run is refused before any went: it waits, the run goes on, and once a PUT
     /// went it is put again and counts as there, written into its record.
     func testAnAddOnlyKeyTheFirst403WaitsAndGoesOnceAPutWent() async throws {

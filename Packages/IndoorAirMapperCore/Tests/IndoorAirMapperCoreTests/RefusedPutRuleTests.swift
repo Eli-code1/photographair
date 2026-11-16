@@ -11,13 +11,38 @@ final class RefusedPutRuleTests: XCTestCase {
         return run
     }
 
-    func testTheLooksAnswerInThreeWords() {
+    /// Fix round: only 401 and 403 mean "the key may not look"; any other answer is server trouble.
+    func testTheLooksAnswerInFourWords() {
         XCTAssertEqual(PropfindAnswer(status: 207), .there)
         XCTAssertEqual(PropfindAnswer(status: 200), .there)
         XCTAssertEqual(PropfindAnswer(status: 404), .notThere)
         XCTAssertEqual(PropfindAnswer(status: 403), .notAnswered(status: 403))
         XCTAssertEqual(PropfindAnswer(status: 401), .notAnswered(status: 401))
-        XCTAssertEqual(PropfindAnswer(status: 500), .notAnswered(status: 500))
+        for status in [500, 502, 503, 302, 0] {
+            XCTAssertEqual(PropfindAnswer(status: status), .unclear(status: status))
+        }
+    }
+
+    /// Fix round: only 200, 201, 204 and 412 show the key can add. A 409 (a missing folder) or a 405
+    /// (a refused method) is still done for its own file, but proves nothing about the key.
+    func testOnlyACreatedAnswerOrA412CountsAsTaken() {
+        var run = PutRun()
+        for status in [409, 405, 400, 500] { run.answered(status: status) }
+        XCTAssertEqual(run.taken, 0)
+        for status in [200, 201, 204, 412] { run.answered(status: status) }
+        XCTAssertEqual(run.taken, 4)
+    }
+
+    /// Fix round: a look the server couldn't answer (500, 503) stops as before, whatever the run took.
+    func testALookTheServerCouldNotAnswerStopsAsBefore() {
+        for status in [500, 503] {
+            for taken in [0, 2] {
+                var run = run(taken: taken)
+                XCTAssertEqual(run.refused(status: 403, conditional: true, look: .unclear(status: status)), .keyNotAccepted(status: 403))
+                XCTAssertEqual(run.countedAsThere, 0)
+                XCTAssertEqual(run.setAside, 0)
+            }
+        }
     }
 
     /// Today's key: the look decides, as before, whatever the run took.
@@ -32,7 +57,7 @@ final class RefusedPutRuleTests: XCTestCase {
 
     /// The add-only key: the look is refused, so the run decides.
     func testAnAddOnlyKeyAfterATakenPutCountsA403AsThere() {
-        for look in [PropfindAnswer.notAnswered(status: 403), .notAnswered(status: 401), .notAnswered(status: 500)] {
+        for look in [PropfindAnswer.notAnswered(status: 403), .notAnswered(status: 401)] {
             var run = run(taken: 1)
             XCTAssertEqual(run.refused(status: 403, conditional: true, look: look), .countedAsThere)
             XCTAssertEqual(run.countedAsThere, 1)
@@ -57,7 +82,7 @@ final class RefusedPutRuleTests: XCTestCase {
 
     /// A 401 is a wrong or expired key, never "already there", whatever the run took or the look said.
     func testA401IsAlwaysTheKeyNotAccepted() {
-        for look in [PropfindAnswer.there, .notThere, .notAnswered(status: 403), nil] {
+        for look in [PropfindAnswer.there, .notThere, .notAnswered(status: 403), .unclear(status: 500), nil] {
             var run = run(taken: 5)
             XCTAssertEqual(run.refused(status: 401, conditional: true, look: look), .keyNotAccepted(status: 401))
             XCTAssertEqual(run.countedAsThere, 0)
