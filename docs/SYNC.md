@@ -144,7 +144,7 @@ asked once per room while sending is on, where the Check pictures card would be:
 Send it now?" over the buttons Send to the Lab and Keep on This iPad (`AppMessage.roomNotSentQuestion`, shouldKnow). A
 room the lab already has an earlier version of (its send record lists a file) asks "This room's changes haven't gone to
 the lab. Send them now?" instead. When the room's project is held too (its details, or made while off), "Its project's
-details go too: the name, date, site, investigator and notes." sits under the question: those are the fields of
+details go too: the name, date, site, investigator, and notes." sits under the question: those are the fields of
 project.json and its ProjectVersions row. The answer is the person's consent for that room alone.
 
 Fix round 1 of the review:
