@@ -25,7 +25,7 @@ final class OneVocabularyTests: XCTestCase {
 
     func testTheScreensNameTheAppPhotographAir() {
         XCTAssertEqual(AppIdentity.screenName, "PhotographAir")
-        XCTAssertTrue(AcknowledgementsText.modelUse.hasPrefix("PhotographAir uses"), AcknowledgementsText.modelUse)
+        XCTAssertTrue(AcknowledgementsText.caimiraUse.hasPrefix("PhotographAir changed it"), AcknowledgementsText.caimiraUse)
         XCTAssertTrue(AppMessage.deviceCannotScan.texts.allSatisfy { !$0.contains("Indoor Air Mapper") })
     }
 }

@@ -2,7 +2,9 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Task 52: the look of a candidate's picture (MobileCLIP, `HVACPictureLookScore`) in the ranking,
-/// in the files, in the answers, and in the details. The looks here are made up.
+/// in the files, in the answers, and in the details. The looks here are made up. Task b104: the app no
+/// longer makes a look, so these are the looks of files of build 87 and before, which still read,
+/// count and export.
 final class HVACVentLookTests: XCTestCase {
     private let room = RoomSpatialContext(floorY: 0, ceilingY: 2.43)
 
@@ -78,13 +80,6 @@ final class HVACVentLookTests: XCTestCase {
         return info
     }
 
-    func testALookOfAnotherRevisionOrOfNoneIsMadeAgain() {
-        XCTAssertTrue(info(look: nil, revision: nil).needsVentLook(currentRevision: "r2"), "no look")
-        XCTAssertTrue(info(look: 0.9, revision: nil).needsVentLook(currentRevision: "r2"), "a look of a file without a revision")
-        XCTAssertTrue(info(look: 0.9, revision: "r1").needsVentLook(currentRevision: "r2"), "a look of other prompts")
-        XCTAssertFalse(info(look: 0.9, revision: "r2").needsVentLook(currentRevision: "r2"))
-    }
-
     func testTheRevisionIsKeptInTheFileAndAnOlderFileReadsWithNone() throws {
         let roomID = UUID()
         var candidate = HVACCandidatesDocument.demo(roomID: roomID).candidates[0]
@@ -107,7 +102,6 @@ final class HVACVentLookTests: XCTestCase {
         let older = try HVACCandidatesDocument.decode(from: Data(json.utf8))
         XCTAssertEqual(older.thumbnails.first?.ventLook, 0.8)
         XCTAssertNil(older.thumbnails.first?.ventLookRevision)
-        XCTAssertTrue(older.thumbnails.first?.needsVentLook(currentRevision: "text-abc") ?? false)
     }
 
     func testAFileOfANewerVersionIsRefused() {

@@ -37,11 +37,11 @@ roomMapper/
 │   ├── App/                App startup, the shared environment of services, feature flag storage
 │   ├── AR/                 The single shared ARSession and the raycast service
 │   ├── RoomScanning/       RoomPlan capture and the scan alignment gate
-│   ├── HVACDetection/      The live pipeline: rectangle search, trained vent detector, MobileCLIP look, feeding the package's tracker
+│   ├── HVACDetection/      The live pipeline: rectangle search, trained vent detector, Vision's labels of each picture, feeding the package's tracker
 │   ├── Placement/          The on-device language model's part in placement suggestions
 │   ├── Airflow/            Turns an AirflowEstimate into 3D arrows and lines to draw
 │   ├── Rendering/          RealityKit scene building for the 3D review
-│   ├── Resources/          The two Core ML models, the MobileCLIP prompts, release notes, licenses, pictures
+│   ├── Resources/          The trained vent detector, release notes, licenses, pictures
 │   └── Views/{Projects,Scan,Annotate,Review,Export,Settings,Shared}/   one folder per screen, and the parts they share
 ├── IndoorAirMapperUITests/         UI tests that drive the app in the Simulator
 └── docs/
@@ -57,7 +57,7 @@ roomMapper/
 | `HVACCandidateTracker`, `HVACCandidateScorer`, `GrilleTextureAnalyzer` | Package, `HVACDetection/` | Turn a stream of rectangle observations from the camera into stable, scored HVAC candidates, without ever touching a camera or a frame themselves. |
 | `AirflowEstimating` (protocol) | Package, `Airflow/` | Turns room geometry and HVAC positions into a qualitative arrow-and-streamline picture. Produces no numbers that look like a measurement. |
 | `ARSessionManager` | App, `AR/` | Owns the single shared `ARSession` (see below). |
-| `HVACDetecting` (protocol), `HVACDetectionPipeline` | App, `HVACDetection/` | Runs Vision's rectangle search, and the trained vent detector when its switch is on, on one camera frame at a time, judges each candidate's picture with MobileCLIP, and hands candidates to the package's tracker. |
+| `HVACDetecting` (protocol), `HVACDetectionPipeline` | App, `HVACDetection/` | Runs Vision's rectangle search, and the trained vent detector when its switch is on, on one camera frame at a time, gives each candidate's picture Vision's labels, and hands candidates to the package's tracker. |
 
 ## Protocols, and why they exist
 
@@ -137,7 +137,7 @@ The numbers are in `HVACDetectionConstants` and `HVACAnswerLearningConstants` in
 
 ## Adding another source of HVAC candidates
 
-The automatic HVAC detection (spec §42) has two sources of candidates. Apple's Vision rectangle search looks for rectangles in the ordinary camera image. The trained vent detector (a Create ML object detector, spec §43, docs/VENT-DETECTOR.md) proposes boxes with one of six shape labels. Both go through the same steps: filtering and scoring with room geometry (height above the floor, whether they are near the ceiling, and so on), the tracker, and MobileCLIP's look at the picture (docs/MOBILECLIP.md). A further source can be added the same way: turn one camera image into a list of candidate boxes in `IndoorAirMapper/HVACDetection/`, with a new `source` value. Everything downstream (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) lives in the package and does not need to change.
+The automatic HVAC detection (spec §42) has two sources of candidates. Apple's Vision rectangle search looks for rectangles in the ordinary camera image. The trained vent detector (a Create ML object detector, spec §43, docs/VENT-DETECTOR.md) proposes boxes with one of six shape labels. Both go through the same steps: filtering and scoring with room geometry (height above the floor, whether they are near the ceiling, and so on), and the tracker. (Until build 87 MobileCLIP's look at the picture counted too; the app no longer carries that model, docs/MOBILECLIP.md.) A further source can be added the same way: turn one camera image into a list of candidate boxes in `IndoorAirMapper/HVACDetection/`, with a new `source` value. Everything downstream (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) lives in the package and does not need to change.
 
 ## Where a future CFD export would attach
 

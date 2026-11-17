@@ -14,7 +14,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
 - `IndoorAirMapper/`: the thin app target (XcodeGen, synchronized folders: new source files need no project change).
 - `docs/`: AR-SESSION-RULES.md (one shared ARSession; the camera runs only while a camera screen shows, and the saved
   map of the room brings the iPad back between camera screens), EXPORT-FORMAT.md,
-  MOBILECLIP.md, VENT-DETECTOR.md, ARCHITECTURE.md, PLACEMENT-GUIDANCE.md (where a sampler should stand),
+  MOBILECLIP.md (why the app no longer carries it), VENT-DETECTOR.md, ARCHITECTURE.md, PLACEMENT-GUIDANCE.md (where a sampler should stand),
   TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
@@ -104,10 +104,11 @@ Labels stay labels. The owner's guide: .superpowers/sdd/2026-09-27-indoor-air-ma
 Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmodel`, six shapes, trained on the owner's
 synthetic set; on by default, switched off in Settings > Diagnostics) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
-negative), and the MobileCLIP look of the picture (up to 25 each way); outlines during the scan follow the sure and
-likely rules; the look gates outlines and detector points (a middling look passes when the detector is sure). A tap on an outline keeps the vent: it is saved as it
+negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence. The
+app has no MobileCLIP look from build 88 on (research-only license, docs/MOBILECLIP.md); a look in an older file still counts
+for that candidate. A tap on an outline keeps the vent: it is saved as it
 was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
 question waits in its edit sheet in Review in 3D); its X dismisses it. The scan-finished screen lists the other
 candidates with Vent, Not a Vent and Show in Room, the same list as Vents Found. The scan also saves a
 camera picture every 2 seconds for the dataset (on by default; left out of exports, but sent to the lab as dataset-frames once checked, docs/SYNC.md). Details: docs/VENT-DETECTOR.md,
-docs/MOBILECLIP.md, and the task reports.
+docs/MOBILECLIP.md (why the model went), and the task reports.

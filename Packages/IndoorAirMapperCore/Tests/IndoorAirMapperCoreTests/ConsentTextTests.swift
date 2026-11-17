@@ -245,7 +245,7 @@ final class ConsentTextTests: XCTestCase {
 
     func testThePolicyNamesEveryModelThatRunsOnTheIPadAndTheWorldMapsSource() throws {
         let text = try policy()
-        for model in ["vent search", "MobileCLIP", "people and readable text", "vent type suggestions", "sampler placement suggestions"] {
+        for model in ["vent search", "people and readable text", "vent type suggestions", "sampler placement suggestions"] {
             XCTAssertTrue(text.contains(model), model)
         }
         XCTAssertTrue(text.contains("doesn't recognize anyone"))

@@ -62,9 +62,11 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// (`HVACCandidateThumbnailInfo`), and `addingThumbnailFacts` brings it back.
     public var featurePrint: HVACFeaturePrint?
     /// Task 52: how much the picture looks like an air vent to MobileCLIP, 0 to 1
-    /// (`HVACPictureLookScore`). Nil without a picture or a model, and in files written before.
+    /// (`HVACPictureLookScore`). Task b104: nil from build 88 on, since the app no longer carries the
+    /// model (docs/MOBILECLIP.md); a candidate of a file of build 87 or before keeps its look, and the
+    /// scorer and the outline rules still count it. Nil without a picture, and in files written before.
     public var ventLook: Double?
-    /// The revision of the prompt vectors that made `ventLook` (`HVACLookPrompts.revision`). Nil in
+    /// The revision of the prompt vectors that made `ventLook`, kept as an older file has it. Nil in
     /// files written before it was kept.
     public var ventLookRevision: String?
     /// Task 57: the shape it was seen as (`HVACCandidateShape`). The file says `shape` for any
