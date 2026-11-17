@@ -18,31 +18,23 @@ extension HVACDetectionPipeline {
                 continue
             }
             looks[item.candidateID] = (item.quality, result.look)
-            recordLookTime(classify: result.classifyMilliseconds, featurePrint: result.featurePrintMilliseconds, ventLook: result.ventLookMilliseconds)
+            recordLookTime(classify: result.classifyMilliseconds, featurePrint: result.featurePrintMilliseconds)
         }
     }
 
-    /// `info` with the look made for its picture, for each part it has none of. Task 52: a picture
-    /// of an older file has Vision's labels but no look of MobileCLIP; it gets that one here.
+    /// `info` with the labels and print made for its picture, when it has none (a picture of a file
+    /// before task 41). Task b104: a `ventLook` an older file carries is kept as it is, and no new
+    /// one is made.
     func withLook(_ info: HVACCandidateThumbnailInfo) -> HVACCandidateThumbnailInfo {
-        guard let cached = looks[info.candidateID], cached.quality == info.visionConfidence else { return info }
+        guard info.visionLabels == nil, let cached = looks[info.candidateID], cached.quality == info.visionConfidence else { return info }
         var copy = info
-        if info.visionLabels == nil {
-            copy.visionLabels = cached.look.labels
-            copy.featurePrint = cached.look.featurePrint
-        }
-        // A look of other prompts, or of a file without a revision, is replaced by the new one.
-        if info.needsVentLook(currentRevision: MobileCLIPImageModel.prompts?.revision), let look = cached.look.ventLook {
-            copy.ventLook = look
-            copy.ventLookRevision = cached.look.ventLookRevision
-        }
+        copy.visionLabels = cached.look.labels
+        copy.featurePrint = cached.look.featurePrint
         return copy
     }
 
-    /// A picture whose look is not complete: no labels (before task 41), or no look of MobileCLIP
-    /// made with the prompts the app carries (before task 52, or other prompts). Each is made once
-    /// per picture and session, also when the model is missing.
+    /// A picture without Vision's labels (before task 41). Each is made once per picture and session.
     static func lacksLook(_ info: HVACCandidateThumbnailInfo) -> Bool {
-        info.visionLabels == nil || info.needsVentLook(currentRevision: MobileCLIPImageModel.prompts?.revision)
+        info.visionLabels == nil
     }
 }

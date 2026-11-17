@@ -278,7 +278,9 @@ public enum AirExchangeText {
             }
         }
         if let risk = result.infectionRiskPercent {
-            rows.append((label: "Infection estimate percent", value: number(risk, 3) + " (from this rate)"))
+            // App Review (2026-11-16): the number shows only on the CO2 page, beside CERN's notes; here it's only said.
+            _ = risk
+            rows.append((label: "Infection estimate", value: "worked out, on the CO2 page"))
         } else if let leftOut = result.riskLeftOut {
             rows.append((label: "Infection estimate", value: "none: " + leftOut.rawValue))
         }

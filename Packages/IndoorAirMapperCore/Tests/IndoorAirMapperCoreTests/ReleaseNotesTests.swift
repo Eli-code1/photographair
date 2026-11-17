@@ -42,10 +42,20 @@ final class ReleaseNotesTests: XCTestCase {
         for bad in ["iPads and iPhones", "iPhones", "iPhone Pro scans", "other iPhones", "an Aranet ", "choose an Aranet", "The airborne risk model from CERN (CAiMIRA)"] {
             XCTAssertFalse(text.lowercased().contains(bad.lowercased()), bad)
         }
-        for good in ["runs on iPad and iPhone models with LiDAR (the Pro models)", "other iPhone models review, export, read the CO2 sensor and sync",
-                     "Choose the Aranet4 sensor and the app turns on its sharing",
-                     "A Swift version of CERN's CAiMIRA model is in the app, checked against the original"] {
-            XCTAssertTrue(text.contains(good), good)
+    }
+
+    /// App Review (2026-11-16): the app carries only notes for builds people can install, so the Release Notes page
+    /// says nothing about test builds. The history of builds 46 to 86 is kept in docs/release-history.json.
+    func testTheShippedNotesHaveNoTestBuildTalk() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")
+        let notes = try ReleaseNotes(data: Data(contentsOf: url))
+        XCTAssertTrue(notes.entries.allSatisfy { $0.build >= 87 }, "only builds from the UW app on")
+        let text = try String(contentsOf: url, encoding: .utf8).lowercased()
+        for bad in ["testflight", "tester", "development build", "never installed", "a draft", "later build", "debug", "simulator"] {
+            XCTAssertFalse(text.contains(bad), bad)
         }
     }
 

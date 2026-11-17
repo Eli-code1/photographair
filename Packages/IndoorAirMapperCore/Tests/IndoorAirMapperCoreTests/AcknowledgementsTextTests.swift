@@ -1,12 +1,10 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 52, point 5: the duties of Apple's model license, in Settings.
+/// The notices in Settings > Acknowledgements. Task b104: the MobileCLIP sections went with the model
+/// (NoResearchOnlyModelTests).
 final class AcknowledgementsTextTests: XCTestCase {
-    /// The attribution notice the license asks for, word for word.
-    func testTheNoticeIsTheOneTheLicenseAsksFor() {
-        XCTAssertEqual(AcknowledgementsText.modelNotice,
-                       "Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement.")
+    func testTheTitle() {
         XCTAssertEqual(AcknowledgementsText.title, "Acknowledgements")
     }
 
@@ -49,7 +47,7 @@ final class AcknowledgementsTextTests: XCTestCase {
 
     func testAMissingLicenseFileSaysWhatToDo() {
         XCTAssertEqual(AcknowledgementsText.licenseUnreadable,
-                       "The license text didn't open in this copy of the app. Reinstall it from TestFlight to see it.")
+                       "The license text didn't open in this copy of the app. Reinstall the app to see it.")
     }
 
     /// The license file ships in the app, with the Apache text in full.
@@ -81,7 +79,6 @@ final class AcknowledgementsTextTests: XCTestCase {
         XCTAssertEqual(AppMessage.settingsAcknowledgements.kind, .information)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.place, .settings)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.texts, [
-            AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse,
             AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable,
             AcknowledgementsText.trademarksNotice, AcknowledgementsText.trademarksUse,
         ])

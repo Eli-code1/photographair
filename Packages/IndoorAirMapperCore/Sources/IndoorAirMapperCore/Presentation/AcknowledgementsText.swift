@@ -1,15 +1,9 @@
 import Foundation
 
-/// Task 52, point 5: what Settings shows under Acknowledgements, for the duties of Apple's model
-/// license (docs/MOBILECLIP.md). The full texts of the two licenses are files in the app.
+/// What Settings shows under Acknowledgements: the CAiMIRA port and its license, and the trademarks. Task
+/// b104: the sections of Apple's MobileCLIP model and code went with the model (docs/MOBILECLIP.md).
 public enum AcknowledgementsText {
     public static let title = "Acknowledgements"
-    /// Word for word as the Apple Machine Learning Research Model License asks.
-    public static let modelNotice = "Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement."
-    public static let modelSection = "MobileCLIP-S2 image model"
-    public static let modelUse = "\(AppIdentity.screenName) uses Apple's MobileCLIP-S2 image model, unchanged, on this iPad to see how much a picture taken during the scan looks like an air vent. It is used for university research only."
-    public static let codeSection = "MobileCLIP code"
-    public static let codeUse = "The words the pictures are compared with were turned into numbers once, on a Mac, with Apple's MobileCLIP code. That code is under this license."
     /// Task 84a: the attribution for the Apache License, Version 2.0 (docs/CAIMIRA.md). Task b100: CERN's own
     /// copyright line, word for word, and that the port was changed (Apache 4(b)). CAiMIRA 4.19.0 has no NOTICE file.
     public static let caimiraSection = "CAiMIRA airborne risk model"
@@ -24,5 +18,5 @@ public enum AcknowledgementsText {
     public static let trademarksNotice = "Apple, iPad, iPad Pro, iPhone, Mac, Swift and TestFlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc., registered in the U.S. and other countries and regions. Apple Intelligence is a trademark of Apple Inc. Aranet and Aranet4 are trademarks of SAF Tehnika JSC. The Bluetooth word mark is a registered trademark owned by Bluetooth SIG, Inc. Wi-Fi is a registered trademark of Wi-Fi Alliance. LabKey is a trademark of LabKey Corporation. Other names belong to their owners."
     public static let trademarksUse = "\(AppIdentity.screenName) isn't made, endorsed or sponsored by any of these companies or by CERN. It names them only to say what it works with or what it's built on."
     /// When a license file is missing from the app, which a correct build never is.
-    public static let licenseUnreadable = "The license text didn't open in this copy of the app. Reinstall it from TestFlight to see it."
+    public static let licenseUnreadable = "The license text didn't open in this copy of the app. Reinstall the app to see it."
 }
