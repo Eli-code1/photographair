@@ -62,9 +62,11 @@ struct ModelExportView: View {
             ModelExportResultView(result: result, explanation: kind.explanation)
         case .failed(let message):
             VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                // Task b106: the same calm grey mark as the project export's failure; Try Again is the way on.
+                Image(systemName: "exclamationmark.circle")
                     .font(.largeTitle)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text(message)
                     .accessibilityIdentifier("modelExport.errorMessage")
                 Button("Try Again") {
