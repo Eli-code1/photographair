@@ -206,10 +206,10 @@ struct SettingsView: View {
         defer { isLoadingDemo = false }
         do {
             try await DemoSeeder.seed(into: environment.projectStore)
-            alert = ("Demo Project Added", "Demo Classroom is now in your project list.")
+            alert = (SettingsText.demoAddedTitle, SettingsText.demoAddedMessage)
             await loadPictureCounts()
         } catch {
-            alert = ("Demo Project Not Added", error.localizedDescription)
+            alert = (AlertTitles.demoNotAdded, error.localizedDescription)
         }
     }
 }
