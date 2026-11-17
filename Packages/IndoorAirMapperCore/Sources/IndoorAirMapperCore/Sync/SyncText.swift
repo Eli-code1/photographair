@@ -50,7 +50,7 @@ public enum SyncText {
     public static let roomChangesNotSentQuestion = "This room's changes haven't gone to the lab. Send them now?"
     /// Under the question, only when the room's project goes with it (its details were held too). Fix
     /// round 1: it names what goes, the fields of project.json and its ProjectVersions row.
-    public static let roomNotSentProjectToo = "Its project's details go too: the name, date, site, investigator and notes."
+    public static let roomNotSentProjectToo = "Its project's details go too: the name, date, site, investigator, and notes."
     /// Fix round 1: where the question is, when the answer couldn't be written (`AppMessage.roomAnswerNotSaved`).
     public static let roomAnswerNotSaved = "Your answer couldn't be saved, so this room stays on this iPad for now. Try again."
     public static let sendRoomButton = "Send to the Lab"

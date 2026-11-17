@@ -297,7 +297,7 @@ final class ConsentUITests: XCTestCase {
         let question = element("room.notSentQuestion", in: app)
         XCTAssertTrue(question.waitUntilExists(timeout: 10))
         XCTAssertTrue(question.label.contains("This room hasn't been sent to the lab. Send it now?"), question.label)
-        XCTAssertTrue(question.label.contains("Its project's details go too: the name, date, site, investigator and notes."), question.label)
+        XCTAssertTrue(question.label.contains("Its project's details go too: the name, date, site, investigator, and notes."), question.label)
         save("room-question-with-the-project-line", of: app)
     }
 
