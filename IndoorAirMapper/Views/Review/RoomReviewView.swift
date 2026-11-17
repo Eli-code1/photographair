@@ -142,7 +142,7 @@ private struct ReviewContent: View {
             }
         }
         // While a placement form is open it shows the error itself.
-        .alert("Something Went Wrong", isPresented: Binding(get: { model.errorMessage != nil && model.placementForm == nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        .alert(model.errorTitle, isPresented: Binding(get: { model.errorMessage != nil && model.placementForm == nil }, set: { if !$0 { model.errorMessage = nil; model.errorTitle = AlertTitles.changeNotSaved } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")

@@ -49,6 +49,9 @@ enum ReviewAirflowStatus: Equatable {
     var visibility = ReviewLayerVisibility()
     var selection: ReviewSelection?
     var errorMessage: String?
+    /// Task b106: the alert says what failed (`AlertTitles`), never "Something Went Wrong". Every error here is a
+    /// change that wasn't saved, except the room that couldn't be loaded.
+    var errorTitle = AlertTitles.changeNotSaved
     /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
     var placementSession: ReviewPlacementSession?
     var placementForm: ReviewPlacementForm?
@@ -133,6 +136,7 @@ enum ReviewAirflowStatus: Equatable {
             annotations = try await editor.load()
         } catch {
             AppLog.persistence.error("Room review could not load the room: \(error.localizedDescription, privacy: .public)")
+            errorTitle = AlertTitles.roomNotLoaded
             errorMessage = error.localizedDescription
         }
         // A broken airflow.json must never keep the room itself from being reviewed (spec §134).

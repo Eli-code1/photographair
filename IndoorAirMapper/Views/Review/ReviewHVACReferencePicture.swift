@@ -8,6 +8,9 @@ struct ReviewHVACReferencePicture: View {
     let model: RoomReviewModel
     let hvac: HVACAnnotation
     @State private var image: UIImage?
+    /// Task b106: the line that the picture couldn't be loaded waits until loading has ended, so it never
+    /// shows for a moment while the picture is still on its way.
+    @State private var hasLoaded = false
 
     var body: some View {
         Group {
@@ -19,12 +22,21 @@ struct ReviewHVACReferencePicture: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .accessibilityLabel("Reference picture of this vent")
                     .accessibilityIdentifier("review.inspector.referencePicture")
-            } else {
-                Text("The picture could not be loaded.")
+            } else if hasLoaded {
+                // Says something, does nothing: on the background, not in a white row.
+                Text(ReviewScreenText.pictureNotLoaded)
                     .foregroundStyle(.secondary)
+                    .plainLine()
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .plainLine()
             }
         }
         .task(id: hvac.id) {
+            hasLoaded = false
+            image = nil
+            defer { hasLoaded = true }
             guard let url = await model.referencePhotoURL(for: hvac), let data = try? Data(contentsOf: url) else {
                 image = nil
                 return
