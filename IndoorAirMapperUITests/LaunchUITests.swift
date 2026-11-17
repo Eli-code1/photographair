@@ -47,7 +47,7 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(create.isEnabled, "created project: Create is on with a name")
         create.tap()
         XCTAssertTrue(element("projects.card.Engineering 214", in: app).waitUntilExists(timeout: 5), "created project: its card")
-        XCTAssertTrue(app.staticTexts["0 rooms • 0 samplers"].exists, "created project: its counts")
+        XCTAssertTrue(app.staticTexts["0 rooms, 0 samplers"].exists, "created project: its counts")
         attachScreenshot("projects-with-project", of: app)
     }
 
@@ -58,7 +58,7 @@ final class LaunchUITests: XCTestCase {
         let app = launch(seedingDemo: true)
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
-        XCTAssertTrue(app.staticTexts["1 room • 2 samplers"].exists, "project list: the demo's counts")
+        XCTAssertTrue(app.staticTexts["1 room, 2 samplers"].exists, "project list: the demo's counts")
         card.tap()
         XCTAssertTrue(element("project.roomsList", in: app).waitUntilExists(timeout: 5), "project: the rooms list")
         let viewRoom = element("project.viewRoom.Classroom 101", in: app)
