@@ -90,7 +90,8 @@ private struct ReviewPlacementBanner: View {
                         .accessibilityIdentifier("review.place.gestureHint")
                 }
             }
-            if let placement = session.placement, !placement.canBeRaised {
+            // Task b106: said once on screen. While Suggested Spots is open its panel says it, in place of the tripod switch.
+            if let placement = session.placement, !placement.canBeRaised, model.suggestionState == nil {
                 Text(RoomModelPlacementText.cannotBeRaised)
                     .font(.callout)
                     .accessibilityIdentifier("review.place.noRaise")
