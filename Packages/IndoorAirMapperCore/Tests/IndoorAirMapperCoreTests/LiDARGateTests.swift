@@ -30,7 +30,7 @@ final class LiDARGateTests: XCTestCase {
                 XCTAssertFalse(text.lowercased().contains(word), "\(word) in \(text)")
             }
         }
-        XCTAssertEqual(LiDARGate.title, "PhotographAir needs LiDAR")
+        XCTAssertEqual(LiDARGate.title, "PhotographAir Needs LiDAR")
     }
 
     /// Task b100 (N6): "iPhone Pro" isn't a product, so the line says "an iPhone Pro model".
