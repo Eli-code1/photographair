@@ -76,8 +76,9 @@ final class SettingsUITests: XCTestCase {
             XCTAssertTrue(toggle.exists, identifier)
             XCTAssertEqual(toggle.value as? String, "0", "\(identifier) is off")
         }
-        let lastSent = element("settings.syncLastSent", in: app).label
-        XCTAssertTrue(lastSent.hasPrefix("Last sent ") || lastSent == "Nothing sent yet", lastSent)
+        // Polish pass 2026-11-16: "Everything sent" has no "Nothing sent yet" under it; a send shows its time.
+        let lastSent = element("settings.syncLastSent", in: app)
+        XCTAssertTrue(!lastSent.exists || lastSent.label.hasPrefix("Last sent "), lastSent.exists ? lastSent.label : "no line")
         attachScreenshot("settings-sync", of: app)
     }
 

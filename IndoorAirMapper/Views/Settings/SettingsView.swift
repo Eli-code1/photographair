@@ -230,7 +230,7 @@ private struct SyncStatusLine: View {
 
     var body: some View {
         StatusLine(mark: mark, headline: SyncText.statusLine(status),
-                   detail: showsLastSent ? SyncText.lastSentLine(lastSentAt) : nil,
+                   detail: showsLastSent ? SyncText.detailLine(for: status, lastSentAt: lastSentAt) : nil,
                    identifier: "settings.syncStatus", detailIdentifier: "settings.syncLastSent")
     }
 

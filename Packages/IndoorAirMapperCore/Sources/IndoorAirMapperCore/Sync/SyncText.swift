@@ -95,6 +95,13 @@ public enum SyncText {
         return lastSentPrefix + " " + formatter.string(from: date)
     }
 
+    /// The small line under the status, or nil. Polish pass 2026-11-16: "Everything sent" over "Nothing sent yet"
+    /// read as a contradiction, so with nothing waiting and nothing sent yet the status stands alone.
+    public static func detailLine(for status: SyncStatus, lastSentAt: Date?, timeZone: TimeZone = .current) -> String? {
+        if status == .everythingSent, lastSentAt == nil { return nil }
+        return lastSentLine(lastSentAt, timeZone: timeZone)
+    }
+
     /// Every text of the section, for the table of `AppMessage`.
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
