@@ -73,7 +73,7 @@ final class DemoClassroomCO2ReadingTests: XCTestCase {
     // MARK: The answer, from the app's own fit
 
     func testTheFitGivesAFirmAnswerOfAboutTwoAirChangesAnHourWithOutdoorAirComingIn() throws {
-        let air = try XCTUnwrap(try sample().air)
+        let air = try XCTUnwrap(try sample().session.air)
         let exchange = try XCTUnwrap(air.exchange)
         XCTAssertEqual(exchange.quality, .good, "reasons: \(exchange.reasons)")
         XCTAssertEqual(exchange.method, .fallAfterEveryoneLeft)
@@ -89,7 +89,7 @@ final class DemoClassroomCO2ReadingTests: XCTestCase {
     }
 
     func testTheInfectionEstimateIsThereAsForARealReading() throws {
-        let air = try XCTUnwrap(try sample().air)
+        let air = try XCTUnwrap(try sample().session.air)
         let risk = try XCTUnwrap(CO2AirExchange.riskPercent(of: air))
         XCTAssertTrue(risk.isFinite && risk > 0, "\(risk)")
         XCTAssertNil(air.exchange?.riskLeftOut)
@@ -120,8 +120,10 @@ final class DemoClassroomCO2ReadingTests: XCTestCase {
         let minutes = CO2SessionRules.minutes(start: session.startedAt, stop: try XCTUnwrap(session.stoppedAt), sensorID: session.sensorID, readings: reading.readings)
         let form = CO2SessionAir(peopleChanges: air.peopleChanges, airChangedAt: air.airChangedAt, airChangedSources: air.airChangedSources,
                                  airCleanerRunning: air.airCleanerRunning)
-        let answers = CO2AirExchange.withRisk(CO2AirExchange.answers(session: session, minutes: minutes, air: form, volumeCubicMeters: 144, placement: nil),
-                                              air: form, volumeCubicMeters: 144, hours: CO2AirExchange.readingHours(minutes))
+        // The room's own size from its walls (144 cubic metres, as a Float sum gives it), as the CO2 page reads it.
+        let volume = try XCTUnwrap(DemoClassroom.make(now: now).geometry.dimensions?.volumeCubicMeters)
+        let answers = CO2AirExchange.withRisk(CO2AirExchange.answers(session: session, minutes: minutes, air: form, volumeCubicMeters: volume, placement: nil),
+                                              air: form, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes))
         XCTAssertEqual(air.exchange, answers.firm)
         XCTAssertEqual(air.riseAnswer, answers.rise)
         // CERN's fit for comparison, saved as Work Out saves it.
