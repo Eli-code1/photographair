@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-16 (build 87 archived after the release gate: 4,326 package tests and 218 screen tests passed; the UW app's first TestFlight build; the privacy policy is filled in and bundled, with its public copy in LabKey askidd_public; doors, windows, vents and heating use the lab's shared words (Lungfish Environmental Monitoring 4.18.0) and every export carries the list; nothing goes to the store or TestFlight until the owner says; everything stays local, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-17 (build 88 archived after the release gate: 4,337 package tests and 223 screen tests passed; MobileCLIP is gone, so the app is 22 MB instead of 90 MB; Look at the Demo Room has a finished sample CO2 reading; the name under the icon is PhotographAir in the archive and Indoor Air Mapper in the developer copy; nothing goes to the store or TestFlight until the owner says; everything stays local, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 87 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 88 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
