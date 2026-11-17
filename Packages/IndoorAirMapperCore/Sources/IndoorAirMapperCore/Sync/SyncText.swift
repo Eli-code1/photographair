@@ -62,7 +62,7 @@ public enum SyncText {
     public static let notSendingLine = "Not sending to the lab"
 
     /// Task 87: the last send was refused by the lab.
-    public static let labRefusedLine = "The lab didn't take the last send. It tries again."
+    public static let labRefusedLine = "The lab didn't take the last send, so the iPad will try again."
 
     static func filesLeftText(_ count: Int) -> String {
         "\(count) \(count == 1 ? "file" : "files") left"

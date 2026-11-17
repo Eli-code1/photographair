@@ -87,7 +87,7 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
         XCTAssertTrue(status.waitUntilExists(timeout: 5))
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The lab didn't take the last send. It tries again."), on: status, timeout: 15))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The lab didn't take the last send, so the iPad will try again."), on: status, timeout: 15))
         XCTAssertTrue(element("settings.syncPause", in: app).exists, "Settings still works")
         attachScreenshot("settings-sync-refused", of: app)
     }

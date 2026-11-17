@@ -48,7 +48,7 @@ final class SyncTextTests: XCTestCase {
             }
         }
         XCTAssertTrue(SyncText.footer.contains("sent to the lab"))
-        XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send. It tries again."), "task 87")
+        XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send, so the iPad will try again."), "task 87")
     }
 
     /// Task 88: the iPad sends while the app is open and for a short while after, so the footer says so.

@@ -107,6 +107,6 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: true, failedBefore: true, lastRefused: true), .sending(filesLeft: 4))
         XCTAssertEqual(SyncStatus(hold: .paused, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true), .paused)
         XCTAssertEqual(SyncStatus(hold: .wiFiOnly, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true), .labRefused)
-        XCTAssertEqual(SyncText.statusLine(.labRefused), "The lab didn't take the last send. It tries again.")
+        XCTAssertEqual(SyncText.statusLine(.labRefused), "The lab didn't take the last send, so the iPad will try again.")
     }
 }
