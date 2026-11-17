@@ -58,8 +58,10 @@ public enum PicturesForResearch {
         return String(format: "%04ld-%02ld-%02ld", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 
+    /// Polish pass 2026-11-16: "12 scan pictures, 3 vent pictures", the names of Settings' two picture switches
+    /// (Save scan pictures, Save vent pictures), in place of "12 pictures, 3 answered pictures".
     public static func countsLine(pictures: Int, answered: Int) -> String {
-        "\(pictures) \(pictures == 1 ? "picture" : "pictures"), \(answered) answered \(answered == 1 ? "picture" : "pictures")"
+        "\(pictures) scan \(pictures == 1 ? "picture" : "pictures"), \(answered) vent \(answered == 1 ? "picture" : "pictures")"
     }
 
     /// Rounded to whole megabytes (1 MB = 1,000,000 bytes), said before sharing.
