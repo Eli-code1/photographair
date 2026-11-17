@@ -209,7 +209,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertTrue(text.contains("In this policy, \"iPad\" means the iPad or iPhone the app runs on"))
         XCTAssertTrue(text.contains("## Who may use the app"))
-        XCTAssertTrue(text.contains("adult researchers and study staff"))
+        XCTAssertTrue(text.contains("Anyone 18 or older can use PhotographAir."))
         XCTAssertTrue(text.contains("## Before you scan"))
         XCTAssertTrue(text.contains("tell the people in the room"))
     }

@@ -6,7 +6,7 @@ Takes effect 15 November 2026.
 
 ## The short version
 
-PhotographAir helps researchers document rooms where indoor air is sampled. If you agree, the app sends what you record to the research lab. If you don't agree, the app works the same and sends nothing to the lab. You can change your answer at any time in Settings, under Sync. The data is used only for research. It's never sold, never given to advertisers or data brokers, and never made public.
+PhotographAir helps you document rooms where indoor air is sampled. If you agree, the app sends what you record to the research lab. If you don't agree, the app works the same and sends nothing to the lab. You can change your answer at any time in Settings, under Sync. The data is used only for research. It's never sold, never given to advertisers or data brokers, and never made public.
 
 In this policy, "iPad" means the iPad or iPhone the app runs on, and "we" means the research lab below.
 
@@ -18,7 +18,7 @@ For privacy questions, write to PhotographAir support at aerosolsenseprivacy@gma
 
 ## Who may use the app
 
-PhotographAir is for adult researchers and study staff, and for adults the study invites to use it. It's meant for use in the United States. It isn't meant for children, and we don't knowingly collect information about children.
+Anyone 18 or older can use PhotographAir. It's meant for use in the United States. It isn't meant for children, and we don't knowingly collect information about children.
 
 ## Before you scan
 
@@ -81,7 +81,7 @@ We keep the data until you ask for it to be deleted.
 
 - Turn sending off at any time in Settings, under Sync. A file that already reached the lab stays there.
 - Keep a room on the iPad: a room recorded while sending was off asks you once whether to send it.
-- Delete rooms, projects or the app to remove them from the iPad. This doesn't remove anything from the lab.
+- Delete a project (swipe left on its card on the Projects screen) to remove it and its rooms from the iPad, or delete the app to remove everything. This doesn't remove anything from the lab.
 - Ask us to delete what your iPad sent (below), or ask us any question about your data.
 
 ## Asking for your data to be deleted
