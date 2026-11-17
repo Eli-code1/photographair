@@ -1,5 +1,15 @@
 [
   {
+    "build": 88,
+    "date": "2026-11-17",
+    "title": "A sample CO2 reading in the demo",
+    "lines": [
+      "Look at the Demo Room now has a finished sample CO2 reading in Classroom 101, so the CO2 chart and the air exchange answer show without a sensor.",
+      "The app is much smaller to download.",
+      "The help on which devices can scan rooms now lists the iPhone Pro models with LiDAR."
+    ]
+  },
+  {
     "build": 87,
     "date": "2026-11-16",
     "title": "PhotographAir from UW-Madison",
