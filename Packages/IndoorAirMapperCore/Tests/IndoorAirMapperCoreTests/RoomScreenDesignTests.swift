@@ -49,7 +49,10 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheLinesAreInTheTable() {
         XCTAssertEqual(AppMessage.roomScreenLines.kind, .information)
         XCTAssertEqual(AppMessage.roomScreenLines.place, .roomScreen)
-        XCTAssertEqual(AppMessage.roomScreenLines.texts, ["Name", "Number", "History", "No changes", "3 changes"])
+        XCTAssertEqual(AppMessage.roomScreenLines.texts, ["Name", "Number", "History", "No changes", "3 changes", RoomScreenText.historyFooter])
+        // Polish pass 2026-11-16: the History page's footer says what a person can do, with contractions or none needed.
+        XCTAssertEqual(RoomScreenText.historyFooter, "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it.")
+        XCTAssertFalse(RoomScreenText.historyFooter.contains("cannot"))
         for message in [AppMessage.roomScreenLines, .roomSessionActive, .roomComeBack] {
             for text in message.texts {
                 for word in ["ar session", "annotat", "ar placing", "feature", "\u{2014}", "!"] {

@@ -587,7 +587,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton]
         case .roomScreenLines:
             return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
-                    RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
+                    RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3), RoomScreenText.historyFooter]
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
         case .scanPrivacyNote:

@@ -43,6 +43,9 @@ public enum RoomScreenText {
     public static let numberLabel = "Number"
     /// The one row that opens the log of changes of doors, windows and the heating answer.
     public static let historyTitle = "History"
+    /// Polish pass 2026-11-16: the footer of the History page, from the package (it was written in the view), with what
+    /// a person can do in place of "Entries cannot be deleted".
+    public static let historyFooter = "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it."
 
     /// The value of the History row: "No changes", "1 change", "3 changes".
     public static func historyValue(count: Int) -> String {
