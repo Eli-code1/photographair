@@ -326,40 +326,57 @@ struct HVACCandidateRowView: View {
                         .detailLine()
                         .accessibilityIdentifier("hvacReview.note.\(row.number)")
                 }
-                if row.rejectedBefore != nil {
-                    HStack {
-                        Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
-                            Task { await model.bringBack(row) }
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(model.savingCandidateID != nil)
-                        .accessibilityIdentifier("hvacReview.bringBack.\(row.number)")
-                        Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
-                    }
-                    .padding(.top, 4)
-                } else {
-                HStack {
-                    Button(HVACCandidateText.ventButton, action: onConfirm)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
-                        .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
-                    // Task b80 (item 24): a normal answer that can be brought back, so not red.
-                    Button(HVACCandidateText.notAVentButton) {
-                        Task { await model.reject(row) }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(model.savingCandidateID != nil)
-                    .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
-                    Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
+                // Task b106: the buttons in one line where they fit (the iPad), else one under the other, so on an
+                // iPhone no word breaks letter by letter. A word never wraps inside a button.
+                ViewThatFits(in: .horizontal) {
+                    HStack { decisionButtons(showInRoomIconOnly: false) }
+                    VStack(alignment: .leading, spacing: 8) { decisionButtons(showInRoomIconOnly: false) }
+                    VStack(alignment: .leading, spacing: 8) { decisionButtons(showInRoomIconOnly: true) }
                 }
                 .padding(.top, 4)
-                }
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Bring Back and Show in Room for a row rejected before; Vent, Not a Vent and Show in Room for the others.
+    @ViewBuilder
+    private func decisionButtons(showInRoomIconOnly: Bool) -> some View {
+        if row.rejectedBefore != nil {
+            Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
+                Task { await model.bringBack(row) }
+            }
+            .buttonStyle(.bordered)
+            .fixedSize()
+            .disabled(model.savingCandidateID != nil)
+            .accessibilityIdentifier("hvacReview.bringBack.\(row.number)")
+        } else {
+            Button(HVACCandidateText.ventButton, action: onConfirm)
+                .buttonStyle(.borderedProminent)
+                .fixedSize()
+                .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
+            // Task b80 (item 24): a normal answer that can be brought back, so not red.
+            Button(HVACCandidateText.notAVentButton) {
+                Task { await model.reject(row) }
+            }
+            .buttonStyle(.bordered)
+            .fixedSize()
+            .disabled(model.savingCandidateID != nil)
+            .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
+        }
+        // The last way to fit a narrow row: the cube alone, its name still read by VoiceOver.
+        if showInRoomIconOnly {
+            showInRoomButton.labelStyle(.iconOnly)
+        } else {
+            showInRoomButton
+        }
+    }
+
+    private var showInRoomButton: some View {
+        Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
+            .buttonStyle(.bordered)
+            .fixedSize()
+            .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
     }
 }
