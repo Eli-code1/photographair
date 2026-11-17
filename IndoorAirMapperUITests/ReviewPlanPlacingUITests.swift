@@ -150,8 +150,10 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         XCTAssertTrue(element("review.place.banner", in: app).exists)
         capture("t45-drag-after-portrait")
 
-        // Elsewhere a one-finger move still turns the view.
-        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85)))
+        // Elsewhere a one-finger move still turns the view. On an iPhone the low band of the view
+        // holds Reset, 3D and Top, so the move starts higher there.
+        let row: CGFloat = scene.frame.width < 600 ? 0.6 : 0.85
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: row)).press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: row)))
         sleep(1)
         XCTAssertNotEqual(scene.value as? String, cameraBefore)
     }

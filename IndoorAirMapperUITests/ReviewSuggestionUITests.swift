@@ -193,9 +193,12 @@ final class ReviewSuggestionUITests: XCTestCase {
         why.assertCloses("Why here? closes with Done", staysGoneFor: 2)
 
         // Design batch C (J27): no About This Guidance sheet; Why here? shows the principles per spot.
-        for _ in 0..<3 { panel.swipeUp() }
+        // The list is short on an iPhone (half the screen, with Place Here pinned under it), so it
+        // takes more swipes to reach its end there.
+        let placeByHand = element("review.suggestion.placeByHand", in: app)
+        for _ in 0..<8 where !(placeByHand.exists && placeByHand.isHittable) { panel.swipeUp() }
         XCTAssertFalse(element("review.suggestion.about", in: app).exists, "No About sheet")
-        XCTAssertTrue(element("review.suggestion.placeByHand", in: app).exists, "Place by Hand stays")
+        XCTAssertTrue(placeByHand.exists, "Place by Hand stays")
         capture("c-suggestion-panel-bottom")
     }
 
