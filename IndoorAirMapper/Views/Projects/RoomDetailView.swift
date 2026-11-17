@@ -609,16 +609,16 @@ private struct RoomMetadataFields: View {
         }
 
         Section {
-            LabeledContent {
+            // Polish pass 2026-11-16: on an iPhone the label was cut off at the bottom of its row (LabeledContent
+            // kept the row one line high). A plain row with a narrow number field gives the label the room it needs,
+            // and a long Dynamic Type label wraps and the row grows.
+            HStack(spacing: 12) {
+                Text("Approximate occupants")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 TextField("Approximate occupants", text: $values.occupancyText, prompt: Text("24"))
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
-                    // Task 85: the field takes what the label leaves, so the label is whole on an iPhone.
-                    .layoutPriority(-1)
-                    .frame(minWidth: 60)
-            } label: {
-                Text("Approximate occupants")
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 80)
             }
             // Build 82 (the owner): the Activity field is out for now, since it confused more than it helped. A
             // room that has one keeps it: it stays in the record and the export.
