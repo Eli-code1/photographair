@@ -306,9 +306,11 @@ struct ScanFailureView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            // Task b106: warnings never frighten, so a grey mark as the Export screen's failure has, not an
+            // orange triangle. The message says what to do.
+            Image(systemName: "exclamationmark.circle")
                 .font(.system(size: 48))
-                .foregroundStyle(.orange)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(message)
                 .accessibilityIdentifier("scan.errorMessage")

@@ -502,7 +502,7 @@ final class AnnotateFormsUITests: XCTestCase {
         // Design batch E (review D, H11): no footer while the position is saved.
         XCTAssertFalse(element("annotate.photo.poseNote").exists)
         element("harness.frameUnverified").tap()
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label BEGINSWITH 'The camera position is not saved'"), on: element("annotate.photo.poseNote"), timeout: 5), "the footer did not change")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label BEGINSWITH \"The camera position isn't saved\""), on: element("annotate.photo.poseNote"), timeout: 5), "the footer did not change")
         element("annotate.photo.save").tap()
         waitForSheetGone("annotate.photo.note")
         XCTAssertEqual(count("photos"), before + 1, "the picture itself is saved")

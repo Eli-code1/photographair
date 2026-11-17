@@ -137,7 +137,7 @@ private struct ReviewPlacementFormShell<Fields: View>: View {
                 } header: {
                     Text("Position")
                 } footer: {
-                    Text("Placed on the room model. The height comes from the model and is not typed.")
+                    Text(ReviewScreenText.placedOnTheModelNote)
                 }
             }
             .navigationTitle(title)

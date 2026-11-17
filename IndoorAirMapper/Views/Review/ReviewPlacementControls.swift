@@ -33,6 +33,9 @@ struct ReviewAddMenu: View {
 /// is done by dragging the ghost; orbit, pan, and zoom keep working around them.
 struct ReviewPlacementOverlay: View {
     let model: RoomReviewModel
+    /// False on an iPhone: there the banner sits in the panel under the 3D view
+    /// (`ReviewPlacementPanel`), so it never covers the room, and only the height column stays here.
+    var showsBanner = true
 
     var body: some View {
         if let session = model.placementSession {
@@ -40,7 +43,9 @@ struct ReviewPlacementOverlay: View {
                 if session.placement != nil {
                     ReviewHeightControls(model: model)
                 }
-                ReviewPlacementBanner(model: model, session: session)
+                if showsBanner {
+                    ReviewPlacementBanner(model: model, session: session)
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -48,7 +53,51 @@ struct ReviewPlacementOverlay: View {
     }
 }
 
+/// The owner (2026-11-17): on an iPhone the banner covered much of the half-height 3D view. There
+/// it takes the panel's place under the view while placing: what to do and what was hit scroll, and
+/// Cancel and Place Here stay pinned at the bottom, as Place Here does under Suggested Spots.
+struct ReviewPlacementPanel: View {
+    let model: RoomReviewModel
+    let session: ReviewPlacementSession
+
+    var body: some View {
+        ScrollView {
+            ReviewPlacementDetails(model: model, session: session)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ReviewPlacementActions(model: model, session: session)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Color(uiColor: .systemBackground))
+                .overlay(alignment: .top) { Divider() }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.place.banner")
+    }
+}
+
 private struct ReviewPlacementBanner: View {
+    let model: RoomReviewModel
+    let session: ReviewPlacementSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ReviewPlacementDetails(model: model, session: session)
+            ReviewPlacementActions(model: model, session: session)
+        }
+        .padding(12)
+        .frame(maxWidth: 360, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.place.banner")
+    }
+}
+
+/// What to do, the surface choice, what was hit, and Suggest a Spot: the banner's words.
+private struct ReviewPlacementDetails: View {
     let model: RoomReviewModel
     let session: ReviewPlacementSession
 
@@ -90,34 +139,39 @@ private struct ReviewPlacementBanner: View {
                         .accessibilityIdentifier("review.place.gestureHint")
                 }
             }
-            if let placement = session.placement, !placement.canBeRaised {
+            // Task b106: said once on screen. While Suggested Spots is open its panel says it, in place of the tripod switch.
+            if let placement = session.placement, !placement.canBeRaised, model.suggestionState == nil {
                 Text(RoomModelPlacementText.cannotBeRaised)
                     .font(.callout)
                     .accessibilityIdentifier("review.place.noRaise")
             }
             ReviewSuggestSpotButton(model: model)
-            HStack(spacing: 10) {
-                Button("Cancel", role: .cancel) { model.cancelPlacement() }
-                    .buttonStyle(.bordered)
-                    .disabled(session.isSaving)
-                    .accessibilityIdentifier("review.place.cancel")
-                // Task b80 (item 17): one Place Here on screen. While Suggested Spots shows its own under
-                // the panel, that one is it (it places the ghost where it stands, as this one does).
-                if !ReviewUseSpotBar.isShown(for: model) {
-                    Button("Place Here") { Task { await model.confirmPlacement() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(session.placement == nil || session.isSaving)
-                        .accessibilityIdentifier("review.place.confirm")
-                }
-            }
-            // At least 44 points high, like every control while placing.
-            .controlSize(.large)
         }
-        .padding(12)
-        .frame(maxWidth: 360, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("review.place.banner")
+    }
+}
+
+/// Cancel and Place Here.
+private struct ReviewPlacementActions: View {
+    let model: RoomReviewModel
+    let session: ReviewPlacementSession
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button("Cancel", role: .cancel) { model.cancelPlacement() }
+                .buttonStyle(.bordered)
+                .disabled(session.isSaving)
+                .accessibilityIdentifier("review.place.cancel")
+            // Task b80 (item 17): one Place Here on screen. While Suggested Spots shows its own under
+            // the panel, that one is it (it places the ghost where it stands, as this one does).
+            if !ReviewUseSpotBar.isShown(for: model) {
+                Button("Place Here") { Task { await model.confirmPlacement() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(session.placement == nil || session.isSaving)
+                    .accessibilityIdentifier("review.place.confirm")
+            }
+        }
+        // At least 44 points high, like every control while placing.
+        .controlSize(.large)
     }
 }
 

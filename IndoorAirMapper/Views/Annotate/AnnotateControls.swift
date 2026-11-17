@@ -181,7 +181,7 @@ struct AnnotateSelectionPanel: View {
                     .accessibilityIdentifier("annotate.selection.confirmDelete")
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes it from the saved room. It cannot be undone.")
+                Text(ReviewScreenText.deleteMessage)
             }
         }
     }

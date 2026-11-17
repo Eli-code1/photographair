@@ -61,21 +61,28 @@ struct ModelExportView: View {
         case .done(let result):
             ModelExportResultView(result: result, explanation: kind.explanation)
         case .failed(let message):
-            VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.orange)
-                Text(message)
-                    .accessibilityIdentifier("modelExport.errorMessage")
-                Button("Try Again") {
-                    Task { await viewModel.run() }
+            // Task b106: a grouped list as the project export's failure has: the message on the background, with the
+            // same calm grey mark, and Try Again as the one white row.
+            List {
+                Section {
+                    Label {
+                        Text(message)
+                            .accessibilityIdentifier("modelExport.errorMessage")
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .plainLine()
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("modelExport.retryButton")
-                Spacer()
+                Section {
+                    Button("Try Again", systemImage: "arrow.clockwise") {
+                        Task { await viewModel.run() }
+                    }
+                    .accessibilityIdentifier("modelExport.retryButton")
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
+            .listSectionSpacing(.compact)
         }
     }
 
