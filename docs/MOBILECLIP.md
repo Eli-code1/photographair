@@ -44,7 +44,9 @@ The device self test `hvac` prints the milliseconds per picture and the load tim
 - The text model (`mobileclip_s2_text.mlpackage`, 126.9 MB). The prompts are fixed, so their numbers are made once on a Mac. The text model is not in the repository or the app.
 - The owner's pictures, labels, and measurements. They are not in the repository or the app.
 
-Nothing leaves the iPad: the model runs on the device. The privacy manifest is unchanged.
+The model and the pictures it reads stay on the iPad: the model runs on the device. The look it gives does leave: it is saved as `ventLook` in exports (hvac-answers.json), and it goes to the lab, after a yes, in hvac-candidates.json and the sidecars of answered pictures. The look is never a label, a filter or a training target for the lab's own vent detector: only a person's answers are. The privacy manifest is unchanged.
+
+The weights license allows use "exclusively for Research Purposes" (legal-review-2026-11-16-mobileclip.md in the controller's folder). TestFlight to the lab, its collaborators and study participants fits it. A public App Store release needs the university's legal office to agree first; until then a store build leaves the model out (the app runs without it, with the rules for no look).
 
 ## The license and its duties
 
