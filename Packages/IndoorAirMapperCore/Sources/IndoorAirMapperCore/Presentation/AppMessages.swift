@@ -559,6 +559,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     PhotoCategoryChoices.displayName(.hvac), VentFormText.sizeTitle, VentFormText.change, VentFormText.done,
                     VentFormText.notKnown, VentFormText.directionTitle]
                 + HVACType.allCases.map(AnnotateSaveFeedback.ventName)
+                // Task b106: the photo form's line and the delete question's message.
+                + PhotoFormText.allTexts + [ReviewScreenText.deleteMessage]
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,
@@ -568,6 +570,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + [HVACSurfaceContext.ceiling, .upperWall, .lowerWall, .floor, .unknown].map(ReviewListText.place) + [ReviewListText.wall]
                 // Task b102, fix round: one door's or window's choices.
                 + SurfaceOpeningState.allCases.map(OpeningStateText.title)
+                // Task b106: the texts that were written in the views.
+                + ReviewScreenText.allTexts
         case .ventListWords:
             return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
                     HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,

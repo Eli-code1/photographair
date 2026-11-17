@@ -77,7 +77,7 @@ struct ReviewInspectorView: View {
             .accessibilityIdentifier("review.inspector.confirmDelete")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes it from the saved room. It cannot be undone.")
+            Text(ReviewScreenText.deleteMessage)
         }
     }
 

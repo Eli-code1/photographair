@@ -95,11 +95,11 @@ struct ReviewUseSpotBar: View {
     private func hint(_ state: ReviewSuggestionState) -> some View {
         if state.useFailed {
             // Task b80 (item 17): a "tap elsewhere" hint, so calm, with a mark, not red.
-            Label("Nothing on the room model is below this spot, so it cannot be placed there. Tap a surface instead.", systemImage: "info.circle")
+            Label(ReviewScreenText.spotHasNothingBelow, systemImage: "info.circle")
                 .foregroundStyle(Color.primary)
                 .accessibilityIdentifier("review.suggestion.useFailed")
         } else if state.selectedID == nil, !state.isComputing {
-            Text("Pick a spot on the model or in the list first.")
+            Text(ReviewScreenText.pickASpotFirst)
                 .foregroundStyle(.secondary)
         }
     }

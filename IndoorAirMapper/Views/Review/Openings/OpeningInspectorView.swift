@@ -49,7 +49,7 @@ struct OpeningInspectorView: View {
                 }
             } footer: {
                 if item.kind == .door {
-                    Text("The scan does not show which side the hinges are on or which way the door swings. The drawing guesses; these buttons change the guess.")
+                    Text(ReviewScreenText.doorGuessNote)
                 }
             }
         }

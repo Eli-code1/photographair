@@ -164,7 +164,7 @@ struct PhotoForm: View {
                     } footer: {
                         // H11: no footer when the position is saved; the one line only when it is not.
                         if !model.photoPoseWillBeStored {
-                            Text("The camera position is not saved with this photo, because the iPad's position in the room was not certain.")
+                            Text(PhotoFormText.poseNotSaved)
                                 .accessibilityIdentifier("annotate.photo.poseNote")
                         }
                     }
