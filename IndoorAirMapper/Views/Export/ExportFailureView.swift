@@ -13,19 +13,27 @@ struct ExportFailureView: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // Task b80 (item 16): warnings never frighten, so a grey mark, as the scan's notes have, not a
-            // large red triangle. The project is still saved and the export can be tried again.
-            Image(systemName: "exclamationmark.circle")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(message)
-                .accessibilityIdentifier("export.errorMessage")
-            Button("Try Export Again", action: retry)
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("export.retryButton")
+        // Task b106: a grouped list like the finished export and every other screen, so the grey background and the
+        // margins match: the message as a plain line on the background, and Try Export Again as the one white row.
+        List {
+            Section {
+                // Task b80 (item 16): warnings never frighten, so a grey mark, as the scan's notes have, not a
+                // large red triangle. The project is still saved and the export can be tried again.
+                Label {
+                    Text(message)
+                        .accessibilityIdentifier("export.errorMessage")
+                } icon: {
+                    Image(systemName: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .plainLine()
+            }
+            Section {
+                Button("Try Export Again", systemImage: "arrow.clockwise", action: retry)
+                    .accessibilityIdentifier("export.retryButton")
+            }
         }
-        .padding()
+        .listSectionSpacing(.compact)
     }
 }

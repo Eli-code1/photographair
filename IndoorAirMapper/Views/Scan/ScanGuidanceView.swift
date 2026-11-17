@@ -27,6 +27,9 @@ struct ScanGuidanceView: View {
                     .font(.body)
                 }
             }
+            // Task b106: the full width of the column, so the lines start on the same left edge as the privacy note
+            // under them (centered on their own they stood further in).
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("scan.guidanceText")
 
