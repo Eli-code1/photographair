@@ -8,7 +8,8 @@ public enum HVACSureCandidateConstants {
     public static let minimumSightingsWithLook = 8
     /// The look a sure candidate has at least.
     public static let minimumLook = 0.5
-    /// Without a look the sightings have to say more.
+    /// Without a look the sightings have to say more. Task b104: every new candidate from build 88
+    /// on, since the app no longer makes a look.
     public static let minimumSightingsWithoutLook = 12
 }
 
