@@ -4,7 +4,7 @@ import Foundation
 /// screen still has them after the app was closed. They are suggestions, not annotations.
 public struct HVACCandidatesDocument: Codable, Equatable, Sendable, SchemaVersionedDocument {
     /// Task 52: version 2 adds the look of each picture (`ventLook`). Version 1 files are read as
-    /// they are; their pictures get a look when the list is opened.
+    /// they are. Task b104: from build 88 no new look is made, so new files have none.
     public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int

@@ -7,8 +7,7 @@ extension HVACDetectionPipeline {
     /// session's memory while the room is being detected, otherwise from candidate-thumbnails/ and
     /// hvac-candidates.json. Candidates without a thumbnail (older data) are simply missing.
     /// Task 41: every picture comes with its look; a picture of an older file, or one not saved
-    /// yet, gets it here, once per picture, off the main thread. Task 52: so does one that has the
-    /// labels but not the look of MobileCLIP.
+    /// yet, gets it here, once per picture, off the main thread.
     func thumbnailSources(projectID: UUID, roomID: UUID) async -> [UUID: (data: Data, info: HVACCandidateThumbnailInfo)] {
         var result: [UUID: (data: Data, info: HVACCandidateThumbnailInfo)] = [:]
         let room = RoomKey(projectID: projectID, roomID: roomID)

@@ -111,6 +111,14 @@ import Observation
     /// What a store without files keeps, by room, for looking through all the rooms.
     static var keptSessions: [UUID: [CO2Session]] { memory.mapValues(\.sessions) }
 
+    /// Task b103: the demo room's sample reading in a store without files (UI tests), as a store with files keeps it
+    /// in the room's folder (`DemoSeeder`). Added once, beside whatever the room already keeps.
+    static func keep(sample: DemoCO2Reading) {
+        let kept = memory[sample.session.roomID] ?? Memory()
+        guard let added = sample.adding(to: kept.sessions, readings: kept.readings) else { return }
+        memory[sample.session.roomID] = Memory(chosen: kept.chosen, readings: added.readings, sessions: added.sessions)
+    }
+
     #if DEBUG
     /// UI tests: readings a store without files already has when the app opens.
     static func debugKeep(sessions: [CO2Session], roomID: UUID) {

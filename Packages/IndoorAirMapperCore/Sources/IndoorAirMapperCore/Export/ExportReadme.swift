@@ -91,9 +91,10 @@ enum ExportReadme {
                                   from (rectangle, a rectangle found inside the box, or
                                   detectorPlane, the box laid on the surface at its center),
                                   the labels Apple's image
-                                  recognition gave its picture, and ventLook, how much the
-                                  picture looked like an air vent to Apple's MobileCLIP model,
-                                  from 0 to 1). answeredDuringScan is true for a candidate
+                                  recognition gave its picture, and, in answers of build 87 or
+                                  before only, ventLook, how much the picture looked like an air
+                                  vent to an image model the app no longer carries, from 0 to 1).
+                                  answeredDuringScan is true for a candidate
                                   the user dismissed with the X on its outline during the scan.
                                   For a vent added
                                   by hand it says why the app had not offered it, or that the app

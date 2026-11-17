@@ -7,14 +7,12 @@ import Vision
 /// once per picture (when it is saved or replaced, or when an older one is first shown), never per
 /// camera frame, and never on the main thread. What decides with it is in the package
 /// (`HVACPictureLook`, `HVACLikeness`). The picture is not kept and nothing of it is logged.
-/// Task 52: and MobileCLIP's look of it (`MobileCLIPImageModel`, `HVACPictureLookScore`).
+/// Task b104: Vision only. No look of an image model is made, so `ventLook` stays nil.
 enum HVACPictureLookAnalyzer {
     struct Result: Sendable {
         var look: HVACPictureLook
         var classifyMilliseconds: Double
         var featurePrintMilliseconds: Double
-        /// The image model's own time for the picture, without the first load. Nil without a look.
-        var ventLookMilliseconds: Double?
     }
 
     /// Nil when Vision could do neither. The stored picture has no orientation of its own, and it is
@@ -28,25 +26,14 @@ enum HVACPictureLookAnalyzer {
         let classifiedAt = ContinuousClock.now
         let printed = (try? handler.perform([printRequest])) != nil
         let printedAt = ContinuousClock.now
-        let ventLook = makeVentLook(jpeg: jpeg)
-        guard classified || printed || ventLook != nil else { return nil }
+        guard classified || printed else { return nil }
         let labels = (classify.results ?? []).map { HVACVisionLabel(identifier: $0.identifier, confidence: Double($0.confidence)) }
         let print = printRequest.results?.first.flatMap { observation in makePrint(of: observation, revision: printRequest.revision) }
         return Result(
-            look: HVACPictureLook(labels: HVACPictureLook.keptLabels(labels), featurePrint: print, ventLook: ventLook?.look,
-                                  ventLookRevision: ventLook == nil ? nil : MobileCLIPImageModel.prompts?.revision),
+            look: HVACPictureLook(labels: HVACPictureLook.keptLabels(labels), featurePrint: print),
             classifyMilliseconds: milliseconds(classifiedAt - started),
-            featurePrintMilliseconds: milliseconds(printedAt - classifiedAt),
-            ventLookMilliseconds: ventLook?.milliseconds
+            featurePrintMilliseconds: milliseconds(printedAt - classifiedAt)
         )
-    }
-
-    /// Nil without the prompt vectors or the image model: the candidates then rank as before.
-    private static func makeVentLook(jpeg: Data) -> (look: Double, milliseconds: Double)? {
-        guard let prompts = MobileCLIPImageModel.prompts,
-              let embedding = MobileCLIPImageModel.shared.embedding(jpeg: jpeg),
-              let look = HVACPictureLookScore.ventLook(embedding: embedding.values, prompts: prompts) else { return nil }
-        return (look, embedding.milliseconds)
     }
 
     /// The numbers of the observation as 32 bit floats, whichever element type Vision used.

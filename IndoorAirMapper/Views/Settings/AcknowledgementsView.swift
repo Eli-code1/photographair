@@ -1,22 +1,14 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task 52, point 5: the duties of the Apple Machine Learning Research Model License, one tap
-/// from Settings: the attribution notice, the agreement in full, and the MIT notice of Apple's
-/// MobileCLIP code. Plain text; the two license files are read from the app as they are.
-/// Build 83: laid out like the privacy policy and Release Notes (`ReadingPage`).
+/// The notices of what the app is built on, one tap from Settings: the CAiMIRA port with its license,
+/// and the trademarks. Plain text; the license file is read from the app as it is. Build 83: laid out
+/// like the privacy policy and Release Notes (`ReadingPage`). Task b104: the image model's sections went
+/// with the model.
 struct AcknowledgementsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: ReadingPage.spacing) {
-                heading(AcknowledgementsText.modelSection)
-                Text(AcknowledgementsText.modelNotice)
-                    .accessibilityIdentifier("acknowledgements.modelNotice")
-                Text(AcknowledgementsText.modelUse)
-                    .foregroundStyle(.secondary)
-                licenseText("MobileCLIP-LICENSE_MODELS")
-                    .accessibilityIdentifier("acknowledgements.modelLicense")
-
                 // Task 84a: the CAiMIRA model, ported into the app (docs/CAIMIRA.md).
                 heading(AcknowledgementsText.caimiraSection)
                 Text(AcknowledgementsText.caimiraNotice)
@@ -26,12 +18,6 @@ struct AcknowledgementsView: View {
                 // Task b100 (N1): the license text, with CERN's own line first (Apache 4(a)).
                 licenseText(AcknowledgementsText.caimiraLicenseFile)
                     .accessibilityIdentifier("acknowledgements.caimiraLicense")
-
-                heading(AcknowledgementsText.codeSection)
-                Text(AcknowledgementsText.codeUse)
-                    .foregroundStyle(.secondary)
-                licenseText("MobileCLIP-LICENSE")
-                    .accessibilityIdentifier("acknowledgements.codeLicense")
 
                 // Build 87: whose names the screens use, and that the app is none of theirs.
                 heading(AcknowledgementsText.trademarksSection)
