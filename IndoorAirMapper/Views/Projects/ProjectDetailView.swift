@@ -200,6 +200,8 @@ private struct RoomRow: View {
                 // Task 66: a room not yet scanned offers its scan directly.
                 Button(scanAction, systemImage: "camera.viewfinder", action: onScan)
                     .buttonStyle(.bordered)
+                    // Polish pass 2026-11-16: one line on an iPhone too (it broke into "Scan" over "Room").
+                    .fixedSize()
                     .disabled(!canScan)
                     .accessibilityIdentifier("project.scanRoom.\(summary.room.name)")
                 RowChevron()
