@@ -94,12 +94,12 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         capture("t45-top-ceiling-chosen-portrait")
 
         probe("ceilingPlan", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertEqual(description(in: app), "On Ceiling, 3.00 m above the floor")
+        XCTAssertEqual(description(in: app), "On the ceiling, 3.00 m above the floor")
         capture("t45-top-vent-on-ceiling-portrait")
 
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
-        XCTAssertEqual(description(in: app), "On Ceiling, 3.00 m above the floor")
+        XCTAssertEqual(description(in: app), "On the ceiling, 3.00 m above the floor")
         capture("t45-top-vent-on-ceiling-landscape")
 
         // In 3D the ceiling stays drawn, see-through, while it is the target.

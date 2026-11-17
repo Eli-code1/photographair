@@ -251,13 +251,14 @@ public enum RoomModelPlacementText {
         }
     }
 
-    /// "On Table, 0.75 m above the floor". After a nudge the ghost may no longer touch that
-    /// surface, so it says "Near".
+    /// "On the Table, 0.75 m above the floor", "On the ceiling, 3.00 m above the floor". After a nudge the ghost may
+    /// no longer touch that surface, so it says "Near". Task b106: with "the", as the sampler's lines say "on the Table";
+    /// the parts of the room in lower case, a piece of furniture by the name its label has in the drawing.
     public static func description(of placement: RoomModelPlacement, geometry: RoomGeometry?, locale: Locale = .current) -> String {
         if case .sampler = placement.kind { return samplerDescription(of: placement, geometry: geometry, locale: locale) }
-        let place = "\(placement.isNudged ? "Near" : "On") \(name(of: placement.hit.target))"
+        let place = "\(placement.isNudged ? "Near" : "On") \(sentenceName(of: placement.hit.target))"
         guard let height = DerivedMetrics.heightAboveFloor(of: placement.position, geometry: geometry) else {
-            return "\(place). Height above the floor not available."
+            return "\(place). Its height above the floor isn't known."
         }
         return "\(place), \(LocalizedNumberParser.formatMeters(height, locale: locale)) above the floor"
     }
@@ -268,7 +269,7 @@ public enum RoomModelPlacementText {
     /// centimeters over a mattress read as a gap).
     private static func samplerDescription(of placement: RoomModelPlacement, geometry: RoomGeometry?, locale: Locale) -> String {
         guard let height = DerivedMetrics.heightAboveFloor(of: placement.position, geometry: geometry) else {
-            return "Intake height above the floor not available."
+            return "The intake's height above the floor isn't known."
         }
         var text = "Intake \(LocalizedNumberParser.formatMeters(height, locale: locale)) above the floor"
         if let geometry, let below = SamplerStand.surfaceBelow(placement.position, geometry: geometry) {
@@ -299,6 +300,21 @@ public enum RoomModelPlacementText {
         if children.contains(.window) { return "Facing the window wall" }
         if children.contains(.door) { return "Facing the door wall" }
         return nil
+    }
+
+    /// Task b106: the name inside a sentence, "the ceiling", "the wall", "the Table", "the side of the Table".
+    public static func sentenceName(of target: RoomModelHitTarget) -> String {
+        switch target {
+        case .ceiling, .surface:
+            return "the \(name(of: target).lowercased())"
+        case .object(let category, _, let face):
+            let object = objectName(category)
+            switch face {
+            case .top: return "the \(object)"
+            case .side: return "the side of the \(object)"
+            case .bottom: return "the underside of the \(object)"
+            }
+        }
     }
 
     public static func name(of target: RoomModelHitTarget) -> String {

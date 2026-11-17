@@ -66,23 +66,23 @@ final class RoomModelPlacementTests: XCTestCase {
 
     func testBannerNamesTheTableAndTheDerivedHeight() {
         let placement = RoomModelPlacement(hit: hit(.object(category: "table", id: tableID, face: .top), at: SIMD3<Float>(0.2, 0.75, 0.1)))
-        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "On Table, 0.75 m above the floor")
+        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "On the Table, 0.75 m above the floor")
     }
 
     func testBannerSaysNearAfterANudge() {
         var placement = RoomModelPlacement(hit: hit(.object(category: "table", id: tableID, face: .top), at: SIMD3<Float>(0.2, 0.75, 0.1)))
         for _ in 0..<5 { placement.nudge(.up, cameraRight: SIMD3<Float>(1, 0, 0), geometry: nil) }
-        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "Near Table, 0.80 m above the floor")
+        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "Near the Table, 0.80 m above the floor")
     }
 
     func testBannerFollowsTheLocale() {
         let placement = RoomModelPlacement(hit: hit(.ceiling, at: SIMD3<Float>(0, 3, 0)))
-        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: Locale(identifier: "de_DE")), "On Ceiling, 3,00 m above the floor")
+        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: Locale(identifier: "de_DE")), "On the ceiling, 3,00 m above the floor")
     }
 
     func testBannerWithoutAFloorToMeasureFrom() {
         let placement = RoomModelPlacement(hit: hit(.surface(kind: .wall, id: UUID()), at: SIMD3<Float>(0, 1, 0)))
-        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: nil, locale: english), "On Wall. Height above the floor not available.")
+        XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: nil, locale: english), "On the wall. Its height above the floor isn't known.")
     }
 
     func testNamesForEverySurfaceAndObjectFace() {
@@ -98,6 +98,16 @@ final class RoomModelPlacementTests: XCTestCase {
         XCTAssertEqual(RoomModelPlacementText.name(of: .object(category: "table", id: id, face: .bottom)), "Underside of Table")
         XCTAssertEqual(RoomModelPlacementText.name(of: .object(category: "washerDryer", id: id, face: .top)), "Washer dryer")
         XCTAssertEqual(RoomModelPlacementText.name(of: .object(category: "", id: id, face: .top)), "Object")
+    }
+
+    /// Task b106: inside a sentence with "the"; the parts of the room in lower case, furniture by its label's name.
+    func testNamesInASentence() {
+        let id = UUID()
+        XCTAssertEqual(RoomModelPlacementText.sentenceName(of: .ceiling), "the ceiling")
+        XCTAssertEqual(RoomModelPlacementText.sentenceName(of: .surface(kind: .wall, id: id)), "the wall")
+        XCTAssertEqual(RoomModelPlacementText.sentenceName(of: .object(category: "table", id: id, face: .top)), "the Table")
+        XCTAssertEqual(RoomModelPlacementText.sentenceName(of: .object(category: "storage", id: id, face: .side)), "the side of the Storage")
+        XCTAssertEqual(RoomModelPlacementText.sentenceName(of: .object(category: "table", id: id, face: .bottom)), "the underside of the Table")
     }
 
     func testInstructionsInPlainWords() {

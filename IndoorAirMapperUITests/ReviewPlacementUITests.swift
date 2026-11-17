@@ -165,7 +165,7 @@ final class ReviewPlacementUITests: XCTestCase {
 
         element("review.debug.lookUpFromInside", in: app).tap()
         tapProbe("ceiling", in: app)
-        XCTAssertEqual(description(in: app), "On Ceiling, 3.00 m above the floor")
+        XCTAssertEqual(description(in: app), "On the ceiling, 3.00 m above the floor")
         capture("t24-ghost-on-ceiling")
 
         element("review.place.confirm", in: app).tap()
