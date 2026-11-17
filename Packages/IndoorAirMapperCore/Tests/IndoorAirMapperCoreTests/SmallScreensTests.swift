@@ -26,9 +26,12 @@ final class SmallScreensTests: XCTestCase {
         XCTAssertEqual(HVACCandidateText.errorTitle, AlertTitles.changeNotSaved)
         for title in AlertTitles.all {
             XCTAssertFalse(title.lowercased().contains("something went wrong"), title)
-            XCTAssertTrue(title.hasSuffix("Not Loaded") || title.hasSuffix("Not Saved") || title.hasSuffix("Not Deleted") || title.hasSuffix("Not Created"), title)
+            XCTAssertTrue(title.hasSuffix("Not Loaded") || title.hasSuffix("Not Saved") || title.hasSuffix("Not Deleted") || title.hasSuffix("Not Created") || title.hasSuffix("Not Added"), title)
         }
         XCTAssertEqual(AppMessage.alertTitles.texts, AlertTitles.all)
+        // Polish pass 2026-11-16: the two titles the views still wrote themselves.
+        XCTAssertTrue(AlertTitles.all.contains("Project Not Created"))
+        XCTAssertTrue(AlertTitles.all.contains("Demo Project Not Added"))
     }
 
     func testErrorTextsAreOneParagraph() {

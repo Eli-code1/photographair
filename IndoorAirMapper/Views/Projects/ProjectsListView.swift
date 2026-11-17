@@ -96,17 +96,17 @@ struct ProjectsListView: View {
             NewProjectView()
         }
         .confirmationDialog(
-            "Delete \(pendingDeletion?.project.name ?? "project")?",
+            ProjectScreenText.deleteQuestion(projectName: pendingDeletion?.project.name),
             isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
             titleVisibility: .visible,
             presenting: pendingDeletion
         ) { summary in
-            Button("Delete Project", role: .destructive) {
+            Button(ProjectScreenText.deleteButton, role: .destructive) {
                 Task { await delete(summary) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("This removes the project, its rooms, and their photos from this iPad. It cannot be undone.")
+            Text(ProjectScreenText.deleteMessage)
         }
         .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

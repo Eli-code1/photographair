@@ -30,9 +30,19 @@ public enum ProjectScreenText {
     /// Build 79: when the project storage can't be opened, a calm line at the top of the projects
     /// screen (`AppMessage.projectsStorageNotOpened`, should know), not white words on a red bar. Also
     /// the detail of System Status's storage row. Not in `allTexts`: that list is information.
-    public static let storageNotOpened = "Free up storage space on the iPad, then restart the app: the app couldn't open its storage, so what you make now won't be kept."
+    /// Polish pass 2026-11-16: two sentences in place of the colon.
+    public static let storageNotOpened = "Free up storage space on the iPad, then restart the app. The app couldn't open its storage, so what you make now won't be kept."
+
+    /// Polish pass 2026-11-16: the question before a project is deleted, from the package like every other text.
+    /// "Pictures", the app's one word for them (it said "photos").
+    public static func deleteQuestion(projectName: String?) -> String {
+        "Delete \(projectName ?? "this project")?"
+    }
+    public static let deleteButton = "Delete Project"
+    public static let deleteMessage = "This removes the project, its rooms, and their pictures from this iPad. You can't undo it."
 
     public static var allTexts: [String] {
-        [roomsHeader, addRoom, export, newRoomPlaceholder, noRoomsYet, noProjectsTitle, noProjectsLine]
+        [roomsHeader, addRoom, export, newRoomPlaceholder, noRoomsYet, noProjectsTitle, noProjectsLine,
+         deleteQuestion(projectName: "Demo Classroom"), deleteButton, deleteMessage]
     }
 }

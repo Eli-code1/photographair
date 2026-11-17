@@ -56,6 +56,17 @@ final class ProjectScreenTextTests: XCTestCase {
         XCTAssertEqual(AppMessage.projectsStorageNotOpened.place, .firstScreen)
         XCTAssertEqual(AppMessage.projectsStorageNotOpened.texts, [ProjectScreenText.storageNotOpened])
         XCTAssertEqual(ProjectScreenText.storageNotOpened,
-                       "Free up storage space on the iPad, then restart the app: the app couldn't open its storage, so what you make now won't be kept.")
+                       "Free up storage space on the iPad, then restart the app. The app couldn't open its storage, so what you make now won't be kept.")
+        XCTAssertFalse(ProjectScreenText.storageNotOpened.contains(":"), "two sentences, no colon (polish pass 2026-11-16)")
+    }
+
+    /// Polish pass 2026-11-16: the delete question comes from the package and calls them pictures, the app's one word.
+    func testTheDeleteQuestionSaysPicturesAndIsInTheTable() {
+        XCTAssertEqual(ProjectScreenText.deleteQuestion(projectName: "Demo Classroom"), "Delete Demo Classroom?")
+        XCTAssertEqual(ProjectScreenText.deleteQuestion(projectName: nil), "Delete this project?")
+        XCTAssertEqual(ProjectScreenText.deleteButton, "Delete Project")
+        XCTAssertEqual(ProjectScreenText.deleteMessage, "This removes the project, its rooms, and their pictures from this iPad. You can't undo it.")
+        XCTAssertFalse(ProjectScreenText.deleteMessage.contains("photos"))
+        XCTAssertTrue(AppMessage.projectsWords.texts.contains(ProjectScreenText.deleteMessage))
     }
 }
