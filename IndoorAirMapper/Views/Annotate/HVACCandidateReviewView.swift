@@ -1,5 +1,6 @@
 import IndoorAirMapperCore
 import SwiftUI
+import UIKit
 
 /// Review of the HVAC candidates found automatically (spec §34 to §36, §139).
 ///
@@ -294,6 +295,9 @@ struct HVACCandidateRowView: View {
     let onConfirm: () -> Void
     let onShowPicture: (HVACCandidatePicture) -> Void
     let onShowInRoom: () -> Void
+    /// On an iPhone the row is too narrow for three buttons side by side. Not the size class: Vents Found is a
+    /// sheet on the iPad, which is compact too, and there the three fit in a line.
+    private var stacksButtons: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -326,12 +330,14 @@ struct HVACCandidateRowView: View {
                         .detailLine()
                         .accessibilityIdentifier("hvacReview.note.\(row.number)")
                 }
-                // Task b106: the buttons in one line where they fit (the iPad), else one under the other, so on an
-                // iPhone no word breaks letter by letter. A word never wraps inside a button.
-                ViewThatFits(in: .horizontal) {
-                    HStack { decisionButtons(showInRoomIconOnly: false) }
-                    VStack(alignment: .leading, spacing: 8) { decisionButtons(showInRoomIconOnly: false) }
-                    VStack(alignment: .leading, spacing: 8) { decisionButtons(showInRoomIconOnly: true) }
+                // Task b106: the buttons in one line on an iPad, one under the other on an iPhone, where a line of
+                // three squeezed each word to a letter per line.
+                Group {
+                    if stacksButtons {
+                        VStack(alignment: .leading, spacing: 8) { decisionButtons }
+                    } else {
+                        HStack { decisionButtons }
+                    }
                 }
                 .padding(.top, 4)
             }
@@ -341,19 +347,17 @@ struct HVACCandidateRowView: View {
 
     /// Bring Back and Show in Room for a row rejected before; Vent, Not a Vent and Show in Room for the others.
     @ViewBuilder
-    private func decisionButtons(showInRoomIconOnly: Bool) -> some View {
+    private var decisionButtons: some View {
         if row.rejectedBefore != nil {
             Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
                 Task { await model.bringBack(row) }
             }
             .buttonStyle(.bordered)
-            .fixedSize()
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.bringBack.\(row.number)")
         } else {
             Button(HVACCandidateText.ventButton, action: onConfirm)
                 .buttonStyle(.borderedProminent)
-                .fixedSize()
                 .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
                 .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
             // Task b80 (item 24): a normal answer that can be brought back, so not red.
@@ -361,22 +365,11 @@ struct HVACCandidateRowView: View {
                 Task { await model.reject(row) }
             }
             .buttonStyle(.bordered)
-            .fixedSize()
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
         }
-        // The last way to fit a narrow row: the cube alone, its name still read by VoiceOver.
-        if showInRoomIconOnly {
-            showInRoomButton.labelStyle(.iconOnly)
-        } else {
-            showInRoomButton
-        }
-    }
-
-    private var showInRoomButton: some View {
         Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
             .buttonStyle(.bordered)
-            .fixedSize()
             .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
     }
 }
