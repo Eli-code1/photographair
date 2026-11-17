@@ -48,7 +48,7 @@ The app asks for no location permission and saves no GPS position, but the rooms
 
 ## Work done on the iPad
 
-Everything the app works out from pictures and rooms runs on the iPad: the vent search (including Apple's MobileCLIP image model), the check for people and readable text, the vent type suggestions and the sampler placement suggestions. The check for people only notes that a person may be in a picture: it doesn't recognize anyone.
+Everything the app works out from pictures and rooms runs on the iPad: the vent search, the check for people and readable text, the vent type suggestions and the sampler placement suggestions. The check for people only notes that a person may be in a picture: it doesn't recognize anyone.
 
 ## How pictures are checked
 
