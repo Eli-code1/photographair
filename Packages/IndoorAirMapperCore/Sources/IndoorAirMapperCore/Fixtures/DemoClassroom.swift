@@ -51,6 +51,8 @@ public enum DemoClassroom {
         static let supplyA = "b3d13a10-0000-4000-8000-000000000040"
         static let supplyB = "b3d13a10-0000-4000-8000-000000000041"
         static let returnVent = "b3d13a10-0000-4000-8000-000000000042"
+        /// Task b103: the demo room's sample CO2 reading (`DemoClassroom+CO2Reading.swift`).
+        static let co2Reading = "b3d13a10-0000-4000-8000-000000000050"
     }
 
     // Half-extents of the room, used to place walls and the floor.
