@@ -83,6 +83,9 @@ private struct ReviewContent: View {
     private static let stackedLayoutMaximumWidth: CGFloat = 1000
     private static let sidePanelMaximumWidth: CGFloat = 420
 
+    /// On an iPhone the placing banner sits in the panel under the 3D view, so it never covers the room.
+    private var placesInPanel: Bool { horizontalSizeClass == .compact }
+
     private var scene: some View {
         ZStack {
             ReviewSceneView(model: model)
@@ -94,7 +97,7 @@ private struct ReviewContent: View {
             #endif
             ReviewSceneOverlay(model: model)
             ReviewSuggestionPlates(model: model)
-            ReviewPlacementOverlay(model: model)
+            ReviewPlacementOverlay(model: model, showsBanner: !placesInPanel)
             #if DEBUG
             if ReviewPlacementProbeLayer.isEnabled {
                 ReviewPlacementProbeLayer(model: model)
@@ -156,6 +159,8 @@ private struct ReviewContent: View {
     private var sidePanel: some View {
         if model.suggestionState != nil {
             ReviewSuggestionPanel(model: model)
+        } else if placesInPanel, let session = model.placementSession {
+            ReviewPlacementPanel(model: model, session: session)
         } else if let opening = model.selectedOpening {
             OpeningInspectorView(model: model, item: opening)
         } else if model.selection != nil {
