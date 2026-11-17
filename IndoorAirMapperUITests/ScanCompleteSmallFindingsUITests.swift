@@ -97,11 +97,18 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         save("small-findings-portrait-more")
 
         XCUIDevice.shared.orientation = .landscapeLeft
+        // The turn takes a moment under load: go on once the window is wider than it is high,
+        // so the tap below does not land mid-turn (build 88 gate, 2026-11-17).
+        let window = app.windows.firstMatch
+        for _ in 0..<20 where window.frame.width <= window.frame.height {
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the turn ends")], timeout: 0.5)
+        }
+        XCTAssertGreaterThan(window.frame.width, window.frame.height, "the iPad turned")
         XCTAssertTrue(element("scan.continueButton", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(element("scan.continueButton", in: app).isHittable)
         save("small-findings-landscape-more")
         element("scan.moreNotices", in: app).tap()
-        XCTAssertFalse(element("scan.note", in: app).exists)
+        XCTAssertTrue(element("scan.note", in: app).waitUntilGone(timeout: 5), "the notes close")
         save("small-findings-landscape-first-view")
     }
 
