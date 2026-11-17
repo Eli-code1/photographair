@@ -19,8 +19,8 @@ public enum ConsentText {
         Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. What the lab already has stays there; the full policy says who to ask about it."),
     ]
 
-    public static let agreeButton = "Agree and send"
-    public static let declineButton = "Continue without sending"
+    public static let agreeButton = "Agree and Send"
+    public static let declineButton = "Continue Without Sending"
     public static let policyLink = "Read the Full Privacy Policy"
     public static let policyDone = "Done"
     public static let policyUnreadable = "The policy couldn't be opened in this build."
