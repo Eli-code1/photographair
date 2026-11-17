@@ -49,7 +49,7 @@ final class AcknowledgementsTextTests: XCTestCase {
 
     func testAMissingLicenseFileSaysWhatToDo() {
         XCTAssertEqual(AcknowledgementsText.licenseUnreadable,
-                       "The license text didn't open in this copy of the app. Reinstall it from TestFlight to see it.")
+                       "The license text didn't open in this copy of the app. Reinstall the app to see it.")
     }
 
     /// The license file ships in the app, with the Apache text in full.

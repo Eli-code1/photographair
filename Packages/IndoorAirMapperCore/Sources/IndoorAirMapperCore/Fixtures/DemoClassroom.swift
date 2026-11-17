@@ -86,7 +86,7 @@ public enum DemoClassroom {
             site: "Demo Building",
             investigator: "Demo Investigator",
             date: now,
-            notes: "Reusable sample project for previews and tests. No live scan was performed.",
+            notes: "A sample classroom to show how PhotographAir works. Nobody scanned it: the room, vents and samplers are made up.",
             roomIDs: [roomID],
             createdAt: now,
             updatedAt: now

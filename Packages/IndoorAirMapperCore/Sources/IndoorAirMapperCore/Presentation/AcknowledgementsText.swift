@@ -24,5 +24,5 @@ public enum AcknowledgementsText {
     public static let trademarksNotice = "Apple, iPad, iPad Pro, iPhone, Mac, Swift and TestFlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc., registered in the U.S. and other countries and regions. Apple Intelligence is a trademark of Apple Inc. Aranet and Aranet4 are trademarks of SAF Tehnika JSC. The Bluetooth word mark is a registered trademark owned by Bluetooth SIG, Inc. Wi-Fi is a registered trademark of Wi-Fi Alliance. LabKey is a trademark of LabKey Corporation. Other names belong to their owners."
     public static let trademarksUse = "\(AppIdentity.screenName) isn't made, endorsed or sponsored by any of these companies or by CERN. It names them only to say what it works with or what it's built on."
     /// When a license file is missing from the app, which a correct build never is.
-    public static let licenseUnreadable = "The license text didn't open in this copy of the app. Reinstall it from TestFlight to see it."
+    public static let licenseUnreadable = "The license text didn't open in this copy of the app. Reinstall the app to see it."
 }
