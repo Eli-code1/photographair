@@ -198,10 +198,18 @@ private struct RoomRow: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
                 // Task 66: a room not yet scanned offers its scan directly.
-                Button(scanAction, systemImage: "camera.viewfinder", action: onScan)
-                    .buttonStyle(.bordered)
-                    // Polish pass 2026-11-16: one line on an iPhone too (it broke into "Scan" over "Room").
-                    .fixedSize()
+                // Polish pass 2026-11-16: one line on an iPhone too (it broke into "Scan" over "Room"). The icon and
+                // title are laid out by hand, since a Label held to its own width showed only its icon.
+                Button(action: onScan) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "camera.viewfinder")
+                            .accessibilityHidden(true)
+                        Text(scanAction)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .fixedSize(horizontal: true, vertical: false)
                     .disabled(!canScan)
                     .accessibilityIdentifier("project.scanRoom.\(summary.room.name)")
                 RowChevron()
