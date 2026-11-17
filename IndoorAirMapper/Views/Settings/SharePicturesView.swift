@@ -79,7 +79,11 @@ struct SharePicturesView: View {
                         Text(PicturesForResearch.shareButtonTitle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(!PicturesForResearch.canShare(chosenProjects) || packing)
+                    // Polish pass 2026-11-16: the filled button stands on the sheet's background, like Scan Room on
+                    // the room screen, not inside a white row.
+                    .listRowBackground(Color.clear)
                     .accessibilityIdentifier("sharePictures.shareButton")
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
