@@ -128,7 +128,7 @@ struct RoomHistoryView: View {
                         .accessibilityIdentifier("room.changes.add")
                 }
             } footer: {
-                Text("Every change of a door, a window, or the heating answer is kept. Entries cannot be deleted. Correct a wrong entry by opening it.")
+                Text(RoomScreenText.historyFooter)
             }
         }
         .navigationTitle(RoomScreenText.historyTitle)

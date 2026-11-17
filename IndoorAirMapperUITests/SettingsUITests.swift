@@ -76,8 +76,9 @@ final class SettingsUITests: XCTestCase {
             XCTAssertTrue(toggle.exists, identifier)
             XCTAssertEqual(toggle.value as? String, "0", "\(identifier) is off")
         }
-        let lastSent = element("settings.syncLastSent", in: app).label
-        XCTAssertTrue(lastSent.hasPrefix("Last sent ") || lastSent == "Nothing sent yet", lastSent)
+        // Polish pass 2026-11-16: "Everything sent" has no "Nothing sent yet" under it; a send shows its time.
+        let lastSent = element("settings.syncLastSent", in: app)
+        XCTAssertTrue(!lastSent.exists || lastSent.label.hasPrefix("Last sent "), lastSent.exists ? lastSent.label : "no line")
         attachScreenshot("settings-sync", of: app)
     }
 
@@ -87,7 +88,7 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
         XCTAssertTrue(status.waitUntilExists(timeout: 5))
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The lab didn't take the last send. It tries again."), on: status, timeout: 15))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The lab didn't take the last send, so the iPad will try again."), on: status, timeout: 15))
         XCTAssertTrue(element("settings.syncPause", in: app).exists, "Settings still works")
         attachScreenshot("settings-sync-refused", of: app)
     }

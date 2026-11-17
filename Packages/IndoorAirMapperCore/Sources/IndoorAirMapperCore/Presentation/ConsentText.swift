@@ -19,8 +19,8 @@ public enum ConsentText {
         Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. What the lab already has stays there; the full policy says who to ask about it."),
     ]
 
-    public static let agreeButton = "Agree and send"
-    public static let declineButton = "Continue without sending"
+    public static let agreeButton = "Agree and Send"
+    public static let declineButton = "Continue Without Sending"
     public static let policyLink = "Read the Full Privacy Policy"
     public static let policyDone = "Done"
     public static let policyUnreadable = "The policy couldn't be opened in this build."
@@ -30,7 +30,8 @@ public enum ConsentText {
     /// The switch in Settings, Sync.
     public static let settingsSwitch = "Send to the lab"
     /// Task b85a: what's recorded while this is off stays on the iPad for good.
-    public static let settingsOffFooter = "Nothing goes to the lab from this iPad, and what you record while this is off stays here, also after you turn it on, unless you send a room from its screen. If you turn this on, the other rooms on this iPad start going, and the pictures go once you check them. What the lab already has stays there."
+    /// Polish pass 2026-11-16: four plain sentences, same facts (it read "stays here, also after you turn it on").
+    public static let settingsOffFooter = "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start going, and their pictures go once you check them. What the lab already has stays there."
 
     /// Every text of the screen, for the table of `AppMessage`.
     public static var allTexts: [String] {

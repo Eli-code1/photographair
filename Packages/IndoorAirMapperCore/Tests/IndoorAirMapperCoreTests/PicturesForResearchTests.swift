@@ -314,8 +314,8 @@ final class PicturesForResearchTests: ExportServiceTestCase {
                 XCTAssertFalse(text.lowercased().contains(word), "\(word) in \(text)")
             }
         }
-        XCTAssertEqual(PicturesForResearch.countsLine(pictures: 1, answered: 0), "1 picture, 0 answered pictures")
-        XCTAssertEqual(PicturesForResearch.countsLine(pictures: 12, answered: 1), "12 pictures, 1 answered picture")
+        XCTAssertEqual(PicturesForResearch.countsLine(pictures: 1, answered: 0), "1 scan picture, 0 vent pictures")
+        XCTAssertEqual(PicturesForResearch.countsLine(pictures: 12, answered: 1), "12 scan pictures, 1 vent picture")
         XCTAssertEqual(AppMessage.settingsSharePictures.kind, .information)
         XCTAssertEqual(AppMessage.settingsSharePictures.place, .settings)
     }

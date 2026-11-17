@@ -70,7 +70,7 @@ struct NewProjectView: View {
                         .accessibilityIdentifier("newProject.createButton")
                 }
             }
-            .alert("Project Not Created", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            .alert(AlertTitles.projectNotCreated, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")

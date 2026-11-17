@@ -58,8 +58,8 @@ final class ConsentTextTests: XCTestCase {
     }
 
     func testBothChoicesAreOffered() {
-        XCTAssertEqual(ConsentText.agreeButton, "Agree and send")
-        XCTAssertEqual(ConsentText.declineButton, "Continue without sending")
+        XCTAssertEqual(ConsentText.agreeButton, "Agree and Send")
+        XCTAssertEqual(ConsentText.declineButton, "Continue Without Sending")
     }
 
     func testThePrivacySentenceWhenNothingIsSentDoesNotSayItGoes() {

@@ -16,7 +16,7 @@ public enum LiDARGate {
         return hasLiDAR ? .projects : .needsLiDAR
     }
 
-    public static let title = "\(AppIdentity.screenName) needs LiDAR"
+    public static let title = "\(AppIdentity.screenName) Needs LiDAR"
     public static let line = "Scanning rooms needs the LiDAR scanner on an iPad Pro or an iPhone Pro model. This device doesn't have one."
 
     /// Task b100: a device without LiDAR can still see the app's screens, on the demo room.

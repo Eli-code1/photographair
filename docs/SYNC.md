@@ -144,7 +144,7 @@ asked once per room while sending is on, where the Check pictures card would be:
 Send it now?" over the buttons Send to the Lab and Keep on This iPad (`AppMessage.roomNotSentQuestion`, shouldKnow). A
 room the lab already has an earlier version of (its send record lists a file) asks "This room's changes haven't gone to
 the lab. Send them now?" instead. When the room's project is held too (its details, or made while off), "Its project's
-details go too: the name, date, site, investigator and notes." sits under the question: those are the fields of
+details go too: the name, date, site, investigator, and notes." sits under the question: those are the fields of
 project.json and its ProjectVersions row. The answer is the person's consent for that room alone.
 
 Fix round 1 of the review:
@@ -182,7 +182,7 @@ no Sync now: the iPad sends on its own.
 
 | Part | What it does |
 |---|---|
-| The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send. It tries again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
+| The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send, so the iPad will try again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
 | Under it | "Last sent 27 Oct 2026 at 5:30 PM", or "Nothing sent yet". |
 | Use cellular | off. On, the iPad sends over cellular too. |
 | Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Check pictures card. |

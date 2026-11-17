@@ -322,11 +322,11 @@ struct RoomDetailView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if RoomScreenRules.showsCannotScanLine(isLiDARSupported: environment.isLiDARSupported, layout: layout) {
-                Text(ScanError.unsupportedDevice.localizedDescription)
-                    .detailLine()
+            // Polish pass 2026-11-16: under the big button when there is one. A scanned room has none, so the
+            // line goes under its rows, next to Scan Again (it stood alone above them).
+            if layout.first != nil, showsCannotScanLine {
+                cannotScanLine
                     .listRowBackground(Color.clear)
-                    .accessibilityIdentifier("room.unsupportedDeviceMessage")
             }
         }
         // An unscanned room has no rows under its big button: no empty section and its gap then (build 83).
@@ -361,6 +361,11 @@ struct RoomDetailView: View {
             } footer: {
                 // The notes about the room, under the white rows: they say something, they do nothing.
                 VStack(alignment: .leading, spacing: 4) {
+                    if layout.first == nil, showsCannotScanLine {
+                        // The footer's own size and grey, like the notes under it.
+                        Text(ScanError.unsupportedDevice.localizedDescription)
+                            .accessibilityIdentifier("room.unsupportedDeviceMessage")
+                    }
                     // Task b86a, fix round 1: the menu row's answer couldn't be saved (the question isn't
                     // on the screen then, so the line sits under the row that asked).
                     if answerNotSaved, !asksOnScreen {
@@ -387,6 +392,17 @@ struct RoomDetailView: View {
                 // Build 79: the system grey of a footer, as Apple's footers are.
             }
         }
+    }
+
+    private var showsCannotScanLine: Bool {
+        RoomScreenRules.showsCannotScanLine(isLiDARSupported: environment.isLiDARSupported, layout: layout)
+    }
+
+    /// Under the big button, in the grey of a detail line.
+    private var cannotScanLine: some View {
+        Text(ScanError.unsupportedDevice.localizedDescription)
+            .detailLine()
+            .accessibilityIdentifier("room.unsupportedDeviceMessage")
     }
 
     /// A plain row under the big button (`RoomScreenRules.rows`).
@@ -593,16 +609,16 @@ private struct RoomMetadataFields: View {
         }
 
         Section {
-            LabeledContent {
+            // Polish pass 2026-11-16: on an iPhone the label was cut off at the bottom of its row (LabeledContent
+            // kept the row one line high). A plain row with a narrow number field gives the label the room it needs,
+            // and a long Dynamic Type label wraps and the row grows.
+            HStack(spacing: 12) {
+                Text("Approximate occupants")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 TextField("Approximate occupants", text: $values.occupancyText, prompt: Text("24"))
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
-                    // Task 85: the field takes what the label leaves, so the label is whole on an iPhone.
-                    .layoutPriority(-1)
-                    .frame(minWidth: 60)
-            } label: {
-                Text("Approximate occupants")
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 80)
             }
             // Build 82 (the owner): the Activity field is out for now, since it confused more than it helped. A
             // room that has one keeps it: it stays in the record and the export.

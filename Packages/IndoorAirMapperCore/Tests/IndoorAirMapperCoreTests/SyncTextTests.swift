@@ -48,7 +48,7 @@ final class SyncTextTests: XCTestCase {
             }
         }
         XCTAssertTrue(SyncText.footer.contains("sent to the lab"))
-        XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send. It tries again."), "task 87")
+        XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send, so the iPad will try again."), "task 87")
     }
 
     /// Task 88: the iPad sends while the app is open and for a short while after, so the footer says so.
@@ -74,6 +74,18 @@ final class SyncTextTests: XCTestCase {
         XCTAssertFalse(SyncText.footer.contains("nothing left the iPad"), SyncText.footer)
         XCTAssertTrue(SyncText.footer.contains("what's already under way still finishes"), SyncText.footer)
         XCTAssertTrue(SyncText.footer.contains("To stop everything, turn off Send to the lab."), SyncText.footer)
+    }
+
+    /// Polish pass 2026-11-16: "Everything sent" over "Nothing sent yet" read as a contradiction. With nothing
+    /// waiting and nothing sent yet, the status says all there is; the small line is left out. Every other status
+    /// keeps it.
+    func testEverythingSentHasNoNothingSentYetLineUnderIt() {
+        let sentAt = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(SyncText.detailLine(for: .everythingSent, lastSentAt: nil))
+        XCTAssertEqual(SyncText.detailLine(for: .everythingSent, lastSentAt: sentAt), SyncText.lastSentLine(sentAt))
+        XCTAssertEqual(SyncText.detailLine(for: .notSending, lastSentAt: nil), "Nothing sent yet")
+        XCTAssertEqual(SyncText.detailLine(for: .sending(filesLeft: 3), lastSentAt: nil), "Nothing sent yet")
+        XCTAssertEqual(SyncText.detailLine(for: .paused, lastSentAt: sentAt), SyncText.lastSentLine(sentAt))
     }
 
     func testTheTableReadsTheSyncTexts() {

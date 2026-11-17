@@ -153,7 +153,7 @@ final class SyncOffChoiceTests: XCTestCase {
         let projectFolder = try await projectDirectory(store, project)
         XCTAssertEqual(SyncOffMarks.projectHold(projectDirectory: projectFolder), .details)
         XCTAssertTrue(SyncOffChoice.projectGoesToo(roomDirectory: folder))
-        XCTAssertEqual(SyncOffChoice.questionDetail(projectGoesToo: true), "Its project's details go too: the name, date, site, investigator and notes.")
+        XCTAssertEqual(SyncOffChoice.questionDetail(projectGoesToo: true), "Its project's details go too: the name, date, site, investigator, and notes.")
 
         let sent = try SyncOffChoice.send(roomDirectory: folder, at: answer)
         XCTAssertEqual(sent.projectReleased, .details)
@@ -320,7 +320,7 @@ final class SyncOffChoiceTests: XCTestCase {
 
     /// Ruling 3: the Settings footer while off agrees with the policy.
     func testTheSettingsFooterOffersTheRoomsChoice() {
-        XCTAssertEqual(ConsentText.settingsOffFooter, "Nothing goes to the lab from this iPad, and what you record while this is off stays here, also after you turn it on, unless you send a room from its screen. If you turn this on, the other rooms on this iPad start going, and the pictures go once you check them. What the lab already has stays there.")
+        XCTAssertEqual(ConsentText.settingsOffFooter, "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start going, and their pictures go once you check them. What the lab already has stays there.")
         XCTAssertFalse(ConsentText.settingsOffFooter.contains("\u{2014}"))
     }
 
@@ -331,7 +331,7 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(SyncText.sendRoomButton, "Send to the Lab")
         XCTAssertEqual(SyncText.keepRoomButton, "Keep on This iPad")
         XCTAssertEqual(SyncText.sendRoomRow, "Send This Room to the Lab")
-        XCTAssertEqual(SyncText.roomNotSentProjectToo, "Its project's details go too: the name, date, site, investigator and notes.")
+        XCTAssertEqual(SyncText.roomNotSentProjectToo, "Its project's details go too: the name, date, site, investigator, and notes.")
         XCTAssertEqual(SyncText.roomChangesNotSentQuestion, "This room's changes haven't gone to the lab. Send them now?")
         XCTAssertEqual(SyncText.roomAnswerNotSaved, "Your answer couldn't be saved, so this room stays on this iPad for now. Try again.")
         XCTAssertEqual(AppMessage.roomAnswerNotSaved.kind, .shouldKnow)

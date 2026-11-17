@@ -32,6 +32,9 @@ public enum SettingsText {
     public static let saveScanPicturesSwitch = "Save scan pictures"
     public static let saveVentPicturesSwitch = "Save vent pictures"
     public static let loadDemoButton = "Load Demo Project"
+    /// Polish pass 2026-11-16: the alert after Load Demo Project, from the package (it was written in the view).
+    public static let demoAddedTitle = "Demo Project Added"
+    public static let demoAddedMessage = "\(DemoClassroom.projectName) is now in your project list."
     /// Task 78: the row in About that opens the page of every build's notes.
     public static let releaseNotesRow = "Release notes"
     public static let releaseNotesTitle = "Release notes"
@@ -64,6 +67,7 @@ public enum SettingsText {
             diagnosticsRow, privacyFooter, privacyFooterNotSending, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, releaseNotesRow, releaseNotesValue(newestBuild: 66),
             tryingOutSection, versionLine(version: "0.2.0", build: "63"), vocabularyRow,
             PicturesForResearch.countsLine(pictures: 12, answered: 3), PicturesForResearch.rowTitle,
+            demoAddedTitle, demoAddedMessage,
         ]
     }
 }

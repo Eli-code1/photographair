@@ -107,7 +107,7 @@ final class ConsentUITests: XCTestCase {
         let ready = NSPredicate(format: "label BEGINSWITH %@", "The file will be")
         XCTAssertTrue(QuickWait.until(ready, on: line, timeout: 20), line.label)
         XCTAssertFalse(roomRow.exists, "nothing waits now")
-        let counts = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "1 picture, 1 answered picture")).firstMatch
+        let counts = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "1 scan picture, 1 vent picture")).firstMatch
         XCTAssertTrue(counts.exists, "the pictures let go")
         save("share-pictures-after-the-check", of: app)
         element("sharePictures.shareButton", in: app).tap()
@@ -297,7 +297,7 @@ final class ConsentUITests: XCTestCase {
         let question = element("room.notSentQuestion", in: app)
         XCTAssertTrue(question.waitUntilExists(timeout: 10))
         XCTAssertTrue(question.label.contains("This room hasn't been sent to the lab. Send it now?"), question.label)
-        XCTAssertTrue(question.label.contains("Its project's details go too: the name, date, site, investigator and notes."), question.label)
+        XCTAssertTrue(question.label.contains("Its project's details go too: the name, date, site, investigator, and notes."), question.label)
         save("room-question-with-the-project-line", of: app)
     }
 

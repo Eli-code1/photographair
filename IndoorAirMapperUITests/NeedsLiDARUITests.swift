@@ -11,7 +11,7 @@ final class NeedsLiDARUITests: XCTestCase {
 
         let screen = app.descendants(matching: .any).matching(identifier: "needsLiDAR.screen").firstMatch
         XCTAssertTrue(screen.waitUntilExists(timeout: 10), "needs LiDAR: the screen")
-        XCTAssertTrue(app.staticTexts["PhotographAir needs LiDAR"].exists, "needs LiDAR: the title")
+        XCTAssertTrue(app.staticTexts["PhotographAir Needs LiDAR"].exists, "needs LiDAR: the title")
         XCTAssertTrue(app.staticTexts["needsLiDAR.line"].exists, "needs LiDAR: the line")
         XCTAssertEqual(app.buttons.count, 1, "needs LiDAR: one button")
         XCTAssertTrue(app.buttons["Look at the Demo Room"].exists, "needs LiDAR: the demo button")

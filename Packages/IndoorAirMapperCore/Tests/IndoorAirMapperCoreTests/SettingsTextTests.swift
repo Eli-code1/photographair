@@ -32,6 +32,13 @@ final class SettingsTextTests: XCTestCase {
                        "the card has no link to the page any more (B4)")
     }
 
+    /// Polish pass 2026-11-16: the alert after Load Demo Project comes from the package.
+    func testTheDemoAlertSaysWhatWasAdded() {
+        XCTAssertEqual(SettingsText.demoAddedTitle, "Demo Project Added")
+        XCTAssertEqual(SettingsText.demoAddedMessage, "Demo Classroom is now in your project list.")
+        XCTAssertTrue(SettingsText.allTexts.contains(SettingsText.demoAddedMessage))
+    }
+
     func testTheTableReadsTheSettingsTexts() {
         XCTAssertEqual(AppMessage.settingsWords.texts, SettingsText.allTexts + [AppWords.findVentsSwitch])
         XCTAssertEqual(AppMessage.settingsWords.place, .settings)
