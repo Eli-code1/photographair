@@ -12,8 +12,8 @@ import XCTest
 /// overall. Fix round 1 added flat starts that are an earlier fall's tail and drifts that stop or turn at the arrival.
 /// The table prints for the report; with `AirExchangeBuildUp.isOn` on, every seed set must pass the gate.
 final class AirExchangeBuildUpStudyTests: XCTestCase {
-    private let origin = Date(timeIntervalSince1970: 1_810_000_000)
-    private let sensor = "Aranet4 STUDY"
+    private static let origin = Date(timeIntervalSince1970: 1_810_000_000)
+    private static let sensor = "Aranet4 STUDY"
 
     struct Case {
         var volume: Double
@@ -106,7 +106,7 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
         return curve
     }
 
-    private func reading(_ made: Case, seed: UInt64) -> (session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir) {
+    private static func reading(_ made: Case, seed: UInt64) -> (session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir) {
         let curve = Self.clean(made)
         var synthetic = AirExchangeSyntheticReadings(seed: seed, correlation: made.correlation)
         let readings = curve.indices.map { minute in
@@ -171,10 +171,36 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
     /// percent, 100 and 99 percent within 50 percent. The default seeds here stay 200,000 and 300,000, which pass too.
     /// A future change to the rise's rules needs a fresh verdict on sets never used: 1,100,000 and 1,200,000 (used so
     /// far: 0, 10,000, 50,000, 90,000, 200,000, 300,000, 500,000 and 600,000).
-    func testTheBuildUpAnswerPassesTheGateBeforeItIsOn() {
-        let verdicts = Self.seedOffsets.map { gate(offset: $0) }
+    ///
+    /// One test per seed set (2026-11-17), so a run with `--parallel` judges the two sets side by side. With the
+    /// switch on, every set must pass. `B92_STUDY_OFFSET` runs its one set in the first test and skips the second.
+    func testTheBuildUpAnswerPassesTheGateBeforeItIsOnFirstSeedSet() {
+        judge(setNumber: 0)
+    }
+
+    func testTheBuildUpAnswerPassesTheGateBeforeItIsOnSecondSeedSet() throws {
+        try XCTSkipUnless(Self.seedOffsets.count > 1, "B92_STUDY_OFFSET runs one seed set, in the first test")
+        judge(setNumber: 1)
+    }
+
+    private func judge(setNumber: Int) {
+        let offset = Self.seedOffsets[setNumber]
+        let passes = gate(offset: offset)
         if AirExchangeBuildUp.isOn {
-            XCTAssertTrue(verdicts.allSatisfy { $0 }, "on only when every seed set passes the gate")
+            XCTAssertTrue(passes, "on only when every seed set passes the gate (seeds from \(offset + 1))")
+        }
+    }
+
+    /// Every reading of a seed set worked out side by side on all the Mac's cores (2026-11-17); the tally goes through
+    /// the answers in seed order, so the verdict and the printed table are the same as one reading at a time.
+    private static func answers(for seeds: [UInt64]) -> [(made: Case, both: (result: AirExchangeResult, rise: AirExchangeResult?))] {
+        sideBySide(seeds.count) { index in
+            let seed = seeds[index]
+            let made = makeCase(seed: seed)
+            let built = reading(made, seed: seed)
+            let both = CO2AirExchange.resultAndRise(session: built.session, minutes: built.minutes, air: built.air, volumeCubicMeters: made.volume,
+                                                    placement: nil, buildUp: true, crossCheck: false)
+            return (made, both)
         }
     }
 
@@ -186,11 +212,10 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
         var byArm: [Arm: Tally] = [:]
         var overall = Tally()
         var refused: [String: Int] = [:]
-        for seed in (offset + 1)...(offset + UInt64(Self.caseCount)) {
-            let made = Self.makeCase(seed: seed)
-            let built = reading(made, seed: seed)
-            let both = CO2AirExchange.resultAndRise(session: built.session, minutes: built.minutes, air: built.air, volumeCubicMeters: made.volume,
-                                                    placement: nil, buildUp: true, crossCheck: false)
+        let seeds = Array((offset + 1)...(offset + UInt64(Self.caseCount)))
+        for (seed, answer) in zip(seeds, Self.answers(for: seeds)) {
+            let made = answer.made
+            let both = answer.both
             let result = both.result
             let bin = bins.firstIndex { $0.range.contains(made.rate) } ?? bins.count - 1
             let length = made.stayMinutes < 60 ? "30 to 60 min" : made.stayMinutes < 120 ? "1 to 2 h" : "2 to 4 h"

@@ -111,11 +111,14 @@ final class AirExchangeValidationTests: XCTestCase {
                 for timeConstants in [1.0, 1.25, 1.5, 2.0] {
                     var errors: [Double] = []
                     var good = 0
-                    for seed in 100...119 as ClosedRange<UInt64> {
-                        var synthetic = AirExchangeSyntheticReadings(seed: seed, bandInDeviations: band)
+                    let origin = self.origin, bedroom = self.bedroom
+                    let results = sideBySide(20) { index in
+                        var synthetic = AirExchangeSyntheticReadings(seed: 100 + UInt64(index), bandInDeviations: band)
                         let minutes = Int(max(90, timeConstants / rate * 60).rounded()) + 1
                         let readings = synthetic.readings(minutes: minutes, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: rate, excess: 400))
-                        let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom)
+                        return AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom)
+                    }
+                    for result in results {
                         if result.quality == .good { good += 1 }
                         if let found = result.ratePerHour { errors.append(found / rate - 1) }
                     }
@@ -145,11 +148,14 @@ final class AirExchangeValidationTests: XCTestCase {
             var good = 0, held = 0, rough = 0, none = 0
             var errors: [Double] = []
             var tally: [String: Int] = [:]
-            for seed in 1_000...1_099 as ClosedRange<UInt64> {
-                var synthetic = AirExchangeSyntheticReadings(seed: seed, correlation: correlation)
+            let origin = self.origin, bedroom = self.bedroom
+            let results = sideBySide(100) { index in
+                var synthetic = AirExchangeSyntheticReadings(seed: 1_000 + UInt64(index), correlation: correlation)
                 let readings = synthetic.readings(minutes: 391, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.25, excess: 400))
-                let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom,
-                                                        widensForCorrelation: widens)
+                return AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom,
+                                                  widensForCorrelation: widens)
+            }
+            for result in results {
                 if let rate = result.ratePerHour { errors.append(rate / 0.25 - 1) }
                 for reason in result.reasons { tally[reason.rawValue, default: 0] += 1 }
                 switch result.quality {

@@ -72,10 +72,13 @@ final class AirExchangeCarriedNoiseTests: XCTestCase {
         for amplitude in [20.0, 30, 40, 50] {
             var old = 0, new = 0
             var errors: [Double] = [], limits: [Double] = [], olds: [Double] = []
-            for seed in 200...209 as ClosedRange<UInt64> {
-                var synthetic = AirExchangeSyntheticReadings(seed: seed)
+            let origin = self.origin
+            let results = sideBySide(10) { index in
+                var synthetic = AirExchangeSyntheticReadings(seed: 200 + UInt64(index))
                 let readings = synthetic.readings(minutes: 330, clean: { minute in 880 + 600 * exp(-0.4 * minute / 60) + amplitude * sin(minute / 15) })
-                let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: room)
+                return AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: room)
+            }
+            for result in results {
                 guard let fit = result.fit, let minute = result.minuteNoisePPM else { continue }
                 let oldLimit = AirExchangeMethod.poorFitLimitPPM(minuteNoise: minute)
                 if fit.rootMeanSquarePPM > oldLimit || fit.rSquared < AirExchangeMethod.poorFitRSquared { old += 1 }
