@@ -7,8 +7,13 @@ import simd
 final class AnnotatedRoomModelExportServiceTests: ProjectStoreTestCase {
     private var outputDirectory: URL { root.appendingPathComponent("ModelExports", isDirectory: true) }
 
+    /// This test's own staging folder, so tests running side by side never see each other's.
+    private var stagingRoot: URL { root.appendingPathComponent("Staging", isDirectory: true) }
+
     private func makeService(_ store: any ProjectStoring) -> AnnotatedRoomModelExportService {
-        AnnotatedRoomModelExportService(store: store, outputDirectory: outputDirectory, appVersion: "1.0-test")
+        var service = AnnotatedRoomModelExportService(store: store, outputDirectory: outputDirectory, appVersion: "1.0-test")
+        service.stagingRoot = stagingRoot
+        return service
     }
 
     private let provenance = AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
@@ -104,13 +109,13 @@ final class AnnotatedRoomModelExportServiceTests: ProjectStoreTestCase {
         let (project, room) = try await makeProjectAndRoom(store)
         try await fillClassroom(room, project: project, in: store)
         func stagingFolders() throws -> Set<String> {
-            Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix(AnnotatedRoomModelExportService.stagingFolderPrefix) })
+            guard FileManager.default.fileExists(atPath: stagingRoot.path) else { return [] }
+            return Set(try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path).filter { $0.hasPrefix(AnnotatedRoomModelExportService.stagingFolderPrefix) })
         }
-        let before = try stagingFolders()
 
         _ = try await makeService(store).exportModels(projectID: project.id)
 
-        XCTAssertEqual(try stagingFolders(), before)
+        XCTAssertEqual(try stagingFolders(), [])
     }
 
     func testRoomWhoseWholeGeometryIsUnusableHasNothingToDraw() async throws {

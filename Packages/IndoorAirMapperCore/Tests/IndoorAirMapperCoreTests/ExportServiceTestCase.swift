@@ -11,8 +11,13 @@ class ExportServiceTestCase: ProjectStoreTestCase {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
     }
 
+    /// This test's own staging folder, so tests running side by side never see each other's.
+    var stagingRoot: URL { root.appendingPathComponent("Staging", isDirectory: true) }
+
     func makeService(_ store: any ProjectStoring) -> ExportService {
-        ExportService(store: store, outputDirectory: outputDirectory, appVersion: "1.0-test")
+        var service = ExportService(store: store, outputDirectory: outputDirectory, appVersion: "1.0-test")
+        service.stagingRoot = stagingRoot
+        return service
     }
 
     /// 1 room, 2 samplers, 2 HVAC (spec §106), fixture geometry.
@@ -59,7 +64,8 @@ class ExportServiceTestCase: ProjectStoreTestCase {
     }
 
     func stagingFolders() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix(ExportService.stagingFolderPrefix) }
+        guard FileManager.default.fileExists(atPath: stagingRoot.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path).filter { $0.hasPrefix(ExportService.stagingFolderPrefix) }
     }
 
     func expectValidationFailure(_ service: ExportService, projectID: UUID, file: StaticString = #filePath, line: UInt = #line) async -> [String] {

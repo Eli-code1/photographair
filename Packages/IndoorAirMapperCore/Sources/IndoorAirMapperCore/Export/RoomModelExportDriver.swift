@@ -26,6 +26,7 @@ enum RoomModelExportDriver {
         store: any ProjectStoring,
         outputDirectory: URL,
         job: RoomModelExportJob,
+        stagingRoot: URL,
         now: Date,
         makeFile: (RoomRecord) async throws -> Data?
     ) async throws -> RoomModelExportResult {
@@ -46,7 +47,7 @@ enum RoomModelExportDriver {
         let roomParts = ExportNaming.roomFolderNames(for: rooms)
         let folderName = archiveBaseName + job.folderSuffix
 
-        let staging = FileManager.default.temporaryDirectory.appendingPathComponent(job.stagingFolderPrefix + UUID().uuidString, isDirectory: true)
+        let staging = stagingRoot.appendingPathComponent(job.stagingFolderPrefix + UUID().uuidString, isDirectory: true)
         let stagedFolder = staging.appendingPathComponent(folderName, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
 

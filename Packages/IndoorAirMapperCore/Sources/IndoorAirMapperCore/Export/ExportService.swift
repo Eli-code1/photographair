@@ -15,6 +15,9 @@ public struct ExportService: ProjectExporting {
     /// Task b102: the lab's term map (`OntologyTerms.json`) as the app ships it, put at the top of
     /// every ZIP and named in manifest.json. Nil leaves it out (the package's own tests).
     private let ontologyTerms: Data?
+    /// Where the private staging folder goes. The temporary directory in the app; a test gives its own folder, so
+    /// tests running side by side never see each other's staging folders.
+    var stagingRoot = FileManager.default.temporaryDirectory
 
     public init(store: any ProjectStoring, outputDirectory: URL, appVersion: String, ontologyTerms: Data? = nil) {
         self.store = store
@@ -26,7 +29,7 @@ public struct ExportService: ProjectExporting {
     public func exportProject(id: UUID) async throws -> ExportResult {
         // Whole seconds, matching the precision of every other date in the export.
         let exportedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let staging = FileManager.default.temporaryDirectory.appendingPathComponent(Self.stagingFolderPrefix + UUID().uuidString, isDirectory: true)
+        let staging = stagingRoot.appendingPathComponent(Self.stagingFolderPrefix + UUID().uuidString, isDirectory: true)
         let content = staging.appendingPathComponent("content", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)

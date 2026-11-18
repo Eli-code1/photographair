@@ -90,6 +90,9 @@ public struct RoomModelExportService: RoomModelExporting {
     private let store: any ProjectStoring
     private let outputDirectory: URL
     private let now: @Sendable () -> Date
+    /// Where the private staging folder goes. The temporary directory in the app; a test gives its own folder, so
+    /// tests running side by side never see each other's staging folders.
+    var stagingRoot = FileManager.default.temporaryDirectory
 
     /// `now` is the clock. Tests set it to make an export old.
     public init(store: any ProjectStoring, outputDirectory: URL, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -100,7 +103,7 @@ public struct RoomModelExportService: RoomModelExporting {
 
     public func exportModels(projectID: UUID) async throws -> RoomModelExportResult {
         let store = self.store
-        return try await RoomModelExportDriver.export(projectID: projectID, store: store, outputDirectory: outputDirectory, job: Self.job, now: now()) { room in
+        return try await RoomModelExportDriver.export(projectID: projectID, store: store, outputDirectory: outputDirectory, job: Self.job, stagingRoot: stagingRoot, now: now()) { room in
             guard let source = await store.artifactURL(.usdz, projectID: projectID, roomID: room.id) else { return nil }
             // A plain read, not a memory map: the app may replace the file while this runs, and a
             // plain read gets a complete old or new file or fails.

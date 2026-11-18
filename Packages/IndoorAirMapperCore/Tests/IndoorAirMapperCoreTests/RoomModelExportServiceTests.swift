@@ -6,13 +6,17 @@ import XCTest
 /// model of a room and has no use for the data files around it.
 final class RoomModelExportServiceTests: ProjectStoreTestCase {
     private var outputDirectory: URL { root.appendingPathComponent("ModelExports", isDirectory: true) }
+    /// This test's own staging folder, so tests running side by side never see each other's.
+    private var stagingRoot: URL { root.appendingPathComponent("Staging", isDirectory: true) }
 
     /// The time the service is told it is. Tests move it to make exports old.
     private let time = TestTime()
 
     private func makeService(_ store: any ProjectStoring) -> RoomModelExportService {
         let time = self.time
-        return RoomModelExportService(store: store, outputDirectory: outputDirectory, now: { time.now })
+        var service = RoomModelExportService(store: store, outputDirectory: outputDirectory, now: { time.now })
+        service.stagingRoot = stagingRoot
+        return service
     }
 
     private func model(_ text: String) -> Data { Data("usdz \(text)".utf8) }
@@ -257,15 +261,15 @@ final class RoomModelExportServiceTests: ProjectStoreTestCase {
         let store = makeStore()
         let project = try await makeProject(store)
         try await addRoom("Room 214", to: project, in: store, model: model("214"))
-        let before = try stagingFolders()
 
         _ = try await makeService(store).exportModels(projectID: project.id)
 
-        XCTAssertEqual(try stagingFolders(), before)
+        XCTAssertEqual(try stagingFolders(), [])
     }
 
     private func stagingFolders() throws -> Set<String> {
-        Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix(RoomModelExportService.stagingFolderPrefix) })
+        guard FileManager.default.fileExists(atPath: stagingRoot.path) else { return [] }
+        return Set(try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path).filter { $0.hasPrefix(RoomModelExportService.stagingFolderPrefix) })
     }
 
     func testTheProjectIsOnlyRead() async throws {

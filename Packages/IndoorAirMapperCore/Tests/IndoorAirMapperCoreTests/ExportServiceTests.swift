@@ -382,16 +382,15 @@ final class ExportServiceTests: ExportServiceTestCase {
     func testStagingFolderIsRemovedAfterSuccessAndFailure() async throws {
         let store = makeStore()
         var (project, room) = try await makeSyntheticProject(store)
-        let before = try stagingFolders()
 
         _ = try await makeService(store).exportProject(id: project.id)
-        XCTAssertEqual(try stagingFolders(), before)
+        XCTAssertEqual(try stagingFolders(), [])
 
         room.geometrySource = .roomPlan
         try await store.saveRoom(room)
         project = try await store.loadProject(id: project.id)
         _ = await expectValidationFailure(makeService(store), projectID: project.id)
-        XCTAssertEqual(try stagingFolders(), before)
+        XCTAssertEqual(try stagingFolders(), [])
     }
 
     func testExportReplacesAnEarlierArchiveWithTheSameName() async throws {

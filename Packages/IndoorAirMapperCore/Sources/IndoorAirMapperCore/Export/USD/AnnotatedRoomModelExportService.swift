@@ -15,6 +15,9 @@ public struct AnnotatedRoomModelExportService: RoomModelExporting {
     private let outputDirectory: URL
     private let appVersion: String
     private let now: @Sendable () -> Date
+    /// Where the private staging folder goes. The temporary directory in the app; a test gives its own folder, so
+    /// tests running side by side never see each other's staging folders.
+    var stagingRoot = FileManager.default.temporaryDirectory
 
     /// `now` is the clock. Tests set it to make an export old.
     public init(store: any ProjectStoring, outputDirectory: URL, appVersion: String, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -30,7 +33,7 @@ public struct AnnotatedRoomModelExportService: RoomModelExporting {
         let started = now()
         // Whole seconds, matching the precision of every other date the app exports.
         let exportedAt = Date(timeIntervalSince1970: started.timeIntervalSince1970.rounded(.down))
-        return try await RoomModelExportDriver.export(projectID: projectID, store: store, outputDirectory: outputDirectory, job: Self.job, now: started) { room in
+        return try await RoomModelExportDriver.export(projectID: projectID, store: store, outputDirectory: outputDirectory, job: Self.job, stagingRoot: stagingRoot, now: started) { room in
             let annotations: RoomAnnotations
             let geometry: RoomGeometry?
             let log: OpeningStateLog
