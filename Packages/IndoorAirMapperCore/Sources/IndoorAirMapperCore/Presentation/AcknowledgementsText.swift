@@ -17,6 +17,24 @@ public enum AcknowledgementsText {
     public static let trademarksSection = "Trademarks"
     public static let trademarksNotice = "Apple, iPad, iPad Pro, iPhone, Mac, Swift and TestFlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc., registered in the U.S. and other countries and regions. Apple Intelligence is a trademark of Apple Inc. Aranet and Aranet4 are trademarks of SAF Tehnika JSC. The Bluetooth word mark is a registered trademark owned by Bluetooth SIG, Inc. Wi-Fi is a registered trademark of Wi-Fi Alliance. LabKey is a trademark of LabKey Corporation. Other names belong to their owners."
     public static let trademarksUse = "\(AppIdentity.screenName) isn't made, endorsed or sponsored by any of these companies or by CERN. It names them only to say what it works with or what it's built on."
+    /// The owner, 2026-11-18: the license file is wrapped at 80 columns for a terminal, so on a screen each line broke
+    /// in two. The screen shows it as paragraphs: blank lines part them, and the lines of one paragraph join with a space.
+    public static func paragraphs(of text: String) -> [String] {
+        var paragraphs: [String] = []
+        var lines: [String] = []
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty {
+                if !lines.isEmpty { paragraphs.append(lines.joined(separator: " ")) }
+                lines = []
+            } else {
+                lines.append(line)
+            }
+        }
+        if !lines.isEmpty { paragraphs.append(lines.joined(separator: " ")) }
+        return paragraphs
+    }
+
     /// When a license file is missing from the app, which a correct build never is.
     public static let licenseUnreadable = "The license text didn't open in this copy of the app. Reinstall the app to see it."
 }
