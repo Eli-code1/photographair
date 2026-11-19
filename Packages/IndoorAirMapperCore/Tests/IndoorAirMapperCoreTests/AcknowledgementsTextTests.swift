@@ -86,4 +86,18 @@ final class AcknowledgementsTextTests: XCTestCase {
             XCTAssertFalse(text.contains("\u{2014}"), text)
         }
     }
+
+    /// The owner, 2026-11-18: is the Acknowledgements text styled properly? The license file is wrapped at 80 columns
+    /// for a terminal, so on an iPad or iPhone each line broke in two. The screen shows it as paragraphs instead.
+    func testTheLicenseShowsAsParagraphsNotTerminalLines() {
+        let file = "Copyright 2020 CERN. All rights not expressly granted are reserved.\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\n\n  http://www.apache.org/licenses/LICENSE-2.0\n\n\n   1. Definitions.\n\n      \"License\" shall mean the terms\n      and conditions.\n"
+        XCTAssertEqual(AcknowledgementsText.paragraphs(of: file), [
+            "Copyright 2020 CERN. All rights not expressly granted are reserved.",
+            "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License.",
+            "http://www.apache.org/licenses/LICENSE-2.0",
+            "1. Definitions.",
+            "\"License\" shall mean the terms and conditions.",
+        ])
+        XCTAssertEqual(AcknowledgementsText.paragraphs(of: "\n \n"), [])
+    }
 }
