@@ -29,7 +29,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
 
     func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingShowsDeveloper"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -71,7 +71,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         settings.tap()
         // Design batch E: the learned answers are in Settings, Diagnostics.
         element("settings.diagnosticsLink", in: app).tap()
-        let answers = element("settings.hvacAnswersLink", in: app)
+        let answers = app.developerRow("settings.hvacAnswersLink")
         XCTAssertTrue(answers.waitUntilExists(timeout: 5))
         answers.tap()
         XCTAssertTrue(app.navigationBars["What the app learned from your answers"].waitUntilExists(timeout: 5))

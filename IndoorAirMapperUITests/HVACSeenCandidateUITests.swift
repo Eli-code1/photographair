@@ -27,7 +27,7 @@ final class HVACSeenCandidateUITests: XCTestCase {
         settings.tap()
         // Design batch E: the learned answers are in Settings, Diagnostics.
         element("settings.diagnosticsLink", in: app).tap()
-        let link = element("settings.hvacAnswersLink", in: app)
+        let link = app.developerRow("settings.hvacAnswersLink")
         XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
         let row = element("hvacAnswers.count.Confirmed", in: app)
@@ -45,7 +45,7 @@ final class HVACSeenCandidateUITests: XCTestCase {
     func testAVentPlacedWhereTheAppSawOneIsOfferedItsPictureAndSize() {
         let app = XCUIApplication()
         // A store on disk: the in-memory store cannot hand back the saved candidate pictures.
-        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-reviewPlacementProbes"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-reviewPlacementProbes", "-uiTestingShowsDeveloper"]
         app.launch()
         XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitUntilExists(timeout: 10))
         let before = confirmedCount(in: app)

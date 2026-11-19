@@ -26,7 +26,7 @@ final class HVACAnswersReviewUITests: XCTestCase {
         settings.tap()
         // Design batch E: the learned answers are in Settings, Diagnostics.
         element("settings.diagnosticsLink", in: app).tap()
-        let link = element("settings.hvacAnswersLink", in: app)
+        let link = app.developerRow("settings.hvacAnswersLink")
         XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
         let row = element("hvacAnswers.count.Added by hand", in: app)
@@ -43,7 +43,7 @@ final class HVACAnswersReviewUITests: XCTestCase {
 
     func testAVentAddedByHandInTheReviewIsCountedInSettings() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes", "-uiTestingShowsDeveloper"]
         app.launch()
         XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitUntilExists(timeout: 10))
         let before = addedByHandCount(in: app)

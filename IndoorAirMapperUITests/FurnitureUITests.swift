@@ -34,7 +34,7 @@ final class FurnitureUITests: XCTestCase {
 
     private func launch(seedDemo: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"] + (seedDemo ? ["-seedDemoProject"] : [])
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"] + (seedDemo ? ["-seedDemoProject"] : [])
         app.launch()
         return app
     }
@@ -44,7 +44,7 @@ final class FurnitureUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         element("settings.diagnosticsLink", in: app).tap()
         let link = element("diagnostics.furniturePreviewLink", in: app)
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             guard !(link.exists && link.isHittable) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }

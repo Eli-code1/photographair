@@ -128,28 +128,52 @@ final class SettingsUITests: XCTestCase {
         attachScreenshot("release-notes-page", of: app)
     }
 
-    /// Design batch E (review D, L3): the Diagnostics row is always there, with no switch before it.
-    /// System Status, the learned answers and the feature switches are in it. System Status opens
-    /// with every row: the simulator has no camera permission prompt history and no LiDAR, so at
-    /// least one row is a warning or a cross, the everyday state of the field-readiness checklist in
-    /// CI. (Three tests until build 83, one after the other on one launch.)
-    func testDiagnosticsHoldsWhatLeftSettingsAndSystemStatusListsEveryRow() {
+    /// Design batch E (review D, L3): the Diagnostics row is always there, with no switch before it. Task b110 (the owner,
+    /// 2026-11-18): Diagnostics holds the iPad ID with its Copy button and the version line on top, the facts and System
+    /// Status under them, and the parts only a developer uses show after 8 taps on the version line, until the next
+    /// launch. System Status opens with every row: the simulator has no camera permission prompt history and no LiDAR,
+    /// so at least one row is a warning or a cross, the everyday state of the field-readiness checklist in CI.
+    func testDiagnosticsHasTheIPadIDAndShowsTheDeveloperSectionAfterEightTaps() {
         let app = launch()
         openDiagnostics(in: app)
         XCTAssertTrue(app.navigationBars["Diagnostics"].exists, "diagnostics: the title bar")
         let list = element("diagnostics.list", in: app)
-        // Task b85: the count of vents moved into their rooms. Task 85: the Status rows are below the fold of an iPhone.
-        for link in ["diagnostics.ventsMovedIn", "settings.systemStatusLink", "settings.hvacAnswersLink"] {
-            app.scrollGently(to: element(link, in: app), in: list)
-            XCTAssertTrue(element(link, in: app).exists, "diagnostics: \(link)")
+        let deviceID = element("settings.deviceID", in: app)
+        XCTAssertTrue(deviceID.waitUntilExists(timeout: 5), "the iPad ID is on top")
+        XCTAssertTrue(deviceID.label.contains("iPad ID"), deviceID.label)
+        XCTAssertTrue(element("settings.deviceIDCopy", in: app).exists, "its Copy button")
+        XCTAssertTrue(element("settings.deviceIDFooter", in: app).exists)
+        let version = element("diagnostics.version", in: app)
+        XCTAssertTrue(version.exists, "the version line")
+        XCTAssertTrue(version.label.hasPrefix("PhotographAir "), version.label)
+        let statusLink = element("settings.systemStatusLink", in: app)
+        app.scrollGently(to: statusLink, in: list, steps: 12)
+        XCTAssertTrue(statusLink.exists, "System Status stays for testers and support")
+        attachScreenshot("diagnostics-before-the-taps", of: app)
+        for hidden in ["diagnostics.developerSection", "settings.loadDemoButton", "settings.hvacAnswersLink", "diagnostics.candidateReasons",
+                       "diagnostics.ventsMovedIn", "diagnostics.automaticHVACDetection", "diagnostics.typedPositions"] {
+            app.scrollGently(to: element(hidden, in: app), in: list, steps: 3)
+            XCTAssertFalse(element(hidden, in: app).exists, "hidden before the taps: \(hidden)")
         }
+
+        app.scrollGently(to: version, in: list, steps: 12)
+        for _ in 1...7 { version.tap() }
+        XCTAssertFalse(element("diagnostics.developerSection", in: app).waitUntilExists(timeout: 1), "seven taps aren't enough")
+        version.tap()
+        let developer = element("diagnostics.developerSection", in: app)
+        app.scrollGently(to: developer, in: list, steps: 12)
+        XCTAssertTrue(developer.waitUntilExists(timeout: 5), "the eighth tap shows it")
+        for link in ["settings.loadDemoButton", "diagnostics.candidateReasons", "settings.hvacAnswersLink", "diagnostics.ventsMovedIn"] {
+            app.scrollGently(to: element(link, in: app), in: list, steps: 12)
+            XCTAssertTrue(element(link, in: app).exists, "developer: \(link)")
+        }
+        attachScreenshot("diagnostics-after-the-taps", of: app)
         let tryingOut = element("diagnostics.automaticHVACDetection", in: app)
         app.scrollGently(to: tryingOut, in: list, steps: 12)
-        XCTAssertTrue(tryingOut.exists, "diagnostics: the feature switches are in Trying out")
-        XCTAssertTrue(element("diagnostics.qualitativeAirflow", in: app).exists, "diagnostics: the airflow switch")
+        XCTAssertTrue(tryingOut.exists, "developer: the feature switches are in Trying out")
+        XCTAssertTrue(element("diagnostics.qualitativeAirflow", in: app).exists, "developer: the airflow switch")
         attachScreenshot("diagnostics-trying-out", of: app)
 
-        let statusLink = element("settings.systemStatusLink", in: app)
         app.scrollGently(to: statusLink, in: list, steps: 12)
         statusLink.tap()
         XCTAssertTrue(app.navigationBars["System Status"].waitUntilExists(timeout: 5), "system status: the title bar")
@@ -159,13 +183,23 @@ final class SettingsUITests: XCTestCase {
             XCTAssertTrue(element("systemStatus.row.\(id)", in: app).exists, "system status: missing row \(id)")
         }
         attachScreenshot("system-status", of: app)
+
+        // The next launch hides it again.
+        app.terminate()
+        app.launch()
+        openDiagnostics(in: app)
+        XCTAssertTrue(element("settings.deviceID", in: app).waitUntilExists(timeout: 5))
+        let again = element("diagnostics.developerSection", in: app)
+        app.scrollGently(to: again, in: element("diagnostics.list", in: app), steps: 12)
+        XCTAssertFalse(again.exists, "hidden again after a new launch")
     }
 
-    /// Design batch E (review D, rank 12): Vent types, Research pictures, Demo and About, the
-    /// Diagnostics row at the bottom; no Developer diagnostics switch, no System Status, no Release Notes.
-    /// Then task 71 (review D, L12): Share pictures for research opens the sheet with the projects,
-    /// the size line, the Share button and the kind line; with no picture the line says so and Share
-    /// opens nothing. (Three tests until build 83, one after the other on one launch.)
+    /// Design batch E (review D, rank 12): Vent types, Research pictures and About, the Diagnostics row at the bottom;
+    /// no Developer diagnostics switch, no System Status, no Release Notes. Task b110: no Demo section and no iPad ID
+    /// (both in Diagnostics), and Research pictures says the share is a file you send yourself, with "Projects" over the
+    /// counts. Then task 71 (review D, L12): Share pictures for research opens the sheet with the projects under
+    /// "Projects", the size line, the Share button and the kind line; with no picture the line says so and Share opens
+    /// nothing. (Three tests until build 83, one after the other on one launch.)
     func testSettingsHasFourShortSectionsAndSharePicturesSaysThereIsNothingToShare() {
         let app = launch(extraArguments: ["-seedDemoProject"])
         element("projects.settingsButton", in: app).tap()
@@ -180,15 +214,23 @@ final class SettingsUITests: XCTestCase {
             scrollTo(header(title, in: app), in: app)
             XCTAssertTrue(header(title, in: app).exists, "missing section \(title)")
         }
+        let line = element("settings.sharePicturesLine", in: app)
+        scrollTo(line, in: app)
+        XCTAssertEqual(line.label, "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to the lab.")
+        let projects = element("settings.picturesProjectsHeader", in: app)
+        scrollTo(projects, in: app)
+        XCTAssertEqual(projects.label, "Projects")
         let counts = element("settings.pictures.Demo Classroom", in: app)
         scrollTo(counts, in: app)
         XCTAssertTrue(counts.waitUntilExists(timeout: 5), "the picture counts of the project")
+        XCTAssertGreaterThan(counts.frame.minY, projects.frame.minY, "the counts are under Projects")
         scrollTo(element("settings.sharePictures", in: app), in: app)
         XCTAssertTrue(element("settings.sharePictures", in: app).exists)
-        scrollTo(header("Demo", in: app), in: app)
-        XCTAssertTrue(header("Demo", in: app).exists, "missing section Demo")
         scrollTo(element("settings.diagnosticsLink", in: app), in: app)
         XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitUntilExists(timeout: 5))
+        XCTAssertFalse(header("Demo", in: app).exists, "no Demo section")
+        XCTAssertFalse(element("settings.loadDemoButton", in: app).exists, "Load Demo Project is in Diagnostics")
+        XCTAssertFalse(element("settings.deviceID", in: app).exists, "the iPad ID is in Diagnostics")
         XCTAssertFalse(element("settings.developerDiagnosticsToggle", in: app).exists)
         XCTAssertFalse(element("settings.systemStatusLink", in: app).exists)
         XCTAssertFalse(element("settings.hvacAnswersLink", in: app).exists)
@@ -200,12 +242,13 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(row.waitUntilExists(timeout: 10), "share pictures: the row")
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitUntilExists(timeout: 5), "share pictures: the Share button")
-        let line = element("sharePictures.sizeLine", in: app)
-        XCTAssertTrue(line.waitUntilExists(timeout: 10), "share pictures: the size line")
+        let sizeLine = element("sharePictures.sizeLine", in: app)
+        XCTAssertTrue(sizeLine.waitUntilExists(timeout: 10), "share pictures: the size line")
+        XCTAssertEqual(element("sharePictures.projectsHeader", in: app).label, "Projects", "share pictures: the list's header")
         let note = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Pictures you've checked and room files")).firstMatch
         XCTAssertTrue(note.waitUntilExists(timeout: 5), "share pictures: the kind line")
         attachScreenshot("share-pictures", of: app)
-        XCTAssertEqual(line.label, "No pictures to share.", "share pictures: nothing to share")
+        XCTAssertEqual(sizeLine.label, "No pictures to share.", "share pictures: nothing to share")
         // Xcode 27.1 reads a greyed button as enabled, so the test taps it.
         element("sharePictures.shareButton", in: app).tap()
         XCTAssertFalse(app.otherElements["ActivityListView"].waitUntilExists(timeout: 3), "share pictures: no share sheet")

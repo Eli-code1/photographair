@@ -16,7 +16,7 @@ final class SamplerModelUITests: XCTestCase {
 
     private func launch(seedDemo: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"] + (seedDemo ? ["-seedDemoProject"] : [])
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"] + (seedDemo ? ["-seedDemoProject"] : [])
         app.launch()
         return app
     }
@@ -44,7 +44,7 @@ final class SamplerModelUITests: XCTestCase {
         XCTAssertTrue(diagnostics.waitUntilExists(timeout: 5))
         diagnostics.tap()
         let link = element("diagnostics.samplerPreviewLink", in: app)
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             guard !(link.exists && link.isHittable) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }
@@ -120,7 +120,7 @@ final class ObjectIconUITests: XCTestCase {
     /// The text of a Diagnostics check row, scrolled to.
     private func checkText(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> String {
         let check = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             guard !check.exists else { break }
             app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
         }
@@ -130,7 +130,7 @@ final class ObjectIconUITests: XCTestCase {
 
     func testEveryObjectSymbolExistsAndKnownSamplersAreOneTrueScaleModel() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"]
         app.launch()
         app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
         app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()

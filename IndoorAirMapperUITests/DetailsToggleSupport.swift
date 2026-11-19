@@ -13,6 +13,17 @@ extension XCUIApplication {
         if (toggle.value as? String) != "open" { toggle.tap() }
     }
 
+    /// Task b110: a row of Diagnostics' Developer section (the launch passes `-uiTestingShowsDeveloper`), which sits at
+    /// the bottom of the list, scrolled to.
+    @MainActor
+    func developerRow(_ identifier: String) -> XCUIElement {
+        let list = descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch
+        _ = list.waitForExistence(timeout: 5)
+        let row = descendants(matching: .any).matching(identifier: identifier).firstMatch
+        scrollGently(to: row, in: list, steps: 12)
+        return row
+    }
+
     /// Task 85: one swipe over `container` at a middling speed, so the list stops near where the
     /// finger stops. A flick (the default) sent an iPhone's short list straight to its end, and
     /// the row looked for was gone from the tree again; a slow swipe did not move the list at all.

@@ -210,7 +210,7 @@ final class CalmScreensTourUITests: XCTestCase {
     }
 
     func testSettingsAndLearnedAnswers() {
-        let app = launch()
+        let app = launch(["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingShowsDeveloper"])
         let settings = element("projects.settingsButton", in: app)
         XCTAssertTrue(settings.waitUntilExists(timeout: 10))
         settings.tap()
@@ -218,7 +218,7 @@ final class CalmScreensTourUITests: XCTestCase {
         capture("settings")
         // Design batch E: the learned answers are in Settings, Diagnostics.
         element("settings.diagnosticsLink", in: app).tap()
-        XCTAssertTrue(element("settings.hvacAnswersLink", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.developerRow("settings.hvacAnswersLink").waitUntilExists(timeout: 5))
         element("settings.hvacAnswersLink", in: app).tap()
         sleep(1)
         capture("learned-answers")
