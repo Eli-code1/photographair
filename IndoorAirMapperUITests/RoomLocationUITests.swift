@@ -26,8 +26,8 @@ final class RoomLocationUITests: XCTestCase {
     /// The simulator may ask for the camera the first time; the answer is the person's, so the test gives it.
     private func allowTheCameraIfAsked() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for title in ["Allow", "OK"] where springboard.buttons[title].waitUntilExists(timeout: 2) {
-            springboard.buttons[title].tap()
+        for title in ["Allow", "OK"] where springboard.buttons[title].firstMatch.waitUntilExists(timeout: 2) {
+            springboard.buttons[title].firstMatch.tap()
             return
         }
     }

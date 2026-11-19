@@ -26,7 +26,8 @@ struct RoomLocationHarnessGate<Content: View>: View {
 private struct RoomLocationHarnessView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var room: RoomRecord?
-    @State private var scanning = false
+    /// The room the scan flow shows; the cover takes it as its item, so it never shows before the room is there.
+    @State private var scanned: RoomRecord?
     @State private var scanClosed = false
 
     var body: some View {
@@ -37,10 +38,8 @@ private struct RoomLocationHarnessView: View {
                 ProgressView()
             }
         }
-        .fullScreenCover(isPresented: $scanning, onDismiss: { scanClosed = true }) {
-            if let room {
-                ScanFlowView(projectID: room.projectID, roomID: room.id)
-            }
+        .fullScreenCover(item: $scanned, onDismiss: { scanClosed = true }) { room in
+            ScanFlowView(projectID: room.projectID, roomID: room.id)
         }
         .task {
             guard room == nil else { return }
@@ -48,7 +47,7 @@ private struct RoomLocationHarnessView: View {
             guard let project = try? await store.createProject(ProjectDraft(name: "Location Check", date: Date())),
                   let made = try? await store.createRoom(projectID: project.id, name: "Room 102") else { return }
             room = made
-            scanning = true
+            scanned = made
         }
     }
 }
