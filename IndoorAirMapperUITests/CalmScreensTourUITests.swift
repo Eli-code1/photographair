@@ -214,10 +214,10 @@ final class CalmScreensTourUITests: XCTestCase {
         let settings = element("projects.settingsButton", in: app)
         XCTAssertTrue(settings.waitUntilExists(timeout: 10))
         settings.tap()
-        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 5))
         capture("settings")
         // Design batch E: the learned answers are in Settings, Diagnostics.
-        element("settings.diagnosticsLink", in: app).tap()
+        app.openDiagnosticsFromSettings()
         XCTAssertTrue(app.developerRow("settings.hvacAnswersLink").waitUntilExists(timeout: 5))
         element("settings.hvacAnswersLink", in: app).tap()
         sleep(1)

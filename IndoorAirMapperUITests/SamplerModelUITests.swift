@@ -40,9 +40,7 @@ final class SamplerModelUITests: XCTestCase {
 
     private func openPreview(in app: XCUIApplication) {
         element("projects.settingsButton", in: app).tap()
-        let diagnostics = element("settings.diagnosticsLink", in: app)
-        XCTAssertTrue(diagnostics.waitUntilExists(timeout: 5))
-        diagnostics.tap()
+        app.openDiagnosticsFromSettings()
         let link = element("diagnostics.samplerPreviewLink", in: app)
         for _ in 0..<8 {
             guard !(link.exists && link.isHittable) else { break }
@@ -133,7 +131,7 @@ final class ObjectIconUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"]
         app.launch()
         app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
-        app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
+        app.openDiagnosticsFromSettings()
         let symbols = checkText("diagnostics.symbolCheck", in: app)
         XCTAssertTrue(symbols.contains("present"), "symbols: \(symbols)")
         XCTAssertFalse(symbols.contains("Missing"), "symbols: \(symbols)")

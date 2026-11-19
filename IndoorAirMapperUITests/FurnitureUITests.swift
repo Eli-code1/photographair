@@ -42,7 +42,7 @@ final class FurnitureUITests: XCTestCase {
     func testFurniturePreviewEveryCategoryAndTiming() {
         let app = launch()
         element("projects.settingsButton", in: app).tap()
-        element("settings.diagnosticsLink", in: app).tap()
+        app.openDiagnosticsFromSettings()
         let link = element("diagnostics.furniturePreviewLink", in: app)
         for _ in 0..<8 {
             guard !(link.exists && link.isHittable) else { break }

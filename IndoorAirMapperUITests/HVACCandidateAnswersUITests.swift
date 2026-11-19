@@ -70,7 +70,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         XCTAssertTrue(settings.waitUntilExists(timeout: 10))
         settings.tap()
         // Design batch E: the learned answers are in Settings, Diagnostics.
-        element("settings.diagnosticsLink", in: app).tap()
+        app.openDiagnosticsFromSettings()
         let answers = app.developerRow("settings.hvacAnswersLink")
         XCTAssertTrue(answers.waitUntilExists(timeout: 5))
         answers.tap()

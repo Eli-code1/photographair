@@ -14,7 +14,8 @@ extension XCUIApplication {
     }
 
     /// Task b110: a row of Diagnostics' Developer section (the launch passes `-uiTestingShowsDeveloper`), which sits at
-    /// the bottom of the list, scrolled to.
+    /// the bottom of the list, scrolled to. Any other row of Diagnostics too: on an iPhone the list is longer than the
+    /// screen, and a row below the fold is not in the tree until it is scrolled to.
     @MainActor
     func developerRow(_ identifier: String) -> XCUIElement {
         let list = descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch
@@ -22,6 +23,17 @@ extension XCUIApplication {
         let row = descendants(matching: .any).matching(identifier: identifier).firstMatch
         scrollGently(to: row, in: list, steps: 12)
         return row
+    }
+
+    /// Task b110: Settings' last row, Diagnostics, scrolled to and tapped (on an iPhone it is below the fold).
+    @MainActor
+    func openDiagnosticsFromSettings(file: StaticString = #filePath, line: UInt = #line) {
+        _ = navigationBars["Settings"].waitForExistence(timeout: 5)
+        let link = descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch
+        scrollGently(to: link, in: self, steps: 12)
+        XCTAssertTrue(link.waitForExistence(timeout: 5), "the Diagnostics row", file: file, line: line)
+        link.tap()
+        _ = descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.waitForExistence(timeout: 5)
     }
 
     /// Task 85: one swipe over `container` at a middling speed, so the list stops near where the

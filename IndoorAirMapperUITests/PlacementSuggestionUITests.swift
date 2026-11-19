@@ -19,7 +19,7 @@ final class PlacementSuggestionUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(element("projects.settingsButton", in: app).waitUntilExists(timeout: 10))
         element("projects.settingsButton", in: app).tap()
-        element("settings.diagnosticsLink", in: app).tap()
+        app.openDiagnosticsFromSettings()
         let link = element("diagnostics.placementTestLink", in: app)
         // The list has grown past the screen; its lower rows exist only once scrolled to.
         for _ in 0..<8 {
