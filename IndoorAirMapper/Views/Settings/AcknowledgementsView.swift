@@ -41,11 +41,19 @@ struct AcknowledgementsView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    /// The owner, 2026-11-18: the license in paragraphs in the page's own font, not a terminal's 80-column lines that
+    /// broke in two on the screen. The words are the file's, unchanged.
     private func licenseText(_ name: String) -> some View {
         let text = Bundle.main.url(forResource: name, withExtension: "txt")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-        return Text(text ?? AcknowledgementsText.licenseUnreadable)
-            .font(.footnote.monospaced())
-            .textSelection(.enabled)
+        let paragraphs = text.map(AcknowledgementsText.paragraphs(of:)) ?? [AcknowledgementsText.licenseUnreadable]
+        return VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                Text(paragraph)
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .textSelection(.enabled)
     }
 }
