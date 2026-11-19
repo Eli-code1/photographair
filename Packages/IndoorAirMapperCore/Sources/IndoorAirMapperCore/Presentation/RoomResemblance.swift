@@ -84,3 +84,25 @@ public enum RoomResemblance {
         return taken.contains(name.lowercased()) ? nil : name
     }
 }
+
+/// Task b110 (task b109's review): "Another Room" on the scan screen gives the room the typed name in one step of the
+/// store (`ProjectStoring.updateRoom`), changing the name and nothing else, so a location saved in the same moment stays.
+public enum RoomRenaming {
+    public enum Outcome: Equatable, Sendable {
+        case renamed(String)
+        /// Empty, or the name of this room or another room of the project (`RoomResemblance.usableName`).
+        case nameNotUsable
+    }
+
+    /// Throws when the room is gone (it is never made again) or room.json can't be written.
+    public static func rename(_ roomID: UUID, in projectID: UUID, to typed: String, store: any ProjectStoring, now: Date) async throws -> Outcome {
+        let current = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        let others = try await store.roomSummaries(projectID: projectID).map(\.room).filter { $0.id != roomID }.map(\.name)
+        guard let name = RoomResemblance.usableName(typed, existingNames: others, currentName: current.name) else { return .nameNotUsable }
+        _ = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+            room.name = name
+            room.updatedAt = now
+        }
+        return .renamed(name)
+    }
+}

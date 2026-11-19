@@ -5,7 +5,8 @@ import Foundation
 /// moved into Diagnostics; the Release Notes page is cut (the What's new card stays).
 public enum SettingsText {
     public enum Section: String, CaseIterable, Sendable {
-        case about, sync, ventTypes, researchPictures, demo
+        // Task b110: no Demo section; Load Demo Project is in Diagnostics, Developer.
+        case about, sync, ventTypes, researchPictures
     }
 
     /// The sections of Settings, in their order on the screen.
@@ -15,7 +16,6 @@ public enum SettingsText {
         switch section {
         case .ventTypes: return "Vent types"
         case .researchPictures: return "Research pictures"
-        case .demo: return "Demo"
         case .about: return "About"
         // Task 81: what the iPad sends to the lab, under About.
         case .sync: return SyncText.sectionTitle
@@ -31,6 +31,7 @@ public enum SettingsText {
     /// L12: the two picture switches, in Research pictures.
     public static let saveScanPicturesSwitch = "Save scan pictures"
     public static let saveVentPicturesSwitch = "Save vent pictures"
+    /// Task b110: in Diagnostics, Developer (the needs-LiDAR screen keeps Look at the Demo Room).
     public static let loadDemoButton = "Load Demo Project"
     /// Polish pass 2026-11-16: the alert after Load Demo Project, from the package (it was written in the view).
     public static let demoAddedTitle = "Demo Project Added"

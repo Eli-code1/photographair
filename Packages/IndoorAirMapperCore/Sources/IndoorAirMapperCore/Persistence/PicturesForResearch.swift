@@ -19,6 +19,11 @@ import Foundation
 public enum PicturesForResearch {
     public static let rowTitle = "Share Pictures for Research"
     public static let sheetTitle = "Pictures for research"
+    /// Task b110 (the owner, 2026-11-18: "clarify ... this is somehow separate from the automatic upload"): the line under
+    /// the row in Settings.
+    public static let rowLine = "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to the lab."
+    /// Task b110: over the list of projects, so a name like "OC house" reads as a project.
+    public static let projectsHeader = "Projects"
     public static let shareButtonTitle = "Share"
     public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names are attached as well. Pictures waiting or staying on the iPad aren't in it."
     public static let noProjectsLine = "No projects yet."

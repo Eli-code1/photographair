@@ -4,8 +4,8 @@ import XCTest
 /// Design batch E, point 1 (review D, rank 12): Settings in four short sections, the Diagnostics
 /// row at the bottom, no Release Notes page.
 final class SettingsTextTests: XCTestCase {
-    func testSettingsHasFiveShortSectionsInThisOrder() {
-        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures", "Demo"])
+    func testSettingsHasFourShortSectionsInThisOrder() {
+        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures"])
     }
 
     /// Task b80 (the owner, 2026-11-02): one grey line in the About footer, "PhotographAir 0.2.0, build 79".
@@ -40,7 +40,7 @@ final class SettingsTextTests: XCTestCase {
     }
 
     func testTheTableReadsTheSettingsTexts() {
-        XCTAssertEqual(AppMessage.settingsWords.texts, SettingsText.allTexts + [AppWords.findVentsSwitch])
+        XCTAssertEqual(AppMessage.settingsWords.texts, SettingsText.allTexts + [AppWords.findVentsSwitch] + DiagnosticsText.allTexts)
         XCTAssertEqual(AppMessage.settingsWords.place, .settings)
     }
 

@@ -118,7 +118,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomPictureCheck
     // The first-launch ask, and its switch and policy row in Settings.
     case consentScreen, settingsConsent
-    // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
+    // Task b98: the iPad ID row with its Copy button and footer (in Diagnostics since task b110).
     case settingsDeviceID
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
@@ -523,7 +523,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [VentAirQuestionText.question] + VentAirAnswer.asked.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
         case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
         case .settingsSharePictures:
-            return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.nothingToShareLine, PicturesForResearch.checkFirstLine, PicturesForResearch.checkSectionTitle, PicturesForResearch.waitingLine(count: 1), PicturesForResearch.waitingLine(count: 5), PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
+            return [PicturesForResearch.rowTitle, PicturesForResearch.rowLine, PicturesForResearch.projectsHeader, PicturesForResearch.noteLine, PicturesForResearch.nothingToShareLine, PicturesForResearch.checkFirstLine, PicturesForResearch.checkSectionTitle, PicturesForResearch.waitingLine(count: 1), PicturesForResearch.waitingLine(count: 5), PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
         case .settingsVentsMovedIn: return VentMoveText.allTexts
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         // Task 81.
@@ -597,13 +597,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + HVACCandidateText.typeChoices.map(\.title)
         case .settingsWords:
             // Design E: the Settings screen, and the switch that moved to Diagnostics.
-            return SettingsText.allTexts + [AppWords.findVentsSwitch]
+            return SettingsText.allTexts + [AppWords.findVentsSwitch] + DiagnosticsText.allTexts
         // Design B.
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
         case .roomScreenLines:
-            return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
+            return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.scanFirstLine, RoomScreenText.historyTitle,
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3), RoomScreenText.historyFooter]
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)

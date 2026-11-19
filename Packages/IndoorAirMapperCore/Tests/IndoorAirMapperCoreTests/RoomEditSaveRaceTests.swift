@@ -1,0 +1,138 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task b110, item 7 (task b109's review): the room form's save and the scan screen's "Another Room" rename read,
+/// changed and wrote room.json in separate steps, so a location saved in the same moment could be lost. Both now go
+/// through the store's one step (`ProjectStoring.updateRoom`) and change only the fields the person edited.
+final class RoomEditSaveRaceTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private var fix: RoomLocation {
+        RoomLocation(latitude: 43.0731, longitude: -89.4012, horizontalAccuracyMeters: 12, isApproximate: false, takenAt: start)
+    }
+
+    private func store() async throws -> (FailingProjectStore, RoomRecord) {
+        let store = FailingProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "P", date: start))
+        var room = try await store.createRoom(projectID: project.id, name: "Room 214")
+        room.roomNumber = "214"
+        try await store.saveRoom(room)
+        _ = try await store.createRoom(projectID: project.id, name: "Room 215")
+        return (store, try await store.loadRoom(projectID: project.id, roomID: room.id))
+    }
+
+    // MARK: The room form
+
+    func testTheFormsSaveKeepsALocationSavedInTheSameMoment() async throws {
+        let (store, room) = try await store()
+        let fix = fix
+        await store.setAnotherWriter { inner in
+            _ = try await inner.updateRoom(projectID: room.projectID, roomID: room.id) { $0.location = fix }
+        }
+        let baseline = RoomMetadataFormValues(room: room)
+        var values = baseline
+        values.notes = "Two windows"
+        let saved = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.location, fix, "the location saved in the same moment is kept")
+        XCTAssertEqual(after.notes, "Two windows")
+        XCTAssertEqual(saved?.after, after)
+    }
+
+    func testTheFormChangesOnlyTheFieldsThePersonEdited() async throws {
+        let (store, room) = try await store()
+        // Another screen changed the doors and the number while the form was open.
+        await store.setAnotherWriter { inner in
+            _ = try await inner.updateRoom(projectID: room.projectID, roomID: room.id) {
+                $0.doorState = .open
+                $0.roomNumber = "214B"
+            }
+        }
+        let baseline = RoomMetadataFormValues(room: room)
+        var values = baseline
+        values.occupancyText = "10"
+        _ = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.approximateOccupancy, 10)
+        XCTAssertEqual(after.doorState, .open, "a field the person didn't edit keeps the newer value")
+        XCTAssertEqual(after.roomNumber, "214B")
+        XCTAssertEqual(after.updatedAt, start)
+    }
+
+    func testAFormWithAnIssueSavesNothing() async throws {
+        let (store, room) = try await store()
+        let baseline = RoomMetadataFormValues(room: room)
+        var values = baseline
+        values.notes = "Kept for later"
+        values.name = "  "
+        let saved = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        XCTAssertNil(saved)
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after, room)
+    }
+
+    func testAnUneditedFormWritesNothing() async throws {
+        let (store, room) = try await store()
+        let baseline = RoomMetadataFormValues(room: room)
+        let saved = try await RoomMetadataSaving.save(baseline, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start.addingTimeInterval(60))
+        XCTAssertEqual(saved?.changed, false)
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.updatedAt, room.updatedAt)
+    }
+
+    func testEveryFieldOfTheFormIsApplied() {
+        let room = RoomRecord(projectID: UUID(), name: "A", createdAt: start, updatedAt: start)
+        let baseline = RoomMetadataFormValues(room: room)
+        var values = baseline
+        values.name = " B "
+        values.roomNumber = "7"
+        values.occupancyText = "12"
+        values.activity = "Lecture"
+        values.notes = "Note"
+        values.doorState = .closed
+        values.windowState = .open
+        values.hvacOperatingState = .on
+        let later = start.addingTimeInterval(9)
+        let updated = RoomMetadataForm.applyingEdits(from: baseline, to: values, on: room, now: later)
+        XCTAssertEqual(updated, RoomMetadataForm.updatedRoom(room, with: values, now: later), "the same result as the whole form when every field was edited")
+    }
+
+    // MARK: Another Room, on the scan screen
+
+    func testTheRenameKeepsALocationSavedInTheSameMoment() async throws {
+        let (store, room) = try await store()
+        let fix = fix
+        await store.setAnotherWriter { inner in
+            _ = try await inner.updateRoom(projectID: room.projectID, roomID: room.id) { $0.location = fix }
+        }
+        let outcome = try await RoomRenaming.rename(room.id, in: room.projectID, to: " Room 301 ", store: store, now: start)
+        XCTAssertEqual(outcome, .renamed("Room 301"))
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.name, "Room 301")
+        XCTAssertEqual(after.location, fix)
+        XCTAssertEqual(after.roomNumber, "214")
+        XCTAssertEqual(after.updatedAt, start)
+    }
+
+    func testANameAnotherRoomHasIsRefusedAndNothingChanges() async throws {
+        let (store, room) = try await store()
+        for taken in ["Room 215", "room 214", "   "] {
+            let outcome = try await RoomRenaming.rename(room.id, in: room.projectID, to: taken, store: store, now: start)
+            XCTAssertEqual(outcome, .nameNotUsable, taken)
+        }
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after, room)
+    }
+
+    func testARoomThatIsGoneIsNotMadeAgain() async throws {
+        let (store, room) = try await store()
+        await store.setAnotherWriter { inner in
+            try await inner.deleteRoom(projectID: room.projectID, roomID: room.id)
+        }
+        do {
+            _ = try await RoomRenaming.rename(room.id, in: room.projectID, to: "Room 301", store: store, now: start)
+            XCTFail("the rename of a removed room throws")
+        } catch {}
+        let names = try await store.roomSummaries(projectID: room.projectID).map(\.room.name)
+        XCTAssertEqual(names, ["Room 215"])
+    }
+}

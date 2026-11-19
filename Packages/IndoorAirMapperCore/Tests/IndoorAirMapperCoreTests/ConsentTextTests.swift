@@ -242,7 +242,8 @@ final class ConsentTextTests: XCTestCase {
     func testThePolicySaysWhereTheIPadIDIs() throws {
         let text = try policy()
         XCTAssertFalse(text.contains("isn't shown on any screen today"))
-        XCTAssertTrue(text.contains("\(DeviceIDText.rowLabel) in Settings, under Sync"))
+        XCTAssertTrue(text.contains("\(DeviceIDText.rowLabel) in \(DeviceIDText.whereItIs)"))
+        XCTAssertFalse(text.contains("\(DeviceIDText.rowLabel) in Settings, under Sync"), "it moved to Diagnostics (task b110)")
         XCTAssertTrue(text.contains(DeviceIDText.copyButton))
         XCTAssertTrue(text.contains("To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com and include the iPad ID"), "who to ask")
     }
