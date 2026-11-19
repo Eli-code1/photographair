@@ -5,13 +5,17 @@ import simd
 /// samplers, vents, reference points, and measurements at their stored positions.
 ///
 /// Everything is in the coordinate frame of the room scan, in meters, exactly as stored. Nothing
-/// is moved to look better.
+/// is moved to look better, except as the 3D review draws it: a sampler standing on what is under
+/// it, and a vent laid onto its surface (below).
 ///
 /// What is measured and what is only drawn:
-/// - Positions of samplers, vents, reference points, and measurement ends are as recorded.
-/// - Sizes and orientations of vents are as recorded. A vent without a recorded size is drawn
-///   with a stand-in size and says so. A vent the scan found tilted (task b111) is drawn at its
-///   recorded pose, which carries the measured lean, and says its tilt in `plateTiltDegrees`.
+/// - Positions of samplers, reference points, and measurement ends are as recorded; a vent's is
+///   laid onto the surface it lies on (at most 15 cm away), as the 3D review draws it.
+/// - Sizes of vents are as recorded. A vent without a recorded size is drawn with a stand-in size
+///   and says so. A vent is drawn as the 3D review draws it (task b111, fix round 2): flat on the
+///   wall, floor or ceiling it lies on, tilted as the scan measured it when it was saved with a
+///   tilt (`plateTiltDegrees`), or at its recorded pose when it lies on no surface. `poseIs` says
+///   which; the recorded pose is in annotations.json.
 /// - Walls, floor, doors, windows, and furniture are the rectangles and boxes of the room scan.
 /// - The shapes of samplers and furniture are illustrations. Samplers are drawn at true scale
 ///   from the part lists of the app, furniture as boxes of its size.
@@ -27,6 +31,7 @@ enum AnnotatedRoomSceneBuilder {
         + "and the poles under raised samplers are illustrations too: they are not recorded. "
         + "The red ball of a sampler is its recorded position. Its model is drawn with its air intake there, "
         + "or standing on the table or floor when it would otherwise be inside it. "
+        + "A vent is drawn as the app's 3D review draws it: flat on the wall, floor or ceiling it lies on, or tilted as the scan measured it; its recorded pose is in annotations.json. "
         + "Doors and windows are drawn open or closed as recorded; which edge is the hinge and which way a door swings are guesses. "
         + "Walls, floor, doors, and windows are the flat rectangles of the room scan. "
         + "This file holds no airflow information."
@@ -45,7 +50,7 @@ enum AnnotatedRoomSceneBuilder {
         add("Structure", structure(geometry, openings: openings))
         add("Furniture", furniture(geometry))
         add("Samplers", annotations.samplers.enumerated().map { sampler($1, number: $0 + 1, geometry: geometry) })
-        add("Vents", annotations.hvac.enumerated().map { vent($1, number: $0 + 1) })
+        add("Vents", annotations.hvac.enumerated().map { vent($1, number: $0 + 1, geometry: geometry) })
         add("ReferencePoints", annotations.referencePoints.enumerated().map { referencePoint($1, number: $0 + 1) })
         add("Measurements", annotations.measurements.enumerated().compactMap { measurement($1, number: $0 + 1) })
 
@@ -130,7 +135,15 @@ enum AnnotatedRoomSceneBuilder {
 
     // MARK: What was placed
 
-    private static func vent(_ vent: HVACAnnotation, number: Int) -> USDNode {
+    /// Fix round 2 (review finding 1): drawn exactly as Review in 3D draws it (`VentSurfaceSnap`): flat on the
+    /// surface it lies on, or tilted as the scan measured it, or at its recorded pose when it lies on no surface.
+    /// `poseIs` says which; the recorded pose is in annotations.json.
+    private static func vent(_ vent: HVACAnnotation, number: Int, geometry: RoomGeometry?) -> USDNode {
+        let pose = VentSurfaceSnap.pose(for: vent, geometry: geometry)
+        let poseIs: String = {
+            guard let pose else { return "recorded" }
+            return pose.tiltDegrees == nil ? "flat on its \(pose.surface.rawValue)" : "tilted on its \(pose.surface.rawValue) as the scan measured it"
+        }()
         let recordedWidth = vent.widthMeters.map { Float($0) }.flatMap(usableSize)
         let recordedHeight = vent.heightMeters.map { Float($0) }.flatMap(usableSize)
         let sizeIsRecorded = recordedWidth != nil && recordedHeight != nil
@@ -140,13 +153,14 @@ enum AnnotatedRoomSceneBuilder {
         return USDNode(
             name: "Vent_\(number)",
             displayName: "\(title) \(number)",
-            transform: vent.transform.simdMatrix,
+            transform: (pose?.transform ?? vent.transform).simdMatrix,
             attributes: [
                 USDAttribute(name: "ventID", value: vent.id.uuidString),
                 USDAttribute(name: "type", value: vent.type.rawValue),
                 USDAttribute(name: "detectionMethod", value: vent.detectionMethod.rawValue),
                 USDAttribute(name: "sizeIs", value: sizeIsRecorded ? "recorded" : "stand-in, no size was recorded"),
-            ] + (vent.plateTiltDegrees.map { [USDAttribute(name: "plateTiltDegrees", value: String($0))] } ?? []),
+                USDAttribute(name: "poseIs", value: poseIs),
+            ] + (pose?.tiltDegrees.map { [USDAttribute(name: "plateTiltDegrees", value: String($0))] } ?? []),
             children: [
                 USDNode(
                     name: "Face",
