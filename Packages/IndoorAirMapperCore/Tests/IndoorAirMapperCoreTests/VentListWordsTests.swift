@@ -18,12 +18,12 @@ final class VentListWordsTests: XCTestCase {
     }
 
     func testTheTitleCarriesTheCount() {
-        XCTAssertEqual(HVACCandidateText.listTitle(count: 3), "Vents Found (3)")
-        XCTAssertEqual(HVACCandidateText.listTitle(count: 0), "Vents Found (0)")
+        XCTAssertEqual(HVACCandidateText.listTitle(count: 3), "Possible Vents (3)")
+        XCTAssertEqual(HVACCandidateText.listTitle(count: 0), "Possible Vents (0)")
         let list = HVACCandidateListBuilder.build(
             candidates: [candidate(SIMD3(0, 2.98, 0), SIMD3(0, -1, 0))], context: room, annotations: RoomAnnotations(roomID: UUID()), locale: english
         )
-        XCTAssertEqual(list.headline, "Vents Found (1)")
+        XCTAssertEqual(list.headline, "Possible Vents (1)")
     }
 
     func testTheButtonsSayTheDecision() {
@@ -52,7 +52,10 @@ final class VentListWordsTests: XCTestCase {
         let words = Set(HVACCandidateText.confidenceWords)
         for message in AppMessage.allCases where message.place != .settings {
             for text in message.texts {
-                let parts = Set(text.components(separatedBy: CharacterSet.letters.inverted))
+                // Task b107: "Possible Vents" is the list's own name, the same for every row in it, not a
+                // level of one row. Every other "Possible" on a screen would still be a confidence word.
+                let rest = text.replacingOccurrences(of: HVACCandidateText.title, with: "")
+                let parts = Set(rest.components(separatedBy: CharacterSet.letters.inverted))
                 XCTAssertTrue(parts.isDisjoint(with: words), "\(message.rawValue): \(text)")
             }
         }

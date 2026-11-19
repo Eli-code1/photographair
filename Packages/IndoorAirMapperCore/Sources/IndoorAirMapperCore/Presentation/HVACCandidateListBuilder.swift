@@ -69,7 +69,7 @@ public struct HVACCandidateList: Equatable, Sendable {
     public var count: Int { countOverride ?? (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
     /// No row at all, not even one rejected before.
     public var isEmpty: Bool { likely.isEmpty && lessLikely.isEmpty }
-        /// Design A (review D, I1): the screen's title, "Vents Found (3)". No count in a box of its own.
+        /// Design A (review D, I1): the screen's title, "Possible Vents (3)". No count in a box of its own.
     public var headline: String { HVACCandidateText.listTitle(count: count) }
 
     public func row(for candidateID: UUID) -> HVACCandidateRow? {
@@ -249,7 +249,10 @@ public enum HVACCandidateText {
         }
     }
 
-    public static let title = "Vents Found"
+    /// Task b107 (the owner, 2026-11-18): "Vents Found (4)" read as four vents found, when it meant four
+    /// possible vents still to answer. The one name of the list, read by the room screen's row, the
+    /// camera screen's tool and the scan-finished screen, so a change of words is one line here.
+    public static let title = "Possible Vents"
     public static let confirmSheetTitle = "Is This a Vent?"
     public static let noPicture = "No picture"
     public static let showInRoom = "Show in Room"
@@ -264,7 +267,7 @@ public enum HVACCandidateText {
     /// Design E (review D, N1, N2): the title says what failed; the text is one paragraph.
     public static let errorTitle = AlertTitles.changeNotSaved
     public static let saveFailedMessage = "Couldn't save that change; try again. Your project is still saved."
-    public static let loadFailedMessage = "Couldn't load the vents found. Your project is still saved, and you can still add vents by hand."
+    public static let loadFailedMessage = "Couldn't load the possible vents. Your project is still saved, and you can still add vents by hand."
     public static let detectionStoppedMessage = "Finding vents has stopped, but you can still add them by hand."
     public static let detectionPausedMessage = "Finding vents is paused because the saved samplers and vents couldn't be read."
     // Spec §139, verbatim.

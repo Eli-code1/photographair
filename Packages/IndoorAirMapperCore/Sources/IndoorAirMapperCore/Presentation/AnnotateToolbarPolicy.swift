@@ -32,12 +32,12 @@ public struct AnnotateToolbarState: Equatable, Sendable {
 }
 
 public enum AnnotateToolbarPolicy {
-    /// Design D (review D, rank 10, G5, G7): the tasks of the room in reach, then Vents Found.
+    /// Design D (review D, rank 10, G5, G7): the tasks of the room in reach, then Possible Vents.
     public static let mainTools: [AnnotateTool] = [.sampler, .hvac, .photo, .hvacCandidates]
     /// Under More: Measure, rarely needed (the distances to the vents are worked out anyway).
     public static let moreTools: [AnnotateTool] = [.measure]
 
-    /// "Vents Found (3)" when the app found some, as the list's own title says.
+    /// "Possible Vents (3)" when the app found some, as the list's own title says.
     public static func ventsFoundTitle(count: Int?) -> String {
         guard let count, count > 0 else { return AppWords.ventsFoundTool }
         return HVACCandidateText.listTitle(count: count)

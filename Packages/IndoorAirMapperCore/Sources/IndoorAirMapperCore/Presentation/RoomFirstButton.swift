@@ -26,7 +26,8 @@ public struct RoomActionsLayout: Equatable, Sendable {
 
 public enum RoomFirstButtonRule {
     public static let scanAgainTitle = "Scan Again"
-    public static let candidatesTitle = "Vents Found"
+    /// Task b107: the list's one name (`HVACCandidateText.title`).
+    public static let candidatesTitle = HVACCandidateText.title
 
     public static func title(of button: RoomFirstButton) -> String {
         switch button {
@@ -49,7 +50,7 @@ public enum RoomFirstButtonRule {
     /// The owner, 2026-11-06 (build 82): "I want the button to always be in the white thing even when a sampler
     /// hasn't been placed yet", since someone who already placed vents was told by a big button to place
     /// vents. And 2026-11-07: "I just wanted to have no big button." So a scanned room has no big button:
-    /// Review in 3D, Vents Found, Place Samplers and Vents and Scan Again are rows, placed in or not.
+    /// Review in 3D, Possible Vents, Place Samplers and Vents and Scan Again are rows, placed in or not.
     public static func layout(isScanned: Bool, offersAnnotateInAR: Bool, listsCandidates: Bool) -> RoomActionsLayout {
         guard isScanned else {
             // Nothing to review before a scan (the owner, 2026-10-11: "If there is no room scan, why can you review in 3D?").

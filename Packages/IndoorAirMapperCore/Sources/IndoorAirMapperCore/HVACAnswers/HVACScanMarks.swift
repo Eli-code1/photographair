@@ -170,23 +170,48 @@ extension HVACScanMarks {
 }
 
 /// Task b85, ruling 3: what the scan-finished screen offers under the green check. The candidates
-/// of the Vents Found list that were not confirmed during the scan, in the same order and folds.
+/// of the Possible Vents list that were not confirmed during the scan, in the same order and folds.
+/// Task b107, ruling 2: above them, "Vents Kept" with the number of vents tapped as vents during
+/// this scan (already saved), so the list's count is never read as the vents found.
 public struct ScanCompletionVentSection: Equatable, Sendable {
-    /// "Vents Found (2)": the words of the room screen's row.
-    public var title: String
+    /// The value of the "Vents Kept" row, "2"; nil at zero, when the row is not there.
+    public var keptValue: String?
+    /// "Possible Vents (2)": the rows still to answer, in the words of the room screen's row. Nil
+    /// when every candidate is answered and only the kept row is left.
+    public var title: String?
     public var likely: [HVACCandidateRow]
     /// Folded under "Others (N)", as on the list.
     public var others: [HVACCandidateRow]
 }
 
 public enum ScanCompletionVents {
-    /// Nil when there is nothing to ask: no line, no "no vents found" (the search may still find
-    /// some, and the rows fill in as they arrive).
-    public static func section(list: HVACCandidateList, marks: [HVACScanMark]) -> ScanCompletionVentSection? {
+    /// Task b107: the label of the row above the list.
+    public static let keptLabel = "Vents Kept"
+
+    /// Nil when there is nothing to say: no vent kept and no row to answer. No "no vents found"
+    /// line (the search may still find some, and the rows fill in as they arrive).
+    public static func section(list: HVACCandidateList, marks: [HVACScanMark], keptCount: Int = 0) -> ScanCompletionVentSection? {
         var rest = group(list, marks: marks)
-        guard !rest.isEmpty else { return nil }
         rest.countOverride = nil
-        return ScanCompletionVentSection(title: HVACCandidateText.listTitle(count: rest.count), likely: rest.likely, others: rest.lessLikely)
+        let keptValue = keptCount > 0 ? "\(keptCount)" : nil
+        guard !rest.isEmpty || keptValue != nil else { return nil }
+        return ScanCompletionVentSection(
+            keptValue: keptValue,
+            title: rest.isEmpty ? nil : HVACCandidateText.listTitle(count: rest.count),
+            likely: rest.likely,
+            others: rest.lessLikely
+        )
+    }
+
+    /// Task b107: the vents saved from boxes tapped during the scan that ended at `scanCompletedAt`
+    /// (`markedDuringScan`, saved after it ended). Vents kept in a scan before, and vents saved
+    /// with Vent from a list, are not counted. Without a scan time every kept vent counts.
+    public static func keptCount(annotations: RoomAnnotations, scanCompletedAt: Date?) -> Int {
+        annotations.hvac.filter { vent in
+            guard vent.provenance.markedDuringScan == true else { return false }
+            guard let scanCompletedAt else { return true }
+            return vent.createdAt >= scanCompletedAt
+        }.count
     }
 
     private static func group(_ list: HVACCandidateList, marks: [HVACScanMark]) -> HVACCandidateList {
