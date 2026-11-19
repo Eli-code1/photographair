@@ -316,7 +316,7 @@ frame of the scan.
 |---|---|---|
 | Pictures (key sha256) | one per picture, after its file | sha256, roomID, projectID, deviceID, batchID, kind (scan, answered, photo), filePath, bytes, pose (16 numbers as text, from the sidecar), takenAt, answer ("confirmed supply", "rejected", "addedByHand returnAir") |
 | RoomVersions | when room.json changed since the last row | roomID, projectID, name, scanStatus, scannedAt, samplerCount, ventCount, folder, roomFolder, sentAt; task b109, when the room has a location: latitude, longitude, locationAccuracyMeters, locationApproximate, locationTakenAt |
-| VentVersions | when annotations.json changed, one per vent | ventID, roomID, type, x, y, z, widthMeters, heightMeters, source (visionAutomatic or manual), markedDuringScan, sentAt |
+| VentVersions | when annotations.json changed, one per vent | ventID, roomID, type, x, y, z, widthMeters, heightMeters, source (visionAutomatic or manual), markedDuringScan, plateTiltDegrees (Integer, the tilt the scan measured, left out when none; task b111), sentAt |
 | SamplerVersions | when annotations.json changed, one per sampler | samplerID, roomID, label, type, x, y, z, sentAt |
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
 | Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |

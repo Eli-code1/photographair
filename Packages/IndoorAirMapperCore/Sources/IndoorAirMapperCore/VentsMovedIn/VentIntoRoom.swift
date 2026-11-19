@@ -127,6 +127,8 @@ public enum VentIntoRoom {
         guard let transform = try? SpatialTransform(validating: matrix) else { return nil }
         moved.transform = transform
         moved.surfaceNormal = CodableVector3(inward)
+        // Task b111: turned to face the room, so the lean the scan measured no longer applies.
+        moved.plateTiltDegrees = nil
         moved.direction = vent.direction.map { CodableVector3(turn.act($0.simd)) }
         return (moved, true)
     }

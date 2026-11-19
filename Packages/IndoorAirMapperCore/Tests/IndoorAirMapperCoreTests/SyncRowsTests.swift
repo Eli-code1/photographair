@@ -124,6 +124,11 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(value(vent, "source") as? String, "visionAutomatic")
         XCTAssertEqual(value(vent, "markedDuringScan") as? Bool, true)
         XCTAssertEqual(value(vent, "sentAt") as? String, "2026-10-14T00:00:00Z")
+        // Task b111, fix round 1: the tilt the scan measured, a whole number, left out when there is none.
+        XCTAssertEqual(vent["plateTiltDegrees"], .integer(30))
+        var flat = annotations
+        flat.hvac[0].plateTiltDegrees = nil
+        XCTAssertNil(SyncRows.ventRows(flat, sentAt: SyncTestFixtures.day)[0]["plateTiltDegrees"])
         let samplers = SyncRows.samplerRows(annotations, sentAt: SyncTestFixtures.day)
         XCTAssertEqual(samplers.count, 1)
         let sampler = samplers[0]

@@ -35,6 +35,8 @@ extension AnnotationEditor {
             var hvac = annotations.hvac[index]
             hvac.transform = transform
             hvac.surfaceNormal = surfaceNormal.map(CodableVector3.init)
+            // Task b111: moved by hand, so its facing is no longer the scan's measurement.
+            hvac.plateTiltDegrees = nil
             if clearsSize {
                 hvac.widthMeters = nil
                 hvac.heightMeters = nil

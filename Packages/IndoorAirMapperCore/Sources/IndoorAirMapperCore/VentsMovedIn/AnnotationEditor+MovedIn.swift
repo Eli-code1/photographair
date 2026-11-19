@@ -12,6 +12,13 @@ extension AnnotationEditor {
         return (move.vent, move)
     }
 
+    /// Task b111: the tilt a vent the scan found is saved with (`VentSurfaceSnap.measuredTiltDegrees`). Nil in a
+    /// room with no scan, or a room model that can't be read.
+    func measuredTilt(of vent: HVACAnnotation) async -> Int? {
+        guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) else { return nil }
+        return VentSurfaceSnap.measuredTiltDegrees(for: vent, geometry: geometry)
+    }
+
     /// Written only after the vent's own save succeeded, so a failed save leaves no record.
     func recordMoves(_ moves: [VentIntoRoomMove], source: VentMoveSource, now: Date) async {
         await VentMoveRecording.record(moves, source: source, store: store, projectID: projectID, roomID: roomID, now: now)

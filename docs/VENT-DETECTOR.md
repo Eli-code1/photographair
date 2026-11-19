@@ -79,6 +79,19 @@ Task b107 (the owner, 2026-11-18: "someone might see that and be confused ... th
 - The list has one name everywhere: "Possible Vents" (`HVACCandidateText.title`; the room screen's row, the camera screen's tool, the list's title with its count, the list's warning and its 3D view's VoiceOver label). "Others (N)" stays the folded group, "Is This a Vent?" and the Vent and Not a Vent buttons stay.
 - The scan-finished screen shows "Vents Kept" with the number of vents kept for this scan (`ScanCompletionVents.keptCount`): every vent saved from a candidate after the scan ended (tapped during the scan, or saved with Vent or from Show in Room on that screen; not one placed by hand), plus the vents tapped during the scan that wait while placing waits for the room's check. It sits above "Possible Vents (N)", only above zero, and changes as the person taps Vent. When a new capture replaces a scan, the marks of the scan before that were never saved go with its other files (`HVACScanMarks.ofCapture`).
 
+## A tilted vent (task b111)
+
+The scan measures which way each candidate faces: the plane through the four corner hits of its rectangle (`WorldRectangleEstimator`), or, for a detector box without a rectangle, the surface the center hit lands on; the tracker averages it over the sightings. The room rules keep that facing for a vent on a wall or the ceiling when it is within 35 degrees of that surface, and lay a vent within 15 cm of the floor flat (its wall's or the floor's facing). It is saved as the vent's `surfaceNormal` and pose, the same measurement the direction control's "From the measurement" uses.
+
+Fix round 1 (the owner wants vents to just work, and a flat grille drawn tilted would look wrong): only a facing
+measured as a plane through four corners counts. A detector box laid on its single center hit can read the louvers, so
+the tracker counts those sightings (`centerHitSightings` in `hvac-candidates.json`, written whenever the detector said
+where its boxes came from, 0 included), and a candidate with any of them, or an older file that doesn't say, is saved
+flat. The rectangle search's own candidates, and detector boxes that took a rectangle's corners, are measured at their
+corners (`HVACCandidate.isMeasuredAtItsCorners`).
+
+When a vent the scan found is saved, its facing was measured at its corners, and it leans more than 15 degrees from the wall, floor or ceiling of the room model it lies on (`VentSurfaceSnap`), the lean is saved as `plateTiltDegrees`, rounded to whole degrees. Review in 3D then draws its plate tilted that way (with its back edge on the surface, no "Shown flat" note), the direction control is built on the tilted plate ("Straight out" is out of the slanted grate), and the airflow estimate leaves it along its measured facing as before. A vent placed by hand never gets a tilt, and moving a vent with Move drops it; a turn in its plane or a typed position keeps it. The plate faces its measured `surfaceNormal` against today's room model, and is drawn flat when that no longer leans more than 15 degrees (a new scan turned the wall; fix round 2). The annotated USD export draws every vent the same way (fix round 2). There is no control for it on any screen.
+
 ## Scan pictures for the dataset
 
 Settings, Research pictures, "Save scan pictures" (on by default, as the scan outlines and the detector are). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
