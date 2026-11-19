@@ -34,6 +34,8 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 public enum OpeningDrawing {
     static let doorParts: Set<String> = ["leaf", "handle"]
     static let paneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
+    /// The filled pane's thickness as a share of the opening's depth (the bars take 0.5, clear glass 0.2).
+    static let closedPaneDepthShare: Float = 0.45
 
     /// `name` is the name the Doors and windows list shows; nil or blank gives "Door" or "Window".
     public static func plan(surface: RoomSurface, geometry: RoomGeometry?, state: SurfaceOpeningState, details: OpeningAnnotation?, name: String? = nil, depth: Float) -> OpeningDrawingPlan {
@@ -65,6 +67,11 @@ public enum OpeningDrawing {
                 guard part.name == "glass" else { return part }
                 var filled = part
                 filled.material = .closedPane
+                // Thicker than the clear glass, so it stands out of the review's wall (0.02 m in a
+                // 0.05 m opening) on both faces, and thinner than the bars, which stay on top.
+                if case let .box(size, cornerRadius) = part.shape {
+                    filled.shape = .box(size: SIMD3(size.x, size.y, max(depth, 0) * closedPaneDepthShare), cornerRadius: cornerRadius)
+                }
                 return filled
             }
         }

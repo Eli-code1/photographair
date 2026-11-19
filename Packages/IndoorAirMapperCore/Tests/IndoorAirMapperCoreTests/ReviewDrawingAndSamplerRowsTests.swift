@@ -134,6 +134,22 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
         XCTAssertLessThan(FurnitureMaterial.glass.opacity, FurnitureMaterial.closedPane.opacity)
     }
 
+    /// The first screenshots showed no blue at all: the 1 cm glass sat inside the 2 cm wall of the
+    /// review. The filled pane stands out of the wall on both faces, under the bars.
+    func testTheFilledPaneStandsOutOfTheWallButStaysUnderTheBars() throws {
+        func thickness(_ part: FurniturePart) -> Float {
+            if case let .box(size, _) = part.shape { return size.z }
+            return 0
+        }
+        let closed = try window(.closed)
+        let pane = thickness(try glass(closed))
+        let bar = thickness(try XCTUnwrap(closed.parts.first { $0.name == "barVertical" }))
+        let reviewWall: Float = 0.02
+        XCTAssertGreaterThan(pane, reviewWall, "shows on both faces of the wall")
+        XCTAssertLessThan(pane, bar, "the bars stay on top")
+        XCTAssertGreaterThan(pane, thickness(try glass(try window(.open))), "thicker than the clear glass")
+    }
+
     func testOnlyTheWindowPaneChangesADoorIsAsBefore() throws {
         let room = try OpeningTestRooms.classroom()
         let door = try XCTUnwrap(OpeningTestRooms.surface(OpeningTestRooms.southDoorID, in: room))
