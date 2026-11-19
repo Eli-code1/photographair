@@ -128,6 +128,13 @@ struct DiagnosticsView: View {
             #endif
             // MARK: - End Task 22 additions
             #if DEBUG
+            // The owner, 2026-11-18: the lab's vocabulary the app's words follow is internal, so it sits here, not in About.
+            if let terms = OntologyTermsResource.terms {
+                Section("Lab") {
+                    LabeledContent(SettingsText.vocabularyRow, value: terms.screenValue)
+                        .accessibilityIdentifier("settings.vocabulary")
+                }
+            }
             Section("Tests") {
                 NavigationLink(VentSuggestionText.diagnosticsTitle) { VentSuggestionTestView() }
                     .accessibilityIdentifier("diagnostics.ventSuggestionTestLink")
