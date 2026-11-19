@@ -59,7 +59,9 @@ struct HVACCandidateReviewView: View {
             }
             // Every sheet reads only the item it was given, never optional state of this view,
             // which can be cleared while the sheet is still on screen (lesson of 2026-09-27).
-            .sheet(item: $confirmTarget, onDismiss: { model?.errorMessage = nil }) { target in
+            // Task b110: on iOS 27.2 the list's alert read the sheet's error before `onDismiss` cleared it, so after a
+            // failed save and Cancel "Change Not Saved" showed a second time. The binding clears it as the sheet closes.
+            .sheet(item: closingClearsTheError($confirmTarget), onDismiss: { model?.errorMessage = nil }) { target in
                 HVACCandidateConfirmSheet(
                     row: target.row,
                     isSaving: target.review.savingCandidateID != nil,
@@ -88,7 +90,7 @@ struct HVACCandidateReviewView: View {
             .sheet(item: $enlargedPicture) { picture in
                 HVACCandidatePictureSheet(picture: picture)
             }
-            .fullScreenCover(item: $roomTarget, onDismiss: { model?.errorMessage = nil }) { target in
+            .fullScreenCover(item: closingClearsTheError($roomTarget), onDismiss: { model?.errorMessage = nil }) { target in
                 HVACCandidateRoomView(target: target)
             }
             .alert(HVACCandidateText.manualNoteTitle, isPresented: $showsManualNote) {
@@ -272,6 +274,18 @@ struct HVACCandidateReviewView: View {
         } else {
             showsManualNote = true
         }
+    }
+
+    /// Task b110: a sheet or cover that shows its own error takes the error with it when it closes, in the same change
+    /// that closes it, so the alert below never sees an error that was already shown in the sheet.
+    private func closingClearsTheError<Item>(_ item: Binding<Item?>) -> Binding<Item?> {
+        Binding(
+            get: { item.wrappedValue },
+            set: { newValue in
+                if newValue == nil, item.wrappedValue != nil { model?.errorMessage = nil }
+                item.wrappedValue = newValue
+            }
+        )
     }
 
     /// While the confirm sheet is open its own error text is shown instead: an alert on this view
