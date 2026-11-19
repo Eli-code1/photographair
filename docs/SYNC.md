@@ -201,7 +201,7 @@ answered picture) goes to the lab only once a person has looked at it on the roo
 as "can go". Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
-The room screen shows a card, "Check the pictures before they're sent", while any picture waits. Its screen shows the
+The room screen shows a card, "Check the pictures before they're uploaded", while any picture waits. Its screen shows the
 waiting pictures in a grid, scan pictures turned upright. Before the person looks, Apple's Vision on the iPad
 (`SyncVisionPeopleCheck`: faces, whole and upper bodies, hands, and person segmentation, each picture as it is and turned
 a quarter both ways) marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a
