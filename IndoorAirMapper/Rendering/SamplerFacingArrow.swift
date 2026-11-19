@@ -57,6 +57,13 @@ enum SamplerFacingArrow {
                             length: style.length + 2 * outlineWidth, color: outlineColor, headLengthOf: style.length))
         root.addChild(shape(start: start, y: surfaceY + lift + 0.002, width: style.shaftWidth, headWidth: style.shaftWidth * headWidthFactor,
                             length: style.length, color: style.filled ? style.color : hollowColor, headLengthOf: style.length))
+        // Task b112: drawn over the room's see-through parts, as the labels are. A suggested spot by the demo's
+        // window lay behind the window's soft blue pane from the usual camera (b108 filled the closed pane), and its
+        // arrow showed at 1.3 to 1 against the floor instead of 3 to 1. The outline goes first, the fill on top, both
+        // under the labels (`RenderStyle.label`: 10 and 11) and after the panes and vent plates (0 to 2).
+        for (order, part) in root.children.prefix(2).enumerated() {
+            onTop(part, order: drawOrder + Int32(order))
+        }
         if showsWord {
             let label = RenderStyle.label(frontWord, textHeight: wordHeight, drawsOnTop: true)
             // At the tip, just above the floor, so it reads as part of the arrow.
@@ -65,6 +72,22 @@ enum SamplerFacingArrow {
             root.addChild(label)
         }
         return root
+    }
+
+    /// The arrow's place in `RenderStyle.overlaySortGroup`: its outline, then its fill one above.
+    static let drawOrder: Int32 = 6
+
+    /// Every model under `entity` ignores depth and takes `order` in the overlay group.
+    private static func onTop(_ entity: Entity, order: Int32) {
+        for child in entity.children {
+            guard let model = child as? ModelEntity else { continue }
+            model.model?.materials = model.model?.materials.map { material in
+                guard var unlit = material as? UnlitMaterial else { return material }
+                unlit.readsDepth = false
+                return unlit
+            } ?? []
+            model.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: order))
+        }
     }
 
     /// Shaft and head of one arrow. The head keeps the length share of the drawn arrow, so the
