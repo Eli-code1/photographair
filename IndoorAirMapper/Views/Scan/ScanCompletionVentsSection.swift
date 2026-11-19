@@ -94,8 +94,8 @@ struct ScanCompletionVentsSection: View {
         if let model, model.state == .loaded,
            let section = ScanCompletionVents.section(list: model.list, marks: model.scanMarks, keptCount: model.keptDuringThisScan) {
             VStack(alignment: .leading, spacing: 12) {
-                // Task b107, ruling 2: the vents tapped during the scan are already kept, so the list's
-                // count is never read as the vents found.
+                // Task b107, ruling 2: the vents kept for this scan, counted above the list, so the list's
+                // count is never read as a count of every vent.
                 if let kept = section.keptValue {
                     keptRow(kept)
                 }

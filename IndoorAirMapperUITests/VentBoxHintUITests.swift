@@ -2,7 +2,7 @@ import XCTest
 
 /// Task b107, ruling 1: the first box of a scan on this iPad gets a small callout with an arrow,
 /// "Boxes show possible vents. Tap one if it's a vent." It never covers the box or its X, goes
-/// with a tap on any box or after about 8 seconds, and never shows again. The simulator cannot
+/// with a tap on any box or after 8 seconds on the screen, and never shows again once seen. The simulator cannot
 /// scan, so the boxes come from the overlay harness (`-scanOverlayHarness`); `-resetVentBoxHint`
 /// forgets that it was seen. Pictures go to B107_SCREENSHOT_DIR when it is set.
 @MainActor
@@ -29,9 +29,11 @@ final class VentBoxHintUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
 
+    /// `reset`: forget that the hint was seen. Otherwise the harness reads the stored flag
+    /// (`-ventBoxHintStored`); without either the harness has no hint, as every other test sees it.
     private func launch(reset: Bool) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-scanOverlayHarness"] + (reset ? ["-resetVentBoxHint"] : [])
+        app.launchArguments = ["-scanOverlayHarness"] + (reset ? ["-resetVentBoxHint"] : ["-ventBoxHintStored"])
         app.launch()
         XCTAssertTrue(element("ventHighlight.\(sureID)", in: app).waitUntilExists(timeout: 15), "no box")
         return app
@@ -72,7 +74,15 @@ final class VentBoxHintUITests: XCTestCase {
         hint.assertCloses("the hint goes with the X of any box", staysGoneFor: 1)
     }
 
-    func testTheHintGoesByItselfAfterAboutEightSeconds() {
+    func testOtherTestsOfTheHarnessNeverSeeTheHint() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-scanOverlayHarness"]
+        app.launch()
+        XCTAssertTrue(element("ventHighlight.\(sureID)", in: app).waitUntilExists(timeout: 15))
+        XCTAssertFalse(element("scan.ventBoxHint", in: app).waitUntilExists(timeout: 3), "the harness shows it only when a test asks")
+    }
+
+    func testTheHintGoesByItselfAfterEightSecondsOnTheScreen() {
         let app = launch(reset: true)
         let hint = element("scan.ventBoxHint", in: app)
         XCTAssertTrue(hint.waitUntilExists(timeout: 5))

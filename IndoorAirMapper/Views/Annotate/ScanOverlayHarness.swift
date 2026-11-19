@@ -11,6 +11,13 @@ import SwiftUI
 enum ScanOverlayHarness {
     static let launchArgument = "-scanOverlayHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+    /// Task b107, fix round 1: the first-box hint shows here only when a test asks for it
+    /// (`-resetVentBoxHint`, or `-ventBoxHintStored` to read the stored flag), so other tests' pictures
+    /// never depend on the order the tests ran in.
+    static var startsWithoutHint: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return !arguments.contains(VentBoxHint.resetArgument) && !arguments.contains(VentBoxHint.storedFlagArgument)
+    }
     static let sureID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000058") ?? UUID()
     static let likelyID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000059") ?? UUID()
 
@@ -49,7 +56,7 @@ private struct ScanOverlayHarnessView: View {
     @State private var chooser: UUID?
     @State private var answers: [UUID: VentAirAnswer] = [:]
     /// Task b107: the callout beside the first box (`-resetVentBoxHint` shows it again).
-    @State private var hint = VentBoxHintModel()
+    @State private var hint = VentBoxHintModel(startsOver: ScanOverlayHarness.startsWithoutHint)
 
     var body: some View {
         GeometryReader { geometry in

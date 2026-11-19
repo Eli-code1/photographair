@@ -101,6 +101,10 @@ final class ScanDoneVentsUITests: XCTestCase {
         element("hvacConfirm.answer.airGoesIn", in: app).tap()
         element("hvacConfirm.saveButton", in: app).tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Possible Vents (2)'"), on: vents, timeout: 10), vents.label)
+        // Task b107, fix round 1: a vent saved with Vent here counts as kept too, right away.
+        let kept = element("scan.ventsKept.value", in: app)
+        XCTAssertTrue(kept.waitUntilExists(timeout: 10), "the saved vent isn't counted as kept")
+        XCTAssertEqual(kept.label, "1")
     }
 
     func testAScanWithNoCandidatesSaysNothingAboutVents() {
@@ -112,7 +116,7 @@ final class ScanDoneVentsUITests: XCTestCase {
         XCTAssertFalse(element("scan.vents", in: app).exists)
         XCTAssertFalse(element("scan.lookingForVents", in: app).exists)
         let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
-        XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains("possible vents") || $0.localizedCaseInsensitiveContains("no vents") }, "\(texts)")
+        XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains("possible vents") || $0.localizedCaseInsensitiveContains("vents found") || $0.localizedCaseInsensitiveContains("no vents") }, "\(texts)")
         XCTAssertFalse(element("scan.ventsKept", in: app).exists)
     }
 }

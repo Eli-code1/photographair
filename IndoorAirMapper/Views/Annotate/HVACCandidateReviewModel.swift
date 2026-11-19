@@ -41,10 +41,13 @@ final class HVACCandidateReviewModel {
     /// Task 66: "Marked during the scan (N)" at the top, and the list without those rows.
     var markedGroup: HVACMarkedGroup { HVACScanMarks.group(list, marks: scanMarks) }
 
-    /// Task b107: the vents kept from boxes tapped during the room's newest scan, for "Vents Kept" on
-    /// the scan-finished screen. Read from the saved vents, so it holds whoever saved them.
+    /// Task b107: the vents kept for the room's newest scan, for "Vents Kept" on the scan-finished
+    /// screen. Read from the saved vents, so it holds whoever saved them, and it changes as the
+    /// person taps Vent (`confirm` reloads `annotations`). Fix round 1: every vent kept since the scan
+    /// ended, plus the vents tapped during the scan that wait while placing waits (their rows of
+    /// `markedGroup`; a saved mark has no row any more, so nothing counts twice).
     var keptDuringThisScan: Int {
-        ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: roomScanCompletedAt)
+        ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: roomScanCompletedAt, waitingToBeKept: markedGroup.marked.count)
     }
 
     // MARK: - Task 19 additions (vent type suggestion)
