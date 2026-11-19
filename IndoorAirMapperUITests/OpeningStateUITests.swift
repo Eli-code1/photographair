@@ -187,8 +187,9 @@ final class OpeningStateUITests: XCTestCase {
 
         XCTAssertFalse(element("review.openingLegend", in: app).exists, "no key under the doors and windows")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "In the drawing")).firstMatch.exists, "no key text")
-        let expected = [("closed", "Closed", "closed pane=0 glass=filled"), ("open", "Open", "open pane=35 glass=clear"),
-                        ("partiallyOpen", "Partly Open", "partiallyOpen pane=12 glass=clear")]
+        // The demo's windows start closed, and tapping the current state records nothing, so closed comes last.
+        let expected = [("open", "Open", "open pane=35 glass=clear"), ("partiallyOpen", "Partly Open", "partiallyOpen pane=12 glass=clear"),
+                        ("closed", "Closed", "closed pane=0 glass=filled")]
         for (state, title, drawing) in expected {
             openingRow("Window 1", in: app).tap()
             XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
