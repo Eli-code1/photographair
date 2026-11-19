@@ -296,7 +296,7 @@ public enum HVACCandidateText {
     public static func manualPlacementNote(sessionHoldsRoom: Bool) -> String {
         sessionHoldsRoom ? "Use Place Samplers and Vents to place a vent by hand." : "To place a vent by hand, use Review in 3D."
     }
-    public static let alignmentWarning = "The room model may not line up with the camera view, so vents found in this scan may sit in the wrong place."
+    public static let alignmentWarning = "The room model may not line up with the camera view, so the possible vents from this scan may sit in the wrong place."
 
     public static let typeChoices: [Choice<HVACType>] = [
         // Task b102: the lab's ontology's labels (OntologyScreenWordsTests); the saved words don't change.

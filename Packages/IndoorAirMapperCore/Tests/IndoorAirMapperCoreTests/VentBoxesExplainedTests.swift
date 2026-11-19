@@ -47,53 +47,85 @@ final class VentBoxesExplainedTests: XCTestCase {
         XCTAssertFalse(hint.isOver, "it comes back with the next box")
     }
 
-    func testATapOnAnyBoxOrItsXEndsIt() {
+    func testATapOnAnyBoxOrItsXWhileItShowsEndsItAndIsRemembered() {
         var hint = VentBoxHint(shownBefore: false)
         hint.update(drawn: [first])
-        XCTAssertTrue(hint.appeared())
-        hint.outlineTouched()
+        hint.appeared(at: 100)
+        hint.outlineTouched(at: 100.5)
         XCTAssertTrue(hint.isOver)
         XCTAssertFalse(hint.shows)
-        XCTAssertTrue(hint.remembersShown)
+        XCTAssertTrue(hint.isSeen, "it was on the screen when the box was tapped")
         hint.update(drawn: [first, second])
         XCTAssertFalse(hint.shows, "never again in this scan")
     }
 
-    func testItGoesAfterAboutEightSeconds() {
+    func testItGoesAfterEightSecondsOnTheScreen() {
         XCTAssertEqual(VentBoxHint.seconds, 8)
         var hint = VentBoxHint(shownBefore: false)
         hint.update(drawn: [first])
-        XCTAssertTrue(hint.appeared(), "the first time on the screen starts the clock")
-        XCTAssertFalse(hint.appeared(), "only once")
-        hint.timeUp()
+        hint.appeared(at: 100)
+        hint.tick(at: 107.9)
+        XCTAssertFalse(hint.isOver)
+        hint.tick(at: 108)
         XCTAssertTrue(hint.isOver)
         XCTAssertFalse(hint.shows)
+        XCTAssertTrue(hint.isSeen)
     }
 
-    func testOnceSeenItIsRememberedAndNeverShowsAgain() {
+    /// Review finding 1: during a quick sweep the box leaves the picture; the seconds count only
+    /// while the hint is on the screen, and a glimpse doesn't use it up.
+    func testOnlyTheSecondsOnTheScreenCount() {
         var hint = VentBoxHint(shownBefore: false)
-        XCTAssertFalse(hint.remembersShown, "nothing seen yet")
         hint.update(drawn: [first])
-        XCTAssertFalse(hint.remembersShown, "a box alone is not a hint seen: it may not fit on the screen")
-        _ = hint.appeared()
-        XCTAssertTrue(hint.remembersShown, "stored as soon as it was on the screen")
+        hint.appeared(at: 100)
+        hint.disappeared(at: 100.5)
+        hint.update(drawn: [])
+        hint.tick(at: 130)
+        XCTAssertFalse(hint.isOver, "30 seconds without a box on the screen use nothing up")
+        XCTAssertFalse(hint.isSeen, "half a second is too short to read")
+        XCTAssertEqual(hint.visibleSeconds(at: 130), 0.5, accuracy: 0.001)
+        hint.update(drawn: [second])
+        XCTAssertTrue(hint.shows, "back with the next box")
+        hint.appeared(at: 131)
+        hint.tick(at: 138.4)
+        XCTAssertFalse(hint.isOver, "7.9 seconds on the screen so far")
+        XCTAssertTrue(hint.isSeen, "long enough to read")
+        hint.tick(at: 138.5)
+        XCTAssertTrue(hint.isOver, "8 seconds on the screen in all")
+    }
+
+    func testItIsRememberedOnlyOnceItWasOnTheScreenLongEnoughToRead() {
+        XCTAssertEqual(VentBoxHint.readSeconds, 2)
+        var hint = VentBoxHint(shownBefore: false)
+        hint.update(drawn: [first])
+        XCTAssertFalse(hint.isSeen, "a box alone is not a hint seen: it may not fit on the screen")
+        hint.appeared(at: 10)
+        hint.tick(at: 11.9)
+        XCTAssertFalse(hint.isSeen)
+        hint.tick(at: 12)
+        XCTAssertTrue(hint.isSeen, "stored once it was readable")
+        XCTAssertFalse(hint.isOver)
 
         var later = VentBoxHint(shownBefore: true)
         later.update(drawn: [first])
         XCTAssertFalse(later.shows)
-        XCTAssertFalse(later.appeared())
+        later.appeared(at: 0)
+        later.tick(at: 20)
+        XCTAssertFalse(later.shows)
     }
 
-    func testATapBeforeTheHintCouldShowCountsAsLearned() {
+    func testATapBeforeTheHintShowedEndsItForThisScanOnly() {
         var hint = VentBoxHint(shownBefore: false)
-        hint.outlineTouched()
-        XCTAssertTrue(hint.isOver)
-        XCTAssertTrue(hint.remembersShown, "someone who tapped a box knows what it is")
+        hint.update(drawn: [first])
+        hint.outlineTouched(at: 5)
+        XCTAssertTrue(hint.isOver, "the person found the boxes on their own in this scan")
+        XCTAssertFalse(hint.isSeen, "never on the screen: the next scan may still show it")
     }
 
-    func testTheStoredFlagAndTheResetArgument() {
+    func testTheStoredFlagAndTheArguments() {
         XCTAssertEqual(VentBoxHint.storedKey, "ventBoxHintShown")
         XCTAssertEqual(VentBoxHint.resetArgument, "-resetVentBoxHint")
+        XCTAssertEqual(VentBoxHint.storedFlagArgument, "-ventBoxHintStored")
     }
 
     // MARK: - Ruling 1: where it sits
@@ -162,6 +194,23 @@ final class VentBoxesExplainedTests: XCTestCase {
         XCTAssertLessThanOrEqual(placement.arrowTip.x, 80, "the arrow still points into the box")
     }
 
+    /// Review finding 7: a box that moves a little keeps its callout on the same side.
+    func testItKeepsItsSideWhileItStillFits() throws {
+        let box = quad(400, 300, 200, 150)
+        let first = try XCTUnwrap(VentBoxHintLayout.place(outline: box, badgeCenter: SIMD2(600, 300), in: screen))
+        XCTAssertEqual(first.side, .below)
+        let above = try XCTUnwrap(VentBoxHintLayout.place(
+            outline: quad(400, 1200, 200, 140), badgeCenter: SIMD2(600, 1200), in: screen
+        ))
+        XCTAssertEqual(above.side, .above)
+        let kept = try XCTUnwrap(VentBoxHintLayout.place(outline: box, badgeCenter: SIMD2(600, 300), in: screen, previous: above))
+        XCTAssertEqual(kept.side, .above, "above still fits, so it stays there")
+        XCTAssertEqual(kept.slide, above.slide)
+        let low = quad(400, 60, 200, 150)
+        let moved = try XCTUnwrap(VentBoxHintLayout.place(outline: low, badgeCenter: SIMD2(600, 60), in: screen, previous: above))
+        XCTAssertNotEqual(moved.side, .above, "no room above any more")
+    }
+
     func testNoHintWhenItCannotFitWithoutCoveringTheBox() {
         // An iPhone held upright with a box filling most of the camera picture.
         let phone = VentHighlightBadgeLayout.ScreenRect(minimum: SIMD2(0, 60), maximum: SIMD2(390, 800))
@@ -196,6 +245,13 @@ final class VentBoxesExplainedTests: XCTestCase {
         }
     }
 
+    /// Review finding 9: the other places that still said "vents found" on the list's screens.
+    func testTheListsOtherWordsSayPossibleVents() {
+        XCTAssertEqual(HVACCandidateText.alignmentWarning,
+                       "The room model may not line up with the camera view, so the possible vents from this scan may sit in the wrong place.")
+        XCTAssertEqual(AppWords.roomModelLabel, "3D room model with the possible vents")
+    }
+
     // MARK: - Ruling 2: Vents Kept on the scan-finished screen
 
     private func vent(markedDuringScan: Bool, createdAt: Date) -> HVACAnnotation {
@@ -209,18 +265,48 @@ final class VentBoxesExplainedTests: XCTestCase {
         )
     }
 
-    func testVentsKeptCountsTheVentsTappedDuringThisScan() {
+    private func handPlaced(createdAt: Date) -> HVACAnnotation {
+        HVACAnnotation(
+            type: .supply, transform: .identity, detectionMethod: .manual, userConfirmed: true,
+            createdAt: createdAt, updatedAt: createdAt,
+            provenance: AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        )
+    }
+
+    /// Fix round 1 (review finding 2, the controller): every vent kept for this scan counts, the ones
+    /// tapped during the scan and the ones saved with Vent (or from Show in Room) afterwards.
+    func testVentsKeptCountsEveryVentKeptForThisScan() {
         var annotations = RoomAnnotations(roomID: roomID)
         annotations.hvac = [
             vent(markedDuringScan: true, createdAt: scanEnd.addingTimeInterval(3)),
             vent(markedDuringScan: true, createdAt: scanEnd.addingTimeInterval(4)),
             vent(markedDuringScan: false, createdAt: scanEnd.addingTimeInterval(30)),
             vent(markedDuringScan: true, createdAt: scanEnd.addingTimeInterval(-86_400)),
+            handPlaced(createdAt: scanEnd.addingTimeInterval(40)),
         ]
-        XCTAssertEqual(ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: scanEnd), 2,
-                       "a vent saved from the list, or kept in a scan before, is not counted")
-        XCTAssertEqual(ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: nil), 3, "no scan time: every kept one")
+        XCTAssertEqual(ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: scanEnd), 3,
+                       "tapped during the scan or saved with Vent after it; not one of a scan before, not one placed by hand")
+        XCTAssertEqual(ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: nil), 4, "no scan time: every kept one")
         XCTAssertEqual(ScanCompletionVents.keptCount(annotations: RoomAnnotations(roomID: roomID), scanCompletedAt: scanEnd), 0)
+    }
+
+    /// Review finding 4: while placing waits for the room's check, the vents tapped during the scan
+    /// wait unsaved; they are kept as soon as placing opens, so they count now.
+    func testVentsTappedDuringTheScanThatWaitToBeSavedCountToo() {
+        var annotations = RoomAnnotations(roomID: roomID)
+        annotations.hvac = [vent(markedDuringScan: false, createdAt: scanEnd.addingTimeInterval(30))]
+        XCTAssertEqual(ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: scanEnd, waitingToBeKept: 2), 3)
+        XCTAssertEqual(ScanCompletionVents.keptCount(annotations: RoomAnnotations(roomID: roomID), scanCompletedAt: scanEnd, waitingToBeKept: 0), 0)
+    }
+
+    /// Review finding 3: a mark of a scan before (never saved, because placing was blocked) is not
+    /// carried into a new capture of the room.
+    func testAMarkOfAScanBeforeIsDroppedWhenANewCaptureStarts() {
+        let start = scanEnd.addingTimeInterval(600)
+        let old = HVACScanMark(candidateID: first, markedAt: scanEnd.addingTimeInterval(-60))
+        let new = HVACScanMark(candidateID: second, markedAt: start.addingTimeInterval(5))
+        XCTAssertEqual(HVACScanMarks.ofCapture([old, new], startedAt: start), [new])
+        XCTAssertEqual(HVACScanMarks.ofCapture([HVACScanMark(candidateID: first, markedAt: start)], startedAt: start).count, 1, "a tap at the very start counts")
     }
 
     func testTheKeptRowShowsOnlyAboveZeroAndSitsAboveTheList() throws {

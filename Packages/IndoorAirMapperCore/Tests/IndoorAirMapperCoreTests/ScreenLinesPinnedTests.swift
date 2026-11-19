@@ -22,9 +22,9 @@ final class ScreenLinesPinnedTests: XCTestCase {
         XCTAssertEqual(ExportCheckNames.alignmentCheckedByOlderRule, "Scan alignment checked by an older rule")
     }
 
-    /// HVACCandidateUITests: the warning over the vents found in a scan that may not line up.
+    /// HVACCandidateUITests: the warning over the possible vents of a scan that may not line up.
     func testTheVentListWarningAboutAlignment() {
-        XCTAssertEqual(HVACCandidateText.alignmentWarning, "The room model may not line up with the camera view, so vents found in this scan may sit in the wrong place.")
+        XCTAssertEqual(HVACCandidateText.alignmentWarning, "The room model may not line up with the camera view, so the possible vents from this scan may sit in the wrong place.")
     }
 
     /// HVACSeenCandidateUITests: the line once the app's picture and size were taken.

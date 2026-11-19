@@ -122,6 +122,13 @@ public enum HVACScanMarks {
         return .asks(preselected: likely)
     }
 
+    /// Task b107, fix round 1 (review finding 3): the marks made since a capture started. A mark of a
+    /// scan before (never saved, because placing waited for the room's check) is not carried into
+    /// a new capture of the room: its candidate belongs to the scan that capture replaces.
+    public static func ofCapture(_ marks: [HVACScanMark], startedAt: Date) -> [HVACScanMark] {
+        marks.filter { $0.markedAt >= startedAt }
+    }
+
     /// The X on a marked outline, or a vent saved from the mark.
     public static func removing(_ candidateID: UUID, from marks: [HVACScanMark]) -> [HVACScanMark] {
         marks.filter { $0.candidateID != candidateID }
@@ -171,8 +178,8 @@ extension HVACScanMarks {
 
 /// Task b85, ruling 3: what the scan-finished screen offers under the green check. The candidates
 /// of the Possible Vents list that were not confirmed during the scan, in the same order and folds.
-/// Task b107, ruling 2: above them, "Vents Kept" with the number of vents tapped as vents during
-/// this scan (already saved), so the list's count is never read as the vents found.
+/// Task b107, ruling 2: above them, "Vents Kept" with the number of vents kept for this scan
+/// (`keptCount`), so the list's count is never read as a count of every vent.
 public struct ScanCompletionVentSection: Equatable, Sendable {
     /// The value of the "Vents Kept" row, "2"; nil at zero, when the row is not there.
     public var keptValue: String?
@@ -203,15 +210,19 @@ public enum ScanCompletionVents {
         )
     }
 
-    /// Task b107: the vents saved from boxes tapped during the scan that ended at `scanCompletedAt`
-    /// (`markedDuringScan`, saved after it ended). Vents kept in a scan before, and vents saved
-    /// with Vent from a list, are not counted. Without a scan time every kept vent counts.
-    public static func keptCount(annotations: RoomAnnotations, scanCompletedAt: Date?) -> Int {
-        annotations.hvac.filter { vent in
-            guard vent.provenance.markedDuringScan == true else { return false }
+    /// Task b107: the vents kept for the scan that ended at `scanCompletedAt`. Fix round 1 (review
+    /// finding 2, the controller): every vent saved from a candidate after the scan ended, the ones
+    /// tapped during the scan and the ones saved with Vent (or from Show in Room) afterwards; not
+    /// a vent placed by hand, not one kept in a scan before. `waitingToBeKept` (review finding 4):
+    /// the vents tapped during the scan that wait unsaved while placing waits for the room's check;
+    /// they are kept as soon as placing opens. Without a scan time every saved candidate counts.
+    public static func keptCount(annotations: RoomAnnotations, scanCompletedAt: Date?, waitingToBeKept: Int = 0) -> Int {
+        let saved = annotations.hvac.filter { vent in
+            guard vent.detectionMethod == .visionAutomatic else { return false }
             guard let scanCompletedAt else { return true }
             return vent.createdAt >= scanCompletedAt
         }.count
+        return saved + max(0, waitingToBeKept)
     }
 
     private static func group(_ list: HVACCandidateList, marks: [HVACScanMark]) -> HVACCandidateList {
