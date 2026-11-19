@@ -2,8 +2,9 @@ import Foundation
 import simd
 
 /// How one door or window is drawn, in the surface's local frame (width along X, height along Y,
-/// the surface normal along Z), built from `FurnitureDesigner.openingParts` so a closed door or
-/// window looks exactly as before.
+/// the surface normal along Z), built from `FurnitureDesigner.openingParts` so a closed door looks
+/// exactly as before. Task b108: a closed window's pane is filled (`closedPane`); an open or partly
+/// open one keeps its clear glass and tilts in.
 public struct OpeningDrawingPlan: Equatable, Sendable {
     public var surfaceID: UUID
     public var kind: SurfaceKind
@@ -23,7 +24,9 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 
     /// What is drawn, for UI tests (read through an accessibility value, never shown).
     public var drawnDescription: String {
-        let angle = kind == .window ? "pane=\(Int(paneTiltDegrees.rounded()))" : "leaf=\(Int(leafAngleDegrees.rounded()))"
+        let angle = kind == .window
+            ? "pane=\(Int(paneTiltDegrees.rounded())) glass=\(parts.contains { $0.material == .closedPane } ? "filled" : "clear")"
+            : "leaf=\(Int(leafAngleDegrees.rounded()))"
         return "\(state.rawValue) \(angle) plate=\(namePlate)"
     }
 }
@@ -55,6 +58,14 @@ public enum OpeningDrawing {
                 var mirrored = part
                 mirrored.position.x = -part.position.x
                 return mirrored
+            }
+        }
+        if isWindow, degrees == 0 {
+            parts = parts.map { part in
+                guard part.name == "glass" else { return part }
+                var filled = part
+                filled.material = .closedPane
+                return filled
             }
         }
         if degrees > 0 {
