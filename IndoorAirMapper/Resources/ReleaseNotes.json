@@ -1,5 +1,38 @@
 [
   {
+    "build": 89,
+    "date": "2026-11-18",
+    "title": "Vents explained, rooms scanned first",
+    "lines": [
+      "The first time a box shows during a scan, a note beside it says it's a possible vent and to tap it if it's one.",
+      "After a scan, Vents Kept counts the vents you kept, and Possible Vents lists the ones still to answer.",
+      "Each room saves where the iPad was when its scan started, so the lab can link rooms to their building. The privacy screen asks again once to say so.",
+      "A room's screen starts with Scan Room until the room has a scan, since everything else builds on it.",
+      "The iPad looks through new pictures ahead of time, so Check Pictures opens ready. You still approve every picture before it's uploaded.",
+      "A vent the scan measured as leaning is drawn at its angle, and windows show their glass, flat when closed and tilted in when open.",
+      "A sampler's details show its intake height above the floor and what it stands on.",
+      "On an iPhone, placing a sampler or vent no longer covers the 3D view.",
+      "Settings is shorter: the iPad ID is in Diagnostics, and the privacy screen and policy are clearer."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vent-box-hint",
+        "title": "What the boxes mean",
+        "text": "The first time a box shows during a scan, a note says it's a possible vent. Tap it if it's a vent."
+      },
+      {
+        "image": "whatsnew-possible-vents",
+        "title": "Vents Kept and Possible Vents",
+        "text": "After a scan you see how many vents you kept and the possible ones still to answer."
+      },
+      {
+        "image": "whatsnew-window-glass",
+        "title": "Windows that look like windows",
+        "text": "Windows show their glass, flat when closed and tilted in when open, and vents that lean are drawn at their angle."
+      }
+    ]
+  },
+  {
     "build": 88,
     "date": "2026-11-17",
     "title": "A sample CO2 reading in the demo",
