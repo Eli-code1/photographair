@@ -63,7 +63,8 @@ final class ScanDoneVentsUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.reject.'")).firstMatch.label, "Not a Vent")
         XCTAssertTrue(app.buttons["Show in Room"].exists)
         // Owner's rule: nothing says how a vent was chosen.
-        let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        // Task b107: "Possible Vents" is the list's own name, not a level of one row, so it is left out here.
+        let texts = app.staticTexts.allElementsBoundByIndex.map { $0.label.replacingOccurrences(of: "Possible Vents", with: "") }
         for word in ["Likely", "Possible", "Unlikely", "score", "detector", "points", "look"] {
             XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains(word) }, "\(word) on the screen: \(texts)")
         }
