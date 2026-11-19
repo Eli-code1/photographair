@@ -175,6 +175,37 @@ final class OpeningStateUITests: XCTestCase {
         screenshot("b85-renamed-window")
     }
 
+    /// Task b108 (the owner): a closed window has a filled glass pane, an open one is clear with
+    /// its pane tilted in, a partly open one in between; VoiceOver says each row's own state, and
+    /// the key under the list is gone.
+    func testAClosedWindowLooksClosedAndAnOpenOneLooksOpen() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launch()
+        openReview(in: app)
+
+        XCTAssertFalse(element("review.openingLegend", in: app).exists, "no key under the doors and windows")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "In the drawing")).firstMatch.exists, "no key text")
+        // The demo's windows start closed, and tapping the current state records nothing, so closed comes last.
+        let expected = [("open", "Open", "open pane=35 glass=clear"), ("partiallyOpen", "Partly Open", "partiallyOpen pane=12 glass=clear"),
+                        ("closed", "Closed", "closed pane=0 glass=filled")]
+        for (state, title, drawing) in expected {
+            openingRow("Window 1", in: app).tap()
+            XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
+            let choice = element("opening.state.\(state)", in: app)
+            XCTAssertTrue(choice.waitUntilExists(timeout: 5), state)
+            choice.tap()
+            XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Set for this window."), on: element("opening.basis", in: app), timeout: 5), state)
+            screenshot("b108-window-\(state)-lit")
+            element("opening.done", in: app).tap()
+            let row = openingRow("Window 1", in: app)
+            XCTAssertTrue(((row.value as? String) ?? "").hasPrefix(drawing), "\(state): \(String(describing: row.value))")
+            XCTAssertEqual(row.label, "Window 1, \(title)", "VoiceOver says the state")
+            screenshot("b108-window-\(state)")
+        }
+    }
+
     func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()

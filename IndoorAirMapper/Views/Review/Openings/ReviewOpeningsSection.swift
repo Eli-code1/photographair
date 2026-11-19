@@ -22,6 +22,8 @@ struct ReviewOpeningsRows: View {
                 }
                 .contentShape(Rectangle())
             }
+            // Task b108: VoiceOver says each one's own state, "Door 1, Open", now that the key under the list is gone.
+            .accessibilityLabel(OpeningStateText.accessibilityLabel(name: item.name, state: item.resolved.state))
             .accessibilityIdentifier("review.openingRow.\(item.name)")
             #if DEBUG
             // UI tests read what the scene draws for the door from here, never from pixels.

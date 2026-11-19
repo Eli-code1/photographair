@@ -96,9 +96,10 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         XCTAssertTrue(element("review.place.description", in: app).waitUntilExists(timeout: 5))
         capture("c-suggestion-ghost-at-best-spot")
         element("review.suggestion.use", in: app).tap()
+        // Task b108 (the owner: "irrelevant"): the form has no facing line; the saved record keeps who chose it.
         let facing = element("review.place.form.facing", in: app)
-        XCTAssertTrue(facing.waitUntilExists(timeout: 5))
-        XCTAssertEqual(facing.label, "Facing: as suggested")
+        XCTAssertTrue(element("review.place.sampler.samplerID", in: app).waitUntilExists(timeout: 5))
+        XCTAssertFalse(facing.exists, "no Facing: as suggested line")
         element("review.place.form.cancel", in: app).tap()
 
         // Again, turned once before placing.
@@ -120,9 +121,9 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         // Task b80 (item 17): with the panel open, its Place Here is the one on screen.
         XCTAssertFalse(element("review.place.confirm", in: app).exists, "one Place Here while the panel shows")
         element("review.suggestion.use", in: app).tap()
-        XCTAssertTrue(facing.waitUntilExists(timeout: 5))
-        XCTAssertEqual(facing.label, "Facing: turned from the suggested way")
         let samplerID = element("review.place.sampler.samplerID", in: app)
+        XCTAssertTrue(samplerID.waitUntilExists(timeout: 5))
+        XCTAssertFalse(facing.exists, "no turned from the suggested way line")
         samplerID.tap()
         samplerID.typeText("AP-32")
         element("review.place.sampler.save", in: app).tap()
@@ -131,11 +132,13 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested, then turned by the user")).firstMatch
         app.openDetails("review.inspector.details")
+        let notes = inspector.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Notes")).firstMatch
         for _ in 0..<5 {
-            guard !(row.exists && row.isHittable) else { break }
+            guard !(notes.exists && notes.isHittable) else { break }
             inspector.swipeUp()
         }
-        XCTAssertTrue(row.exists, "The inspector says the facing was turned by the user")
+        XCTAssertTrue(notes.exists, "the details are open to their last row")
+        XCTAssertFalse(row.exists, "Task b108: no facing history row in the inspector")
         sleep(1)
         capture("t32-saved-sampler-facing-arrow-b")
     }

@@ -564,7 +564,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,
-                    ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand, OpeningStateText.legend]
+                    ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand]
                 + PlacementMethod.allCases.map(ReviewInspectorFormatter.title(for:))
                 + HVACType.allCases.map { RoomModelPlacementText.instruction(for: .hvac($0)) }
                 + [HVACSurfaceContext.ceiling, .upperWall, .lowerWall, .floor, .unknown].map(ReviewListText.place) + [ReviewListText.wall]

@@ -121,7 +121,8 @@ final class OpeningDrawingTests: XCTestCase {
         XCTAssertGreaterThan(partly.paneTiltDegrees, 0)
         let closed = try plan(OpeningTestRooms.eastWindowID, .closed)
         XCTAssertEqual(closed.paneTiltDegrees, 0)
-        XCTAssertEqual(closed.parts, FurnitureDesigner.openingParts(kind: .window, width: 1.5, height: 1.2, depth: depth))
+        // Task b108: flat in the wall as before, with its pane filled so it reads as closed.
+        XCTAssertEqual(closed.parts.map(\.position), FurnitureDesigner.openingParts(kind: .window, width: 1.5, height: 1.2, depth: depth).map(\.position))
         XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .doesNotOpen).parts, closed.parts)
     }
 
@@ -156,14 +157,9 @@ final class OpeningDrawingTests: XCTestCase {
         XCTAssertEqual(OpeningDrawing.plan(surface: window, geometry: room, state: .unknown, details: nil, name: "  ", depth: depth).namePlate, "Window")
     }
 
-    func testTheKeyUnderTheListNoLongerTalksOfAQuestionMark() {
-        XCTAssertFalse(OpeningStateText.legend.lowercased().contains("question"), OpeningStateText.legend)
-        XCTAssertTrue(OpeningStateText.legend.contains("name"), OpeningStateText.legend)
-    }
-
     func testTheDescriptionSaysWhatIsDrawn() throws {
         XCTAssertEqual(try plan(OpeningTestRooms.southDoorID, .open).drawnDescription, "open leaf=80 plate=Door")
-        XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .closed).drawnDescription, "closed pane=0 plate=Window")
+        XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .closed).drawnDescription, "closed pane=0 glass=filled plate=Window")
         XCTAssertEqual(try plan(OpeningTestRooms.southDoorID, .unknown).drawnDescription, "unknown leaf=0 plate=Door")
     }
 }

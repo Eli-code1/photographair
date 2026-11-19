@@ -257,7 +257,9 @@ Simple, with the details one tap away:
 
 With every suggestion that the user accepts: the guidance name and version
 ("generalGuidance" and its version, 6 today), which rule was relaxed if any, and that the position was suggested by
-the app and confirmed by the user. The ranking number is not recorded.
+the app and confirmed by the user. The ranking number is not recorded. From task b108 (the owner, 2026-11-18) these
+facts, and who chose the facing, are kept in the saved record, the export and Diagnostics only: the sampler inspector
+and the placement form no longer show a Placement or a Facing line for them.
 
 ## The on-device model
 

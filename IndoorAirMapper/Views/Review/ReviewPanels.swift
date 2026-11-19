@@ -4,6 +4,7 @@ import IndoorAirMapperCore
 /// Design D (review D, rank 11, J7): the Room tab as one plain list with the values showing: the
 /// size, floor area and volume, and the doors and windows. The counts are the other tabs; Supply
 /// to return is in the Vents tab. Task b85 (the owner): no key of object types; the drawing names them.
+/// Task b108 (the owner): no key to the doors and windows drawing either; each row says its state.
 struct ReviewRoomPanel: View {
     let model: RoomReviewModel
 
@@ -31,9 +32,6 @@ struct ReviewRoomPanel: View {
                     ReviewOpeningsRows(model: model)
                 } header: {
                     Text("Doors and windows")
-                } footer: {
-                    Text(OpeningStateText.legend)
-                        .accessibilityIdentifier("review.openingLegend")
                 }
             }
         }

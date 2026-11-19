@@ -778,7 +778,7 @@ Airflow and photos are not in the file.
 
 **Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball.
 
-**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, an open window with its pane tilted by 35 degrees, a partly open one by 12. A state that is not known is drawn closed. Which edge is the hinge and which way a door swings are guesses.
+**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, an open window with its clear pane tilted by 35 degrees, a partly open one by 12, and a closed window (or one that doesn't open) with its pane flat in the wall and filled in a soft blue (`#8DB6DC`, 85 percent opaque) so it reads as closed at a glance (task b108). A state that is not known is drawn closed. Each one carries its name. Which edge is the hinge and which way a door swings are guesses.
 
 **Text in the file.** Names of parts are made by the app ("Sampler_1", "Vent_2"). What a user typed, such as the ID of a sampler, is in `displayName` and in the attributes, never in a name.
 
