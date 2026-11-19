@@ -148,7 +148,11 @@ final class ReviewPlacementUITests: XCTestCase {
         element("review.place.banner", in: app).assertCloses("The ghost is gone after saving", staysGoneFor: 2)
         revealInInspector("Sampler AS-201", in: app)
         revealInInspector("1.12 m", in: app)
-        revealInInspector("Placed on the room model", in: app)
+        // Task b108 (the owner): a sampler's rows say what it stands on, not how it was placed (that stays in the
+        // saved record, the export and Diagnostics).
+        revealInInspector("Stands on", in: app)
+        XCTAssertTrue(app.staticTexts["Table"].exists, "Stands on: Table")
+        XCTAssertFalse(app.staticTexts["Placed on the room model"].exists, "no placement row for a sampler")
         capture("t24-saved-sampler-inspector")
     }
 
@@ -196,7 +200,9 @@ final class ReviewPlacementUITests: XCTestCase {
         element("review.place.banner", in: app).assertCloses("move onto the storage: the ghost is gone", staysGoneFor: 2)
         revealInInspector("Sampler AE-104", in: app)
         revealInInspector("2.17 m", in: app)
-        revealInInspector("Placed on the room model", in: app)
+        // Task b108: what it stands on, not how it was placed.
+        revealInInspector("Stands on", in: app)
+        XCTAssertTrue(app.staticTexts["Storage"].exists, "Stands on: Storage")
     }
 
     /// Cancel, on the form or while placing, leaves the count unchanged; then a tap outside the model
@@ -263,11 +269,17 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertFalse(element("review.place.nudge.up10", in: app).exists, "No +10 cm button")
         XCTAssertFalse(element("review.place.turn.left", in: app).exists, "No turn buttons")
         XCTAssertFalse(element("review.place.turn.right", in: app).exists)
+        // Task b112: the presses and taps it took are kept with the result. On iOS 27.2 a held arrow repeats more slowly
+        // than on iOS 26.5, so the limits leave room for that; the height must still end at 1.20 m.
         var presses = 0
-        while intakeHeight(in: app) < 0.95, presses < 8 { up.press(forDuration: 1.5); presses += 1 }
+        while intakeHeight(in: app) < 0.95, presses < 20 { up.press(forDuration: 1.5); presses += 1 }
+        let afterPresses = intakeHeight(in: app)
         var taps = 0
-        while intakeHeight(in: app) < 1.195, taps < 40 { up.tap(); taps += 1 }
-        while intakeHeight(in: app) > 1.205, taps < 80 { down.tap(); taps += 1 }
+        while intakeHeight(in: app) < 1.195, taps < 120 { up.tap(); taps += 1 }
+        while intakeHeight(in: app) > 1.205, taps < 200 { down.tap(); taps += 1 }
+        let note = XCTAttachment(string: "after \(presses) presses \(afterPresses) m; after \(taps) taps \(intakeHeight(in: app)) m")
+        note.lifetime = .keepAlways
+        add(note)
         XCTAssertEqual(intakeHeight(in: app), 1.2, accuracy: 0.011)
         XCTAssertTrue(down.isEnabled)
         // The height shows between the arrows.
@@ -326,9 +338,20 @@ final class ReviewPlacementUITests: XCTestCase {
         let app = openDemoReview()
         addSampler("Apollo", in: app)
         tapProbe("floor", in: app)
+        let start = intakeHeight(in: app)
+        let pressed = Date()
         element("review.place.nudge.up", in: app).press(forDuration: 2.5)
-        // 1 cm steps for the first second, then 5 cm steps: well over half a meter in 2.5 s.
-        XCTAssertGreaterThan(intakeHeight(in: app), 0.6)
+        let held = Date().timeIntervalSince(pressed)
+        let gained = intakeHeight(in: app) - start
+        // 1 cm steps for the first second, then 5 cm steps. Task b112: held arrows repeat at most every 0.1 s (one step
+        // at the touch, then one per tick after 0.35 s), so 1 cm steps alone could gain at most 1 cm per 0.1 s held.
+        // Gaining more than that proves the steps grew, however slowly the simulator repeats (on iOS 27.2 it gained
+        // 0.42 m in 2.5 s, under the 0.6 m this test asked for until build 89). The time held is measured, never assumed.
+        let onlySmallSteps = 0.01 + 0.01 * held / 0.1
+        let note = XCTAttachment(string: String(format: "held %.2f s, gained %.2f m, 1 cm steps alone at most %.2f m", held, gained, onlySmallSteps))
+        note.lifetime = .keepAlways
+        add(note)
+        XCTAssertGreaterThan(gained, onlySmallSteps + 0.05, "holding speeds up")
     }
 
     func testTappingAMarkerWhileNotPlacingStillSelectsIt() {
