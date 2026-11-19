@@ -60,6 +60,8 @@ struct RoomDetailView: View {
     /// Task b85a, b86a: what the marks of the off time say about this room, read from its folder when the
     /// screen loads and when `offMarksRevision` changes (a walk, an answer), not on every redraw (review note 7).
     @State private var offFacts = OffFacts()
+    /// Task b109: where the iPad was when the room's last scan started, shown as one label and value row.
+    @State private var location: RoomLocation?
 
     private struct OffFacts: Equatable {
         /// The room has the mark of the off time (`SyncOffMarks`): it stays on this iPad.
@@ -180,7 +182,7 @@ struct RoomDetailView: View {
             }
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
-                RoomMetadataFields(values: Binding.pending($values, current: current))
+                RoomMetadataFields(values: Binding.pending($values, current: current), location: location)
             }
             RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision, doorState: values?.doorState, windowState: values?.windowState) { target, value in
                 values?.apply(roomWideValue: value, for: target)
@@ -506,6 +508,7 @@ struct RoomDetailView: View {
         do {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
             values = RoomMetadataFormValues(room: room)
+            location = room.location
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
             let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID)
@@ -575,6 +578,7 @@ struct RoomDetailView: View {
 
 private struct RoomMetadataFields: View {
     @Binding var values: RoomMetadataFormValues
+    var location: RoomLocation?
 
     private var issues: [RoomMetadataIssue] { RoomMetadataForm.issues(for: values) }
 
@@ -590,6 +594,11 @@ private struct RoomMetadataFields: View {
                 TextField(RoomScreenText.numberLabel, text: $values.roomNumber, prompt: Text(""))
                     .multilineTextAlignment(.trailing)
                     .accessibilityIdentifier("room.roomNumberField")
+            }
+            // Task b109: saved on its own when a scan starts, so it's shown, never edited. No row without one.
+            if let location {
+                LabeledContent(RoomLocationText.label, value: RoomLocationText.value(location))
+                    .accessibilityIdentifier("room.location")
             }
         } header: {
             Text("Room")
