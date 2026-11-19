@@ -35,14 +35,16 @@ public struct VentDirectionForm: Equatable, Sendable {
     /// With the room model, the choices are built on the surface the vent lies on
     /// (`VentSurfaceSnap`), and a measured normal that leans from that surface (a register whose
     /// louvers the placement ray hit) preselects the matching choice, "From the measurement".
+    /// Task b111: a vent saved with a tilt is framed on its tilted plate, so "Straight out" is straight out of the
+    /// slanted grate, and its lean is the plate's own, never a choice.
     public init(vent: HVACAnnotation, geometry: RoomGeometry?) {
         guard let pose = VentSurfaceSnap.pose(for: vent, geometry: geometry) else {
             self.init(vent: vent)
             return
         }
         let columns = vent.transform.simdMatrix.columns
-        let frame = VentDirectionFrame(normal: pose.normal, widthAxis: SIMD3(columns.0.x, columns.0.y, columns.0.z))
-        let lean = acos(min(1, simd_dot(pose.normal, pose.measuredNormal))) * 180 / .pi
+        let frame = VentDirectionFrame(normal: pose.plateNormal, widthAxis: SIMD3(columns.0.x, columns.0.y, columns.0.z))
+        let lean = acos(min(1, simd_dot(pose.plateNormal, pose.measuredNormal))) * 180 / .pi
         let leans = lean > VentSurfaceSnapConstants.meaningfulLeanDegrees
         self.init(frame: frame, stored: VentDirectionStoredValues(vent: vent), measuredDirection: leans ? pose.measuredNormal : nil)
     }

@@ -61,6 +61,11 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     /// and "The system is off" store type unknown and say why here. Nil, and left out of files, for
     /// a vent whose type was not asked this way; older files read as before.
     public var airAnswer: VentAirAnswer?
+    /// Task b111: how far the plate leans from the wall, floor or ceiling it lies on, in whole degrees, as the
+    /// scan measured it (`VentSurfaceSnap.measuredTiltDegrees`). Set only for a vent the scan found whose measured
+    /// facing leans more than 15 degrees from that surface; the way it leans is the way `surfaceNormal` leans.
+    /// Nil, and left out of files, for a flat vent and every vent placed by hand; older builds read it as flat.
+    public var plateTiltDegrees: Int?
 
     public init(
         id: UUID = UUID(),
@@ -86,7 +91,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         typeSuggestion: VentTypeSuggestionRecord? = nil,
         sizeSource: VentSizeSource? = nil,
         blowsBothWays: Bool? = nil,
-        airAnswer: VentAirAnswer? = nil
+        airAnswer: VentAirAnswer? = nil,
+        plateTiltDegrees: Int? = nil
     ) {
         self.id = id
         self.type = type
@@ -112,6 +118,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.sizeSource = sizeSource
         self.blowsBothWays = blowsBothWays
         self.airAnswer = airAnswer
+        self.plateTiltDegrees = plateTiltDegrees
     }
 
     /// Width times height when both exist.

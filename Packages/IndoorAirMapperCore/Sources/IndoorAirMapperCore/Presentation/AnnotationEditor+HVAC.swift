@@ -166,7 +166,10 @@ extension AnnotationEditor {
                 airAnswer: airAnswer
             )
             // Task b85: saved inside the room model.
-            let (placed, move) = await intoRoom(hvac)
+            let (inRoom, move) = await intoRoom(hvac)
+            var placed = inRoom
+            // Task b111: the lean the scan measured from the surface it lies on, when it is more than 15 degrees.
+            placed.plateTiltDegrees = await measuredTilt(of: placed)
             annotations.hvac.append(placed)
             if let photo { annotations.photos.append(photo) }
             do {

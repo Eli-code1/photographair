@@ -10,7 +10,8 @@ import simd
 /// What is measured and what is only drawn:
 /// - Positions of samplers, vents, reference points, and measurement ends are as recorded.
 /// - Sizes and orientations of vents are as recorded. A vent without a recorded size is drawn
-///   with a stand-in size and says so.
+///   with a stand-in size and says so. A vent the scan found tilted (task b111) is drawn at its
+///   recorded pose, which carries the measured lean, and says its tilt in `plateTiltDegrees`.
 /// - Walls, floor, doors, windows, and furniture are the rectangles and boxes of the room scan.
 /// - The shapes of samplers and furniture are illustrations. Samplers are drawn at true scale
 ///   from the part lists of the app, furniture as boxes of its size.
@@ -145,7 +146,7 @@ enum AnnotatedRoomSceneBuilder {
                 USDAttribute(name: "type", value: vent.type.rawValue),
                 USDAttribute(name: "detectionMethod", value: vent.detectionMethod.rawValue),
                 USDAttribute(name: "sizeIs", value: sizeIsRecorded ? "recorded" : "stand-in, no size was recorded"),
-            ],
+            ] + (vent.plateTiltDegrees.map { [USDAttribute(name: "plateTiltDegrees", value: String($0))] } ?? []),
             children: [
                 USDNode(
                     name: "Face",

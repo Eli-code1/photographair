@@ -21,6 +21,12 @@ public struct VentSurfacePose: Equatable, Sendable {
     public var surface: VentMountSurface
     /// The vent's measured normal, unit. It may lean from `normal`.
     public var measuredNormal: SIMD3<Float>
+    /// Task b111: the vent's saved tilt when the plate is drawn tilted (`HVACAnnotation.plateTiltDegrees`), nil
+    /// when it is drawn flat.
+    public var tiltDegrees: Int?
+    /// Unit, into the room: the way the drawn plate faces. The surface's normal for a flat plate; turned by the
+    /// tilt toward the measured normal for a tilted one.
+    public var plateNormal: SIMD3<Float>
 
     /// "Shown flat on the wall", for the inspector when the drawn pose is not the stored one.
     public var note: String {
@@ -36,7 +42,9 @@ public struct VentSurfacePose: Equatable, Sendable {
 /// on and, for a register whose louvers the placement ray hit, the way its air leaves. The pose
 /// follows the surface of the room model; the lean is kept for the direction control.
 ///
-/// Used for drawing and for new placements only. Stored poses are never rewritten by it.
+/// Used for drawing and for new placements only. Stored poses are never rewritten by it. Task b111: a vent the
+/// scan found leaning more than `meaningfulLeanDegrees` from its surface is saved with that lean as its tilt
+/// (`measuredTiltDegrees`), and its plate is drawn turned by it.
 public enum VentSurfaceSnap {
     /// The pose on the surface the vent lies on, or nil when it lies on none (then its own pose
     /// is used): no room model, no measured normal, farther than
@@ -65,11 +73,57 @@ public enum VentSurfaceSnap {
         // The in-plane turn is kept: local X laid into the surface.
         let inPlane = VentDirectionFrame.unit(width - simd_dot(width, normal) * normal)
         guard let snapped = try? SpatialTransform.planeAligned(center: projected, normal: normal, widthDirection: inPlane) else { return nil }
-        return VentSurfacePose(transform: snapped, normal: normal, surface: best.plane.surface, measuredNormal: measured)
+        return VentSurfacePose(transform: snapped, normal: normal, surface: best.plane.surface, measuredNormal: measured, plateNormal: normal)
     }
 
+    /// Task b111: the tilt a vent the scan found is saved with: how far its measured normal leans from the surface
+    /// it lies on, in whole degrees, when that is more than `meaningfulLeanDegrees` (the direction control's
+    /// rule). Nil when it leans less, or lies on no surface of the room model.
+    public static func measuredTiltDegrees(transform: SpatialTransform, measuredNormal: SIMD3<Float>?, geometry: RoomGeometry?) -> Int? {
+        guard let pose = pose(transform: transform, measuredNormal: measuredNormal, geometry: geometry) else { return nil }
+        let lean = acos(min(1, simd_dot(pose.normal, pose.measuredNormal))) * 180 / .pi
+        guard lean > VentSurfaceSnapConstants.meaningfulLeanDegrees else { return nil }
+        return Int(lean.rounded())
+    }
+
+    public static func measuredTiltDegrees(for vent: HVACAnnotation, geometry: RoomGeometry?) -> Int? {
+        measuredTiltDegrees(transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry)
+    }
+
+    /// The pose the vent is drawn with on its surface: flat, or turned by its saved tilt.
     public static func pose(for vent: HVACAnnotation, geometry: RoomGeometry?) -> VentSurfacePose? {
-        pose(transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry)
+        guard let flat = pose(transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry) else { return nil }
+        guard let tilt = vent.plateTiltDegrees, tilt > 0 else { return flat }
+        return tilted(flat, degrees: tilt, widthMeters: vent.widthMeters, heightMeters: vent.heightMeters) ?? flat
+    }
+
+    /// Task b111: the flat plate turned by `degrees` the way the measured normal leans, about the line through its
+    /// center across that lean. The center then moves out from the surface by as much as the plate's back edge
+    /// went behind it, so the edge rests on the surface and no part of the plate is inside the wall or ceiling.
+    /// Nil when the measured normal shows no way to lean.
+    private static func tilted(_ flat: VentSurfacePose, degrees: Int, widthMeters: Double?, heightMeters: Double?) -> VentSurfacePose? {
+        let normal = flat.normal
+        guard let lean = VentDirectionFrame.unit(flat.measuredNormal - simd_dot(flat.measuredNormal, normal) * normal) else { return nil }
+        let radians = Float(degrees) * .pi / 180
+        // Turning about normal x lean takes the normal toward the lean.
+        let turn = simd_quatf(angle: radians, axis: simd_normalize(simd_cross(normal, lean)))
+        let columns = flat.transform.simdMatrix.columns
+        let width = SIMD3<Float>(columns.0.x, columns.0.y, columns.0.z)
+        let height = SIMD3<Float>(columns.1.x, columns.1.y, columns.1.z)
+        func side(_ value: Double?) -> Float {
+            guard let value, value.isFinite, value > 0 else { return 0 }
+            return Float(value)
+        }
+        let halfAcross = (abs(simd_dot(lean, width)) * side(widthMeters) + abs(simd_dot(lean, height)) * side(heightMeters)) / 2
+        let center = flat.transform.position + normal * halfAcross * sin(radians)
+        var matrix = simd_float4x4(turn) * flat.transform.simdMatrix
+        matrix.columns.3 = SIMD4<Float>(center, 1)
+        guard let transform = try? SpatialTransform(validating: matrix) else { return nil }
+        var pose = flat
+        pose.transform = transform
+        pose.tiltDegrees = degrees
+        pose.plateNormal = turn.act(normal)
+        return pose
     }
 
     /// The pose a vent is drawn with: flat on its surface, or its own.
@@ -77,9 +131,10 @@ public enum VentSurfaceSnap {
         pose(for: vent, geometry: geometry)?.transform ?? vent.transform
     }
 
-    /// The inspector's note, only when the drawn pose differs from the stored one.
+    /// The inspector's note, only when the drawn pose differs from the stored one. A tilted plate is drawn as the
+    /// scan measured it, so it has none (task b111).
     public static func note(for vent: HVACAnnotation, geometry: RoomGeometry?) -> String? {
-        guard let pose = pose(for: vent, geometry: geometry) else { return nil }
+        guard let pose = pose(for: vent, geometry: geometry), pose.tiltDegrees == nil else { return nil }
         let stored = vent.transform.simdMatrix
         let drawn = pose.transform.simdMatrix
         let columns = [(stored.columns.0, drawn.columns.0), (stored.columns.1, drawn.columns.1), (stored.columns.2, drawn.columns.2), (stored.columns.3, drawn.columns.3)]
