@@ -613,9 +613,11 @@ private struct RoomMetadataFields: View {
             // kept the row one line high). A plain row with a narrow number field gives the label the room it needs,
             // and a long Dynamic Type label wraps and the row grows.
             HStack(spacing: 12) {
-                Text("Approximate occupants")
+                // The owner, 2026-11-18: "average occupants or something more tangible ... there's usually like 10
+                // people in the room". The saved field stays approximateOccupancy.
+                Text("People usually in the room")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                TextField("Approximate occupants", text: $values.occupancyText, prompt: Text("24"))
+                TextField("People usually in the room", text: $values.occupancyText, prompt: Text("10"))
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 80)
