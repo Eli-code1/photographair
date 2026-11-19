@@ -724,7 +724,11 @@ Before the capture (task b109): iPadOS's questions come before the room's sessio
 the first time only, the location question ("When In Use"; the room's location is taken once per scan,
 `RoomLocationRecorder`). `ScanFlowModel.start()` waits for the person's answer to that question (at most 30 seconds),
 because a system question makes the app inactive, and an inactive app interrupts a running session. It never waits
-for the location itself: the iPad listens on its own for up to 15 seconds and saves the fix with the room.
+for the location itself: the iPad listens on its own for up to 15 seconds and saves the fix with the room. Launches
+nobody answers questions in take no location and never ask (`RoomLocationSwitch`, fix round 1): the UI tests' stores,
+the iPad drive (`-ipadDrive`), the device self test (`-deviceSelfTest`) and `-roomLocationOff`. The fix is saved in
+one step of the store (`ProjectStoring.updateRoom`), as are the scan's reset and its completion, so none of them can
+undo another.
 
 What can be known during a capture is said during the capture (`ScanCaptureAdvice` in the
 package, `ScanFlowModel.captureWarning(at:)` and `finishHint(at:)`): tracking that is lost or

@@ -38,6 +38,11 @@ public protocol ProjectStoring: Sendable {
     func roomSummaries(projectID: UUID) async throws -> [RoomSummary]
     func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord
     func saveRoom(_ room: RoomRecord) async throws
+    /// Task b109, fix round 1: reads room.json, applies `change` and writes it, in one step of the store, so no other
+    /// save of the room can land between the read and the write (the scan's reset, its completion, the location).
+    /// Throws `roomNotFound` for a room that is gone, and never makes one. A change can't move the room to another
+    /// ID or project. Returns the record before and after; nothing is written when the change changed nothing.
+    func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate
     func deleteRoom(projectID: UUID, roomID: UUID) async throws
 
     /// Returns empty annotations if the file does not exist yet.

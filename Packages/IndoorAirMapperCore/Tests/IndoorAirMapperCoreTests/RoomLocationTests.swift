@@ -183,6 +183,75 @@ final class RoomLocationTests: XCTestCase {
     }
 }
 
+/// Task b109, fix round 1 (review finding 1): saving the location must never undo another save of the room, nor bring
+/// back a room that was removed. Another writer lands in the middle of the location's save.
+final class RoomLocationSaveRaceTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private var fix: RoomLocation {
+        RoomLocation(latitude: 43.0731, longitude: -89.4012, horizontalAccuracyMeters: 12, isApproximate: false, takenAt: start)
+    }
+
+    private func store(scanned: Bool) async throws -> (FailingProjectStore, RoomRecord) {
+        let store = FailingProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "P", date: start))
+        var room = try await store.createRoom(projectID: project.id, name: "Room 214")
+        room.roomNumber = "214"
+        if scanned {
+            room.scanStatus = .complete
+            room.geometrySource = .roomPlan
+            room.scanCompletedAt = start
+        }
+        try await store.saveRoom(room)
+        return (store, room)
+    }
+
+    func testTheScansResetMidSaveIsKeptAndOnlyTheLocationChanges() async throws {
+        let (store, room) = try await store(scanned: true)
+        let resetAt = start.addingTimeInterval(5)
+        await store.setAnotherWriter { inner in
+            let current = try await inner.loadRoom(projectID: room.projectID, roomID: room.id)
+            if let reset = ScanRules.roomRecordForNewScan(current, at: resetAt) { try await inner.saveRoom(reset) }
+        }
+        _ = await RoomLocationSaving.save(fix, store: store, projectID: room.projectID, roomID: room.id)
+        let saved = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        var expected = try XCTUnwrap(ScanRules.roomRecordForNewScan(room, at: resetAt))
+        expected.location = fix
+        XCTAssertEqual(saved, expected, "not scanned, as the reset left it, with the location and nothing else changed")
+    }
+
+    func testTheScansCompletionMidSaveIsKeptAndOnlyTheLocationChanges() async throws {
+        let (store, room) = try await store(scanned: false)
+        let doneAt = start.addingTimeInterval(14)
+        await store.setAnotherWriter { inner in
+            var current = try await inner.loadRoom(projectID: room.projectID, roomID: room.id)
+            current.scanStatus = .complete
+            current.geometrySource = .roomPlan
+            current.scanCompletedAt = doneAt
+            current.updatedAt = doneAt
+            try await inner.saveRoom(current)
+        }
+        _ = await RoomLocationSaving.save(fix, store: store, projectID: room.projectID, roomID: room.id)
+        let saved = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(saved.scanStatus, .complete)
+        XCTAssertEqual(saved.geometrySource, .roomPlan)
+        XCTAssertEqual(saved.scanCompletedAt, doneAt)
+        XCTAssertEqual(saved.updatedAt, doneAt)
+        XCTAssertEqual(saved.roomNumber, "214")
+        XCTAssertEqual(saved.location, fix)
+    }
+
+    func testARoomRemovedMidSaveStaysRemoved() async throws {
+        let (store, room) = try await store(scanned: false)
+        await store.setAnotherWriter { inner in
+            try await inner.deleteRoom(projectID: room.projectID, roomID: room.id)
+        }
+        let saved = await RoomLocationSaving.save(fix, store: store, projectID: room.projectID, roomID: room.id)
+        XCTAssertFalse(saved)
+        let rooms = try await store.roomSummaries(projectID: room.projectID)
+        XCTAssertTrue(rooms.isEmpty, "the removed room didn't come back")
+    }
+}
+
 /// Task b109, fix round 1 (review finding 2): launches nobody answers questions in never ask for the location: the UI
 /// tests, the iPad drive and the device self test.
 final class RoomLocationSwitchTests: XCTestCase {

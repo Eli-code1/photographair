@@ -117,9 +117,11 @@ struct ScanResultSaver: Sendable {
         // Task 18: the candidate thumbnails belong to hvac-candidates.json and go with it.
         try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
         try await store.deleteGeometry(projectID: projectID, roomID: roomID)
-        let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
-        if let reset = ScanRules.roomRecordForNewScan(room, at: date) {
-            try await store.saveRoom(reset)
+        // Task b109, fix round 1: one step of the store, so the room's location, saved at about this moment, stays.
+        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+            if let reset = ScanRules.roomRecordForNewScan(room, at: date) { room = reset }
+        }
+        if update.changed {
             AppLog.scan.info("Previous scan of the room removed, the room is marked as not scanned")
         }
     }
@@ -189,19 +191,21 @@ struct ScanResultSaver: Sendable {
         roomID: UUID,
         completedAt: Date
     ) async throws -> RoomRecord {
-        var record = try await store.loadRoom(projectID: projectID, roomID: roomID)
-        let before = record
-        record.scanStatus = .complete
-        record.geometrySource = geometry.source
-        record.scanCompletedAt = completedAt
-        record.updatedAt = completedAt
-        // A door state the user already entered is an observation by a person and is kept.
-        if record.doorState == .unknown, let observed = geometry.agreedDoorState {
-            record.doorState = observed
+        // Task b109, fix round 1: one step of the store, so a location saved during the scan stays.
+        let source = geometry.source
+        let observed = geometry.agreedDoorState
+        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { record in
+            record.scanStatus = .complete
+            record.geometrySource = source
+            record.scanCompletedAt = completedAt
+            record.updatedAt = completedAt
+            // A door state the user already entered is an observation by a person and is kept.
+            if record.doorState == .unknown, let observed {
+                record.doorState = observed
+            }
         }
-        try await store.saveRoom(record)
-        await OpeningScanRecorder.record(store: store, projectID: projectID, geometry: geometry, previous: before, updated: record, at: completedAt)
-        return record
+        await OpeningScanRecorder.record(store: store, projectID: projectID, geometry: geometry, previous: update.before, updated: update.after, at: completedAt)
+        return update.after
     }
 
     // MARK: - Pure helpers
