@@ -18,6 +18,8 @@ final class ScanVentHighlights {
     private(set) var markedIDs: [UUID] = []
     /// Design A (review D, change 22): the outline whose small type chooser is open, at most one.
     private(set) var chooserID: UUID?
+    /// Task b107: the callout beside the first box, once on this iPad. A tap on any box or its X ends it.
+    let hint = VentBoxHintModel()
     @ObservationIgnored private let sessionManager: ARSessionManager
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let roomID: () -> UUID
@@ -86,6 +88,7 @@ final class ScanVentHighlights {
     }
 
     func tap(_ id: UUID) {
+        hint.outlineTouched()
         markedIDs = VentHighlightPlanner.toggled(markedIDs, id)
         // Task 60, fix round 1: a mark keeps the candidate (stable from the tap on), so an early
         // outline of the detector is offered after the scan too. Taking the mark back leaves it a
@@ -122,6 +125,7 @@ final class ScanVentHighlights {
     /// Task 58, the X: the candidate is rejected now and its outline goes away at once. The scan
     /// goes on.
     func dismiss(_ id: UUID) {
+        hint.outlineTouched()
         guard let candidate = lastScan.candidates.first(where: { $0.id == id }) else { return }
         markedIDs.removeAll { $0 == id }
         highlights.removeAll { $0.candidateID == id }
@@ -177,11 +181,19 @@ struct ScanVentHighlightLayer: View {
     var body: some View {
         GeometryReader { geometry in
             let origin = geometry.frame(in: .global).origin
+            let clear = keptClear.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
             VentHighlightOverlay(
                 highlights: highlights.highlights, style: .scan, safeArea: geometry.safeAreaInsets,
                 onDismiss: { highlights.dismiss($0) },
-                keptClear: keptClear.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+                keptClear: clear
             ) { highlights.tap($0) }
+                .overlay {
+                    // Task b107: the first box of a scan on this iPad says what the boxes are.
+                    VentBoxHintCallout(
+                        model: highlights.hint, highlights: highlights.highlights, safeArea: geometry.safeAreaInsets,
+                        size: geometry.size, keptClear: clear
+                    )
+                }
                 .overlay {
                     // Design A: the small type chooser near the outline it was opened for.
                     if let id = highlights.chooserID, let highlight = highlights.highlights.first(where: { $0.candidateID == id }) {

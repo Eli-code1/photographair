@@ -1,7 +1,7 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Design D (review D, rank 10, G5 to G7): Sampler, Vent, Photo and Vents Found, the tasks of the
+/// Design D (review D, rank 10, G5 to G7): Sampler, Vent, Photo and Possible Vents, the tasks of the
 /// room in reach; More holds Measure (`AnnotateToolbarPolicy.mainTools`, `moreTools`). The
 /// Reference Point tool is gone; points saved before stay in the room and the export.
 struct AnnotateToolbar: View {
@@ -10,7 +10,7 @@ struct AnnotateToolbar: View {
     var body: some View {
         let state = model.toolbarState
         // Task 85: one row where it fits (the iPad). On an iPhone the tools stand in two rows,
-        // so no word is cut: the three placing tools, then Vents Found and More.
+        // so no word is cut: the three placing tools, then Possible Vents and More.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 tools(AnnotateToolbarPolicy.mainTools, state: state)

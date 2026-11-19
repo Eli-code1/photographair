@@ -76,7 +76,7 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         let candidates = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         candidates.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the marked vent was not kept")
+        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10), "the marked vent was not kept")
         XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.airComesOut'")).firstMatch.exists, "no question on the list")
         XCTAssertFalse(app.buttons["hvacReview.confirm.B3D13A10-0000-4000-8000-000000000050"].exists, "the marked vent has no row")

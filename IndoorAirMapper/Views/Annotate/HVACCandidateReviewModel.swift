@@ -41,6 +41,12 @@ final class HVACCandidateReviewModel {
     /// Task 66: "Marked during the scan (N)" at the top, and the list without those rows.
     var markedGroup: HVACMarkedGroup { HVACScanMarks.group(list, marks: scanMarks) }
 
+    /// Task b107: the vents kept from boxes tapped during the room's newest scan, for "Vents Kept" on
+    /// the scan-finished screen. Read from the saved vents, so it holds whoever saved them.
+    var keptDuringThisScan: Int {
+        ScanCompletionVents.keptCount(annotations: annotations, scanCompletedAt: roomScanCompletedAt)
+    }
+
     // MARK: - Task 19 additions (vent type suggestion)
     /// What the confirm sheet shows for one candidate. Kept here, outside the sheet's content, so
     /// the sheet only reads plain values it is handed.

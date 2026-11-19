@@ -6,7 +6,8 @@ import SwiftUI
 /// RoomPlan's view, since the simulator cannot scan a room (task 58). One sure outline (solid) and
 /// one likely outline (dashed), each with its badge, driven by the real overlay. The outlines here
 /// are made up and placed by hand; nothing is detected, rejected or stored. Design A: a tap that
-/// marks opens the small type chooser; its answers show in the readout.
+/// marks opens the small type chooser; its answers show in the readout. Task b107: the callout
+/// beside the first box, as during a scan.
 enum ScanOverlayHarness {
     static let launchArgument = "-scanOverlayHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
@@ -47,6 +48,8 @@ private struct ScanOverlayHarnessView: View {
     /// Design A: the small type chooser, and the answers given in it.
     @State private var chooser: UUID?
     @State private var answers: [UUID: VentAirAnswer] = [:]
+    /// Task b107: the callout beside the first box (`-resetVentBoxHint` shows it again).
+    @State private var hint = VentBoxHintModel()
 
     var body: some View {
         GeometryReader { geometry in
@@ -63,15 +66,20 @@ private struct ScanOverlayHarnessView: View {
                 VentHighlightOverlay(
                     highlights: shown, style: .scan, safeArea: geometry.safeAreaInsets,
                     onDismiss: { id in
+                        hint.outlineTouched()
                         dismissed.append(id)
                         marked.removeAll { $0 == id }
                         answers[id] = nil
                         chooser = ScanTypeChooserRule.stillOpen(chooser, shown: shown.map(\.candidateID).filter { $0 != id })
                     }
                 ) { id in
+                    hint.outlineTouched()
                     marked = VentHighlightPlanner.toggled(marked, id)
                     if !marked.contains(id) { answers[id] = nil }
                     chooser = ScanTypeChooserRule.afterTap(on: id, isMarkedNow: marked.contains(id), open: chooser)
+                }
+                .overlay {
+                    VentBoxHintCallout(model: hint, highlights: shown, safeArea: geometry.safeAreaInsets, size: geometry.size)
                 }
                 .overlay {
                     if let id = chooser, let highlight = shown.first(where: { $0.candidateID == id }) {

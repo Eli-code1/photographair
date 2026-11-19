@@ -39,7 +39,7 @@ final class DesignAVentsUITests: XCTestCase {
         room.tap()
         let candidates = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
-        XCTAssertEqual(candidates.label.hasPrefix("Vents Found"), true, candidates.label)
+        XCTAssertEqual(candidates.label.hasPrefix("Possible Vents"), true, candidates.label)
         candidates.tap()
         return app
     }
@@ -48,7 +48,7 @@ final class DesignAVentsUITests: XCTestCase {
     /// suggested one chosen. (Two tests until build 83, one after the other on one launch.)
     func testTheVentListSaysOnlyWhatTheUserDecidesAndTheTypeQuestionHasThreeTiles() {
         let app = openVentList([])
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "the count is in the title")
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].waitUntilExists(timeout: 10), "the count is in the title")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Possible features'")).firstMatch.exists)
         for word in ["Likely", "Possible", "Unlikely", "Less likely"] {
             XCTAssertFalse(app.staticTexts[word].exists, "\(word) on the list")
@@ -95,7 +95,7 @@ final class DesignAVentsUITests: XCTestCase {
     /// the chooser during the scan ("Air goes in") is its type; nothing asks again.
     func testAMarkAnsweredDuringTheScanIsSavedWithItsAnswerAndNotAskedAgain() {
         let app = openVentList(["-seedScanMarkAnswered"])
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
+        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
         XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.'")).firstMatch.exists, "no tiles")
         self.save("b85-marked-answered-kept", app)
@@ -107,7 +107,7 @@ final class DesignAVentsUITests: XCTestCase {
     /// stays unknown, and the air question waits in the Vents tab of Review in 3D.
     func testAMarkWithoutAnAnswerIsKeptAndItsQuestionWaitsInReview() {
         let app = openVentList(["-seedScanMark"])
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
+        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
         XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
         save("b85-marked-kept", app)
         let vent = openReviewVents(app)

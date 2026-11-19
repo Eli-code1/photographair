@@ -24,7 +24,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         let candidates = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidates.waitUntilExists(timeout: 10))
         candidates.tap()
-        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Possible Vents")).firstMatch.waitUntilExists(timeout: 10))
     }
 
     func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() {
@@ -38,15 +38,15 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         openCandidates(app)
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].waitUntilExists(timeout: 10))
 
         element("hvacReview.reject.\(ceilingVentA)", in: app).tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10))
 
         // Leave the screen and come back.
         element("hvacReview.closeButton", in: app).tap()
         openCandidates(app)
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "not offered as new")
+        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10), "not offered as new")
         let lessLikely = element("hvacReview.lessLikely", in: app)
         XCTAssertTrue(lessLikely.waitUntilExists(timeout: 5))
         lessLikely.tap()
@@ -58,7 +58,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         attachScreenshot("t33-rejected-before", of: app)
 
         bringBack.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "offered again")
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].waitUntilExists(timeout: 10), "offered again")
         XCTAssertTrue(element("hvacReview.reject.\(ceilingVentA)", in: app).waitUntilExists(timeout: 5))
         attachScreenshot("t33-brought-back", of: app)
 

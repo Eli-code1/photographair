@@ -37,7 +37,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         let candidates = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         candidates.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].waitUntilExists(timeout: 10))
         return app
     }
 
@@ -68,7 +68,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(element("hvacRoom.noSelection", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("hvacRoom.marker.2", in: app).exists)
         element("hvacRoom.closeButton", in: app).tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 5))
         XCTAssertTrue(element("hvacReview.number.3", in: app).exists, "numbers do not shift after a decision")
         XCTAssertFalse(element("hvacReview.number.2", in: app).exists)
     }
@@ -105,7 +105,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         attachScreenshot("task18-large-picture", of: app)
         element("hvacPicture.doneButton", in: app).tap()
         XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilGone(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].exists)
 
         // The details and the confirm sheet show no reasons.
         XCUIDevice.shared.orientation = .portrait
@@ -140,6 +140,6 @@ final class HVACCandidatePictureUITests: XCTestCase {
             element("hvacRoom.closeButton", in: app).tap()
             XCTAssertTrue(element("hvacReview.showInRoom.\(number)", in: app).waitUntilExists(timeout: 5), "round \(round)")
         }
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].exists)
     }
 }
