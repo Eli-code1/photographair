@@ -12,19 +12,8 @@ import IndoorAirMapperCore
 final class RoomLocationRecorder: NSObject {
     static let shared = RoomLocationRecorder(arguments: ProcessInfo.processInfo.arguments)
 
-    /// Turns the location off, so no question shows. UI test launches (the in-memory and temporary stores) are off
-    /// too, unless they give a simulated location.
-    static let offArgument = "-roomLocationOff"
-    /// Debug builds only: `-uiTestingRoomLocation 43.0731,-89.4012` gives that place, 5 m exact, without iPadOS.
-    static let simulatedArgument = "-uiTestingRoomLocation"
     /// The longest the scan waits for the person's answer to iPadOS's question, so a question left open can't hold it.
     static let longestAnswerWait: Duration = .seconds(30)
-
-    private enum Mode: Equatable {
-        case live
-        case off
-        case simulated(latitude: Double, longitude: Double)
-    }
 
     private struct Attempt {
         let store: any ProjectStoring
@@ -34,26 +23,23 @@ final class RoomLocationRecorder: NSObject {
         var best: RoomLocation?
     }
 
-    private let mode: Mode
+    private let mode: RoomLocationMode
     private var manager: CLLocationManager?
     private var attempt: Attempt?
     private var deadline: Task<Void, Never>?
     private var answerWaiters: [CheckedContinuation<Void, Never>] = []
 
+    /// Off for `-roomLocationOff` and every launch nobody answers questions in (the UI tests, the iPad drive, the
+    /// device self test: `RoomLocationSwitch`); a simulated place only in debug builds.
     private init(arguments: [String]) {
-        mode = Self.mode(for: arguments)
-        super.init()
-    }
-
-    private static func mode(for arguments: [String]) -> Mode {
         #if DEBUG
-        if let index = arguments.firstIndex(of: simulatedArgument), arguments.indices.contains(index + 1) {
-            let parts = arguments[index + 1].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-            if parts.count == 2 { return .simulated(latitude: parts[0], longitude: parts[1]) }
-        }
+        mode = RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: true)
+        assert(RoomLocationSwitch.unattendedArguments.contains(DeviceSelfTest.launchArgument), "the self test must not ask")
+        assert(RoomLocationSwitch.unattendedArguments.contains(IPadDriveScenario.launchArgument), "the iPad drive must not ask")
+        #else
+        mode = RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: false)
         #endif
-        let testLaunches = [offArgument, "-uiTestingInMemoryStore", "-uiTestingTemporaryDiskStore"]
-        return arguments.contains(where: testLaunches.contains) ? .off : .live
+        super.init()
     }
 
     /// Called once by `ScanFlowModel.start()` when a scan starts (Scan Again starts one too). Returns as soon as the
@@ -109,6 +95,8 @@ final class RoomLocationRecorder: NSObject {
     private func waitForTheAnswer() async {
         let timeout = Task { [weak self] in
             try? await Task.sleep(for: Self.longestAnswerWait)
+            // An answer that came first cancels this; it must not wake a later scan's wait.
+            guard !Task.isCancelled else { return }
             self?.resumeAnswerWaiters()
         }
         await withCheckedContinuation { answerWaiters.append($0) }

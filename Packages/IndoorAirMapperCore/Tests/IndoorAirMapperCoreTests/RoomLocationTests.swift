@@ -182,3 +182,30 @@ final class RoomLocationTests: XCTestCase {
         }
     }
 }
+
+/// Task b109, fix round 1 (review finding 2): launches nobody answers questions in never ask for the location: the UI
+/// tests, the iPad drive and the device self test.
+final class RoomLocationSwitchTests: XCTestCase {
+    func testAnOrdinaryLaunchAsksAndListens() {
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["IndoorAirMapper"], allowsSimulated: true), .live)
+    }
+
+    func testTheIPadDriveAndTheDeviceSelfTestAreOff() {
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", IPadDriveScenario.launchArgument, "ar"], allowsSimulated: true), .off)
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", "-deviceSelfTest", "walk"], allowsSimulated: true), .off)
+        XCTAssertTrue(RoomLocationSwitch.unattendedArguments.contains("-deviceSelfTest"), "DeviceSelfTest.launchArgument in the app")
+    }
+
+    func testUITestLaunchesAndTheOffSwitchAreOff() {
+        for argument in ["-uiTestingInMemoryStore", "-uiTestingTemporaryDiskStore", "-roomLocationOff"] {
+            XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", argument], allowsSimulated: true), .off, argument)
+        }
+    }
+
+    func testASimulatedPlaceOnlyInBuildsThatAllowIt() {
+        let arguments = ["app", "-uiTestingInMemoryStore", "-uiTestingRoomLocation", "43.0731,-89.4012"]
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: true), .simulated(latitude: 43.0731, longitude: -89.4012))
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: false), .off, "a release build has no simulated place")
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", "-uiTestingRoomLocation", "nowhere"], allowsSimulated: true), .live)
+    }
+}
