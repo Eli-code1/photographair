@@ -20,7 +20,7 @@ final class DemoSamplersFollowTheRulesTests: XCTestCase {
         XCTAssertEqual(plan.raiseMeters, 0, accuracy: 1e-4, "Stored exactly where it stands: the top plus its intake height")
         XCTAssertNil(SamplerDrawingPlanner.note(for: plan))
         let metrics = DerivedMetrics.samplerMetrics(for: ae104, annotations: bundle.annotations, geometry: bundle.geometry)
-        XCTAssertEqual(ReviewInspectorFormatter.samplerFirstRows(ae104, metrics: metrics, plan: plan).last?.value, "On the Table")
+        XCTAssertEqual(ReviewInspectorFormatter.samplerFirstRows(ae104, metrics: metrics, plan: plan).last?.value, "Table")
 
         // Inside the top's outline with the margin, at any turn of the device.
         let table = try XCTUnwrap(bundle.geometry.objects.first { $0.category == "table" })

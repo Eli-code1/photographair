@@ -74,7 +74,8 @@ struct IndoorAirMapperApp: App {
         // or the annotation form harness for UI tests (see AnnotateFormHarness.swift).
         // Task 58: or the outlines of the scan with their badges (see ScanOverlayHarness.swift).
         // The iPad's self-driving mode (IPadDrive.swift), when it was asked for.
-        IPadDriveGate { ScanCompleteHarnessGate { ScanOverlayHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { root } } } } }
+        // Task b109: or a scan of a new room with a simulated location (see RoomLocationHarness.swift).
+        IPadDriveGate { ScanCompleteHarnessGate { ScanOverlayHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { RoomLocationHarnessGate { root } } } } } }
         #else
         root
         #endif

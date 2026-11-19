@@ -197,7 +197,7 @@ What a person entered about the room.
 
 Always present: `schemaVersion`, `id`, `projectID`, `name`, `folder`, `doorState`, `windowState`, `hvacOperatingState`, `scanStatus`, `createdAt`, `updatedAt`, `recordedWhileSendingWasOff`.
 
-Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`, `activity`, `notes`, `geometrySource`, `scanCompletedAt`, `labChoice`. A room that was never scanned has neither `geometrySource` nor `scanCompletedAt`.
+Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`, `activity`, `notes`, `geometrySource`, `scanCompletedAt`, `labChoice`, `location`. A room that was never scanned has neither `geometrySource` nor `scanCompletedAt`.
 
 | Key | Values |
 |---|---|
@@ -207,6 +207,7 @@ Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`
 | `geometrySource` | `"roomPlan"`, `"fixture"`. |
 | `recordedWhileSendingWasOff` | `true` when something of the room was recorded while Send to the lab was off (docs/SYNC.md, "Recorded while sending was off"), or the room stayed with a project made then. |
 | `labChoice` | Only with `recordedWhileSendingWasOff` `true`: what the person chose on the room's screen. `"notAskedYet"` (no answer yet; the room stays on the iPad), `"keptOnThisIPad"` (Keep on This iPad: it stays for good), or `"sentToTheLab"` (Send to the Lab: it goes as any room, its pictures after Check Pictures). |
+| `location` | Task b109: where the iPad was when the room's last scan started (taken once, up to 15 seconds after the start; Scan Again takes it again). An object: `latitude` and `longitude` (degrees, WGS 84, as iPadOS gives them), `horizontalAccuracyMeters` (how far off it may be), `isApproximate` (`true` when the person allowed only an approximate location), `takenAt` (ISO 8601). Absent for a room last scanned before task b109, a scan where the person said no to the location question, and the demo project. |
 
 ### `annotations.json`
 
@@ -778,7 +779,7 @@ Airflow and photos are not in the file.
 
 **Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball.
 
-**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, an open window with its pane tilted by 35 degrees, a partly open one by 12. A state that is not known is drawn closed. Which edge is the hinge and which way a door swings are guesses.
+**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, an open window with its clear pane tilted by 35 degrees, a partly open one by 12, and a closed window (or one that doesn't open) with its pane flat in the wall and filled in a soft blue (`#8DB6DC`, 85 percent opaque) so it reads as closed at a glance (task b108). A state that is not known is drawn closed. Each one carries its name. Which edge is the hinge and which way a door swings are guesses.
 
 **Text in the file.** Names of parts are made by the app ("Sampler_1", "Vent_2"). What a user typed, such as the ID of a sampler, is in `displayName` and in the attributes, never in a name.
 

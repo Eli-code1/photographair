@@ -76,19 +76,20 @@ final class CalmFirstViewTests: XCTestCase {
         let metrics = DerivedMetrics.samplerMetrics(for: onTable, annotations: RoomAnnotations(roomID: UUID()), geometry: geometry)
         let plan = SamplerDrawingPlanner.plan(for: onTable, geometry: geometry)
         let first = ReviewInspectorFormatter.samplerFirstRows(onTable, metrics: metrics, plan: plan)
-        XCTAssertEqual(first.map(\.label), ["Type", "Height above floor", "Stands"])
-        XCTAssertEqual(first.last?.value, "On the Table")
+        XCTAssertEqual(first.map(\.label), ["Type", "Intake height", "Stands on"])
+        XCTAssertEqual(first.last?.value, "Table")
         let details = ReviewInspectorFormatter.samplerDetailRows(onTable, metrics: metrics, plan: plan)
         let all = ReviewInspectorFormatter.samplerRows(onTable, metrics: metrics) + (plan.map { SamplerDrawingPlanner.rows(for: $0) } ?? [])
         for row in all where !first.contains(row) {
             XCTAssertTrue(details.contains(row), "\(row.label) is still one tap away")
         }
-        XCTAssertFalse(details.contains { $0.label == "Type" || $0.label == "Height above floor" })
+        XCTAssertFalse(details.contains { $0.label == "Type" || $0.label == "Intake height" })
 
         let tripod = try sampler("Apollo", at: SIMD3(2.5, 1.2, 1.5))
-        XCTAssertEqual(ReviewInspectorFormatter.samplerFirstRows(tripod, metrics: metrics, plan: SamplerDrawingPlanner.plan(for: tripod, geometry: geometry)).last?.value, "On a tripod on the floor")
+        XCTAssertEqual(ReviewInspectorFormatter.samplerFirstRows(tripod, metrics: metrics, plan: SamplerDrawingPlanner.plan(for: tripod, geometry: geometry)).last?.value, "Tripod")
         let raised = try sampler("AerosolSense", at: SIMD3(2.5, 1.2, 1.5))
-        XCTAssertEqual(ReviewInspectorFormatter.samplerFirstRows(raised, metrics: metrics, plan: SamplerDrawingPlanner.plan(for: raised, geometry: geometry)).last?.value, "Above the floor, set it down with Move")
+        // Task b108: stored above the surface it stands on nothing; the drawing note says to set it down.
+        XCTAssertNil(ReviewInspectorFormatter.samplerFirstRows(raised, metrics: metrics, plan: SamplerDrawingPlanner.plan(for: raised, geometry: geometry)).first { $0.label == "Stands on" })
     }
 
     // MARK: Room tab and vent inspector

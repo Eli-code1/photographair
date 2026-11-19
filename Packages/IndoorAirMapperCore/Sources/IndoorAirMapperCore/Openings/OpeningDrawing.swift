@@ -2,8 +2,9 @@ import Foundation
 import simd
 
 /// How one door or window is drawn, in the surface's local frame (width along X, height along Y,
-/// the surface normal along Z), built from `FurnitureDesigner.openingParts` so a closed door or
-/// window looks exactly as before.
+/// the surface normal along Z), built from `FurnitureDesigner.openingParts` so a closed door looks
+/// exactly as before. Task b108: a closed window's pane is filled (`closedPane`); an open or partly
+/// open one keeps its clear glass and tilts in.
 public struct OpeningDrawingPlan: Equatable, Sendable {
     public var surfaceID: UUID
     public var kind: SurfaceKind
@@ -23,7 +24,9 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 
     /// What is drawn, for UI tests (read through an accessibility value, never shown).
     public var drawnDescription: String {
-        let angle = kind == .window ? "pane=\(Int(paneTiltDegrees.rounded()))" : "leaf=\(Int(leafAngleDegrees.rounded()))"
+        let angle = kind == .window
+            ? "pane=\(Int(paneTiltDegrees.rounded())) glass=\(parts.contains { $0.material == .closedPane } ? "filled" : "clear")"
+            : "leaf=\(Int(leafAngleDegrees.rounded()))"
         return "\(state.rawValue) \(angle) plate=\(namePlate)"
     }
 }
@@ -31,6 +34,8 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 public enum OpeningDrawing {
     static let doorParts: Set<String> = ["leaf", "handle"]
     static let paneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
+    /// The filled pane's thickness as a share of the opening's depth (the bars take 0.5, clear glass 0.2).
+    static let closedPaneDepthShare: Float = 0.45
 
     /// `name` is the name the Doors and windows list shows; nil or blank gives "Door" or "Window".
     public static func plan(surface: RoomSurface, geometry: RoomGeometry?, state: SurfaceOpeningState, details: OpeningAnnotation?, name: String? = nil, depth: Float) -> OpeningDrawingPlan {
@@ -55,6 +60,19 @@ public enum OpeningDrawing {
                 var mirrored = part
                 mirrored.position.x = -part.position.x
                 return mirrored
+            }
+        }
+        if isWindow, degrees == 0 {
+            parts = parts.map { part in
+                guard part.name == "glass" else { return part }
+                var filled = part
+                filled.material = .closedPane
+                // Thicker than the clear glass, so it stands out of the review's wall (0.02 m in a
+                // 0.05 m opening) on both faces, and thinner than the bars, which stay on top.
+                if case let .box(size, cornerRadius) = part.shape {
+                    filled.shape = .box(size: SIMD3(size.x, size.y, max(depth, 0) * closedPaneDepthShare), cornerRadius: cornerRadius)
+                }
+                return filled
             }
         }
         if degrees > 0 {

@@ -375,6 +375,13 @@ final class SyncOffChoiceTests: XCTestCase {
             let json = try XCTUnwrap(String(data: try JSONCoding.encoder().encode(document), encoding: .utf8))
             XCTAssertTrue(json.contains("\"labChoice\" : \"\(state.rawValue)\"") || json.contains("\"labChoice\":\"\(state.rawValue)\""), json)
         }
+        // Task b109: the room's location is in the exported room.json when it has one, and left out when not.
+        XCTAssertNil(plain.location)
+        XCTAssertFalse(try XCTUnwrap(String(data: try JSONCoding.encoder().encode(plain), encoding: .utf8)).contains("location"))
+        var located = room
+        located.location = RoomLocation(latitude: 43.0731, longitude: -89.4012, horizontalAccuracyMeters: 12, isApproximate: true, takenAt: decline)
+        let exported = try JSONCoding.decoder().decode(ExportRoomDocument.self, from: try JSONCoding.encoder().encode(ExportRoomDocument(located, folder: "rooms/r")))
+        XCTAssertEqual(exported.location, located.location)
         XCTAssertEqual(SyncOffRoomState.notAskedYet.rawValue, "notAskedYet")
         XCTAssertEqual(SyncOffRoomState.keptOnThisIPad.rawValue, "keptOnThisIPad")
         XCTAssertEqual(SyncOffRoomState.sentToTheLab.rawValue, "sentToTheLab")

@@ -96,6 +96,9 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
     public func roomSummaries(projectID: UUID) async throws -> [RoomSummary] { try await inner.roomSummaries(projectID: projectID) }
     public func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord { try await inner.loadRoom(projectID: projectID, roomID: roomID) }
     public func saveRoom(_ room: RoomRecord) async throws { try await roomWrite(room.projectID, room.id) { try await inner.saveRoom(room) } }
+    public func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        try await roomWrite(projectID, roomID) { try await inner.updateRoom(projectID: projectID, roomID: roomID, change) }
+    }
     /// project.json loses the room, so a delete while off holds the project's details.
     public func deleteRoom(projectID: UUID, roomID: UUID) async throws { try await projectWrite(projectID) { try await inner.deleteRoom(projectID: projectID, roomID: roomID) } }
 

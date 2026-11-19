@@ -4,6 +4,9 @@ import simd
 /// Muted, matte materials for drawn furniture, so it stays quieter than samplers and vents.
 public enum FurnitureMaterial: String, CaseIterable, Sendable {
     case wood, darkWood, fabric, cushion, appliance, metal, screen, glass, ceramic, dark, painted, tableTop
+    /// Task b108: the pane of a closed window (or one that doesn't open), filled so it reads as
+    /// closed at a glance. A fixed soft blue, the same in light and dark.
+    case closedPane
 
     public var colorHex: String {
         switch self {
@@ -20,18 +23,25 @@ public enum FurnitureMaterial: String, CaseIterable, Sendable {
         case .painted: return "#D8D4CC"
         // Task 45: a little stronger than the wood, because samplers stand on table tops.
         case .tableTop: return "#9A6A3E"
+        case .closedPane: return "#8DB6DC"
         }
     }
 
     public var roughness: Float {
         switch self {
-        case .glass, .screen: return 0.4
+        case .glass, .screen, .closedPane: return 0.4
         case .metal: return 0.45
         default: return 0.8
         }
     }
 
-    public var opacity: Float { self == .glass ? 0.4 : 1 }
+    public var opacity: Float {
+        switch self {
+        case .glass: return 0.4
+        case .closedPane: return 0.85
+        default: return 1
+        }
+    }
 }
 
 public enum FurniturePartShape: Equatable, Sendable {

@@ -182,6 +182,8 @@ final class AppMessagesTests: XCTestCase {
         .settingsDeviceID: .information,
         // Task b107: the callout beside the first box of the scan, once on this iPad.
         .captureVentBoxHint: .information,
+        // Task b109: the room screen's Location row, a plain fact.
+        .roomLocation: .information,
     ]
 
     func testEveryMessageHasItsKind() {

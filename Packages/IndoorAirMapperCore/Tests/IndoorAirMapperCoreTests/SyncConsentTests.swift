@@ -39,9 +39,16 @@ final class SyncConsentTests: XCTestCase {
     /// a small record, the iPad ID is in Settings, who may use the app and what to do before a scan, and that the app
     /// runs on an iPhone too. So an answer given in build 86 or before asks again, once.
     func testAnAnswerToVersionOneAsksAgainInBuild87() {
-        XCTAssertEqual(ConsentRule.currentPolicyVersion, 2)
         XCTAssertTrue(ConsentRule.needsAsking(record(.agreed, version: 1), hasKey: true))
         XCTAssertFalse(ConsentRule.allowsSending(record(.agreed, version: 1)))
+    }
+
+    /// Task b109: version 3 adds the iPad's location for each room scanned. The policy promises "the app asks you again
+    /// before it sends anything new", so a yes to version 2 asks again, once, and nothing goes until the answer.
+    func testAnAnswerToVersionTwoAsksAgainForTheLocation() {
+        XCTAssertEqual(ConsentRule.currentPolicyVersion, 3)
+        XCTAssertTrue(ConsentRule.needsAsking(record(.agreed, version: 2), hasKey: true))
+        XCTAssertFalse(ConsentRule.allowsSending(record(.agreed, version: 2)))
     }
 
     func testABuildThatCannotSendDoesNotAsk() {

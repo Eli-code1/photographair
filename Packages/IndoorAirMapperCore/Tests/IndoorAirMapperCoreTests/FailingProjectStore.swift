@@ -50,9 +50,26 @@ actor FailingProjectStore: ProjectStoring {
     }
     func roomSummaries(projectID: UUID) async throws -> [RoomSummary] { try await wrapped.roomSummaries(projectID: projectID) }
     func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord {
-        try await wrapped.loadRoom(projectID: projectID, roomID: roomID)
+        let room = try await wrapped.loadRoom(projectID: projectID, roomID: roomID)
+        try await runAnotherWriter()
+        return room
+    }
+
+    /// Task b109, fix round 1: another save of the room (the scan's reset or its completion, a delete) that lands while
+    /// a location is being saved: right after a read of room.json, once.
+    private var anotherWriter: (@Sendable (InMemoryProjectStore) async throws -> Void)?
+    func setAnotherWriter(_ writer: (@Sendable (InMemoryProjectStore) async throws -> Void)?) { anotherWriter = writer }
+    private func runAnotherWriter() async throws {
+        guard let writer = anotherWriter else { return }
+        anotherWriter = nil
+        try await writer(wrapped)
     }
     func saveRoom(_ room: RoomRecord) async throws { try await wrapped.saveRoom(room) }
+    /// Another writer lands just before the store's one step, the closest it can get.
+    func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        try await runAnotherWriter()
+        return try await wrapped.updateRoom(projectID: projectID, roomID: roomID, change)
+    }
     func deleteRoom(projectID: UUID, roomID: UUID) async throws { try await wrapped.deleteRoom(projectID: projectID, roomID: roomID) }
 
     func loadAnnotations(projectID: UUID, roomID: UUID) async throws -> RoomAnnotations {

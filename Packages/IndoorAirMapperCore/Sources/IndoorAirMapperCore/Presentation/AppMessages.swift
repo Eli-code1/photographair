@@ -152,6 +152,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateSensorSpotGood, annotateSensorSpotMove
     // Task b107: the callout beside the first box of a scan, once on this iPad.
     case captureVentBoxHint
+    // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
+    case roomLocation
 
     public var kind: MessageKind {
         switch self {
@@ -278,6 +280,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         case .annotateSensorSpotMove:
             return .shouldKnow
+        // Task b109: a plain fact of the room.
+        case .roomLocation:
+            return .information
         }
     }
 
@@ -377,6 +382,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
+        // Task b109.
+        case .roomLocation:
+            return .roomScreen
         }
     }
 
@@ -570,7 +578,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,
-                    ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand, OpeningStateText.legend]
+                    ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand]
                 + PlacementMethod.allCases.map(ReviewInspectorFormatter.title(for:))
                 + HVACType.allCases.map { RoomModelPlacementText.instruction(for: .hvac($0)) }
                 + [HVACSurfaceContext.ceiling, .upperWall, .lowerWall, .floor, .unknown].map(ReviewListText.place) + [ReviewListText.wall]
@@ -616,6 +624,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return SensorSpotText.goodTexts
         case .annotateSensorSpotMove:
             return SensorSpotText.moveTexts
+        // Task b109.
+        case .roomLocation:
+            return RoomLocationText.allTexts
         }
     }
 

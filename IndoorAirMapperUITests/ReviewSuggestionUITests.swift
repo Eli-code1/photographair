@@ -232,13 +232,17 @@ final class ReviewSuggestionUITests: XCTestCase {
 
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
-        let placement = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested by the app, confirmed by the user")).firstMatch
+        // Task b108 (the owner: "irrelevant"): the suggestion is kept in the saved record and the
+        // export, never as an inspector row.
+        let placement = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested by the app")).firstMatch
         app.openDetails("review.inspector.details")
+        let notes = inspector.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Notes")).firstMatch
         for _ in 0..<5 {
-            guard !(placement.exists && placement.isHittable) else { break }
+            guard !(notes.exists && notes.isHittable) else { break }
             inspector.swipeUp()
         }
-        XCTAssertTrue(placement.waitUntilExists(timeout: 3), "The inspector says the app suggested it")
+        XCTAssertTrue(notes.waitUntilExists(timeout: 3), "the details are open to their last row")
+        XCTAssertFalse(placement.exists, "No placement row in the inspector")
         capture("t28-saved-suggested-sampler")
     }
 }

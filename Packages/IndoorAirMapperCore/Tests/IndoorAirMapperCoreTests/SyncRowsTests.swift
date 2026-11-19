@@ -84,6 +84,19 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertNil(SyncRows.roomVersionRow(room: unscanned, samplerCount: 0, ventCount: 0, deviceID: "D", sentAt: SyncTestFixtures.day)["scannedAt"])
     }
 
+    /// Task b109: the room's location goes with its row; a room without one sends no location columns.
+    func testTheRoomVersionRowCarriesTheRoomsLocation() {
+        XCTAssertNil(SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 0, ventCount: 0, deviceID: "D", sentAt: SyncTestFixtures.day)["latitude"])
+        var room = SyncTestFixtures.room()
+        room.location = RoomLocation(latitude: 43.0731, longitude: -89.4012, horizontalAccuracyMeters: 12, isApproximate: false, takenAt: SyncTestFixtures.day)
+        let row = SyncRows.roomVersionRow(room: room, samplerCount: 0, ventCount: 0, deviceID: "D", sentAt: SyncTestFixtures.laterDay)
+        XCTAssertEqual(value(row, "latitude") as? Double, 43.0731)
+        XCTAssertEqual(value(row, "longitude") as? Double, -89.4012)
+        XCTAssertEqual(value(row, "locationAccuracyMeters") as? Double, 12)
+        XCTAssertEqual(value(row, "locationApproximate") as? Bool, false)
+        XCTAssertEqual(value(row, "locationTakenAt") as? String, "2026-10-14T00:00:00Z")
+    }
+
     /// Task 88: the folder came out empty in the lab. It is in the body the client sends, under both names.
     func testTheRoomFolderIsInTheBodyThatIsSent() throws {
         let row = SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 0, ventCount: 0, deviceID: "D", sentAt: SyncTestFixtures.day)

@@ -12,6 +12,8 @@ INFOPLIST_KEY_CFBundleDisplayName = PhotographAir
 INFOPLIST_KEY_NSCameraUsageDescription = PhotographAir uses the camera and LiDAR scanner to scan rooms, place samplers and vents, and take photos of the room. If you agree, rooms and the pictures you check go to the research lab.
 // Task 82: the Aranet4 CO2 sensor over Bluetooth.
 INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = PhotographAir uses Bluetooth to read the Aranet4 CO2 sensor in the room.
+// Task b109: the iPad's location once when a room scan starts, only while the app is in use (never Always).
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = PhotographAir saves where each room is when you scan it, so the lab can link rooms to the building they're in.
 // The app uses no encryption of its own, only what iPadOS provides.
 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
 
