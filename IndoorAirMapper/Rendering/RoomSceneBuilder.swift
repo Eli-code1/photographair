@@ -107,6 +107,12 @@ enum RoomSceneBuilder {
             return OpeningRenderer.entity(for: surface, openings: openings, depth: depth)
         }
         let entity = ModelEntity(mesh: .generateBox(width: width, height: height, depth: depth), materials: [RenderStyle.lit(color, opacity: opacity)])
+        // Task b112: the see-through walls and openings go first in the shared draw order, so what is drawn over
+        // them (window panes, vent plates, facing arrows, labels) is never veiled by a wall drawn after it. Behind the
+        // near wall the demo's window pane and a suggested spot's arrow lost a third of their contrast that way.
+        if opacity < 1 {
+            entity.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: RenderStyle.seeThroughSurfaceOrder))
+        }
         entity.name = "surface-\(surface.id.uuidString)"
         entity.transform = Transform(matrix: surface.transform.simdMatrix)
         return entity

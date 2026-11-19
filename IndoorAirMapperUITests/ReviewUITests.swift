@@ -109,8 +109,8 @@ final class ReviewUITests: XCTestCase {
         segment("Airflow", in: app).tap()
         let toggle = app.switches["review.airflowToggle"]
         XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
-        // A tap on the middle of a list row does not flip a switch, so tap the switch itself at the trailing edge.
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        // A tap on the middle of a list row does not flip a switch, so tap the switch itself (task b112).
+        toggle.flipSwitch()
     }
 
     /// A tap at the marker's projected point, through the real gesture view (the accessibility
@@ -268,7 +268,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "The rest of the review keeps working.")
         element("review.inspector.done", in: app).tap()
         segment("Airflow", in: app).tap()
-        app.switches["review.airflowToggle"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        app.switches["review.airflowToggle"].flipSwitch()
         note.assertCloses("No failure note while airflow is off", staysGoneFor: 2)
     }
 
@@ -503,7 +503,9 @@ final class ReviewUITests: XCTestCase {
         let before = marker.frame
         tapMarker("review.marker.AE-104", in: app)
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
-        revealInInspector("Demo data", in: app)
+        // Task b108 (the owner): a sampler's rows no longer say how it was placed; that the typed position is saved
+        // as typed by hand (`manualEntry`) is pinned in the package (AnnotationEditorEditFormTests).
+        XCTAssertFalse(app.staticTexts["Demo data"].exists, "no placement row for a sampler")
         element("review.inspector", in: app).swipeDown()
         element("review.inspector", in: app).swipeDown()
         element("review.inspector.edit", in: app).tap()
@@ -513,9 +515,8 @@ final class ReviewUITests: XCTestCase {
         XCTAssertEqual(xField.value as? String, "-3", "the typed X")
         element("review.edit.save", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
-        // Position is near the top of the list and Placement further down, so check them in that order.
         revealInInspector("X -3.00 m, Y 1.12 m, Z 0.10 m", in: app)
-        revealInInspector("Placed in 3D", in: app)
+        XCTAssertFalse(app.staticTexts["Placed in 3D"].exists, "no placement row for a sampler")
         settle()
         XCTAssertGreaterThan(abs(marker.frame.midX - before.midX) + abs(marker.frame.midY - before.midY), 30, "The marker moved on screen.")
     }

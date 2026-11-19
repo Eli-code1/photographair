@@ -190,9 +190,10 @@ final class CalmScreensTourUITests: XCTestCase {
         element("review.segment.Airflow", in: app).tap()
         let toggle = app.switches["review.airflowToggle"]
         XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15))
+        toggle.flipSwitch()
+        let shown = element("review.airflowLegend", in: app).waitUntilExists(timeout: 15)
         capture("airflow")
+        XCTAssertTrue(shown, "the legend after the switch (switch \(String(describing: toggle.value)), frame \(toggle.frame))")
     }
 
     func testExportAndChecklist() {

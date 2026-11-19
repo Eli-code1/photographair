@@ -98,6 +98,8 @@ enum RenderStyle {
     static let aboveSurfaceMeters: Float = 0.015
 
     static let overlaySortGroup = ModelSortGroup(depthPass: nil)
+    /// Task b112: the see-through walls and openings, first in `overlaySortGroup`.
+    static let seeThroughSurfaceOrder: Int32 = -1
 
     /// A camera-facing text label on a dark rounded plate, centered on its own origin.
     /// `drawsOnTop` ignores depth and sorts after icon and vent plates, so a sampler's ID is never
