@@ -200,7 +200,7 @@ final class DesignDUITests: XCTestCase {
         let toggle = app.switches["review.airflowToggle"]
         XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
         XCTAssertEqual(toggle.label, "Show airflow")
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        toggle.flipSwitch()
         let legend = element("review.airflowLegend", in: app)
         XCTAssertTrue(legend.waitUntilExists(timeout: 15))
         XCTAssertFalse(app.alerts.firstMatch.exists, "no alert first")

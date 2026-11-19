@@ -98,7 +98,7 @@ final class StoreScreenshotsUITests: XCTestCase {
         tab.tap()
         let toggle = app.switches["review.airflowToggle"]
         XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        toggle.flipSwitch()
         XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 20))
         settle(5)
         save("09-airflow")
