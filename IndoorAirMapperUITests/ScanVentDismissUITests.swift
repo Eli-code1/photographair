@@ -68,7 +68,7 @@ final class ScanVentDismissUITests: XCTestCase {
         let candidatesButton = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidatesButton.waitUntilExists(timeout: 5))
         candidatesButton.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "a dismissed one is not counted")
+        XCTAssertTrue(app.navigationBars["Possible Vents (3)"].waitUntilExists(timeout: 10), "a dismissed one is not counted")
 
         let title = app.staticTexts["Dismissed during the scan (1)"]
         for _ in 0..<6 {
@@ -90,9 +90,9 @@ final class ScanVentDismissUITests: XCTestCase {
         bringBack.tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: title, timeout: 10), "the group did not shrink away")
         for _ in 0..<6 {
-            guard !app.navigationBars["Vents Found (4)"].exists else { break }
+            guard !app.navigationBars["Possible Vents (4)"].exists else { break }
             app.swipeDown()
         }
-        XCTAssertTrue(app.navigationBars["Vents Found (4)"].waitUntilExists(timeout: 5), "not offered again")
+        XCTAssertTrue(app.navigationBars["Possible Vents (4)"].waitUntilExists(timeout: 5), "not offered again")
     }
 }

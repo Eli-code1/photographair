@@ -122,6 +122,6 @@ app has no MobileCLIP look from build 88 on (research-only license, docs/MOBILEC
 for that candidate. A tap on an outline keeps the vent: it is saved as it
 was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
 question waits in its edit sheet in Review in 3D); its X dismisses it. The scan-finished screen lists the other
-candidates with Vent, Not a Vent and Show in Room, the same list as Vents Found. The scan also saves a
+candidates with Vent, Not a Vent and Show in Room, the same list as Possible Vents (with a Vents Kept count above it). The first time a box shows on an iPad, a callout beside it says what boxes are. The scan also saves a
 camera picture every 2 seconds for the dataset (on by default; left out of exports, but sent to the lab as dataset-frames once checked, docs/SYNC.md). Details: docs/VENT-DETECTOR.md,
 docs/MOBILECLIP.md (why the model went), and the task reports.

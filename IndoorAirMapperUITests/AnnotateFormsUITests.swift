@@ -300,8 +300,8 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(QuickWait.until(timeout: 5) { self.readout()["markersShown"] == "false" }, "markers still shown")
         XCTAssertEqual(readout()["samplerTool"], "false")
         XCTAssertFalse(element("annotate.tool.sampler").isEnabled)
-        // Design D: Vents Found is on the toolbar itself, and it is off too (a test of its own until build 83).
-        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled, "Vents Found is off while unverified")
+        // Design D: Possible Vents is on the toolbar itself, and it is off too (a test of its own until build 83).
+        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled, "Possible Vents is off while unverified")
         XCTAssertTrue(element("annotate.status").label.contains("Checking the iPad's position"))
         element("harness.photoForm").tap()
         XCTAssertTrue(element("annotate.photo.note").waitUntilExists(timeout: 10))

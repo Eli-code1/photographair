@@ -93,8 +93,8 @@ final class ScanDoneFlowTests: XCTestCase {
         let section = try XCTUnwrap(ScanCompletionVents.section(list: whole, marks: [mark(candidates[1])]))
         let shown = section.likely + section.others
         XCTAssertEqual(Set(shown.map(\.id)), [candidates[0].id, candidates[2].id], "the marked one is kept, not asked")
-        XCTAssertEqual(section.title, "Vents Found (2)", "the words of the room screen's row")
-        // The same rows as the Vents Found list without the marked group.
+        XCTAssertEqual(section.title, "Possible Vents (2)", "the words of the room screen's row")
+        // The same rows as the Possible Vents list without the marked group.
         let rest = HVACScanMarks.group(whole, marks: [mark(candidates[1])]).rest
         XCTAssertEqual(section.likely, rest.likely)
         XCTAssertEqual(section.others, rest.lessLikely)
@@ -107,7 +107,7 @@ final class ScanDoneFlowTests: XCTestCase {
     }
 
     func testNoSpinnerLineIsLeft() {
-        XCTAssertEqual(AppMessage.scanCompleteLines.texts, ["Room Scanned", "2 notes", "Place Samplers and Vents", "Later"])
+        XCTAssertEqual(AppMessage.scanCompleteLines.texts, ["Room Scanned", "2 notes", "Place Samplers and Vents", "Later", "Vents Kept"])
         for message in AppMessage.allCases {
             for text in message.texts {
                 XCTAssertFalse(text.lowercased().contains("looking for vents"), message.rawValue)

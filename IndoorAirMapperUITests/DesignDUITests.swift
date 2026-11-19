@@ -52,7 +52,7 @@ final class DesignDUITests: XCTestCase {
 
     /// The camera screen's vent form: three tiles, More folded, the size as a value with Change,
     /// Direction folded, and Notes on the first view of the sheet. Then the camera toolbar holds
-    /// Sampler, Vent, Photo and Vents Found in that order, with Measure under More.
+    /// Sampler, Vent, Photo and Possible Vents in that order, with Measure under More.
     func testTheCameraVentFormIsShortAndTheToolbarHoldsItsFourTools() {
         let app = openHarness()
         element("harness.hvacForm", in: app).tap()
@@ -97,7 +97,7 @@ final class DesignDUITests: XCTestCase {
             XCTAssertFalse(frame.isEmpty, tool)
         }
         XCTAssertEqual(frames.map(\.minX), frames.map(\.minX).sorted(), "in this order from left to right")
-        XCTAssertTrue(element("annotate.tool.hvacCandidates", in: app).label.hasPrefix("Vents Found"))
+        XCTAssertTrue(element("annotate.tool.hvacCandidates", in: app).label.hasPrefix("Possible Vents"))
         XCTAssertFalse(element("annotate.tool.measure", in: app).exists, "Measure is under More")
         XCTAssertFalse(element("annotate.autosaveNote", in: app).exists, "no standing saved line")
         XCTAssertFalse(app.buttons["Reference Point"].exists)

@@ -150,6 +150,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task b89: the line under the aim marker while the CO2 sensor is placed, also its VoiceOver label: a good
     // spot (task b91: or the best spot in a room where no top passes), and a nudge to move (fix round 1).
     case annotateSensorSpotGood, annotateSensorSpotMove
+    // Task b107: the callout beside the first box of a scan, once on this iPad.
+    case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
     case roomLocation
 
@@ -198,6 +200,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         // Task 58.
         case .captureVentOutline, .ventsDismissedDuringScan:
+            return .information
+        // Task b107.
+        case .captureVentBoxHint:
             return .information
         // Task 59.
         case .roomDatasetPictures:
@@ -323,7 +328,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomComeBack:
             return .roomScreen
         // Task 58.
-        case .captureVentOutline:
+        case .captureVentOutline, .captureVentBoxHint:
             return .captureScreen
         case .ventsDismissedDuringScan:
             return .ventCandidates
@@ -501,6 +506,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 58.
         case .captureVentOutline:
             return [VentHighlightPlanner.possibleLabel, VentHighlightPlanner.markedLabel, VentHighlightPlanner.dismissLabel]
+        case .captureVentBoxHint: return [VentBoxHintText.text]
         case .ventsDismissedDuringScan: return [HVACCandidateText.dismissedSection, HVACAnswerText.bringBack]
 
         // Task 59.
@@ -595,7 +601,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design B.
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
-                    ScanCompletionText.placeButton, ScanCompletionText.laterButton]
+                    ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
         case .roomScreenLines:
             return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3), RoomScreenText.historyFooter]

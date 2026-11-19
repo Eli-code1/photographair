@@ -41,9 +41,9 @@ public enum AppWords {
     public static let ventPhotoCategory = "Vent"
     public static let ventsLayer = "Vents"
 
-    // The vents found, shown in the room.
+    // The possible vents, shown in the room.
     public static let centerOnVent = "Center"
-    public static let roomModelLabel = "3D room model with the vents found"
+    public static let roomModelLabel = "3D room model with the possible vents"
     public static let ventsDrawn = "Vents drawn"
     public static let chooseInRoomHint = "Tap a numbered outline to choose a vent."
     public static func pictureLabel(_ number: Int) -> String { "Picture of vent \(number)" }

@@ -24,7 +24,7 @@ final class RoomFirstButtonTests: XCTestCase {
     /// The owner, 2026-11-06 (build 82): "I want the button to always be in the white thing even when a sampler
     /// hasn't been placed yet": someone who placed vents was told by a big button to place vents.
     /// The owner, 2026-11-07 (build 83): "I just wanted to have no big button." A scanned room has every
-    /// action as a row: Review in 3D, Vents Found, Place Samplers and Vents, Scan Again.
+    /// action as a row: Review in 3D, Possible Vents, Place Samplers and Vents, Scan Again.
     func testAScannedRoomThatCanBeFoundHasNoBigButtonAndEveryActionAsARow() {
         let layout = RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: true, listsCandidates: true)
         XCTAssertNil(layout.first, "no big button")

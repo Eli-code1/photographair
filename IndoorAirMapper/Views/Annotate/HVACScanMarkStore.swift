@@ -56,6 +56,26 @@ enum HVACScanMarkStore {
         }
     }
 
+    /// Task b107, fix round 1 (review finding 3): when a new capture of the room has replaced the
+    /// scan before, the marks made before the capture started go with that scan's other files.
+    static func dropMarks(madeBefore start: Date, store: any ProjectStoring, projectID: UUID, roomID: UUID) async {
+        let current = await marks(store: store, projectID: projectID, roomID: roomID)
+        let next = HVACScanMarks.ofCapture(current, startedAt: start)
+        guard next != current else { return }
+        memory[roomID] = next
+        AppLog.record("hvac", "scan marks of the scan before dropped count=\(current.count - next.count) marks=\(next.count)")
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            do {
+                try await HVACScanMarkFiles.write(next, store: store, projectID: projectID, roomID: roomID)
+            } catch {
+                AppLog.record("hvac", "scan marks not saved error=\(error.localizedDescription)")
+            }
+        }
+        await lastWrite?.value
+    }
+
     /// Marks or unmarks one candidate, and writes the file at once.
     static func set(_ candidateID: UUID, marked: Bool, store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date = Date()) async {
         let current = await marks(store: store, projectID: projectID, roomID: roomID)

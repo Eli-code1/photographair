@@ -42,8 +42,8 @@ final class DesignDAirflowToolbarTests: XCTestCase {
     }
 
     func testTheVentsFoundToolSaysHowManyWhenKnown() {
-        XCTAssertEqual(AnnotateToolbarPolicy.ventsFoundTitle(count: 3), "Vents Found (3)")
-        XCTAssertEqual(AnnotateToolbarPolicy.ventsFoundTitle(count: nil), "Vents Found")
-        XCTAssertEqual(AnnotateToolbarPolicy.ventsFoundTitle(count: 0), "Vents Found")
+        XCTAssertEqual(AnnotateToolbarPolicy.ventsFoundTitle(count: 3), "Possible Vents (3)")
+        XCTAssertEqual(AnnotateToolbarPolicy.ventsFoundTitle(count: nil), "Possible Vents")
+        XCTAssertEqual(AnnotateToolbarPolicy.ventsFoundTitle(count: 0), "Possible Vents")
     }
 }

@@ -407,6 +407,10 @@ final class ScanFlowModel {
         AppLog.record("scan", "capture has room data, the previous scan of the room is removed")
         do {
             try await ScanResultSaver(store: store).beginNewScan(projectID: projectID, roomID: roomID, at: Date())
+            // Task b107, fix round 1: a vent tapped in the scan before and never saved isn't kept in this one.
+            if let captureStartedAt {
+                await HVACScanMarkStore.dropMarks(madeBefore: captureStartedAt, store: store, projectID: projectID, roomID: roomID)
+            }
             return true
         } catch {
             AppLog.scan.error("The previous scan could not be removed: \(String(describing: error), privacy: .public)")

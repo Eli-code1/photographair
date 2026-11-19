@@ -4,7 +4,7 @@ import SwiftUI
 /// Task b85, ruling 3. The owner (2026-11-06): "instead of a scroller that says looking for vents
 /// ... prompt for other vent candidates at that green check white background stage with that vent
 /// candidates menu." The scan-finished screen shows the candidates the search found and the person
-/// did not confirm during the scan, with the rows and buttons of the Vents Found list (Vent, Not a
+/// did not confirm during the scan, with the rows and buttons of the Possible Vents list (Vent, Not a
 /// Vent, Show in Room) and the same model, so an answer here is an answer there. The vents
 /// confirmed during the scan are saved by the model as they were (ruling 2). While the search goes
 /// on, the rows fill in as candidates arrive; with none the section is not there at all.
@@ -92,11 +92,18 @@ struct ScanCompletionVentsSection: View {
     @ViewBuilder
     private var content: some View {
         if let model, model.state == .loaded,
-           let section = ScanCompletionVents.section(list: model.list, marks: model.scanMarks) {
+           let section = ScanCompletionVents.section(list: model.list, marks: model.scanMarks, keptCount: model.keptDuringThisScan) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(section.title)
-                    .font(.headline)
-                    .accessibilityIdentifier("scan.vents")
+                // Task b107, ruling 2: the vents kept for this scan, counted above the list, so the list's
+                // count is never read as a count of every vent.
+                if let kept = section.keptValue {
+                    keptRow(kept)
+                }
+                if let title = section.title {
+                    Text(title)
+                        .font(.headline)
+                        .accessibilityIdentifier("scan.vents")
+                }
                 if !section.likely.isEmpty {
                     rows(section.likely, model)
                 }
@@ -113,7 +120,24 @@ struct ScanCompletionVentsSection: View {
         }
     }
 
-    /// The rows of the Vents Found list, on a light card, one under the other.
+    /// Task b107: "Vents Kept" and its number, a value the app counts: a label and value row with no
+    /// chevron, on the same light card as the rows under it.
+    private func keptRow(_ value: String) -> some View {
+        HStack {
+            Text(ScanCompletionVents.keptLabel)
+                .accessibilityIdentifier("scan.ventsKept")
+            Spacer()
+            Text(value)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("scan.ventsKept.value")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The rows of the Possible Vents list, on a light card, one under the other.
     private func rows(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
