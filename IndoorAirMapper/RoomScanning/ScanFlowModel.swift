@@ -810,16 +810,13 @@ final class ScanFlowModel {
     func answerAnotherRoom(named typed: String) async -> Bool {
         guard case .complete(var completion) = phase else { return false }
         do {
-            var room = try await store.loadRoom(projectID: projectID, roomID: roomID)
-            let existing = try await store.roomSummaries(projectID: projectID).map(\.room.name)
-            guard let name = RoomResemblance.usableName(typed, existingNames: existing, currentName: room.name) else {
+            // Task b110: one step of the store that changes the name and nothing else, so a location saved in the same
+            // moment stays (`RoomRenaming`).
+            guard case .renamed = try await RoomRenaming.rename(roomID, in: projectID, to: typed, store: store, now: Date()) else {
                 completion.renameError = RoomResemblance.nameNotUsableMessage
                 phase = .complete(completion)
                 return false
             }
-            room.name = name
-            room.updatedAt = Date()
-            try await store.saveRoom(room)
             guard case .complete(var saved) = phase else { return true }
             saved.otherRoomQuestion = nil
             saved.renameError = nil
