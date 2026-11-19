@@ -33,6 +33,9 @@ public struct RoomRecord: Codable, Identifiable, Equatable, Sendable {
     public var scanCompletedAt: Date?
     public var createdAt: Date
     public var updatedAt: Date
+    /// Task b109: where the iPad was when the room's last scan started. Nil for older rooms, a person who said no,
+    /// and the demo project.
+    public var location: RoomLocation?
 
     public init(
         schemaVersion: Int = SchemaVersion.current,
@@ -52,7 +55,8 @@ public struct RoomRecord: Codable, Identifiable, Equatable, Sendable {
         geometrySource: GeometrySource? = nil,
         scanCompletedAt: Date? = nil,
         createdAt: Date,
-        updatedAt: Date
+        updatedAt: Date,
+        location: RoomLocation? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -72,6 +76,7 @@ public struct RoomRecord: Codable, Identifiable, Equatable, Sendable {
         self.scanCompletedAt = scanCompletedAt
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.location = location
     }
 }
 
