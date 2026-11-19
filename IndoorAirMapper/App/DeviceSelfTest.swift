@@ -4,6 +4,9 @@
 //
 //   xcrun devicectl device process launch --console --device <id> -- <bundle id> -deviceSelfTest scan
 //
+// Task b109: with this argument the app takes no location and never asks for it (`RoomLocationSwitch`), so a scan
+// never waits on iPadOS's question. The iPad drive (`-ipadDrive`) is the same.
+//
 // Modes:
 //   scan            one room, then the coordinate frame and alignment checks
 //   twoRooms        a second room is scanned on the same session after the first one was closed

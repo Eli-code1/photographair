@@ -145,6 +145,17 @@ public actor ProjectStore: ProjectStoring {
         refreshManifest(project.id)
     }
 
+    /// Task b109, fix round 1: one step of the actor, with no suspension between the read and the write.
+    public func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        try prepare()
+        let update = RoomRecordUpdate.applying(change, to: try readRoom(projectID: projectID, roomID: roomID))
+        guard update.changed else { return update }
+        _ = try StoreInputValidation.requiredName(update.after.name, what: "Room")
+        try files.writeAtomically(update.after, to: disk.roomFile(projectID, roomID))
+        refreshManifest(projectID)
+        return update
+    }
+
     /// project.json is updated first. If that fails nothing has changed on disk. Once it succeeds
     /// the room is deleted as far as the project is concerned, and a kill or a failure while the
     /// folder is removed leaves only an unlisted folder, never a listed room without its data.

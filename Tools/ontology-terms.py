@@ -44,6 +44,10 @@ LISTS = {
             "roomID": "recordedInRoomSurvey", "projectID": "partOfRoomSurveyProject", "name": "hasPreciseLocation",
             "scanStatus": None, "samplerCount": None, "ventCount": None, "folder": "hasLabFilePath",
             "roomFolder": "hasLabFilePath", "scannedAt": "hasScanCompletedAt", "sentAt": None,
+            # Task b109: the room's location. The ontology has no latitude or longitude terms yet (hasPreciseLocation
+            # is the room's name), so these have none until it does.
+            "latitude": None, "longitude": None, "locationAccuracyMeters": None, "locationApproximate": None,
+            "locationTakenAt": None,
         },
     },
     "VentVersions": {
@@ -121,6 +125,8 @@ FILES = {
             # Free text, so not hasActivityLevel (a vocabulary): the ontology sends free text to hasSurveyNotes.
             "activity": "hasSurveyNotes",
             "scanCompletedAt": "hasScanCompletedAt",
+            # Task b109: no term yet (see RoomVersions).
+            "location": None,
         },
     },
     "samplers.csv": {

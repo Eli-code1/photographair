@@ -180,6 +180,8 @@ final class AppMessagesTests: XCTestCase {
         .annotateSensorSpotMove: .shouldKnow,
         // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
         .settingsDeviceID: .information,
+        // Task b109: the room screen's Location row, a plain fact.
+        .roomLocation: .information,
     ]
 
     func testEveryMessageHasItsKind() {

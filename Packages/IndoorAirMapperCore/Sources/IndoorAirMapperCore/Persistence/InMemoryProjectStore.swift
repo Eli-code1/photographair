@@ -135,6 +135,17 @@ public actor InMemoryProjectStore: ProjectStoring {
         }
     }
 
+    /// Task b109, fix round 1: one step of the actor, as in `ProjectStore`.
+    public func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        var state = try existingRoom(projectID: projectID, roomID: roomID)
+        let update = RoomRecordUpdate.applying(change, to: state.record)
+        guard update.changed else { return update }
+        _ = try StoreInputValidation.requiredName(update.after.name, what: "Room")
+        state.record = update.after
+        rooms[roomID] = state
+        return update
+    }
+
     public func deleteRoom(projectID: UUID, roomID: UUID) async throws {
         _ = try existingRoom(projectID: projectID, roomID: roomID)
         rooms[roomID] = nil

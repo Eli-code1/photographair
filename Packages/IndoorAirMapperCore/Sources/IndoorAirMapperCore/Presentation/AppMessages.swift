@@ -150,6 +150,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task b89: the line under the aim marker while the CO2 sensor is placed, also its VoiceOver label: a good
     // spot (task b91: or the best spot in a room where no top passes), and a nudge to move (fix round 1).
     case annotateSensorSpotGood, annotateSensorSpotMove
+    // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
+    case roomLocation
 
     public var kind: MessageKind {
         switch self {
@@ -273,6 +275,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         case .annotateSensorSpotMove:
             return .shouldKnow
+        // Task b109: a plain fact of the room.
+        case .roomLocation:
+            return .information
         }
     }
 
@@ -372,6 +377,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
+        // Task b109.
+        case .roomLocation:
+            return .roomScreen
         }
     }
 
@@ -610,6 +618,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return SensorSpotText.goodTexts
         case .annotateSensorSpotMove:
             return SensorSpotText.moveTexts
+        // Task b109.
+        case .roomLocation:
+            return RoomLocationText.allTexts
         }
     }
 

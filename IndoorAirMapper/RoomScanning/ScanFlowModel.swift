@@ -286,6 +286,8 @@ final class ScanFlowModel {
             }
             return
         }
+        // Task b109: the room's location, once per scan; only iPadOS's first question is waited for, never the fix.
+        await RoomLocationRecorder.shared.takeLocationForScan(store: store, projectID: projectID, roomID: roomID)
         // RoomPlan is started only once its view is in the window at its real size.
         // The view shows the capture view as soon as the phase is `starting`.
         await waitUntilOnScreen(captureService.captureView)

@@ -1,8 +1,8 @@
 # PhotographAir privacy policy
 
-Policy version 2.
+Policy version 3.
 
-Takes effect 15 November 2026.
+Takes effect 18 November 2026.
 
 ## The short version
 
@@ -38,13 +38,14 @@ The first time the app opens, it asks whether to send what you record to the lab
 | Kind | For example |
 |---|---|
 | Rooms and scans | Details you enter about rooms and buildings, 3D scans and models of rooms, the iPad's world map of each room, which is built from the camera's pictures of the room, the vents, doors, windows and samplers you mark or place, the vents the app finds and your answers about them, and the measurements you take. |
+| Location | Where the iPad was when you started scanning a room: its latitude and longitude, how exact that was, whether it was approximate, and when. It's saved with that room. |
 | Pictures | Pictures the app takes while you scan and photos you take, with when each was taken and where the camera stood in the room. Pictures go only after you've checked them; see below. |
 | Sensor readings | CO2, temperature, humidity and pressure from a connected sensor such as the Aranet4, with their times, the sensor's name and where the sensor sat, and the estimates the app works out from them. The first time the app sets up a sensor, it also sends the history saved on the sensor, which can reach back days or weeks, to places the sensor was before. |
 | What you type | Names of projects, rooms and sites, the investigator, notes, and how many people were in a room. A name you type reaches the lab as you typed it. |
 | Device and app information | An ID for the app on this iPad, the iPad's name and model, the app's version, and the app's logs, error reports and records of what was sent. |
 | Your answer | The small record of your yes described above. |
 
-The app asks for no location permission and saves no GPS position, but the rooms, the pictures and the site you type can still show where a room is. The app doesn't use the microphone or your contacts, and it has no account, no advertising and no outside analytics service, and doesn't follow you across other apps.
+The first time you scan a room, the iPad asks whether PhotographAir may use your location while you use the app. If you allow it, the app saves where the iPad is only once, when a room scan starts, so we can link rooms to the building they're in and to other research data about that building. It doesn't follow where you go, and it never asks while the app is closed. If you say no, or allow only an approximate location, the app works the same and saves what the iPad gives it, or nothing. You can change your answer at any time in the iPad's Settings app, under PhotographAir. The location goes with its room, so it's seen, kept and deleted like the rest of the room's data. The rooms, the pictures and the site you type can also show where a room is. The app doesn't use the microphone or your contacts, and it has no account, no advertising and no outside analytics service, and doesn't follow you across other apps.
 
 ## Work done on the iPad
 
@@ -80,6 +81,7 @@ We keep the data until you ask for it to be deleted.
 ## Your choices
 
 - Turn sending off at any time in Settings, under Sync. A file that already reached the lab stays there.
+- Say no when the iPad asks for your location, or turn it off for PhotographAir in the iPad's Settings app. The app works the same.
 - Keep a room on the iPad: a room recorded while sending was off asks you once whether to send it.
 - Delete a project (swipe left on its card on the Projects screen) to remove it and its rooms from the iPad, or delete the app to remove everything. This doesn't remove anything from the lab.
 - Ask us to delete what your iPad sent (below), or ask us any question about your data.
@@ -92,7 +94,7 @@ We delete what your iPad sent within 30 days of your request, including our copi
 
 ## When you share something yourself
 
-Exports and Share Pictures for Research go wherever you send them, and the app doesn't send these to the lab. Exports leave out pictures marked "Stays on this iPad", but they include pictures still waiting to be checked, your own photos and your notes, so look through an export before you share it.
+Exports and Share Pictures for Research go wherever you send them, and the app doesn't send these to the lab. Exports leave out pictures marked "Stays on this iPad", but they include pictures still waiting to be checked, your own photos, your notes and each room's location, so look through an export before you share it.
 
 ## If you test through TestFlight
 

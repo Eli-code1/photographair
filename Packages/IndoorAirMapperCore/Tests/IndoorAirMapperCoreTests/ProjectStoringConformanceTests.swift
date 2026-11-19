@@ -189,6 +189,42 @@ class ProjectStoringConformanceTests: XCTestCase {
         XCTAssertEqual(roomIDs, [room.id, fixtureRoom.id])
     }
 
+    /// Task b109, fix round 1: the one-step update changes only what its change sets, never moves the room, and never
+    /// makes a room that is gone.
+    func testUpdateRoomChangesOnlyWhatItSetsAndKeepsTheRoomWhereItIs() async throws {
+        let store = try makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        var scanned = room
+        scanned.scanStatus = .complete
+        scanned.roomNumber = "214"
+        try await store.saveRoom(scanned)
+        let location = RoomLocation(latitude: 43.0731, longitude: -89.4012, horizontalAccuracyMeters: 12, isApproximate: false, takenAt: PersistenceFixtures.start)
+        let update = try await store.updateRoom(projectID: project.id, roomID: room.id) {
+            $0.location = location
+            $0.id = UUID()
+            $0.projectID = UUID()
+        }
+        XCTAssertEqual(update.before, scanned)
+        var expected = scanned
+        expected.location = location
+        XCTAssertEqual(update.after, expected, "only the location, in the same room of the same project")
+        let loaded = try await store.loadRoom(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(loaded, expected)
+        let unchanged = try await store.updateRoom(projectID: project.id, roomID: room.id) { _ in }
+        XCTAssertFalse(unchanged.changed)
+    }
+
+    func testUpdateRoomOfARoomThatIsGoneThrowsAndMakesNothing() async throws {
+        let store = try makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        try await store.deleteRoom(projectID: project.id, roomID: room.id)
+        await assertPersistenceError({ $0 == .roomNotFound(room.id) }) {
+            _ = try await store.updateRoom(projectID: project.id, roomID: room.id) { $0.notes = "back" }
+        }
+        let rooms = try await store.roomSummaries(projectID: project.id)
+        XCTAssertTrue(rooms.isEmpty)
+    }
+
     func testSaveRoomOwnedByAnotherProjectThrowsRoomNotFound() async throws {
         let store = try makeStore()
         let (_, room) = try await makeProjectAndRoom(store)

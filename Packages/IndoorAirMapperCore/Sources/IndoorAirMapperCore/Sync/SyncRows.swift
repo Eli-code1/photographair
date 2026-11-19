@@ -70,6 +70,14 @@ public enum SyncRows {
             "folder": .text(folder), "roomFolder": .text(folder), "sentAt": .text(dateText(sentAt)),
         ]
         if let scannedAt = room.scanCompletedAt { row["scannedAt"] = .text(dateText(scannedAt)) }
+        // Task b109: the room's location. A list without these columns ignores them; room.json carries them too.
+        if let location = room.location {
+            row["latitude"] = .number(location.latitude)
+            row["longitude"] = .number(location.longitude)
+            row["locationAccuracyMeters"] = .number(location.horizontalAccuracyMeters)
+            row["locationApproximate"] = .bool(location.isApproximate)
+            row["locationTakenAt"] = .text(dateText(location.takenAt))
+        }
         return row
     }
 

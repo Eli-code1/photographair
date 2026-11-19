@@ -197,7 +197,7 @@ What a person entered about the room.
 
 Always present: `schemaVersion`, `id`, `projectID`, `name`, `folder`, `doorState`, `windowState`, `hvacOperatingState`, `scanStatus`, `createdAt`, `updatedAt`, `recordedWhileSendingWasOff`.
 
-Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`, `activity`, `notes`, `geometrySource`, `scanCompletedAt`, `labChoice`. A room that was never scanned has neither `geometrySource` nor `scanCompletedAt`.
+Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`, `activity`, `notes`, `geometrySource`, `scanCompletedAt`, `labChoice`, `location`. A room that was never scanned has neither `geometrySource` nor `scanCompletedAt`.
 
 | Key | Values |
 |---|---|
@@ -207,6 +207,7 @@ Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`
 | `geometrySource` | `"roomPlan"`, `"fixture"`. |
 | `recordedWhileSendingWasOff` | `true` when something of the room was recorded while Send to the lab was off (docs/SYNC.md, "Recorded while sending was off"), or the room stayed with a project made then. |
 | `labChoice` | Only with `recordedWhileSendingWasOff` `true`: what the person chose on the room's screen. `"notAskedYet"` (no answer yet; the room stays on the iPad), `"keptOnThisIPad"` (Keep on This iPad: it stays for good), or `"sentToTheLab"` (Send to the Lab: it goes as any room, its pictures after Check Pictures). |
+| `location` | Task b109: where the iPad was when the room's last scan started (taken once, up to 15 seconds after the start; Scan Again takes it again). An object: `latitude` and `longitude` (degrees, WGS 84, as iPadOS gives them), `horizontalAccuracyMeters` (how far off it may be), `isApproximate` (`true` when the person allowed only an approximate location), `takenAt` (ISO 8601). Absent for a room last scanned before task b109, a scan where the person said no to the location question, and the demo project. |
 
 ### `annotations.json`
 
