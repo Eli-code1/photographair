@@ -38,7 +38,7 @@ final class SyncTextTests: XCTestCase {
     }
 
     func testTheSectionSitsUnderAbout() {
-        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures", "Demo"])
+        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures"])
     }
 
     func testNoTextNamesTheMachinery() {
