@@ -20,7 +20,9 @@
 	     launches, going to the background, memory warnings, the iPad's heat state and hangs.
 	     Diagnostics: the app's own logs. Purpose Other: the research study. Precise location (task b109, the
 	     owner's approval of 2026-11-18): where the iPad was when a room scan started, saved with the room so the
-	     lab can link it to its building; once per scan, never in the background, never for tracking. -->
+	     lab can link it to its building; once per scan, never in the background, never for tracking. Coarse
+	     location too (fix round 1): a person who allows only an approximate location gives that. Purpose Other
+	     only, the research, as for the scans: the app does nothing with it but show it on the room screen. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>
@@ -140,7 +142,18 @@
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeOther</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeCoarseLocation</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
 				<string>NSPrivacyCollectedDataTypePurposeOther</string>
 			</array>
 		</dict>

@@ -36,6 +36,7 @@ final class PrivacyManifestTests: XCTestCase {
             "NSPrivacyCollectedDataTypeOtherDataTypes", "NSPrivacyCollectedDataTypeDeviceID", "NSPrivacyCollectedDataTypeProductInteraction",
             "NSPrivacyCollectedDataTypePerformanceData", "NSPrivacyCollectedDataTypeOtherDiagnosticData",
             "NSPrivacyCollectedDataTypeEnvironmentScanning", "NSPrivacyCollectedDataTypePreciseLocation",
+            "NSPrivacyCollectedDataTypeCoarseLocation",
         ])
         // Apple's audit 2026-11-15: room scans, the 3D model and the world map are Apple's Environment Scanning type.
         let scans = try XCTUnwrap(try collected().first { $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypeEnvironmentScanning" })
@@ -44,13 +45,15 @@ final class PrivacyManifestTests: XCTestCase {
         XCTAssertEqual(name["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeOther"])
     }
 
-    /// Task b109: the room's location is precise location, linked, not tracking, for the app and the research.
-    func testThePreciseLocationOfEachRoomIsDeclared() throws {
-        let location = try XCTUnwrap(try collected().first { $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypePreciseLocation" })
-        XCTAssertEqual(location["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
-        XCTAssertEqual(location["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
-        XCTAssertEqual(location["NSPrivacyCollectedDataTypePurposes"] as? [String],
-                       ["NSPrivacyCollectedDataTypePurposeAppFunctionality", "NSPrivacyCollectedDataTypePurposeOther"])
+    /// Task b109: the room's location is precise location, and coarse when the person allows only an approximate one
+    /// (fix round 1), linked, not tracking, for the research only.
+    func testThePreciseAndCoarseLocationOfEachRoomAreDeclared() throws {
+        for type in ["NSPrivacyCollectedDataTypePreciseLocation", "NSPrivacyCollectedDataTypeCoarseLocation"] {
+            let location = try XCTUnwrap(try collected().first { $0["NSPrivacyCollectedDataType"] as? String == type }, type)
+            XCTAssertEqual(location["NSPrivacyCollectedDataTypeLinked"] as? Bool, true, type)
+            XCTAssertEqual(location["NSPrivacyCollectedDataTypeTracking"] as? Bool, false, type)
+            XCTAssertEqual(location["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeOther"], type)
+        }
     }
 
     func testTheBootTimeReasonIsOnlyForTimeBetweenEvents() throws {
