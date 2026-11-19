@@ -44,20 +44,16 @@ extension PlacementGuidanceSuggestion {
 }
 
 extension ReviewInspectorFormatter {
-    /// The sampler inspector's first view: type, height, and one line on where it stands.
+    /// The sampler inspector's first view: type, intake height, and what it stands on.
     public static func samplerFirstRows(_ sampler: SamplerAnnotation, metrics: SamplerMetrics, plan: SamplerDrawingPlan?, locale: Locale = .current) -> [ReviewInspectorRow] {
-        var rows = samplerRows(sampler, metrics: metrics, locale: locale).filter { $0.label == "Type" || $0.label == "Height above floor" }
-        if let plan, let stands = standsLine(plan) {
-            rows.append(ReviewInspectorRow(label: "Stands", value: stands))
-        }
-        return rows
+        samplerRows(sampler, metrics: metrics, plan: plan, locale: locale).filter { ["Type", intakeHeightLabel, standsOnLabel].contains($0.label) }
     }
 
     /// Everything else of the sampler, for "Details".
     public static func samplerDetailRows(_ sampler: SamplerAnnotation, metrics: SamplerMetrics, plan: SamplerDrawingPlan?, locale: Locale = .current) -> [ReviewInspectorRow] {
         let first = Set(samplerFirstRows(sampler, metrics: metrics, plan: plan, locale: locale).map(\.label))
         let drawing = plan.map { SamplerDrawingPlanner.rows(for: $0, locale: locale) } ?? []
-        return (samplerRows(sampler, metrics: metrics, locale: locale) + drawing).filter { !first.contains($0.label) }
+        return (samplerRows(sampler, metrics: metrics, plan: plan, locale: locale) + drawing).filter { !first.contains($0.label) }
     }
 
     /// The room tab's one line on size: "8.00 m × 6.00 m, 3.00 m high".
@@ -75,15 +71,5 @@ extension ReviewInspectorFormatter {
     public static func hvacDetailRows(_ hvac: HVACAnnotation, locale: Locale = .current) -> [ReviewInspectorRow] {
         let first = Set(hvacFirstRows(hvac, locale: locale).map(\.label))
         return hvacRows(hvac, locale: locale).filter { !first.contains($0.label) }
-    }
-
-    private static func standsLine(_ plan: SamplerDrawingPlan) -> String? {
-        let surface = plan.support.map { $0.name == "floor" ? "the floor" : "the \($0.name)" }
-        switch plan.stance {
-        case .standingOnSurface: return surface.map { "On \($0)" }
-        case .onStand: return surface.map { "On a tripod on \($0)" }
-        case .aboveSurface: return surface.map { "Above \($0), set it down with Move" }
-        case .free: return "Outside the room model"
-        }
     }
 }

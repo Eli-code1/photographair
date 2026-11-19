@@ -124,13 +124,10 @@ private struct ReviewPlacementFormShell<Fields: View>: View {
                 Section {
                     // Worked out, never typed: on the screen's background.
                     Group {
+                        // Task b108: no "Facing: as suggested" line; who chose the facing stays in the saved provenance.
                         if let description = model.placementDescription {
                             Text(description)
                                 .accessibilityIdentifier("review.place.form.position")
-                        }
-                        if let facing = model.suggestedFacingFormText {
-                            Text(facing)
-                                .accessibilityIdentifier("review.place.form.facing")
                         }
                     }
                     .plainLine()

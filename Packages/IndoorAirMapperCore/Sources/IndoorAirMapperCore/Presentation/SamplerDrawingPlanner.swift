@@ -160,11 +160,11 @@ public enum SamplerDrawingPlanner {
         return "Shown standing on the \(support.name). Marked \(amount) \(plan.raiseMeters > 0 ? "lower" : "higher")."
     }
 
+    /// Task b108: the intake height as drawn is the inspector's one "Intake height" row
+    /// (`ReviewInspectorFormatter.samplerRows`). What stays here is the facing note, which the person
+    /// can act on: Move turns the sampler.
     public static func rows(for plan: SamplerDrawingPlan, locale: Locale = .current) -> [ReviewInspectorRow] {
         var rows: [ReviewInspectorRow] = []
-        if let height = plan.drawnIntakeHeightMeters {
-            rows.append(ReviewInspectorRow(label: "Intake height as drawn", value: LocalizedNumberParser.formatMeters(Double(height), locale: locale)))
-        }
         if !plan.facingIsSet {
             rows.append(ReviewInspectorRow(label: "Facing", value: "not set, shown facing the room"))
         }

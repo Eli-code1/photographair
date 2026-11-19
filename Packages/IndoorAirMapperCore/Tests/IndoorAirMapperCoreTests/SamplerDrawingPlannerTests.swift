@@ -124,7 +124,8 @@ final class SamplerDrawingPlannerTests: XCTestCase {
         let enUS = Locale(identifier: "en_US")
         XCTAssertEqual(SamplerDrawingPlanner.note(for: raised, locale: enUS), "Shown standing on the Table. Marked 0.21 m lower.")
         let rows = SamplerDrawingPlanner.rows(for: raised, locale: enUS)
-        XCTAssertEqual(rows.first { $0.label == "Intake height as drawn" }?.value, LocalizedNumberParser.formatMeters(Double(tableTop + senseIntake), locale: enUS))
+        // Task b108: the intake height as drawn is the inspector's one "Intake height" row, not a second one here.
+        XCTAssertNil(rows.first { $0.label.localizedCaseInsensitiveContains("height") })
         let exact = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("Apollo", at: SIMD3(0, tableTop + apolloIntake + 0.03, 0)), geometry: geometry))
         XCTAssertNil(SamplerDrawingPlanner.note(for: exact, locale: enUS))
     }

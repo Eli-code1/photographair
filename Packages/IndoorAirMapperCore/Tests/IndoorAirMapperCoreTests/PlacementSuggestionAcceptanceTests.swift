@@ -54,13 +54,16 @@ final class PlacementSuggestionAcceptanceTests: XCTestCase {
         XCTAssertEqual(try provenance(movedBy: SIMD3(.nan, 0, 0)), tapped)
     }
 
-    func testTheInspectorSaysTheAppSuggestedItAndTheUserConfirmed() throws {
+    /// Task b108 (the owner: "irrelevant, does not need to stay showing there"): the fact is kept in
+    /// the saved provenance and the export, never as an inspector row.
+    func testTheInspectorNoLongerSaysTheAppSuggestedIt() throws {
         let (result, suggestion) = try demo()
         let sampler = SamplerAnnotation(
             samplerID: "S-9", samplerType: "AerosolSense", transform: try SpatialTransform(translation: suggestion.intakePosition.simd),
             createdAt: date, updatedAt: date, provenance: PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result)
         )
         let rows = ReviewInspectorFormatter.samplerRows(sampler, metrics: SamplerMetrics(heightAboveFloorMeters: nil, nearestVentMeters: nil, nearestSupplyMeters: nil, nearestReturnMeters: nil, nearestWallMeters: nil, nearestDoorMeters: nil))
-        XCTAssertEqual(rows.first { $0.label == "Placement" }?.value, "Suggested by the app, confirmed by the user")
+        XCTAssertEqual(sampler.provenance.suggestion?.suggestedByAppConfirmedByUser, true)
+        XCTAssertNil(rows.first { $0.label == "Placement" })
     }
 }
