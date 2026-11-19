@@ -163,6 +163,91 @@ final class TiltedVentTests: XCTestCase {
         XCTAssertNil(stored.hvac.first?.plateTiltDegrees)
     }
 
+    // MARK: Fix round 1: only a plane fit through four corners gives a tilt
+
+    /// The ruling (the owner wants vents to "just work"; a flat grille drawn tilted would look wrong): a detector box
+    /// laid on the plane of its single center hit can read the louvers, so it never gives a tilt.
+    private func candidate(normal: SIMD3<Float>, boxSource: HVACBoxSource?, seenByDetector: Int, centerHits: Int?) -> HVACCandidate {
+        var made = candidate(normal: normal)
+        made.boxSource = boxSource
+        made.seenByDetector = seenByDetector
+        made.centerHitSightings = centerHits
+        return made
+    }
+
+    private func savedTilt(of candidate: HVACCandidate) async throws -> Int? {
+        let (store, projectID, roomID) = try await storeWithTheDemoRoom()
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        return try await editor.confirmCandidate(candidate, score: HVACCandidateScore(total: 85, level: .high, surfaceContext: .upperWall), type: .returnAir, now: Support.date).plateTiltDegrees
+    }
+
+    func testADetectorBoxLaidOnItsCenterHitStaysFlat() async throws {
+        let leaning = leaning(intoRoomFromEast, toward: down, degrees: 30)
+        let tilt = try await savedTilt(of: candidate(normal: leaning, boxSource: .detectorPlane, seenByDetector: 6, centerHits: 6))
+        XCTAssertNil(tilt)
+    }
+
+    func testOneCenterHitAmongCornerSightingsKeepsItFlat() async throws {
+        let leaning = leaning(intoRoomFromEast, toward: down, degrees: 30)
+        let tilt = try await savedTilt(of: candidate(normal: leaning, boxSource: .rectangle, seenByDetector: 6, centerHits: 1))
+        XCTAssertNil(tilt, "its mean facing has a center hit in it")
+    }
+
+    func testDetectorBoxesMeasuredAtTheirCornersGiveTheTilt() async throws {
+        let leaning = leaning(intoRoomFromEast, toward: down, degrees: 30)
+        let tilt = try await savedTilt(of: candidate(normal: leaning, boxSource: .rectangle, seenByDetector: 6, centerHits: 0))
+        XCTAssertEqual(tilt, 30)
+    }
+
+    func testAnOlderCandidateThatDoesNotSayHowItsBoxesWereMeasuredStaysFlat() async throws {
+        let leaning = leaning(intoRoomFromEast, toward: down, degrees: 30)
+        let noCount = try await savedTilt(of: candidate(normal: leaning, boxSource: .rectangle, seenByDetector: 6, centerHits: nil))
+        XCTAssertNil(noCount)
+        let noSource = try await savedTilt(of: candidate(normal: leaning, boxSource: nil, seenByDetector: 3, centerHits: nil))
+        XCTAssertNil(noSource)
+    }
+
+    func testTheRectangleSearchsOwnCandidateIsMeasuredAtItsCorners() {
+        XCTAssertTrue(candidate(normal: intoRoomFromEast).isMeasuredAtItsCorners)
+        XCTAssertFalse(candidate(normal: intoRoomFromEast, boxSource: .detectorPlane, seenByDetector: 1, centerHits: 1).isMeasuredAtItsCorners)
+    }
+
+    private func observation(boxSource: HVACBoxSource?, timestamp: TimeInterval) -> HVACWorldObservation {
+        var made = HVACWorldObservation(
+            center: SIMD3(0.5, 0.0, -1.6), normal: SIMD3(0, 1, 0), widthMeters: 0.3, heightMeters: 0.18,
+            planeFitErrorMeters: 0.002, visionConfidence: 0.9, timestamp: timestamp, widthDirection: SIMD3(1, 0, 0)
+        )
+        made.boxSource = boxSource
+        made.source = boxSource == nil ? .rectangle : .detector
+        return made
+    }
+
+    func testTheTrackerCountsTheCenterHitsAndTheFileKeepsThem() throws {
+        var tracker = HVACCandidateTracker()
+        tracker.ingest(observation(boxSource: nil, timestamp: 0))
+        tracker.ingest(observation(boxSource: .detectorPlane, timestamp: 1))
+        tracker.ingest(observation(boxSource: .rectangle, timestamp: 2))
+        tracker.ingest(observation(boxSource: .rectangle, timestamp: 3))
+        let mixed = try XCTUnwrap(tracker.candidates.first)
+        XCTAssertEqual(mixed.centerHitSightings, 1)
+        let decoded = try JSONCoding.decoder().decode(HVACCandidate.self, from: JSONCoding.encoder().encode(mixed))
+        XCTAssertEqual(decoded.centerHitSightings, 1)
+
+        var tight = HVACCandidateTracker()
+        tight.ingest(observation(boxSource: .rectangle, timestamp: 0))
+        let corners = try XCTUnwrap(tight.candidates.first)
+        XCTAssertEqual(corners.centerHitSightings, 0, "written as 0, so a file says the detector's boxes were all measured at their corners")
+        let cornersObject = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(corners)) as? [String: Any])
+        XCTAssertEqual(cornersObject["centerHitSightings"] as? Int, 0)
+
+        var rectanglesOnly = HVACCandidateTracker()
+        rectanglesOnly.ingest(observation(boxSource: nil, timestamp: 0))
+        let plain = try XCTUnwrap(rectanglesOnly.candidates.first)
+        XCTAssertNil(plain.centerHitSightings, "the detector never saw it")
+        let plainObject = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(plain)) as? [String: Any])
+        XCTAssertNil(plainObject["centerHitSightings"])
+    }
+
     // MARK: Drawing
 
     func testATiltedVentIsDrawnTiltedAndNeverInsideItsWall() throws {

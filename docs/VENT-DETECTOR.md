@@ -83,7 +83,14 @@ Task b107 (the owner, 2026-11-18: "someone might see that and be confused ... th
 
 The scan measures which way each candidate faces: the plane through the four corner hits of its rectangle (`WorldRectangleEstimator`), or, for a detector box without a rectangle, the surface the center hit lands on; the tracker averages it over the sightings. The room rules keep that facing for a vent on a wall or the ceiling when it is within 35 degrees of that surface, and lay a vent within 15 cm of the floor flat (its wall's or the floor's facing). It is saved as the vent's `surfaceNormal` and pose, the same measurement the direction control's "From the measurement" uses.
 
-When a vent the scan found is saved, and its measured facing leans more than 15 degrees from the wall, floor or ceiling of the room model it lies on (`VentSurfaceSnap`), the lean is saved as `plateTiltDegrees`, rounded to whole degrees. Review in 3D then draws its plate tilted that way (with its back edge on the surface, no "Shown flat" note), the direction control is built on the tilted plate ("Straight out" is out of the slanted grate), and the airflow estimate leaves it along its measured facing as before. A vent placed by hand never gets a tilt, and moving a vent by hand drops it. There is no control for it on any screen.
+Fix round 1 (the owner wants vents to just work, and a flat grille drawn tilted would look wrong): only a facing
+measured as a plane through four corners counts. A detector box laid on its single center hit can read the louvers, so
+the tracker counts those sightings (`centerHitSightings` in `hvac-candidates.json`, written whenever the detector said
+where its boxes came from, 0 included), and a candidate with any of them, or an older file that doesn't say, is saved
+flat. The rectangle search's own candidates, and detector boxes that took a rectangle's corners, are measured at their
+corners (`HVACCandidate.isMeasuredAtItsCorners`).
+
+When a vent the scan found is saved, its facing was measured at its corners, and it leans more than 15 degrees from the wall, floor or ceiling of the room model it lies on (`VentSurfaceSnap`), the lean is saved as `plateTiltDegrees`, rounded to whole degrees. Review in 3D then draws its plate tilted that way (with its back edge on the surface, no "Shown flat" note), the direction control is built on the tilted plate ("Straight out" is out of the slanted grate), and the airflow estimate leaves it along its measured facing as before. A vent placed by hand never gets a tilt, and moving a vent by hand drops it. There is no control for it on any screen.
 
 ## Scan pictures for the dataset
 
