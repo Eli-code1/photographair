@@ -33,6 +33,8 @@ struct IndoorAirMapperApp: App {
                 .onAppear {
                     keepScreenAwake()
                     environment.syncEngine.start()
+                    // Task b110: pictures from before this launch get their look ahead of Check Pictures.
+                    environment.picturePrecheck.nudge(.appOpened)
                     stopCO2ReadingsPastTheirLimit(when: "launch")
                 }
                 .preferredColorScheme(Self.uiTestColorScheme)
@@ -43,6 +45,7 @@ struct IndoorAirMapperApp: App {
                 // Task b94: before the engine looks, so a switch changed in the Settings app counts.
                 environment.settingsAppMirror?.appCameToTheFront()
                 environment.syncEngine.appBecameActive()
+                environment.picturePrecheck.nudge(.appCameBack)
                 stopCO2ReadingsPastTheirLimit(when: "the app came to the front")
             }
         }

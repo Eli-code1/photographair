@@ -220,6 +220,16 @@ Measured on the Mac on the 1,081 lab pictures, with the rule fixed first: 66 hel
 check, none with more than 2 word boxes. On a made-up page, text at about 1.3% of the picture's height was found and text at
 about 1.1% or less was not, at any setting, so small text gets through and the person's look has to catch it.
 
+Since task b110 (2026-11-18; the owner: "If you can do that beforehand, that would be very helpful") the iPad looks
+ahead: the same two checks run on new pictures in the background (`PicturePrecheckRule`, `PictureReview.lookAhead`, the
+app's `PicturePrecheck`), so Check Pictures opens with its marks on. A pass starts when the app opens or comes back, and
+when a camera screen closes (the scan and placing save their pictures while the camera runs). It runs at the lowest
+priority, one picture at a time, and before each picture it stops while a camera screen shows, in Low Power Mode, or
+while the iPad is hot; the next moment starts it again. It writes only what the checks found (`verdicts`,
+`textBoxCounts`), never a decision, so it can't let a picture go: every picture still waits for a person's look and Done.
+Check Pictures still looks at any picture the look ahead didn't get to, as before. The screen, Done and the look ahead
+each change `people-check.json` one at a time (`SyncPeopleBook.update`), so none drops what another wrote.
+
 The verdicts of the check and the person's decisions are kept by the picture's SHA-256 in `people-check.json` in the room
 folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
 on the lab; the app can't delete them there.

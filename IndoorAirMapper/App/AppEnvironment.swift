@@ -7,6 +7,9 @@ enum LaunchArgument {
     static let uiTestingInMemoryStore = "-uiTestingInMemoryStore"
     static let seedDemoProject = "-seedDemoProject"
     #if DEBUG
+    /// Task b110: Diagnostics opens with its Developer section shown, as after the 8 taps on the version line, for the
+    /// UI tests of what is in it.
+    static let uiTestingShowsDeveloper = "-uiTestingShowsDeveloper"
     /// Build 84: shows the "needs LiDAR" screen even in the simulator, for its picture and test.
     static let uiTestingNoLiDAR = "-uiTestingNoLiDAR"
     /// Builds the in-memory environment with `storageWarning` already set, so the ProjectsListView
@@ -97,6 +100,23 @@ enum LaunchArgument {
     let ventTypeSuggestions: VentTypeSuggestionService
     // MARK: - End Task 19 additions
 
+    /// Task b110: Diagnostics' Developer section, shown after 8 taps on its version line. Never saved, so every launch
+    /// starts with it hidden.
+    var developerSection: DeveloperSectionUnlock = AppEnvironment.firstDeveloperSection()
+
+    nonisolated private static func firstDeveloperSection() -> DeveloperSectionUnlock {
+        var unlock = DeveloperSectionUnlock()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(LaunchArgument.uiTestingShowsDeveloper) {
+            for _ in 0..<DiagnosticsText.tapsToShowDeveloper { unlock.tapVersionLine() }
+        }
+        #endif
+        return unlock
+    }
+
+    /// Task b110: looks at new pictures in the background so Check Pictures opens with its marks on.
+    @ObservationIgnored let picturePrecheck: PicturePrecheck
+
     /// Task 81: sends rooms and their pictures to the lab (docs/SYNC.md). Without a key in the build it
     /// does nothing and Settings says so.
     let syncEngine: SyncEngine
@@ -127,6 +147,7 @@ enum LaunchArgument {
         self.projectStore = projectStore
         let syncEngine = SyncEngine.make(arguments: ProcessInfo.processInfo.arguments, store: projectStore, keepsSettings: keepsSyncSettings, offSwitch: offSwitch)
         self.syncEngine = syncEngine
+        picturePrecheck = PicturePrecheck(store: projectStore)
         changes.set { Task { @MainActor in syncEngine.roomChanged() } }
         co2Sensors = Self.makeCO2Sensors(arguments: ProcessInfo.processInfo.arguments)
         self.featureFlags = featureFlags
@@ -170,6 +191,8 @@ enum LaunchArgument {
 
         // Task 81: nothing is sent while a camera screen shows.
         syncEngine.cameraRuns = { [weak self] in self?.arSessionManager.activeRoomID != nil }
+        // Task b110: nor does the look ahead at the pictures look.
+        picturePrecheck.cameraRuns = { [weak self] in self?.arSessionManager.activeRoomID != nil }
 
         // MARK: - Task 19 additions
         self.ventTypeSuggestions.isEnabled = { [weak self] in self?.featureFlags.ventTypeSuggestion ?? false }
