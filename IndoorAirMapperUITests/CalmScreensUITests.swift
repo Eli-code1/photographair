@@ -66,8 +66,10 @@ final class CalmScreensUITests: XCTestCase {
         samplerRow.tap()
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitUntilExists(timeout: 5), "inspector: opens")
-        XCTAssertTrue(text("Height above floor", in: app).exists, "inspector: Height above floor")
-        XCTAssertTrue(text("Stands", in: app).exists, "inspector: Stands")
+        // Task b108: one height, the intake's, and what it stands on in one word.
+        XCTAssertTrue(text("Intake height", in: app).exists, "inspector: Intake height")
+        XCTAssertTrue(text("Stands on", in: app).exists, "inspector: Stands on")
+        XCTAssertFalse(text("Height above floor", in: app).exists, "inspector: no second height")
         XCTAssertFalse(text("Nearest supply", in: app).exists, "inspector: the distances are details")
         app.openDetails("review.inspector.details", scrolling: inspector)
         let nearest = text("Nearest supply", in: app)

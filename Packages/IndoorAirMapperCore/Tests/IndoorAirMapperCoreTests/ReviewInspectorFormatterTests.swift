@@ -34,22 +34,24 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         XCTAssertEqual(byLabel["Sampler ID"], "AE-104")
         XCTAssertEqual(byLabel["Type"], "AerosolSense")
         XCTAssertEqual(byLabel["Position"], "X 1.00 m, Y 0.95 m, Z 0.50 m")
-        // Intake height is derived from the 3D reconstruction, so only "Height above floor" is shown.
-        XCTAssertNil(byLabel["Intake height"])
-        XCTAssertEqual(byLabel["Height above floor"], "0.95 m")
+        // Task b108: one height, the intake's height above the floor. Without a drawing plan it is
+        // the marked one; it is never typed.
+        XCTAssertNil(byLabel["Height above floor"])
+        XCTAssertEqual(byLabel["Intake height"], "0.95 m")
         // No cartridge ID anywhere in the app: it changes as cartridges are swapped.
         XCTAssertNil(byLabel["Cartridge ID"])
         XCTAssertFalse(rows.contains { $0.label.localizedCaseInsensitiveContains("cartridge") })
         XCTAssertEqual(byLabel["Nearest supply"], "2.50 m")
         XCTAssertEqual(byLabel["Nearest return"], "Not available")
-        XCTAssertEqual(byLabel["Placement"], "Demo data")
+        // Task b108: how it was placed stays in the saved provenance and the export.
+        XCTAssertNil(byLabel["Placement"])
     }
 
     func testSamplerRowsSayNotRecordedForMissingMetadata() throws {
         let rows = ReviewInspectorFormatter.samplerRows(try makeSampler(samplerType: nil, intake: nil), metrics: emptyMetrics, locale: enUS)
         let byLabel = Dictionary(uniqueKeysWithValues: rows.map { ($0.label, $0.value) })
         XCTAssertEqual(byLabel["Type"], "Not recorded")
-        XCTAssertEqual(byLabel["Height above floor"], "Not available")
+        XCTAssertEqual(byLabel["Intake height"], "Not available")
     }
 
     func testHVACRowsShowRecordedSize() throws {

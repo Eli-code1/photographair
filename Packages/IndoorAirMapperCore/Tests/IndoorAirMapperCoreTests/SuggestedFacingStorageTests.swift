@@ -74,14 +74,14 @@ final class SuggestedFacingStorageTests: XCTestCase {
         XCTAssertEqual(provenance, otherwise)
     }
 
-    func testTheInspectorSaysHowTheFacingWasChosen() throws {
+    /// Task b108: who chose the facing stays in the saved provenance, never as an inspector row.
+    func testTheInspectorNoLongerSaysHowTheFacingWasChosen() throws {
         let metrics = SamplerMetrics(heightAboveFloorMeters: nil, nearestVentMeters: nil, nearestSupplyMeters: nil, nearestReturnMeters: nil, nearestWallMeters: nil, nearestDoorMeters: nil)
         func row(_ source: SamplerFacingSource?) throws -> String? {
             ReviewInspectorFormatter.samplerRows(try sampler(yaw: 0.5, facing: source), metrics: metrics).first { $0.label == "Facing" }?.value
         }
-        XCTAssertEqual(try row(.suggested), "As suggested")
-        XCTAssertEqual(try row(.suggestedThenTurnedByUser), "Suggested, then turned by the user")
-        XCTAssertEqual(try row(.setByUser), "Set by the user")
-        XCTAssertNil(try row(nil))
+        for source in [SamplerFacingSource.suggested, .suggestedThenTurnedByUser, .setByUser, nil] {
+            XCTAssertNil(try row(source), "\(String(describing: source))")
+        }
     }
 }

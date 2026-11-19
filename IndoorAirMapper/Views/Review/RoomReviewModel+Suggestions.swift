@@ -181,17 +181,6 @@ extension RoomReviewModel {
         suggestionState.flatMap { state in state.result?.suggestions.first { $0.id == state.acceptedID } }
     }
 
-    /// "Facing: as suggested" in the placement form, from the same rule the saved provenance uses.
-    var suggestedFacingFormText: String? {
-        guard let placement = placementSession?.placement, placement.facing != nil, acceptedSuggestion?.facingYawRadians != nil else { return nil }
-        let base = AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
-        switch samplerProvenance(placedAt: placement.position, yaw: placement.yawRadians, otherwise: base).facing {
-        case .suggested: return "Facing: as suggested"
-        case .suggestedThenTurnedByUser: return "Facing: turned from the suggested way"
-        case .setByUser, nil: return nil
-        }
-    }
-
     /// The camera moves so that every suggested spot, from the floor to its intake, is in view.
     private func frameSuggestions(_ suggestions: [PlacementGuidanceSuggestion]) {
         // The floor under each spot is its base less the base's height above the floor.
