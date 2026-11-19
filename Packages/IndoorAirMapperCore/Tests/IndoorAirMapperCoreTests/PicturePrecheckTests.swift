@@ -64,12 +64,25 @@ final class PicturePrecheckTests: XCTestCase {
 
     func testAPassStartsWhenTheAppOpensAndWhenTheCameraStops() {
         for moment in PicturePrecheckRule.Moment.allCases {
-            XCTAssertTrue(PicturePrecheckRule.startsAPass(at: moment, passRuns: false), "\(moment)")
-            XCTAssertFalse(PicturePrecheckRule.startsAPass(at: moment, passRuns: true), "one pass at a time: \(moment)")
+            XCTAssertTrue(PicturePrecheckRule.startsAPass(at: moment, passRuns: false, secondsSinceLastStart: nil), "\(moment)")
+            XCTAssertFalse(PicturePrecheckRule.startsAPass(at: moment, passRuns: true, secondsSinceLastStart: nil), "one pass at a time: \(moment)")
         }
         XCTAssertEqual(Set(PicturePrecheckRule.Moment.allCases), [.appOpened, .appCameBack, .cameraStopped])
-        XCTAssertTrue(PicturePrecheckRule.runsAgain(momentCameDuringThePass: true), "the pass may be past the room with the new pictures")
-        XCTAssertFalse(PicturePrecheckRule.runsAgain(momentCameDuringThePass: false))
+    }
+
+    /// Fix round 1 (review I1): a moment during a pass asks for another pass only when it can bring new pictures, so a
+    /// launch (opened, then the first return to the front) runs one pass, and a return moments after a pass started
+    /// starts none.
+    func testOnlyACameraClosingDuringAPassAsksForAnotherAndALaunchRunsOnePass() {
+        XCTAssertTrue(PicturePrecheckRule.runsAgain(momentsDuringThePass: [.cameraStopped]))
+        XCTAssertTrue(PicturePrecheckRule.runsAgain(momentsDuringThePass: [.appCameBack, .cameraStopped]))
+        XCTAssertFalse(PicturePrecheckRule.runsAgain(momentsDuringThePass: [.appCameBack]), "the launch's two moments are one pass")
+        XCTAssertFalse(PicturePrecheckRule.runsAgain(momentsDuringThePass: [.appOpened, .appCameBack]))
+        XCTAssertFalse(PicturePrecheckRule.runsAgain(momentsDuringThePass: []))
+        XCTAssertFalse(PicturePrecheckRule.startsAPass(at: .appCameBack, passRuns: false, secondsSinceLastStart: 4), "the same moment as the launch")
+        XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .appCameBack, passRuns: false, secondsSinceLastStart: 60))
+        XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .appCameBack, passRuns: false, secondsSinceLastStart: nil))
+        XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .cameraStopped, passRuns: false, secondsSinceLastStart: 1), "new pictures")
     }
 
     func testItRunsAtTheLowestPriority() {
@@ -91,7 +104,7 @@ final class PicturePrecheckTests: XCTestCase {
 
     func testTheLookAheadKeepsWhatTheChecksFoundAndDecidesNothing() async throws {
         let directory = try makeRoom()
-        let looked = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText()) { true }
+        let looked = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText()) { true }.looked
         XCTAssertEqual(looked, 4, "the copy has the same bytes, so it's looked at once")
         let book = SyncPeopleBook.load(fromDirectory: directory)
         XCTAssertEqual(book.verdicts[hash("wall", in: directory)], .noPeople)
@@ -132,12 +145,13 @@ final class PicturePrecheckTests: XCTestCase {
     func testTheLookAheadStopsWhenItMayNotGoOn() async throws {
         let directory = try makeRoom()
         let people = CountingPeople()
-        let looked = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { false }
+        let looked = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { false }.looked
         XCTAssertEqual(looked, 0)
         XCTAssertTrue(people.looks.isEmpty)
 
         let counter = Counter()
-        let some = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { counter.next() <= 2 }
+        // Asked before the room, then before each picture: the third ask is the second picture's.
+        let some = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { counter.next() <= 3 }.looked
         XCTAssertEqual(some, 2, "it stops before the third picture, and what it found is kept")
         let book = SyncPeopleBook.load(fromDirectory: directory)
         XCTAssertEqual(book.textBoxCounts.count, 2)
@@ -148,7 +162,7 @@ final class PicturePrecheckTests: XCTestCase {
         _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText()) { true }
         let people = CountingPeople()
         let text = CountingText()
-        let again = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: text) { true }
+        let again = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: text) { true }.looked
         XCTAssertEqual(again, 1, "only the picture it couldn't read")
         XCTAssertEqual(people.looks, ["broken.jpg"])
         XCTAssertEqual(text.looks, 0)
@@ -188,6 +202,95 @@ final class PicturePrecheckTests: XCTestCase {
         let book = SyncPeopleBook.load(fromDirectory: directory)
         XCTAssertEqual(book.textBoxCounts[sign], 4, "the screen's save didn't drop it")
         XCTAssertTrue(book.decisions.isEmpty)
+    }
+
+    // MARK: Fix round 1 (review I1, M3, M4, M5): nothing heavy before the gates
+
+    /// The room's other files: a world map, a model, its JSON. The look ahead never reads them.
+    private func addTheRoomsOtherFiles(to directory: URL) throws {
+        try Data(repeating: 7, count: 4096).write(to: directory.appendingPathComponent(RoomArtifact.worldMap.fileName))
+        try Data(repeating: 8, count: 4096).write(to: directory.appendingPathComponent(RoomArtifact.usdz.fileName))
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("room.json"))
+    }
+
+    func testNoFileIsReadWhenItMayNotGoOn() async throws {
+        let directory = try makeRoom()
+        let hashes = PictureHashCache()
+        let result = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText(), hashes: hashes) { false }
+        XCTAssertTrue(hashes.hashedPaths.isEmpty, "no hashing before the gate: \(hashes.hashedPaths)")
+        XCTAssertTrue(result.stopped)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(SyncPeopleBook.fileName).path), "nothing written")
+    }
+
+    func testOnlyThePicturesAreHashedNeverTheWorldMapOrTheModel() async throws {
+        let directory = try makeRoom()
+        try addTheRoomsOtherFiles(to: directory)
+        let hashes = PictureHashCache()
+        _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText(), hashes: hashes) { true }
+        XCTAssertEqual(Set(hashes.hashedPaths.map { ($0 as NSString).lastPathComponent }), ["wall.jpg", "person.jpg", "sign.jpg", "broken.jpg", "wall-copy.jpg"])
+    }
+
+    func testTheLookAheadFindsTheSamePicturesAsTheScreen() async throws {
+        let directory = try makeRoom()
+        let frames = directory.appendingPathComponent(DatasetFrames.folderName, isDirectory: true)
+        let answered = directory.appendingPathComponent(HVACAnsweredPictures.folderName, isDirectory: true)
+        for folder in [frames, answered] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data("a scan picture".utf8).write(to: frames.appendingPathComponent("frame-0001.jpg"))
+        try Data("{}".utf8).write(to: frames.appendingPathComponent("frame-0001.json"))
+        try Data("a stopped save".utf8).write(to: frames.appendingPathComponent("frame-0002.jpg"))
+        try Data("a vent".utf8).write(to: answered.appendingPathComponent("vent.jpg"))
+        try Data("{}".utf8).write(to: answered.appendingPathComponent("vent.json"))
+        let listed = PictureReview.pictureFiles(inRoomDirectory: directory).map(\.relativePath).sorted()
+        XCTAssertEqual(listed, PictureReview.pictures(inRoomDirectory: directory).map(\.relativePath).sorted(), "a picture without its sidecar is left out, as on the screen")
+    }
+
+    func testARoomWithNothingNewCostsNoHashing() async throws {
+        let directory = try makeRoom()
+        let hashes = PictureHashCache()
+        _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText(), hashes: hashes) { true }
+        hashes.forgetWhatWasHashed()
+        let people = CountingPeople()
+        let result = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText(), hashes: hashes, skipping: [hash("broken", in: directory)]) { true }
+        XCTAssertTrue(hashes.hashedPaths.isEmpty, "unchanged pictures keep their hash: \(hashes.hashedPaths)")
+        XCTAssertEqual(result.looked, 0)
+        XCTAssertTrue(people.looks.isEmpty)
+    }
+
+    func testAPictureNoCheckCouldReadIsReportedSoTheNextPassSkipsIt() async throws {
+        let directory = try makeRoom()
+        let first = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText()) { true }
+        XCTAssertEqual(first.failed, [hash("broken", in: directory)])
+        let people = CountingPeople()
+        let second = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText(), skipping: first.failed) { true }
+        XCTAssertEqual(second.looked, 0)
+        XCTAssertTrue(people.looks.isEmpty)
+        XCTAssertNil(SyncPeopleBook.load(fromDirectory: directory).verdicts[hash("broken", in: directory)], "the screen still looks at it and keeps it")
+    }
+
+    func testAPictureChangedDuringItsLookKeepsNoAnswer() async throws {
+        let directory = try makeRoom()
+        let people = CountingPeople()
+        let sign = directory.appendingPathComponent("photos/sign.jpg")
+        let signHash = hash("sign", in: directory)
+        people.onLook = { url in
+            guard url.lastPathComponent == "sign.jpg" else { return }
+            try? Data("a different sign, longer than before".utf8).write(to: sign)
+        }
+        _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { true }
+        let book = SyncPeopleBook.load(fromDirectory: directory)
+        XCTAssertNil(book.verdicts[signHash], "the answer would describe other bytes")
+        XCTAssertNil(book.textBoxCounts[signHash])
+    }
+
+    func testAnUnreadableBookIsNeverReplacedByTheLookAhead() async throws {
+        let directory = try makeRoom()
+        let file = directory.appendingPathComponent(SyncPeopleBook.fileName)
+        try Data("not json".utf8).write(to: file)
+        let result = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText()) { true }
+        XCTAssertEqual(result.looked, 0)
+        XCTAssertEqual(try Data(contentsOf: file), Data("not json".utf8), "the person's earlier work isn't overwritten")
+        XCTAssertThrowsError(try SyncPeopleBook.update(inDirectory: directory, replacingAnUnreadableBook: false) { $0.verdicts["x"] = .noPeople })
+        XCTAssertEqual(try Data(contentsOf: file), Data("not json".utf8))
     }
 
     private final class Counter: @unchecked Sendable {

@@ -30,4 +30,10 @@ public struct DeveloperSectionUnlock: Equatable, Sendable {
     public mutating func tapVersionLine() {
         taps += 1
     }
+
+    /// Fix round 1 (review M9): the 8 taps come in a row, on one visit. Leaving Diagnostics before the eighth starts the
+    /// count again; once shown, the section stays for the launch.
+    public mutating func screenClosed() {
+        if !isShown { taps = 0 }
+    }
 }

@@ -131,11 +131,13 @@ public enum RoomMetadataForm {
 /// Task b110 (task b109's review): the room form's save in one step of the store (`ProjectStoring.updateRoom`), so a
 /// location or a scan saved in the same moment is never undone.
 public enum RoomMetadataSaving {
-    /// Nil while an issue of the form blocks saving (nothing is written). Otherwise the record before and after; nothing
+    /// Nil when nothing was edited or an issue of the form blocks saving (the store isn't touched then). Otherwise the record before and after; nothing
     /// is written when nothing changed. Throws when the room is gone (it is never made again) or can't be written.
     public static func save(_ values: RoomMetadataFormValues, baseline: RoomMetadataFormValues, store: any ProjectStoring,
                             projectID: UUID, roomID: UUID, now: Date) async throws -> RoomRecordUpdate? {
-        guard RoomMetadataForm.issues(for: values).isEmpty else { return nil }
+        // Fix round 1 (review M2): a form back at its saved values doesn't touch the store, so its wrapper can't mark the
+        // room as recorded while sending was off.
+        guard values != baseline, RoomMetadataForm.issues(for: values).isEmpty else { return nil }
         return try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
             if let updated = RoomMetadataForm.applyingEdits(from: baseline, to: values, on: room, now: now) { room = updated }
         }

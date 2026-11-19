@@ -21,6 +21,19 @@ final class DiagnosticsDeveloperSectionTests: XCTestCase {
         XCTAssertTrue(unlock.isShown, "more taps keep it")
     }
 
+    /// Fix round 1 (review M9): 8 taps in a row; leaving Diagnostics before the eighth starts the count again.
+    func testLeavingBeforeTheEighthTapStartsTheCountAgain() {
+        var unlock = DeveloperSectionUnlock()
+        for _ in 1...4 { unlock.tapVersionLine() }
+        unlock.screenClosed()
+        for _ in 1...4 { unlock.tapVersionLine() }
+        XCTAssertFalse(unlock.isShown)
+        for _ in 1...4 { unlock.tapVersionLine() }
+        XCTAssertTrue(unlock.isShown)
+        unlock.screenClosed()
+        XCTAssertTrue(unlock.isShown, "once shown it stays for the launch")
+    }
+
     func testANewLaunchStartsHidden() {
         XCTAssertFalse(DeveloperSectionUnlock().isShown, "nothing about it is kept, so the next launch hides it again")
     }

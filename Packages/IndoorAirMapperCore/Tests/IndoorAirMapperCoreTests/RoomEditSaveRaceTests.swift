@@ -74,9 +74,28 @@ final class RoomEditSaveRaceTests: XCTestCase {
         let (store, room) = try await store()
         let baseline = RoomMetadataFormValues(room: room)
         let saved = try await RoomMetadataSaving.save(baseline, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start.addingTimeInterval(60))
-        XCTAssertEqual(saved?.changed, false)
+        XCTAssertNil(saved, "nothing to save")
         let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(after.updatedAt, room.updatedAt)
+    }
+
+    /// Fix round 1 (review M2): a form back at its saved values doesn't touch the store at all, so the store's wrapper
+    /// can't mark the room as recorded while sending was off.
+    func testAFormBackAtItsSavedValuesDoesNotTouchTheStore() async throws {
+        let (store, room) = try await store()
+        let touched = Flag()
+        await store.setAnotherWriter { _ in touched.set() }
+        let baseline = RoomMetadataFormValues(room: room)
+        let saved = try await RoomMetadataSaving.save(baseline, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        XCTAssertNil(saved)
+        XCTAssertFalse(touched.isSet, "no read or write of the room")
+    }
+
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.withLock { value } }
+        func set() { lock.withLock { value = true } }
     }
 
     func testEveryFieldOfTheFormIsApplied() {

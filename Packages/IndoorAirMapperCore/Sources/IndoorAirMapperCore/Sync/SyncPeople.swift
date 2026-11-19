@@ -63,6 +63,17 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         decisions[sha256] == .stays
     }
 
+    /// Fix round 1 (review M3): nil when the file is there but can't be read or decoded just now; an empty book when
+    /// there is none yet.
+    public static func loadIfReadable(fromDirectory directory: URL) -> SyncPeopleBook? {
+        let url = directory.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return SyncPeopleBook() }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONCoding.decoder().decode(SyncPeopleBook.self, from: data)
+    }
+
+    public struct Unreadable: Error {}
+
     public static func load(fromDirectory directory: URL) -> SyncPeopleBook {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent(fileName)),
               let book = try? JSONCoding.decoder().decode(SyncPeopleBook.self, from: data) else { return SyncPeopleBook() }
@@ -77,9 +88,13 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     /// the newest book, changes its part and writes it, so none of them drops what another wrote meanwhile.
     private static let writeLock = NSLock()
 
-    public static func update(inDirectory directory: URL, _ change: (inout SyncPeopleBook) -> Void) throws {
+    /// `replacingAnUnreadableBook`: Done keeps today's behaviour (its marks are written whatever the file held); the
+    /// checks' answers never replace a book that can't be read just now (fix round 1, review M3), they throw instead.
+    public static func update(inDirectory directory: URL, replacingAnUnreadableBook: Bool = true, _ change: (inout SyncPeopleBook) -> Void) throws {
         try writeLock.withLock {
-            var book = load(fromDirectory: directory)
+            guard var book = replacingAnUnreadableBook ? load(fromDirectory: directory) : loadIfReadable(fromDirectory: directory) else {
+                throw Unreadable()
+            }
             change(&book)
             try book.save(toDirectory: directory)
         }
@@ -177,7 +192,7 @@ public enum PictureReview {
             marks[sha] = look.verdict == .noPeople && look.textBoxes == 0 ? .send : .stays
         }
         if !found.isEmpty {
-            try? SyncPeopleBook.update(inDirectory: directory) { book in
+            try? SyncPeopleBook.update(inDirectory: directory, replacingAnUnreadableBook: false) { book in
                 for (sha, look) in found { book.add(look, sha256: sha) }
             }
         }
@@ -196,27 +211,86 @@ public enum PictureReview {
         return look
     }
 
+    /// One picture file of the room, as Check Pictures lists it, without reading it.
+    public struct PictureFile: Sendable, Equatable {
+        public let relativePath: String
+        public let url: URL
+        public let kind: SyncFileKind
+    }
+
+    /// Fix round 1 (review I1): the room's pictures by their folders only (the answered pictures and the scan pictures
+    /// with their sidecars, the photos), the same set as `pictures(inRoomDirectory:)` but without reading or hashing
+    /// anything, and never the world map, the model or the room's other files.
+    public static func pictureFiles(inRoomDirectory directory: URL) -> [PictureFile] {
+        var files: [PictureFile] = []
+        func paired(_ kind: SyncFileKind) {
+            let folder = directory.appendingPathComponent(kind.folder, isDirectory: true)
+            let names = SyncManifest.regularFileNames(in: folder)
+            let pictures = Set(names.filter { $0.hasSuffix(".jpg") }.map { String($0.dropLast(4)) })
+            let sidecars = Set(names.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
+            for stem in pictures.intersection(sidecars).sorted() {
+                files.append(PictureFile(relativePath: kind.folder + "/" + stem + ".jpg", url: folder.appendingPathComponent(stem + ".jpg"), kind: kind))
+            }
+        }
+        paired(.answeredPicture)
+        let photos = directory.appendingPathComponent(StoreFileNaming.photosFolder, isDirectory: true)
+        for name in SyncManifest.regularFileNames(in: photos) {
+            files.append(PictureFile(relativePath: StoreFileNaming.photosFolder + "/" + name, url: photos.appendingPathComponent(name), kind: .photo))
+        }
+        paired(.scanPicture)
+        return files
+    }
+
+    /// What a pass of the look ahead did in one room.
+    public struct LookAheadResult: Sendable, Equatable {
+        /// Pictures the checks looked at.
+        public var looked = 0
+        /// Pictures no check could read: the next pass of this launch skips them (review M5). The book keeps no answer, so
+        /// Check Pictures still looks and keeps them on the iPad.
+        public var failed: Set<String> = []
+        /// `mayGoOn` said no, so the pass ends.
+        public var stopped = false
+    }
+
     /// Task b110: the look ahead in the background (`PicturePrecheckRule`). The checks look at each picture of the room
     /// nobody has decided about and that still needs a look, one at a time, and the book keeps what they found, so Check
-    /// Pictures opens with the marks on. It never decides: every picture still waits for a person. `mayGoOn` is asked
-    /// before each picture; when it says no, the pass ends and what it found so far is kept. Returns how many pictures
-    /// it looked at.
+    /// Pictures opens with the marks on. It never decides: every picture still waits for a person.
+    ///
+    /// Fix round 1 (review I1, M3, M4): `mayGoOn` is asked before the room and before each picture, before its file is
+    /// read; when it says no, the pass ends and what it found so far is kept. Only the picture folders are listed, and
+    /// `hashes` keeps each picture's hash by its size and change date, so a room with nothing new costs a listing. A
+    /// book that can't be read is left alone, and an answer is dropped when the file changed during its look.
     public static func lookAhead(inRoomDirectory directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking,
-                                 mayGoOn: @Sendable () async -> Bool) async -> Int {
-        let book = SyncPeopleBook.load(fromDirectory: directory)
-        let pictures = tiles(of: waiting(inRoomDirectory: directory)).filter { PicturePrecheckRule.needsALook(sha256: $0.sha256, book: book) }
-        var looked = 0
-        for picture in pictures {
-            guard await mayGoOn() else { break }
+                                 hashes: PictureHashCache = PictureHashCache(), skipping: Set<String> = [],
+                                 mayGoOn: @Sendable () async -> Bool) async -> LookAheadResult {
+        var result = LookAheadResult()
+        guard await mayGoOn() else { result.stopped = true; return result }
+        guard var book = SyncPeopleBook.loadIfReadable(fromDirectory: directory) else { return result }
+        var seen: Set<String> = []
+        for file in pictureFiles(inRoomDirectory: directory) {
+            guard await mayGoOn() else { result.stopped = true; break }
+            guard let stamp = hashes.stamp(of: file.url), let sha = hashes.hash(of: file.url),
+                  seen.insert(sha).inserted, !skipping.contains(sha),
+                  PicturePrecheckRule.needsALook(sha256: sha, book: book) else { continue }
             // The newest book: Done on the screen or the screen's own look may have come meanwhile.
-            let latest = SyncPeopleBook.load(fromDirectory: directory)
-            guard PicturePrecheckRule.needsALook(sha256: picture.sha256, book: latest) else { continue }
-            let known = PictureLook(verdict: latest.verdicts[picture.sha256], textBoxes: latest.textBoxCounts[picture.sha256])
+            guard let latest = SyncPeopleBook.loadIfReadable(fromDirectory: directory) else { break }
+            book = latest
+            guard PicturePrecheckRule.needsALook(sha256: sha, book: book) else { continue }
+            let picture = ReviewPicture(relativePath: file.relativePath, url: file.url, sha256: sha, kind: file.kind, turnDegrees: 0)
+            let known = PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
             let found = await look(at: picture, known: known, checker: checker, textChecker: textChecker)
-            looked += 1
-            try? SyncPeopleBook.update(inDirectory: directory) { $0.add(found, sha256: picture.sha256) }
+            result.looked += 1
+            // The bytes looked at must be the bytes hashed.
+            guard hashes.stamp(of: file.url) == stamp else { continue }
+            if found.verdict == nil || found.textBoxes == nil { result.failed.insert(sha) }
+            guard found != known else { continue }
+            do {
+                try SyncPeopleBook.update(inDirectory: directory, replacingAnUnreadableBook: false) { $0.add(found, sha256: sha) }
+            } catch {
+                break
+            }
         }
-        return looked
+        return result
     }
 
     /// The person tapped Done: their marks become the decisions.

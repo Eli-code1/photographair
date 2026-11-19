@@ -19,20 +19,29 @@ public enum PicturePrecheckRule {
         case nominal, fair, serious, critical
     }
 
-    /// The lowest priority there is, so it never slows the screens.
+    /// The lowest priority there is, so it never slows the screens. The app's checks run their Vision requests at this
+    /// priority too in the look ahead (fix round 1, review M1).
     public static let priority: TaskPriority = .background
 
-    /// One pass at a time. A moment that comes during a pass asks for one more pass after it (`runsAgain`).
-    public static func startsAPass(at moment: Moment, passRuns: Bool) -> Bool {
-        !passRuns
+    /// Fix round 1 (review I1): a return to the front this soon after a pass started is the same moment (a launch
+    /// brings both "opened" and "came back").
+    public static let sameMomentSeconds: Double = 10
+
+    /// One pass at a time; a return to the front right after a pass started starts none. A moment that comes during a
+    /// pass may ask for one more pass after it (`runsAgain`).
+    public static func startsAPass(at moment: Moment, passRuns: Bool, secondsSinceLastStart: Double?) -> Bool {
+        guard !passRuns else { return false }
+        if moment == .appCameBack, let seconds = secondsSinceLastStart, seconds < sameMomentSeconds { return false }
+        return true
     }
 
-    /// A moment that came while a pass ran: the pass may already be past the room with the new pictures.
-    public static func runsAgain(momentCameDuringThePass: Bool) -> Bool {
-        momentCameDuringThePass
+    /// The moments that came while a pass ran. Only a camera screen closing can bring pictures the pass may already be
+    /// past; the app opening or coming back adds none, so it asks for nothing more.
+    public static func runsAgain(momentsDuringThePass: Set<Moment>) -> Bool {
+        momentsDuringThePass.contains(.cameraStopped)
     }
 
-    /// Asked before each picture. Never while a camera screen shows (the scan and placing need the iPad's whole
+    /// Asked before each room and before each picture, before any file is read or hashed (fix round 1). Never while a camera screen shows (the scan and placing need the iPad's whole
     /// attention), never in Low Power Mode, and never while the iPad is hot. Check Pictures still looks at whatever
     /// the look ahead didn't get to, as it always has.
     public static func mayLook(cameraRuns: Bool, lowPowerMode: Bool, heat: Heat) -> Bool {
