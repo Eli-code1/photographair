@@ -295,7 +295,7 @@ struct HVACCandidateRowView: View {
     let onConfirm: () -> Void
     let onShowPicture: (HVACCandidatePicture) -> Void
     let onShowInRoom: () -> Void
-    /// On an iPhone the row is too narrow for three buttons side by side. Not the size class: Vents Found is a
+    /// On an iPhone the row is too narrow for three buttons side by side. Not the size class: Possible Vents is a
     /// sheet on the iPad, which is compact too, and there the three fit in a line.
     private var stacksButtons: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 

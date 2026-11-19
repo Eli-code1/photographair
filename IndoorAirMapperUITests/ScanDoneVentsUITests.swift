@@ -1,7 +1,7 @@
 import XCTest
 
 /// Task b85, rulings 2 to 4: the scan-finished screen (the green check) keeps the vent confirmed
-/// during the scan without asking, lists the other candidates with the Vents Found rows instead of
+/// during the scan without asking, lists the other candidates with the Possible Vents rows instead of
 /// a "Looking for vents" spinner, and keeps "Place Samplers and Vents" as its big button with
 /// "Later" under it. The simulator cannot scan, so the harness shows the screen for the seeded
 /// test room (`-scanCompleteCandidates`). Pictures go to B85_SCREENSHOT_DIR when it is set.
@@ -23,7 +23,7 @@ final class ScanDoneVentsUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        guard let directory = ProcessInfo.processInfo.environment["B85_SCREENSHOT_DIR"] else { return }
+        guard let directory = ProcessInfo.processInfo.environment["B85_SCREENSHOT_DIR"] ?? ProcessInfo.processInfo.environment["B107_SCREENSHOT_DIR"] else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
 
@@ -45,7 +45,13 @@ final class ScanDoneVentsUITests: XCTestCase {
         let app = launch(["-seedScanMark"])
         let vents = element("scan.vents", in: app)
         XCTAssertTrue(vents.waitUntilExists(timeout: 10), "the other candidates are not offered")
-        XCTAssertEqual(vents.label, "Vents Found (2)", "the marked one is kept, not asked")
+        XCTAssertEqual(vents.label, "Possible Vents (2)", "the marked one is kept, not asked")
+        // Task b107, ruling 2: the kept one is counted above the list, so its count is not read as the vents found.
+        let kept = element("scan.ventsKept", in: app)
+        XCTAssertTrue(kept.waitUntilExists(timeout: 10), "no Vents Kept row")
+        XCTAssertEqual(kept.label, "Vents Kept")
+        XCTAssertEqual(element("scan.ventsKept.value", in: app).label, "1")
+        XCTAssertLessThan(kept.frame.maxY, vents.frame.minY, "above the list")
         XCTAssertFalse(element("scan.lookingForVents", in: app).exists, "no spinner line")
         XCTAssertFalse(app.staticTexts["Marked during the scan (1)"].exists, "no group that asks")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier CONTAINS '.answer.'")).firstMatch.exists, "no air question on this screen")
@@ -57,7 +63,8 @@ final class ScanDoneVentsUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.reject.'")).firstMatch.label, "Not a Vent")
         XCTAssertTrue(app.buttons["Show in Room"].exists)
         // Owner's rule: nothing says how a vent was chosen.
-        let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        // Task b107: "Possible Vents" is the list's own name, not a level of one row, so it is left out here.
+        let texts = app.staticTexts.allElementsBoundByIndex.map { $0.label.replacingOccurrences(of: "Possible Vents", with: "") }
         for word in ["Likely", "Possible", "Unlikely", "score", "detector", "points", "look"] {
             XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains(word) }, "\(word) on the screen: \(texts)")
         }
@@ -74,9 +81,9 @@ final class ScanDoneVentsUITests: XCTestCase {
         app.swipeUp()
         save("b85-scan-done-with-candidates-bottom", app)
 
-        // An answer here: Not a Vent takes the row away, as on the Vents Found list.
+        // An answer here: Not a Vent takes the row away, as on the Possible Vents list.
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.reject.'")).firstMatch.tap()
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Vents Found (1)'"), on: vents, timeout: 10), vents.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Possible Vents (1)'"), on: vents, timeout: 10), vents.label)
         save("b85-scan-done-after-not-a-vent", app)
     }
 
@@ -84,7 +91,8 @@ final class ScanDoneVentsUITests: XCTestCase {
         let app = launch([])
         let vents = element("scan.vents", in: app)
         XCTAssertTrue(vents.waitUntilExists(timeout: 10))
-        XCTAssertEqual(vents.label, "Vents Found (3)", "nothing was marked: every candidate is offered")
+        XCTAssertEqual(vents.label, "Possible Vents (3)", "nothing was marked: every candidate is offered")
+        XCTAssertFalse(element("scan.ventsKept", in: app).exists, "no Vents Kept row at zero")
         openOthers(app)
         let vent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
         XCTAssertTrue(vent.waitUntilExists(timeout: 5))
@@ -92,7 +100,11 @@ final class ScanDoneVentsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 10))
         element("hvacConfirm.answer.airGoesIn", in: app).tap()
         element("hvacConfirm.saveButton", in: app).tap()
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Vents Found (2)'"), on: vents, timeout: 10), vents.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Possible Vents (2)'"), on: vents, timeout: 10), vents.label)
+        // Task b107, fix round 1: a vent saved with Vent here counts as kept too, right away.
+        let kept = element("scan.ventsKept.value", in: app)
+        XCTAssertTrue(kept.waitUntilExists(timeout: 10), "the saved vent isn't counted as kept")
+        XCTAssertEqual(kept.label, "1")
     }
 
     func testAScanWithNoCandidatesSaysNothingAboutVents() {
@@ -104,6 +116,7 @@ final class ScanDoneVentsUITests: XCTestCase {
         XCTAssertFalse(element("scan.vents", in: app).exists)
         XCTAssertFalse(element("scan.lookingForVents", in: app).exists)
         let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
-        XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains("vents found") || $0.localizedCaseInsensitiveContains("no vents") }, "\(texts)")
+        XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains("possible vents") || $0.localizedCaseInsensitiveContains("vents found") || $0.localizedCaseInsensitiveContains("no vents") }, "\(texts)")
+        XCTAssertFalse(element("scan.ventsKept", in: app).exists)
     }
 }

@@ -151,7 +151,7 @@ If anything above fails, or behaves unexpectedly, please include:
 - Roughly what you were doing right before it happened (which step in this checklist, what room, how big it was, and anything unusual about the room, like lots of glass or very low light).
 
 ## Design D: the vent form, airflow, the camera toolbar, the 3D lists
-- [ ] Camera screen: the toolbar reads Sampler, Vent, Photo, Vents Found (with the count when vents were found), More; More holds Measure only; no Reference Point; no "Everything is saved automatically." line (the green Saved line after a save stays).
+- [ ] Camera screen: the toolbar reads Sampler, Vent, Photo, Possible Vents (with the count when there are some), More; More holds Measure only; no Reference Point; no "Everything is saved automatically." line (the green Saved line after a save stays).
 - [ ] Place a vent with the camera: the form shows the three tiles, Size as a value with Change, Direction as one row (for air that comes out), and Notes, all without scrolling in portrait. After Looks right the size is the outline's; Change opens the sliders on it, and a moved slider saves the new size.
 - [ ] Measure by corners is under Change and still sets the size.
 - [ ] 3D review: Add > Vent offers Air comes out, Air goes in, Not sure; the form has the tiles and More (Exhaust under More).

@@ -9,7 +9,7 @@ public enum RoomScreenRow: String, Sendable, CaseIterable {
 
 public enum RoomScreenRules {
     /// The rows under the big button, in the order of the work: look at the room in 3D, the
-    /// vents found, and scanning again last.
+    /// possible vents, and scanning again last.
     public static func rows(of layout: RoomActionsLayout) -> [RoomScreenRow] {
         var rows: [RoomScreenRow] = []
         if layout.showsReviewRow { rows.append(.reviewIn3D) }

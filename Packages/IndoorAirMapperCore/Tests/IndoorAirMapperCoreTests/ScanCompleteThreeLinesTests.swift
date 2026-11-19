@@ -55,7 +55,7 @@ final class ScanCompleteThreeLinesTests: XCTestCase {
         XCTAssertEqual(AppMessage.scanCompleteLines.place, .scanCompletion)
         XCTAssertEqual(
             AppMessage.scanCompleteLines.texts,
-            ["Room Scanned", "2 notes", "Place Samplers and Vents", "Later"]
+            ["Room Scanned", "2 notes", "Place Samplers and Vents", "Later", "Vents Kept"]
         )
     }
 
