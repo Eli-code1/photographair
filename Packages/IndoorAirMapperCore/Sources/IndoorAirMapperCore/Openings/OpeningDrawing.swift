@@ -3,8 +3,9 @@ import simd
 
 /// How one door or window is drawn, in the surface's local frame (width along X, height along Y,
 /// the surface normal along Z), built from `FurnitureDesigner.openingParts` so a closed door looks
-/// exactly as before. Task b108: a closed window's pane is filled (`closedPane`); an open or partly
-/// open one keeps its clear glass and tilts in.
+/// exactly as before. Task b108: a closed window's pane is filled (`closedPane`). Task b111 (the owner: "Windows
+/// will likely be all sealed or kinda open ... probably not just huge holes in the wall"): an open or partly open
+/// window shows the same filled pane, tilted in at the top, so it never reads as a hole in the wall.
 public struct OpeningDrawingPlan: Equatable, Sendable {
     public var surfaceID: UUID
     public var kind: SurfaceKind
@@ -62,7 +63,7 @@ public enum OpeningDrawing {
                 return mirrored
             }
         }
-        if isWindow, degrees == 0 {
+        if isWindow {
             parts = parts.map { part in
                 guard part.name == "glass" else { return part }
                 var filled = part

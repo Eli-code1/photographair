@@ -229,7 +229,7 @@ The app asks the user to mark the sampler at its air intake. The export names th
 
 Always present: `id`, `type`, `position`, `transform`, `dischargePattern`, `detectionMethod`, `detectionConfidence`, `userConfirmed`, `referencePhotoPath`, `typeSuggestion`, `createdAt`, `updatedAt`, `provenance`.
 
-Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `blowsBothWays`, `notes`, `airAnswer`.
+Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `blowsBothWays`, `notes`, `airAnswer`, `plateTiltDegrees`.
 
 `areaSquareMeters` is the width times the height of the vent as recorded, computed by the app. It is absent when a side is not known.
 
@@ -244,6 +244,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfa
 | `blowsBothWays` | `true` when the air also leaves opposite to `direction` ("To two sides"). Left out otherwise. |
 | `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept, or when it was marked to stay on the iPad. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
+| `plateTiltDegrees` | How far the vent's plate leans from the wall, floor or ceiling it lies on, in whole degrees, as the scan measured it (task b111): a whole number from 16 up (the lean is rounded first, fix round 2). Only for a vent the scan found whose facing was measured as a plane through four corners in every sighting (never from a detector box's single center hit, fix round 1) and whose measured facing (`surfaceNormal`) leans more than 15 degrees from the surface of the room model it lies on; the plate leans the way `surfaceNormal` leans. Left out for a flat vent, for every vent placed by hand, and for a vent moved with Move after the scan. A vent turned in its plane, or given a typed position, keeps it (its plate's lean is unchanged). When a new scan of the room turns the surface so the measured facing no longer leans more than 15 degrees from it, the vent is drawn flat although the field stays. Older files don't have it, and their vents read as flat. |
 | `airAnswer` | The answer to "Does air come out of it, or go in?" (task 66): `airComesOut` (saved as a supply), `airGoesIn` (a return, or an exhaust for a fan), `cannotTell` (the answer "Not sure") or `systemOff` (no longer asked since design batch A, found in older files only), both saved as type `unknown`. Left out when the type was not asked this way. |
 
 `typeSuggestion` has `suggestedType`, `likelihood` (`"likelyVent"`, `"unsure"`, `"unlikelyVent"`), `confidence` (`"low"`, `"medium"`, `"high"`), `source` (`"rules"` or `"appleIntelligence"`, the model on the iPad), `acceptedByUser`, and `suggestedAt`. It is not a measurement. The saved `type` is always what the person chose. Every vent that was found automatically was confirmed by a person before it was saved.
@@ -762,14 +763,14 @@ The names are made by the same rules as the ZIP name and the room folder name. R
 
 ### What the file with samplers and vents holds
 
-It is in the coordinate frame of the room scan, in meters, +Y up. Nothing is moved to look better, with the one exception under "Samplers" below, which the file states.
+It is in the coordinate frame of the room scan, in meters, +Y up. Nothing is moved to look better, with two exceptions, both drawn as the 3D review of the app draws them and stated in the file: the samplers (below) and the vents.
 
 | Group in the file | What is drawn |
 |---|---|
 | `Structure` | Walls and floor as flat rectangles. Walls are see-through, so the inside can be seen from outside. Doors and windows with frame, leaf, and glass. Plain openings as thin see-through panels. |
 | `Furniture` | The objects of the scan as boxes of their size. |
 | `Samplers` | Each sampler: a small red ball at the recorded position, and a model of the device. |
-| `Vents` | Each vent as a plate at its recorded pose and size, colored by type. |
+| `Vents` | Each vent as a plate of its recorded size, colored by type, drawn as the 3D review draws it (task b111, fix round 2): within 15 cm of a wall, the floor or the ceiling and facing within 45 degrees of it, it lies flat on that surface, or, for a vent saved with `plateTiltDegrees`, it is tilted to face its measured `surfaceNormal` with its back edge on the surface. A vent on no surface is drawn at its recorded pose. A hand-placed vent whose recorded pose leans is drawn flat. The attribute `poseIs` says which; the recorded pose itself is in `annotations.json`. |
 | `ReferencePoints` | Balls at the recorded positions. |
 | `Measurements` | A thin rod between the two recorded ends. |
 
@@ -779,7 +780,7 @@ Airflow and photos are not in the file.
 
 **Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball.
 
-**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, an open window with its clear pane tilted by 35 degrees, a partly open one by 12, and a closed window (or one that doesn't open) with its pane flat in the wall and filled in a soft blue (`#8DB6DC`, 85 percent opaque) so it reads as closed at a glance (task b108). A state that is not known is drawn closed. Each one carries its name. Which edge is the hinge and which way a door swings are guesses.
+**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, and every window with its pane filled in a soft blue (`#8DB6DC`, 85 percent opaque): a closed window (or one that doesn't open) with the pane flat in the wall (task b108), an open one with the same pane tilted in at the top by 35 degrees and a partly open one by 12, so an open window still reads as a window and never as a hole in the wall (task b111). A state that is not known is drawn closed. Each one carries its name. Which edge is the hinge and which way a door swings are guesses.
 
 **Text in the file.** Names of parts are made by the app ("Sampler_1", "Vent_2"). What a user typed, such as the ID of a sampler, is in `displayName` and in the attributes, never in a name.
 
@@ -789,7 +790,7 @@ Attributes are written as `custom string indoorAirMapper:<name>`:
 |---|---|
 | A sampler | `samplerID`, `samplerType`, `positionIs` ("recorded"), `modelIs`, `stance` (`standingOnSurface`, `onStand`, `free`, `aboveSurface`: a type that cannot go on a tripod, stored above the surface, drawn where stored without a pole), `standsOn`, `facingIs`, `markedHeightAboveFloorMeters`, `drawnIntakeHeightAboveFloorMeters` |
 | The pole of a sampler | `poleIs` ("illustration, not recorded") |
-| A vent | `ventID`, `type`, `detectionMethod`, `sizeIs` ("recorded", or "stand-in, no size was recorded" for a vent without a size, which is drawn 0.30 m wide) |
+| A vent | `ventID`, `type`, `detectionMethod`, `sizeIs` ("recorded", or "stand-in, no size was recorded" for a vent without a size, which is drawn 0.30 m wide), `poseIs` ("flat on its wall", "flat on its floor", "flat on its ceiling", "tilted on its wall as the scan measured it" and so on, or "recorded" for a vent on no surface), `plateTiltDegrees` (only when the plate is drawn tilted, task b111) |
 | A door or window | `kind`, `surfaceID`, `widthMeters`, `heightMeters`, `state`, `stateIs`, `leafAngleDegrees` or `paneTiltDegrees`, `hingeAndSwingAre` |
 | A wall, floor, or opening | `kind`, `widthMeters`, `heightMeters` |
 | A piece of furniture | `category` |

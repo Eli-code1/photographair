@@ -372,6 +372,8 @@ extension HVACCandidateTracker {
             candidate.shape = shape
             candidate.detectorConfidence = bestDetectorConfidence.map { Double($0) }
             candidate.boxSource = boxSource
+            // Task b111, fix round 1: written with the box source, 0 included.
+            candidate.centerHitSightings = boxSource == nil ? nil : planeBoxSightings
             return candidate
         }
 

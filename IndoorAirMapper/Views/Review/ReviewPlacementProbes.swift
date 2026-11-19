@@ -43,6 +43,14 @@ struct ReviewPlacementProbeLayer: View {
                     .accessibilityValue(samplerTransformSummary)
                     .accessibilityIdentifier("review.debug.samplerTransforms")
                     .allowsHitTesting(false)
+                // Task b111: how each vent's plate is drawn, so a UI test sees a tilted one.
+                Color.clear
+                    .frame(width: 4, height: 4)
+                    .accessibilityElement()
+                    .accessibilityLabel("vent plates")
+                    .accessibilityValue(ventPlateSummary)
+                    .accessibilityIdentifier("review.debug.ventPlates")
+                    .allowsHitTesting(false)
                 VStack {
                     Spacer()
                     Button("Look Up From Inside") { lookUpFromInside() }
@@ -71,6 +79,17 @@ struct ReviewPlacementProbeLayer: View {
             .map { sampler in ([sampler.samplerID] + sampler.transform.matrix.map { String(format: "%.3f", $0) }).joined(separator: " ") }
             .sorted()
             .joined(separator: "; ")
+    }
+
+    /// "Return 1 tilt=30; Supply 1 flat; ...": each vent's name and how its plate is drawn, sorted by name.
+    private var ventPlateSummary: String {
+        let hvac = model.annotations.hvac
+        return hvac.map { vent in
+            let tilt = VentSurfaceSnap.pose(for: vent, geometry: model.geometry)?.tiltDegrees
+            return "\(ReviewInspectorFormatter.ventName(vent.id, in: hvac)) \(tilt.map { "tilt=\($0)" } ?? "flat")"
+        }
+        .sorted()
+        .joined(separator: "; ")
     }
 
     private struct Probe {

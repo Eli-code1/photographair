@@ -109,7 +109,10 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
         try XCTUnwrap(plan.parts.first { $0.name == "glass" })
     }
 
-    func testAClosedWindowHasAFilledPaneAndAnOpenOneIsClear() throws {
+    /// Task b111 (the owner: "Windows will likely be all sealed or kinda open ... probably not just huge holes in
+    /// the wall"): every window shows the same soft blue pane. Closed, it lies flat in the wall; open and partly
+    /// open, it tilts in at the top, open more, partly open less, so an open window never reads as a hole.
+    func testEveryWindowShowsItsGlassAndAnOpenOneTiltsIn() throws {
         for state in [SurfaceOpeningState.closed, .doesNotOpen, .unknown] {
             let closed = try window(state)
             XCTAssertEqual(try glass(closed).material, .closedPane, "\(state)")
@@ -118,12 +121,25 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
         }
         for state in [SurfaceOpeningState.open, .partiallyOpen] {
             let open = try window(state)
-            XCTAssertEqual(try glass(open).material, .glass, "\(state)")
+            XCTAssertEqual(try glass(open).material, .closedPane, "\(state): the same soft blue pane")
             XCTAssertGreaterThan(open.paneTiltDegrees, 0, "\(state)")
-            XCTAssertTrue(open.drawnDescription.contains("glass=clear"), open.drawnDescription)
+            XCTAssertTrue(open.drawnDescription.contains("glass=filled"), open.drawnDescription)
+            XCTAssertEqual(try glass(open).rotationAxis, SIMD3(1, 0, 0), "\(state): turned about its bottom edge, so the top tilts in")
         }
+        XCTAssertGreaterThan(try window(.open).paneTiltDegrees, try window(.partiallyOpen).paneTiltDegrees, "open more, partly open less")
         XCTAssertEqual(try window(.closed).drawnDescription, "closed pane=0 glass=filled plate=Window")
-        XCTAssertEqual(try window(.open).drawnDescription, "open pane=35 glass=clear plate=Window")
+        XCTAssertEqual(try window(.open).drawnDescription, "open pane=35 glass=filled plate=Window")
+        XCTAssertEqual(try window(.partiallyOpen).drawnDescription, "partiallyOpen pane=12 glass=filled plate=Window")
+    }
+
+    /// The tilted pane is the closed pane turned: the same size and thickness, so it reads as the same glass.
+    func testTheOpenPaneIsTheClosedPaneTurned() throws {
+        let closed = try glass(try window(.closed))
+        for state in [SurfaceOpeningState.open, .partiallyOpen] {
+            let open = try glass(try window(state))
+            XCTAssertEqual(open.shape, closed.shape, "\(state)")
+            XCTAssertEqual(open.material, closed.material, "\(state)")
+        }
     }
 
     func testTheClosedPaneIsASoftBlueThatShowsAtAGlance() throws {
@@ -147,7 +163,7 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
         let reviewWall: Float = 0.02
         XCTAssertGreaterThan(pane, reviewWall, "shows on both faces of the wall")
         XCTAssertLessThan(pane, bar, "the bars stay on top")
-        XCTAssertGreaterThan(pane, thickness(try glass(try window(.open))), "thicker than the clear glass")
+        XCTAssertGreaterThan(pane, thickness(try XCTUnwrap(FurnitureDesigner.openingParts(kind: .window, width: 1.5, height: 1.2, depth: depth).first { $0.name == "glass" })), "thicker than the clear glass")
     }
 
     func testOnlyTheWindowPaneChangesADoorIsAsBefore() throws {

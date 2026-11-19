@@ -101,11 +101,24 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// corners). Nil when the detector never saw it, and in files written before; it is then not
     /// written.
     public var boxSource: HVACBoxSource?
+    /// Task b111, fix round 1: how many of its sightings were a detector box laid on the plane of its single center
+    /// hit (`HVACBoxSource.detectorPlane`), whose facing can be the louvers'. Written whenever the detector said where
+    /// its boxes came from, 0 included; nil when it never did (the rectangle search's own candidate), and in files
+    /// written before.
+    public var centerHitSightings: Int?
+
+    /// Task b111, fix round 1: true when its facing is a plane fit through four corners in every sighting: the
+    /// rectangle search's own candidate, or one whose detector boxes all took a rectangle's corners. Only such a
+    /// facing gives a vent its tilt. An older file that doesn't say counts as not measured that way.
+    public var isMeasuredAtItsCorners: Bool {
+        if boxSource == nil { return seenByDetector == 0 }
+        return centerHitSightings == 0
+    }
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
-        case ventLook, ventLookRevision, detectorConfidence, boxSource
+        case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"

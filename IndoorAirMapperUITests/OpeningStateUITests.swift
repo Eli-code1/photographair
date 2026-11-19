@@ -14,9 +14,17 @@ final class OpeningStateUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func screenshot(_ name: String) {
+    private func screenshot(_ name: String, keep: Bool = false) {
+        let picture = XCUIScreen.main.screenshot()
+        // Task b111: kept in the result bundle too, so a run on the Mac Studio brings them back.
+        if keep {
+            let attachment = XCTAttachment(screenshot: picture)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
         guard let directory = ProcessInfo.processInfo.environment["OPENING_SCREENSHOT_DIR"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
+        try? picture.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
 
     /// From the projects list the first time, from the room screen after that.
@@ -175,20 +183,30 @@ final class OpeningStateUITests: XCTestCase {
         screenshot("b85-renamed-window")
     }
 
-    /// Task b108 (the owner): a closed window has a filled glass pane, an open one is clear with
-    /// its pane tilted in, a partly open one in between; VoiceOver says each row's own state, and
-    /// the key under the list is gone.
-    func testAClosedWindowLooksClosedAndAnOpenOneLooksOpen() {
+    /// Task b108 (the owner): a closed window has a filled glass pane; VoiceOver says each row's own state, and the
+    /// key under the list is gone. Task b111 (the owner: "Windows will likely be all sealed or kinda open ...
+    /// probably not just huge holes in the wall"): an open or partly open window shows the same soft blue pane,
+    /// tilted in at the top, open more and partly open less. Light and dark.
+    func testEveryWindowShowsItsGlassAndAnOpenOneTiltsIn() {
+        checkWindowStates(dark: false)
+    }
+
+    func testEveryWindowShowsItsGlassInDarkMode() {
+        checkWindowStates(dark: true)
+    }
+
+    private func checkWindowStates(dark: Bool) {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + (dark ? ["-uiTestingDarkMode"] : [])
         app.launch()
         openReview(in: app)
 
         XCTAssertFalse(element("review.openingLegend", in: app).exists, "no key under the doors and windows")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "In the drawing")).firstMatch.exists, "no key text")
+        let look = dark ? "dark" : "light"
         // The demo's windows start closed, and tapping the current state records nothing, so closed comes last.
-        let expected = [("open", "Open", "open pane=35 glass=clear"), ("partiallyOpen", "Partly Open", "partiallyOpen pane=12 glass=clear"),
+        let expected = [("open", "Open", "open pane=35 glass=filled"), ("partiallyOpen", "Partly Open", "partiallyOpen pane=12 glass=filled"),
                         ("closed", "Closed", "closed pane=0 glass=filled")]
         for (state, title, drawing) in expected {
             openingRow("Window 1", in: app).tap()
@@ -197,12 +215,12 @@ final class OpeningStateUITests: XCTestCase {
             XCTAssertTrue(choice.waitUntilExists(timeout: 5), state)
             choice.tap()
             XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Set for this window."), on: element("opening.basis", in: app), timeout: 5), state)
-            screenshot("b108-window-\(state)-lit")
+            screenshot("b111-window-\(state)-\(look)-lit", keep: true)
             element("opening.done", in: app).tap()
             let row = openingRow("Window 1", in: app)
             XCTAssertTrue(((row.value as? String) ?? "").hasPrefix(drawing), "\(state): \(String(describing: row.value))")
             XCTAssertEqual(row.label, "Window 1, \(title)", "VoiceOver says the state")
-            screenshot("b108-window-\(state)")
+            screenshot("b111-window-\(state)-\(look)", keep: true)
         }
     }
 

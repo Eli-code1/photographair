@@ -132,6 +132,9 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     public var typeSuggestion: VentTypeSuggestionRecord?
     /// Task 66: the answer to "Does air come out of it, or go in?". Left out when there is none.
     public var airAnswer: VentAirAnswer?
+    /// Task b111: how far the plate leans from its surface, in whole degrees, as the scan measured it. Left out
+    /// for a flat vent and every vent placed by hand.
+    public var plateTiltDegrees: Int?
 
     init(_ hvac: HVACAnnotation, photos: [PhotoAnnotation] = []) {
         referencePhotoPath = hvac.referencePhotoID.flatMap { id in photos.first { $0.id == id }?.relativePath }
@@ -155,6 +158,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         provenance = hvac.provenance
         typeSuggestion = hvac.typeSuggestion
         airAnswer = hvac.airAnswer
+        plateTiltDegrees = hvac.plateTiltDegrees
     }
 
     /// A manual vent was not scored, so a stray score on it is ignored rather than exported.
@@ -166,7 +170,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
         case dischargePattern, blowsBothWays, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
-        case referencePhotoPath, typeSuggestion, airAnswer
+        case referencePhotoPath, typeSuggestion, airAnswer, plateTiltDegrees
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -192,6 +196,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         try container.encode(referencePhotoPath, forKey: .referencePhotoPath)
         try container.encode(typeSuggestion, forKey: .typeSuggestion)
         try container.encodeIfPresent(airAnswer, forKey: .airAnswer)
+        try container.encodeIfPresent(plateTiltDegrees, forKey: .plateTiltDegrees)
     }
 }
 
