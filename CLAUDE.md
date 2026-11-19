@@ -42,6 +42,19 @@ Never leave a simulator booted while you wait for the lock or between runs: an i
 daemon at 200 percent CPU for three hours on 2026-10-20 and pushed the load past 300. Boot inside the locked command, shut down at its end.
 Never poll with sleep loops: the script blocks until the job runs.
 
+Since 2026-11-18 (the owner: "Sim tests can definitely go on the studio") every package test run AND every simulator
+test run goes to Eli's Mac Studio through `buildq run --lock --note "..." -- nice -n 10 <with-sim-lock.sh> <label>
+xcodebuild test ...` (or `swift test --parallel ...`). Measured: the full package suite in about 4 minutes side by side
+(30 one at a time), and SettingsUITests in 3 minutes including a full app build there (10 to 15 minutes cold here).
+- Give buildq the plain `xcodebuild test` (or `build-for-testing` then `test-without-building`) command, never a
+  script that boots or shuts down a simulator itself (`gate/ui-piece.sh`, `iphone-placing.sh`): buildq can't send those.
+- No `--here` for tests. Name the simulator by its id as before (the iPad A885EBF4-F36B-4A08-A2F5-6C6DAD28D41B, the
+  iPhone 1F94284A-2C2A-41B8-A705-C044EA2FC475); buildq runs it on the Studio's newest simulator of that kind and says
+  so on the job. The Studio has two iPad simulators with the same name, so never name a simulator by its name.
+- Put `-resultBundlePath` inside the worktree; it comes back on its own. Add `--bring-back <path>` for anything else.
+- For many classes, add `-parallel-testing-enabled YES` so the Studio runs several simulator copies side by side.
+- The uptime check above is for this Mac; a job buildq sends to the Studio doesn't need it.
+
 ## Testing by kind of change (the owner, 2026-11-06: "minimize the complexity of the testing and save robust testing
 for right before a build goes out")
 The controller names the kind in every brief. Robust testing happens once per build, at the release gate.
