@@ -505,7 +505,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         // Task b108 (the owner): a sampler's rows no longer say how it was placed; that the typed position is saved
         // as typed by hand (`manualEntry`) is pinned in the package (AnnotationEditorEditFormTests).
-        XCTAssertFalse(app.staticTexts["Demo data"].exists, "no placement row for a sampler")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Demo data")).firstMatch.exists, "no placement row for a sampler")
         element("review.inspector", in: app).swipeDown()
         element("review.inspector", in: app).swipeDown()
         element("review.inspector.edit", in: app).tap()
@@ -516,7 +516,7 @@ final class ReviewUITests: XCTestCase {
         element("review.edit.save", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         revealInInspector("X -3.00 m, Y 1.12 m, Z 0.10 m", in: app)
-        XCTAssertFalse(app.staticTexts["Placed in 3D"].exists, "no placement row for a sampler")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Placed in 3D")).firstMatch.exists, "no placement row for a sampler")
         settle()
         XCTAssertGreaterThan(abs(marker.frame.midX - before.midX) + abs(marker.frame.midY - before.midY), 30, "The marker moved on screen.")
     }

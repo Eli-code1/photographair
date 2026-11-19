@@ -102,6 +102,14 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertTrue(target.waitUntilExists(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
     }
 
+    /// The Stands on row says `surface`. The row is one LabeledContent: the system reports its label alone and the
+    /// whole row ("Stands on, Storage"), so the whole row is what counts.
+    private func assertStandsOn(_ surface: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let row = element("review.inspector", in: app).staticTexts["Stands on, \(surface)"]
+        let texts = element("review.inspector", in: app).staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ")
+        XCTAssertTrue(row.waitUntilExists(timeout: 3), "Stands on: \(surface) (the inspector: \(texts))", file: file, line: line)
+    }
+
     /// Saved as PNG files when TEST_RUNNER_REVIEW_SCREENSHOT_DIR is set, and always attached.
     private func capture(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot()
@@ -151,8 +159,8 @@ final class ReviewPlacementUITests: XCTestCase {
         // Task b108 (the owner): a sampler's rows say what it stands on, not how it was placed (that stays in the
         // saved record, the export and Diagnostics).
         revealInInspector("Stands on", in: app)
-        XCTAssertTrue(app.staticTexts["Table"].exists, "Stands on: Table")
-        XCTAssertFalse(app.staticTexts["Placed on the room model"].exists, "no placement row for a sampler")
+        assertStandsOn("Table", in: app)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Placed on the room model")).firstMatch.exists, "no placement row for a sampler")
         capture("t24-saved-sampler-inspector")
     }
 
@@ -202,7 +210,7 @@ final class ReviewPlacementUITests: XCTestCase {
         revealInInspector("2.17 m", in: app)
         // Task b108: what it stands on, not how it was placed.
         revealInInspector("Stands on", in: app)
-        XCTAssertTrue(app.staticTexts["Storage"].exists, "Stands on: Storage")
+        assertStandsOn("Storage", in: app)
     }
 
     /// Cancel, on the form or while placing, leaves the count unchanged; then a tap outside the model
