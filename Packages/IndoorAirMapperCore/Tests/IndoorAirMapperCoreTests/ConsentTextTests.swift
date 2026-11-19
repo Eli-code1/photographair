@@ -16,14 +16,17 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(words.contains("research database, which LabKey stores for the lab"), "where it goes")
         for what in ["room", "CO2", "logs", "type", "model", "name"] { XCTAssertTrue(words.contains(what), what) }
         XCTAssertTrue(words.contains("Settings"), "how to stop")
-        XCTAssertTrue(words.contains("you look"), "a person checks the pictures")
-        XCTAssertTrue(words.contains("already on this iPad"), "agreeing sends what's already here too")
+        XCTAssertTrue(words.contains("only after you approve it"), "a person checks the pictures")
+        // The owner, 2026-11-18: the line about rooms already on this iPad came out of the screen; Settings, Sync still
+        // says the other rooms start going when the switch is turned on.
         XCTAssertTrue(words.contains("charges"), "it also sends with the app closed")
     }
 
     func testTheScreenPromisesNothingTheCheckCannotKeep() {
         let words = ConsentText.rows.map(\.text).joined(separator: " ").lowercased()
-        XCTAssertFalse(words.contains("delete"), "the app can't delete anything at the lab")
+        // The owner, 2026-11-18: it says turning it off doesn't delete, and points to the policy for asking.
+        XCTAssertEqual(words.components(separatedBy: "delete").count - 1, 1, "the app can't delete anything at the lab")
+        XCTAssertTrue(words.contains("doesn't delete what the lab already has"))
         XCTAssertFalse(words.contains("anonymous"))
         XCTAssertTrue(words.contains("can miss"), "the iPad's own look isn't enough")
     }
@@ -39,7 +42,7 @@ final class ConsentTextTests: XCTestCase {
     func testTheTitleAndTheWhatIsSentRow() {
         XCTAssertEqual(ConsentText.title, "PhotographAir Privacy Information")
         let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
-        XCTAssertTrue(sent.contains("this iPad's name, its model, and an ID for it"), sent)
+        XCTAssertTrue(sent.contains("this iPad's name, model and ID"), sent)
     }
 
     func testNoTextAsksPleaseOrExclaims() throws {
@@ -153,7 +156,7 @@ final class ConsentTextTests: XCTestCase {
     func testTheScreenSaysWhoRunsItAndWhoElseCanSeeIt() {
         XCTAssertTrue(ConsentText.intro.contains("David O'Connor lab"))
         let whereItGoes = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
-        XCTAssertTrue(whereItGoes.contains("researchers who work with it on this research can see it"))
+        XCTAssertTrue(whereItGoes.contains("researchers who work with it can see it for research"))
         XCTAssertTrue(whereItGoes.contains("never made public or sold"))
     }
 

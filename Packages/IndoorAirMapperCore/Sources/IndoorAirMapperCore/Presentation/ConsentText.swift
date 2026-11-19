@@ -9,14 +9,16 @@ public enum ConsentText {
     }
 
     public static let title = "PhotographAir Privacy Information"
-    public static let intro = "PhotographAir is part of research at the David O'Connor lab, University of Wisconsin-Madison. It can send what you record to the research lab, and it's your choice. The app works the same either way."
+    /// The owner, 2026-11-18: "works the same whether or not you send data", lists in parallel, "uploaded" and
+    /// "approve" for pictures, no line about rooms already on the iPad, and deletion pointed at the policy.
+    public static let intro = "PhotographAir is part of research at the David O'Connor lab, University of Wisconsin-Madison. It can send what you record to the research lab, and it's your choice. The app works the same whether or not you send data to the lab."
 
     public static let rows = [
-        Row(title: "What's sent", text: "Your room scans, the 3D model and a map of each room made from the camera's pictures, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's name, its model, and an ID for it."),
-        Row(title: "Where it goes", text: "To the lab's research database, which LabKey stores for the lab. The app sends to no one else. The lab and researchers who work with it on this research can see it, only for research: it's never made public or sold. It never asks for your location (GPS), though what you type and the pictures can show where a room is."),
-        Row(title: "Pictures get checked first", text: "A picture goes only after you look at it on the room's screen. The iPad first marks the ones it thinks show people or readable text, though it can miss things, so look closely. Any you mark stay on this iPad."),
-        Row(title: "When", text: "On its own, over Wi-Fi (or cellular if you turn it on), while the app is open and while the iPad charges with the app closed. Rooms already on this iPad go too."),
-        Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. What the lab already has stays there; the full policy says who to ask about it."),
+        Row(title: "What's sent", text: "Your room scans, the 3D model and a map of each room made from the camera's pictures, vents, samplers, CO2 readings, what you type (names of projects and rooms, the site, and notes), the pictures you approve, the app's logs, and this iPad's name, model and ID."),
+        Row(title: "Where it goes", text: "To the lab's research database, which LabKey stores for the lab. The app sends it to no one else. The lab and the researchers who work with it can see it for research, but it's never made public or sold. The app never asks for your location (GPS), although what you type and the pictures you take can show where a room is."),
+        Row(title: "Pictures reviewed before upload", text: "A picture is uploaded only after you approve it on the room's screen. The iPad first marks the ones it thinks show people or readable text, but it can miss things, so look closely. Any you mark to stay on this iPad aren't uploaded."),
+        Row(title: "When", text: "Uploads happen on their own over Wi-Fi (or cellular if you turn it on) while the app is open, and while the iPad charges with the app closed."),
+        Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. Turning it off doesn't delete what the lab already has; to ask for that, see the full privacy policy."),
     ]
 
     public static let agreeButton = "Agree and Send"

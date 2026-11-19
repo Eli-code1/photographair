@@ -7,7 +7,6 @@ struct NewProjectView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var site = ""
-    @State private var investigator = ""
     @State private var date = Date()
     @State private var notes = ""
     @State private var showsCalendar = false
@@ -29,9 +28,10 @@ struct NewProjectView: View {
                 } footer: {
                     Text("Required.")
                 }
+                // The owner, 2026-11-18: no Investigator box while the app has no accounts; the iPad's ID already says
+                // which iPad recorded a project. Older projects keep theirs, and it still shows and goes with them.
                 Section("Details") {
                     TextField("Building or site", text: $site)
-                    TextField("Investigator", text: $investigator)
                 }
                 // The owner, 2026-11-02: the date in Apple's grey pill at the far right looked out of place
                 // beside the typed fields. It sits on the left in their font, under its own heading, in the tint because a
@@ -83,7 +83,7 @@ struct NewProjectView: View {
     private func create() async {
         isSaving = true
         defer { isSaving = false }
-        let draft = ProjectDraft(name: name, site: optional(site), investigator: optional(investigator), date: date, notes: optional(notes))
+        let draft = ProjectDraft(name: name, site: optional(site), date: date, notes: optional(notes))
         do {
             _ = try await environment.projectStore.createProject(draft)
             dismiss()

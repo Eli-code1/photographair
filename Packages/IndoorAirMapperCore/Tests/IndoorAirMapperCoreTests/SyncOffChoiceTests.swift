@@ -153,7 +153,7 @@ final class SyncOffChoiceTests: XCTestCase {
         let projectFolder = try await projectDirectory(store, project)
         XCTAssertEqual(SyncOffMarks.projectHold(projectDirectory: projectFolder), .details)
         XCTAssertTrue(SyncOffChoice.projectGoesToo(roomDirectory: folder))
-        XCTAssertEqual(SyncOffChoice.questionDetail(projectGoesToo: true), "Its project's details go too: the name, date, site, investigator, and notes.")
+        XCTAssertEqual(SyncOffChoice.questionDetail(projectGoesToo: true), "Its project's details go too: the name, date, site, and notes.")
 
         let sent = try SyncOffChoice.send(roomDirectory: folder, at: answer)
         XCTAssertEqual(sent.projectReleased, .details)
@@ -331,7 +331,7 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(SyncText.sendRoomButton, "Send to the Lab")
         XCTAssertEqual(SyncText.keepRoomButton, "Keep on This iPad")
         XCTAssertEqual(SyncText.sendRoomRow, "Send This Room to the Lab")
-        XCTAssertEqual(SyncText.roomNotSentProjectToo, "Its project's details go too: the name, date, site, investigator, and notes.")
+        XCTAssertEqual(SyncText.roomNotSentProjectToo, "Its project's details go too: the name, date, site, and notes.")
         XCTAssertEqual(SyncText.roomChangesNotSentQuestion, "This room's changes haven't gone to the lab. Send them now?")
         XCTAssertEqual(SyncText.roomAnswerNotSaved, "Your answer couldn't be saved, so this room stays on this iPad for now. Try again.")
         XCTAssertEqual(AppMessage.roomAnswerNotSaved.kind, .shouldKnow)
