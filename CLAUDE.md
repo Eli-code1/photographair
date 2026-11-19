@@ -115,7 +115,7 @@ Labels stay labels. The owner's guide: .superpowers/sdd/2026-09-27-indoor-air-ma
 
 ## Vent detection in one paragraph
 Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmodel`, six shapes, trained on the owner's
-synthetic set; on by default, switched off in Settings > Diagnostics) propose candidate boxes; the tracker joins
+synthetic set; on by default, switched off in Settings > Diagnostics, Developer, shown after 8 taps on the version line) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
 negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence. The
 app has no MobileCLIP look from build 88 on (research-only license, docs/MOBILECLIP.md); a look in an older file still counts

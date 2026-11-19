@@ -18,7 +18,7 @@ final class SettingsTextTests: XCTestCase {
     }
 
     func testTheVentSuggestionNoteSaysPicturesGoOnlyAfterACheck() {
-        XCTAssertEqual(VentSuggestionText.settingsFooter, "Suggestions are made on this iPad. Room pictures go to the lab only after you check them.")
+        XCTAssertEqual(VentSuggestionText.settingsFooter, "Suggestions are made on this iPad. Room pictures are uploaded only after you approve them.")
     }
 
     func testThePictureSwitchesAreShort() {

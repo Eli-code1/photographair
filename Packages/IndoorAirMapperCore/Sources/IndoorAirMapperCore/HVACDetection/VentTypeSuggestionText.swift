@@ -6,7 +6,7 @@ public enum VentSuggestionText {
     /// True for the layers this build uses: Vision requests and the Apple Intelligence language
     /// model (`FoundationModels.SystemLanguageModel`) both run on the device. The pictures go to the lab
     /// only after a person checks them (SyncPeople).
-    public static let settingsFooter = "Suggestions are made on this iPad. Room pictures go to the lab only after you check them."
+    public static let settingsFooter = "Suggestions are made on this iPad. Room pictures are uploaded only after you approve them."
     public static let statusRowTitle = "Vent type suggestions"
     public static let mayNotBeVent = "This may not be a vent."
     /// Offered inside the confirm sheet next to Save when the suggestion says it may not be a vent.
