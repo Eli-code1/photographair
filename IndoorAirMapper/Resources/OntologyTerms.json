@@ -211,6 +211,7 @@
           "label": "has ventilation status",
           "matchedBy": "mapping"
         },
+        "location": null,
         "name": {
           "iri": "http://example.org/lungfish#hasPreciseLocation",
           "label": "has precise location",
@@ -508,6 +509,11 @@
           "label": "has lab file path",
           "matchedBy": "mapping"
         },
+        "latitude": null,
+        "locationAccuracyMeters": null,
+        "locationApproximate": null,
+        "locationTakenAt": null,
+        "longitude": null,
         "name": {
           "iri": "http://example.org/lungfish#hasPreciseLocation",
           "label": "has precise location",

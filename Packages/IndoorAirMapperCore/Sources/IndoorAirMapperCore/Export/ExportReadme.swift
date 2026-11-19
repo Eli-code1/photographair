@@ -105,7 +105,10 @@ enum ExportReadme {
                                   room-214).
               room.json           Room details entered by the user: number, building, floor,
                                   occupancy, activity, door, window, and HVAC operating state, scan
-                                  status, and the room's ID.
+                                  status, and the room's ID. location is where the iPad was when the
+                                  room's last scan started (latitude and longitude in degrees, how
+                                  far off it may be in metres, whether the person allowed only an
+                                  approximate location, and when). It is absent when not recorded.
               annotations.json    Air samplers, HVAC features, photos, measurements, and reference
                                   points, each with its position, transform, and provenance. Each
                                   sampler also has derivedMetrics (distances to vents, walls, and

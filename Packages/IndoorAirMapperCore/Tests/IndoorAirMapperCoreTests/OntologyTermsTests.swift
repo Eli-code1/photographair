@@ -36,6 +36,7 @@ final class OntologyTermsTests: XCTestCase {
         let f = SyncTestFixtures.self
         var room = f.room()
         room.scanCompletedAt = f.laterDay
+        room.location = RoomLocation(latitude: 43, longitude: -89, horizontalAccuracyMeters: 10, isApproximate: false, takenAt: f.day)
         let picture = SyncFile(kind: .scanPicture, localURL: URL(fileURLWithPath: "/p.jpg"), relativePath: "p.jpg", sha256: "abc", bytes: 10, labKeyPath: "devices/D/p.jpg",
                                picture: SyncPictureFacts(pose: Array(repeating: 1, count: 16), takenAt: f.day, answer: "supply"))
         let reading = CO2Reading(time: f.day, co2PPM: 600, temperatureCelsius: 21, humidityPercent: 40, pressureHPa: 1000, sensorID: "Aranet4 1", source: .live, session: .session(UUID()))

@@ -64,6 +64,8 @@ public struct ExportRoomDocument: Codable, Equatable, Sendable {
     /// Task b86a: what the person chose for such a room: "notAskedYet", "keptOnThisIPad" or
     /// "sentToTheLab". Absent when the room wasn't recorded while off.
     public var labChoice: SyncOffRoomState?
+    /// Task b109: where the iPad was when the room's last scan started. Absent when not recorded.
+    public var location: RoomLocation?
 
     init(_ room: RoomRecord, folder: String, offState: SyncOffRoomState = .notRecordedWhileOff) {
         schemaVersion = SchemaVersion.current
@@ -87,6 +89,7 @@ public struct ExportRoomDocument: Codable, Equatable, Sendable {
         updatedAt = room.updatedAt
         recordedWhileSendingWasOff = offState.recordedWhileOff
         labChoice = offState.recordedWhileOff ? offState : nil
+        location = room.location
     }
 }
 

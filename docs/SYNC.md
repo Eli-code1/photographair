@@ -315,7 +315,7 @@ frame of the scan.
 | List | When a row is appended | Columns |
 |---|---|---|
 | Pictures (key sha256) | one per picture, after its file | sha256, roomID, projectID, deviceID, batchID, kind (scan, answered, photo), filePath, bytes, pose (16 numbers as text, from the sidecar), takenAt, answer ("confirmed supply", "rejected", "addedByHand returnAir") |
-| RoomVersions | when room.json changed since the last row | roomID, projectID, name, scanStatus, scannedAt, samplerCount, ventCount, folder, roomFolder, sentAt |
+| RoomVersions | when room.json changed since the last row | roomID, projectID, name, scanStatus, scannedAt, samplerCount, ventCount, folder, roomFolder, sentAt; task b109, when the room has a location: latitude, longitude, locationAccuracyMeters, locationApproximate, locationTakenAt |
 | VentVersions | when annotations.json changed, one per vent | ventID, roomID, type, x, y, z, widthMeters, heightMeters, source (visionAutomatic or manual), markedDuringScan, sentAt |
 | SamplerVersions | when annotations.json changed, one per sampler | samplerID, roomID, label, type, x, y, z, sentAt |
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
@@ -331,6 +331,13 @@ controller's check of 2026-10-22 found it empty in LabKey although the app sends
 body the client posts). LabKey may take a column named `folder` for its own Folder (the container), or the list may
 lack the column. So the row carries the same text as `roomFolder` too; a list without that column ignores it. If
 `folder` stays empty, add a text column `roomFolder` to RoomVersions.
+
+Task b109: the room's location (where the iPad was when the room's last scan started) is in room.json, under
+`location`, which the lab gets as every room file, and in the RoomVersions row as five columns. The list had none of
+them when the app started sending them; LabKey leaves out a column the list lacks (as this document says of
+`roomFolder` above), so the rows go in without them until the owner adds them to RoomVersions: latitude (double),
+longitude (double), locationAccuracyMeters (double), locationApproximate (boolean), locationTakenAt (dateTime), all
+allowing blanks. A room without a location sends none of the five.
 
 Task 87: a list that refuses its rows does not stop the run. The refusal is written in the flight recorder
 (`list refused list=Pictures status=400 message=<the start of what the server said>`), the other lists and the files
@@ -537,8 +544,10 @@ went in, and one when logs were sent. The end of each run names the lists that r
    existing list has an auto key), RoomVersions, VentVersions, SamplerVersions, ProjectVersions (auto key),
    Uploads keyed by batchID, Devices keyed by deviceID, CO2Readings (auto key, task 82). Column types: text for ids,
    names, pose, kind, filePath, answer, outcome, source, sensorID, session (task 89, on CO2Readings); integer for bytes, files, samplerCount, ventCount,
-   co2; double for x, y, z, widthMeters, heightMeters, temperature, humidity, pressure; dateTime for takenAt,
-   scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn, time; boolean for markedDuringScan. Every column but
+   co2; double for x, y, z, widthMeters, heightMeters, temperature, humidity, pressure, latitude, longitude,
+   locationAccuracyMeters (task b109, on RoomVersions); dateTime for takenAt,
+   scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn, time, locationTakenAt; boolean for markedDuringScan,
+   locationApproximate. Every column but
    the keys and `sentAt` should allow blanks.
 3. The saved queries Rooms, Vents, Samplers, Projects that show the newest version of each thing.
 4. Make sure the account's key can PUT under `/_webdav/dho/projects/evirus/photographair/@files/devices/` (the check
