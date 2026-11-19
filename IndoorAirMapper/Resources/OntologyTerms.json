@@ -615,6 +615,7 @@
           "matchedBy": "labkeyField"
         },
         "markedDuringScan": null,
+        "plateTiltDegrees": null,
         "roomID": {
           "iri": "http://example.org/lungfish#recordedInRoomSurvey",
           "label": "recorded in room survey",

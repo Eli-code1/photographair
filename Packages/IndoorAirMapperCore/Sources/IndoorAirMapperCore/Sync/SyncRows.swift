@@ -92,6 +92,8 @@ public enum SyncRows {
             ]
             if let width = vent.widthMeters { row["widthMeters"] = .number(width) }
             if let height = vent.heightMeters { row["heightMeters"] = .number(height) }
+            // Task b111, fix round 1: the tilt the scan measured, in whole degrees.
+            if let tilt = vent.plateTiltDegrees { row["plateTiltDegrees"] = .integer(tilt) }
             return row
         }
     }

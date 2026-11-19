@@ -33,7 +33,8 @@ enum SyncTestFixtures {
         let provenance = AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userConfirmed, detectionMethod: .visionRectangle, estimated: false, markedDuringScan: true)
         let vent = HVACAnnotation(
             id: ventID, type: .supply, transform: try SpatialTransform(translation: SIMD3(1, 2.5, -3)), widthMeters: 0.6, heightMeters: 0.3,
-            detectionMethod: .visionAutomatic, userConfirmed: true, createdAt: day, updatedAt: day, provenance: provenance
+            detectionMethod: .visionAutomatic, userConfirmed: true, createdAt: day, updatedAt: day, provenance: provenance,
+            plateTiltDegrees: 30
         )
         let samplerProvenance = AnnotationProvenance(placementMethod: .manualEntry, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
         let sampler = SamplerAnnotation(id: samplerID, samplerID: "S1", samplerType: "AerosolSense", transform: try SpatialTransform(translation: SIMD3(0.5, 1.2, 0.25)), createdAt: day, updatedAt: day, provenance: samplerProvenance)
