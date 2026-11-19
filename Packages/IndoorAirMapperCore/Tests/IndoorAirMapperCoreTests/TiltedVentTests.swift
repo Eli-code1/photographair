@@ -83,6 +83,9 @@ final class TiltedVentTests: XCTestCase {
         XCTAssertNil(wallTilt(0))
         XCTAssertNil(wallTilt(10))
         XCTAssertNil(wallTilt(14.9))
+        // Fix round 2 (review finding 3): rounded first, so a saved tilt is always 16 or more.
+        XCTAssertNil(wallTilt(15.3))
+        XCTAssertEqual(wallTilt(15.6), 16)
     }
 
     func testACeilingVentGetsItsTilt() throws {
@@ -321,18 +324,78 @@ final class TiltedVentTests: XCTestCase {
         XCTAssertFalse(String(decoding: try JSONCoding.encoder().encode(ExportHVAC(flat)), as: UTF8.self).contains("plateTiltDegrees"))
     }
 
-    func testTheAnnotatedModelDrawsTheTiltedPlateAndSaysSo() throws {
+    private func exportedVent(_ vent: HVACAnnotation) throws -> USDNode {
+        let annotations = RoomAnnotations(roomID: demo.room.id, hvac: [vent])
+        let scene = AnnotatedRoomSceneBuilder.scene(room: demo.room, geometry: demo.geometry, annotations: annotations, appVersion: "1.0-test", exportedAt: Date(timeIntervalSince1970: 0))
+        return try XCTUnwrap(scene.children.first { $0.name == "Vents" }?.children.first)
+    }
+
+    /// Fix round 2 (review finding 1): the export draws a vent exactly as Review in 3D does.
+    func testTheAnnotatedModelDrawsTheTiltedPlateAsReviewDoesAndSaysSo() throws {
         let measured = leaning(intoRoomFromEast, toward: down, degrees: 30)
         let tilted = try vent(at: SIMD3(eastX - 0.03, 2.4, -2), normal: measured, tilt: 30)
-        let annotations = RoomAnnotations(roomID: demo.room.id, hvac: [tilted])
-        let scene = AnnotatedRoomSceneBuilder.scene(room: demo.room, geometry: demo.geometry, annotations: annotations, appVersion: "1.0-test", exportedAt: Date(timeIntervalSince1970: 0))
-        let node = try XCTUnwrap(scene.children.first { $0.name == "Vents" }?.children.first)
+        let node = try exportedVent(tilted)
+        XCTAssertEqual(node.transform, VentSurfaceSnap.drawnTransform(for: tilted, geometry: demo.geometry).simdMatrix, "the pose Review in 3D draws")
         let column = node.transform.columns.2
         XCTAssertEqual(degrees(between: SIMD3(column.x, column.y, column.z), intoRoomFromEast), 30, accuracy: 0.5)
+        for (x, y) in [(-0.3, -0.15), (0.3, -0.15), (0.3, 0.15), (-0.3, 0.15)] as [(Float, Float)] {
+            XCTAssertLessThanOrEqual((node.transform * SIMD4<Float>(x, y, 0, 1)).x, eastX + 1e-4, "the back edge rests on the wall, not in it")
+        }
         XCTAssertTrue(node.attributes.contains(USDAttribute(name: "plateTiltDegrees", value: "30")), "\(node.attributes)")
-        var flat = tilted
-        flat.plateTiltDegrees = nil
-        let flatScene = AnnotatedRoomSceneBuilder.scene(room: demo.room, geometry: demo.geometry, annotations: RoomAnnotations(roomID: demo.room.id, hvac: [flat]), appVersion: "1.0-test", exportedAt: Date(timeIntervalSince1970: 0))
-        XCTAssertFalse(try XCTUnwrap(flatScene.children.first { $0.name == "Vents" }?.children.first).attributes.contains { $0.name == "plateTiltDegrees" })
+        XCTAssertTrue(node.attributes.contains(USDAttribute(name: "poseIs", value: "tilted on its wall as the scan measured it")), "\(node.attributes)")
+    }
+
+    func testTheAnnotatedModelDrawsAHandPlacedLeaningVentFlat() throws {
+        // A placement ray on the louvers: the stored pose leans 30 degrees, and nothing is tilted.
+        let leaningVent = try vent(at: SIMD3(eastX - 0.03, 2.4, -2), normal: leaning(intoRoomFromEast, toward: down, degrees: 30), method: .manual)
+        let node = try exportedVent(leaningVent)
+        let column = node.transform.columns.2
+        XCTAssertLessThan(degrees(between: SIMD3(column.x, column.y, column.z), intoRoomFromEast), 0.1, "flat on the wall, as Review draws it")
+        XCTAssertFalse(node.attributes.contains { $0.name == "plateTiltDegrees" })
+        XCTAssertTrue(node.attributes.contains(USDAttribute(name: "poseIs", value: "flat on its wall")), "\(node.attributes)")
+    }
+
+    func testAVentOnNoSurfaceIsDrawnAtItsRecordedPose() throws {
+        let floating = try vent(at: SIMD3(0, 1.5, 0), normal: leaning(intoRoomFromEast, toward: down, degrees: 30), method: .manual)
+        let node = try exportedVent(floating)
+        XCTAssertEqual(node.transform, floating.transform.simdMatrix)
+        XCTAssertTrue(node.attributes.contains(USDAttribute(name: "poseIs", value: "recorded")), "\(node.attributes)")
+    }
+
+    // MARK: Fix round 2: the drawing follows the measurement against today's room model
+
+    /// Review finding 4: after a rescan turns the wall, the tilt is drawn only while the measurement still leans
+    /// more than 15 degrees from it, and the plate then faces the measurement itself.
+    func testAfterARescanTheTiltIsDrawnOnlyWhileTheMeasurementStillLeans() throws {
+        let nearlyFlat = try vent(at: SIMD3(eastX - 0.03, 2.4, -2), normal: leaning(intoRoomFromEast, toward: down, degrees: 5), tilt: 30)
+        XCTAssertNil(VentSurfaceSnap.pose(for: nearlyFlat, geometry: demo.geometry)?.tiltDegrees)
+        XCTAssertLessThan(degrees(between: localZ(VentSurfaceSnap.drawnTransform(for: nearlyFlat, geometry: demo.geometry)), intoRoomFromEast), 0.1)
+        XCTAssertEqual(VentSurfaceSnap.note(for: nearlyFlat, geometry: demo.geometry), "Shown flat on the wall")
+
+        let measured = leaning(intoRoomFromEast, toward: down, degrees: 25)
+        let moved = try vent(at: SIMD3(eastX - 0.03, 2.4, -2), normal: measured, tilt: 30)
+        XCTAssertLessThan(degrees(between: localZ(VentSurfaceSnap.drawnTransform(for: moved, geometry: demo.geometry)), measured), 0.1, "the plate faces the measurement")
+    }
+
+    // MARK: Fix round 2: the direction control keeps the surface the plate lies on
+
+    /// Review finding 6: a soffit plate laid on the wall and tilted 45 degrees keeps the wall's choices.
+    func testASoffitTiltedFromTheWallKeepsTheWallsChoices() throws {
+        let measured = leaning(intoRoomFromEast, toward: down, degrees: 45)
+        let soffit = try vent(at: SIMD3(eastX - 0.1, ceilingY - 0.1, -1), normal: measured, tilt: 45, type: .supply)
+        let pose = try XCTUnwrap(VentSurfaceSnap.pose(for: soffit, geometry: demo.geometry))
+        let form = VentDirectionForm(vent: soffit, geometry: demo.geometry)
+        XCTAssertEqual(form.frame.surface, pose.surface)
+        XCTAssertEqual(form.choices, VentDirectionChoice.choices(for: pose.surface))
+        XCTAssertLessThan(degrees(between: form.frame.normal, measured), 0.5)
+    }
+
+    func testATiltedCeilingVentsDirectionControlIsBuiltOnItsPlate() throws {
+        let measured = leaning(down, toward: SIMD3(1, 0, 0), degrees: 25)
+        let tilted = try vent(at: SIMD3(0.5, ceilingY - 0.03, 0.5), normal: measured, tilt: 25, type: .supply)
+        let form = VentDirectionForm(vent: tilted, geometry: demo.geometry)
+        XCTAssertEqual(form.frame.surface, .ceiling)
+        XCTAssertLessThan(degrees(between: form.frame.normal, measured), 0.5)
+        XCTAssertFalse(form.isFromMeasurement)
     }
 }

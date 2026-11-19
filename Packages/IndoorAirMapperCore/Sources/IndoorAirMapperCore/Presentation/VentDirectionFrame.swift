@@ -43,17 +43,21 @@ public struct VentDirectionFrame: Equatable, Sendable {
         self.init(normal: vent.surfaceNormal?.simd, widthAxis: localX)
     }
 
-    public init(normal measuredNormal: SIMD3<Float>?, widthAxis: SIMD3<Float>) {
+    /// `surface` names the surface when it is known (fix round 2: a tilted plate keeps the surface it lies on);
+    /// nil reads it from the normal.
+    public init(normal measuredNormal: SIMD3<Float>?, widthAxis: SIMD3<Float>, surface known: VentMountSurface? = nil) {
         let up = Self.worldUp
         let normal = Self.unit(measuredNormal) ?? -up
         let vertical = simd_dot(normal, up)
-        if abs(vertical) >= VentDirectionConstants.horizontalSurfaceMinimumVerticalShare {
-            surface = vertical < 0 ? .ceiling : .floor
+        let read: VentMountSurface = abs(vertical) >= VentDirectionConstants.horizontalSurfaceMinimumVerticalShare ? (vertical < 0 ? .ceiling : .floor) : .wall
+        let surface = known ?? read
+        if surface != .wall {
+            self.surface = surface
             let flatWidth = Self.unit(SIMD3(widthAxis.x, 0, widthAxis.z)) ?? SIMD3<Float>(1, 0, 0)
             dialTop = flatWidth
             dialRight = simd_normalize(simd_cross(flatWidth, up))
         } else {
-            surface = .wall
+            self.surface = .wall
             dialTop = Self.unit(up - vertical * normal) ?? up
             dialRight = simd_normalize(simd_cross(-normal, dialTop))
         }

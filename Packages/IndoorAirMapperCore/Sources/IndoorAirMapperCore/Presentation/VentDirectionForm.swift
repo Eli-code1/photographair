@@ -43,7 +43,9 @@ public struct VentDirectionForm: Equatable, Sendable {
             return
         }
         let columns = vent.transform.simdMatrix.columns
-        let frame = VentDirectionFrame(normal: pose.plateNormal, widthAxis: SIMD3(columns.0.x, columns.0.y, columns.0.z))
+        // Fix round 2 (review finding 6): the choices of the surface the plate lies on, even when its tilt leans it
+        // toward another (a soffit tilted 45 degrees from the wall keeps the wall's choices).
+        let frame = VentDirectionFrame(normal: pose.plateNormal, widthAxis: SIMD3(columns.0.x, columns.0.y, columns.0.z), surface: pose.surface)
         let lean = acos(min(1, simd_dot(pose.plateNormal, pose.measuredNormal))) * 180 / .pi
         let leans = lean > VentSurfaceSnapConstants.meaningfulLeanDegrees
         self.init(frame: frame, stored: VentDirectionStoredValues(vent: vent), measuredDirection: leans ? pose.measuredNormal : nil)
