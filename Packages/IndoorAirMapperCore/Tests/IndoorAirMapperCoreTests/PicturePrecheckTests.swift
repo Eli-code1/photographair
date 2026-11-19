@@ -87,6 +87,7 @@ final class PicturePrecheckTests: XCTestCase {
 
     func testItRunsAtTheLowestPriority() {
         XCTAssertEqual(PicturePrecheckRule.priority, .background)
+        XCTAssertEqual(PicturePrecheckRule.visionPriority, .utility, "as on Check Pictures; the gates keep it from the scan")
     }
 
     func testAPictureNeedsALookUntilBothChecksHaveAnAnswerAndNeverOnceDecided() {

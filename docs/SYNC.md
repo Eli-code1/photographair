@@ -225,7 +225,7 @@ ahead: the same two checks run on new pictures in the background (`PicturePreche
 app's `PicturePrecheck`), so Check Pictures opens with its marks on. A pass starts when the app opens or comes back
 (a return within 10 seconds of a pass's start is the same moment, so a launch runs one pass), and when a camera screen
 closes (the scan and placing save their pictures while the camera runs); only a camera screen closing during a pass asks
-for another. It runs at the lowest priority, the Vision requests included. Before each room and before each picture,
+for another. The pass runs at the lowest priority; its Vision requests run at `.utility`, as on Check Pictures (at the lowest priority they never finished on a busy simulator). Before each room and before each picture,
 before any file is read, it stops while a camera screen shows, in Low Power Mode, or while the iPad is hot; the next
 moment starts it again. It lists only the picture folders (never the world map, the model or the room's other files) and
 keeps each picture's hash by its size and change date for the launch, so a room with nothing new costs one listing. A

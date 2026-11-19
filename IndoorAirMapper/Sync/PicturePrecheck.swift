@@ -47,7 +47,7 @@ import IndoorAirMapperCore
             if await precheck.mayLook() {
                 for room in await Self.roomsWithPictures(store: store) {
                     let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
-                                                               textChecker: SyncVisionTextCheck(priority: PicturePrecheckRule.priority),
+                                                               textChecker: SyncVisionTextCheck(priority: PicturePrecheckRule.visionPriority),
                                                                hashes: hashes, skipping: skipping) {
                         await precheck.mayLook()
                     }
@@ -104,7 +104,7 @@ import IndoorAirMapperCore
             guard let summaries = try? await store.roomSummaries(projectID: projectID) else { continue }
             for room in summaries {
                 if let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) {
-                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck(priority: PicturePrecheckRule.priority)))
+                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck(priority: PicturePrecheckRule.visionPriority)))
                 }
             }
         }
