@@ -88,7 +88,7 @@ We keep the data until you ask for it to be deleted.
 
 ## Asking for your data to be deleted
 
-To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com and include the iPad ID, so we can find what your iPad sent. It's the iPad ID in Settings, under Sync, and the Copy button there copies it. It usually changes if you delete the app and install it again, so copy it first.
+To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com and include the iPad ID, so we can find what your iPad sent. It's the iPad ID in Settings, under Diagnostics, and the Copy button there copies it. It usually changes if you delete the app and install it again, so copy it first.
 
 We delete what your iPad sent within 30 days of your request, including our copies with the services above, and copies in backups go when those backups expire. We can't take back copies already shared with researchers who work with the lab, results already presented or published, or what the vent finder already learned, and university or funding rules may require us to keep some records longer.
 

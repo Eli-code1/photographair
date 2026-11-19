@@ -3,12 +3,10 @@ import UIKit
 import IndoorAirMapperCore
 
 /// Design batch E (review D, rank 12): short sections, About (with the version and the Release notes row, task 78), Sync (task 81), Vent types,
-/// Research pictures and Demo, and the Diagnostics row at the bottom. The feature switches, System Status and the
-/// learned answers are in Diagnostics.
+/// and Research pictures, and the Diagnostics row at the bottom. The feature switches, System Status and the learned answers are in
+/// Diagnostics; since task b110 the iPad ID too, and Load Demo Project is in its Developer section.
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
-    @State private var isLoadingDemo = false
-    @State private var alert: (title: String, message: String)?
     @State private var pictureCounts: [PictureCountRow] = []
     @State private var sharingPictures = false
 
@@ -97,24 +95,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.syncFooter")
                 }
             }
-            // Task b98 (privacy review N7): the ID everything from this iPad is filed under at the lab, the same value
-            // sync sends. A white label and value row (a fact, so no button of its own) and a Copy button, so a person
-            // can send it with a request to delete what this iPad sent. Shown whenever the Sync section is.
-            Section {
-                LabeledContent(DeviceIDText.rowLabel) {
-                    Text(sync.deviceID)
-                        .font(.footnote.monospaced())
-                        .textSelection(.enabled)
-                }
-                .accessibilityIdentifier("settings.deviceID")
-                Button(DeviceIDText.copyButton, systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = sync.deviceID
-                }
-                .accessibilityIdentifier("settings.deviceIDCopy")
-            } footer: {
-                Text(DeviceIDText.footer)
-                    .accessibilityIdentifier("settings.deviceIDFooter")
-            }
+            // Task b110 (the owner, 2026-11-18): the iPad ID row and its Copy button moved to Diagnostics.
 
             Section {
                 Toggle(VentSuggestionText.settingsToggle, isOn: $environment.featureFlags.ventTypeSuggestion)
@@ -137,24 +118,27 @@ struct SettingsView: View {
             } header: {
                 Text(SettingsText.title(of: .researchPictures))
             } footer: {
-                // Facts, not options: under the white rows.
-                if !pictureCounts.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(pictureCounts) { row in
-                            Text("\(row.name): \(row.counts)")
-                                .accessibilityIdentifier("settings.pictures.\(row.name)")
+                // Facts, not options: under the white rows. Task b110 (the owner, 2026-11-18): one line says the share is a
+                // file you send yourself, apart from the upload to the lab, and "Projects" over the counts says what "OC house" is.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(PicturesForResearch.rowLine)
+                        .accessibilityIdentifier("settings.sharePicturesLine")
+                    if !pictureCounts.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(PicturesForResearch.projectsHeader)
+                                .fontWeight(.semibold)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("settings.picturesProjectsHeader")
+                            ForEach(pictureCounts) { row in
+                                Text("\(row.name): \(row.counts)")
+                                    .accessibilityIdentifier("settings.pictures.\(row.name)")
+                            }
                         }
                     }
                 }
             }
 
-            Section(SettingsText.title(of: .demo)) {
-                Button(SettingsText.loadDemoButton, systemImage: "tray.and.arrow.down") {
-                    Task { await loadDemo() }
-                }
-                .disabled(isLoadingDemo)
-                .accessibilityIdentifier("settings.loadDemoButton")
-            }
+            // Task b110: Load Demo Project is in Diagnostics, Developer.
 
             // L3: always at the bottom, in every build; no switch hides it.
             Section {
@@ -167,11 +151,6 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
-        .alert(alert?.title ?? "", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(alert?.message ?? "")
-        }
         .sheet(isPresented: $sharingPictures, onDismiss: { Task { await loadPictureCounts() } }) { SharePicturesView() }
         .task { await loadPictureCounts() }
     }
@@ -189,18 +168,6 @@ struct SettingsView: View {
         pictureCounts = await Task.detached {
             projects.map { PictureCountRow(id: $0.id, name: $0.name, counts: PicturesForResearch.countsLine(pictures: $0.pictureCount, answered: $0.answeredPictureCount)) }
         }.value
-    }
-
-    private func loadDemo() async {
-        isLoadingDemo = true
-        defer { isLoadingDemo = false }
-        do {
-            try await DemoSeeder.seed(into: environment.projectStore)
-            alert = (SettingsText.demoAddedTitle, SettingsText.demoAddedMessage)
-            await loadPictureCounts()
-        } catch {
-            alert = (AlertTitles.demoNotAdded, error.localizedDescription)
-        }
     }
 }
 

@@ -234,7 +234,7 @@ public enum SyncManifest {
     }
 
     /// Sorted names of the regular files of a folder, without hidden files and half written ones.
-    private static func regularFileNames(in folder: URL) -> [String] {
+    static func regularFileNames(in folder: URL) -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { !$0.hasPrefix(".") && !$0.contains(FileStore.temporaryMarker) && isRegularFile(folder.appendingPathComponent($0)) }
             .sorted()

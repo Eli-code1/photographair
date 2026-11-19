@@ -52,6 +52,9 @@ final class RoomScreenDesignUITests: XCTestCase {
         XCTAssertLessThan(vents.frame.minY, scanAgain.frame.minY)
         // The line that this iPad cannot scan, once.
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "room.unsupportedDeviceMessage").count, 1)
+        // Task b110: a scanned room has its CO2 row and no line about scanning first.
+        XCTAssertTrue(element("room.co2", in: app).waitUntilExists(timeout: 10), "the CO2 row after a scan")
+        XCTAssertFalse(element("room.scanFirstLine", in: app).exists)
         // E5 and E10: no End AR Session, no dataset counts.
         for gone in ["room.endSessionButton", "room.datasetPictures", "room.answeredPictures"] {
             XCTAssertFalse(element(gone, in: app).exists, gone)
@@ -100,6 +103,14 @@ final class RoomScreenDesignUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "room.unsupportedDeviceMessage").count, 1)
         XCTAssertFalse(element("room.reviewButton", in: app).exists)
         XCTAssertFalse(element("room.hvacCandidatesButton", in: app).exists)
+        // Task b110 (the owner, 2026-11-18): scan first; the other tasks come once the room has a scan.
+        let line = element("room.scanFirstLine", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertEqual(line.label, "Scan the room first. Everything else builds on it.")
+        XCTAssertGreaterThan(line.frame.minY, scan.frame.maxY - 1, "the line is under Scan Room")
+        XCTAssertFalse(element("room.co2", in: app).waitUntilExists(timeout: 3), "no CO2 reading before a scan")
+        XCTAssertFalse(element("room.annotateButton", in: app).exists)
+        XCTAssertTrue(app.textFields["room.nameField"].exists, "the room's details stay")
         save("design-b-room-unscanned")
     }
 

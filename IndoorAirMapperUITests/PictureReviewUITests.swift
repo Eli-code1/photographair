@@ -114,6 +114,27 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10), "after Done nothing waits")
     }
 
+    /// Task b110 (the owner, 2026-11-18: "If you can do that beforehand, that would be very helpful"): the iPad looks at
+    /// the pictures in the background from launch, so Check Pictures opens with its marks on and no wait. A person still
+    /// decides: nothing changes before Done.
+    func testCheckPicturesOpensWithTheMarksAlreadyOn() {
+        let app = openRoom()
+        let card = element("room.picturesWaiting", in: app)
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        // Fix round 1 (review M6): the first pass of the look ahead has ended, not merely none is running.
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value BEGINSWITH 'passes: ' AND value != 'passes: 0'"), on: card, timeout: PictureCheckWait.tally),
+                      "the look ahead ended: \(card.value ?? "none")")
+        XCTAssertTrue(card.label.contains("3 pictures wait"), "the look ahead decides nothing: \(card.label)")
+        element("room.checkPictures", in: app).tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(tally.waitUntilExists(timeout: 5), "the marks are on when the screen opens")
+        XCTAssertFalse(element("pictureReview.looking", in: app).exists, "the screen had nothing left to look at")
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        save("picture-review-6-marks-ready")
+        element("pictureReview.later", in: app).tap()
+        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilExists(timeout: 10), "Not Now: every picture still waits")
+    }
+
     func testNotNowLeavesThePicturesWaiting() {
         let app = openRoom()
         let check = element("room.checkPictures", in: app)

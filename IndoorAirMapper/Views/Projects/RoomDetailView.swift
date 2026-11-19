@@ -20,6 +20,8 @@ struct RoomDetailView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.scenePhase) private var scenePhase
     @State private var values: RoomMetadataFormValues?
+    /// Task b110: the form as it was loaded or last saved, so a save changes only the fields the person edited.
+    @State private var savedValues: RoomMetadataFormValues?
     @State private var saveTask: Task<Void, Never>?
     @State private var fullScreenFlow: FullScreenFlow?
     @State private var errorMessage: String?
@@ -150,7 +152,7 @@ struct RoomDetailView: View {
             }
             // 2026-10-27: a picture goes to the lab only after someone checked it for people.
             // Nothing to check for someone who chose not to send.
-            if picturesWaiting > 0, roomDirectory != nil, !environment.syncEngine.consentDeclined, !staysOnThisIPad {
+            if tasks.showsPictureCheck, roomDirectory != nil, !environment.syncEngine.consentDeclined, !staysOnThisIPad {
                 Section {
                     Button(PictureReviewText.cardButton, systemImage: "person.crop.rectangle.badge.xmark") {
                         flushPendingSave()
@@ -170,11 +172,13 @@ struct RoomDetailView: View {
                     .foregroundStyle(Color.primary)
                     .textCase(nil)
                     .accessibilityElement(children: .combine)
+                    .accessibilityValue(lookAheadValue)
                     .accessibilityIdentifier("room.picturesWaiting")
                 }
             }
-            // Task 82, task 89: the room's CO2 row, under the actions; it opens the CO2 page.
-            if let sensors {
+            // Task 82, task 89: the room's CO2 row, under the actions; it opens the CO2 page. Task b110: after the scan,
+            // or whenever the room already holds a reading.
+            if let sensors, tasks.showsCO2Row {
                 CO2RoomSection(model: sensors) {
                     flushPendingSave()
                     showsCO2Page = true
@@ -287,6 +291,15 @@ struct RoomDetailView: View {
         }
     }
 
+    /// Task b110, UI tests of `-seedPictureReview` only: how many passes of the look ahead have ended ("passes: 1"), so
+    /// the test opens Check Pictures after the first (fix round 1, review M6). Empty everywhere else.
+    private var lookAheadValue: String {
+        #if DEBUG
+        if PictureReviewSeeder.isRequested { return "passes: \(environment.picturePrecheck.passesDone)" }
+        #endif
+        return ""
+    }
+
     /// 2026-10-27: the pictures of the room that wait for a check before they can go to the lab.
     private func countWaitingPictures() async {
         #if DEBUG
@@ -302,10 +315,22 @@ struct RoomDetailView: View {
         picturesWaiting = await Task.detached { PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: directory)).count }.value
     }
 
+    /// Task b110 (the owner, 2026-11-18: "scan a room first before they can do much else"): what the screen offers
+    /// besides its actions and details, from the package's rule.
+    private var tasks: RoomTasks {
+        // A file that couldn't be read just now counts as readings too, so its line still shows on the CO2 row.
+        let hasCO2Readings = sensors.map { !$0.sessions.isEmpty || !$0.readings.isEmpty || $0.sessionsFileIsHeld || $0.sessionsLine != nil } ?? false
+        return RoomScreenRules.tasks(isScanned: isScanned, hasCO2Readings: hasCO2Readings, picturesWaiting: picturesWaiting)
+    }
+
+    private var isScanned: Bool {
+        RoomFirstButtonRule.isScanned(scanStatus: scanState.status, hasRoomModel: hasRoomModel)
+    }
+
     /// Task 66: which button is the big one and which rows follow, from the package's rule.
     private var layout: RoomActionsLayout {
         RoomFirstButtonRule.layout(
-            isScanned: RoomFirstButtonRule.isScanned(scanStatus: scanState.status, hasRoomModel: hasRoomModel),
+            isScanned: isScanned,
             offersAnnotateInAR: RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack),
             listsCandidates: environment.featureFlags.automaticHVACDetection
         )
@@ -323,6 +348,14 @@ struct RoomDetailView: View {
                 firstButton(first)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+            }
+            // Task b110: the one line under Scan Room until the room has a scan.
+            if layout.first == .scanRoom, tasks.showsScanFirstLine {
+                Text(RoomScreenText.scanFirstLine)
+                    .detailLine()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("room.scanFirstLine")
             }
             // Polish pass 2026-11-16: under the big button when there is one. A scanned room has none, so the
             // line goes under its rows, next to Scan Again (it stood alone above them).
@@ -508,6 +541,7 @@ struct RoomDetailView: View {
         do {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
             values = RoomMetadataFormValues(room: room)
+            savedValues = values
             location = room.location
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
@@ -554,17 +588,17 @@ struct RoomDetailView: View {
         Task { await save() }
     }
 
-    /// Applies the form to the freshest stored record, so fields other screens own (scan status,
-    /// geometry source) are never overwritten with a stale copy.
+    /// Task b110 (task b109's review): one step of the store (`RoomMetadataSaving`) that applies only the fields the
+    /// person edited to the freshest record, so a location, a scan or a door saved meanwhile is never undone.
     private func save() async {
-        guard let values else { return }
+        guard let values, let baseline = savedValues else { return }
         let store = environment.projectStore
         do {
-            let latest = try await store.loadRoom(projectID: projectID, roomID: roomID)
-            guard let updated = RoomMetadataForm.updatedRoom(latest, with: values, now: Date()), updated != latest else { return }
-            try await store.saveRoom(updated)
+            guard let update = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: projectID, roomID: roomID, now: Date()) else { return }
+            savedValues = values
+            guard update.changed else { return }
             environment.diagnostics.recordSave(succeeded: true, what: "room")
-            if await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: latest, updated: updated) {
+            if await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: update.before, updated: update.after) {
                 changesRevision += 1
             }
         } catch {

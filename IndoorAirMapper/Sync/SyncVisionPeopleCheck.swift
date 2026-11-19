@@ -33,8 +33,11 @@ struct SyncVisionPeopleCheck: SyncPeopleChecking {
     static let minimumPersonShare = 0.005
     static let orientations: [CGImagePropertyOrientation] = [.up, .left, .right]
 
+    /// Fix round 1 (review M1): Check Pictures looks at `.utility`; the look ahead in the background passes `.background`.
+    var priority: TaskPriority = .utility
+
     func showsPeople(imageAt url: URL) async throws -> Bool {
-        try await Task.detached(priority: .utility) {
+        try await Task.detached(priority: priority) {
             try Self.look(at: url)
         }.value
     }

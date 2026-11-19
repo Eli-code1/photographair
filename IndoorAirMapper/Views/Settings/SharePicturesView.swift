@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import IndoorAirMapperCore
 
-/// Task 71: Settings, Diagnostics, "Share Pictures for Research". Lists the projects with their
+/// Task 71: Settings, Research pictures, "Share Pictures for Research". Lists the projects with their
 /// saved pictures, packs the chosen ones into one zip in the temporary folder, and presents the
 /// system share sheet. The zip is removed when the share sheet closes. No domain logic here: the
 /// rule and the zip are `PicturesForResearch` in the package. Only pictures someone let go are in
@@ -53,6 +53,12 @@ struct SharePicturesView: View {
                             }
                         }
                         .accessibilityIdentifier("sharePictures.project.\(project.id.uuidString)")
+                    }
+                } header: {
+                    // Task b110 (the owner, 2026-11-18): so a name like "OC house" reads as a project.
+                    if !projects.isEmpty {
+                        Text(PicturesForResearch.projectsHeader)
+                            .accessibilityIdentifier("sharePictures.projectsHeader")
                     }
                 } footer: {
                     if loaded {

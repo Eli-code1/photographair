@@ -15,14 +15,14 @@ final class PlacementSuggestionUITests: XCTestCase {
 
     func testPlacementTestScreenRunsOnTheDemoRoom() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingShowsDeveloper"]
         app.launch()
         XCTAssertTrue(element("projects.settingsButton", in: app).waitUntilExists(timeout: 10))
         element("projects.settingsButton", in: app).tap()
-        element("settings.diagnosticsLink", in: app).tap()
+        app.openDiagnosticsFromSettings()
         let link = element("diagnostics.placementTestLink", in: app)
         // The list has grown past the screen; its lower rows exist only once scrolled to.
-        for _ in 0..<3 {
+        for _ in 0..<8 {
             guard !link.waitUntilExists(timeout: 2) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }

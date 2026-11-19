@@ -57,6 +57,24 @@ public enum RoomMetadataForm {
         return updated
     }
 
+    /// Task b110 (task b109's review): the room with only the fields the person edited since `baseline` (the form as it
+    /// was loaded or last saved), so a field another screen changed meanwhile keeps its newer value. Nil while any
+    /// issue blocks saving; `room` unchanged (same `updatedAt`) when nothing differs.
+    public static func applyingEdits(from baseline: RoomMetadataFormValues, to values: RoomMetadataFormValues, on room: RoomRecord, now: Date) -> RoomRecord? {
+        guard let whole = updatedRoom(room, with: values, now: now) else { return nil }
+        var updated = room
+        if values.name != baseline.name { updated.name = whole.name }
+        if values.roomNumber != baseline.roomNumber { updated.roomNumber = whole.roomNumber }
+        if values.occupancyText != baseline.occupancyText { updated.approximateOccupancy = whole.approximateOccupancy }
+        if values.activity != baseline.activity { updated.activity = whole.activity }
+        if values.notes != baseline.notes { updated.notes = whole.notes }
+        if values.doorState != baseline.doorState { updated.doorState = whole.doorState }
+        if values.windowState != baseline.windowState { updated.windowState = whole.windowState }
+        if values.hvacOperatingState != baseline.hvacOperatingState { updated.hvacOperatingState = whole.hvacOperatingState }
+        if updated != room { updated.updatedAt = now }
+        return updated
+    }
+
     public static func message(for issue: RoomMetadataIssue) -> String {
         switch issue {
         case .nameRequired:
@@ -107,5 +125,21 @@ public enum RoomMetadataForm {
     private static func trimmed(_ text: String) -> String? {
         let result = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return result.isEmpty ? nil : result
+    }
+}
+
+/// Task b110 (task b109's review): the room form's save in one step of the store (`ProjectStoring.updateRoom`), so a
+/// location or a scan saved in the same moment is never undone.
+public enum RoomMetadataSaving {
+    /// Nil when nothing was edited or an issue of the form blocks saving (the store isn't touched then). Otherwise the record before and after; nothing
+    /// is written when nothing changed. Throws when the room is gone (it is never made again) or can't be written.
+    public static func save(_ values: RoomMetadataFormValues, baseline: RoomMetadataFormValues, store: any ProjectStoring,
+                            projectID: UUID, roomID: UUID, now: Date) async throws -> RoomRecordUpdate? {
+        // Fix round 1 (review M2): a form back at its saved values doesn't touch the store, so its wrapper can't mark the
+        // room as recorded while sending was off.
+        guard values != baseline, RoomMetadataForm.issues(for: values).isEmpty else { return nil }
+        return try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+            if let updated = RoomMetadataForm.applyingEdits(from: baseline, to: values, on: room, now: now) { room = updated }
+        }
     }
 }

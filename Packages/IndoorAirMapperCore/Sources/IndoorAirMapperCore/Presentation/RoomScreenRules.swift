@@ -36,11 +36,36 @@ public enum RoomScreenRules {
     }
 }
 
+/// Task b110, ruling 1 (the owner, 2026-11-18: "have people scan a room first before they can do much else in the room
+/// profile"): what the room screen offers besides its actions and its details.
+public struct RoomTasks: Equatable, Sendable {
+    /// "Scan the room first. Everything else builds on it." under Scan Room.
+    public var showsScanFirstLine: Bool
+    /// The CO2 row: after the scan, or whenever the room already holds a reading.
+    public var showsCO2Row: Bool
+    /// The Check Pictures card, whenever a picture waits (also in a room without a scan).
+    public var showsPictureCheck: Bool
+}
+
+extension RoomScreenRules {
+    /// A room without a scan offers only Scan Room (`RoomFirstButtonRule.layout`) and its details. What anyone
+    /// recorded there without a scan (a CO2 reading, pictures) still shows, so nothing disappears.
+    public static func tasks(isScanned: Bool, hasCO2Readings: Bool, picturesWaiting: Int) -> RoomTasks {
+        RoomTasks(
+            showsScanFirstLine: !isScanned,
+            showsCO2Row: isScanned || hasCO2Readings,
+            showsPictureCheck: picturesWaiting > 0
+        )
+    }
+}
+
 /// The words of the room form. No footers explain the questions ("Not sure" covers what the
 /// iPad cannot tell).
 public enum RoomScreenText {
     public static let nameLabel = "Name"
     public static let numberLabel = "Number"
+    /// Task b110: the one line under Scan Room until the room has a scan.
+    public static let scanFirstLine = "Scan the room first. Everything else builds on it."
     /// The one row that opens the log of changes of doors, windows and the heating answer.
     public static let historyTitle = "History"
     /// Polish pass 2026-11-16: the footer of the History page, from the package (it was written in the view), with what

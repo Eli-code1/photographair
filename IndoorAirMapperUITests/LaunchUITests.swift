@@ -129,13 +129,20 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Projects Yet"].waitUntilExists(timeout: 5))
     }
 
-    func testSettingsShowsPrivacyTextAndDemoButton() {
-        let app = launch()
+    /// Task b110: Load Demo Project left Settings for the Developer section of Diagnostics.
+    func testSettingsShowsPrivacyTextAndDiagnosticsLoadsTheDemo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"]
+        app.launch()
         element("projects.settingsButton", in: app).tap()
         XCTAssertTrue(element("settings.privacyText", in: app).waitUntilExists(timeout: 5))
-        let loadDemo = element("settings.loadDemoButton", in: app)
-        XCTAssertTrue(loadDemo.exists)
+        XCTAssertFalse(element("settings.loadDemoButton", in: app).exists, "not in Settings")
         attachScreenshot("settings", of: app)
+        let diagnostics = element("settings.diagnosticsLink", in: app)
+        app.scrollGently(to: diagnostics, in: app)
+        diagnostics.tap()
+        let loadDemo = app.developerRow("settings.loadDemoButton")
+        XCTAssertTrue(loadDemo.waitUntilExists(timeout: 5))
         loadDemo.tap()
         XCTAssertTrue(app.alerts["Demo Project Added"].waitUntilExists(timeout: 5))
     }

@@ -54,7 +54,7 @@ The lab sees the new app as a new iPad, with a new iPad ID.
 - In TestFlight: take a screenshot in the app and tap Share Beta Feedback, or use the TestFlight app's Send Beta
   Feedback.
 - Email PhotographAir support at aerosolsenseprivacy@gmail.com.
-- To ask the lab to delete what your iPad sent, copy the iPad ID from Settings, under Sync, and send it to the address
+- To ask the lab to delete what your iPad sent, copy the iPad ID from Settings, under Diagnostics, and send it to the address
   above.
 
 ## Where to test
