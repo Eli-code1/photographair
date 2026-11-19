@@ -121,12 +121,14 @@ final class PictureReviewUITests: XCTestCase {
         let app = openRoom()
         let card = element("room.picturesWaiting", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == %@", "looked ahead"), on: card, timeout: PictureCheckWait.tally),
+        // Fix round 1 (review M6): the first pass of the look ahead has ended, not merely none is running.
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value BEGINSWITH 'passes: ' AND value != 'passes: 0'"), on: card, timeout: PictureCheckWait.tally),
                       "the look ahead ended: \(card.value ?? "none")")
         XCTAssertTrue(card.label.contains("3 pictures wait"), "the look ahead decides nothing: \(card.label)")
         element("room.checkPictures", in: app).tap()
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: 5), "the marks are on when the screen opens")
+        XCTAssertFalse(element("pictureReview.looking", in: app).exists, "the screen had nothing left to look at")
         XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
         save("picture-review-6-marks-ready")
         element("pictureReview.later", in: app).tap()

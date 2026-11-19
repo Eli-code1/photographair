@@ -291,11 +291,11 @@ struct RoomDetailView: View {
         }
     }
 
-    /// Task b110, UI tests of `-seedPictureReview` only: whether the look ahead at the pictures has ended, so the test
-    /// opens Check Pictures after it. Empty everywhere else.
+    /// Task b110, UI tests of `-seedPictureReview` only: how many passes of the look ahead have ended ("passes: 1"), so
+    /// the test opens Check Pictures after the first (fix round 1, review M6). Empty everywhere else.
     private var lookAheadValue: String {
         #if DEBUG
-        if PictureReviewSeeder.isRequested { return environment.picturePrecheck.passRuns ? "looking ahead" : "looked ahead" }
+        if PictureReviewSeeder.isRequested { return "passes: \(environment.picturePrecheck.passesDone)" }
         #endif
         return ""
     }

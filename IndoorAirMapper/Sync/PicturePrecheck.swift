@@ -11,43 +11,62 @@ import IndoorAirMapperCore
     @ObservationIgnored private let store: any ProjectStoring
     /// True while a camera screen shows (the scan, placing): no look then.
     @ObservationIgnored var cameraRuns: () -> Bool = { false }
-    /// True while a pass looks (the UI test of Check Pictures waits for it to end).
+    /// True while a pass looks.
     private(set) var passRuns = false
-    @ObservationIgnored private var momentCameDuringThePass = false
+    /// How many passes ended this launch (the UI test of Check Pictures waits for the first).
+    private(set) var passesDone = 0
+    @ObservationIgnored private var momentsDuringThePass: Set<PicturePrecheckRule.Moment> = []
+    @ObservationIgnored private var lastStart: Date?
+    /// Fix round 1 (review I1): each picture's hash by its size and change date, for the launch.
+    @ObservationIgnored private let hashes = PictureHashCache()
+    /// Fix round 1 (review M5): pictures no check could read this launch; Check Pictures still looks at them.
+    @ObservationIgnored private var failed: Set<String> = []
 
     init(store: any ProjectStoring) {
         self.store = store
     }
 
     func nudge(_ moment: PicturePrecheckRule.Moment) {
-        guard PicturePrecheckRule.startsAPass(at: moment, passRuns: passRuns) else {
-            momentCameDuringThePass = true
-            return
-        }
+        if passRuns { momentsDuringThePass.insert(moment) }
+        guard PicturePrecheckRule.startsAPass(at: moment, passRuns: passRuns, secondsSinceLastStart: lastStart.map { Date().timeIntervalSince($0) }) else { return }
         startAPass(after: moment)
     }
 
     private func startAPass(after moment: PicturePrecheckRule.Moment) {
         passRuns = true
-        momentCameDuringThePass = false
+        lastStart = Date()
+        momentsDuringThePass = []
         let store = store
+        let hashes = hashes
+        let skipping = failed
         Task.detached(priority: PicturePrecheckRule.priority) { [weak self] in
             guard let precheck = self else { return }
             var looked = 0
-            for room in await Self.roomsWithPictures(store: store) {
-                looked += await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck, textChecker: SyncVisionTextCheck()) {
-                    await precheck.mayLook()
+            var failed: Set<String> = []
+            // Asked before the store is even listed, then before each room and each picture (inside `lookAhead`).
+            if await precheck.mayLook() {
+                for room in await Self.roomsWithPictures(store: store) {
+                    let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
+                                                               textChecker: SyncVisionTextCheck(priority: PicturePrecheckRule.priority),
+                                                               hashes: hashes, skipping: skipping) {
+                        await precheck.mayLook()
+                    }
+                    looked += result.looked
+                    failed.formUnion(result.failed)
+                    if result.stopped { break }
                 }
             }
-            await precheck.passEnded(after: moment, looked: looked)
+            await precheck.passEnded(after: moment, looked: looked, failed: failed)
         }
     }
 
-    private func passEnded(after moment: PicturePrecheckRule.Moment, looked: Int) {
+    private func passEnded(after moment: PicturePrecheckRule.Moment, looked: Int, failed newlyFailed: Set<String>) {
         passRuns = false
+        passesDone += 1
+        failed.formUnion(newlyFailed)
         if looked > 0 { AppLog.record("sync", "looked ahead at \(looked) pictures for Check Pictures (\(moment.rawValue))") }
-        if PicturePrecheckRule.runsAgain(momentCameDuringThePass: momentCameDuringThePass) {
-            startAPass(after: moment)
+        if PicturePrecheckRule.runsAgain(momentsDuringThePass: momentsDuringThePass) {
+            startAPass(after: .cameraStopped)
         }
     }
 
@@ -85,7 +104,7 @@ import IndoorAirMapperCore
             guard let summaries = try? await store.roomSummaries(projectID: projectID) else { continue }
             for room in summaries {
                 if let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) {
-                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck()))
+                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck(priority: PicturePrecheckRule.priority)))
                 }
             }
         }

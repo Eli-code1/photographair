@@ -23,16 +23,13 @@ struct DiagnosticsView: View {
         @Bindable var environment = environment
         List {
             thisIPadSection
-            // Build 79 (the owner, 2026-11-02: "For autocalculated values OK. For plaintext I don't
-            // like."): a status in words sits on the screen's background, the statuses of a group in
-            // one block; a count or a time is a white label and value row, as in Settings' About.
+            // Task b110, fix round 1 (the controller, from the owner's rule): a value always sits in a white label and
+            // value row, like Scanning counts, never as plain text on the background.
             Section("Scanning") {
-                DiagnosticsLines {
-                    LabeledContent("AR position state", value: diagnostics.arTrackingState)
-                    LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
-                    LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
-                    LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
-                }
+                LabeledContent("AR position state", value: diagnostics.arTrackingState)
+                LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
+                LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
+                LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
             }
             // Task b80 (item 26): every group has a header, so none floats between two that have one.
             Section("Scanning counts") {
@@ -41,16 +38,12 @@ struct DiagnosticsView: View {
                 LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
             }
             Section("Current context") {
-                DiagnosticsLines {
-                    LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
-                    LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
-                }
+                LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
+                LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
             }
             Section("Save and export") {
-                DiagnosticsLines {
-                    LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
-                    LabeledContent("Last export status", value: diagnostics.lastExportStatus)
-                }
+                LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
+                LabeledContent("Last export status", value: diagnostics.lastExportStatus)
             }
             if diagnostics.lastSaveAt != nil || diagnostics.lastExportAt != nil {
                 Section("Save and export times") {
@@ -83,7 +76,13 @@ struct DiagnosticsView: View {
         } message: {
             Text(alert?.message ?? "")
         }
-        .task { ventMoves = await VentMoveRecording.counts(store: environment.projectStore) }
+        // Fix round 1 (review M9): the vent moves are read only once the Developer section shows; a visit that leaves
+        // before the eighth tap starts the count again.
+        .task(id: environment.developerSection.isShown) {
+            guard environment.developerSection.isShown else { return }
+            ventMoves = await VentMoveRecording.counts(store: environment.projectStore)
+        }
+        .onDisappear { environment.developerSection.screenClosed() }
     }
 
     /// Task b98 (privacy review N7), task b110: the ID everything from this iPad is filed under at the lab, the same value
@@ -111,7 +110,6 @@ struct DiagnosticsView: View {
                 Text(Self.versionLine)
                     .contentShape(Rectangle())
                     .onTapGesture { environment.developerSection.tapVersionLine() }
-                    .accessibilityAddTraits(.isButton)
                     .accessibilityAction { environment.developerSection.tapVersionLine() }
                     .accessibilityIdentifier("diagnostics.version")
             }
