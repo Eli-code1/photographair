@@ -131,7 +131,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertFalse(text.contains("[OWNER:"), "no open line left")
         for fact in [
-            "Takes effect 15 November 2026.",
+            "Takes effect 18 November 2026.",
             "aerosolsenseprivacy@gmail.com",
             "PhotographAir support",
             "never sold, and never given to advertisers or data brokers",
@@ -177,7 +177,16 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(when.contains("over Wi-Fi (or cellular if you turn it on)"), when)
         let whereTo = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
         XCTAssertFalse(whereTo.contains("collects no location"), "too broad: what you type and the pictures can show where a room is")
-        XCTAssertTrue(whereTo.contains("never asks for your location (GPS)"), whereTo)
+    }
+
+    /// Task b109 (the owner, 2026-11-18): the iPad's location is saved with each room, so the screen says so.
+    func testTheConsentScreenSaysTheLocationOfEachRoomIsSent() {
+        let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
+        XCTAssertTrue(sent.contains("the iPad's location when you scan a room"), sent)
+        let whereTo = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
+        XCTAssertFalse(whereTo.contains("never asks for your location"), whereTo)
+        XCTAssertFalse(whereTo.contains("GPS"), whereTo)
+        XCTAssertTrue(whereTo.contains("The iPad's location is saved with each room you scan"), whereTo)
     }
 
     func testThePolicyLeavesTheTrademarksToAcknowledgements() throws {
@@ -238,12 +247,18 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(text.contains("To ask for data already at the lab to be deleted, write to PhotographAir support at aerosolsenseprivacy@gmail.com and include the iPad ID"), "who to ask")
     }
 
+    /// Task b109: what is collected, why, who sees it, how long, and that a no changes nothing else.
     func testThePolicysLocationLinesAreExact() throws {
         let text = try policy()
-        XCTAssertFalse(text.contains("The app collects no location"))
-        XCTAssertTrue(text.contains("asks for no location permission"))
-        XCTAssertTrue(text.contains("saves no GPS position"))
-        XCTAssertTrue(text.contains("can still show where a room is"))
+        XCTAssertFalse(text.contains("asks for no location permission"))
+        XCTAssertFalse(text.contains("saves no GPS position"))
+        XCTAssertTrue(text.contains("| Location | Where the iPad was when you started scanning a room"), "a row of what we collect")
+        XCTAssertTrue(text.contains("so we can link rooms to the building they're in"), "why")
+        XCTAssertTrue(text.contains("only once, when a room scan starts"), "one place, not a path")
+        XCTAssertTrue(text.contains("If you say no, or allow only an approximate location, the app works the same"), "it can be refused")
+        XCTAssertTrue(text.contains("seen, kept and deleted like the rest of the room's data"), "who sees it, how long")
+        XCTAssertTrue(text.contains("can also show where a room is"))
+        XCTAssertTrue(text.contains("your notes and each room's location"), "exports carry it")
     }
 
     func testThePolicyNamesEveryModelThatRunsOnTheIPadAndTheWorldMapsSource() throws {
@@ -257,7 +272,7 @@ final class ConsentTextTests: XCTestCase {
 
     func testThePolicyNamesTheFactsOfTheCode() throws {
         let text = try policy()
-        for fact in ["LabKey", "CO2", "world map", "investigator", "no location"] {
+        for fact in ["LabKey", "CO2", "world map", "investigator", "Location"] {
             XCTAssertTrue(text.contains(fact), fact)
         }
         // The owner, 2026-11-15: say only what a reader needs, not the server's name, folder or account.

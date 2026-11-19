@@ -44,6 +44,8 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Indoor Air Mapper uses the camera and LiDAR scanner to scan rooms, place samplers and vents, and take photos of the room. If you agree, rooms and the pictures you check go to the research lab.
         # Task 82: the Aranet4 CO2 sensor over Bluetooth.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Indoor Air Mapper uses Bluetooth to read the Aranet4 CO2 sensor in the room.
+        # Task b109: the iPad's location once when a room scan starts, only while the app is in use (never Always).
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Indoor Air Mapper saves where each room is when you scan it, so the lab can link rooms to the building they're in.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         # Task 85: the iPhone holds portrait, so every screen is laid out for one compact width.

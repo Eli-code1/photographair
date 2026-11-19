@@ -18,7 +18,9 @@
 	     Other data: CO2 readings. Device ID: the app's ID for this iPad, so the lab can tell iPads
 	     apart. Product interaction and performance data (App Store review E8): the app's logs record
 	     launches, going to the background, memory warnings, the iPad's heat state and hangs.
-	     Diagnostics: the app's own logs. Purpose Other: the research study. -->
+	     Diagnostics: the app's own logs. Purpose Other: the research study. Precise location (task b109, the
+	     owner's approval of 2026-11-18): where the iPad was when a room scan started, saved with the room so the
+	     lab can link it to its building; once per scan, never in the background, never for tracking. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>
@@ -127,6 +129,19 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePreciseLocation</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeOther</string>
 			</array>
 		</dict>
 	</array>

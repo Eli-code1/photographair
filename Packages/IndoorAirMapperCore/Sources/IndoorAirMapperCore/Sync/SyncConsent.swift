@@ -23,7 +23,7 @@ public struct ConsentRecord: Codable, Equatable, Sendable {
 /// version asks everyone again, also those who said no, and holds sending until they answer.
 public enum ConsentRule {
     /// Raise this when the policy changes, and change the number in the policy with it.
-    public static let currentPolicyVersion = 2
+    public static let currentPolicyVersion = 3
 
     /// A build without a key can't send anything, so there is nothing to ask.
     public static func needsAsking(_ record: ConsentRecord?, policyVersion: Int = currentPolicyVersion, hasKey: Bool) -> Bool {
