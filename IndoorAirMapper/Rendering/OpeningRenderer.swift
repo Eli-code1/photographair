@@ -22,7 +22,13 @@ enum OpeningRenderer {
         entity.name = "surface-\(surface.id.uuidString)"
         entity.transform = Transform(matrix: surface.transform.simdMatrix)
         for part in plan.parts {
-            if let child = FurnitureRenderer.entity(for: part) { entity.addChild(child) }
+            guard let child = FurnitureRenderer.entity(for: part) else { continue }
+            // Task b111: a window's soft blue pane is drawn with the see-through walls and after them, as the vent
+            // plates are, so a pane tilted in at the top still shows from outside the wall it is in.
+            if part.material == .closedPane {
+                child.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 0))
+            }
+            entity.addChild(child)
         }
         // Screen scaled like the other plates, so it stays readable from across the room. On top
         // of the room, so a swung leaf or a tilted pane never hides it.
