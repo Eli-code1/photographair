@@ -65,22 +65,20 @@ struct ProjectDetailView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("project.summary")
                     .plainLine()
-                }
-            }
-            // Task b114 (the owner, 2026-11-20: "I forgot to check pictures"): opening the project is a moment the person
-            // is already in, so one calm line says which room's pictures wait, with Check Pictures right under it. On the
-            // screen's background like the summary above it, and a blue text action, not a big button.
-            if let line = PictureCheckReminder.projectLine(rooms: roomsWaiting), let first = roomsWaiting.first {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(line)
-                            .accessibilityIdentifier("project.picturesWaiting")
-                        Button(PictureCheckReminder.button) { Task { await openCheck(of: first) } }
-                            .buttonStyle(.borderless)
-                            .accessibilityIdentifier("project.checkPictures")
+                    // Task b114 (the owner, 2026-11-20: "I forgot to check pictures"): opening the project is a moment the
+                    // person is already in, so one calm line says which room's pictures wait, with Check Pictures right
+                    // under it. In the summary's section, so no wide gap of a section of its own sits above it.
+                    if let line = PictureCheckReminder.projectLine(rooms: roomsWaiting), let first = roomsWaiting.first {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(line)
+                                .accessibilityIdentifier("project.picturesWaiting")
+                            Button(PictureCheckReminder.button) { Task { await openCheck(of: first) } }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("project.checkPictures")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .plainLine()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .plainLine()
                 }
             }
             Section {
