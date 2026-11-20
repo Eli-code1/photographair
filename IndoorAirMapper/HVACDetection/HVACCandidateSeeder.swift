@@ -19,6 +19,9 @@ enum HVACCandidateSeeder {
     /// Task 58: with this argument too, one ceiling vent the user dismissed with the X during the scan.
     static let dismissedArgument = "-seedDismissedCandidate"
     static let dismissedID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000061") ?? UUID()
+    /// Task b113: with this argument too, the third candidate (the high wall grille) was answered Not a
+    /// Vent before, so it is listed under the others ("Rejected before") and the opener for them shows.
+    static let rejectedArgument = "-seedRejectedCandidate"
 
     /// The in-memory store used by UI tests cannot hand a file back (it has no file URLs), so the
     /// seeded alignment document is also kept here for the review screen. Debug builds only.
@@ -110,6 +113,9 @@ enum HVACCandidateSeeder {
                 )]
             }
             try await store.saveArtifact(JSONCoding.encoder().encode(document), kind: .hvacCandidates, projectID: project.id, roomID: room.id)
+            if arguments.contains(rejectedArgument), let wallGrille = document.candidates.last {
+                try await AnnotationEditor(store: store, projectID: project.id, roomID: room.id).rejectCandidate(wallGrille, now: Date())
+            }
             let isSuspect = arguments.contains(suspectAlignmentArgument)
             let alignment = ScanAlignmentDocument(
                 roomID: room.id,

@@ -60,18 +60,19 @@ final class ScanDoneVentsUITests: XCTestCase {
         for look in looks {
             XCUIDevice.shared.appearance = look.appearance
             let largeText = look.largeText ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] : []
-            let app = launch(["-seedScanMark"] + largeText)
+            // One vent kept, one possible vent, and one rejected before, so the opener for the others shows.
+            let app = launch(["-seedScanMark", "-seedRejectedCandidate"] + largeText)
             let kept = element("scan.ventsKept", in: app)
             XCTAssertTrue(kept.waitUntilExists(timeout: 10), "no Vents Kept row")
             XCTAssertTrue(element("scan.vents", in: app).waitUntilExists(timeout: 10), "no Possible Vents")
-            bring(kept, toHeight: 0.1, app)
-            save("vents-section-\(device)-\(look.name)-closed", app)
             let others = element("scan.vents.others", in: app)
-            if others.exists {
-                openOthers(app)
-                bring(others, toHeight: 0.3, app)
-                save("vents-section-\(device)-\(look.name)-open", app)
-            }
+            XCTAssertTrue(others.waitUntilExists(timeout: 10), "no opener for the others")
+            bring(kept, toHeight: 0.1, app)
+            save("vents-section-\(device)-\(look.name)-1-closed", app)
+            openOthers(app)
+            XCTAssertTrue(app.buttons["Bring Back"].waitUntilExists(timeout: 5), "the others did not open")
+            bring(others, toHeight: 0.25, app)
+            save("vents-section-\(device)-\(look.name)-2-open", app)
             app.terminate()
         }
     }
