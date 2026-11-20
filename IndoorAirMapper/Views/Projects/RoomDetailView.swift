@@ -217,6 +217,7 @@ struct RoomDetailView: View {
             Task {
                 await load()
                 await countWaitingPictures()
+                openCheckAskedForByTheScan()
             }
         }) { flow in
             switch flow {
@@ -277,6 +278,7 @@ struct RoomDetailView: View {
             guard values == nil else { return }
             await load()
             await countWaitingPictures()
+            openCheckAskedForByTheScan()
             if sensors == nil {
                 let syncEngine = environment.syncEngine
                 let model = RoomSensorModel(projectID: projectID, roomID: roomID, store: environment.projectStore, scanner: environment.co2Sensors) {
@@ -298,6 +300,12 @@ struct RoomDetailView: View {
         if PictureReviewSeeder.isRequested { return "passes: \(environment.picturePrecheck.passesDone)" }
         #endif
         return ""
+    }
+
+    /// Task b114: Check Pictures on the scan-finished screen closed the scan, so the check opens here, once.
+    private func openCheckAskedForByTheScan() {
+        guard environment.picturesWaiting.takePendingCheck(roomID: roomID), roomDirectory != nil, picturesWaiting > 0 else { return }
+        showsPictureReview = true
     }
 
     /// 2026-10-27: the pictures of the room that wait for a check before they can go to the lab.

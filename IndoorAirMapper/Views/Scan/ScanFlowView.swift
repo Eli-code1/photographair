@@ -14,6 +14,8 @@ struct ScanFlowView: View {
     /// Task 37: candidates outlined and marked during the scan.
     @State private var highlights: ScanVentHighlights?
     @State private var keptClearOfBadges: [CGRect] = []
+    /// Task b114: the room's pictures that wait for a check, counted when the scan-finished screen shows.
+    @State private var picturesWaiting = 0
 
     init(projectID: UUID, roomID: UUID) {
         self.init(projectID: projectID, roomID: roomID, model: nil)
@@ -129,6 +131,13 @@ struct ScanFlowView: View {
                     isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
                     isActive: !isShowingAnnotation
                 )) : nil,
+                picturesWaiting: picturesWaiting,
+                onCheckPictures: {
+                    // The scan closes as with Done, and the room screen opens Check Pictures when it shows.
+                    environment.picturesWaiting.askToOpenCheck(roomID: model.roomID)
+                    model.closeAfterCompletion()
+                    dismiss()
+                },
                 onContinue: { isShowingAnnotation = true },
                 onContinueWithChoice: {
                     Task {
@@ -146,6 +155,9 @@ struct ScanFlowView: View {
                 }
             )
             .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            .task(id: model.roomID) {
+                picturesWaiting = await environment.picturesWaiting.waiting(projectID: projectID, roomID: model.roomID, sendsToLab: environment.syncEngine.sendsToLab)
+            }
             }
             .scrollBounceBehavior(.basedOnSize)
             }

@@ -39,6 +39,7 @@ public enum SyncText {
         case .tryingAgain(let filesLeft): return filesLeftText(filesLeft) + ", trying again soon"
         case .everythingSent: return "Everything sent"
         case .labRefused: return labRefusedLine
+        case .picturesWaitForCheck(let count): return PictureCheckReminder.settingsLine(waiting: count)
         }
     }
 
@@ -72,7 +73,7 @@ public enum SyncText {
         switch status {
         case .everythingSent: return .done
         case .sending: return .sending
-        case .tryingAgain, .waitingForWiFi: return .waiting
+        case .tryingAgain, .waitingForWiFi, .picturesWaitForCheck: return .waiting
         case .paused, .notSending: return .paused
         case .labRefused: return .refused
         case .notSetUp: return .off
@@ -106,6 +107,7 @@ public enum SyncText {
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
-               .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused].map(statusLine)
+               .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused,
+               .picturesWaitForCheck(count: 1), .picturesWaitForCheck(count: 36)].map(statusLine)
     }
 }

@@ -154,6 +154,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
     case roomLocation
+    // Task b114: pictures wait for a check, on the scan-finished screen and on the project screen, with Check Pictures.
+    case scanPicturesWait, projectPicturesWait
 
     public var kind: MessageKind {
         switch self {
@@ -283,6 +285,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b109: a plain fact of the room.
         case .roomLocation:
             return .information
+        // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
+        case .scanPicturesWait, .projectPicturesWait:
+            return .shouldKnow
         }
     }
 
@@ -385,6 +390,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b109.
         case .roomLocation:
             return .roomScreen
+        // Task b114. The project screen's words live with the first screen's (`projectsWords`).
+        case .scanPicturesWait:
+            return .scanCompletion
+        case .projectPicturesWait:
+            return .firstScreen
         }
     }
 
@@ -627,6 +637,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts
+        // Task b114.
+        case .scanPicturesWait:
+            return PictureCheckReminder.scanTexts
+        case .projectPicturesWait:
+            return PictureCheckReminder.projectTexts
         }
     }
 

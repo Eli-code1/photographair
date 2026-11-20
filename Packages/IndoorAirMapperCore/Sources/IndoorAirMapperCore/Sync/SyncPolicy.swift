@@ -89,6 +89,9 @@ public enum SyncStatus: Equatable, Sendable {
     case everythingSent
     /// Task 87: the lab refused the last send (a list, a file, the key). It tries again.
     case labRefused
+    /// Task b114: everything that may go went, but pictures wait for a person's check on their room's screen, so it
+    /// isn't done (the owner read "Everything sent" while the pictures of a scan waited).
+    case picturesWaitForCheck(count: Int)
 
     /// `lastRefused`: the last run ended with a refusal of the lab. It wins over "Everything sent"
     /// and "trying again soon", never over a hold that names what the person can change.
@@ -103,5 +106,11 @@ public enum SyncStatus: Equatable, Sendable {
         case nil:
             if isSending { self = .sending(filesLeft: filesLeft) } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = .everythingSent } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
         }
+    }
+
+    /// Task b114: never "Everything sent" while pictures wait for a check (`PictureCheckReminder.total`). Every other
+    /// line already says it isn't done, so it stays.
+    public func showing(picturesWaiting: Int) -> SyncStatus {
+        self == .everythingSent && picturesWaiting > 0 ? .picturesWaitForCheck(count: picturesWaiting) : self
     }
 }

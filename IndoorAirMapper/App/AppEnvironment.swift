@@ -116,6 +116,9 @@ enum LaunchArgument {
 
     /// Task b110: looks at new pictures in the background so Check Pictures opens with its marks on.
     @ObservationIgnored let picturePrecheck: PicturePrecheck
+    /// Task b114: how many pictures of each room wait for a check, for the reminder on the project screen and the
+    /// Settings status. It shares the look ahead's hashes, so a picture is hashed once a launch.
+    @ObservationIgnored let picturesWaiting: PicturesWaiting
 
     /// Task 81: sends rooms and their pictures to the lab (docs/SYNC.md). Without a key in the build it
     /// does nothing and Settings says so.
@@ -147,7 +150,9 @@ enum LaunchArgument {
         self.projectStore = projectStore
         let syncEngine = SyncEngine.make(arguments: ProcessInfo.processInfo.arguments, store: projectStore, keepsSettings: keepsSyncSettings, offSwitch: offSwitch)
         self.syncEngine = syncEngine
-        picturePrecheck = PicturePrecheck(store: projectStore)
+        let pictureHashes = PictureHashCache()
+        picturePrecheck = PicturePrecheck(store: projectStore, hashes: pictureHashes)
+        picturesWaiting = PicturesWaiting(store: projectStore, hashes: pictureHashes)
         changes.set { Task { @MainActor in syncEngine.roomChanged() } }
         co2Sensors = Self.makeCO2Sensors(arguments: ProcessInfo.processInfo.arguments)
         self.featureFlags = featureFlags
