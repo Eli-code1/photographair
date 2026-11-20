@@ -89,29 +89,35 @@ struct ScanCompletionVentsSection: View {
             }
     }
 
+    /// Task b113: the space between the parts of the section (the Vents Kept row, the Possible Vents
+    /// group) and between a heading and its card.
+    static let partSpacing: CGFloat = 20
+    static let headingSpacing: CGFloat = 8
+    /// The inset of the text inside a card; the heading above a card lines up with it.
+    static let cardInset: CGFloat = 16
+
     @ViewBuilder
     private var content: some View {
         if let model, model.state == .loaded,
            let section = ScanCompletionVents.section(list: model.list, marks: model.scanMarks, keptCount: model.keptDuringThisScan) {
-            VStack(alignment: .leading, spacing: 12) {
+            // Task b113 (the owner: "the styling on the vents kept vs the possible vents and others looks
+            // weird"): one group in the style of a list of settings. Every part is a light card with its
+            // text 16 points in, the heading above its card lines up with that text, and the opener for
+            // the others is the last row of the same card, label left and chevron right.
+            VStack(alignment: .leading, spacing: Self.partSpacing) {
                 // Task b107, ruling 2: the vents kept for this scan, counted above the list, so the list's
                 // count is never read as a count of every vent.
                 if let kept = section.keptValue {
                     keptRow(kept)
                 }
                 if let title = section.title {
-                    Text(title)
-                        .font(.headline)
-                        .accessibilityIdentifier("scan.vents")
-                }
-                if !section.likely.isEmpty {
-                    rows(section.likely, model)
-                }
-                if !section.others.isEmpty {
-                    DetailsToggle(title: HVACCandidateText.othersTitle(count: section.others.count), isOpen: $showsOthers, identifier: "scan.vents.others")
-                        .fontWeight(.medium)
-                    if showsOthers {
-                        rows(section.others, model)
+                    VStack(alignment: .leading, spacing: Self.headingSpacing) {
+                        Text(title)
+                            .font(.headline)
+                            .padding(.horizontal, Self.cardInset)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("scan.vents")
+                        candidatesCard(section, model)
                     }
                 }
             }
@@ -132,30 +138,56 @@ struct ScanCompletionVentsSection: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("scan.ventsKept.value")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(DetailsToggle.cardRowInsets)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    /// The rows of the Possible Vents list, on a light card, one under the other.
-    private func rows(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
+    /// Task b113: the likely rows, then the opener for the others and, once open, their rows, on one
+    /// light card with a line between rows, as the Possible Vents list folds them in Review in 3D.
+    private func candidatesCard(_ section: ScanCompletionVentSection, _ model: HVACCandidateReviewModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Divider() }
-                HVACCandidateRowView(
-                    row: row,
-                    model: model,
-                    picture: model.pictures[row.id],
-                    onConfirm: { confirmTarget = HVACCandidateConfirmTarget(row: row, review: model) },
-                    onShowPicture: { enlargedPicture = $0 },
-                    onShowInRoom: { roomTarget = HVACCandidateRoomTarget(candidateID: row.id, review: model) }
+            rows(section.likely, model)
+            if !section.others.isEmpty {
+                if !section.likely.isEmpty { rowDivider }
+                DetailsToggle(
+                    title: HVACCandidateText.othersTitle(count: section.others.count),
+                    isOpen: $showsOthers,
+                    identifier: "scan.vents.others",
+                    look: .cardRow
                 )
-                .padding(.vertical, 8)
+                if showsOthers {
+                    rowDivider
+                    rows(section.others, model)
+                }
             }
         }
-        .padding(.horizontal, 16)
         .padding(.vertical, 4)
+        // As wide as the Vents Kept row above it, however short its rows are.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The rows of the Possible Vents list, one under the other with a line between them.
+    @ViewBuilder
+    private func rows(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            if index > 0 { rowDivider }
+            HVACCandidateRowView(
+                row: row,
+                model: model,
+                picture: model.pictures[row.id],
+                onConfirm: { confirmTarget = HVACCandidateConfirmTarget(row: row, review: model) },
+                onShowPicture: { enlargedPicture = $0 },
+                onShowInRoom: { roomTarget = HVACCandidateRoomTarget(candidateID: row.id, review: model) }
+            )
+            .padding(.vertical, 8)
+            .padding(.horizontal, Self.cardInset)
+        }
+    }
+
+    /// The line between two rows of a card, inset as the text.
+    private var rowDivider: some View {
+        Divider().padding(.horizontal, Self.cardInset)
     }
 
     /// While the confirm sheet or the room is open their own error text is shown instead.
