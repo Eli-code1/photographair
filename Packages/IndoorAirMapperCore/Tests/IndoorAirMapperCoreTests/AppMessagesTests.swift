@@ -184,6 +184,9 @@ final class AppMessagesTests: XCTestCase {
         .captureVentBoxHint: .information,
         // Task b109: the room screen's Location row, a plain fact.
         .roomLocation: .information,
+        // Task b114: pictures wait for a check, on the scan-finished screen and the project screen.
+        .scanPicturesWait: .shouldKnow,
+        .projectPicturesWait: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {
