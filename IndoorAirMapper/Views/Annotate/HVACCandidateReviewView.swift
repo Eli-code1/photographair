@@ -243,7 +243,7 @@ struct HVACCandidateReviewView: View {
                             Task { await model.bringBackDismissed(row) }
                         }
                         .buttonStyle(.bordered)
-                        .tint(HVACCandidateRowView.greyButtonTint)
+                        .foregroundStyle(HVACCandidateRowView.greyButtonLabel)
                         .disabled(model.savingCandidateID != nil)
                         .padding(.top, 4)
                         .accessibilityIdentifier("hvacReview.bringBackDismissed.\(row.number)")
@@ -312,8 +312,9 @@ struct HVACCandidateRowView: View {
     let onShowInRoom: () -> Void
     /// Task b113, fix round 1: the label color of the grey buttons (Not a Vent, Show in Room, Bring Back). The app's
     /// teal in light mode, as before; in dark mode a lighter teal, since the app's teal on the dark grey button read at
-    /// about 2 to 1. This one is 5 to 1 or better on the dark grey of the button.
-    static let greyButtonTint = Color(UIColor { traits in
+    /// about 2 to 1. This one is 5 to 1 or better on the dark grey of the button. A label color and not a tint: a
+    /// tint would color the grey of the button too.
+    static let greyButtonLabel = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.42, green: 0.84, blue: 0.87, alpha: 1)
             : UIColor(named: "AccentColor") ?? .systemTeal
@@ -391,7 +392,7 @@ struct HVACCandidateRowView: View {
                 Task { await model.bringBack(row) }
             }
             .buttonStyle(.bordered)
-            .tint(Self.greyButtonTint)
+            .foregroundStyle(Self.greyButtonLabel)
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.bringBack.\(row.number)")
         } else {
@@ -404,13 +405,13 @@ struct HVACCandidateRowView: View {
                 Task { await model.reject(row) }
             }
             .buttonStyle(.bordered)
-            .tint(Self.greyButtonTint)
+            .foregroundStyle(Self.greyButtonLabel)
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
         }
         Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
             .buttonStyle(.bordered)
-            .tint(Self.greyButtonTint)
+            .foregroundStyle(Self.greyButtonLabel)
             .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
     }
 }

@@ -58,7 +58,13 @@ final class HVACCandidateUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 5), "one of the three is under Others")
             attachScreenshot("review-list-\(device)-\(look.name)-1-top", of: app)
             let others = element("hvacReview.lessLikely", in: app)
-            XCTAssertTrue(others.waitUntilExists(timeout: 5))
+            // With large text on an iPhone the list is made as it scrolls: Others is further down.
+            var swipes = 0
+            while !others.waitUntilExists(timeout: 2), swipes < 4 {
+                app.swipeUp()
+                swipes += 1
+            }
+            XCTAssertTrue(others.exists, "no Others row")
             others.tap()
             // With large text the row under Others is below the screen.
             if look.name == "large-text" { app.swipeUp() }
