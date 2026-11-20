@@ -41,6 +41,42 @@ final class ScanDoneVentsUITests: XCTestCase {
         if others.exists { others.tap() }
     }
 
+    /// Scrolls so `item` sits near the top of the screen (`atHeight` of the screen down), slowly, so
+    /// the list does not glide on. Where everything fits, the screen springs back and stays put.
+    private func bring(_ item: XCUIElement, toHeight atHeight: CGFloat, _ app: XCUIApplication) {
+        let start = item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: atHeight))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
+    /// Task b113: pictures of the vents section (the kept count, the Possible Vents rows, the opener for
+    /// the others), closed and open, in light, in dark and with large text, to compare the look.
+    func testPicturesOfTheVentsSection() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let looks: [(name: String, appearance: XCUIDevice.Appearance, largeText: Bool)] = [
+            ("light", .light, false), ("dark", .dark, false), ("large-text", .light, true)
+        ]
+        for look in looks {
+            XCUIDevice.shared.appearance = look.appearance
+            let largeText = look.largeText ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] : []
+            // One vent kept, one possible vent, and one rejected before, so the opener for the others shows.
+            let app = launch(["-seedScanMark", "-seedRejectedCandidate"] + largeText)
+            let kept = element("scan.ventsKept", in: app)
+            XCTAssertTrue(kept.waitUntilExists(timeout: 10), "no Vents Kept row")
+            XCTAssertTrue(element("scan.vents", in: app).waitUntilExists(timeout: 10), "no Possible Vents")
+            let others = element("scan.vents.others", in: app)
+            XCTAssertTrue(others.waitUntilExists(timeout: 10), "no opener for the others")
+            bring(kept, toHeight: 0.1, app)
+            save("vents-section-\(device)-\(look.name)-1-closed", app)
+            openOthers(app)
+            XCTAssertTrue(app.buttons["Bring Back"].waitUntilExists(timeout: 5), "the others did not open")
+            bring(others, toHeight: 0.25, app)
+            save("vents-section-\(device)-\(look.name)-2-open", app)
+            app.terminate()
+        }
+    }
+
     func testTheMarkedVentIsKeptAndTheOthersAreOfferedUnderTheGreenCheck() {
         let app = launch(["-seedScanMark"])
         let vents = element("scan.vents", in: app)
