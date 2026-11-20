@@ -182,7 +182,7 @@ no Sync now: the iPad sends on its own.
 
 | Part | What it does |
 |---|---|
-| The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send, so the iPad will try again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
+| The status line | "Everything sent", "12 pictures wait for your check" (task b114: in place of "Everything sent" while pictures wait for a check in a room that sends, with a clock), "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send, so the iPad will try again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
 | Under it | "Last sent 27 Oct 2026 at 5:30 PM", or "Nothing sent yet". |
 | Use cellular | off. On, the iPad sends over cellular too. |
 | Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Check pictures card. |
@@ -240,7 +240,30 @@ The verdicts of the check and the person's decisions are kept by the picture's S
 folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
 on the lab; the app can't delete them there.
 
-Nothing nags. The person taps nothing special: the iPad sends on its own when it can.
+Nothing nags on a timer. The person taps nothing special: the iPad sends on its own when it can.
+
+### The reminder to check pictures (`PictureCheckReminder`, task b114, 2026-11-20)
+
+The owner scanned a room, Settings said "Everything sent", and the vent pictures never reached the lab: they waited on
+the room's Check Pictures card, which the owner forgot. The owner: "I forgot to check pictures. Can you please implement
+this as a feature such that there is a reminder or smth so people don't forget to check picture?"
+
+The reminder rides on moments the person is already in, never on a clock and never as a notification (the owner, about
+reminders: "Just poking randomly every 30 minutes seems annoying"). Each is one calm line (`shouldKnow`) on the screen's
+background with **Check Pictures** as a blue text action right under it.
+
+| Where | What it says | Check Pictures |
+|---|---|---|
+| The scan-finished screen, above its buttons | "36 pictures from this room wait for your check before they go to the lab." | closes the scan as Done does, and the room screen opens Check Pictures at once (a request nobody picks up within 30 seconds runs out) |
+| The project screen, under the project's summary | "36 pictures from Living Room wait for your check before they go to the lab.", or "Pictures from Living Room and 2 other rooms wait ..." | opens the named room's Check Pictures over the project screen; after Done the line moves on to the next room or goes |
+| Settings, Sync | "36 pictures wait for your check" in place of "Everything sent", with a clock | none: the check lives where the person works |
+| The room screen | the card, as before | as before |
+
+Only while this iPad sends to the lab (the person said yes and the build has a key), and never for a room that stays on
+the iPad (`SyncOffMarks.roomStays`). The count is the number Check Pictures shows (the same bytes count once):
+`PictureReview.waitingCount` lists only the picture folders and hashes a picture only when it is new or changed, with the
+hash cache the look ahead uses (`PicturesWaiting` in the app, counted when the project screen or Settings shows and when
+the scan-finished screen opens). It reminds only: nothing lets a picture go without a person's look and Done.
 
 ## When the iPad sends (`SyncPolicy`)
 
