@@ -11,12 +11,13 @@ final class HVACCandidateUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func openReview(seedingCandidates: Bool, suspectAlignment: Bool = false, failingConfirm: Bool = false) -> XCUIApplication {
+    private func openReview(seedingCandidates: Bool, suspectAlignment: Bool = false, failingConfirm: Bool = false, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
             + (seedingCandidates ? ["-seedHVACCandidates"] : [])
             + (suspectAlignment ? ["-seedSuspectAlignment"] : [])
             + (failingConfirm ? ["-forceHVACConfirmFailure"] : [])
+            + arguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -40,6 +41,31 @@ final class HVACCandidateUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Task b113, fix round 1: pictures of the list in dark (the grey buttons must read clearly) and with large text
+    /// (no button squeezed into a wrap), with one row under Others so Bring Back shows too.
+    func testPicturesOfTheListInDarkAndWithLargeText() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let looks: [(name: String, appearance: XCUIDevice.Appearance, arguments: [String])] = [
+            ("dark", .dark, []),
+            ("large-text", .light, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        ]
+        for look in looks {
+            XCUIDevice.shared.appearance = look.appearance
+            let app = openReview(seedingCandidates: true, arguments: ["-seedRejectedCandidate"] + look.arguments)
+            XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 5), "one of the three is under Others")
+            attachScreenshot("review-list-\(device)-\(look.name)-1-top", of: app)
+            let others = element("hvacReview.lessLikely", in: app)
+            XCTAssertTrue(others.waitUntilExists(timeout: 5))
+            others.tap()
+            // With large text the row under Others is below the screen.
+            if look.name == "large-text" { app.swipeUp() }
+            XCTAssertTrue(app.buttons["Bring Back"].waitUntilExists(timeout: 5))
+            attachScreenshot("review-list-\(device)-\(look.name)-2-others-open", of: app)
+            app.terminate()
+        }
     }
 
     /// The seeded candidates are listed with their place and size and no confidence; one is confirmed
