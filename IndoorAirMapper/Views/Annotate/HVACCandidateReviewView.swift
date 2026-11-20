@@ -243,6 +243,7 @@ struct HVACCandidateReviewView: View {
                             Task { await model.bringBackDismissed(row) }
                         }
                         .buttonStyle(.bordered)
+                        .tint(HVACCandidateRowView.greyButtonTint)
                         .disabled(model.savingCandidateID != nil)
                         .padding(.top, 4)
                         .accessibilityIdentifier("hvacReview.bringBackDismissed.\(row.number)")
@@ -309,12 +310,29 @@ struct HVACCandidateRowView: View {
     let onConfirm: () -> Void
     let onShowPicture: (HVACCandidatePicture) -> Void
     let onShowInRoom: () -> Void
+    /// Task b113, fix round 1: the label color of the grey buttons (Not a Vent, Show in Room, Bring Back). The app's
+    /// teal in light mode, as before; in dark mode a lighter teal, since the app's teal on the dark grey button read at
+    /// about 2 to 1. This one is 5 to 1 or better on the dark grey of the button.
+    static let greyButtonTint = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.42, green: 0.84, blue: 0.87, alpha: 1)
+            : UIColor(named: "AccentColor") ?? .systemTeal
+    })
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     /// On an iPhone the row is too narrow for three buttons side by side. Not the size class: Possible Vents is a
     /// sheet on the iPad, which is compact too, and there the three fit in a line.
-    private var stacksButtons: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    /// Task b113, fix round 1: with large text on an iPhone the picture goes above the words, so the words and the
+    /// buttons have the whole width of the row instead of what is left beside the picture.
+    private var picturesAbove: Bool { isPhone && dynamicTypeSize >= .xxLarge }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        let layout = picturesAbove
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
             ZStack(alignment: .topLeading) {
                 if let picture {
                     Button { onShowPicture(picture) } label: {
@@ -345,14 +363,20 @@ struct HVACCandidateRowView: View {
                         .accessibilityIdentifier("hvacReview.note.\(row.number)")
                 }
                 // Task b106: the buttons in one line on an iPad, one under the other on an iPhone, where a line of
-                // three squeezed each word to a letter per line.
+                // three squeezed each word to a letter per line. Task b113, fix round 1: on an iPad too they go one
+                // under the other when the line does not fit (large text), so no button is squeezed into a wrap.
                 Group {
-                    if stacksButtons {
+                    if isPhone {
                         VStack(alignment: .leading, spacing: 8) { decisionButtons }
                     } else {
-                        HStack { decisionButtons }
+                        ViewThatFits(in: .horizontal) {
+                            HStack { decisionButtons.fixedSize() }
+                            VStack(alignment: .leading, spacing: 8) { decisionButtons }
+                        }
                     }
                 }
+                // A button's words wrap only between words, onto two lines at most.
+                .lineLimit(2)
                 .padding(.top, 4)
             }
         }
@@ -367,6 +391,7 @@ struct HVACCandidateRowView: View {
                 Task { await model.bringBack(row) }
             }
             .buttonStyle(.bordered)
+            .tint(Self.greyButtonTint)
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.bringBack.\(row.number)")
         } else {
@@ -379,11 +404,13 @@ struct HVACCandidateRowView: View {
                 Task { await model.reject(row) }
             }
             .buttonStyle(.bordered)
+            .tint(Self.greyButtonTint)
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
         }
         Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
             .buttonStyle(.bordered)
+            .tint(Self.greyButtonTint)
             .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
     }
 }
