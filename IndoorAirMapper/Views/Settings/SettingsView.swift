@@ -59,7 +59,9 @@ struct SettingsView: View {
             // rows; only the two switches are rows. It sends by itself, so there's no Sync now.
             Section {
                 // Task b80 (item 5): the one status line, on the same left edge as every other line.
-                SyncStatusLine(status: sync.status, lastSentAt: sync.isSetUp ? sync.lastSentAt : nil, showsLastSent: sync.isSetUp)
+                // Task b114: never "Everything sent" while pictures wait for a check; the line says how many wait. The
+                // check itself is on the project and room screens, where the person works.
+                SyncStatusLine(status: sync.status.showing(picturesWaiting: environment.picturesWaiting.total(sendsToLab: sync.sendsToLab)), lastSentAt: sync.isSetUp ? sync.lastSentAt : nil, showsLastSent: sync.isSetUp)
                     .plainLine()
             } header: {
                 Text(SettingsText.title(of: .sync))
@@ -152,7 +154,10 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .sheet(isPresented: $sharingPictures, onDismiss: { Task { await loadPictureCounts() } }) { SharePicturesView() }
-        .task { await loadPictureCounts() }
+        .task {
+            await loadPictureCounts()
+            await environment.picturesWaiting.refreshAll()
+        }
     }
 
     private static var versionLine: String {

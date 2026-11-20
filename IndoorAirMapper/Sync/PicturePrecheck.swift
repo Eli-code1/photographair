@@ -17,13 +17,15 @@ import IndoorAirMapperCore
     private(set) var passesDone = 0
     @ObservationIgnored private var momentsDuringThePass: Set<PicturePrecheckRule.Moment> = []
     @ObservationIgnored private var lastStart: Date?
-    /// Fix round 1 (review I1): each picture's hash by its size and change date, for the launch.
-    @ObservationIgnored private let hashes = PictureHashCache()
+    /// Fix round 1 (review I1): each picture's hash by its size and change date, for the launch. Task b114: shared with
+    /// the count of pictures that wait (`PicturesWaiting`).
+    @ObservationIgnored private let hashes: PictureHashCache
     /// Fix round 1 (review M5): pictures no check could read this launch; Check Pictures still looks at them.
     @ObservationIgnored private var failed: Set<String> = []
 
-    init(store: any ProjectStoring) {
+    init(store: any ProjectStoring, hashes: PictureHashCache = PictureHashCache()) {
         self.store = store
+        self.hashes = hashes
     }
 
     func nudge(_ moment: PicturePrecheckRule.Moment) {

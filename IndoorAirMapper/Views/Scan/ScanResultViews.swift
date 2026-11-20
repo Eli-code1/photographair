@@ -31,6 +31,10 @@ struct ScanCompleteView: View {
     /// Task b85: the vent candidates not confirmed during the scan, under the title, while the
     /// automatic search is on (`ScanCompletionVentsSection`). Nil shows nothing: no spinner line.
     var vents: AnyView?
+    /// Task b114: pictures of the room that wait for a check (0 shows nothing), and Check Pictures, which closes the
+    /// scan and opens the check on the room screen.
+    var picturesWaiting = 0
+    var onCheckPictures: () -> Void = {}
     let onContinue: () -> Void
     /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
     let onContinueWithChoice: () -> Void
@@ -94,6 +98,18 @@ struct ScanCompleteView: View {
             if let vents {
                 vents
                     .frame(maxWidth: Self.ventsWidth)
+            }
+            // Task b114 (the owner, 2026-11-20: "I forgot to check pictures"): said here, while the person still stands
+            // in the room and remembers who was in it. One calm line and a blue text action, as Scan Again is.
+            if picturesWaiting > 0 {
+                VStack(spacing: 8) {
+                    Text(PictureCheckReminder.scanLine(waiting: picturesWaiting))
+                        .accessibilityIdentifier("scan.picturesWaiting")
+                    Button(PictureCheckReminder.button, action: onCheckPictures)
+                        .disabled(isCheckingPosition)
+                        .accessibilityIdentifier("scan.checkPictures")
+                }
+                .frame(maxWidth: Self.textWidth)
             }
             buttons
                 .frame(maxWidth: Self.textWidth)

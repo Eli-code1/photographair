@@ -105,6 +105,8 @@ struct ScanCompleteHarnessGate<Content: View>: View {
 private struct ScanCompleteCandidatesHarness: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var room: (projectID: UUID, roomID: UUID)?
+    /// Task b114: with `-seedPictureReview` and a key, the line of pictures that wait.
+    @State private var picturesWaiting = 0
 
     var body: some View {
         Group {
@@ -117,6 +119,7 @@ private struct ScanCompleteCandidatesHarness: View {
                         vents: AnyView(ScanCompletionVentsSection(
                             projectID: room.projectID, roomID: room.roomID, reloadKey: "", isCheckingPosition: false, isActive: true
                         )),
+                        picturesWaiting: picturesWaiting,
                         onContinue: {},
                         onContinueWithChoice: {},
                         onScanAgain: {},
@@ -136,6 +139,7 @@ private struct ScanCompleteCandidatesHarness: View {
             guard let project = try? await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName })?.project,
                   let seeded = try? await store.roomSummaries(projectID: project.id).first(where: { $0.room.name == HVACCandidateSeeder.roomName })?.room else { return }
             room = (project.id, seeded.id)
+            picturesWaiting = await environment.picturesWaiting.waiting(projectID: project.id, roomID: seeded.id, sendsToLab: environment.syncEngine.sendsToLab)
         }
     }
 }

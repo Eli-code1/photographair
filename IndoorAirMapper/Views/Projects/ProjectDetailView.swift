@@ -25,6 +25,19 @@ struct ProjectDetailView: View {
         var id: UUID { roomID }
     }
 
+    /// Task b114: the room whose Check Pictures opened from the line at the top.
+    private struct CheckTarget: Identifiable {
+        let roomID: UUID
+        let directory: URL
+        var id: UUID { roomID }
+    }
+    @State private var checking: CheckTarget?
+
+    /// Task b114: the rooms of this project with pictures that wait for a check, while this iPad sends to the lab.
+    private var roomsWaiting: [PictureCheckReminder.Room] {
+        environment.picturesWaiting.rooms(ofProject: projectID, sendsToLab: environment.syncEngine.sendsToLab)
+    }
+
     var body: some View {
         List {
             if let project {
@@ -54,6 +67,22 @@ struct ProjectDetailView: View {
                     .plainLine()
                 }
             }
+            // Task b114 (the owner, 2026-11-20: "I forgot to check pictures"): opening the project is a moment the person
+            // is already in, so one calm line says which room's pictures wait, with Check Pictures right under it. On the
+            // screen's background like the summary above it, and a blue text action, not a big button.
+            if let line = PictureCheckReminder.projectLine(rooms: roomsWaiting), let first = roomsWaiting.first {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(line)
+                            .accessibilityIdentifier("project.picturesWaiting")
+                        Button(PictureCheckReminder.button) { Task { await openCheck(of: first) } }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("project.checkPictures")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .plainLine()
+                }
+            }
             Section {
                 if rooms.isEmpty {
                     Text(ProjectScreenText.noRoomsYet)
@@ -78,9 +107,20 @@ struct ProjectDetailView: View {
                 scannedRoomID = nil
                 router.path.append(.room(projectID: projectID, roomID: roomID))
             }
-            Task { await load() }
+            Task {
+                await load()
+                await environment.picturesWaiting.refresh(projectID: projectID)
+            }
         }) { target in
             ScanFlowView(projectID: projectID, roomID: target.roomID)
+        }
+        .sheet(item: $checking) { target in
+            PictureReviewView(directory: target.directory, sendingToLab: environment.syncEngine.sendsToLab) {
+                environment.syncEngine.roomChanged()
+                Task { await environment.picturesWaiting.refresh(projectID: projectID) }
+            }
+            // Page size, as on the room screen.
+            .presentationSizing(.page)
         }
         .onChange(of: scanning?.roomID) { _, roomID in
             if let roomID { scannedRoomID = roomID }
@@ -127,8 +167,19 @@ struct ProjectDetailView: View {
             environment.diagnostics.currentProjectID = projectID
             await load()
         }
-        // Back from a room: a reading may have started or stopped there.
-        .onAppear { Task { await loadRoomsReading() } }
+        // Back from a room: a reading may have started or stopped there, and pictures may have been checked or made.
+        .onAppear {
+            Task {
+                await loadRoomsReading()
+                await environment.picturesWaiting.refresh(projectID: projectID)
+            }
+        }
+    }
+
+    /// Task b114: Check Pictures of the first room in the line, here on the project screen.
+    private func openCheck(of room: PictureCheckReminder.Room) async {
+        guard let directory = await environment.picturesWaiting.directory(projectID: projectID, roomID: room.roomID) else { return }
+        checking = CheckTarget(roomID: room.roomID, directory: directory)
     }
 
     private func load() async {
