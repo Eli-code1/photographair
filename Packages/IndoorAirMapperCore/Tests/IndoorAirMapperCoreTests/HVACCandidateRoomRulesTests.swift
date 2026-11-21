@@ -27,6 +27,15 @@ final class HVACCandidateRoomRulesTests: XCTestCase {
         )
     }
 
+    /// Task b115: a detector box laid on its single center hit, whose facing near the floor is not trusted.
+    private func centerHit(_ candidate: HVACCandidate) -> HVACCandidate {
+        var made = candidate
+        made.boxSource = .detectorPlane
+        made.seenByDetector = made.observationCount
+        made.centerHitSightings = made.observationCount
+        return made
+    }
+
     private func rules() throws -> HVACCandidateRoomRules {
         try XCTUnwrap(HVACCandidateRoomRules(geometry: try room()))
     }
@@ -78,10 +87,11 @@ final class HVACCandidateRoomRulesTests: XCTestCase {
         XCTAssertEqual(try rules().verdict(for: lamp), .setAside(.notOnARoomSurface))
     }
 
-    /// His floor registers read a normal y of 0.37 to 0.66. Near the floor the measured normal is
-    /// not trusted: the register lies on the floor and takes the floor's normal.
+    /// His floor registers read a normal y of 0.37 to 0.66. Near the floor a measured normal that is
+    /// not a plane fit through four corners is not trusted: the register lies on the floor and takes
+    /// the floor's normal. Task b115: one measured at its corners is a slanted face (SlantedLowVentTests).
     func testAFloorRegisterSeenAtASlantIsOnTheFloorWithTheFloorsNormal() throws {
-        let register = candidate(at: SIMD3(0.5, 0.07, -1.44), normal: SIMD3(0, 0.62, 0.78), width: 0.31, height: 0.07)
+        let register = centerHit(candidate(at: SIMD3(0.5, 0.07, -1.44), normal: SIMD3(0, 0.62, 0.78), width: 0.31, height: 0.07))
         guard case .kept(let place) = try rules().verdict(for: register) else { return XCTFail("the register is kept") }
         XCTAssertEqual(place.surface, .floor)
         XCTAssertEqual(place.normal.simd, SIMD3(0, 1, 0))
@@ -89,7 +99,7 @@ final class HVACCandidateRoomRulesTests: XCTestCase {
 
     func testAReturnAtTheFootOfAWallIsOnThatWallWithTheWallsNormal() throws {
         let rules = try rules()
-        let lowReturn = candidate(at: SIMD3(-0.5, 0.12, 1.47), normal: SIMD3(0, 0.3, -1), width: 0.36, height: 0.14)
+        let lowReturn = centerHit(candidate(at: SIMD3(-0.5, 0.12, 1.47), normal: SIMD3(0, 0.3, -1), width: 0.36, height: 0.14))
         guard case .kept(let place) = rules.verdict(for: lowReturn), case .wall = place.surface else {
             return XCTFail("a return at the foot of a wall is on that wall")
         }

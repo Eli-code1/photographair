@@ -50,12 +50,21 @@ public enum VentSurfaceSnap {
     /// is used): no room model, no measured normal, farther than
     /// `maximumDistanceMeters` from every wall, floor, and ceiling, or leaning more than
     /// `maximumAngleDegrees` from each. Between two surfaces the one nearer in angle wins.
-    public static func pose(transform: SpatialTransform, measuredNormal: SIMD3<Float>?, geometry: RoomGeometry?) -> VentSurfacePose? {
+    /// Task b115: `slantedAtAWallFoot` is for a vent whose facing the scan measured at its corners (one being saved
+    /// from the scan, or one saved with a tilt). Such a vent low on a wall that slants out of it
+    /// (`SlantedWallFootVent`) lies on that wall's foot, however far up it faces. Any other vent is laid as before.
+    /// `widthMeters` and `heightMeters` are the vent's sides, for the wall foot's test that the grille lies in the room.
+    public static func pose(transform: SpatialTransform, measuredNormal: SIMD3<Float>?, geometry: RoomGeometry?, slantedAtAWallFoot: Bool = false, widthMeters: Double? = nil, heightMeters: Double? = nil) -> VentSurfacePose? {
         guard let geometry, let measured = VentDirectionFrame.unit(measuredNormal) else { return nil }
         let position = transform.position
         let limit = cos(VentSurfaceSnapConstants.maximumAngleDegrees * .pi / 180)
         var best: (plane: Plane, alignment: Float)?
-        for plane in planes(in: geometry) {
+        let plate = SlantedWallFootVent.Plate(transform: transform, widthMeters: widthMeters, heightMeters: heightMeters)
+        if slantedAtAWallFoot, let wall = SlantedWallFootVent.wall(center: position, normal: measured, plate: plate, geometry: geometry) {
+            let plane = Plane(point: wall.surface.transform.position, normal: wall.normal, surface: .wall) { _ in true }
+            best = (plane, simd_dot(wall.normal, measured))
+        }
+        for plane in planes(in: geometry) where best == nil {
             // The side of the surface the vent faces: a RoomPlan wall normal may point either way.
             let normal = simd_dot(plane.normal, measured) >= 0 ? plane.normal : -plane.normal
             let alignment = simd_dot(normal, measured)
@@ -80,8 +89,10 @@ public enum VentSurfaceSnap {
     /// it lies on, in whole degrees, when that is more than `meaningfulLeanDegrees` (the direction control's
     /// rule). Nil when it leans less, or lies on no surface of the room model. Fix round 2: rounded first, so a
     /// saved tilt is always more than 15.
-    public static func measuredTiltDegrees(transform: SpatialTransform, measuredNormal: SIMD3<Float>?, geometry: RoomGeometry?) -> Int? {
-        guard let pose = pose(transform: transform, measuredNormal: measuredNormal, geometry: geometry) else { return nil }
+    /// Task b115: a vent the scan found is measured at its corners (the caller's test), so a slanted face low on a
+    /// wall leans from that wall.
+    public static func measuredTiltDegrees(transform: SpatialTransform, measuredNormal: SIMD3<Float>?, geometry: RoomGeometry?, widthMeters: Double? = nil, heightMeters: Double? = nil) -> Int? {
+        guard let pose = pose(transform: transform, measuredNormal: measuredNormal, geometry: geometry, slantedAtAWallFoot: true, widthMeters: widthMeters, heightMeters: heightMeters) else { return nil }
         return wholeLean(of: pose)
     }
 
@@ -93,14 +104,20 @@ public enum VentSurfaceSnap {
     }
 
     public static func measuredTiltDegrees(for vent: HVACAnnotation, geometry: RoomGeometry?) -> Int? {
-        measuredTiltDegrees(transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry)
+        measuredTiltDegrees(transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry, widthMeters: vent.widthMeters, heightMeters: vent.heightMeters)
     }
 
     /// The pose the vent is drawn with on its surface: flat, or, for a vent saved with a tilt, turned to face its
     /// measurement. Fix round 2 (review finding 4): the turn is the measurement's lean from today's room model, and
     /// a vent whose measurement no longer leans more than 15 degrees from it (a new scan turned the wall) is flat.
+    /// Task b115: a vent saved with a tilt was measured at its corners, so a slanted face low on a wall is laid on
+    /// that wall's foot; a vent without one is laid exactly as before.
     public static func pose(for vent: HVACAnnotation, geometry: RoomGeometry?) -> VentSurfacePose? {
-        guard let flat = pose(transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry) else { return nil }
+        let measuredAtItsCorners = vent.plateTiltDegrees != nil
+        guard let flat = pose(
+            transform: vent.transform, measuredNormal: vent.surfaceNormal?.simd, geometry: geometry,
+            slantedAtAWallFoot: measuredAtItsCorners, widthMeters: vent.widthMeters, heightMeters: vent.heightMeters
+        ) else { return nil }
         guard let tilt = vent.plateTiltDegrees, tilt > 0, wholeLean(of: flat) != nil else { return flat }
         return tilted(flat, label: tilt, widthMeters: vent.widthMeters, heightMeters: vent.heightMeters) ?? flat
     }

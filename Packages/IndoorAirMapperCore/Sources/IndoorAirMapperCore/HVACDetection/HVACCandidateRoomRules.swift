@@ -36,7 +36,7 @@ public enum HVACRoomSurfaceID: Hashable, Sendable {
 }
 
 /// Where a kept candidate is: its surface, and the normal it is scored with. Near the floor that
-/// is the normal of the surface, not the measured one.
+/// is the normal of the surface, not the measured one, except for a slanted face measured at its corners (task b115).
 public struct HVACCandidatePlace: Equatable, Sendable {
     public var surface: HVACRoomSurfaceID
     public var normal: CodableVector3
@@ -62,6 +62,10 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 /// 1. On a window, a door, or an opening: out.
 /// 2. Inside the box of a piece of furniture, or within `furnitureMarginMeters` of its faces: out.
 ///    Stairs are not furniture: a vent can be in the wall beside them.
+/// 3b. Task b115: a face low on a wall that slants out of it (`SlantedWallFootVent`), its facing a plane fit through
+///    four corners (`HVACCandidate.cornerFacing`: the four-corner sightings' own facing when there are at least 3 and
+///    they agree, center hits ignored; fix rounds 1 and 2): on that wall, with that facing. A center hit near the floor is not trusted, so
+///    it goes on to the rules below as before.
 /// 3a. Task 65: normal pointing up, within `floorRegisterHeightMeters` of the floor and
 ///    `floorRegisterWallDistanceMeters` of a wall: a floor register at the wall's foot, on the floor.
 ///    Task 67: not a candidate on a wall (its normal within `behindFurnitureMaximumDegreesFromLevel`
@@ -102,8 +106,28 @@ public struct HVACCandidateRoomRules: Sendable {
     }
 
     public func verdict(for candidate: HVACCandidate) -> HVACCandidateRoomVerdict {
+        let measured = verdict(for: candidate, facing: candidate.normal)
+        // Task b115, fix round 1: a wall or ceiling vent keeps its four-corner sightings' own facing, so the tilt b111
+        // takes from the saved facing is theirs and the drawn plate matches it. Fix round 2 (review finding 3): only when
+        // the rules on that facing keep it on the same surface as its own measured facing (within 35 degrees of it, and
+        // not taken by another rule). So the list, rebuilt from its kept candidates, gives the same place again; a facing
+        // past that keeps today's (the mean of every sighting).
+        guard case .kept(var place) = measured, let corner = candidate.cornerFacing,
+              Self.isSame(place.normal, candidate.normal), !Self.isSame(corner, candidate.normal),
+              case .kept(let onCorner) = verdict(for: candidate, facing: corner),
+              onCorner.surface == place.surface, Self.isSame(onCorner.normal, corner) else { return measured }
+        place.normal = corner
+        return .kept(place)
+    }
+
+    private static func isSame(_ a: CodableVector3, _ b: CodableVector3) -> Bool {
+        simd_distance(a.simd, b.simd) <= 1e-5
+    }
+
+    /// The rules for the candidate as if it faced `facing` (its measured normal, or its four-corner facing).
+    private func verdict(for candidate: HVACCandidate, facing: CodableVector3) -> HVACCandidateRoomVerdict {
         let center = candidate.center.simd
-        let normal = candidate.normal.simd
+        let normal = facing.simd
 
         if openings.contains(where: { Self.liesOn($0, center) }) {
             return .setAside(.onWindowOrDoor)
@@ -115,6 +139,13 @@ public struct HVACCandidateRoomRules: Sendable {
             return .setAside(.onFurniture)
         }
 
+        // Task b115: a face low on a wall that slants out of it, measured at its corners, keeps its slant on that wall.
+        // Fix round 1: measured by its four-corner sightings, center hits ignored. Fix round 2: only when they agree
+        // (`cornerFacing`); a file without that, as written before, never gets here.
+        if let corner = candidate.cornerFacing,
+           let slanted = SlantedWallFootVent.wall(center: center, normal: corner.simd, plate: SlantedWallFootVent.plate(of: candidate, facing: corner), floorY: floorY, walls: walls) {
+            return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: corner, isBehindFurniture: isBehindFurniture))
+        }
         // Task 65: a floor register at the foot of a wall keeps the floor's direction.
         if isFloorRegisterAtAWallFoot(center: center, normal: normal) {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
@@ -129,10 +160,10 @@ public struct HVACCandidateRoomRules: Sendable {
 
         let isAtCeiling = abs(ceilingY - center.y) <= HVACDetectionConstants.roomSurfaceDistanceMeters
         if isAtCeiling, simd_length(normal) > .ulpOfOne, -simd_normalize(normal).y >= Self.facingCosine {
-            return .kept(HVACCandidatePlace(surface: .ceiling, normal: candidate.normal, isBehindFurniture: isBehindFurniture))
+            return .kept(HVACCandidatePlace(surface: .ceiling, normal: facing, isBehindFurniture: isBehindFurniture))
         }
         if let facingWall {
-            return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: candidate.normal, isBehindFurniture: isBehindFurniture))
+            return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: facing, isBehindFurniture: isBehindFurniture))
         }
         let isAtAWall = walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.roomSurfaceDistanceMeters }
         return .setAside(isAtAWall || isAtCeiling ? .facesAwayFromItsSurface : .notOnARoomSurface)

@@ -170,7 +170,10 @@ extension AnnotationEditor {
             var placed = inRoom
             // Task b111: the lean the scan measured from the surface it lies on, when it is more than 15 degrees.
             // Fix round 1: only from a plane fit through four corners, never a detector box's single center hit.
-            placed.plateTiltDegrees = candidate.isMeasuredAtItsCorners ? await measuredTilt(of: placed) : nil
+            // Task b115, fix round 1: or from its four-corner sightings' own facing (`HVACCandidate.trustedFacing`), center
+            // hits ignored. Fix round 2 (review finding 2): only when that is the facing being saved, so a candidate whose
+            // normal is the mean of every sighting never gets a tilt from it.
+            placed.plateTiltDegrees = candidate.facesItsTrustedFacing ? await measuredTilt(of: placed) : nil
             annotations.hvac.append(placed)
             if let photo { annotations.photos.append(photo) }
             do {

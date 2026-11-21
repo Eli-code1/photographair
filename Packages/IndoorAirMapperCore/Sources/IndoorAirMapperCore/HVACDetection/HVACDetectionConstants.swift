@@ -46,6 +46,10 @@ public enum HVACDetectionConstants {
     /// "Points up": the measured normal's upward part. His floor registers read 0.37 to 0.66 (see
     /// above); a return at the foot of a wall seen from above reads about 0.3 and stays on the wall.
     public static let floorRegisterMinimumUpwardNormal: Float = 0.35
+    /// Task b115, fix round 1: the four-corner sightings a candidate needs before their own mean facing decides its slant
+    /// and its tilt, center hits left out. A plain minimum (one or two sightings can be a passing glance), not tuned to
+    /// any room.
+    public static let minimumCornerSightingsForFacing = 3
     /// A candidate this near to the box of a piece of furniture, or inside it, is on the furniture.
     public static let furnitureMarginMeters: Float = 0.05
     /// Task 67 (review C): a candidate on a wall, its normal within
