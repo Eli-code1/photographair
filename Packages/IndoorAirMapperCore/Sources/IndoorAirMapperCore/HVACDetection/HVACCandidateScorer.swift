@@ -202,8 +202,10 @@ public struct HVACCandidateScorer: Sendable {
             components["middleOfWall"] = -HVACDetectionConstants.wallMiddlePoints
         }
         // Task b115: a face low on a wall that slants up out of it (`SlantedWallFootVent`) keeps its measured facing,
-        // and is scored as the floor register it was scored as before, when the room rules laid it on the floor.
-        let slantsUp = normalY > sin(VentSurfaceSnapConstants.meaningfulLeanDegrees * .pi / 180)
+        // and is scored as the floor register it was scored as before, when the room rules laid it on the floor. Fix
+        // round 2 (review finding 4): the same test as rule 3b as far as the scorer can tell without the walls: its
+        // facing is its agreeing four-corner facing, and it slants as 3b asks. A raw low reading is scored as before.
+        let slantsUp = candidate.cornerFacing != nil && candidate.facesItsTrustedFacing && SlantedWallFootVent.slants(candidate.normal.simd)
         if (facesUp || slantsUp) && isNearFloor {
             components["onFloor"] = Self.isFloorRegister(candidate) ? 0 : -40
             surfaceContext = .floor

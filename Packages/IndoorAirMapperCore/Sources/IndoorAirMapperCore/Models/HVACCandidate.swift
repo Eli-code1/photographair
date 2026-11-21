@@ -114,6 +114,11 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// sighting.
     public var cornerNormal: CodableVector3?
     public var cornerSightings: Int?
+    /// Task b115, fix round 2 (review finding 1): how well its four-corner sightings agree, the length of the mean of
+    /// their unit normals (1 when every view read the same facing, less the more they differ). A slanted face is one
+    /// rigid plane, so every view reads it alike; a flat register whose far corners catch the wall reads a different
+    /// lean from every place the camera stood. Written with `cornerNormal`; nil in files written before.
+    public var cornerAgreement: Double?
 
     /// Task b111, fix round 1: true when its facing is a plane fit through four corners in every sighting: the
     /// rectangle search's own candidate, or one whose detector boxes all took a rectangle's corners. Only such a
@@ -125,24 +130,45 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
 
     /// Task b115, fix round 1 (the controller's ruling: one center hit no longer throws away a vent's four-corner
     /// readings): the mean facing of its four-corner sightings when there were at least
-    /// `minimumCornerSightingsForFacing`, its center hits ignored. Nil with fewer, and in files written before.
+    /// `minimumCornerSightingsForFacing`, its center hits ignored. Fix round 2: and only when they agree, on average
+    /// within b111's flat limit (`meaningfulLeanDegrees`) of their mean (`cornerAgreement` at least its cosine). Nil
+    /// otherwise, and in files written before.
     public var cornerFacing: CodableVector3? {
         guard let cornerNormal, let cornerSightings, cornerSightings >= HVACDetectionConstants.minimumCornerSightingsForFacing,
-              simd_length(cornerNormal.simd) > .ulpOfOne else { return nil }
+              simd_length(cornerNormal.simd) > .ulpOfOne, cornerSightingsAgree == true else { return nil }
         return cornerNormal
     }
 
-    /// Task b115, fix round 1: the facing that may give a vent its slant (`SlantedWallFootVent`) and its tilt: the
-    /// four-corner facing when there is one, else its own normal when every sighting was measured at its corners
-    /// (b111). Nil when its facing has a center hit in it and too few four-corner sightings.
+    /// Fix round 2: whether the four-corner sightings agree (see `cornerFacing`); nil when that is not known.
+    public var cornerSightingsAgree: Bool? {
+        guard let cornerAgreement, cornerAgreement.isFinite else { return nil }
+        return cornerAgreement >= Double(cos(VentSurfaceSnapConstants.meaningfulLeanDegrees * .pi / 180))
+    }
+
+    /// Task b115: the facing b111's tilt may come from. The four-corner facing when there is one (fix round 1). When
+    /// there are enough four-corner sightings to tell, and they disagree, none (fix round 2). Otherwise its own normal
+    /// when every sighting was measured at its corners (b111, unchanged), else none.
     public var trustedFacing: CodableVector3? {
-        cornerFacing ?? (isMeasuredAtItsCorners ? normal : nil)
+        if let cornerFacing { return cornerFacing }
+        if let cornerSightings, cornerSightings >= HVACDetectionConstants.minimumCornerSightingsForFacing, cornerSightingsAgree == false {
+            return nil
+        }
+        return isMeasuredAtItsCorners ? normal : nil
+    }
+
+    /// Fix round 2 (review finding 2): the tilt is taken only from the trusted facing itself. True when this candidate
+    /// faces it (within half a degree): the room rules gave it that facing, or it is its own normal. A candidate whose
+    /// normal is still the mean of every sighting, center hits in it, or a surface's facing the rules laid it flat
+    /// with, is false.
+    public var facesItsTrustedFacing: Bool {
+        guard let trusted = trustedFacing?.simd, simd_length(trusted) > .ulpOfOne, simd_length(normal.simd) > .ulpOfOne else { return false }
+        return simd_dot(simd_normalize(trusted), simd_normalize(normal.simd)) >= cos(0.5 * Float.pi / 180)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
-        case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings, cornerNormal, cornerSightings
+        case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings, cornerNormal, cornerSightings, cornerAgreement
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"

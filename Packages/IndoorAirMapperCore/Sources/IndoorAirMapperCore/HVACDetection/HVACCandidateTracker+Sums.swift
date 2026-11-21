@@ -161,7 +161,7 @@ extension HVACCandidateTracker {
 
         mutating func countCorners(of observation: HVACWorldObservation) {
             guard Self.isMeasuredAtItsCorners(observation) else { return }
-            cornerNormalSum += observation.normal
+            cornerNormalSum += simd_length(observation.normal) > .ulpOfOne ? simd_normalize(observation.normal) : .zero
             cornerSightings += 1
         }
 
@@ -400,6 +400,8 @@ extension HVACCandidateTracker {
             if cornerSightings > 0, simd_length(cornerNormalSum) > .ulpOfOne {
                 candidate.cornerNormal = CodableVector3(simd_normalize(cornerNormalSum))
                 candidate.cornerSightings = cornerSightings
+                // Fix round 2: the mean resultant length of the unit normals (each observation's normal is unit).
+                candidate.cornerAgreement = Double(min(1, simd_length(cornerNormalSum) / Float(cornerSightings)))
             }
             return candidate
         }
