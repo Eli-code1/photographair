@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // Plain data shared by HVAC detection (Task 4) and annotation editing (Task 7).
 // The tracker, scorer, and estimator that produce these values live in HVACDetection/.
@@ -120,6 +121,22 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     public var isMeasuredAtItsCorners: Bool {
         if boxSource == nil { return seenByDetector == 0 }
         return centerHitSightings == 0
+    }
+
+    /// Task b115, fix round 1 (the controller's ruling: one center hit no longer throws away a vent's four-corner
+    /// readings): the mean facing of its four-corner sightings when there were at least
+    /// `minimumCornerSightingsForFacing`, its center hits ignored. Nil with fewer, and in files written before.
+    public var cornerFacing: CodableVector3? {
+        guard let cornerNormal, let cornerSightings, cornerSightings >= HVACDetectionConstants.minimumCornerSightingsForFacing,
+              simd_length(cornerNormal.simd) > .ulpOfOne else { return nil }
+        return cornerNormal
+    }
+
+    /// Task b115, fix round 1: the facing that may give a vent its slant (`SlantedWallFootVent`) and its tilt: the
+    /// four-corner facing when there is one, else its own normal when every sighting was measured at its corners
+    /// (b111). Nil when its facing has a center hit in it and too few four-corner sightings.
+    public var trustedFacing: CodableVector3? {
+        cornerFacing ?? (isMeasuredAtItsCorners ? normal : nil)
     }
 
     private enum CodingKeys: String, CodingKey {

@@ -63,8 +63,9 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 /// 2. Inside the box of a piece of furniture, or within `furnitureMarginMeters` of its faces: out.
 ///    Stairs are not furniture: a vent can be in the wall beside them.
 /// 3b. Task b115: a face low on a wall that slants out of it (`SlantedWallFootVent`), its facing a plane fit through
-///    four corners (`HVACCandidate.isMeasuredAtItsCorners`): on that wall, with its measured normal. A center hit
-///    near the floor is not trusted, so it goes on to the rules below as before.
+///    four corners (`HVACCandidate.trustedFacing`: fix round 1, the four-corner sightings' own facing when there are
+///    at least 3, center hits ignored): on that wall, with that facing. A center hit near the floor is not trusted, so
+///    it goes on to the rules below as before.
 /// 3a. Task 65: normal pointing up, within `floorRegisterHeightMeters` of the floor and
 ///    `floorRegisterWallDistanceMeters` of a wall: a floor register at the wall's foot, on the floor.
 ///    Task 67: not a candidate on a wall (its normal within `behindFurnitureMaximumDegreesFromLevel`
@@ -119,9 +120,10 @@ public struct HVACCandidateRoomRules: Sendable {
         }
 
         // Task b115: a face low on a wall that slants out of it, measured at its corners, keeps its slant on that wall.
-        if candidate.isMeasuredAtItsCorners,
-           let slanted = SlantedWallFootVent.wall(center: center, normal: normal, plate: SlantedWallFootVent.plate(of: candidate), floorY: floorY, walls: walls) {
-            return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: candidate.normal, isBehindFurniture: isBehindFurniture))
+        // Fix round 1: measured by its four-corner sightings, center hits ignored (`trustedFacing`).
+        if let facing = candidate.trustedFacing,
+           let slanted = SlantedWallFootVent.wall(center: center, normal: facing.simd, plate: SlantedWallFootVent.plate(of: candidate, facing: facing), floorY: floorY, walls: walls) {
+            return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: facing, isBehindFurniture: isBehindFurniture))
         }
         // Task 65: a floor register at the foot of a wall keeps the floor's direction.
         if isFloorRegisterAtAWallFoot(center: center, normal: normal) {
@@ -137,13 +139,20 @@ public struct HVACCandidateRoomRules: Sendable {
 
         let isAtCeiling = abs(ceilingY - center.y) <= HVACDetectionConstants.roomSurfaceDistanceMeters
         if isAtCeiling, simd_length(normal) > .ulpOfOne, -simd_normalize(normal).y >= Self.facingCosine {
-            return .kept(HVACCandidatePlace(surface: .ceiling, normal: candidate.normal, isBehindFurniture: isBehindFurniture))
+            return .kept(HVACCandidatePlace(surface: .ceiling, normal: keptFacing(of: candidate), isBehindFurniture: isBehindFurniture))
         }
         if let facingWall {
-            return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: candidate.normal, isBehindFurniture: isBehindFurniture))
+            return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: keptFacing(of: candidate), isBehindFurniture: isBehindFurniture))
         }
         let isAtAWall = walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.roomSurfaceDistanceMeters }
         return .setAside(isAtAWall || isAtCeiling ? .facesAwayFromItsSurface : .notOnARoomSurface)
+    }
+
+    /// Task b115, fix round 1: a wall or ceiling vent keeps its measured facing; that is its four-corner sightings' own
+    /// when it has enough of them, so the tilt b111 takes from the saved facing is theirs and the drawn plate matches it.
+    /// Which surface it is on is still decided by the mean of every sighting, as before.
+    private func keptFacing(of candidate: HVACCandidate) -> CodableVector3 {
+        candidate.cornerFacing ?? candidate.normal
     }
 
     /// Task 65: the normal points up (`floorRegisterMinimumUpwardNormal`), the center is within

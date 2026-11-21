@@ -144,6 +144,26 @@ extension HVACCandidateTracker {
         /// and those laid on the plane of the box's center.
         var tightBoxSightings = 0
         var planeBoxSightings = 0
+        /// Task b115, fix round 1: the normals of the four-corner sightings only (the rectangle search's own, and the
+        /// detector's boxes that took a rectangle's corners), and how many.
+        var cornerNormalSum = SIMD3<Float>.zero
+        var cornerSightings = 0
+
+        /// A plane fit through four corners: a rectangle of the rectangle search, or a detector box that took one's
+        /// corners. A detector box with no word on its corners is not.
+        static func isMeasuredAtItsCorners(_ observation: HVACWorldObservation) -> Bool {
+            switch observation.boxSource {
+            case .rectangle: return true
+            case .detectorPlane: return false
+            case nil: return observation.source == .rectangle
+            }
+        }
+
+        mutating func countCorners(of observation: HVACWorldObservation) {
+            guard Self.isMeasuredAtItsCorners(observation) else { return }
+            cornerNormalSum += observation.normal
+            cornerSightings += 1
+        }
 
         /// Task 65: most of the detector's sightings; a tie goes to the tight corners. Nil while
         /// no sighting said where its box came from.
@@ -284,6 +304,7 @@ extension HVACCandidateTracker {
             shapeCounts = []
             bestDetectorConfidence = nil
             countSourceAndShape(of: observation)
+            countCorners(of: observation)
         }
 
         mutating func absorb(_ observation: HVACWorldObservation) {
@@ -309,6 +330,7 @@ extension HVACCandidateTracker {
 
             observationCount += 1
             countSourceAndShape(of: observation)
+            countCorners(of: observation)
             centerSum += observation.center
             normalSum += observation.normal
             planeFitErrorSum += observation.planeFitErrorMeters
@@ -374,6 +396,11 @@ extension HVACCandidateTracker {
             candidate.boxSource = boxSource
             // Task b111, fix round 1: written with the box source, 0 included.
             candidate.centerHitSightings = boxSource == nil ? nil : planeBoxSightings
+            // Task b115, fix round 1: written only when a sighting was measured at its corners.
+            if cornerSightings > 0, simd_length(cornerNormalSum) > .ulpOfOne {
+                candidate.cornerNormal = CodableVector3(simd_normalize(cornerNormalSum))
+                candidate.cornerSightings = cornerSightings
+            }
             return candidate
         }
 

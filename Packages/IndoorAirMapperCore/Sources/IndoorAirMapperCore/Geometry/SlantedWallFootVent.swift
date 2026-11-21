@@ -5,9 +5,11 @@ import simd
 /// slants back toward the wall: Review in 3D laid it flat on the floor). A vent low on a wall whose face slants out of
 /// that wall: neither flat on the floor nor flat on the wall. The room rules keep such a candidate on the wall with
 /// its measured facing when that facing is a plane fit through four corners (`HVACCandidate.isMeasuredAtItsCorners`,
-/// b111's test), and `VentSurfaceSnap` lays a vent saved so on that wall's foot.
+/// b111's test), and `VentSurfaceSnap` lays a vent saved so on that wall's foot. Fix round 1: that facing is
+/// `HVACCandidate.trustedFacing`, so a vent seen at its corners at least 3 times keeps its slant though the detector
+/// also laid a box on its center hit.
 ///
-/// The rule, every number an existing one:
+/// The rule, every number an existing one but fix round 1's minimum of 3 four-corner sightings:
 /// - the center within `floorRegisterHeightMeters` of the floor and `floorRegisterWallDistanceMeters` of the wall (the
 ///   reach of task 65's floor register at the foot of a wall);
 /// - the facing's level part points into the room from that wall, within `roomSurfaceFacingDegrees`;
@@ -87,9 +89,11 @@ public enum SlantedWallFootVent {
         return wall(center: center, normal: normal, plate: plate, floorY: floorY, walls: geometry.surfaces.filter { $0.kind == .wall })
     }
 
-    /// The candidate as it would be saved (`HVACCandidate.confirmedTransform`).
-    static func plate(of candidate: HVACCandidate) -> Plate? {
-        guard let transform = try? candidate.confirmedTransform() else { return nil }
+    /// The candidate as it would be saved facing `facing` (`HVACCandidate.confirmedTransform`).
+    static func plate(of candidate: HVACCandidate, facing: CodableVector3) -> Plate? {
+        var facingSo = candidate
+        facingSo.normal = facing
+        guard let transform = try? facingSo.confirmedTransform() else { return nil }
         return Plate(transform: transform, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters))
     }
 
