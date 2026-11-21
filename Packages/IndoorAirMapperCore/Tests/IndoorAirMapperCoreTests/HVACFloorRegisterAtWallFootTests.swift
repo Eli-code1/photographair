@@ -9,9 +9,10 @@ import simd
 /// and 2, z = -1.5 and 1.5; the owner's data never enters the repository): it was saved 0.075 m
 /// above the floor and 0.012 m from the wall, 0.32 by 0.07 m; the detector's candidate of it was
 /// 0.094 m above the floor and 0.05 m from the wall with the normal 0.67 up and 0.74 toward the room.
-/// Task b115: these readings are not plane fits through four corners (the saved register's normal
-/// is not known, the other was the detector's box), so each candidate here is a detector box laid on
-/// its center hit. A slant measured at four corners is a slanted face low on the wall and keeps its
+/// Task b115: the saved register was a rectangle candidate (four corners) whose normal was not kept,
+/// the other was the detector's box; each candidate here is a detector box laid on its center hit, so
+/// it pins what an untrusted reading does. The four-corner reading of the register is in
+/// SlantedLowVentTests (fix round 2: its views disagree, so it stays flat). A slant measured at four corners is a slanted face low on the wall and keeps its
 /// slant there (SlantedLowVentTests).
 final class HVACFloorRegisterAtWallFootTests: XCTestCase {
     private func rules() throws -> HVACCandidateRoomRules {

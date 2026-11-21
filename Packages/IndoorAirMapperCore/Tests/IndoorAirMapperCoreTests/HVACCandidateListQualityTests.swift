@@ -86,7 +86,11 @@ final class HVACCandidateListQualityTests: XCTestCase {
         centerHit.boxSource = .detectorPlane
         centerHit.seenByDetector = 154
         centerHit.centerHitSightings = 154
-        let corners = candidate(SIMD3(0.5, 0.07, -1.35), normal: slant, width: 0.31, height: 0.07, grille: 0.46, sightings: 154)
+        var corners = candidate(SIMD3(0.5, 0.07, -1.35), normal: slant, width: 0.31, height: 0.07, grille: 0.46, sightings: 154)
+        // Fix round 2: every view read the same facing.
+        corners.cornerNormal = CodableVector3(slant)
+        corners.cornerSightings = 154
+        corners.cornerAgreement = 1
         let floorRow = try XCTUnwrap(build([centerHit], geometry: try geometry()).likely.first)
         let slantRow = try XCTUnwrap(build([corners], geometry: try geometry()).likely.first)
         for row in [floorRow, slantRow] {
