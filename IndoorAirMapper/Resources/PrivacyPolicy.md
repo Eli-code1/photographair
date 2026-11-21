@@ -53,7 +53,7 @@ Everything the app works out from pictures and rooms runs on the iPad: the vent 
 
 ## How pictures are checked
 
-A picture goes to the lab only after you've looked at it. The iPad first marks the pictures it thinks show a person or readable text as "Stays on this iPad". Then you look, change any mark, and tap Done. Only the pictures you left as "can go" are sent. The iPad's look can miss part of a person, such as a hand at the edge of a picture, so your look decides. If you see a person in a picture that was sent, tell us and we'll delete it, as described under Asking for your data to be deleted.
+A picture goes to the lab only after you've looked at it. The iPad first marks the pictures it thinks show a person or readable text as "Stays on this iPad". Then you look, change any mark, and tap Done. Only the pictures you left as "Will be uploaded" are sent. The iPad's look can miss part of a person, such as a hand at the edge of a picture, so your look decides. If you see a person in a picture that was sent, tell us and we'll delete it, as described under Asking for your data to be deleted.
 
 ## How we use it
 

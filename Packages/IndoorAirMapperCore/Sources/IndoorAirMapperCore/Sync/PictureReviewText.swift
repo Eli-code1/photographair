@@ -9,14 +9,16 @@ public enum PictureReviewText {
     public static let screenHint = "Tap any picture that shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information, so it stays on this iPad. The iPad has already marked some, but it can miss things, so look at each one."
     public static let looking = "Looking through the pictures"
     public static let staysBadge = "Stays on this iPad"
-    static let goesToLabLabel = "Can go to the lab"
+    /// The owner, 2026-11-20: "instead of 'can go' say 'will be uploaded'". With sending off nothing is uploaded (a
+    /// picture left as it is can only go in a file the person shares), so the words stay "can go" there.
+    static let goesToLabLabel = "Will be uploaded"
     static let goesLabel = "Can go"
     public static let doneButton = "Done"
     public static let laterButton = "Not Now"
 
     /// What VoiceOver says for a picture on the grid. It names the lab only when this iPad really
     /// sends there. With sending off a picture left as it is can still go in a shared file, so the
-    /// words are the same "can go" as the line over the grid.
+    /// words are the same as the line over the grid.
     public static func tileLabel(stays: Bool, sendingToLab: Bool) -> String {
         if stays { return staysBadge }
         return sendingToLab ? goesToLabLabel : goesLabel
@@ -27,13 +29,14 @@ public enum PictureReviewText {
         "\(waiting) \(waiting == 1 ? "picture waits" : "pictures wait"). Mark any that show someone or their information, so they stay on this iPad."
     }
 
-    /// The line over the grid: "4 stay on this iPad, 32 can go."
-    public static func tally(stays: Int, goes: Int) -> String {
-        "\(stays) \(stays == 1 ? "stays" : "stay") on this iPad, \(goes) can go."
+    /// The line over the grid: "4 stay on this iPad, 32 will be uploaded." With sending off, "32 can go."
+    public static func tally(stays: Int, goes: Int, sendingToLab: Bool) -> String {
+        "\(stays) \(stays == 1 ? "stays" : "stay") on this iPad, \(goes) \(sendingToLab ? "will be uploaded" : "can go")."
     }
 
     public static var allTexts: [String] {
         [cardTitle, cardButton, screenTitle, screenHint, looking, staysBadge, goesToLabLabel, goesLabel, doneButton, laterButton,
-         cardDetail(waiting: 1), cardDetail(waiting: 36), tally(stays: 1, goes: 1), tally(stays: 4, goes: 32)]
+         cardDetail(waiting: 1), cardDetail(waiting: 36), tally(stays: 1, goes: 1, sendingToLab: true), tally(stays: 4, goes: 32, sendingToLab: true),
+         tally(stays: 4, goes: 32, sendingToLab: false)]
     }
 }

@@ -198,7 +198,7 @@ the lab."
 
 The owner: "any photos with any people in them are not uploaded". A picture of a room (a photo, a scan picture, an
 answered picture) goes to the lab only once a person has looked at it on the room's Check pictures screen and left it
-as "can go". Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
+as "Will be uploaded" (the screen says "can go" while sending is off). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
 The room screen shows a card, "Check the pictures before they're uploaded", while any picture waits. Its screen shows the

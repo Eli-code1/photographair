@@ -126,6 +126,33 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertFalse(paths.contains("dataset-frames/frame-0001.jpg"))
     }
 
+    /// The owner, 2026-11-20: "make sure if i scanned again that new pics would get checked and uploaded". The room was
+    /// checked and sent; a second scan adds pictures. Only the new ones wait for a look, the reminders count them, and
+    /// after that look and Done they go too.
+    func testASecondScansPicturesWaitForTheirOwnLookAndThenGo() async throws {
+        let made = try await makeRoom()
+        let first = PictureReview.pictures(inRoomDirectory: made.directory)
+        try PictureReview.record(Dictionary(uniqueKeysWithValues: first.map { ($0.sha256, PictureDecision.send) }), directory: made.directory)
+        XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory), [])
+
+        let frames = made.directory.appendingPathComponent(DatasetFrames.folderName, isDirectory: true)
+        try Data("the same room, scanned again".utf8).write(to: frames.appendingPathComponent("frame-0004.jpg"))
+        try JSONCoding.encoder().encode(SyncTestFixtures.scanSidecar()).write(to: frames.appendingPathComponent("frame-0004.json"))
+        XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory).map(\.relativePath), ["dataset-frames/frame-0004.jpg"])
+        XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: made.directory, hashes: PictureHashCache()), 1, "the reminders count it")
+        var paths = try await sent(made)
+        XCTAssertTrue(paths.contains("dataset-frames/frame-0001.jpg"), "what was checked before still goes")
+        XCTAssertFalse(paths.contains("dataset-frames/frame-0004.jpg"), "the new picture waits for a look")
+
+        let marks = await PictureReview.firstMarks(for: PictureReview.waiting(inRoomDirectory: made.directory), directory: made.directory,
+                                                   checker: StubChecker(), textChecker: NoText())
+        try PictureReview.record(marks, directory: made.directory)
+        paths = try await sent(made)
+        XCTAssertTrue(paths.contains("dataset-frames/frame-0004.jpg"), "after the look and Done it goes")
+        XCTAssertTrue(paths.contains("dataset-frames/frame-0004.json"))
+        XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory), [])
+    }
+
     func testEachPictureIsCheckedOnce() async throws {
         let made = try await makeRoom()
         let checker = StubChecker()

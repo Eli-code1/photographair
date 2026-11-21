@@ -29,7 +29,7 @@ saved on the iPad, and, if you agree, sent to the research lab.
    screen and the project screen also say how many pictures wait, with **Check Pictures** right under the line, and
    Settings shows "12 pictures wait for your check" until you do. The iPad marks the pictures it thinks show a person or
    readable text as "Stays on this iPad". Look through them, tap any it missed, and tap Done. Only the pictures you
-   leave as "can go" are sent.
+   leave as "Will be uploaded" are sent. Scan the room again and its new pictures wait for their own check.
 
 ## Keeping your rooms safe
 

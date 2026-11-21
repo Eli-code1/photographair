@@ -39,7 +39,7 @@ struct PictureReviewView: View {
                         }
                         .accessibilityIdentifier("pictureReview.looking")
                     } else {
-                        Text(PictureReviewText.tally(stays: count(.stays), goes: count(.send)))
+                        Text(PictureReviewText.tally(stays: count(.stays), goes: count(.send), sendingToLab: sendingToLab))
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("pictureReview.tally")
                         ForEach(groups) { group in

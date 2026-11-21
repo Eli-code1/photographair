@@ -155,13 +155,20 @@ final class PictureTextCheckTests: XCTestCase {
     }
 
     /// What VoiceOver says for a tile. The lab is named only when the iPad really sends; with sending
-    /// off the picture can still go in a shared file, and the words match the "can go" over the grid.
+    /// off the picture can still go in a shared file, and the words match the line over the grid.
     func testATileSaysWhatItsMarkMeansWhetherSendingIsOnOrOff() {
-        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: true), "Can go to the lab")
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: true), "Will be uploaded")
         XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: false), "Can go")
         XCTAssertEqual(PictureReviewText.tileLabel(stays: true, sendingToLab: true), "Stays on this iPad")
         XCTAssertEqual(PictureReviewText.tileLabel(stays: true, sendingToLab: false), "Stays on this iPad")
         XCTAssertFalse(PictureReviewText.tileLabel(stays: false, sendingToLab: false).lowercased().contains("lab"))
+    }
+
+    /// The owner, 2026-11-20: "instead of 'can go' say 'will be uploaded'". Only true while the iPad sends.
+    func testTheLineOverTheGridSaysWhatWillBeUploaded() {
+        XCTAssertEqual(PictureReviewText.tally(stays: 4, goes: 32, sendingToLab: true), "4 stay on this iPad, 32 will be uploaded.")
+        XCTAssertEqual(PictureReviewText.tally(stays: 1, goes: 1, sendingToLab: true), "1 stays on this iPad, 1 will be uploaded.")
+        XCTAssertEqual(PictureReviewText.tally(stays: 1, goes: 2, sendingToLab: false), "1 stays on this iPad, 2 can go.")
     }
 
     func testTheScreenDoesNotSayHowTheMarksWereMade() {
