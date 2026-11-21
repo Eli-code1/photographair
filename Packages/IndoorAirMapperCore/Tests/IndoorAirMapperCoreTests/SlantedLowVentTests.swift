@@ -201,6 +201,113 @@ final class SlantedLowVentTests: XCTestCase {
         try assertFlatOnTheFloor(onTheFloor, "a register on the floor reading a slant")
     }
 
+    // MARK: Fix round 1: the four-corner sightings' own facing, center hits ignored
+
+    /// The controller's ruling: one center hit no longer throws away a vent's four-corner readings. A candidate keeps
+    /// the mean facing of its four-corner sightings and their count; with at least 3 of them that facing decides the
+    /// slant and the tilt.
+    private func mixed(cornerFacing: SIMD3<Float>, cornerSightings: Int?, centerHitFacing: SIMD3<Float>, centerHits: Int, at center: SIMD3<Float>? = nil) -> HVACCandidate {
+        let corners = max(cornerSightings ?? 12, 0)
+        let mean = simd_normalize(Float(corners) * simd_normalize(cornerFacing) + Float(centerHits) * simd_normalize(centerHitFacing))
+        var made = candidate(at: center ?? kickBoxCenter, normal: mean)
+        made.observationCount = corners + centerHits
+        made.seenByDetector = centerHits
+        made.boxSource = .detectorPlane
+        made.centerHitSightings = centerHits
+        if let cornerSightings {
+            made.cornerNormal = CodableVector3(simd_normalize(cornerFacing))
+            made.cornerSightings = cornerSightings
+        }
+        return made
+    }
+
+    func testASlantedVentWithTwelveCornerSightingsAndThreeCenterHitsKeepsItsSlant() async throws {
+        let measured = slanted(40)
+        let vent = mixed(cornerFacing: measured, cornerSightings: 12, centerHitFacing: up, centerHits: 3)
+        let place = try place(of: vent)
+        guard case .wall = place.surface else { return XCTFail("on the wall's foot") }
+        XCTAssertLessThan(degrees(between: place.normal.simd, measured), 0.01, "the four-corner facing, center hits ignored")
+        let saved = try await saved(vent)
+        XCTAssertEqual(saved.plateTiltDegrees, 40, "the tilt is the four-corner facing's lean from the wall")
+        XCTAssertLessThan(degrees(between: try XCTUnwrap(saved.surfaceNormal?.simd), measured), 0.01)
+        let pose = try XCTUnwrap(VentSurfaceSnap.pose(for: saved, geometry: try room()))
+        XCTAssertEqual(pose.surface, .wall)
+        XCTAssertEqual(pose.tiltDegrees, 40)
+        XCTAssertLessThan(degrees(between: pose.plateNormal, measured), 0.5, "drawn as the tilt says")
+    }
+
+    func testWithOnlyTwoCornerSightingsItStaysFlat() async throws {
+        let vent = mixed(cornerFacing: slanted(40), cornerSightings: 2, centerHitFacing: up, centerHits: 3)
+        try assertFlatOnTheFloor(vent, "2 four-corner sightings are too few, and it has center hits")
+        let saved = try await saved(vent)
+        XCTAssertNil(saved.plateTiltDegrees)
+    }
+
+    func testAFlatFloorRegisterWhoseCornerSightingsReadStraightUpStaysFlat() async throws {
+        let nearlyUp = simd_normalize(cos(8 * Float.pi / 180) * up + sin(8 * Float.pi / 180) * intoRoom)
+        let register = mixed(cornerFacing: nearlyUp, cornerSightings: 40, centerHitFacing: slanted(30), centerHits: 3, at: SIMD3(-1.85, 0.03, -0.3))
+        try assertFlatOnTheFloor(register, "its corners read 8 degrees from straight up")
+        let saved = try await saved(register)
+        XCTAssertNil(saved.plateTiltDegrees)
+    }
+
+    func testAnOlderMixedCandidateWithoutTheNewFieldsBehavesAsBefore() async throws {
+        let older = mixed(cornerFacing: slanted(40), cornerSightings: nil, centerHitFacing: up, centerHits: 3)
+        XCTAssertNil(older.cornerNormal)
+        try assertFlatOnTheFloor(older, "an older file: one center hit keeps it flat, as b111 ruled")
+        let saved = try await saved(older)
+        XCTAssertNil(saved.plateTiltDegrees)
+    }
+
+    /// The same facing gives b111's tilt to a wall vent higher up, so the drawn plate matches the tilt.
+    func testAHighWallVentWithCenterHitsTakesItsTiltFromItsCornerSightings() async throws {
+        let wallFacing = intoRoom
+        let leaning = simd_normalize(cos(30 * Float.pi / 180) * wallFacing - sin(30 * Float.pi / 180) * up)
+        let high = mixed(cornerFacing: leaning, cornerSightings: 12, centerHitFacing: wallFacing, centerHits: 3, at: SIMD3(wallX + 0.03, 2.2, 0.4))
+        let saved = try await saved(high)
+        XCTAssertEqual(saved.plateTiltDegrees, 30)
+        let pose = try XCTUnwrap(VentSurfaceSnap.pose(for: saved, geometry: try room()))
+        XCTAssertLessThan(degrees(between: pose.plateNormal, leaning), 0.5)
+    }
+
+    // MARK: Fix round 1: the tracker keeps the four-corner sums
+
+    private func sighting(normal: SIMD3<Float>, boxSource: HVACBoxSource?, source: HVACCandidateSource, at timestamp: TimeInterval) -> HVACWorldObservation {
+        var made = HVACWorldObservation(
+            center: kickBoxCenter, normal: simd_normalize(normal), widthMeters: 0.25, heightMeters: 0.10,
+            planeFitErrorMeters: 0.002, visionConfidence: 0.9, timestamp: timestamp, widthDirection: SIMD3(0, 0, 1)
+        )
+        made.boxSource = boxSource
+        made.source = source
+        return made
+    }
+
+    func testTheTrackerKeepsTheFourCornerFacingAndTheFileWritesItOnlyWhenThereIsOne() throws {
+        let corners = slanted(40)
+        let centerHit = slanted(55)
+        var tracker = HVACCandidateTracker()
+        tracker.ingest(sighting(normal: corners, boxSource: nil, source: .rectangle, at: 0))
+        tracker.ingest(sighting(normal: centerHit, boxSource: .detectorPlane, source: .detector, at: 1))
+        tracker.ingest(sighting(normal: corners, boxSource: .rectangle, source: .detector, at: 2))
+        tracker.ingest(sighting(normal: corners, boxSource: nil, source: .rectangle, at: 3))
+        let mixedCandidate = try XCTUnwrap(tracker.candidates.first)
+        XCTAssertEqual(mixedCandidate.observationCount, 4)
+        XCTAssertEqual(mixedCandidate.cornerSightings, 3, "the rectangle search's own and the detector box that took a rectangle's corners")
+        XCTAssertLessThan(degrees(between: try XCTUnwrap(mixedCandidate.cornerNormal?.simd), corners), 0.01)
+        XCTAssertGreaterThan(degrees(between: mixedCandidate.normal.simd, corners), 1, "the candidate's own normal is the mean of every sighting, as before")
+        let decoded = try JSONCoding.decoder().decode(HVACCandidate.self, from: JSONCoding.encoder().encode(mixedCandidate))
+        XCTAssertEqual(decoded, mixedCandidate)
+
+        var centerOnly = HVACCandidateTracker()
+        centerOnly.ingest(sighting(normal: centerHit, boxSource: .detectorPlane, source: .detector, at: 0))
+        let hits = try XCTUnwrap(centerOnly.candidates.first)
+        XCTAssertNil(hits.cornerNormal)
+        XCTAssertNil(hits.cornerSightings)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(hits)) as? [String: Any])
+        XCTAssertNil(object["cornerNormal"])
+        XCTAssertNil(object["cornerSightings"])
+    }
+
     // MARK: Vents saved before stay as they are
 
     private func savedVent(normal: SIMD3<Float>, tilt: Int? = nil) throws -> HVACAnnotation {

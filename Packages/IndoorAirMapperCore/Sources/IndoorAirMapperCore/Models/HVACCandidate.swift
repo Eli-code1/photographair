@@ -107,6 +107,13 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// written before.
     public var centerHitSightings: Int?
 
+    /// Task b115, fix round 1: the mean facing of its four-corner sightings only (the rectangle search's own, and detector
+    /// boxes that took a rectangle's corners), center hits left out, and how many there were. Written only when there
+    /// was at least one; nil in files written before, which then behave as before. `normal` stays the mean of every
+    /// sighting.
+    public var cornerNormal: CodableVector3?
+    public var cornerSightings: Int?
+
     /// Task b111, fix round 1: true when its facing is a plane fit through four corners in every sighting: the
     /// rectangle search's own candidate, or one whose detector boxes all took a rectangle's corners. Only such a
     /// facing gives a vent its tilt. An older file that doesn't say counts as not measured that way.
@@ -118,7 +125,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
-        case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings
+        case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings, cornerNormal, cornerSightings
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"
