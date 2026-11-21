@@ -88,7 +88,8 @@ measured as a plane through four corners counts. A detector box laid on its sing
 the tracker counts those sightings (`centerHitSightings` in `hvac-candidates.json`, written whenever the detector said
 where its boxes came from, 0 included), and a candidate with any of them, or an older file that doesn't say, is saved
 flat. The rectangle search's own candidates, and detector boxes that took a rectangle's corners, are measured at their
-corners (`HVACCandidate.isMeasuredAtItsCorners`).
+corners (`HVACCandidate.isMeasuredAtItsCorners`). Task b115, fix round 1: a candidate with at least 3 four-corner
+sightings takes its tilt from their own mean facing, its center hits left out (`HVACCandidate.trustedFacing`).
 
 When a vent the scan found is saved, its facing was measured at its corners, and it leans more than 15 degrees from the wall, floor or ceiling of the room model it lies on (`VentSurfaceSnap`), the lean is saved as `plateTiltDegrees`, rounded to whole degrees. Review in 3D then draws its plate tilted that way (with its back edge on the surface, no "Shown flat" note), the direction control is built on the tilted plate ("Straight out" is out of the slanted grate), and the airflow estimate leaves it along its measured facing as before. A vent placed by hand never gets a tilt, and moving a vent with Move drops it; a turn in its plane or a typed position keeps it. The plate faces its measured `surfaceNormal` against today's room model, and is drawn flat when that no longer leans more than 15 degrees (a new scan turned the wall; fix round 2). The annotated USD export draws every vent the same way (fix round 2). There is no control for it on any screen.
 
@@ -100,17 +101,19 @@ Now a candidate is a slanted face low on a wall (`SlantedWallFootVent`) when all
 
 | Test | Number |
 |---|---|
-| Its facing is a plane fit through four corners in every sighting (`HVACCandidate.isMeasuredAtItsCorners`, b111's test) | none: one center hit and it is not |
+| Its facing is a plane fit through four corners: the mean of its four-corner sightings when it has at least 3 of them, center hits left out (fix round 1); with fewer, every sighting must be one (`HVACCandidate.trustedFacing`) | 3 four-corner sightings, a plain minimum, not tuned to any room |
 | Its center is near the floor and near a wall | within 25 cm of the floor and 20 cm of the wall (task 65's reach) |
 | Its facing's level part points into the room from that wall | within 35 degrees (`roomSurfaceFacingDegrees`) |
 | It leans up from level, and from straight up, by more than b111's flat limit | more than 15 degrees each, in whole degrees |
 | The grille as measured lies wholly in the room | no corner behind the wall or under the floor |
 
-The last test keeps a grille flush with its wall that reads a lean (the return behind a futon of task 67 read 19.5 degrees up 2 mm off its wall) and a register lying on the floor from being taken for a slanted face: a face that really slants out of a wall stands in front of it. No new number was made for any of it.
+The last test keeps a grille flush with its wall that reads a lean (the return behind a futon of task 67 read 19.5 degrees up 2 mm off its wall) and a register lying on the floor from being taken for a slanted face: a face that really slants out of a wall stands in front of it. The only new number is fix round 1's minimum of 3 four-corner sightings.
 
-Such a candidate stays on that wall with its measured facing (rule 3b of `HVACCandidateRoomRules`, before task 65's floor register). When it is saved its lean from the wall is its `plateTiltDegrees` (b111), and `VentSurfaceSnap` lays it on that wall's foot, however far up it faces, so Review in 3D and the annotated USD export draw it tilted with its back edge on the wall (`poseIs` "tilted on its wall as the scan measured it"). The direction control is built on the slanted plate, and the airflow leaves it along its measured facing. The plate is drawn on the wall, as every vent is drawn on its surface; the position the scan measured (the box's face can stand some centimeters out from the wall) stays in annotations.json. The list scores it as before (within 15 cm of the floor it gets the floor register's points and "Floor" in the list), so its place in the list does not change.
+Such a candidate stays on that wall with its measured facing (rule 3b of `HVACCandidateRoomRules`, before task 65's floor register). When it is saved its lean from the wall is its `plateTiltDegrees` (b111), and `VentSurfaceSnap` lays it on that wall's foot, however far up it faces, so Review in 3D and the annotated USD export draw it tilted with its back edge on the wall (`poseIs` "tilted on its wall as the scan measured it"). The direction control is built on the slanted plate, and the airflow leaves it along its measured facing. The plate is drawn on the wall, as b111 draws every vent on its surface; the position the scan measured (the box's face can stand some centimeters out from the wall) stays in annotations.json, in the vent's recorded pose. The list scores it as before (within 15 cm of the floor it gets the floor register's points and "Floor" in the list), so its place in the list does not change.
 
-Unchanged: a candidate with a center hit, or one within 15 degrees of straight up, is a floor register lying flat, as before; one in the middle of the floor lies flat on it; a vent saved before this task, and any vent without a tilt, is drawn exactly as before. Nothing rewrites a saved vent.
+Fix round 1 (the controller's ruling: one center hit must not throw away a vent's four-corner readings). The tracker keeps a second mean facing, of the four-corner sightings only (the rectangle search's own, and detector boxes that took a rectangle's corners), with their count: `cornerNormal` and `cornerSightings` in `hvac-candidates.json`, written only when there was at least one such sighting. The candidate's `normal` stays the mean of every sighting, as before. With at least 3 four-corner sightings, that facing decides this rule (center hits ignored) and is the facing a wall, ceiling or slanted vent is kept and saved with, so b111's `plateTiltDegrees` and the drawn plate both follow it. Which wall or ceiling a vent is on is still decided by the mean of every sighting. With fewer than 3, or in a file written before, all is as before (one center hit and the facing is not trusted).
+
+Unchanged: a candidate whose facing is not trusted, or one within 15 degrees of straight up, is a floor register lying flat, as before; one in the middle of the floor lies flat on it; a vent saved before this task, and any vent without a tilt, is drawn exactly as before. Nothing rewrites a saved vent.
 
 ## Scan pictures for the dataset
 
