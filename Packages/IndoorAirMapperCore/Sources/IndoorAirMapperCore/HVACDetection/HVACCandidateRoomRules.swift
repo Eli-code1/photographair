@@ -36,7 +36,7 @@ public enum HVACRoomSurfaceID: Hashable, Sendable {
 }
 
 /// Where a kept candidate is: its surface, and the normal it is scored with. Near the floor that
-/// is the normal of the surface, not the measured one.
+/// is the normal of the surface, not the measured one, except for a slanted face measured at its corners (task b115).
 public struct HVACCandidatePlace: Equatable, Sendable {
     public var surface: HVACRoomSurfaceID
     public var normal: CodableVector3
@@ -62,6 +62,9 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 /// 1. On a window, a door, or an opening: out.
 /// 2. Inside the box of a piece of furniture, or within `furnitureMarginMeters` of its faces: out.
 ///    Stairs are not furniture: a vent can be in the wall beside them.
+/// 3b. Task b115: a face low on a wall that slants out of it (`SlantedWallFootVent`), its facing a plane fit through
+///    four corners (`HVACCandidate.isMeasuredAtItsCorners`): on that wall, with its measured normal. A center hit
+///    near the floor is not trusted, so it goes on to the rules below as before.
 /// 3a. Task 65: normal pointing up, within `floorRegisterHeightMeters` of the floor and
 ///    `floorRegisterWallDistanceMeters` of a wall: a floor register at the wall's foot, on the floor.
 ///    Task 67: not a candidate on a wall (its normal within `behindFurnitureMaximumDegreesFromLevel`
@@ -115,6 +118,11 @@ public struct HVACCandidateRoomRules: Sendable {
             return .setAside(.onFurniture)
         }
 
+        // Task b115: a face low on a wall that slants out of it, measured at its corners, keeps its slant on that wall.
+        if candidate.isMeasuredAtItsCorners,
+           let slanted = SlantedWallFootVent.wall(center: center, normal: normal, plate: SlantedWallFootVent.plate(of: candidate), floorY: floorY, walls: walls) {
+            return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: candidate.normal, isBehindFurniture: isBehindFurniture))
+        }
         // Task 65: a floor register at the foot of a wall keeps the floor's direction.
         if isFloorRegisterAtAWallFoot(center: center, normal: normal) {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))

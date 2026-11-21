@@ -201,7 +201,10 @@ public struct HVACCandidateScorer: Sendable {
            (candidate.meanGrilleScore ?? 0) < HVACDetectionConstants.wallMiddleExemptGrilleScore {
             components["middleOfWall"] = -HVACDetectionConstants.wallMiddlePoints
         }
-        if facesUp && isNearFloor {
+        // Task b115: a face low on a wall that slants up out of it (`SlantedWallFootVent`) keeps its measured facing,
+        // and is scored as the floor register it was scored as before, when the room rules laid it on the floor.
+        let slantsUp = normalY > sin(VentSurfaceSnapConstants.meaningfulLeanDegrees * .pi / 180)
+        if (facesUp || slantsUp) && isNearFloor {
             components["onFloor"] = Self.isFloorRegister(candidate) ? 0 : -40
             surfaceContext = .floor
         }
