@@ -9,6 +9,10 @@ import simd
 /// and 2, z = -1.5 and 1.5; the owner's data never enters the repository): it was saved 0.075 m
 /// above the floor and 0.012 m from the wall, 0.32 by 0.07 m; the detector's candidate of it was
 /// 0.094 m above the floor and 0.05 m from the wall with the normal 0.67 up and 0.74 toward the room.
+/// Task b115: these readings are not plane fits through four corners (the saved register's normal
+/// is not known, the other was the detector's box), so each candidate here is a detector box laid on
+/// its center hit. A slant measured at four corners is a slanted face low on the wall and keeps its
+/// slant there (SlantedLowVentTests).
 final class HVACFloorRegisterAtWallFootTests: XCTestCase {
     private func rules() throws -> HVACCandidateRoomRules {
         let geometry = RoomGeometry(
@@ -18,11 +22,15 @@ final class HVACFloorRegisterAtWallFootTests: XCTestCase {
     }
 
     private func candidate(at center: SIMD3<Float>, normal: SIMD3<Float>, width: Float = 0.32, height: Float = 0.07) -> HVACCandidate {
-        HVACCandidate(
+        var made = HVACCandidate(
             center: CodableVector3(center), normal: CodableVector3(simd_normalize(normal)),
             widthMeters: width, heightMeters: height, observationCount: 21, positionSpreadMeters: 0.13,
             meanPlaneFitErrorMeters: 0.002, meanGrilleScore: 0.66, firstSeen: 0, lastSeen: 5, status: .stable
         )
+        made.boxSource = .detectorPlane
+        made.seenByDetector = 21
+        made.centerHitSightings = 21
+        return made
     }
 
     private func assertOnTheFloor(_ candidate: HVACCandidate, _ message: String, file: StaticString = #filePath, line: UInt = #line) throws {

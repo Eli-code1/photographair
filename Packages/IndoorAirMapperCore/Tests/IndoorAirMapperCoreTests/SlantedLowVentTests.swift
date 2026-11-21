@@ -88,10 +88,12 @@ final class SlantedLowVentTests: XCTestCase {
     // MARK: The slanted kick box keeps its slant on its wall
 
     func testASlantedVentLowOnAWallIsKeptOnThatWallWithItsMeasuredFacing() throws {
-        let wall = try westWall(try room())
+        let geometry = try room()
+        let wall = try westWall(geometry)
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: geometry))
         for tilt: Float in [30, 45, 60] {
             let measured = slanted(tilt)
-            let place = try place(of: candidate(at: kickBoxCenter, normal: measured))
+            guard case .kept(let place) = rules.verdict(for: candidate(at: kickBoxCenter, normal: measured)) else { return XCTFail("kept") }
             XCTAssertEqual(place.surface, .wall(wall.id), "\(tilt) degrees from the wall")
             XCTAssertLessThan(degrees(between: place.normal.simd, measured), 0.01, "\(tilt) degrees: the measured facing is kept")
         }
@@ -187,6 +189,16 @@ final class SlantedLowVentTests: XCTestCase {
     func testALeanAlongTheWallIsNotASlantOutOfIt() throws {
         let alongTheWall = simd_normalize(SIMD3<Float>(0, 1, 1))
         try assertFlatOnTheFloor(candidate(at: kickBoxCenter, normal: alongTheWall), "leaning along the wall")
+    }
+
+    /// A grille flush with the wall that reads a lean would reach behind the wall if it really slanted, and one on the
+    /// floor would reach under the floor: neither is a slanted face, so each is placed as before.
+    func testAGrilleThatWouldReachThroughTheWallOrFloorIsNotASlantedFace() throws {
+        let flush = candidate(at: SIMD3(wallX + 0.002, 0.11, 0.4), normal: slanted(20), width: 0.31, height: 0.10)
+        let place = try place(of: flush)
+        XCTAssertLessThan(degrees(between: place.normal.simd, intoRoom), 0.01, "on its wall with the wall's facing, as before")
+        let onTheFloor = candidate(at: SIMD3(-1.84, 0.02, 0.4), normal: slanted(60), width: 0.30, height: 0.10)
+        try assertFlatOnTheFloor(onTheFloor, "a register on the floor reading a slant")
     }
 
     // MARK: Vents saved before stay as they are

@@ -78,12 +78,24 @@ final class HVACCandidateListQualityTests: XCTestCase {
     }
 
     /// His floor registers read a normal y of 0.37 to 0.66: the register lies on the floor and is scored so.
+    /// Task b115: when the slant is a plane fit through four corners, it is a slanted face low on the wall and keeps
+    /// its facing, and it is scored and named exactly as before. A center hit gets the floor's facing, as before.
     func testAFloorRegisterSeenAtASlantIsListedOnTheFloorWithoutTheFloorPenalty() throws {
-        let register = candidate(SIMD3(0.5, 0.07, -1.35), normal: SIMD3(0, 0.62, 0.78), width: 0.31, height: 0.07, grille: 0.46, sightings: 154)
-        let row = try XCTUnwrap(build([register], geometry: try geometry()).likely.first)
-        XCTAssertEqual(row.contextText, "Floor")
-        XCTAssertEqual(row.score.components["onFloor"], 0)
-        XCTAssertEqual(row.candidate.normal.simd, SIMD3(0, 1, 0))
+        let slant = simd_normalize(SIMD3<Float>(0, 0.62, 0.78))
+        var centerHit = candidate(SIMD3(0.5, 0.07, -1.35), normal: slant, width: 0.31, height: 0.07, grille: 0.46, sightings: 154)
+        centerHit.boxSource = .detectorPlane
+        centerHit.seenByDetector = 154
+        centerHit.centerHitSightings = 154
+        let corners = candidate(SIMD3(0.5, 0.07, -1.35), normal: slant, width: 0.31, height: 0.07, grille: 0.46, sightings: 154)
+        let floorRow = try XCTUnwrap(build([centerHit], geometry: try geometry()).likely.first)
+        let slantRow = try XCTUnwrap(build([corners], geometry: try geometry()).likely.first)
+        for row in [floorRow, slantRow] {
+            XCTAssertEqual(row.contextText, "Floor")
+            XCTAssertEqual(row.score.components["onFloor"], 0)
+            XCTAssertNil(row.score.components["tooSmall"], "a register can be 0.07 m short")
+        }
+        XCTAssertEqual(floorRow.candidate.normal.simd, SIMD3(0, 1, 0))
+        XCTAssertEqual(slantRow.candidate.normal.simd, slant, "the slant measured at its corners is kept")
     }
 
     func testTheSameFanSeenTwiceIsListedOnceAndTheOneSeenMoreOftenStays() throws {
