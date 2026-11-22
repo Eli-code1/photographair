@@ -53,11 +53,6 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         verdicts = try container.decodeIfPresent([String: SyncPeopleVerdict].self, forKey: .verdicts) ?? [:]
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
         textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
-        // Earlier builds could approve every unmarked picture at once, including unseen pictures.
-        // Keep local holds and ask for a fresh choice before sending a previously approved picture.
-        if version == 1 {
-            decisions = decisions.filter { $0.value == .stays }
-        }
     }
 
     /// The one send decision: a person looked at this picture and left it as "can go". The sync and

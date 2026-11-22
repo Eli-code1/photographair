@@ -7,7 +7,8 @@ import IndoorAirMapperCore
 /// The owner, 2026-10-27: no picture with people in it goes to the lab; 2026-10-31: nor one with
 /// someone's information. The room's pictures that nobody has looked at yet, in a grid; the checks
 /// on the iPad have already marked the ones with people or readable text as "Stays on this iPad"
-/// (the screen doesn't say why). A person opens each picture to decide. Done saves their decisions.
+/// (the screen doesn't say why). A tap changes a mark. A larger preview is available for each picture.
+/// Done saves the marks for the whole grid.
 struct PictureReviewView: View {
     let directory: URL
     /// Whether this iPad sends to the lab now, for what VoiceOver says about a tile.
@@ -15,8 +16,7 @@ struct PictureReviewView: View {
     let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var pictures: [ReviewPicture] = []
-    @State private var suggestions: [String: PictureDecision] = [:]
-    @State private var decisions: [String: PictureDecision] = [:]
+    @State private var marks: [String: PictureDecision] = [:]
     @State private var preview: ReviewPicture?
     @State private var showSaveError = false
     @State private var isLooking = true
@@ -42,7 +42,7 @@ struct PictureReviewView: View {
                         }
                         .accessibilityIdentifier("pictureReview.looking")
                     } else {
-                        Text(PictureReviewText.tally(stays: count(.stays), goes: count(.send), waiting: count(nil), sendingToLab: sendingToLab))
+                        Text(PictureReviewText.tally(stays: count(.stays), goes: count(.send), sendingToLab: sendingToLab))
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("pictureReview.tally")
                         ForEach(groups) { group in
@@ -53,13 +53,14 @@ struct PictureReviewView: View {
                                     .accessibilityIdentifier("pictureReview.group.\(group.id)")
                                 LazyVGrid(columns: columns, spacing: 8) {
                                     ForEach(group.pictures) { picture in
+                                        let stays = mark(for: picture) == .stays
                                         PictureReviewTile(
                                             picture: picture,
-                                            label: label(for: picture),
-                                            flagged: (decisions[picture.sha256] ?? suggestions[picture.sha256]) == .stays
-                                        ) {
-                                            preview = picture
-                                        }
+                                            stays: stays,
+                                            label: PictureReviewText.tileLabel(stays: stays, sendingToLab: sendingToLab),
+                                            toggle: { marks[picture.sha256] = stays ? .send : .stays },
+                                            open: { preview = picture }
+                                        )
                                     }
                                 }
                             }
@@ -84,7 +85,7 @@ struct PictureReviewView: View {
             .task { await load() }
             .sheet(item: $preview) { picture in
                 PictureReviewPreview(picture: picture, sendingToLab: sendingToLab) { decision in
-                    decisions[picture.sha256] = decision
+                    marks[picture.sha256] = decision
                     preview = nil
                 }
             }
@@ -94,22 +95,19 @@ struct PictureReviewView: View {
         }
     }
 
-    private func count(_ decision: PictureDecision?) -> Int {
-        tiles.filter { decisions[$0.sha256] == decision }.count
+    private func count(_ decision: PictureDecision) -> Int {
+        tiles.filter { mark(for: $0) == decision }.count
     }
 
-    private func label(for picture: ReviewPicture) -> String {
-        if let decision = decisions[picture.sha256] {
-            return PictureReviewText.tileLabel(stays: decision == .stays, sendingToLab: sendingToLab)
-        }
-        return suggestions[picture.sha256] == .stays ? PictureReviewText.suggestedHold : PictureReviewText.waitingLabel
+    private func mark(for picture: ReviewPicture) -> PictureDecision {
+        marks[picture.sha256] ?? .stays
     }
 
     private func load() async {
         let directory = directory
         let found = await Task.detached { PictureReview.waiting(inRoomDirectory: directory) }.value
         pictures = found
-        suggestions = await PictureReview.firstMarks(for: found, directory: directory, checker: peopleCheck, textChecker: SyncVisionTextCheck())
+        marks = await PictureReview.firstMarks(for: found, directory: directory, checker: peopleCheck, textChecker: SyncVisionTextCheck())
         isLooking = false
     }
 
@@ -121,6 +119,7 @@ struct PictureReviewView: View {
     }
 
     private func finish() {
+        let decisions = Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) })
         do {
             if !decisions.isEmpty {
                 try PictureReview.record(decisions, directory: directory)
@@ -135,16 +134,17 @@ struct PictureReviewView: View {
     }
 }
 
-/// Each tile uses the same size and opens the whole picture.
+/// Each tile has one control to change its mark and another to open a larger picture.
 private struct PictureReviewTile: View {
     let picture: ReviewPicture
+    let stays: Bool
     let label: String
-    let flagged: Bool
+    let toggle: () -> Void
     let open: () -> Void
     @State private var image: UIImage?
 
     var body: some View {
-        Button(action: open) {
+        Button(action: toggle) {
             // The plain color sets the cell's size, so a picture of any shape can't change it.
             Color(.secondarySystemBackground)
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
@@ -155,8 +155,8 @@ private struct PictureReviewTile: View {
                 }
                 .clipped()
                 .overlay(alignment: .topLeading) {
-                    if label != PictureReviewText.waitingLabel {
-                        Label(label, systemImage: flagged ? "lock.fill" : "checkmark")
+                    if stays {
+                        Label(label, systemImage: "lock.fill")
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -165,18 +165,30 @@ private struct PictureReviewTile: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(flagged ? Color.accentColor : Color.clear, lineWidth: 3))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(stays ? Color.accentColor : Color.clear, lineWidth: 3))
                 .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
+        .disabled(stays && image == nil)
         .accessibilityLabel(label)
         .accessibilityIdentifier("pictureReview.tile")
+        .overlay(alignment: .bottomTrailing) {
+            Button(action: open) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PictureReviewText.openPreview)
+            .accessibilityIdentifier("pictureReview.preview")
+            .padding(4)
+        }
         .task(id: picture.sha256) {
             let picture = picture
             image = await Task.detached(priority: .userInitiated) { PictureReviewImage.load(picture, maxPixels: 400) }.value
         }
     }
-
 }
 
 private struct PictureReviewPreview: View {

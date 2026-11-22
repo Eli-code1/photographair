@@ -28,8 +28,8 @@ saved on the iPad, and, if you agree, sent to the research lab.
 7. **Check pictures.** If you agreed to send, a card on the room's screen opens **Check Pictures**. The scan-finished
    screen and the project screen also say how many pictures wait, with **Check Pictures** right under the line, and
    Settings shows "12 pictures wait for your check" until you do. The iPad suggests which pictures to keep here.
-   Open a picture to check it, choose **Keep on This iPad** or **Allow Upload**, then tap **Done** to save your choices.
-   Pictures you haven't decided about still wait. New pictures from a later scan need their own check.
+   Tap a picture in the grid to switch its mark. Open its larger preview if you need a closer look.
+   **Done** approves all pictures marked to go and keeps the others on your device. New pictures from a later scan need their own check.
 
 ## Keeping your rooms safe
 

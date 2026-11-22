@@ -6,7 +6,7 @@ public enum PictureReviewText {
     public static let cardTitle = "Check the pictures before they're uploaded"
     public static let cardButton = "Check Pictures"
     public static let screenTitle = "Check pictures"
-    public static let screenHint = "Open each picture before allowing it to go. Keep it on this iPad if it shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information."
+    public static let screenHint = "Look through the grid. Tap a picture to keep it on this iPad if it shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information. Tap Done to save the marks."
     public static let looking = "Looking through the pictures"
     public static let staysBadge = "Stays on this iPad"
     /// The owner, 2026-11-20: "instead of 'can go' say 'will be uploaded'". With sending off nothing is uploaded (a
@@ -15,8 +15,7 @@ public enum PictureReviewText {
     static let goesLabel = "Can go"
     public static let doneButton = "Done"
     public static let laterButton = "Not Now"
-    public static let waitingLabel = "Waiting for review"
-    public static let suggestedHold = "Suggested to keep here"
+    public static let openPreview = "Open larger preview"
     public static let previewTitle = "Check this picture"
     public static let closePreview = "Close"
     public static let keepPicture = "Keep on This iPad"
@@ -39,16 +38,14 @@ public enum PictureReviewText {
     }
 
     /// The line over the grid: "4 stay on this iPad, 32 will be uploaded." With sending off, "32 can go."
-    public static func tally(stays: Int, goes: Int, waiting: Int = 0, sendingToLab: Bool) -> String {
-        let decided = "\(stays) \(stays == 1 ? "stays" : "stay") on this iPad, \(goes) \(sendingToLab ? "will be uploaded" : "can go")."
-        guard waiting > 0 else { return decided }
-        return "\(waiting) \(waiting == 1 ? "waits" : "wait") for review. " + decided
+    public static func tally(stays: Int, goes: Int, sendingToLab: Bool) -> String {
+        "\(stays) \(stays == 1 ? "stays" : "stay") on this iPad, \(goes) \(sendingToLab ? "will be uploaded" : "can go")."
     }
 
     public static var allTexts: [String] {
         [cardTitle, cardButton, screenTitle, screenHint, looking, staysBadge, goesToLabLabel, goesLabel, doneButton, laterButton,
          cardDetail(waiting: 1), cardDetail(waiting: 36), tally(stays: 1, goes: 1, sendingToLab: true), tally(stays: 4, goes: 32, sendingToLab: true),
-         tally(stays: 4, goes: 32, sendingToLab: false), tally(stays: 0, goes: 0, waiting: 3, sendingToLab: true),
-         waitingLabel, suggestedHold, previewTitle, closePreview, keepPicture, approveUpload, approveShare, previewFailed, saveFailed]
+         tally(stays: 4, goes: 32, sendingToLab: false), openPreview, previewTitle, closePreview, keepPicture,
+         approveUpload, approveShare, previewFailed, saveFailed]
     }
 }

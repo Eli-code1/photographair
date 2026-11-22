@@ -77,18 +77,19 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory).count, 5)
     }
 
-    func testOlderApprovalNeedsAnExplicitReviewAndKeepsExistingHolds() throws {
+    func testOlderApprovalAndHoldBothCarryForward() throws {
         let room = try SyncTestFixtures.temporaryDirectory("old-review")
         let file = room.appendingPathComponent(SyncPeopleBook.fileName)
         try Data(#"{"schemaVersion":1,"decisions":{"older-yes":"send","keep-here":"stays"}}"#.utf8).write(to: file)
 
         let migrated = SyncPeopleBook.load(fromDirectory: room)
-        XCTAssertFalse(migrated.lets(sha256: "older-yes"))
+        XCTAssertTrue(migrated.lets(sha256: "older-yes"))
         XCTAssertTrue(migrated.keepsOnThisIPad(sha256: "keep-here"))
 
-        try PictureReview.record(["older-yes": .send], directory: room)
+        try PictureReview.record(["new-yes": .send], directory: room)
         let reviewed = SyncPeopleBook.load(fromDirectory: room)
         XCTAssertTrue(reviewed.lets(sha256: "older-yes"))
+        XCTAssertTrue(reviewed.lets(sha256: "new-yes"))
         XCTAssertTrue(reviewed.keepsOnThisIPad(sha256: "keep-here"))
     }
 
