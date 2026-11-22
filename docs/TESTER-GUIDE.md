@@ -24,12 +24,12 @@ saved on the iPad, and, if you agree, sent to the research lab.
    every vent, so add the rest with **Add a Vent** in Review in 3D.
 5. **Place the sampler.** In Review in 3D, **Suggest a Spot** shows where the app would put it, and you can move it.
 6. **CO2 (optional).** On the room's CO2 page, **Start a Reading** with the Aranet4 in the room. The app works out
-   roughly how much fresh air the room gets.
+   roughly how quickly air exchanges between the room and its surroundings.
 7. **Check pictures.** If you agreed to send, a card on the room's screen opens **Check Pictures**. The scan-finished
    screen and the project screen also say how many pictures wait, with **Check Pictures** right under the line, and
-   Settings shows "12 pictures wait for your check" until you do. The iPad marks the pictures it thinks show a person or
-   readable text as "Stays on this iPad". Look through them, tap any it missed, and tap Done. Only the pictures you
-   leave as "Will be uploaded" are sent. Scan the room again and its new pictures wait for their own check.
+   Settings shows "12 pictures wait for your check" until you do. The iPad suggests which pictures to keep here.
+   Open a picture to check it, choose **Keep on This iPad** or **Allow Upload**, then tap **Done** to save your choices.
+   Pictures you haven't decided about still wait. New pictures from a later scan need their own check.
 
 ## Keeping your rooms safe
 

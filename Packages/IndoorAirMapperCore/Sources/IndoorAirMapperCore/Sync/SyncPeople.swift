@@ -35,7 +35,8 @@ public enum PictureDecision: String, Codable, Sendable {
 /// room folder, so a changed picture is looked at again. The file never goes to the lab.
 public struct SyncPeopleBook: Codable, Sendable, Equatable {
     public static let fileName = "people-check.json"
-    public var schemaVersion = 1
+    private static let currentSchemaVersion = 2
+    public var schemaVersion = Self.currentSchemaVersion
     public var verdicts: [String: SyncPeopleVerdict] = [:]
     public var decisions: [String: PictureDecision] = [:]
     /// How many word boxes the text check counted in each picture. A count only, never the words.
@@ -45,10 +46,18 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        let version = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        guard (1...Self.currentSchemaVersion).contains(version) else {
+            throw PersistenceError.unsupportedSchemaVersion(found: version, file: Self.fileName)
+        }
         verdicts = try container.decodeIfPresent([String: SyncPeopleVerdict].self, forKey: .verdicts) ?? [:]
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
         textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
+        // Earlier builds could approve every unmarked picture at once, including unseen pictures.
+        // Keep local holds and ask for a fresh choice before sending a previously approved picture.
+        if version == 1 {
+            decisions = decisions.filter { $0.value == .stays }
+        }
     }
 
     /// The one send decision: a person looked at this picture and left it as "can go". The sync and
@@ -88,11 +97,10 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     /// the newest book, changes its part and writes it, so none of them drops what another wrote meanwhile.
     private static let writeLock = NSLock()
 
-    /// `replacingAnUnreadableBook`: Done keeps today's behaviour (its marks are written whatever the file held); the
-    /// checks' answers never replace a book that can't be read just now (fix round 1, review M3), they throw instead.
-    public static func update(inDirectory directory: URL, replacingAnUnreadableBook: Bool = true, _ change: (inout SyncPeopleBook) -> Void) throws {
+    /// Preserves the existing decisions if the book cannot be read.
+    public static func update(inDirectory directory: URL, _ change: (inout SyncPeopleBook) -> Void) throws {
         try writeLock.withLock {
-            guard var book = replacingAnUnreadableBook ? load(fromDirectory: directory) : loadIfReadable(fromDirectory: directory) else {
+            guard var book = loadIfReadable(fromDirectory: directory) else {
                 throw Unreadable()
             }
             change(&book)
@@ -127,7 +135,29 @@ public enum SyncPeopleFilter {
             if withSidecar.contains(file.kind) { stays.insert(sidecarPath(of: file.relativePath)) }
         }
         let pictures = manifest.filter { $0.kind.pictureKind != nil && stays.contains($0.relativePath) }.count
-        return (manifest.filter { !stays.contains($0.relativePath) }, pictures)
+        let ready = manifest.filter { !stays.contains($0.relativePath) }
+        let checkedPhotoPaths = Set(ready.filter { $0.kind == .photo }.map(\.relativePath))
+        return (ready.compactMap { file in
+            guard file.relativePath == "annotations.json" else { return file }
+            return checkedAnnotations(file, photoPaths: checkedPhotoPaths)
+        }, pictures)
+    }
+
+    private static func checkedAnnotations(_ file: SyncFile, photoPaths: Set<String>) -> SyncFile? {
+        guard var annotations = try? FileStore().read(RoomAnnotations.self, from: file.localURL) else { return nil }
+        annotations.photos.removeAll { !photoPaths.contains($0.relativePath) }
+        let checkedIDs = Set(annotations.photos.map(\.id))
+        for index in annotations.hvac.indices {
+            if let reference = annotations.hvac[index].referencePhotoID, !checkedIDs.contains(reference) {
+                annotations.hvac[index].referencePhotoID = nil
+            }
+        }
+        guard let data = try? JSONCoding.encoder().encode(annotations) else { return nil }
+        var upload = file
+        upload.setUploadData(data)
+        let folder = (file.labKeyPath as NSString).deletingLastPathComponent
+        upload.labKeyPath = folder + "/" + SyncManifest.labFileName(for: file.relativePath, sha256: upload.sha256)
+        return upload
     }
 
     /// "dataset-frames/frame-0001.jpg" -> "dataset-frames/frame-0001.json".
@@ -192,7 +222,7 @@ public enum PictureReview {
             marks[sha] = look.verdict == .noPeople && look.textBoxes == 0 ? .send : .stays
         }
         if !found.isEmpty {
-            try? SyncPeopleBook.update(inDirectory: directory, replacingAnUnreadableBook: false) { book in
+            try? SyncPeopleBook.update(inDirectory: directory) { book in
                 for (sha, look) in found { book.add(look, sha256: sha) }
             }
         }
@@ -285,7 +315,7 @@ public enum PictureReview {
             if found.verdict == nil || found.textBoxes == nil { result.failed.insert(sha) }
             guard found != known else { continue }
             do {
-                try SyncPeopleBook.update(inDirectory: directory, replacingAnUnreadableBook: false) { $0.add(found, sha256: sha) }
+                try SyncPeopleBook.update(inDirectory: directory) { $0.add(found, sha256: sha) }
             } catch {
                 break
             }

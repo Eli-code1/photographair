@@ -1,7 +1,7 @@
 import XCTest
 
 /// The owner, 2026-10-31: the Check pictures card and screen ask the person to look for someone's
-/// information too, not only people, and a tap keeps any picture on the iPad. The room folder is
+/// information too, and each decision is made from the picture preview. The room folder is
 /// made up (`-seedPictureReview`): two plain pictures and one of a drawn sign. Screenshots go to
 /// PICTURE_REVIEW_SCREENSHOT_DIR when it is set (TEST_RUNNER_ in front of it on the command line),
 /// and are always attached.
@@ -40,7 +40,7 @@ final class PictureReviewUITests: XCTestCase {
         return app
     }
 
-    func testTheCardAndTheScreenAskForSomeonesInformationAndATapKeepsAPicture() {
+    func testOnlyExplicitDecisionsFromAPreviewAreSaved() {
         let app = openRoom()
         let card = element("room.picturesWaiting", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -57,20 +57,26 @@ final class PictureReviewUITests: XCTestCase {
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))
         XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
-        // Seen 2026-10-31: the simulator runs Vision's text request, so the drawn sign stays and the
-        // plain two can go. If this ever turns into "3 stay", the simulator began refusing it.
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).count, 1)
+        XCTAssertEqual(tally.label, "3 wait for review. 0 stay on this iPad, 0 can go.")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Suggested to keep here'")).count, 1)
         save("picture-review-2-screen")
 
-        // The person sees something the check can't, and keeps a picture marked as able to go.
-        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Can go'")).firstMatch.tap()
-        let moved = NSPredicate(format: "label == '2 stay on this iPad, 1 can go.'")
+        let pending = app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Waiting for review'"))
+        pending.firstMatch.tap()
+        let keep = element("pictureReview.keep", in: app)
+        XCTAssertTrue(keep.waitUntilExists(timeout: 5))
+        keep.tap()
+        let moved = NSPredicate(format: "label == '2 wait for review. 1 stays on this iPad, 0 can go.'")
         XCTAssertTrue(QuickWait.until(moved, on: tally, timeout: 5))
+        pending.firstMatch.tap()
+        let approve = element("pictureReview.approve", in: app)
+        XCTAssertTrue(approve.waitUntilExists(timeout: 5))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: approve, timeout: 5))
+        approve.tap()
         save("picture-review-3-after-a-tap")
 
         element("pictureReview.done", in: app).tap()
-        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10), "after Done nothing waits")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS '1 picture waits'"), on: card, timeout: 10))
     }
 
     /// The same bytes are one tile on the screen, so the card counts them once too.
@@ -108,10 +114,13 @@ final class PictureReviewUITests: XCTestCase {
 
         let before = tally.label
         tiles.element(boundBy: 0).tap()
+        let keep = element("pictureReview.keep", in: app)
+        XCTAssertTrue(keep.waitUntilExists(timeout: 5))
+        keep.tap()
         let moved = NSPredicate(format: "label != %@", before)
         XCTAssertTrue(QuickWait.until(moved, on: tally, timeout: 5))
         element("pictureReview.done", in: app).tap()
-        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10), "after Done nothing waits")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS '4 pictures wait'"), on: element("room.picturesWaiting", in: app), timeout: 10))
     }
 
     /// Task b110 (the owner, 2026-11-18: "If you can do that beforehand, that would be very helpful"): the iPad looks at
@@ -129,7 +138,7 @@ final class PictureReviewUITests: XCTestCase {
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: 5), "the marks are on when the screen opens")
         XCTAssertFalse(element("pictureReview.looking", in: app).exists, "the screen had nothing left to look at")
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        XCTAssertEqual(tally.label, "3 wait for review. 0 stay on this iPad, 0 can go.")
         save("picture-review-6-marks-ready")
         element("pictureReview.later", in: app).tap()
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilExists(timeout: 10), "Not Now: every picture still waits")

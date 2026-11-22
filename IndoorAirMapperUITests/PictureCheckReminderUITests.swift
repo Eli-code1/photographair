@@ -57,7 +57,7 @@ final class PictureCheckReminderUITests: XCTestCase {
                 XCTAssertTrue(line.waitUntilExists(timeout: 10), "Not Now: the pictures still wait")
             } else {
                 element("pictureReview.done", in: app).tap()
-                XCTAssertTrue(line.waitUntilGone(timeout: 10), "after Done nothing waits, so the line goes")
+                XCTAssertTrue(line.waitUntilExists(timeout: 10), "Done leaves pictures awaiting an explicit decision")
             }
             app.terminate()
         }

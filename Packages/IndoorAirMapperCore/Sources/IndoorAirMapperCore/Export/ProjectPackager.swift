@@ -120,7 +120,7 @@ struct ProjectPackager: Sendable {
         }
 
         // Everything below reads this list, so a picture marked to stay is in no file of the export.
-        annotations.photos = await photosToExport(annotations.photos, room: room, projectID: projectID)
+        annotations.photos = try await photosToExport(annotations.photos, room: room, projectID: projectID)
 
         let folder = "rooms/\(folderName)"
         let directory = root.appendingPathComponent("rooms", isDirectory: true).appendingPathComponent(folderName, isDirectory: true)
@@ -207,9 +207,12 @@ struct ProjectPackager: Sendable {
     /// Leaves out the photos a person marked "Stays on this iPad" on Check pictures, by the mark the
     /// sync reads. A photo nobody has decided about stays in the list, and so does one that can't be
     /// read, for validation to name.
-    private func photosToExport(_ photos: [PhotoAnnotation], room: RoomRecord, projectID: UUID) async -> [PhotoAnnotation] {
+    private func photosToExport(_ photos: [PhotoAnnotation], room: RoomRecord, projectID: UUID) async throws -> [PhotoAnnotation] {
+        guard !photos.isEmpty else { return [] }
         guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else { return photos }
-        let book = SyncPeopleBook.load(fromDirectory: directory)
+        guard let book = SyncPeopleBook.loadIfReadable(fromDirectory: directory) else {
+            throw ExportError.failedToCreateArchive(reason: "the picture review for \(room.name) couldn't be read")
+        }
         var kept: [PhotoAnnotation] = []
         for photo in photos {
             if Self.isSafePhotoPath(photo.relativePath),

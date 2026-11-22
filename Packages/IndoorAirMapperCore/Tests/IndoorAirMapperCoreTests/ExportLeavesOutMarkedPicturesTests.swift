@@ -56,6 +56,24 @@ final class ExportLeavesOutMarkedPicturesTests: ExportServiceTestCase {
         XCTAssertEqual(rooms[0]["photoCount"] as? Int, 2)
     }
 
+    func testAnUnreadableReviewBookBlocksExportAndKeepsExistingBytes() async throws {
+        let store = makeStore()
+        let made = try await makeRoom(store)
+        let book = made.directory.appendingPathComponent(SyncPeopleBook.fileName)
+        let malformed = Data("incomplete decision book".utf8)
+        try malformed.write(to: book)
+
+        do {
+            _ = try await makeService(store).exportProject(id: made.project.id)
+            XCTFail("Export should stop when it cannot tell which photos stay")
+        } catch let error as ExportError {
+            XCTAssertTrue(error.localizedDescription.contains("the picture review"))
+        }
+        XCTAssertThrowsError(try PictureReview.record([made.hashes[0]: .send], directory: made.directory))
+        XCTAssertEqual(try Data(contentsOf: book), malformed)
+        XCTAssertTrue(try zipFilesInOutput().isEmpty)
+    }
+
     func testAPictureNobodyDecidedAboutStillGoes() async throws {
         let store = makeStore()
         let made = try await makeRoom(store)
