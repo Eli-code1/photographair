@@ -2,8 +2,7 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Task b101: a PUT the lab answered 401 or 403, under today's key (it may look, PROPFIND) and under
-/// an add-only key (the Submitter role: it may not look). The rule decides from the run, never from
-/// one file alone.
+/// an add-only key (the Submitter role: it may not look). A confirmed file cannot confirm another.
 final class RefusedPutRuleTests: XCTestCase {
     private func run(taken: Int) -> PutRun {
         var run = PutRun()
@@ -24,7 +23,7 @@ final class RefusedPutRuleTests: XCTestCase {
     }
 
     /// Fix round: only 200, 201, 204 and 412 show the key can add. A 409 (a missing folder) or a 405
-    /// (a refused method) is still done for its own file, but proves nothing about the key.
+    /// (a refused method) leaves its file pending.
     func testOnlyACreatedAnswerOrA412CountsAsTaken() {
         var run = PutRun()
         for status in [409, 405, 400, 500] { run.answered(status: status) }
@@ -39,7 +38,6 @@ final class RefusedPutRuleTests: XCTestCase {
             for taken in [0, 2] {
                 var run = run(taken: taken)
                 XCTAssertEqual(run.refused(status: 403, conditional: true, look: .unclear(status: status)), .keyNotAccepted(status: 403))
-                XCTAssertEqual(run.countedAsThere, 0)
                 XCTAssertEqual(run.setAside, 0)
             }
         }
@@ -55,13 +53,11 @@ final class RefusedPutRuleTests: XCTestCase {
         }
     }
 
-    /// The add-only key: the look is refused, so the run decides.
-    func testAnAddOnlyKeyAfterATakenPutCountsA403AsThere() {
+    func testAnAddOnlyKeyAfterATakenPutLeavesAnUnconfirmedFilePending() {
         for look in [PropfindAnswer.notAnswered(status: 403), .notAnswered(status: 401)] {
             var run = run(taken: 1)
-            XCTAssertEqual(run.refused(status: 403, conditional: true, look: look), .countedAsThere)
-            XCTAssertEqual(run.countedAsThere, 1)
-            XCTAssertEqual(run.setAside, 0)
+            XCTAssertEqual(run.refused(status: 403, conditional: true, look: look), .setAside)
+            XCTAssertEqual(run.setAside, 1)
         }
     }
 
@@ -69,9 +65,8 @@ final class RefusedPutRuleTests: XCTestCase {
         var run = PutRun()
         XCTAssertEqual(run.refused(status: 403, conditional: true, look: .notAnswered(status: 403)), .setAside)
         XCTAssertEqual(run.setAside, 1)
-        XCTAssertEqual(run.countedAsThere, 0)
         run.took()
-        XCTAssertEqual(run.refused(status: 403, conditional: true, look: .notAnswered(status: 403)), .countedAsThere, "once a PUT of this run went, a 403 means the lab holds the file")
+        XCTAssertEqual(run.refused(status: 403, conditional: true, look: .notAnswered(status: 403)), .setAside)
     }
 
     /// Only a PUT that can never replace (`If-None-Match: *`) tells "the name is taken" by its 403.
@@ -85,7 +80,6 @@ final class RefusedPutRuleTests: XCTestCase {
         for look in [PropfindAnswer.there, .notThere, .notAnswered(status: 403), .unclear(status: 500), nil] {
             var run = run(taken: 5)
             XCTAssertEqual(run.refused(status: 401, conditional: true, look: look), .keyNotAccepted(status: 401))
-            XCTAssertEqual(run.countedAsThere, 0)
         }
     }
 
@@ -105,11 +99,10 @@ final class RefusedPutRuleTests: XCTestCase {
     /// The flight recorder lines: fixed words and the kind of file, never a path, a room or a project.
     func testTheLinesNameOnlyTheKindOfFile() {
         for kind in SyncFileKind.allCases {
-            for line in [PutRun.countedLine(kind: kind), PutRun.setAsideLine(kind: kind)] {
-                XCTAssertTrue(line.hasSuffix("kind=\(kind.rawValue)"), line)
-                XCTAssertFalse(line.contains("/"), line)
-                XCTAssertFalse(line.contains("\u{2014}"), "no em dash")
-            }
+            let line = PutRun.setAsideLine(kind: kind)
+            XCTAssertTrue(line.hasSuffix("kind=\(kind.rawValue)"), line)
+            XCTAssertFalse(line.contains("/"), line)
+            XCTAssertFalse(line.contains("\u{2014}"), "no em dash")
         }
         XCTAssertFalse(PutRun.keyNotAcceptedLine.contains("/"))
     }

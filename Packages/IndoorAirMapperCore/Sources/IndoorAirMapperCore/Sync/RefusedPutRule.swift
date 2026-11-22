@@ -24,7 +24,7 @@ public enum PropfindAnswer: Equatable, Sendable {
 /// Task b101: what one run of the client's PUTs has shown, and the rule for a PUT the lab refused.
 /// The owner moves the app's account to the add-only Submitter role: it may add, but not read, change
 /// or delete. Such a key gets 403 for a PUT of a name the lab holds (it can't replace) and 403 again
-/// for the look, so the look can't tell "already there" from "refused". The run decides instead:
+/// for the look, so the file stays pending until its own delivery can be confirmed:
 ///
 /// | PUT | The look | Taken in this run | Outcome |
 /// |---|---|---|---|
@@ -33,12 +33,11 @@ public enum PropfindAnswer: Equatable, Sendable {
 /// | 403 | not there (404) | any | the key was not accepted (today's key) |
 /// | 403 | anything else (500, 503) | any | the key was not accepted, as before b101: the run stops |
 /// | 403 without `If-None-Match: *` | refused (401, 403) | any | the key was not accepted |
-/// | 403 with `If-None-Match: *` | refused (401, 403) | at least one | counted as there |
-/// | 403 with `If-None-Match: *` | refused (401, 403) | none yet | set aside for this run |
+/// | 403 with `If-None-Match: *` | refused (401, 403) | any | set aside for retry |
 ///
 /// "Taken" is a PUT the lab answered 200, 201, 204 or 412: this key got past the lab's door in this
-/// run. A 409 (a missing folder) or a 405 (a refused method) is still done for its own file, but
-/// proves nothing about the key, so it is not taken (the fix round of b101). A run that ends with nothing taken and something set aside ends as "the key
+/// run. A 409 (a missing folder) or a 405 (a refused method) leaves the file pending. A run
+/// that ends with nothing taken and something set aside ends as "the key
 /// was not accepted" (`keyNotAccepted`), as before. Only this run counts, never an earlier one: the
 /// role can change between runs with the same key and the same build, and a key that lost its right to
 /// add must never mark a file done.
@@ -46,9 +45,7 @@ public struct PutRun: Equatable, Sendable {
     public enum Refusal: Equatable, Sendable {
         /// The look found the file.
         case alreadyThere
-        /// The look was refused, and a PUT of this run went: the lab most likely holds the file.
-        case countedAsThere
-        /// The look was refused, and no PUT of this run went yet: the file waits.
+        /// The look was refused: the file waits for a later confirmation.
         case setAside
         case keyNotAccepted(status: Int)
     }
@@ -57,8 +54,6 @@ public struct PutRun: Equatable, Sendable {
     public private(set) var taken = 0
     /// PUTs refused and set aside in this run.
     public private(set) var setAside = 0
-    /// PUTs refused and counted as there by the run.
-    public private(set) var countedAsThere = 0
 
     public init() {}
 
@@ -86,10 +81,6 @@ public struct PutRun: Equatable, Sendable {
             return .keyNotAccepted(status: status)
         case .notAnswered, nil:
             guard conditional else { return .keyNotAccepted(status: status) }
-            if taken > 0 {
-                countedAsThere += 1
-                return .countedAsThere
-            }
             setAside += 1
             return .setAside
         }
@@ -100,20 +91,15 @@ public struct PutRun: Equatable, Sendable {
         taken == 0 && setAside > 0
     }
 
-    /// For the flight recorder: fixed words and the kind of file, never its path.
-    public static func countedLine(kind: SyncFileKind) -> String {
-        "a refused file counted as sent: other files of this run went, so the lab most likely holds it already kind=\(kind.rawValue)"
-    }
-
     public static func setAsideLine(kind: SyncFileKind) -> String {
-        "a refused file waits: no file of this run went yet kind=\(kind.rawValue)"
+        "a refused file waits: its delivery couldn't be confirmed kind=\(kind.rawValue)"
     }
 
     public static let keyNotAcceptedLine = "every file of this run was refused and none went, so the key was not accepted"
 }
 
-/// Task b101: the files of one run set aside by `PutRun` (a 403 before any PUT went). Once a PUT of
-/// the run went, the engine puts them again at the end of the run, and a 403 then counts as there.
+/// Task b101: the files of one run whose delivery couldn't be confirmed. Once a PUT of the run
+/// went, the engine can try these again at the end without marking an ambiguous refusal as delivered.
 public struct SyncSetAside: Sendable {
     public struct File: Sendable, Equatable {
         public let file: SyncFile
@@ -160,7 +146,7 @@ public struct SyncSetAside: Sendable {
     /// Puts one file again and, when the lab answers done, writes it into the record of its folder.
     /// A refusal throws and marks nothing.
     public static func sendAgain(_ item: File, client: LabKeyClient, now: Date = Date()) async throws -> LabKeyAnswer {
-        let answer = try await client.putFile(at: item.file.localURL, to: item.file.labKeyPath)
+        let answer = try await item.file.put(using: client)
         var record = SendRecord.load(fromDirectory: item.directory)
         record.record(item.file, answer: answer, at: now)
         // A record that can't be written only means the file goes again.
@@ -236,14 +222,10 @@ public struct SyncSetAside: Sendable {
         return try await puts.finish(end)
     }
 
-    /// Puts one room or project file. Nil when it waits (refused before any PUT of the run went);
-    /// nothing is marked then.
+    /// Puts one room or project file. Nil when its delivery couldn't be confirmed.
     public func put(_ file: SyncFile, directory: URL) async throws -> LabKeyAnswer? {
-        let before = countedSoFar
         do {
-            let answer = try await client.putFile(at: file.localURL, to: file.labKeyPath)
-            noteCounted(since: before, kind: file.kind)
-            return answer
+            return try await file.put(using: client)
         } catch LabKeyError.setAside {
             waiting.add(file, directory: directory)
             note(PutRun.setAsideLine(kind: file.kind))
@@ -256,16 +238,6 @@ public struct SyncSetAside: Sendable {
     public func waits(_ kind: SyncFileKind) {
         if kind == .consent { waiting.addConsent() } else if kind == .ontology { waiting.addOntology() } else { waiting.addLogs() }
         note(PutRun.setAsideLine(kind: kind))
-    }
-
-    /// Files counted as there so far, for `noteCounted`.
-    public var countedSoFar: Int {
-        client.putRun.countedAsThere
-    }
-
-    /// One line when a PUT since `before` was counted as there by the run.
-    public func noteCounted(since before: Int, kind: SyncFileKind) {
-        if countedSoFar > before { note(PutRun.countedLine(kind: kind)) }
     }
 
     /// The end of the run (see the type).
@@ -289,17 +261,17 @@ public struct SyncSetAside: Sendable {
             case .skip: continue
             case .hold: return .held(sentAgain: sent)
             }
-            let before = countedSoFar
             do {
                 let answer = try await SyncSetAside.sendAgain(item, client: client)
-                noteCounted(since: before, kind: item.file.kind)
                 sent += 1
                 end.answered(item.file, .success(answer))
             } catch {
                 end.answered(item.file, .failure(error))
                 // A refusal of the lab is written down and the rest goes on; a refused key or a lost link stops.
-                if case LabKeyError.refused = error { continue }
-                throw error
+                switch error {
+                case LabKeyError.refused, LabKeyError.setAside: continue
+                default: throw error
+                }
             }
         }
         return .done(sentAgain: sent)

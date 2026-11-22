@@ -77,11 +77,13 @@ import IndoorAirMapperCore
             let link = linkDirectory.appendingPathComponent(file.sha256 + ".upload")
             if !FileManager.default.fileExists(atPath: link.path) {
                 do {
-                    try FileManager.default.linkItem(at: file.localURL, to: link)
+                    try file.stageUpload(at: link)
                 } catch {
                     AppLog.record("sync", "background upload not handed over file=\(file.labKeyPath): \(error.localizedDescription)")
                     continue
                 }
+            } else if (try? SyncManifest.sha256(ofFileAt: link)) != file.sha256 {
+                continue
             }
             var request = client.putRequest(to: file.labKeyPath)
             request.allowsCellularAccess = cellular

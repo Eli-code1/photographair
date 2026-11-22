@@ -17,8 +17,8 @@ public enum LabKeyError: Error, Equatable, Sendable {
     case noAnswer(String)
     /// The gate is shut (`SyncSendGate`): the person hasn't agreed, so no request left.
     case notAllowed
-    /// Task b101: a PUT answered 403 that the key may not look up, before any PUT of this run went
-    /// (`PutRun`). Nothing is marked; the file waits for the end of the run or the next run.
+    /// Task b101: a PUT answered 403 that the key may not look up (`PutRun`).
+    /// The file waits until its delivery can be confirmed.
     case setAside(status: Int)
 }
 
@@ -52,6 +52,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     private var session: URLSession!
     private let lock = NSLock()
     private var pending: [Int: Pending] = [:]
+    private var cellularAllowed = false
+    private var networkOverride = false
     /// The token and the cookie header of the whoami answer, for every POST. Nil until the first POST.
     private var security: Security?
     private var securityTask: Task<Security, Error>?
@@ -98,6 +100,15 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
+    public func setCellularAccess(_ allowed: Bool) {
+        lock.withLock { cellularAllowed = allowed }
+    }
+
+    /// A user-requested Sync Now may use cellular and Low Data Mode for that run.
+    public func setNetworkOverride(_ enabled: Bool) {
+        lock.withLock { networkOverride = enabled }
+    }
+
     /// `<base>/_webdav/<folder>/@files/<path>`.
     public func webDAVURL(for path: String) -> URL {
         path.split(separator: "/").reduce(baseURL.appendingPathComponent("_webdav/\(folderPath)/@files")) { $0.appendingPathComponent(String($1)) }
@@ -127,8 +138,12 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
 
     /// PUT with `If-None-Match: *`, so an existing name is refused, never replaced.
     public func putFile(at localURL: URL, to path: String) async throws -> LabKeyAnswer {
+        try await put(at: localURL, to: path, temporary: false)
+    }
+
+    private func put(at localURL: URL, to path: String, temporary: Bool) async throws -> LabKeyAnswer {
         let request = putRequest(to: path)
-        let answer = try await send(request, fromFile: localURL, temporary: false)
+        let answer = try await send(request, fromFile: localURL, temporary: temporary)
         do {
             return try await putOutcome(status: answer.status, body: answer.body, path: path, request: request)
         } catch LabKeyError.refused(let status, let message) {
@@ -140,9 +155,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     public func putBytes(_ data: Data, to path: String) async throws -> LabKeyAnswer {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("labkey-put-" + UUID().uuidString)
         try data.write(to: file, options: [.atomic])
-        let request = putRequest(to: path)
-        let answer = try await send(request, fromFile: file, temporary: true)
-        return try await putOutcome(status: answer.status, body: answer.body, path: path, request: request)
+        return try await put(at: file, to: path, temporary: true)
     }
 
     /// Task b101: a new run starts, and the PUTs of earlier runs count no more (`PutRun`). The engine
@@ -165,7 +178,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     /// 2026-10-22, the controller's check against dholk: an account that may add but not replace (the
     /// Author role) gets 403 for a PUT on a name the lab already holds. So a 403 is looked up: when the
     /// file is there, it is "already there"; when it is not, the key really was refused. Task b101: the
-    /// add-only key (Submitter) may not look, so then the run decides (`PutRun`). A 401 is the key.
+    /// add-only key (Submitter) may not look, so the file waits (`PutRun`). A 401 is the key.
     private func putOutcome(status: Int, body: Data, path: String, request: URLRequest) async throws -> LabKeyAnswer {
         guard status == 403 else {
             let answer = try Self.putAnswer(status: status, body: body)
@@ -176,7 +189,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         let look = PropfindAnswer(status: try await lookStatus(path))
         let conditional = request.value(forHTTPHeaderField: "If-None-Match") == "*"
         switch lock.withLock({ run.refused(status: status, conditional: conditional, look: look) }) {
-        case .alreadyThere, .countedAsThere: return .alreadyThere
+        case .alreadyThere: return .alreadyThere
         case .setAside: throw LabKeyError.setAside(status: status)
         case .keyNotAccepted(let status): throw LabKeyError.keyNotAccepted(status: status)
         }
@@ -303,7 +316,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     public static func putAnswer(status: Int, body: Data) throws -> LabKeyAnswer {
         switch status {
         case 200, 201, 204: return .created
-        case 405, 409, 412: return .alreadyThere
+        case 412: return .alreadyThere
         case 401, 403: throw LabKeyError.keyNotAccepted(status: status)
         default: throw LabKeyError.refused(status: status, message: message(body))
         }
@@ -313,6 +326,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         switch status {
         case 200: return .created
         case 401, 403: throw LabKeyError.keyNotAccepted(status: status)
+        case 300..<400: throw LabKeyError.refused(status: status, message: "the lab redirected the request")
         default:
             let text = String(decoding: body, as: UTF8.self).lowercased()
             if text.contains("duplicate") || text.contains("already exists") || text.contains("unique") { return .alreadyThere }
@@ -328,12 +342,22 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     // MARK: Sending
 
     private func send(_ request: URLRequest, fromFile file: URL, temporary: Bool) async throws -> (status: Int, body: Data) {
-        let answer = try await run(temporaryFile: temporary ? file : nil) { $0.uploadTask(with: request, fromFile: file) }
+        let prepared = applyingNetworkPolicy(to: request)
+        let answer = try await run(temporaryFile: temporary ? file : nil) { $0.uploadTask(with: prepared, fromFile: file) }
         return (answer.status, answer.body)
     }
 
     private func download(_ request: URLRequest) async throws -> Answer {
-        try await run(temporaryFile: nil) { $0.downloadTask(with: request) }
+        let prepared = applyingNetworkPolicy(to: request)
+        return try await run(temporaryFile: nil) { $0.downloadTask(with: prepared) }
+    }
+
+    private func applyingNetworkPolicy(to request: URLRequest) -> URLRequest {
+        let (cellular, constrained) = lock.withLock { (cellularAllowed || networkOverride, networkOverride) }
+        var prepared = request
+        prepared.allowsCellularAccess = cellular
+        prepared.allowsConstrainedNetworkAccess = constrained
+        return prepared
     }
 
     /// Starts the task and waits for its answer. A cancel of the Swift task cancels the request,
@@ -377,6 +401,12 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
             }
             task?.cancel()
         }
+    }
+
+    /// Use only the configured lab endpoints. A redirect could carry a lab key, cookie or
+    /// research data to a different endpoint, or change the method of a write.
+    public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 
     public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {

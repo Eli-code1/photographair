@@ -36,8 +36,10 @@ final class SyncRunPutsTests: XCTestCase {
 
     private func roomFile(_ name: String) throws -> SyncFile {
         let local = try SyncTestFixtures.temporaryDirectory("run-puts").appendingPathComponent("\(name).jpg")
-        try Data("bytes of \(name)".utf8).write(to: local)
-        return SyncFile(kind: .photo, localURL: local, relativePath: "photos/\(name).jpg", sha256: name, bytes: 10, labKeyPath: "devices/D/projects/P/rooms/R/photos/\(name).jpg", picture: nil)
+        let data = Data("bytes of \(name)".utf8)
+        try data.write(to: local)
+        let hash = try SyncManifest.sha256(ofFileAt: local)
+        return SyncFile(kind: .photo, localURL: local, relativePath: "photos/\(name).jpg", sha256: hash, bytes: Int64(data.count), labKeyPath: "devices/D/projects/P/rooms/R/photos/\(name).jpg", picture: nil)
     }
 
     private func end() -> SyncRunPuts.EndOfRun {
@@ -108,8 +110,8 @@ final class SyncRunPutsTests: XCTestCase {
     }
 
     /// The add-only key: the first PUTs are refused before any went and wait; once one went, the end of
-    /// the run puts them again, and the 403 counts as there and goes into the record.
-    func testWhatWaitedGoesAgainOnceAPutOfTheRunWent() async throws {
+    /// the run puts them again. An unconfirmed file stays eligible for retry.
+    func testWhatWaitedCanBeRetriedWithoutMarkingAnUnconfirmedFileSent() async throws {
         Stub.lock.withLock { Stub.putAnswers = [(403, ""), (403, ""), (403, ""), (201, ""), (403, "")]; Stub.propfind = (403, "") }
         let consentFolder = try SyncTestFixtures.temporaryDirectory("again-consent")
         let roomFolder = try SyncTestFixtures.temporaryDirectory("again-room")
@@ -118,15 +120,14 @@ final class SyncRunPutsTests: XCTestCase {
             try await walk(puts, consentFolder: consentFolder, roomFolder: roomFolder, files: files)
             return true
         }
-        XCTAssertEqual(ending, .done(sentAgain: 1))
+        XCTAssertEqual(ending, .done(sentAgain: 0))
         XCTAssertEqual(consentAgain, 1, "the record of the yes is asked again")
         XCTAssertEqual(logsAgain, 1, "the logs are planned again")
         let record = SendRecord.load(fromDirectory: roomFolder)
-        XCTAssertEqual(Set(record.entries.map(\.labKeyPath)), Set(files.map(\.labKeyPath)))
-        XCTAssertEqual(record.entries.first { $0.labKeyPath == files[0].labKeyPath }?.answer, .alreadyThere)
+        XCTAssertEqual(record.entries.map(\.labKeyPath), [files[1].labKeyPath])
         XCTAssertEqual(answered.count, 1)
         XCTAssertNil(refused)
-        XCTAssertTrue(lines.contains(PutRun.countedLine(kind: .photo)))
+        XCTAssertTrue(lines.contains(PutRun.setAsideLine(kind: .photo)))
     }
 
     /// Task b102: the term map waits like the record of the yes, and is asked again at the end of the run

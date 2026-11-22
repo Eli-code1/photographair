@@ -128,7 +128,7 @@ final class SyncHandoffTests: XCTestCase {
 
     func testTheAnswersOfABackgroundUploadAreThePutRules() {
         let big = file("room.usdz", bytes: 9_000_000)
-        for (status, answer) in [(201, LabKeyAnswer.created), (204, .created), (412, .alreadyThere), (405, .alreadyThere)] {
+        for (status, answer) in [(201, LabKeyAnswer.created), (204, .created), (412, .alreadyThere)] {
             var book = SyncHandoffBook()
             book.handedOff(big, at: SyncTestFixtures.day)
             XCTAssertEqual(book.finish(labKeyPath: big.labKeyPath, status: status, at: SyncTestFixtures.laterDay), answer, "\(status)")
@@ -139,7 +139,7 @@ final class SyncHandoffTests: XCTestCase {
 
     func testAFailedUploadGoesAgainOnTheOrdinaryPath() {
         let big = file("room.usdz", bytes: 9_000_000)
-        for status: Int? in [nil, 403, 500, 401] {
+        for status: Int? in [nil, 403, 405, 409, 500, 401] {
             var book = SyncHandoffBook()
             book.handedOff(big, at: SyncTestFixtures.day)
             XCTAssertNil(book.finish(labKeyPath: big.labKeyPath, status: status, at: SyncTestFixtures.laterDay), "\(String(describing: status))")

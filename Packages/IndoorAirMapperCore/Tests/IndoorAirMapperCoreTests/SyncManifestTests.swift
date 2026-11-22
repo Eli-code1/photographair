@@ -36,11 +36,17 @@ final class SyncManifestTests: XCTestCase {
 
     func testWhatStaysOut() throws {
         let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("out"))
+        for name in [ChosenCO2Sensor.fileName, "co2-sessions-unreadable-20261122T183000Z.json", "local-preferences.json", CO2SessionsFile.fileName] {
+            try Data("{}".utf8).write(to: room.appendingPathComponent(name))
+        }
         let paths = SyncTestFixtures.roomFiles(in: room).map(\.relativePath)
         XCTAssertFalse(paths.contains("dataset-frames/frame-0002.jpg"), "a picture without its sidecar is what a stopped save left")
         XCTAssertFalse(paths.contains(SendRecord.fileName), "the record of what was sent is the iPad's own")
         XCTAssertFalse(paths.contains { $0.contains(".tmp-") }, "a half written file")
         XCTAssertFalse(paths.contains { $0.hasPrefix(".") }, "hidden files")
+        XCTAssertTrue(paths.contains(CO2SessionsFile.fileName))
+        XCTAssertFalse(paths.contains(ChosenCO2Sensor.fileName))
+        XCTAssertFalse(paths.contains { $0.contains("unreadable") || $0 == "local-preferences.json" })
     }
 
     /// Task 88: a name a person can read in the lab's file browser, the original name with 12 of the
@@ -79,6 +85,39 @@ final class SyncManifestTests: XCTestCase {
         XCTAssertTrue(sidecar.labKeyPath.hasSuffix("/dataset-frames/frame-0001.2cf24dba5fb0.json"), "the sidecar lands next to its picture under the picture's name")
         XCTAssertNotEqual(sidecar.sha256, Self.helloSHA256, "its own hash is still its own")
         XCTAssertNil(sidecar.picture, "no Pictures row for a sidecar")
+    }
+
+    func testLegacyScanSidecarStagesWithoutItsDeviceUptime() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("old-sidecar"))
+        let source = room.appendingPathComponent("dataset-frames/frame-0001.json")
+        var old = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: source)) as? [String: Any])
+        old["schemaVersion"] = 1
+        old["secondsSinceScanStart"] = nil
+        old["frameTimestamp"] = 1234.5
+        let legacy = try JSONSerialization.data(withJSONObject: old)
+        try legacy.write(to: source)
+        let original = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .scanPicture })
+        try PictureReview.record([original.sha256: .send], directory: room)
+        let checked = SyncPeopleFilter.apply(SyncTestFixtures.roomFiles(in: room), directory: room)
+        let sidecar = try XCTUnwrap(checked.manifest.first { $0.kind == .scanPictureSidecar })
+        let staged = room.appendingPathComponent(".staged-sidecar")
+        try sidecar.stageUpload(at: staged)
+        let data = try Data(contentsOf: staged)
+        let decoded = try JSONCoding.decoder().decode(DatasetFrameSidecar.self, from: data)
+        XCTAssertEqual(decoded.schemaVersion, 2)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("frameTimestamp"))
+        XCTAssertEqual(decoded.savedAt, SyncTestFixtures.laterDay)
+        XCTAssertEqual(try SyncManifest.sha256(ofFileAt: staged), sidecar.sha256)
+        XCTAssertEqual(try Data(contentsOf: source), legacy)
+    }
+
+    func testFileReplacedAfterPlanningCannotBeStagedUnderItsOldHash() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("changed-file"))
+        let planned = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .photo })
+        let staged = room.appendingPathComponent(".staged-photo")
+        try Data("the photo changed".utf8).write(to: planned.localURL, options: .atomic)
+        XCTAssertThrowsError(try planned.stageUpload(at: staged))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
     }
 
     func testAPictureCarriesTheFactsOfItsSidecar() throws {

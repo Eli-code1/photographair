@@ -116,6 +116,51 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertEqual(configuration.timeoutIntervalForResource, 600)
     }
 
+    func testOrdinaryRequestsFollowTheCellularAndLowDataPreferences() async throws {
+        Stub.lock.withLock { Stub.answer = (200, "") }
+        let local = try file("picture bytes")
+
+        _ = try await client.putFile(at: local, to: "a.jpg")
+        _ = try await client.exists("a.jpg")
+        _ = try await client.insertRows(into: .devices, rows: [])
+        XCTAssertEqual(allSeen.compactMap { $0.request.httpMethod }, ["PUT", "PROPFIND", "GET", "POST"])
+        XCTAssertTrue(allSeen.allSatisfy { !$0.request.allowsCellularAccess && !$0.request.allowsConstrainedNetworkAccess })
+
+        client.setCellularAccess(true)
+        _ = try await client.putFile(at: local, to: "a.jpg")
+        XCTAssertEqual(lastSeen?.request.allowsCellularAccess, true)
+        XCTAssertEqual(lastSeen?.request.allowsConstrainedNetworkAccess, false)
+
+        client.setNetworkOverride(true)
+        client.setCellularAccess(false)
+        _ = try await client.putFile(at: local, to: "a.jpg")
+        XCTAssertEqual(lastSeen?.request.allowsCellularAccess, true)
+        XCTAssertEqual(lastSeen?.request.allowsConstrainedNetworkAccess, true)
+
+        client.setNetworkOverride(false)
+        _ = try await client.putFile(at: local, to: "a.jpg")
+        XCTAssertEqual(lastSeen?.request.allowsCellularAccess, false)
+        XCTAssertEqual(lastSeen?.request.allowsConstrainedNetworkAccess, false)
+    }
+
+    func testOrdinarySessionDeclinesRedirectsOfCredentialedRequests() throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let original = client.putRequest(to: "a.jpg")
+        let task = session.dataTask(with: original)
+        let response = try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(original.url), statusCode: 307, httpVersion: nil, headerFields: nil))
+        for location in [client.whoamiURL, try XCTUnwrap(URL(string: "https://example.invalid/"))] {
+            var redirected = original
+            redirected.url = location
+            client.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) {
+                XCTAssertNil($0)
+            }
+        }
+        XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 307, body: Data("Row already exists".utf8))) {
+            XCTAssertEqual($0 as? LabKeyError, .refused(status: 307, message: "the lab redirected the request"))
+        }
+    }
+
     /// Task 88: when the background time runs out the run is cancelled; the request in flight
     /// stops with no answer, so the record never counts that file as sent.
     func testACancelledRequestStopsWithNoAnswer() async throws {
@@ -194,7 +239,12 @@ final class LabKeyClientTests: XCTestCase {
 
     func testTheAnswersAreRulesOfTheirOwn() throws {
         XCTAssertEqual(try LabKeyClient.putAnswer(status: 201, body: Data()), .created)
-        XCTAssertEqual(try LabKeyClient.putAnswer(status: 409, body: Data()), .alreadyThere)
+        XCTAssertEqual(try LabKeyClient.putAnswer(status: 412, body: Data()), .alreadyThere)
+        for status in [405, 409] {
+            XCTAssertThrowsError(try LabKeyClient.putAnswer(status: status, body: Data("refused".utf8))) {
+                XCTAssertEqual($0 as? LabKeyError, .refused(status: status, message: "refused"))
+            }
+        }
         XCTAssertEqual(try LabKeyClient.insertAnswer(status: 200, body: Data()), .created)
         XCTAssertEqual(try LabKeyClient.insertAnswer(status: 400, body: Data("Row already exists".utf8)), .alreadyThere)
         XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 500, body: Data("boom".utf8)))
@@ -334,16 +384,13 @@ final class LabKeyClientTests: XCTestCase {
         }
     }
 
-    /// The add-only key may not look. Once a PUT of the run went (201), a 403 means the name is taken.
-    func testAnAddOnlyKeyA403AfterATakenPutIsAlreadyThere() async throws {
+    func testAnAddOnlyKeyA403AfterATakenPutStillWaitsForProof() async throws {
         Stub.lock.withLock { Stub.putAnswers = [(201, ""), (403, "")]; Stub.propfind = (403, "") }
         client.startRun()
         let answer1 = try await put("a")
         XCTAssertEqual(answer1, .created)
-        let answer2 = try await put("b")
-        XCTAssertEqual(answer2, .alreadyThere)
+        try await assertSetAside("b")
         XCTAssertEqual(client.putRun.taken, 1)
-        XCTAssertEqual(client.putRun.countedAsThere, 1)
         XCTAssertNoThrow(try client.endRun())
     }
 
@@ -353,19 +400,21 @@ final class LabKeyClientTests: XCTestCase {
         client.startRun()
         let answer3 = try await put("a")
         XCTAssertEqual(answer3, .alreadyThere)
-        let answer4 = try await put("b")
-        XCTAssertEqual(answer4, .alreadyThere)
+        try await assertSetAside("b")
+        XCTAssertEqual(client.putRun.taken, 1)
     }
 
-    /// Fix round: a 409 (a missing folder) is done for its own file but proves nothing about the key,
-    /// so a later 403 the key may not look up still waits.
-    func testA409EarlierInTheRunDoesNotLetALater403CountAsDone() async throws {
-        Stub.lock.withLock { Stub.putAnswers = [(409, ""), (405, ""), (403, "")]; Stub.propfind = (403, "") }
+    func testRefusedMethodAndMissingFolderLeaveUploadsPending() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(409, "missing folder"), (405, "refused method"), (403, "")]; Stub.propfind = (403, "") }
         client.startRun()
-        let first = try await put("a")
-        XCTAssertEqual(first, .alreadyThere, "a 409 stays done for its own file, as before")
-        let second = try await put("b")
-        XCTAssertEqual(second, .alreadyThere)
+        for (status, message) in [(409, "missing folder"), (405, "refused method")] {
+            do {
+                _ = try await put("a")
+                XCTFail("HTTP \(status) cannot confirm delivery")
+            } catch let error as LabKeyError {
+                XCTAssertEqual(error, .refused(status: status, message: message))
+            }
+        }
         XCTAssertEqual(client.putRun.taken, 0)
         try await assertSetAside("c")
     }
@@ -381,17 +430,16 @@ final class LabKeyClientTests: XCTestCase {
         } catch LabKeyError.keyNotAccepted(let status) {
             XCTAssertEqual(status, 403)
         }
-        XCTAssertEqual(client.putRun.countedAsThere, 0)
     }
 
     /// The first PUT of the run is refused before any went: it waits, the run goes on, and once a PUT
-    /// went it is put again and counts as there, written into its record.
+    /// went it is put again. An explicit duplicate answer is written into its record.
     func testAnAddOnlyKeyTheFirst403WaitsAndGoesOnceAPutWent() async throws {
-        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (201, ""), (403, "")]; Stub.propfind = (403, "") }
+        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (201, ""), (412, "")]; Stub.propfind = (403, "") }
         client.startRun()
         let directory = try SyncTestFixtures.temporaryDirectory("set-aside")
         let local = try file("first")
-        let first = SyncFile(kind: .photo, localURL: local, relativePath: "photos/a.jpg", sha256: "aa", bytes: 5, labKeyPath: "devices/D/projects/P/rooms/R/photos/a.jpg", picture: nil)
+        let first = SyncFile(kind: .photo, localURL: local, relativePath: "photos/a.jpg", sha256: try SyncManifest.sha256(ofFileAt: local), bytes: 5, labKeyPath: "devices/D/projects/P/rooms/R/photos/a.jpg", picture: nil)
         do {
             _ = try await client.putFile(at: first.localURL, to: first.labKeyPath)
             XCTFail("set aside")
@@ -456,7 +504,8 @@ final class LabKeyClientTests: XCTestCase {
         }
         try await assertSetAside("a")
         let roomFolder = try SyncTestFixtures.temporaryDirectory("bad-case-room")
-        let again = SyncFile(kind: .photo, localURL: try file("again"), relativePath: "photos/a.jpg", sha256: "aa", bytes: 5, labKeyPath: "devices/D/projects/P/rooms/R/photos/a.jpg", picture: nil)
+        let local = try file("again")
+        let again = SyncFile(kind: .photo, localURL: local, relativePath: "photos/a.jpg", sha256: try SyncManifest.sha256(ofFileAt: local), bytes: 5, labKeyPath: "devices/D/projects/P/rooms/R/photos/a.jpg", picture: nil)
         do {
             _ = try await SyncSetAside.sendAgain(SyncSetAside.File(file: again, directory: roomFolder), client: client)
             XCTFail("put again, still nothing taken")
@@ -465,7 +514,6 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertTrue(SendRecord.load(fromDirectory: consentFolder).entries.isEmpty, "the consent record is not marked")
         XCTAssertTrue(SendRecord.load(fromDirectory: roomFolder).entries.isEmpty, "the room file is not marked")
         XCTAssertEqual(client.putRun.taken, 0)
-        XCTAssertEqual(client.putRun.countedAsThere, 0)
         XCTAssertThrowsError(try client.endRun()) { XCTAssertEqual($0 as? LabKeyError, .keyNotAccepted(status: 403)) }
     }
 }
