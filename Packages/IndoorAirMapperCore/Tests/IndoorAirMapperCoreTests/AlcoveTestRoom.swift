@@ -16,8 +16,6 @@ enum AlcoveTestRoom {
     static let registerPosition = SIMD3<Float>(1.9, 0.013, -0.9)
     /// The walls seen from above, in order around the room.
     static let outline: [SIMD2<Float>] = [SIMD2(-3, 0), SIMD2(0.3, 0), SIMD2(0.3, -1.2), SIMD2(2.2, -1.2), SIMD2(2.2, 3.9), SIMD2(-3, 3.9)]
-    /// The middle of the main room's free floor.
-    static let mainRoomMiddle = SIMD2<Float>(-0.4, 1.95)
 
     static func wall(_ a: SIMD2<Float>, _ b: SIMD2<Float>, height: Float = height) throws -> RoomSurface {
         let middle = (a + b) / 2
@@ -55,15 +53,5 @@ enum AlcoveTestRoom {
             try AirflowTestRooms.vent(.returnAir, at: SIMD3(1.2, 2.06, -1.19), surfaceNormal: SIMD3(0, 0, 1)),
             try AirflowTestRooms.vent(.exhaust, at: SIMD3(-1.6, 1.92, 3.89), surfaceNormal: SIMD3(0, 0, -1))
         )
-    }
-
-    /// Distance seen from above from `point` to the nearest wall of the outline.
-    static func distanceToWalls(_ point: SIMD3<Float>) -> Float {
-        let flat = SIMD2(point.x, point.z)
-        return zip(outline, outline.dropFirst() + [outline[0]]).map { a, b in
-            let along = b - a
-            let share = min(1, max(0, simd_dot(flat - a, along) / simd_length_squared(along)))
-            return simd_distance(flat, a + share * along)
-        }.min() ?? .infinity
     }
 }

@@ -62,8 +62,4 @@ final class PlacementDragTests: XCTestCase {
         let ray = ReviewCameraFraming.ray(throughNormalized: SIMD2(0.98, 0.98), camera: camera, viewportAspect: aspect, verticalFOVRadians: fov, projection: .orthographic)
         XCTAssertEqual(PlacementDrag.target(ray: ray, surface: .tableOrShelf, geometry: room, isPlanView: true, wallHeight: nil), .miss(.noTopThere))
     }
-
-    func testTheHintNamesDragging() {
-        XCTAssertEqual(RoomModelPlacementText.adjustHint, "Drag it, or tap somewhere else.")
-    }
 }

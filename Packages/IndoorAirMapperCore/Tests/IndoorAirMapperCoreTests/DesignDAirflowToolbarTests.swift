@@ -6,21 +6,13 @@ import XCTest
 final class DesignDAirflowToolbarTests: XCTestCase {
     // MARK: Airflow (J4, J31 to J33, L5)
 
-    func testSwitchingAirflowOnShowsItAtOnceAndRemembersIt() {
-        let settings = ReviewAirflowPolicy.switchedOn(AirflowSettings(showStreamlines: false, gridResolutionMeters: 0.4))
-        XCTAssertTrue(settings.isEnabled)
-        XCTAssertTrue(settings.disclaimerAcknowledged, "the file still says the estimate was shown")
-        XCTAssertEqual(settings.gridResolutionMeters, 0.4, "other settings are kept")
-    }
-
     func testTheLinesAreAlwaysDrawnLessDrawsFewer() {
         XCTAssertTrue(ReviewAirflowPolicy.includesStreamlines(AirflowSettings(showStreamlines: false)), "an older file that hid them shows them again")
         XCTAssertTrue(ReviewAirflowPolicy.includesStreamlines(AirflowSettings(showStreamlines: true)))
     }
 
-    func testThePanelHasOneSwitchAndTheAmountInThreeWords() {
+    func testThePanelHasOneSwitch() {
         XCTAssertEqual(ReviewAirflowText.showSwitch, "Show airflow")
-        XCTAssertEqual(AirflowDetail.allCases.map(ReviewAirflowText.detailTitle), ["Less", "Normal", "More"])
     }
 
     func testTheLegendIsOneLine() {

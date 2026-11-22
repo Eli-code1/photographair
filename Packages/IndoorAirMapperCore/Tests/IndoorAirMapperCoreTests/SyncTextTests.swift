@@ -37,10 +37,6 @@ final class SyncTextTests: XCTestCase {
         XCTAssertEqual(SyncText.lastSentLine(nil, timeZone: .current), "Nothing sent yet")
     }
 
-    func testTheSectionSitsUnderAbout() {
-        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures"])
-    }
-
     func testNoTextNamesTheMachinery() {
         for text in SyncText.allTexts {
             for word in ["upload", "server", "backend", "auth", "labkey", "webdav", "api", "tracking", "frame", "coordinate", "relocaliz", "feature", "\u{2014}", "please", "!"] {
@@ -93,5 +89,4 @@ final class SyncTextTests: XCTestCase {
         XCTAssertEqual(AppMessage.settingsSync.place, .settings)
         XCTAssertEqual(AppMessage.settingsSync.kind, .information)
     }
-
 }

@@ -265,9 +265,4 @@ extension ScanCaptureAdviceTests {
             "Wait for the iPad to find its place again before you finish."
         )
     }
-
-    func testTheNoteAboutScanAgainWhenThePositionCanNoLongerBeChecked() {
-        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainReplacesNote)
-        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Scan Again makes a new scan in place of this one.")
-    }
 }

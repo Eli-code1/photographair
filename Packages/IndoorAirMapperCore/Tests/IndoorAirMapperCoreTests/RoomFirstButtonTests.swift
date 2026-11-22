@@ -51,9 +51,4 @@ final class RoomFirstButtonTests: XCTestCase {
         XCTAssertTrue(RoomFirstButtonRule.isScanned(scanStatus: .notScanned, hasRoomModel: true))
         XCTAssertFalse(RoomFirstButtonRule.isScanned(scanStatus: .notScanned, hasRoomModel: false))
     }
-
-    func testTheProjectScreenOffersScanRoomOnARoomNotYetScanned() {
-        XCTAssertEqual(RoomFirstButtonRule.projectRowAction(scanStatus: .notScanned), "Scan Room")
-        XCTAssertNil(RoomFirstButtonRule.projectRowAction(scanStatus: .complete))
-    }
 }

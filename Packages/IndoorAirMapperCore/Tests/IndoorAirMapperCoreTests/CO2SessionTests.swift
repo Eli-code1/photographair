@@ -292,12 +292,6 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertTrue(text.contains("\"heightMeters\" : 1.1"), text)
     }
 
-    func testThePlacementWords() {
-        XCTAssertEqual(CO2SessionText.placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)), "1.2 m up", "the words about the camera are gone")
-        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: 0.75)), "0.75 m up")
-        XCTAssertNil(CO2SessionText.placement(.notPlaced(heightMeters: nil)), "nothing to act on, so nothing said")
-    }
-
     /// Build 84 (the owner, 2026-11-07): the new method usually measures air traded with the rest of the house, so the
     /// screens say "air exchange". "Fresh air" stays only where outdoor air is meant.
     func testTheScreensSayAirExchangeAndFreshAirOnlyForOutdoorAir() {

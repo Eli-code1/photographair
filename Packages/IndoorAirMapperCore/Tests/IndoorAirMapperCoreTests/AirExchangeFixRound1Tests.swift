@@ -130,6 +130,19 @@ final class AirExchangeFixRound1Tests: XCTestCase {
 
     // MARK: Findings 4 and 5: the risk, and the CERN line only with it
 
+    /// The risk needs the room's size: with no size, or a size of zero, the risk is left out and says why, instead of
+    /// a number from a room of no volume.
+    func testTheRiskIsLeftOutWithoutTheRoomsSize() {
+        let air = CO2SessionAir(peopleChanges: [.init(at: origin, people: 3)])
+        let good = answer(rate: 2.0, quality: .good, background: 430, incoming: .outdoorLike)
+        for volume: Double? in [nil, 0, -5] {
+            let result = CO2AirExchange.withRisk(good, air: air, volumeCubicMeters: volume)
+            XCTAssertNil(result.infectionRiskPercent, "\(String(describing: volume))")
+            XCTAssertEqual(result.riskLeftOut, .noRoomSize, "\(String(describing: volume))")
+        }
+        XCTAssertNotNil(CO2AirExchange.withRisk(good, air: air, volumeCubicMeters: 40).infectionRiskPercent, "the same answer with a size has a risk")
+    }
+
     func testTheRiskUsesTheNewRateOnlyWithOutdoorLikeAir() throws {
         let air = CO2SessionAir(peopleChanges: [.init(at: origin, people: 3)])
         let outdoor = CO2AirExchange.withRisk(answer(rate: 2.0, quality: .good, background: 430, incoming: .outdoorLike), air: air, volumeCubicMeters: 40)

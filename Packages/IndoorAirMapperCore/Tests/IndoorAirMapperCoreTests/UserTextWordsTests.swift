@@ -472,6 +472,7 @@ final class AllScreenTextListsTests: XCTestCase {
         ("ConsentText", ConsentText.allTexts),
         ("ProjectScreenText", ProjectScreenText.allTexts),
         ("RoomLocationText", RoomLocationText.allTexts),
+        ("TurnOnLocationText", TurnOnLocationText.allTexts),
         ("SettingsAppMirror", SettingsAppMirror.allTexts),
         ("DiagnosticsText", DiagnosticsText.allTexts),
         ("SettingsText", SettingsText.allTexts),
