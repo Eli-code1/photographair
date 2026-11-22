@@ -31,7 +31,13 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         try writeJPEG("answered-pictures/\(answer).jpg", in: room)
         try write("{}", "answered-pictures/\(answer).json", in: room)
         try write("{\"notes\":\"private\"}", "room.json", in: room)
-        try write("{}", "annotations.json", in: room)
+        let annotationRoom = UUID()
+        let privatePhoto = PhotoAnnotation(roomID: annotationRoom, relativePath: "photos/001.jpg", category: .hvac,
+                                           note: "Private photo note", capturedAt: Date())
+        var vent = try PersistenceFixtures.hvac()
+        vent.referencePhotoID = privatePhoto.id
+        let annotations = RoomAnnotations(roomID: annotationRoom, hvac: [vent], photos: [privatePhoto])
+        try JSONCoding.encoder().encode(annotations).write(to: room.appendingPathComponent("annotations.json"))
         try write("{}", "room-geometry.json", in: room)
         try write("{}", "hvac-candidates.json", in: room)
         try write("{}", "hvac-answers.json", in: room)
@@ -292,7 +298,8 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         let room = try makeRoomFolder("room-a")
         XCTAssertEqual(PicturesForResearch.pictureCount(inRoomDirectory: room), 2)
         XCTAssertEqual(PicturesForResearch.answeredPictureCount(inRoomDirectory: room), 1)
-        let expected: Int64 = 14 + 4 + 7 + 2 + 6
+        let annotationsBytes = try Data(contentsOf: room.appendingPathComponent("annotations.json")).count
+        let expected = Int64(14 + 4 + 7 + 2 + 4 + annotationsBytes)
         XCTAssertEqual(PicturesForResearch.byteCount(inRoomDirectory: room), expected)
     }
 
@@ -339,7 +346,9 @@ final class PicturesForResearchTests: ExportServiceTestCase {
 
         let url = try PicturesForResearch.makeArchive(projects: [projectA], appVersion: "1.0", build: "62", date: date, in: output)
         XCTAssertEqual(url.lastPathComponent, PicturesForResearch.archiveName(date: date))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path), [url.lastPathComponent], "no staging left behind")
+        let published = url.deletingLastPathComponent()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path), [published.lastPathComponent])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: published.path), [url.lastPathComponent])
 
         let reader = try ZipArchiveReader(url: url)
         let rootName = PicturesForResearch.archiveFolderName(date: date)
@@ -354,6 +363,9 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertFalse(paths.contains { $0.contains(projectB.id.uuidString) }, "an unchosen project is not in")
         XCTAssertFalse(paths.contains { $0.hasSuffix("room.json") || $0.contains("photos/") || $0.contains("world-map") })
         XCTAssertEqual(try reader.data(forEntryPath: roomPrefix + "dataset-frames/frame-0001.jpg"), jpeg)
+        let annotations = try JSONCoding.decoder().decode(RoomAnnotations.self, from: reader.data(forEntryPath: roomPrefix + "annotations.json"))
+        XCTAssertTrue(annotations.photos.isEmpty)
+        XCTAssertNil(annotations.hvac.first?.referencePhotoID)
 
         let manifest = try JSONCoding.decoder().decode(PicturesForResearchManifest.self, from: reader.data(forEntryPath: rootName + "/manifest.json"))
         XCTAssertEqual(manifest.appVersion, "1.0")
@@ -369,6 +381,29 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertEqual(manifest.projects[0].rooms[0].answeredPictureCount, 1)
         let text = String(decoding: try reader.data(forEntryPath: rootName + "/manifest.json"), as: UTF8.self)
         XCTAssertFalse(text.contains("private"), "no room notes in the manifest")
+    }
+
+    func testTwoSharesOnTheSameDayKeepTheirOwnZIPAndManifest() throws {
+        let firstRoom = try makeRoomFolder("first-share")
+        let secondRoom = try makeRoomFolder("second-share")
+        let first = PictureShareProject(id: UUID(), name: "First", rooms: [.init(id: UUID(), name: "Room A", directory: firstRoom)])
+        let second = PictureShareProject(id: UUID(), name: "Second", rooms: [.init(id: UUID(), name: "Room B", directory: secondRoom)])
+        let date = Date(timeIntervalSince1970: 1_791_700_000)
+        let output = root.appendingPathComponent("out", isDirectory: true)
+
+        let firstZIP = try PicturesForResearch.makeArchive(projects: [first], appVersion: "1", build: "1", date: date, in: output)
+        let firstBytes = try Data(contentsOf: firstZIP)
+        let secondZIP = try PicturesForResearch.makeArchive(projects: [second], appVersion: "1", build: "1", date: date, in: output)
+        XCTAssertEqual(firstZIP.lastPathComponent, secondZIP.lastPathComponent)
+        XCTAssertNotEqual(firstZIP, secondZIP)
+        XCTAssertEqual(try Data(contentsOf: firstZIP), firstBytes)
+
+        let path = PicturesForResearch.archiveFolderName(date: date) + "/manifest.json"
+        for (url, id) in [(firstZIP, first.id), (secondZIP, second.id)] {
+            let data = try ZipArchiveReader(url: url).data(forEntryPath: path)
+            let manifest = try JSONCoding.decoder().decode(PicturesForResearchManifest.self, from: data)
+            XCTAssertEqual(manifest.projects.map(\.id), [id])
+        }
     }
 
     func testNothingChosenThrows() {

@@ -4,7 +4,7 @@ import IndoorAirMapperCore
 
 /// Task 71: Settings, Research pictures, "Share Pictures for Research". Lists the projects with their
 /// saved pictures, packs the chosen ones into one zip in the temporary folder, and presents the
-/// system share sheet. The zip is removed when the share sheet closes. No domain logic here: the
+/// system share sheet. The zip stays available while the recipient reads it. The
 /// rule and the zip are `PicturesForResearch` in the package. Only pictures someone let go are in
 /// the file, and the room screen doesn't ask someone who said no to sending to check any, so this
 /// sheet offers it to them, a room at a time.
@@ -111,7 +111,7 @@ struct SharePicturesView: View {
                 }
             }
             .task { await load() }
-            .sheet(item: $shared, onDismiss: removeZip) { zip in
+            .sheet(item: $shared) { zip in
                 ActivityView(url: zip.url)
             }
             .sheet(item: $reviewing, onDismiss: { Task { await load() } }) { room in
@@ -187,11 +187,6 @@ struct SharePicturesView: View {
         }
     }
 
-    /// The zip is removed after the share sheet closes.
-    private func removeZip() {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PicturesToShare", isDirectory: true)
-        try? FileManager.default.removeItem(at: folder)
-    }
 }
 
 private struct ActivityView: UIViewControllerRepresentable {
