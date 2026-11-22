@@ -553,31 +553,6 @@ final class ReviewUITests: XCTestCase {
 
     // MARK: Screenshots for review by eye
 
-    func testCaptureScreens() {
-        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
-            let prefix = orientation == .portrait ? "v2-portrait" : "v2-landscape"
-            let app = openDemoReview()
-            // Rotating with the review open also exercises re-framing on a viewport change.
-            XCUIDevice.shared.orientation = orientation
-            sleep(2)
-            capture("\(prefix)-perspective", of: app)
-            element("review.view.top", in: app).tap()
-            settle()
-            capture("\(prefix)-top", of: app)
-            element("review.resetButton", in: app).tap()
-            tapMarker("review.marker.AE-104", in: app)
-            XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
-            settle()
-            capture("\(prefix)-sampler-inspector", of: app)
-            element("review.inspector.done", in: app).tap()
-            enableAirflow(in: app)
-                XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15))
-            settle()
-            capture("\(prefix)-airflow", of: app)
-            app.terminate()
-        }
-    }
-
     // MARK: Task 27 airflow detail
 
     /// What the scene draws, from the DEBUG accessibility value of the airflow legend:

@@ -66,7 +66,11 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         XCTAssertTrue(element("scan.continueButton", in: app).exists, "The main button goes on")
         XCTAssertFalse(element("scan.continueAnywayButton", in: app).exists, "Nothing is asked")
         XCTAssertFalse(element("scan.scanAgainButton", in: app).exists, "Scan Again is not on the first view")
+        XCTAssertFalse(app.buttons["More"].exists, "design batch B: the More control goes")
         let firstView = app.staticTexts.allElementsBoundByIndex.map(\.label) + app.buttons.allElementsBoundByIndex.map(\.label)
+        for gone in ["Room geometry captured.", "Searching for possible HVAC features...", "Place samplers and vents now", "Looking for vents"] {
+            XCTAssertFalse(firstView.contains { $0.hasPrefix(gone) }, gone)
+        }
         for text in firstView {
             for word in ["warning", "problem", "error", "suspect", "scan again", "rescan", "anyway"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")

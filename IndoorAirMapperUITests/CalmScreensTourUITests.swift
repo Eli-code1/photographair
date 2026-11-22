@@ -3,9 +3,15 @@ import XCTest
 /// Task 35: a picture of every main screen with the demo room, in portrait and in landscape, into
 /// TOUR_SCREENSHOT_DIR (upright). The tour only looks; the checks of each screen's first view are
 /// in CalmScreensUITests. Taps that open details are made only when the detail button exists, so
-/// the same tour runs on the screens before and after the change.
+/// the same tour runs on the screens before and after the change. It runs only when a picture folder
+/// is set, so the full suite skips it (it checked nothing there and took over three minutes).
 @MainActor
 final class CalmScreensTourUITests: XCTestCase {
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        guard picturesWanted else { throw XCTSkip("The tour pictures are taken only when TOUR_SCREENSHOT_DIR or SUGGESTION_SCREENSHOT_DIR is set.") }
+    }
+
     override func setUp() {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
@@ -38,14 +44,8 @@ final class CalmScreensTourUITests: XCTestCase {
         return environment["TOUR_SCREENSHOT_DIR"] != nil || environment["SUGGESTION_SCREENSHOT_DIR"] != nil
     }
 
-    /// Portrait, then landscape, then back. The tour checks nothing on its side, so a run without a
-    /// picture folder (the full suite) takes the portrait picture at once and skips the turn and
-    /// the pauses that only make the pictures sharp.
+    /// Portrait, then landscape, then back, with pauses that make the pictures sharp.
     private func capture(_ name: String) {
-        guard picturesWanted else {
-            save("\(name)-portrait")
-            return
-        }
         sleep(1)
         save("\(name)-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -75,11 +75,6 @@ final class CalmScreensTourUITests: XCTestCase {
         openRoom(in: app)
         element("room.reviewButton", in: app).tap()
         XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
-    }
-
-    private func tapIfPresent(_ identifier: String, in app: XCUIApplication) {
-        let button = element(identifier, in: app)
-        if button.waitUntilExists(timeout: 2), button.isHittable { button.tap() }
     }
 
     // MARK: Tour
