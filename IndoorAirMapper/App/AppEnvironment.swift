@@ -3,10 +3,10 @@ import Observation
 import IndoorAirMapperCore
 
 enum LaunchArgument {
+    #if DEBUG
     /// Starts with a fresh in-memory store so UI tests never see or change real projects.
     static let uiTestingInMemoryStore = "-uiTestingInMemoryStore"
     static let seedDemoProject = "-seedDemoProject"
-    #if DEBUG
     /// Task b110: Diagnostics opens with its Developer section shown, as after the 8 taps on the version line, for the
     /// UI tests of what is in it.
     static let uiTestingShowsDeveloper = "-uiTestingShowsDeveloper"
@@ -264,12 +264,14 @@ enum LaunchArgument {
             return AppEnvironment(projectStore: store, featureFlags: .defaults, isLiDARSupported: DeviceCapability.isLiDARSupported)
         }
         // MARK: - End Task 18 additions
+        if arguments.contains(LaunchArgument.uiTestingInMemoryStore) {
+            return AppEnvironment(
+                projectStore: InMemoryProjectStore(),
+                featureFlags: .defaults,
+                isLiDARSupported: DeviceCapability.isLiDARSupported
+            )
+        }
         #endif
-        guard arguments.contains(LaunchArgument.uiTestingInMemoryStore) else { return live() }
-        return AppEnvironment(
-            projectStore: InMemoryProjectStore(),
-            featureFlags: .defaults,
-            isLiDARSupported: DeviceCapability.isLiDARSupported
-        )
+        return live()
     }
 }

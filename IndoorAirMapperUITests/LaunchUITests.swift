@@ -26,6 +26,24 @@ final class LaunchUITests: XCTestCase {
         add(attachment)
     }
 
+    func testProductionStartupOpensSettingsAndPrivacyPolicy() {
+        let app = XCUIApplication()
+        app.launch()
+        let whatsNew = element("whatsNew.continue", in: app)
+        if whatsNew.waitUntilExists(timeout: 4) {
+            whatsNew.tap()
+        }
+        let settings = element("projects.settingsButton", in: app)
+        XCTAssertTrue(settings.waitUntilExists(timeout: 12))
+        settings.tap()
+        XCTAssertTrue(element("settings.version", in: app).waitUntilExists(timeout: 10))
+        let privacy = element("settings.privacyPolicyLink", in: app)
+        XCTAssertTrue(privacy.exists)
+        privacy.tap()
+        XCTAssertTrue(app.navigationBars["Privacy policy"].waitUntilExists(timeout: 10))
+        attachScreenshot("production-privacy", of: app)
+    }
+
     /// The empty store: the Projects screen, the new project form with Create off, and a created
     /// project in the list. (Three tests until build 83, one after the other on one launch.)
     func testAnEmptyStoreShowsNoProjectsAndANewProjectIsCreated() {

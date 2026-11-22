@@ -125,6 +125,7 @@ struct ProjectsListView: View {
     /// `-uiTestingCurrentBuild mostHighlights` the build with the most highlights, so a test pins
     /// no build number.
     private static func currentBuild() -> Int? {
+        #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if let at = arguments.firstIndex(of: "-uiTestingCurrentBuild"), arguments.indices.contains(at + 1) {
             let value = arguments[at + 1]
@@ -132,6 +133,7 @@ struct ProjectsListView: View {
             if value == "mostHighlights", let most = ReleaseNotesFile.load()?.entries.max(by: { $0.highlights.count < $1.highlights.count })?.build { return most }
             if let build = Int(value) { return build }
         }
+        #endif
         return (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init)
     }
 
