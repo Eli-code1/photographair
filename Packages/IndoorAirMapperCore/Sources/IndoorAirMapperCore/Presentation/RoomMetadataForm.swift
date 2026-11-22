@@ -143,3 +143,71 @@ public enum RoomMetadataSaving {
         }
     }
 }
+
+/// Keeps the typing delay separate from disk writes. An edit made during a write must wait for
+/// that write's baseline, even if the edit restores an older value.
+@MainActor
+public final class RoomMetadataSaveQueue {
+    public typealias Write = @MainActor (RoomMetadataFormValues, RoomMetadataFormValues) async -> Bool
+
+    private struct PendingWrite {
+        let values: RoomMetadataFormValues
+        let task: Task<Void, Never>
+    }
+
+    private var baseline: RoomMetadataFormValues?
+    private var delayed: Task<Void, Never>?
+    private var pending: PendingWrite?
+    public private(set) var revision = 0
+
+    public init() {}
+
+    /// Accept fresh fields from disk only when the form is clean and the read did not overlap a write.
+    public func acceptReload(_ loaded: RoomMetadataFormValues, showing current: RoomMetadataFormValues?, startingAt revision: Int) -> Bool {
+        guard current == baseline, pending == nil, revision == self.revision else { return false }
+        baseline = loaded
+        return true
+    }
+
+    public func schedule(_ values: RoomMetadataFormValues, after delay: Duration, write: @escaping Write) {
+        delayed?.cancel()
+        delayed = nil
+        guard values != (pending?.values ?? baseline) else { return }
+        delayed = Task {
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            delayed = nil
+            enqueue(values, write: write)
+        }
+    }
+
+    /// Capture the form immediately, including edits whose SwiftUI change callback has yet to run.
+    @discardableResult
+    public func flush(_ values: RoomMetadataFormValues?, write: @escaping Write) -> Task<Void, Never>? {
+        delayed?.cancel()
+        delayed = nil
+        guard let values else { return pending?.task }
+        return enqueue(values, write: write)
+    }
+
+    @discardableResult
+    private func enqueue(_ values: RoomMetadataFormValues, write: @escaping Write) -> Task<Void, Never>? {
+        let earlier = pending
+        guard values != (earlier?.values ?? baseline), baseline != nil else { return earlier?.task }
+        revision += 1
+        let thisRevision = revision
+        let task = Task {
+            await earlier?.task.value
+            if let baseline, baseline != values, await write(values, baseline) {
+                self.baseline = values
+            }
+            if revision == thisRevision { pending = nil }
+        }
+        pending = PendingWrite(values: values, task: task)
+        return task
+    }
+}
