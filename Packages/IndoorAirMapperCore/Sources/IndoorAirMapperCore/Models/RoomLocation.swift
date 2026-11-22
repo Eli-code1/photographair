@@ -51,25 +51,10 @@ public enum RoomLocationRule {
 
     /// iPadOS marks a fix it can't stand behind with a negative accuracy; an old fix may be of another place.
     public static func isUsable(_ fix: RoomLocation, startedAt: Date) -> Bool {
-        fix.horizontalAccuracyMeters.isFinite && fix.horizontalAccuracyMeters >= 0
+        let offset = fix.takenAt.timeIntervalSince(startedAt)
+        return fix.horizontalAccuracyMeters.isFinite && fix.horizontalAccuracyMeters >= 0
             && fix.latitude.isFinite && fix.longitude.isFinite
             && (-90...90).contains(fix.latitude) && (-180...180).contains(fix.longitude)
-            && fix.takenAt.timeIntervalSince(startedAt) >= -oldestFixBeforeTheStart
-    }
-}
-
-/// Puts a fix into the room's record. The newest fix replaces the one before (Scan Again, or a person who changed to an
-/// approximate location since). The room's `updatedAt` stays: the person didn't change the room.
-public enum RoomLocationSaving {
-    /// Fix round 1 (review finding 1): one step of the store (`ProjectStoring.updateRoom`) that sets `location` and
-    /// nothing else on the newest record, so it can't undo the scan's reset or completion. False when the room is gone
-    /// (a "Scan as New Room" room removed again; it is never made again) or room.json couldn't be written.
-    public static func save(_ location: RoomLocation, store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> Bool {
-        do {
-            _ = try await store.updateRoom(projectID: projectID, roomID: roomID) { $0.location = location }
-            return true
-        } catch {
-            return false
-        }
+            && (-oldestFixBeforeTheStart...longestWaitSeconds).contains(offset)
     }
 }

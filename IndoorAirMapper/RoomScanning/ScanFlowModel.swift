@@ -97,6 +97,7 @@ final class ScanFlowModel {
     @ObservationIgnored private var resultTask: Task<Void, Never>?
     /// Removes the previous scan once the capture runs, then takes samples until it ends.
     @ObservationIgnored private var captureTask: Task<Bool, Never>?
+    @ObservationIgnored private var locationAttemptID: UUID?
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
     @ObservationIgnored private var positionCheckTask: Task<Void, Never>?
     /// The room that "Scan as New Room" was started from, nil for an ordinary scan.
@@ -286,8 +287,10 @@ final class ScanFlowModel {
             }
             return
         }
-        // Task b109: the room's location, once per scan; only iPadOS's first question is waited for, never the fix.
-        await RoomLocationRecorder.shared.takeLocationForScan(store: store, projectID: projectID, roomID: roomID)
+        guard phase == .starting else { return }
+        // Resolve the permission prompt before turning on the camera. Observing the fix never delays capture.
+        await RoomLocationRecorder.shared.requestPermissionIfNeeded()
+        guard phase == .starting else { return }
         // RoomPlan is started only once its view is in the window at its real size.
         // The view shows the capture view as soon as the phase is `starting`.
         await waitUntilOnScreen(captureService.captureView)
@@ -305,6 +308,7 @@ final class ScanFlowModel {
         sessionManager.holdCapture(captureService)
         // From here on the session belongs to the new capture, not to the scan before it.
         producedScanThatWasNotAccepted = false
+        locationAttemptID = RoomLocationRecorder.shared.beginScan()
         captureService.startCapture()
         collector = ScanAlignmentSampleCollector()
         captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
@@ -558,6 +562,7 @@ final class ScanFlowModel {
         cancelPositionCheck()
         switch phase {
         case .capturing:
+            discardLocationAttempt()
             captureService?.cancelCapture()
             resultTask?.cancel()
             captureTask?.cancel()
@@ -720,7 +725,9 @@ final class ScanFlowModel {
                 guard phase == .processing else { return }
             }
             let saver = ScanResultSaver(store: store)
-            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date())
+            let location = RoomLocationRecorder.shared.takeFix(for: locationAttemptID)
+            locationAttemptID = nil
+            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date(), location: location)
             // The room has a scan now: it is no longer one that "Scan as New Room" made for nothing.
             roomWasCreatedForThisScan = false
             guard phase == .processing else { return }
@@ -881,6 +888,7 @@ final class ScanFlowModel {
     }
 
     private func fail(with error: any Error) {
+        discardLocationAttempt()
         AppLog.scan.error("Room scan failed: \(String(describing: error), privacy: .public)")
         if phase == .capturing || phase == .processing {
             captureTask?.cancel()
@@ -891,6 +899,11 @@ final class ScanFlowModel {
         }
         phase = .failed(message: Self.message(for: error))
         settleRoomAfterUnsavedScan()
+    }
+
+    private func discardLocationAttempt() {
+        RoomLocationRecorder.shared.discardScan(locationAttemptID)
+        locationAttemptID = nil
     }
 
     /// For every way out of the flow while no capture runs. A session that holds this room

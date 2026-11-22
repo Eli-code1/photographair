@@ -92,6 +92,26 @@ public enum ScanRules {
         return reset
     }
 
+    /// The new result and its location belong to the same scan. A scan without a fix clears
+    /// coordinates carried by a previous result.
+    public static func completeScan(
+        store: any ProjectStoring, projectID: UUID, roomID: UUID,
+        geometry: RoomGeometry, location: RoomLocation?, at date: Date
+    ) async throws -> RoomRecordUpdate {
+        let source = geometry.source
+        let observedDoorState = geometry.agreedDoorState
+        return try await store.updateRoom(projectID: projectID, roomID: roomID) { record in
+            record.scanStatus = .complete
+            record.geometrySource = source
+            record.scanCompletedAt = date
+            record.updatedAt = date
+            record.location = location
+            if record.doorState == .unknown, let observedDoorState {
+                record.doorState = observedDoorState
+            }
+        }
+    }
+
     // MARK: - Leaving the scan flow
 
     /// Whether the session must give up the coordinate frame when the user leaves the scan flow
