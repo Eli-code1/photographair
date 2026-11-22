@@ -10,6 +10,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-device}"
+case "$MODE" in
+  device|archive|export) ;;
+  *) echo "usage: $0 device|archive|export <build number> [version]" >&2; exit 2 ;;
+esac
 # Every TestFlight upload needs a build number that was not used before.
 # The build number is a small whole number (59, 60, ...), the same one the release notes and the What's new card
 # use; the version is 0.2.0 since build 59. Give both: Scripts/build-photographair.sh archive 63 0.2.0
@@ -57,8 +61,5 @@ case "$MODE" in
     ;;
   archive)
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -configuration Release -archivePath build/PhotographAir.xcarchive archive
-    ;;
-  *)
-    echo "usage: $0 device|archive|export <build number> [version]" >&2; exit 2
     ;;
 esac
