@@ -119,21 +119,19 @@ extension AnnotationEditor {
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
+            let transform: SpatialTransform
+            do {
+                transform = try candidate.confirmedTransform()
+            } catch {
+                throw PersistenceError.invalidData(reason: "the candidate's position or orientation is invalid.")
+            }
+
             // The picture is written first, like any room photo, and becomes part of the same
             // annotations save as the vent. If that save fails, the picture is removed again.
             var photo: PhotoAnnotation?
             if let referencePhoto {
                 let path = try await store.savePhoto(referencePhoto.data, fileExtension: referencePhoto.fileExtension, projectID: projectID, roomID: roomID)
                 photo = PhotoAnnotation(roomID: roomID, relativePath: path, category: .hvac, note: nil, capturedAt: now, cameraTransform: nil)
-            }
-            let transform: SpatialTransform
-            do {
-                transform = try candidate.confirmedTransform()
-            } catch {
-                // Review Focus 3 (degenerate geometry): a candidate with a non-finite or
-                // zero-length center/normal is rejected with a handled error instead of ever
-                // reaching storage.
-                throw PersistenceError.invalidData(reason: "the candidate's position or orientation is invalid.")
             }
             var record = typeSuggestion
             record?.acceptedByUser = typeSuggestion?.suggestedType == type
