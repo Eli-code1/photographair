@@ -10,7 +10,7 @@ final class RoomCaptureService: RoomCapturing {
     /// How long RoomPlan may take to process a finished scan before the scan is reported as failed.
     /// Processing a large room takes a few seconds. Without a limit a lost callback would leave
     /// the user on the processing screen forever.
-    static let processingTimeout: Duration = .seconds(90)
+    static let processingTimeout: Duration = .seconds(RoomProcessingWatchdog.waitSeconds)
 
     private let roomCaptureView: RoomCaptureView
     private let coordinator: RoomCaptureCoordinator
@@ -68,7 +68,7 @@ final class RoomCaptureService: RoomCapturing {
         captureSession?.stop(pauseARSession: false)
         AppLog.record("scan", "RoomPlan stop(pauseARSession: false)")
         AppLog.scan.info("RoomPlan capture stopped, ARSession kept running")
-        startProcessingTimeout()
+        watchProcessing(.finishTapped)
     }
 
     func cancelCapture() {
@@ -99,11 +99,11 @@ final class RoomCaptureService: RoomCapturing {
                 resolve(.failure(Self.scanError(from: error)))
             } else {
                 AppLog.scan.info("RoomPlan capture ended, waiting for the processed room")
-                startProcessingTimeout()
+                watchProcessing(.captureEnded)
             }
         case .rawDataReady(let data):
             rawData = data
-            startProcessingTimeout()
+            watchProcessing(.rawDataReady)
         case .processed(let room):
             resolve(.success(.roomPlan(room: room, rawData: rawData)))
         case .failed(let error):
@@ -119,8 +119,17 @@ final class RoomCaptureService: RoomCapturing {
         outcome.resolve(newOutcome)
     }
 
-    private func startProcessingTimeout() {
-        guard timeoutTask == nil, !outcome.isResolved else { return }
+    /// RoomProcessingWatchdog decides: Finish starts the wait, each sign of life from RoomPlan starts a fresh one.
+    private func watchProcessing(_ event: RoomProcessingWatchdog.Event) {
+        switch RoomProcessingWatchdog.action(for: event, isWatching: timeoutTask != nil, isResolved: outcome.isResolved) {
+        case .keep:
+            return
+        case .start:
+            AppLog.record("scan", "processing wait started by \(event)")
+        case .restart:
+            timeoutTask?.cancel()
+            AppLog.record("scan", "processing wait started again by \(event)")
+        }
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.processingTimeout)
             guard !Task.isCancelled else { return }
