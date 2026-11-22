@@ -60,7 +60,13 @@ class ExportServiceTestCase: ProjectStoreTestCase {
     }
 
     func zipFilesInOutput() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: outputDirectory.path).filter { $0.hasSuffix(".zip") }
+        let children = try FileManager.default.contentsOfDirectory(at: outputDirectory, includingPropertiesForKeys: [.isDirectoryKey])
+        return try children.flatMap { url -> [String] in
+            if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                return try FileManager.default.contentsOfDirectory(atPath: url.path).filter { $0.hasSuffix(".zip") }
+            }
+            return url.pathExtension == "zip" ? [url.lastPathComponent] : []
+        }.sorted()
     }
 
     func stagingFolders() throws -> [String] {

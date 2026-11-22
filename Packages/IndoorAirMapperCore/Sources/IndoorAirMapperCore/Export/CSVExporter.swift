@@ -11,16 +11,17 @@ public enum CSVExporter {
     /// Characters that make Excel, Numbers, and LibreOffice treat a cell as a formula. Tab and
     /// carriage return are included because some spreadsheet apps strip them and then evaluate
     /// what follows (OWASP CSV injection guidance).
-    private static let formulaTriggers: Set<Character> = ["=", "+", "-", "@", "\t", "\r"]
+    private static let formulaTriggers: Set<Unicode.Scalar> = ["=", "+", "-", "@", "\t", "\r", "\n"]
+    private static let quotingTriggers: Set<Unicode.Scalar> = [",", "\"", "\n", "\r"]
 
     /// Escapes one TEXT field. Numeric fields are written by `number(_:)` and never pass through
     /// here, so a negative coordinate is not turned into text.
     public static func escape(_ field: String) -> String {
         var value = field
-        if let first = value.first, formulaTriggers.contains(first) {
+        if let first = value.unicodeScalars.first, formulaTriggers.contains(first) {
             value = "'" + value
         }
-        let needsQuoting = value.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
+        let needsQuoting = value.unicodeScalars.contains(where: quotingTriggers.contains)
         guard needsQuoting else { return value }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }

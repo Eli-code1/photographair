@@ -100,6 +100,11 @@ final class CSVExporterTests: XCTestCase {
         XCTAssertTrue(csv.hasSuffix(#","He said ""hi"", twice""# + "\r\n"), csv)
     }
 
+    func testCRLFInANoteIsQuotedAndKept() {
+        XCTAssertEqual(CSVExporter.escape("first\r\nsecond"), "\"first\r\nsecond\"")
+        XCTAssertEqual(CSVExporter.escape("\r\n=1+1"), "\"'\r\n=1+1\"")
+    }
+
     func testNewlineInNotesIsQuotedAndKept() throws {
         let csv = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(notes: "line one\nline two")])
         XCTAssertTrue(csv.hasSuffix(",\"line one\nline two\"\r\n"), csv)
