@@ -1,5 +1,17 @@
 [
   {
+    "build": 91,
+    "date": "2026-11-22",
+    "title": "Safer sending and saving",
+    "lines": [
+      "Check Pictures can show a picture larger before you mark it, and Done still saves your marks for the whole grid.",
+      "A picture you mark to stay on the iPad while a send is under way stays on the iPad.",
+      "If a file changes during a send, like a CO2 reading that's still going, it goes in the next send and the rest carries on.",
+      "A big room that takes a while to work out after Finish gets the time it needs, so its scan isn't lost.",
+      "Room edits save one after another, CO2 history and backups are safer, and two exports with the same name both stay."
+    ]
+  },
+  {
     "build": 90,
     "date": "2026-11-22",
     "title": "A reminder to check pictures",
