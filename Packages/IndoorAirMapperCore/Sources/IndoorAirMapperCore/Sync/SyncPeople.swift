@@ -184,12 +184,11 @@ public struct ReviewPicture: Sendable, Equatable, Identifiable {
 public enum PictureReview {
     /// Every picture of the room folder, in the order the sync sends them.
     public static func pictures(inRoomDirectory directory: URL) -> [ReviewPicture] {
-        SyncManifest.files(forRoomDirectory: directory, deviceID: "review", projectID: UUID(), roomID: UUID())
-            .filter { $0.kind.pictureKind != nil }
-            .map { file in
-                ReviewPicture(relativePath: file.relativePath, url: file.localURL, sha256: file.sha256, kind: file.kind,
-                              turnDegrees: file.kind == .scanPicture ? turn(ofSidecarAt: file.localURL.deletingPathExtension().appendingPathExtension("json")) : 0)
-            }
+        pictureFiles(inRoomDirectory: directory).compactMap { file in
+            guard let sha256 = try? SyncManifest.sha256(ofFileAt: file.url) else { return nil }
+            let degrees = file.kind == .scanPicture ? turn(ofSidecarAt: file.url.deletingPathExtension().appendingPathExtension("json")) : 0
+            return ReviewPicture(relativePath: file.relativePath, url: file.url, sha256: sha256, kind: file.kind, turnDegrees: degrees)
+        }
     }
 
     /// The pictures nobody has decided about yet.
@@ -252,6 +251,7 @@ public enum PictureReview {
     /// with their sidecars, the photos), the same set as `pictures(inRoomDirectory:)` but without reading or hashing
     /// anything, and never the world map, the model or the room's other files.
     public static func pictureFiles(inRoomDirectory directory: URL) -> [PictureFile] {
+        guard SyncManifest.isDirectory(directory) else { return [] }
         var files: [PictureFile] = []
         func paired(_ kind: SyncFileKind) {
             let folder = directory.appendingPathComponent(kind.folder, isDirectory: true)

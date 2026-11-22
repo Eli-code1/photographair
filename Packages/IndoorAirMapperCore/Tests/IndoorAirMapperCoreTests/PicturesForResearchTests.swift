@@ -58,7 +58,11 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         var hashes: [String: String] = [:]
         for path in ["dataset-frames/empty", "dataset-frames/person", "answered-pictures/vent", "answered-pictures/person"] {
             try write("the picture " + path, path + ".jpg", in: room)
-            try write("{}", path + ".json", in: room)
+            if path.hasPrefix("dataset-frames/") {
+                try JSONCoding.encoder().encode(SyncTestFixtures.scanSidecar()).write(to: room.appendingPathComponent(path + ".json"))
+            } else {
+                try write("{}", path + ".json", in: room)
+            }
             hashes[path] = try SyncManifest.sha256(ofFileAt: room.appendingPathComponent(path + ".jpg"))
         }
         try write("{}", "annotations.json", in: room)

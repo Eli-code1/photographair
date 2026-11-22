@@ -193,7 +193,7 @@ final class SyncRunPutsTests: XCTestCase {
     /// Fix round, S3: a file handed to the background upload session meanwhile is skipped, and a hold
     /// stops the end of the run.
     func testTheEndOfTheRunSkipsAndHoldsAsTheEngineSays() async throws {
-        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (403, ""), (403, ""), (201, ""), (403, "")]; Stub.propfind = (403, "") }
+        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (403, ""), (403, ""), (201, ""), (412, "")]; Stub.propfind = (403, "") }
         let roomFolder = try SyncTestFixtures.temporaryDirectory("skip-room")
         let files = [try roomFile("a"), try roomFile("b"), try roomFile("c"), try roomFile("d")]
         looks[files[0].labKeyPath] = .skip
