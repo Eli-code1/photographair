@@ -98,9 +98,6 @@ struct ScanResultSaver: Sendable {
 
     // MARK: - Steps
 
-    /// Everything a scan produces, in the coordinate frame of that scan.
-    static let scanArtifacts: [RoomArtifact] = [.capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord]
-
     /// Call when a new capture has really started. A new scan has a new coordinate frame, so
     /// the files of the previous scan of this room are removed and the room record says
     /// "not scanned" until the new scan is saved. If the new scan fails or is cancelled later,
@@ -111,16 +108,7 @@ struct ScanResultSaver: Sendable {
     /// candidates of the new scan.
     @concurrent
     func beginNewScan(projectID: UUID, roomID: UUID, at date: Date) async throws {
-        for kind in Self.scanArtifacts {
-            try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
-        }
-        // Task 18: the candidate thumbnails belong to hvac-candidates.json and go with it.
-        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
-        try await store.deleteGeometry(projectID: projectID, roomID: roomID)
-        // Task b109, fix round 1: one step of the store, so the room's location, saved at about this moment, stays.
-        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
-            if let reset = ScanRules.roomRecordForNewScan(room, at: date) { room = reset }
-        }
+        let update = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: date)
         if update.changed {
             AppLog.scan.info("Previous scan of the room removed, the room is marked as not scanned")
         }

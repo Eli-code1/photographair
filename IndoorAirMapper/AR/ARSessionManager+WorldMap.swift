@@ -15,7 +15,6 @@ extension ARSessionManager {
     private struct ArchivedMap: Sendable {
         var data: Data?
         var anchorCount = 0
-        var includesTheMarker = false
         var failure: String?
     }
 
@@ -43,26 +42,51 @@ extension ARSessionManager {
         }
         let started = ProcessInfo.processInfo.systemUptime
         let markerName = Self.markerName
+        // Closing the camera takes priority over keeping a last optional map. Leave time
+        // within the five-second wait that the next camera screen gives the close.
+        let timeLimit: Duration = moment == .cameraScreenClosed ? .seconds(3) : .seconds(10)
+        let deadline = ContinuousClock.now + timeLimit
+        let expired = ArchivedMap(failure: "ARKit did not return the world map in time")
+        let (maps, completion) = AsyncStream<ArchivedMap>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let timeout = Task {
+            do {
+                try await Task.sleep(until: deadline, clock: .continuous)
+            } catch {
+                return
+            }
+            completion.yield(expired)
+            completion.finish()
+        }
+        defer {
+            timeout.cancel()
+            completion.finish()
+        }
         // Apple: the handler is called on the session's delegate queue, the main queue when it
         // has none. The delegate (`AppLifeRecorder`) sets no queue.
-        let archived: ArchivedMap = await withCheckedContinuation { continuation in
-            session.getCurrentWorldMap { map, error in
-                guard let map else {
-                    continuation.resume(returning: ArchivedMap(failure: error.map { String(describing: $0) } ?? "no map"))
-                    return
-                }
-                do {
-                    let data = try NSKeyedArchiver.archivedData(withRootObject: map, requiringSecureCoding: true)
-                    continuation.resume(returning: ArchivedMap(
-                        data: data,
-                        anchorCount: map.anchors.count,
-                        includesTheMarker: map.anchors.contains { $0.name == markerName }
-                    ))
-                } catch {
-                    continuation.resume(returning: ArchivedMap(failure: String(describing: error)))
-                }
+        session.getCurrentWorldMap { map, error in
+            defer { completion.finish() }
+            guard ContinuousClock.now < deadline else {
+                completion.yield(expired)
+                return
+            }
+            guard let map else {
+                completion.yield(ArchivedMap(failure: error.map { String(describing: $0) } ?? "no map"))
+                return
+            }
+            guard map.anchors.contains(where: { $0.name == markerName }) else {
+                completion.yield(ArchivedMap(failure: "the world map has no scan origin marker"))
+                return
+            }
+            do {
+                let data = try NSKeyedArchiver.archivedData(withRootObject: map, requiringSecureCoding: true)
+                let archived = ArchivedMap(data: data, anchorCount: map.anchors.count)
+                completion.yield(ContinuousClock.now < deadline ? archived : expired)
+            } catch {
+                completion.yield(ArchivedMap(failure: String(describing: error)))
             }
         }
+        var results = maps.makeAsyncIterator()
+        guard let archived = await results.next(), !Task.isCancelled else { return nil }
         let seconds = ProcessInfo.processInfo.systemUptime - started
         guard let data = archived.data else {
             AppLog.record("ar", "world map not taken after \(String(format: "%.2f", seconds)) s: \(archived.failure ?? "unknown")")
@@ -70,16 +94,18 @@ extension ARSessionManager {
         }
         let record = WorldMapRecord(
             roomID: roomID, savedAt: Date(), mappingStatus: status, bytes: data.count,
-            anchorCount: archived.anchorCount, includesTheMarker: archived.includesTheMarker, secondsToGetTheMap: seconds,
+            anchorCount: archived.anchorCount, includesTheMarker: true, secondsToGetTheMap: seconds,
             savedOn: moment, session: sessionKind
         )
         AppLog.record("ar", record.recordLine + " goodForComingBack=\(decision.isGoodForComingBack)")
         return TakenWorldMap(data: data, record: record)
     }
 
-    /// Reads a saved map back. Nil when the file cannot be read or is no world map.
+    /// Reads a saved map back. The scan origin marker is needed to find the room again.
     static func loadWorldMap(from url: URL) -> ARWorldMap? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data)
+        guard let data = try? Data(contentsOf: url),
+              let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data),
+              map.anchors.contains(where: { $0.name == markerName }) else { return nil }
+        return map
     }
 }

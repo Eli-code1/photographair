@@ -82,9 +82,10 @@ struct RoomSessionController {
         guard !holdsSession(of: roomID) else { return true }
         guard let onDisk = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID),
               let map = ARSessionManager.loadWorldMap(from: onDisk.mapURL) else {
-            AppLog.record("ar", "come back: the room has no world map that can be read")
+            AppLog.record("ar", "come back: the room has no readable world map with a scan origin marker")
             return false
         }
+        guard !Task.isCancelled else { return false }
         if let held = sessionManager.activeRoomID {
             handle(.scanOfAnotherRoomBegan, roomID: held)
         }
@@ -101,27 +102,31 @@ struct RoomSessionController {
 
     /// Takes the map of the room and saves it with its record when the rule says so for
     /// `moment` (`WorldMapSaveRule.decision(at:session:frame:kept:now:)`). At the end of a scan
-    /// the map is always saved. Later in the session of the scan only a map at least as good as
+    /// a map with the scan origin marker is saved. Later in the session of the scan only a map at least as good as
     /// the kept one, while the position is confirmed. A come back never saves. Returns true when
     /// a map was written. After the end of a scan the watch for a better map is started.
     @discardableResult
     func saveWorldMap(at moment: WorldMapSaveMoment, projectID: UUID, roomID: UUID) async -> Bool {
         guard holdsSession(of: roomID) else { return false }
         let generation = sessionManager.scanGeneration
+        defer {
+            if moment == .endOfScan, !Task.isCancelled, holdsSession(of: roomID), sessionManager.scanGeneration == generation {
+                watchWorldMapImprovement(projectID: projectID, roomID: roomID)
+            }
+        }
         guard let taken = await sessionManager.takeWorldMap(for: roomID, at: moment) else { return false }
-        guard holdsSession(of: roomID), sessionManager.scanGeneration == generation else {
+        guard !Task.isCancelled, holdsSession(of: roomID), sessionManager.scanGeneration == generation else {
             AppLog.record("ar", "world map not saved at \(moment.rawValue): the session moved on while the map was taken")
             return false
         }
         do {
             try await WorldMapFiles.save(mapData: taken.data, record: taken.record, store: store, projectID: projectID)
-            sessionManager.worldMapWasKept(taken.record)
+            if holdsSession(of: roomID), sessionManager.scanGeneration == generation {
+                sessionManager.worldMapWasKept(taken.record)
+            }
         } catch {
             AppLog.record("scan", "the world map could not be saved at \(moment.rawValue): \(String(describing: error).prefix(200))")
             return false
-        }
-        if moment == .endOfScan {
-            watchWorldMapImprovement(projectID: projectID, roomID: roomID)
         }
         return true
     }

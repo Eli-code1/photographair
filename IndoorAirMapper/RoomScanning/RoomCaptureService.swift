@@ -99,9 +99,11 @@ final class RoomCaptureService: RoomCapturing {
                 resolve(.failure(Self.scanError(from: error)))
             } else {
                 AppLog.scan.info("RoomPlan capture ended, waiting for the processed room")
+                startProcessingTimeout()
             }
         case .rawDataReady(let data):
             rawData = data
+            startProcessingTimeout()
         case .processed(let room):
             resolve(.success(.roomPlan(room: room, rawData: rawData)))
         case .failed(let error):
@@ -118,7 +120,7 @@ final class RoomCaptureService: RoomCapturing {
     }
 
     private func startProcessingTimeout() {
-        timeoutTask?.cancel()
+        guard timeoutTask == nil, !outcome.isResolved else { return }
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.processingTimeout)
             guard !Task.isCancelled else { return }

@@ -353,10 +353,16 @@ final class ScanFlowModel {
     /// capture that delivered a result without that moment.
     private func runCapture(of service: any RoomCapturing) async -> Bool {
         let deadline = ContinuousClock.now + Self.captureStartTimeout
-        while !service.hasStarted, phase == .capturing, ContinuousClock.now < deadline {
+        while !service.hasStarted, phase == .capturing || phase == .processing,
+              !Task.isCancelled, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard phase == .capturing, service.hasStarted else { return false }
+        guard !Task.isCancelled, phase == .capturing || phase == .processing else { return false }
+        guard service.hasStarted else {
+            service.cancelCapture()
+            fail(with: ScanError.roomProcessingFailed(reason: "the room scanner did not start"))
+            return false
+        }
         let isSimulated = service is MockRoomCaptureService
         var trackingHasBeenNormal = false
         var datasetFrames: DatasetFrameRecorder?
@@ -702,10 +708,11 @@ final class ScanFlowModel {
         phase = .processing
         do {
             // Nothing of a new scan is saved next to files of the previous one.
-            guard await captureTask?.value == true else {
+            let captureStarted = await captureTask?.value == true
+            guard phase == .processing else { return }
+            guard captureStarted else {
                 throw ScanError.roomProcessingFailed(reason: "the capture ended before it had really started")
             }
-            guard phase == .processing else { return }
             // A result is room data: a capture that ended before the moment of `runCapture`
             // removes the previous scan here.
             if !captureHadRoomData, ScanRules.removesPreviousScan(captureHasRoomData: false, captureDeliveredAResult: true) {
