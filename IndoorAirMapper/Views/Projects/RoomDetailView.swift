@@ -64,6 +64,8 @@ struct RoomDetailView: View {
     @State private var offFacts = OffFacts()
     /// Task b109: where the iPad was when the room's last scan started, shown as one label and value row.
     @State private var location: RoomLocation?
+    /// Task b116: the iPad's answer about location, read again whenever the app becomes active.
+    @State private var locationPermission: LocationPermission = .notDetermined
 
     private struct OffFacts: Equatable {
         /// The room has the mark of the off time (`SyncOffMarks`): it stays on this iPad.
@@ -186,7 +188,8 @@ struct RoomDetailView: View {
             }
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
-                RoomMetadataFields(values: Binding.pending($values, current: current), location: location)
+                RoomMetadataFields(values: Binding.pending($values, current: current), location: location,
+                                   offersTurnOnLocation: TurnOnLocationRule.offers(savedLocation: location, permission: locationPermission, mode: RoomLocationRecorder.shared.launchMode))
             }
             RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision, doorState: values?.doorState, windowState: values?.windowState) { target, value in
                 values?.apply(roomWideValue: value, for: target)
@@ -250,6 +253,7 @@ struct RoomDetailView: View {
         .onChange(of: scenePhase) { _, newPhase in
             // Build 75: a running reading went on while the app was away, so its chart catches up.
             guard newPhase != .active else {
+                locationPermission = RoomLocationRecorder.shared.permission
                 sensors?.catchUpRunningSession()
                 return
             }
@@ -261,6 +265,7 @@ struct RoomDetailView: View {
             sensors?.cameraRuns(active == roomID)
         }
         .onAppear {
+            locationPermission = RoomLocationRecorder.shared.permission
             sensors?.roomScreenAppeared()
         }
         .onDisappear {
@@ -621,6 +626,8 @@ struct RoomDetailView: View {
 private struct RoomMetadataFields: View {
     @Binding var values: RoomMetadataFormValues
     var location: RoomLocation?
+    /// Task b116: the person said no to the location question and the room has none.
+    var offersTurnOnLocation = false
 
     private var issues: [RoomMetadataIssue] { RoomMetadataForm.issues(for: values) }
 
@@ -641,12 +648,28 @@ private struct RoomMetadataFields: View {
             if let location {
                 LabeledContent(RoomLocationText.label, value: RoomLocationText.value(location))
                     .accessibilityIdentifier("room.location")
+            } else if offersTurnOnLocation {
+                // Task b116 (the owner: "Turn on location should be added."): a small action in the tint, like Scan
+                // Again, to this app's page in the iPad's Settings. Nothing is taken then; the next scan saves it.
+                LabeledContent(RoomLocationText.label) {
+                    Button(TurnOnLocationText.button) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("room.turnOnLocationButton")
+                }
             }
         } header: {
             Text("Room")
         } footer: {
-            if issues.contains(.nameRequired) {
-                Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 4) {
+                if issues.contains(.nameRequired) {
+                    Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
+                }
+                if location == nil, offersTurnOnLocation {
+                    Text(TurnOnLocationText.line)
+                        .accessibilityIdentifier("room.turnOnLocationLine")
+                }
             }
         }
 
