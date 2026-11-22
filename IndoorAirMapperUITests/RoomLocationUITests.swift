@@ -54,7 +54,7 @@ final class RoomLocationUITests: XCTestCase {
         finish.tap()
         let finishAnyway = element("scan.finishQuestion.finishAnyway", in: app)
         if finishAnyway.waitUntilExists(timeout: 4) { finishAnyway.tap() }
-        let close = element("scan.closeButton", in: app)
+        let close = element("scan.completeCloseButton", in: app)
         XCTAssertTrue(close.waitUntilExists(timeout: 20))
         close.tap()
 
@@ -75,7 +75,7 @@ final class RoomLocationUITests: XCTestCase {
     /// The demo project has no real place: no Location row.
     func testTheDemoRoomHasNoLocation() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingCurrentBuild", "0"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
