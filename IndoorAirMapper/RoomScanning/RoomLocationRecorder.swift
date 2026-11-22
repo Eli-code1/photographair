@@ -140,8 +140,8 @@ final class RoomLocationRecorder: NSObject {
         waiters.forEach { $0.resume() }
     }
 
-    private func heard(_ fixes: [RoomLocation], from manager: CLLocationManager) {
-        guard var current = attempt, current.manager === manager else { return }
+    private func heard(_ fixes: [RoomLocation], from managerID: ObjectIdentifier) {
+        guard var current = attempt, let manager = current.manager, ObjectIdentifier(manager) == managerID else { return }
         for fix in fixes where RoomLocationRule.isUsable(fix, startedAt: current.startedAt) {
             current.best = RoomLocationRule.better(current.best, fix)
         }
@@ -165,25 +165,28 @@ final class RoomLocationRecorder: NSObject {
 extension RoomLocationRecorder: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         guard manager.authorizationStatus != .notDetermined else { return }
+        let managerID = ObjectIdentifier(manager)
         MainActor.assumeIsolated {
-            if manager === permissionManager { resumeAnswerWaiters() }
+            if let permissionManager, ObjectIdentifier(permissionManager) == managerID { resumeAnswerWaiters() }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let managerID = ObjectIdentifier(manager)
         let approximate = manager.accuracyAuthorization == .reducedAccuracy
         let fixes = locations.map {
             RoomLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude,
                          horizontalAccuracyMeters: $0.horizontalAccuracy, isApproximate: approximate, takenAt: $0.timestamp)
         }
-        MainActor.assumeIsolated { heard(fixes, from: manager) }
+        MainActor.assumeIsolated { heard(fixes, from: managerID) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
         // `locationUnknown` only means "not yet": the wait goes on until its end. Anything else ends it now.
         if let error = error as? CLError, error.code == .locationUnknown { return }
+        let managerID = ObjectIdentifier(manager)
         MainActor.assumeIsolated {
-            if manager === attempt?.manager { stopListening() }
+            if let current = attempt?.manager, ObjectIdentifier(current) == managerID { stopListening() }
         }
     }
 }
