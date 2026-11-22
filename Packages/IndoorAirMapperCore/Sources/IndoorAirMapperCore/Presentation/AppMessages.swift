@@ -154,6 +154,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
     case roomLocation
+    // Task b116: the Turn On Location button and its line, when the person said no to iPadOS's question.
+    case roomLocationOff
     // Task b114: pictures wait for a check, on the scan-finished screen and on the project screen, with Check Pictures.
     case scanPicturesWait, projectPicturesWait
 
@@ -283,7 +285,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateSensorSpotMove:
             return .shouldKnow
         // Task b109: a plain fact of the room.
-        case .roomLocation:
+        case .roomLocation, .roomLocationOff:
             return .information
         // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
         case .scanPicturesWait, .projectPicturesWait:
@@ -388,7 +390,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
         // Task b109.
-        case .roomLocation:
+        case .roomLocation, .roomLocationOff:
             return .roomScreen
         // Task b114. The project screen's words live with the first screen's (`projectsWords`).
         case .scanPicturesWait:
@@ -637,6 +639,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts
+        case .roomLocationOff:
+            return TurnOnLocationText.allTexts
         // Task b114.
         case .scanPicturesWait:
             return PictureCheckReminder.scanTexts

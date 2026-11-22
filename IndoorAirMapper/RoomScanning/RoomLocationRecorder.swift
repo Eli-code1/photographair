@@ -42,6 +42,21 @@ final class RoomLocationRecorder: NSObject {
         super.init()
     }
 
+    /// Task b116: what the person last told iPadOS about this app's location, read fresh each time (the room screen
+    /// reads it when it shows and when the app becomes active again after the iPad's Settings).
+    var permission: LocationPermission {
+        switch (manager ?? CLLocationManager()).authorizationStatus {
+        case .notDetermined: .notDetermined
+        case .denied: .denied
+        case .restricted: .restricted
+        case .authorizedWhenInUse, .authorizedAlways: .allowed
+        @unknown default: .notDetermined
+        }
+    }
+
+    /// Task b116: whether this launch takes the real location (`RoomLocationSwitch`).
+    var launchMode: RoomLocationMode { mode }
+
     /// Called once by `ScanFlowModel.start()` when a scan starts (Scan Again starts one too). Returns as soon as the
     /// iPad may listen, or right away when it may not; the fix is saved later, on its own.
     func takeLocationForScan(store: any ProjectStoring, projectID: UUID, roomID: UUID) async {
