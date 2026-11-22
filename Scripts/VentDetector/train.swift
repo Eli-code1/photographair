@@ -13,8 +13,8 @@
 // in pixels, x and y the center of the box, origin at the top left. Labels: square, round, slot,
 // floor, wall, fan (HVACDetectorSettings.labels). A picture with no vent keeps an empty list.
 //
-// The shipped model: 101 pictures of the owner's synthetic set (split r1 of spike-createml-report.md),
-// 500 iterations, about 14 minutes on an M1. More iterations were no better on held-out pictures.
+// The first model used 101 pictures of the owner's synthetic set (split r1 of spike-createml-report.md)
+// and 500 iterations. For the current model and its training data, see docs/VENT-DETECTOR.md.
 import CoreML
 import CreateML
 import Foundation
