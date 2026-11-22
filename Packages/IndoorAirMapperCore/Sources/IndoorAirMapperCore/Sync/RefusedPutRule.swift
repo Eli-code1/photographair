@@ -226,6 +226,9 @@ public struct SyncSetAside: Sendable {
     public func put(_ file: SyncFile, directory: URL) async throws -> LabKeyAnswer? {
         do {
             return try await file.put(using: client)
+        } catch let deferred as SyncUploadDeferred {
+            note("a file waits for the next sync: \(deferred.rawValue) kind=\(file.kind.rawValue)")
+            return nil
         } catch LabKeyError.setAside {
             waiting.add(file, directory: directory)
             note(PutRun.setAsideLine(kind: file.kind))
@@ -267,9 +270,9 @@ public struct SyncSetAside: Sendable {
                 end.answered(item.file, .success(answer))
             } catch {
                 end.answered(item.file, .failure(error))
-                // A refusal of the lab is written down and the rest goes on; a refused key or a lost link stops.
+                // A file refusal or local deferral leaves the rest eligible. A refused key or lost link stops the run.
                 switch error {
-                case LabKeyError.refused, LabKeyError.setAside: continue
+                case LabKeyError.refused, LabKeyError.setAside, is SyncUploadDeferred: continue
                 default: throw error
                 }
             }

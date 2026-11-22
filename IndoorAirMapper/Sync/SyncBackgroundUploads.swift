@@ -67,7 +67,8 @@ import IndoorAirMapperCore
         save()
     }
 
-    func handOff(_ files: [SyncFile], client: LabKeyClient, cellular: Bool) {
+    func handOff(_ candidates: [SyncFile], client: LabKeyClient, cellular: Bool) {
+        let files = candidates.filter(\.allowsBackgroundHandoff)
         guard !files.isEmpty, let linkDirectory else { return }
         connect()
         guard let session else { return }

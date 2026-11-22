@@ -128,6 +128,27 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertNil(sent.hvac.last?.referencePhotoID)
         XCTAssertEqual(try SyncManifest.sha256(ofFileAt: payload), upload.sha256)
         XCTAssertTrue(upload.labKeyPath.contains(String(upload.sha256.prefix(12))))
+        XCTAssertEqual(upload.sourceSHA256, try SyncManifest.sha256(ofFileAt: original))
+        XCTAssertEqual(try upload.annotationsForRows(), sent)
+        XCTAssertTrue(upload.stillApprovedForUpload)
+        try PictureReview.record([approvedFile.sha256: .stays], directory: room)
+        XCTAssertFalse(upload.stillApprovedForUpload)
+
+        let updated = SyncPeopleFilter.apply(manifest, directory: room).manifest
+        let updatedUpload = try XCTUnwrap(updated.first { $0.relativePath == "annotations.json" })
+        XCTAssertTrue(try updatedUpload.annotationsForRows().photos.isEmpty)
+        XCTAssertNotEqual(updatedUpload.sha256, upload.sha256)
+        XCTAssertEqual(updatedUpload.sourceSHA256, upload.sourceSHA256)
+
+        var record = SendRecord()
+        record.recordRows(of: .ventVersions, sourceHash: upload.sourceSHA256)
+        record.recordRows(of: .samplerVersions, sourceHash: upload.sourceSHA256)
+        let plannedRoom = SyncPlan.Room(
+            project: SyncTestFixtures.project(), room: SyncTestFixtures.room(), samplerCount: 1,
+            ventCount: 2, directory: room, manifest: updated, record: record
+        )
+        XCTAssertFalse(plannedRoom.listsWaiting.contains(.ventVersions))
+        XCTAssertFalse(plannedRoom.listsWaiting.contains(.samplerVersions))
         XCTAssertEqual(try FileStore().read(RoomAnnotations.self, from: original), annotations)
     }
 

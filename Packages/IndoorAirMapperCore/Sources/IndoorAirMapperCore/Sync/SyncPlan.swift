@@ -40,7 +40,7 @@ public struct SyncPlan: Sendable {
         }
 
         public func hash(of relativePath: String) -> String? {
-            manifest.first { $0.relativePath == relativePath }?.sha256
+            manifest.first { $0.relativePath == relativePath }?.sourceSHA256
         }
     }
 

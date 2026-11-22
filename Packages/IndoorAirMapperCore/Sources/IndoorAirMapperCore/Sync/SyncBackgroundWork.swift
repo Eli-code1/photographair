@@ -95,7 +95,10 @@ public enum SyncHandoff {
     /// Paused or no key hands off nothing; any other hold still does (the system waits for the link).
     public static func files(toHandOff files: [SyncFile], book: SyncHandoffBook, inFlight: String?, hold: SyncHold?) -> [SyncFile] {
         if hold == .paused || hold == .notSetUp || hold == .noConsent { return [] }
-        return files.filter { $0.bytes > minimumBytes && book.pending[$0.labKeyPath] == nil && $0.labKeyPath != inFlight }
+        return files.filter {
+            $0.allowsBackgroundHandoff && $0.bytes > minimumBytes &&
+                book.pending[$0.labKeyPath] == nil && $0.labKeyPath != inFlight
+        }
     }
 }
 

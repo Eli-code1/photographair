@@ -125,22 +125,35 @@ public enum SyncPeopleFilter {
     public static func apply(_ manifest: [SyncFile], directory: URL) -> (manifest: [SyncFile], keptBack: Int) {
         let book = SyncPeopleBook.load(fromDirectory: directory)
         var stays: Set<String> = []
-        for file in manifest where file.kind.pictureKind != nil && !book.lets(sha256: file.sha256) {
-            stays.insert(file.relativePath)
-            if withSidecar.contains(file.kind) { stays.insert(sidecarPath(of: file.relativePath)) }
+        var approvals: [String: String] = [:]
+        var checkedPhotos: [String: String] = [:]
+        for file in manifest where file.kind.pictureKind != nil {
+            let sidecar = withSidecar.contains(file.kind) ? sidecarPath(of: file.relativePath) : nil
+            if book.lets(sha256: file.sha256) {
+                approvals[file.relativePath] = file.sha256
+                if let sidecar { approvals[sidecar] = file.sha256 }
+                if file.kind == .photo { checkedPhotos[file.relativePath] = file.sha256 }
+            } else {
+                stays.insert(file.relativePath)
+                if let sidecar { stays.insert(sidecar) }
+            }
         }
         let pictures = manifest.filter { $0.kind.pictureKind != nil && stays.contains($0.relativePath) }.count
         let ready = manifest.filter { !stays.contains($0.relativePath) }
-        let checkedPhotoPaths = Set(ready.filter { $0.kind == .photo }.map(\.relativePath))
         return (ready.compactMap { file in
-            guard file.relativePath == "annotations.json" else { return file }
-            return checkedAnnotations(file, photoPaths: checkedPhotoPaths)
+            if file.relativePath == "annotations.json" {
+                return checkedAnnotations(file, photoHashes: checkedPhotos, directory: directory)
+            }
+            guard let hash = approvals[file.relativePath] else { return file }
+            var approved = file
+            approved.pictureApproval = .init(directory: directory, hashes: [hash])
+            return approved
         }, pictures)
     }
 
-    private static func checkedAnnotations(_ file: SyncFile, photoPaths: Set<String>) -> SyncFile? {
-        guard var annotations = try? FileStore().read(RoomAnnotations.self, from: file.localURL) else { return nil }
-        annotations.photos.removeAll { !photoPaths.contains($0.relativePath) }
+    private static func checkedAnnotations(_ file: SyncFile, photoHashes: [String: String], directory: URL) -> SyncFile? {
+        guard var annotations = try? file.annotationsForRows() else { return nil }
+        annotations.photos.removeAll { photoHashes[$0.relativePath] == nil }
         let checkedIDs = Set(annotations.photos.map(\.id))
         for index in annotations.hvac.indices {
             if let reference = annotations.hvac[index].referencePhotoID, !checkedIDs.contains(reference) {
@@ -149,6 +162,10 @@ public enum SyncPeopleFilter {
         }
         guard let data = try? JSONCoding.encoder().encode(annotations) else { return nil }
         var upload = file
+        let requiredApprovals = Set(annotations.photos.compactMap { photoHashes[$0.relativePath] })
+        if !requiredApprovals.isEmpty {
+            upload.pictureApproval = .init(directory: directory, hashes: requiredApprovals)
+        }
         upload.setUploadData(data)
         let folder = (file.labKeyPath as NSString).deletingLastPathComponent
         upload.labKeyPath = folder + "/" + SyncManifest.labFileName(for: file.relativePath, sha256: upload.sha256)

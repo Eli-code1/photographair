@@ -859,6 +859,9 @@ struct SyncDeviceFacts: Sendable {
                     self.queuedBigFiles[file.labKeyPath] = nil
                     self.filesLeft = max(0, self.filesLeft - 1)
                     self.status = .sending(filesLeft: self.filesLeft)
+                case .failure(let deferred as SyncUploadDeferred):
+                    self.queuedBigFiles[file.labKeyPath] = nil
+                    AppLog.record("sync", "a file waits for the next sync: \(deferred.rawValue)")
                 case .failure(let error):
                     self.report.record(file.kind, .failure(error))
                     AppLog.record("sync", "refused a file put again: \(Self.describe(error))")
@@ -988,8 +991,9 @@ struct SyncDeviceFacts: Sendable {
                 record.recordRows(of: .roomVersions, sourceHash: roomHash)
             }
         }
-        if let annotationsHash = work.manifest.first(where: { $0.relativePath == "annotations.json" })?.sha256 {
-            let annotations = try await store.loadAnnotations(projectID: work.project.id, roomID: work.room.id)
+        if let source = work.manifest.first(where: { $0.relativePath == "annotations.json" }),
+           let annotations = try? source.annotationsForRows() {
+            let annotationsHash = source.sourceSHA256
             if record.needsRows(of: .ventVersions, sourceHash: annotationsHash) {
                 let rows = SyncRows.ventRows(annotations, sentAt: now)
                 let inserted = rows.isEmpty ? true : try await insert(client, .ventVersions, rows)

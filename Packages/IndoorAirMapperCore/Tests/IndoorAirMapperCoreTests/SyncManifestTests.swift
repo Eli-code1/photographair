@@ -116,7 +116,9 @@ final class SyncManifestTests: XCTestCase {
         let planned = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .photo })
         let staged = room.appendingPathComponent(".staged-photo")
         try Data("the photo changed".utf8).write(to: planned.localURL, options: .atomic)
-        XCTAssertThrowsError(try planned.stageUpload(at: staged))
+        XCTAssertThrowsError(try planned.stageUpload(at: staged)) { error in
+            XCTAssertEqual(error as? SyncUploadDeferred, .sourceChanged)
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
     }
 
