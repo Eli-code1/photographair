@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-19 (build 89 archived after the release gate: 4,535 package tests and 234 screen tests passed, the screen tests on this Mac's iOS 26.5 iPad simulator because the Mac Studio was offline; the 3D view fixes of task b112 are in; the room's location is saved with each scan and the policy says so; the scan comes first on the room screen; nothing goes to the store or TestFlight until the owner says; everything stays local, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-22 (build 91 archived locally, not uploaded, after the release gate on the Mac Studio: 4,606 package tests with quiet skips switched off and 237 screen tests in 3 balanced parts with 6 copies, every failure fixed or passed alone; build 91 holds ChatGPT's store release audit (sync sends only pictures approved right before each send, safer saving and exports, Check Pictures grid marks with an optional larger preview, the policy wording for it), the test cleanup, the quiet skip guard (ReleaseSkipRules) and the room scan wait (RoomProcessingWatchdog); build 90 went to Eli for an Organizer upload; the policy web page waits until all changes are done; nothing goes to the store; no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 89 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 91 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
