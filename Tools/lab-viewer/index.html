@@ -441,11 +441,12 @@ function newest(entries) {
 
 // The room's files, by stem: the room folder itself (relay names) and its kind folders (direct sync).
 const KIND_FOLDERS = ["room", "sensor", "co2", "photos"];
-// The folders with pictures, and what each holds. A scan picture and an answer picture each have
-// a .json of the same name beside them: the camera's place for one, the answer for the other.
+// The folders with pictures, and what each holds. A sidecar uses its picture's filename and hash
+// with a .json extension, so each version has the camera's place or vent answer that goes with it.
 const PICTURE_FOLDERS = { photos: "photo", "dataset-frames": "scan", "answered-pictures": "answered" };
 const PICTURE_KINDS = { photo: "Photos", answered: "Vent answers", scan: "Scan pictures" };
-function baseName(path) { return stem(segs(path || "").pop() || "").replace(/\.[^.]+$/, ""); }
+function fileStem(name) { return name.replace(/\.[^.]+$/, ""); }
+function baseName(path) { return fileStem(stem(segs(path || "").pop() || "")); }
 function roomFiles(src, room) {
   if (!room.filesPromise) room.filesPromise = listRoomFiles(src, room).catch(e => { room.filesPromise = null; throw e; });
   return room.filesPromise;
@@ -467,9 +468,9 @@ async function listRoomFiles(src, room) {
   const pictures = [];
   for (const folder in PICTURE_FOLDERS) {
     const here = all.filter(f => f.folder === folder);
-    const sidecars = new Map(here.filter(f => /\.json$/i.test(f.name)).map(f => [baseName(f.name), f]));
+    const sidecars = new Map(here.filter(f => /\.json$/i.test(f.name)).map(f => [fileStem(f.name), f]));
     for (const f of here.filter(f => isImage(f.name)).sort((a, b) => a.name.localeCompare(b.name)))
-      pictures.push({ kind: PICTURE_FOLDERS[folder], file: f, sidecar: sidecars.get(baseName(f.name)) || null, key: folder + "/" + baseName(f.name) });
+      pictures.push({ kind: PICTURE_FOLDERS[folder], file: f, sidecar: sidecars.get(fileStem(f.name)) || null, key: folder + "/" + f.name });
   }
   room.files = { byStem, pictures };
   return room.files;
