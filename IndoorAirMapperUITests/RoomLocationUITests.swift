@@ -49,7 +49,9 @@ final class RoomLocationUITests: XCTestCase {
     func testAFinishedScanSavesTheRoomsLocationAndTheRoomScreenShowsIt() {
         let app = startScan()
         save("room-location-scan-running", of: app)
-        element("scan.finishButton", in: app).tap()
+        let finish = element("scan.finishButton", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: finish, timeout: 20))
+        finish.tap()
         let finishAnyway = element("scan.finishQuestion.finishAnyway", in: app)
         if finishAnyway.waitUntilExists(timeout: 4) { finishAnyway.tap() }
         let close = element("scan.closeButton", in: app)
@@ -65,7 +67,7 @@ final class RoomLocationUITests: XCTestCase {
 
     func testACancelledScanDoesNotSaveItsLocation() {
         let app = startScan()
-        app.buttons["Cancel"].firstMatch.tap()
+        element("scan.cancelButton", in: app).tap()
         XCTAssertTrue(element("room.nameField", in: app).waitUntilExists(timeout: 15))
         XCTAssertFalse(element("room.location", in: app).exists)
     }
