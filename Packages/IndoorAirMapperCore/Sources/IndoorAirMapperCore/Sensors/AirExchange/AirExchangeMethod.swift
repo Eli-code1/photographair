@@ -241,6 +241,13 @@ public enum AirExchangeMethod {
     /// with the air exchange. Half of Few and Elwell's 30 minutes; judgment.
     public static let shortestSettleSkipMinutes = 15.0
 
+    static func rateRangeReason(for rate: Double, range: ClosedRange<Double>, isOpen: Bool) -> AirExchangeResult.Reason? {
+        if isOpen { return .rangeOpen }
+        let lower = rate * (1 - goodRangeShare)
+        let upper = rate * (1 + goodRangeShare)
+        return range.lowerBound < lower || range.upperBound > upper ? .wideRange : nil
+    }
+
     /// The rate from the fall after people left at `emptyFrom`, until someone came back at `emptyUntil` (nil: the
     /// end of the readings), with `peopleDuringFall` still in the room (0: everyone left). `readings` is the whole
     /// log, screened as a whole, so a trip outdoors or a plume just before the fall is still seen.
@@ -293,9 +300,9 @@ public enum AirExchangeMethod {
         if covered < goodTimeConstants { reasons.append(.shorterThanATimeConstant) }
         if fit.startExcessPPM < goodExcessPPM { reasons.append(.smallExcess) }
         if fit.backgroundOnBound { reasons.append(.backgroundUnsettled) }
-        if fit.rangeIsOpen { reasons.append(.rangeOpen) }
-        let halfWidth: Double = (fit.rateRange.upperBound - fit.rateRange.lowerBound) / 2
-        if !fit.rangeIsOpen && halfWidth > goodRangeShare * fit.ratePerHour { reasons.append(.wideRange) }
+        if let reason = rateRangeReason(for: fit.ratePerHour, range: fit.rateRange, isOpen: fit.rangeIsOpen) {
+            reasons.append(reason)
+        }
         let quality: AirExchangeResult.Quality = reasons.isEmpty ? .good : .rough
         if near { reasons.append(.monitorNearPeople) }
         // The incoming air: the fitted level, less the breath of whoever stayed. A level under 380 ppm (the fit's own
@@ -409,9 +416,9 @@ public enum AirExchangeMethod {
         if covered < goodTimeConstants { reasons.append(.shorterThanATimeConstant) }
         if fit.backgroundOnBound { reasons.append(.backgroundUnsettled) }
         if fit.breathingOnBound { reasons.append(.breathingUnsettled) }
-        if fit.rangeIsOpen { reasons.append(.rangeOpen) }
-        let halfWidth: Double = (fit.rateRange.upperBound - fit.rateRange.lowerBound) / 2
-        if !fit.rangeIsOpen && halfWidth > goodRangeShare * fit.ratePerHour { reasons.append(.wideRange) }
+        if let reason = rateRangeReason(for: fit.ratePerHour, range: fit.rateRange, isOpen: fit.rangeIsOpen) {
+            reasons.append(reason)
+        }
         let quality: AirExchangeResult.Quality = reasons.isEmpty ? .good : .rough
         if near { reasons.append(.monitorNearPeople) }
         var result = AirExchangeResult(quality: quality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
