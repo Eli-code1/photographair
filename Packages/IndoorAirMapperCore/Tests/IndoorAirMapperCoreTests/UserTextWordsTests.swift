@@ -369,7 +369,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testEveryFileOfTheAppIsRead() throws {
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         let paths = sourceFiles().map(\.path)
         for url in sourceFiles().map(\.url) {
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) is gone: name its successor in this test")
@@ -387,7 +387,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testNoTextForTheUserHasAForbiddenWordOrDash() throws {
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         var checked = 0
         var findings: [String] = []
         for file in sourceFiles() where !Self.filesThatMayUseTechnicalWords.contains(file.path) {
@@ -408,7 +408,7 @@ final class UserTextWordsTests: XCTestCase {
 
     func testTheKnownTextsOfOtherTasksAreStillThere() throws {
         // An entry that no longer matches anything is taken out of the list.
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         for known in Self.knownInFilesOfOtherTasks {
             let file = sourceFiles().first { $0.path.hasSuffix(known.file) }
             let source = try String(contentsOf: try XCTUnwrap(file, known.file).url, encoding: .utf8)
@@ -417,7 +417,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testTheTextsThatWereMissedBeforeAreFound() throws {
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         var all = Set<String>()
         for file in sourceFiles() {
             all.formUnion(Self.userTexts(in: try String(contentsOf: file.url, encoding: .utf8)))
@@ -451,5 +451,85 @@ final class UserTextWordsTests: XCTestCase {
         for text in texts.compactMap({ $0 }) {
             XCTAssertEqual(Self.problems(of: text), [], text)
         }
+    }
+}
+
+/// Every list of screen texts the package keeps (`allTexts`), read as the app shows them, has no em or en dash and none
+/// of the words the owner ruled out for screens: "tracking", "frame", "coordinate", "relocalize", "features" (the
+/// scanner above reads only some folders of the package, so the lists under Sync, Sensors and VentsMovedIn were never
+/// read). A new list must be added here: the last test counts them in the sources.
+final class AllScreenTextListsTests: XCTestCase {
+    static let lists: [(name: String, texts: [String])] = [
+        ("SensorSpotText", SensorSpotText.allTexts),
+        ("SyncText", SyncText.allTexts),
+        ("DeviceIDText", DeviceIDText.allTexts),
+        ("PictureReviewText", PictureReviewText.allTexts),
+        ("PictureCheckReminder", PictureCheckReminder.allTexts),
+        ("CO2StopWarning", CO2StopWarning.allTexts),
+        ("CO2SessionText", CO2SessionText.allTexts),
+        ("ReviewScreenText", ReviewScreenText.allTexts),
+        ("PhotoFormText", PhotoFormText.allTexts),
+        ("ConsentText", ConsentText.allTexts),
+        ("ProjectScreenText", ProjectScreenText.allTexts),
+        ("RoomLocationText", RoomLocationText.allTexts),
+        ("TurnOnLocationText", TurnOnLocationText.allTexts),
+        ("SettingsAppMirror", SettingsAppMirror.allTexts),
+        ("DiagnosticsText", DiagnosticsText.allTexts),
+        ("SettingsText", SettingsText.allTexts),
+        ("ExportChoiceText", ExportChoiceText.allTexts),
+        ("VentMoveText", VentMoveText.allTexts),
+    ]
+
+    /// Whole words, so "framed" or "coordinates" count too, and "HVAC features" stays allowed as the scanner allows it.
+    static let screenWords = ["tracking", "frames?", "framed", "coordinates?", "relocaliz\\w*", "relocalis\\w*", "features?"]
+
+    static func screenWordProblems(of text: String) -> [String] {
+        var lowered = text.lowercased()
+        for phrase in UserTextWordsTests.allowedPhrases { lowered = lowered.replacingOccurrences(of: phrase, with: "") }
+        var found = screenWords.filter { lowered.range(of: "\\b\($0)\\b", options: .regularExpression) != nil }
+        if text.contains(where: { UserTextWordsTests.forbiddenCharacters.contains($0) }) { found.append("a dash") }
+        return found
+    }
+
+    func testTheWordCheckCatchesWhatItShould() {
+        XCTAssertEqual(Self.screenWordProblems(of: "Hold the iPad still while tracking"), ["tracking"])
+        XCTAssertEqual(Self.screenWordProblems(of: "Keep the vent in the Frame"), ["frames?"])
+        XCTAssertEqual(Self.screenWordProblems(of: "Save the coordinates"), ["coordinates?"])
+        XCTAssertEqual(Self.screenWordProblems(of: "The iPad relocalized"), ["relocaliz\\w*"])
+        XCTAssertEqual(Self.screenWordProblems(of: "Wait \u{2014} then scan"), ["a dash"])
+        XCTAssertEqual(Self.screenWordProblems(of: "Mark the HVAC features you see"), [], "the ruling keeps HVAC features")
+        XCTAssertEqual(Self.screenWordProblems(of: "Scan the room so the iPad sees every wall."), [])
+    }
+
+    func testNoScreenTextListHasADashOrARuledOutWord() {
+        var findings: [String] = []
+        for list in Self.lists {
+            XCTAssertFalse(list.texts.isEmpty, "\(list.name).allTexts is empty")
+            for text in list.texts {
+                let problems = Self.screenWordProblems(of: text)
+                if !problems.isEmpty { findings.append("\(list.name): \(problems) in \"\(text)\"") }
+            }
+        }
+        XCTAssertEqual(findings, [], findings.joined(separator: "\n"))
+    }
+
+    func testEveryAllTextsListInThePackageIsChecked() throws {
+        var sources = URL(fileURLWithPath: #filePath)
+        for _ in 0..<3 { sources.deleteLastPathComponent() }
+        sources.appendPathComponent("Sources/IndoorAirMapperCore", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: sources.path) else { throw ReleaseSkipRules.cannotRun("the package sources are not next to this test") }
+        var declared: [String] = []
+        let walker = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)
+        while let url = walker?.nextObject() as? URL {
+            guard url.pathExtension == "swift" else { continue }
+            var owner = ""
+            for line in try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines) {
+                if let match = line.range(of: "^(public )?(enum|struct|final class|class|extension) [A-Za-z0-9]+", options: .regularExpression) {
+                    owner = String(line[match].split(separator: " ").last ?? "")
+                }
+                if line.contains("static var allTexts") || line.contains("static let allTexts") { declared.append(owner) }
+            }
+        }
+        XCTAssertEqual(declared.sorted(), Self.lists.map(\.name).sorted(), "add a new allTexts list to AllScreenTextListsTests.lists")
     }
 }

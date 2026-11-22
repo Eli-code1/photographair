@@ -134,15 +134,4 @@ final class PictureReviewUITests: XCTestCase {
         element("pictureReview.later", in: app).tap()
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilExists(timeout: 10), "Not Now: every picture still waits")
     }
-
-    func testNotNowLeavesThePicturesWaiting() {
-        let app = openRoom()
-        let check = element("room.checkPictures", in: app)
-        XCTAssertTrue(check.waitUntilExists(timeout: 10))
-        check.tap()
-        let later = element("pictureReview.later", in: app)
-        XCTAssertTrue(later.waitUntilExists(timeout: 10))
-        later.tap()
-        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilExists(timeout: 10))
-    }
 }

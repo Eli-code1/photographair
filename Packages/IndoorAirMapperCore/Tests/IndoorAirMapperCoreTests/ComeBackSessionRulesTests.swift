@@ -25,12 +25,6 @@ final class ComeBackSessionRulesTests: XCTestCase {
         XCTAssertFalse(SessionLifetimeRules.canComeBack(scanStatus: .complete, geometrySource: .fixture, hasWorldMap: true))
     }
 
-    func testTheRoomScreenSaysNothingAboutComingBack() {
-        // Task 73: "Place Samplers and Vents" is offered, and the camera screen says to look
-        // around. The room screen has no line about the iPad's place.
-        XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: true))
-    }
-
     func testARoomWithoutAMapKeepsTodaysNote() {
         XCTAssertEqual(
             SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: false),

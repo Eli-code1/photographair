@@ -64,6 +64,32 @@ final class PictureCheckReminderTests: XCTestCase {
         XCTAssertTrue(hashes.hashedPaths.isEmpty, "a room with nothing new costs a listing: \(hashes.hashedPaths)")
     }
 
+    /// The app keeps one hash cache for the launch, so a picture whose bytes changed after its check must not keep the
+    /// old hash (and the old decision) from the cache. A changed picture waits for a new check, whether it was let go
+    /// or kept on the iPad before, and the unchanged copy keeps its decision.
+    func testAPictureChangedAfterItsCheckWaitsAgainWithTheLaunchsCache() throws {
+        let directory = try makeRoom("reminder-changed")
+        let hashes = PictureHashCache()
+        let pictures = PictureReview.pictures(inRoomDirectory: directory)
+        // The wall and its copy are one picture, so one decision.
+        try PictureReview.record(Dictionary(pictures.map {
+            ($0.sha256, $0.relativePath.hasSuffix("/sign.jpg") ? PictureDecision.stays : .send)
+        }, uniquingKeysWith: { first, _ in first }), directory: directory)
+        XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: directory, hashes: hashes), 0)
+
+        let photos = directory.appendingPathComponent("photos", isDirectory: true)
+        try Data("a person in front of the empty wall".utf8).write(to: photos.appendingPathComponent("wall.jpg"))
+        try Data("the sign, taken again closer".utf8).write(to: photos.appendingPathComponent("sign.jpg"))
+
+        XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: directory, hashes: hashes), 2,
+                       "the changed wall and sign wait; the copy of the old wall keeps its yes")
+        XCTAssertEqual(Set(hashes.hashedPaths.map { ($0 as NSString).lastPathComponent }).intersection(["wall.jpg", "sign.jpg"]),
+                       ["wall.jpg", "sign.jpg"], "both changed pictures were hashed again")
+        XCTAssertEqual(Set(PictureReview.waiting(inRoomDirectory: directory).map(\.relativePath)), ["photos/wall.jpg", "photos/sign.jpg"])
+        XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: directory, hashes: hashes),
+                       PictureReview.waitingCount(inRoomDirectory: directory), "the cache counts what a fresh look counts")
+    }
+
     func testARoomWithoutPicturesWaitsForNothing() throws {
         let directory = try SyncTestFixtures.temporaryDirectory("reminder-empty")
         XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: directory), 0)

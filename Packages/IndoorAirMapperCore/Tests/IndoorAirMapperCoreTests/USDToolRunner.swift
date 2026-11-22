@@ -10,12 +10,12 @@ enum USDToolRunner {
         var text: String
     }
 
-    /// Throws `XCTSkip` when the tool is not on this machine, so the suite still runs elsewhere.
+    /// Skips when the tool is not on this machine, so the suite still runs elsewhere, and fails in the release checks.
     static func run(_ tool: String, _ arguments: [String], timeoutSeconds: TimeInterval = 300) throws -> Output {
         #if os(macOS)
         let path = "/usr/bin/\(tool)"
         guard FileManager.default.isExecutableFile(atPath: path) else {
-            throw XCTSkip("\(tool) is not installed on this machine")
+            throw ReleaseSkipRules.cannotRun("\(tool) is not installed on this machine")
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -42,7 +42,7 @@ enum USDToolRunner {
         collected.append(pipe.fileHandleForReading.readDataToEndOfFile())
         return Output(status: process.terminationStatus, text: collected.text)
         #else
-        throw XCTSkip("USD tools are only on macOS")
+        throw ReleaseSkipRules.cannotRun("USD tools are only on macOS")
         #endif
     }
 

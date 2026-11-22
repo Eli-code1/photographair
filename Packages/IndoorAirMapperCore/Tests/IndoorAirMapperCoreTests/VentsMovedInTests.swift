@@ -108,6 +108,29 @@ final class VentsMovedInTests: XCTestCase {
         assertPosition(move.to, SIMD3(-4 + standoff, 1.4, 0))
     }
 
+    /// The airflow reads the chosen direction, so a vent turned to face the room turns its direction with it (a supply
+    /// blowing down and out of the room blows down and into it), and the lean the scan measured no longer applies.
+    func testATurnedVentTurnsItsChosenDirectionAndDropsItsMeasuredLean() throws {
+        let down = Float(0.5).squareRoot()
+        var backwards = try AirflowTestRooms.vent(.supply, at: SIMD3(-4.05, 1.4, 0), direction: SIMD3(-down, -down, 0), surfaceNormal: SIMD3(-1, 0, 0))
+        backwards.transform = try SpatialTransform.planeAligned(center: SIMD3(-4.05, 1.4, 0), normal: SIMD3(-1, 0, 0), widthDirection: SIMD3(0, 0, 1))
+        backwards.plateTiltDegrees = 30
+        let move = try XCTUnwrap(VentIntoRoom.move(backwards, geometry: try room()))
+        XCTAssertTrue(move.turned)
+        let direction = try XCTUnwrap(move.vent.direction?.simd)
+        assertPosition(direction, SIMD3(down, -down, 0))
+        XCTAssertNil(move.vent.plateTiltDegrees)
+
+        // Behind the wall but already facing the room: moved, not turned, so its direction and lean stay.
+        var facing = try AirflowTestRooms.vent(.supply, at: SIMD3(-4.05, 1.4, 0), direction: SIMD3(down, -down, 0), surfaceNormal: SIMD3(1, 0, 0))
+        facing.transform = try SpatialTransform.planeAligned(center: SIMD3(-4.05, 1.4, 0), normal: SIMD3(1, 0, 0), widthDirection: SIMD3(0, 0, 1))
+        facing.plateTiltDegrees = 30
+        let kept = try XCTUnwrap(VentIntoRoom.move(facing, geometry: try room()))
+        XCTAssertFalse(kept.turned)
+        XCTAssertEqual(kept.vent.direction, facing.direction)
+        XCTAssertEqual(kept.vent.plateTiltDegrees, 30)
+    }
+
     func testAVentInsideTheRoomIsNeverMoved() throws {
         let geometry = try room()
         let inside: [HVACAnnotation] = [

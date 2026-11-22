@@ -73,6 +73,7 @@ final class DesignAVentsUITests: XCTestCase {
             XCTAssertEqual(element("hvacConfirm.answer.\(answer)", in: app).label, title)
         }
         XCTAssertFalse(element("hvacConfirm.answer.systemOff", in: app).exists, "The system is off is not asked")
+        XCTAssertFalse(element("hvacConfirm.moreTypes", in: app).exists, "the finer type is folded until More")
         // The first row is on the ceiling: once the suggestion is worked out (a small spinner until
         // then), air comes out is chosen for the person until he chooses.
         let suggested = element("hvacConfirm.answer.airComesOut", in: app)
@@ -109,6 +110,8 @@ final class DesignAVentsUITests: XCTestCase {
         let app = openVentList(["-seedScanMark"])
         XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
         XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
+        XCTAssertFalse(app.buttons["hvacReview.confirm.B3D13A10-0000-4000-8000-000000000050"].exists, "the marked vent has no row")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.airComesOut'")).firstMatch.exists, "no question on the list")
         save("b85-marked-kept", app)
         let vent = openReviewVents(app)
         XCTAssertTrue(vent.label.hasPrefix("Unknown 1"), vent.label)

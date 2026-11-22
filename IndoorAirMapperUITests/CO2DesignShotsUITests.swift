@@ -500,7 +500,6 @@ final class CO2DesignShotsUITests: XCTestCase {
         let peopleRow = element("co2.air.people", in: app)
         let airRow = element("co2.air.airRow", in: app)
         let workOut = element("co2.air.workOut", in: app)
-        func scrollUp() { for _ in 0..<4 { app.swipeDown() } }
 
         // Everyone left: a normal row, and nothing worked out.
         open(0, in: app)

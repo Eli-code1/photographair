@@ -1,8 +1,8 @@
 import XCTest
 
-/// Task 66: scan first on a room not yet scanned, the group "Marked during the scan" with its one
-/// step, and the type as one picture question. Portrait. The simulator has no LiDAR, so Scan Room
-/// is drawn but cannot be tapped, and a tapped outline is seeded (`-seedScanMark`).
+/// Task 66: scan first on a room not yet scanned. Portrait. The simulator has no LiDAR, so Scan Room
+/// is drawn but cannot be tapped. The marked vent and the type question are checked in
+/// DesignAVentsUITests.
 @MainActor
 final class ScanFirstAndMarkedVentsUITests: XCTestCase {
     override func setUp() {
@@ -64,52 +64,5 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         XCTAssertGreaterThan(review.frame.minY, 0)
         XCTAssertLessThan(review.frame.minY, app.buttons["room.scanButton"].frame.minY, "the big button is on top")
         save("t66-room-scanned", app)
-    }
-
-    /// Task b85, ruling 2: the vent tapped during the scan is saved as it was when the list opens;
-    /// the list asks only about the others.
-    func testTheListKeepsTheMarkedVentWithoutAskingAndOffersTheOthers() {
-        let app = openProject(["-seedHVACCandidates", "-seedScanMark"])
-        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitUntilExists(timeout: 5))
-        room.tap()
-        let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
-        candidates.tap()
-        XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10), "the marked vent was not kept")
-        XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.airComesOut'")).firstMatch.exists, "no question on the list")
-        XCTAssertFalse(app.buttons["hvacReview.confirm.B3D13A10-0000-4000-8000-000000000050"].exists, "the marked vent has no row")
-        save("b85-list-after-marked-kept", app)
-    }
-
-    func testTheTypeIsOnePictureQuestionWithThreeAnswersAndMoreFolded() {
-        let app = openProject(["-seedHVACCandidates"])
-        element("project.viewRoom.HVAC Candidate Test Room", in: app).tap()
-        let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
-        candidates.tap()
-        let confirm = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
-        XCTAssertTrue(confirm.waitUntilExists(timeout: 10))
-        confirm.tap()
-        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 5))
-        for (answer, title) in [("airComesOut", "Air comes out"), ("airGoesIn", "Air goes in"), ("cannotTell", "Not sure")] {
-            let button = element("hvacConfirm.answer.\(answer)", in: app)
-            XCTAssertTrue(button.exists, "missing \(answer)")
-            XCTAssertEqual(button.label, title)
-        }
-        XCTAssertFalse(element("hvacConfirm.answer.systemOff", in: app).exists, "design A: The system is off is not asked")
-        XCTAssertFalse(element("hvacConfirm.moreTypes", in: app).exists, "the finer type is folded")
-        XCTAssertFalse(element("ventSuggestion.because", in: app).exists, "no reason line")
-        sleep(1)
-        save("t66-type-question", app)
-
-        element("hvacConfirm.answer.airComesOut", in: app).tap()
-        XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitUntilExists(timeout: 5), "a supply is asked which way it blows")
-        element("hvacConfirm.more", in: app).tap()
-        XCTAssertTrue(element("hvacConfirm.moreTypes", in: app).waitUntilExists(timeout: 5))
-        sleep(1)
-        save("t66-type-question-chosen-more", app)
-        element("hvacConfirm.cancelButton", in: app).tap()
     }
 }

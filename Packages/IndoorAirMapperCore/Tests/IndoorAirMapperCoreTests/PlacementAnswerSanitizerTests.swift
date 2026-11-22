@@ -131,7 +131,8 @@ final class PlacementAnswerSanitizerTests: XCTestCase {
                 }
             }
         }
-        throw XCTSkip("the room has no candidate pair with different wall distances")
+        XCTFail("the made-up room has no candidate pair with different wall distances")
+        throw SanitizerFixtureError.noPair
     }
 
     func testReasonThatBorrowsAnotherCandidatesNumberIsDropped() throws {
@@ -178,3 +179,5 @@ final class PlacementAnswerSanitizerTests: XCTestCase {
         XCTAssertEqual(kept.overall, "The chosen spot is \(own) m from a wall.")
     }
 }
+
+private enum SanitizerFixtureError: Error { case noPair }

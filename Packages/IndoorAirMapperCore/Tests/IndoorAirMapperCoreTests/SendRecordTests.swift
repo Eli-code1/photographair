@@ -69,6 +69,44 @@ final class SendRecordTests: XCTestCase {
         XCTAssertEqual(record.entries.first { $0.kind == .photo }?.rowSentAt, SyncTestFixtures.laterDay)
     }
 
+    /// An iPad hit this on 2026-11-20: a send in the background was cut short (its task cancelled) after every picture
+    /// was in the lab and only the first chunk of Pictures rows went in. The record kept on disk says which pictures
+    /// still want rows, so the next full run writes those rows (and only those) without sending any file again.
+    func testASendCutShortLeavesItsPicturesWaitingForRowsAndTheNextRunWritesThem() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("cut-short"))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        var record = SendRecord.load(fromDirectory: room)
+        for file in files { record.record(file, answer: .created, at: SyncTestFixtures.day) }
+        let pictures = record.picturesWithoutRows
+        XCTAssertEqual(pictures.count, 3)
+        record.recordRows(forPaths: [pictures[0].labKeyPath], at: SyncTestFixtures.day)
+        try record.save(toDirectory: room)
+
+        let next = SendRecord.load(fromDirectory: room)
+        XCTAssertEqual(next.unsent(from: files), [], "no file goes twice")
+        XCTAssertEqual(next.picturesWithoutRows.map(\.labKeyPath), pictures.dropFirst().map(\.labKeyPath))
+        let planned = SyncPlan.Room(project: SyncTestFixtures.project(), room: SyncTestFixtures.room(), samplerCount: 0, ventCount: 0,
+                                    directory: room, manifest: files, record: next)
+        XCTAssertEqual(planned.unsent, [])
+        XCTAssertEqual(planned.listsWaiting.first, .pictures, "the next run still appends the Pictures rows")
+        let batch = UUID()
+        for entry in next.picturesWithoutRows {
+            let file = try XCTUnwrap(files.first { $0.labKeyPath == entry.labKeyPath })
+            XCTAssertEqual(SyncRows.pictureRow(entry, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch),
+                           SyncRows.pictureRow(file, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch),
+                           "the row from the record is the row the cut-short run would have written for \(entry.labKeyPath)")
+        }
+
+        var finished = next
+        finished.recordRows(forPaths: Set(next.picturesWithoutRows.map(\.labKeyPath)), at: SyncTestFixtures.laterDay)
+        XCTAssertEqual(finished.picturesWithoutRows, [])
+        XCTAssertEqual(finished.entries.first { $0.labKeyPath == pictures[0].labKeyPath }?.rowSentAt, SyncTestFixtures.day,
+                       "the first chunk's rows are not written again")
+        let done = SyncPlan.Room(project: SyncTestFixtures.project(), room: SyncTestFixtures.room(), samplerCount: 0, ventCount: 0,
+                                 directory: room, manifest: files, record: finished)
+        XCTAssertFalse(done.listsWaiting.contains(.pictures))
+    }
+
     /// Task 82: the file is append only, so a count says which readings have their rows in.
     func testCO2RowsAreCountedAndTheRestIsStillToSend() throws {
         var record = SendRecord()

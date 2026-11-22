@@ -104,13 +104,6 @@ final class HVACVentLookTests: XCTestCase {
         XCTAssertNil(older.thumbnails.first?.ventLookRevision)
     }
 
-    func testAFileOfANewerVersionIsRefused() {
-        let json = #"{"schemaVersion": 3, "roomID": "B3D13A10-0000-4000-8000-000000000002", "candidates": []}"#
-        XCTAssertThrowsError(try HVACCandidatesDocument.decode(from: Data(json.utf8))) { error in
-            XCTAssertEqual(error as? PersistenceError, .unsupportedSchemaVersion(found: 3, file: "hvac-candidates.json"))
-        }
-    }
-
     // MARK: - The answers
 
     func testAnAnswerKeepsTheLookOfItsCandidate() {

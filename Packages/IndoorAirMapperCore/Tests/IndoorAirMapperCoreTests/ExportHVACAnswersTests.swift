@@ -73,6 +73,39 @@ final class ExportHVACAnswersTests: ExportServiceTestCase {
         XCTAssertTrue(result.report.passed)
     }
 
+    /// An answers file the iPad can't read never stops the export: the file says so, has no entries, and the damaged
+    /// file on the iPad is left as it was (it is never overwritten).
+    func testAnUnreadableAnswersFileStillExportsAndSaysSo() async throws {
+        let store = makeStore()
+        let (project, _) = try await makeSyntheticProject(store)
+        let log = root.appendingPathComponent(HVACAnswerLog.fileName)
+        let damaged = Data("not json".utf8)
+        try damaged.write(to: log)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed, "\(result.report.checks.filter { !$0.passed })")
+        let json = try jsonObject(result, "hvac-answers.json")
+        XCTAssertEqual(json["answersReadable"] as? Bool, false)
+        XCTAssertEqual((json["entries"] as? [Any])?.count, 0)
+        XCTAssertEqual(try Data(contentsOf: log), damaged)
+    }
+
+    /// The date from which the app learns goes with the answers; with none set the key is there and null.
+    func testTheDateTheAnswersCountFromIsExported() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeSyntheticProject(store)
+        try await store.appendHVACAnswer(entry(projectID: project.id, roomID: room.id, .confirmed))
+        var json = try jsonObject(try await makeService(store).exportProject(id: project.id), "hvac-answers.json")
+        XCTAssertEqual(json["answersReadable"] as? Bool, true)
+        XCTAssertTrue(json["countsFrom"] is NSNull, "\(String(describing: json["countsFrom"]))")
+
+        try await store.setHVACAnswersCountFrom(Date(timeIntervalSince1970: 1_790_000_600))
+        json = try jsonObject(try await makeService(store).exportProject(id: project.id), "hvac-answers.json")
+        XCTAssertEqual(json["countsFrom"] as? String, "2026-09-21T14:23:20Z")
+        XCTAssertEqual((json["entries"] as? [Any])?.count, 1, "the entries stay; only the date says which count")
+    }
+
     func testTheReadmeExplainsTheFile() {
         let readme = ExportReadme.text(projectName: "Lab", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
         XCTAssertTrue(readme.contains("hvac-answers.json"))

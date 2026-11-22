@@ -102,6 +102,21 @@ final class AirExchangeMethodTests: XCTestCase {
         XCTAssertNotEqual(quarterResult.quality, .good, "\(quarterResult.reasons)")
     }
 
+    /// A slow room read too briefly: a clear curved fall (0.25 an hour from 3000 ppm above the background, with a
+    /// quiet sensor so the fit finds that rate) read for just over the 60 minutes after the 30 minute skip covers about a
+    /// quarter of a time constant. That gives no rate at all (not a rough one), names that reason, and says to read
+    /// longer next time. (With an Aranet4's noise the free background fit reads such a short fall as faster, which
+    /// testShorterThanATimeConstantIsRoughAndUnderHalfIsNothing covers.)
+    func testUnderHalfATimeConstantIsNoRateAndSaysToReadLonger() {
+        var synthetic = AirExchangeSyntheticReadings(seed: 6, bandInDeviations: 30)
+        let brief = synthetic.readings(minutes: 30 + 65, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.25, excess: 3_000))
+        let result = estimate(brief)
+        XCTAssertEqual(result.quality, .none, "\(result.reasons)")
+        XCTAssertFalse(result.hasRate)
+        XCTAssertEqual(result.reasons, [.shorterThanHalfATimeConstant])
+        XCTAssertEqual(AirExchangeText.whyNoRate(result), "Keep reading a few hours after people leave next time, since this room's air changes slowly.")
+    }
+
     /// A fall in two steps (a window opened twice, say, with a pause between): it falls, but no single rate
     /// fits it, so the fit is set aside and kept for Diagnostics.
     func testAPoorFitGivesNothing() {

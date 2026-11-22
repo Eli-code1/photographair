@@ -35,6 +35,25 @@ final class ProjectStoreRecoveryTests: ProjectStoreTestCase {
         XCTAssertEqual(unchanged, text)
     }
 
+    /// airflow.json has a version of its own (4 now). A file from a newer app is refused on load and left as it was,
+    /// while the room itself still lists.
+    func testANewerAirflowFileIsRefusedAndLeftAsItWas() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        try await store.saveAirflow(AirflowDocument(roomID: room.id), projectID: project.id)
+        let file = roomFolder(project.id, room.id).appendingPathComponent("airflow.json")
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let newer = AirflowDocument.currentSchemaVersion + 1
+        object["schemaVersion"] = newer
+        let bytes = try JSONSerialization.data(withJSONObject: object)
+        try bytes.write(to: file)
+
+        await expectError(.unsupportedSchemaVersion(found: newer, file: "airflow.json")) { _ = try await store.loadAirflow(projectID: project.id, roomID: room.id) }
+        XCTAssertEqual(try Data(contentsOf: file), bytes, "a newer app's file is not overwritten")
+        let rooms = try await store.roomSummaries(projectID: project.id).map(\.room.id)
+        XCTAssertEqual(rooms, [room.id])
+    }
+
     func testRoomFileWithoutSchemaVersionThrowsCorrupt() async throws {
         let store = makeStore()
         let (project, room) = try await makeProjectAndRoom(store)

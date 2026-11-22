@@ -82,4 +82,42 @@ final class SchemaMigrationTests: XCTestCase {
             _ = try SchemaMigration.decode(RoomAnnotations.self, from: json(text), file: "annotations.json")
         }
     }
+
+    // MARK: Files with a version of their own
+
+    /// The same file with only its `schemaVersion` changed.
+    private func withVersion(_ version: Int, _ data: Data) throws -> Data {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["schemaVersion"] = version
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    private func assertNewestReadsAndNextIsRefused<T: Codable & SchemaVersionedDocument>(_ document: T, file: String, line: UInt = #line) throws {
+        let data = try JSONCoding.encoder().encode(document)
+        let newest = T.currentSchemaVersion
+        XCTAssertNoThrow(try SchemaMigration.decode(T.self, from: withVersion(newest, data), file: file), file, line: line)
+        XCTAssertNoThrow(try SchemaMigration.decode(T.self, from: withVersion(1, data), file: file), "\(file): an older file still reads", line: line)
+        assertThrows(.unsupportedSchemaVersion(found: newest + 1, file: file), line: line) {
+            _ = try SchemaMigration.decode(T.self, from: withVersion(newest + 1, data), file: file)
+        }
+    }
+
+    /// A file with a version of its own (airflow.json 4, the answers 3, the candidates and the sidecars 2, the scan marks
+    /// still 1) reads up to that version, never the one after it (a newer app's file is
+    /// refused, not half read and then overwritten).
+    func testEachFileWithItsOwnVersionReadsItsNewestAndRefusesTheNext() throws {
+        try assertNewestReadsAndNextIsRefused(AirflowDocument(roomID: UUID()), file: "airflow.json")
+        try assertNewestReadsAndNextIsRefused(HVACAnswerLog(), file: HVACAnswerLog.fileName)
+        try assertNewestReadsAndNextIsRefused(HVACCandidatesDocument(roomID: UUID(), candidates: []), file: "hvac-candidates.json")
+        try assertNewestReadsAndNextIsRefused(HVACScanMarksDocument(roomID: UUID(), marks: []), file: "scan-marks.json")
+        try assertNewestReadsAndNextIsRefused(SyncTestFixtures.scanSidecar(), file: "frame-0001.json")
+    }
+
+    /// The version of one file is not lent to another: a project.json at airflow.json's newest version is refused.
+    func testAFileWithoutAVersionOfItsOwnRefusesAnotherFilesVersion() {
+        let version = AirflowDocument.currentSchemaVersion
+        assertThrows(.unsupportedSchemaVersion(found: version, file: "project.json")) {
+            _ = try SchemaMigration.decode(Project.self, from: self.json("{\"schemaVersion\": \(version)}"), file: "project.json")
+        }
+    }
 }
