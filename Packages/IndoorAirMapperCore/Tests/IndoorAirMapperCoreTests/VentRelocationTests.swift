@@ -12,7 +12,10 @@ final class VentRelocationTests: XCTestCase {
         let normal = SIMD3<Float>(0, -1, 0)
         guard case .success(let rectangle) = VentRectangleFromCorners.rectangle(
             a: center - 0.3 * u - 0.2 * v, b: center + 0.3 * u - 0.2 * v, c: center + 0.2 * v, planePoint: center, planeNormal: normal
-        ) else { throw XCTSkip("fixture") }
+        ) else {
+            XCTFail("the made-up ceiling vent no longer makes a rectangle")
+            throw VentFixtureError.noRectangle
+        }
         return HVACAnnotation(
             type: .supply, transform: rectangle.transform, widthMeters: rectangle.widthMeters, heightMeters: rectangle.heightMeters,
             surfaceNormal: CodableVector3(normal), detectionMethod: .manual, detectionScore: nil, userConfirmed: true,
@@ -76,3 +79,5 @@ final class VentRelocationTests: XCTestCase {
         XCTAssertEqual(moved.transform, try SpatialTransform.planeAligned(center: position, normal: SIMD3<Float>(0, -1, 0)))
     }
 }
+
+private enum VentFixtureError: Error { case noRectangle }

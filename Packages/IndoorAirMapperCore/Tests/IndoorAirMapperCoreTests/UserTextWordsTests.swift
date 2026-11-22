@@ -369,7 +369,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testEveryFileOfTheAppIsRead() throws {
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         let paths = sourceFiles().map(\.path)
         for url in sourceFiles().map(\.url) {
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) is gone: name its successor in this test")
@@ -387,7 +387,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testNoTextForTheUserHasAForbiddenWordOrDash() throws {
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         var checked = 0
         var findings: [String] = []
         for file in sourceFiles() where !Self.filesThatMayUseTechnicalWords.contains(file.path) {
@@ -408,7 +408,7 @@ final class UserTextWordsTests: XCTestCase {
 
     func testTheKnownTextsOfOtherTasksAreStillThere() throws {
         // An entry that no longer matches anything is taken out of the list.
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         for known in Self.knownInFilesOfOtherTasks {
             let file = sourceFiles().first { $0.path.hasSuffix(known.file) }
             let source = try String(contentsOf: try XCTUnwrap(file, known.file).url, encoding: .utf8)
@@ -417,7 +417,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testTheTextsThatWereMissedBeforeAreFound() throws {
-        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        guard hasTheApp else { throw ReleaseSkipRules.cannotRun("the app sources are not next to this package") }
         var all = Set<String>()
         for file in sourceFiles() {
             all.formUnion(Self.userTexts(in: try String(contentsOf: file.url, encoding: .utf8)))
@@ -517,7 +517,7 @@ final class AllScreenTextListsTests: XCTestCase {
         var sources = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { sources.deleteLastPathComponent() }
         sources.appendPathComponent("Sources/IndoorAirMapperCore", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: sources.path) else { throw XCTSkip("the package sources are not next to this test") }
+        guard FileManager.default.fileExists(atPath: sources.path) else { throw ReleaseSkipRules.cannotRun("the package sources are not next to this test") }
         var declared: [String] = []
         let walker = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)
         while let url = walker?.nextObject() as? URL {

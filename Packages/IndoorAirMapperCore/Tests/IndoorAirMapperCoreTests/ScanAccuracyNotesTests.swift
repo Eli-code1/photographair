@@ -55,7 +55,7 @@ extension ScanAccuracyNotesTests {
             .deletingLastPathComponent().deletingLastPathComponent()
         let rulesFile = repository.appendingPathComponent("docs/AR-SESSION-RULES.md")
         guard let rules = try? String(contentsOf: rulesFile, encoding: .utf8) else {
-            throw XCTSkip("docs/AR-SESSION-RULES.md is not next to this package")
+            throw ReleaseSkipRules.cannotRun("docs/AR-SESSION-RULES.md is not next to this package")
         }
         func normalized(_ text: String) -> String {
             text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
