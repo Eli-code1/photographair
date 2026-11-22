@@ -81,7 +81,8 @@ final class ExportReviewFixTests: ExportServiceTestCase {
         }
 
         XCTAssertEqual(results.count, 2)
-        XCTAssertEqual(try zipFilesInOutput(), ["IndoorAirMapper-Engineering214.zip"])
+        XCTAssertEqual(Set(results.map(\.archiveURL)).count, 2)
+        XCTAssertEqual(try zipFilesInOutput(), ["IndoorAirMapper-Engineering214.zip", "IndoorAirMapper-Engineering214.zip"])
         let expectation = ExportExpectation(
             rootFolderName: "IndoorAirMapper-Engineering214",
             rooms: [ExportExpectedRoom(folderName: "room-214", samplerCount: 2, hvacCount: 2, photoPaths: [], requiresUSDZ: false)]

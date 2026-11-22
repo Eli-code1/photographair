@@ -196,14 +196,14 @@ public enum PicturesForResearch {
 
     // MARK: The zip
 
-    /// Stages the chosen projects in a private folder under the temporary directory, zips them into
-    /// `directory`, and removes the staging folder. Returns the zip. The caller removes the zip
-    /// after the share sheet closes.
+    /// Stages the chosen projects in a private temporary folder. Keeps each finished zip in its
+    /// own folder in `directory` so a recipient can still read it after the share sheet closes.
     public static func makeArchive(
         projects: [PictureShareProject], appVersion: String, build: String, date: Date, in directory: URL
     ) throws -> URL {
         guard !projects.isEmpty else { throw ShareError.nothingChosen }
         let fileManager = FileManager.default
+        RoomModelExportFolder.removeExports(olderThan: RoomModelExportFolder.keepSeconds, in: directory, now: date)
         let staging = fileManager.temporaryDirectory.appendingPathComponent(stagingFolderPrefix + UUID().uuidString, isDirectory: true)
         let content = staging.appendingPathComponent("content", isDirectory: true)
         defer { try? fileManager.removeItem(at: staging) }
@@ -214,16 +214,7 @@ public enum PicturesForResearch {
                 var manifestRooms: [PicturesForResearchManifest.RoomEntry] = []
                 for room in project.rooms {
                     let target = content.appendingPathComponent("projects/\(project.id.uuidString)/rooms/\(room.id.uuidString)", isDirectory: true)
-                    let paths = files(inRoomDirectory: room.directory)
-                    for path in paths {
-                        let destination = target.appendingPathComponent(path)
-                        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                        try fileManager.copyItem(at: room.directory.appendingPathComponent(path), to: destination)
-                    }
-                    manifestRooms.append(.init(
-                        id: room.id, name: room.name, pictureCount: pictureCount(inRoomDirectory: room.directory),
-                        answeredPictureCount: answeredPictureCount(inRoomDirectory: room.directory), fileCount: paths.count
-                    ))
+                    manifestRooms.append(try stageRoom(room, into: target))
                 }
                 manifestProjects.append(.init(id: project.id, name: project.name, rooms: manifestRooms))
             }
@@ -232,17 +223,83 @@ public enum PicturesForResearch {
             guard manifest.pictureCount + manifest.answeredPictureCount > 0 else { throw ShareError.nothingToShare }
             try JSONCoding.encoder().encode(manifest).write(to: content.appendingPathComponent(manifestFileName))
 
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            let archive = directory.appendingPathComponent(archiveName(date: date))
-            try? fileManager.removeItem(at: archive)
-            try ZipArchiveWriter.createArchive(at: archive, fromDirectory: content, rootFolderName: archiveFolderName(date: date), modificationDate: date)
-            return archive
+            let stagedArchive = staging.appendingPathComponent(archiveName(date: date))
+            try ZipArchiveWriter.createArchive(at: stagedArchive, fromDirectory: content, rootFolderName: archiveFolderName(date: date), modificationDate: date)
+            let output = directory.appendingPathComponent(RoomModelExportFolder.ownFolderName(at: date), isDirectory: true)
+            let archive = output.appendingPathComponent(stagedArchive.lastPathComponent)
+            do {
+                try fileManager.createDirectory(at: output, withIntermediateDirectories: true)
+                try fileManager.moveItem(at: stagedArchive, to: archive)
+                return archive
+            } catch {
+                try? fileManager.removeItem(at: output)
+                throw error
+            }
         } catch let error as ShareError {
             throw error
         } catch {
             AppLog.export.error("Pictures zip failed: \(String(describing: error), privacy: .public)")
             throw ShareError.couldNotWrite
         }
+    }
+
+    private static func stageRoom(_ room: PictureShareRoom, into target: URL) throws -> PicturesForResearchManifest.RoomEntry {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+        guard SyncManifest.isDirectory(room.directory) else { throw ShareError.couldNotWrite }
+        var metadataCount = 0
+        for name in roomFiles {
+            let source = room.directory.appendingPathComponent(name)
+            guard isRegularFile(source) else { continue }
+            let output = target.appendingPathComponent(name)
+            if name == "annotations.json" {
+                // This archive carries scan and vent pictures. Room photos and their notes belong to the room export.
+                guard var annotations = try? FileStore().read(RoomAnnotations.self, from: source) else { continue }
+                annotations.photos = []
+                for index in annotations.hvac.indices {
+                    annotations.hvac[index].referencePhotoID = nil
+                }
+                try JSONCoding.encoder().encode(annotations).write(to: output)
+            } else {
+                try fileManager.copyItem(at: source, to: output)
+            }
+            metadataCount += 1
+        }
+        let book = SyncPeopleBook.load(fromDirectory: room.directory)
+        let pictures = try stagePictures(in: DatasetFrames.folderName, from: room.directory, into: target, book: book)
+        let answered = try stagePictures(in: HVACAnsweredPictures.folderName, from: room.directory, into: target, book: book)
+        return .init(id: room.id, name: room.name, pictureCount: pictures, answeredPictureCount: answered,
+                     fileCount: metadataCount + 2 * (pictures + answered))
+    }
+
+    /// Check the private copy, so a picture replaced while packing cannot inherit the old approval.
+    private static func stagePictures(in folder: String, from room: URL, into target: URL, book: SyncPeopleBook) throws -> Int {
+        let fileManager = FileManager.default
+        let sourceFolder = room.appendingPathComponent(folder, isDirectory: true)
+        guard SyncManifest.isDirectory(sourceFolder) else { return 0 }
+        let targetFolder = target.appendingPathComponent(folder, isDirectory: true)
+        let pictures = pairedFiles(in: sourceFolder).filter { $0.hasSuffix(".jpg") }
+        guard !pictures.isEmpty else { return 0 }
+        try fileManager.createDirectory(at: targetFolder, withIntermediateDirectories: true)
+        var count = 0
+        for picture in pictures {
+            let staged = targetFolder.appendingPathComponent(picture)
+            try fileManager.copyItem(at: sourceFolder.appendingPathComponent(picture), to: staged)
+            guard isRegularFile(staged), let hash = try? SyncManifest.sha256(ofFileAt: staged), book.lets(sha256: hash) else {
+                try fileManager.removeItem(at: staged)
+                continue
+            }
+            let sidecar = String(picture.dropLast(4)) + ".json"
+            let stagedSidecar = targetFolder.appendingPathComponent(sidecar)
+            try fileManager.copyItem(at: sourceFolder.appendingPathComponent(sidecar), to: stagedSidecar)
+            guard isRegularFile(stagedSidecar) else {
+                try fileManager.removeItem(at: staged)
+                try fileManager.removeItem(at: stagedSidecar)
+                continue
+            }
+            count += 1
+        }
+        return count
     }
 }
 

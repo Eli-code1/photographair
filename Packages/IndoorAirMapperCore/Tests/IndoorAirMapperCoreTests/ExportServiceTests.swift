@@ -393,15 +393,18 @@ final class ExportServiceTests: ExportServiceTestCase {
         XCTAssertEqual(try stagingFolders(), [])
     }
 
-    func testExportReplacesAnEarlierArchiveWithTheSameName() async throws {
+    func testExportsWithTheSameFileNameKeepBothProjects() async throws {
         let store = makeStore()
-        let (project, _) = try await makeSyntheticProject(store)
+        let (first, _) = try await makeSyntheticProject(store, name: "Lab A")
+        let (second, _) = try await makeSyntheticProject(store, name: "LabA")
         let service = makeService(store)
-        _ = try await service.exportProject(id: project.id)
-        let result = try await service.exportProject(id: project.id)
+        let original = try await service.exportProject(id: first.id)
+        let next = try await service.exportProject(id: second.id)
 
-        XCTAssertTrue(result.report.passed)
-        XCTAssertEqual(try zipFilesInOutput(), ["IndoorAirMapper-Engineering214.zip"])
+        XCTAssertEqual(original.archiveFileName, next.archiveFileName)
+        XCTAssertNotEqual(original.archiveURL, next.archiveURL)
+        XCTAssertTrue(try text(original, "manifest.json").contains(first.id.uuidString))
+        XCTAssertTrue(try text(next, "manifest.json").contains(second.id.uuidString))
     }
 
     func testUnknownProjectThrowsExportError() async throws {

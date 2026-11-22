@@ -5,7 +5,7 @@ import SwiftUI
 /// UI tests only (`-roomLocationScanHarness`, with `-uiTestingInMemoryStore`, `-useMockRoomCapture` and
 /// `-uiTestingRoomLocation <latitude>,<longitude>`): the simulator can't open a scan from the room screen (no LiDAR),
 /// so this opens the real scan flow with the stand-in capture for a new room, and the room's screen once the flow
-/// closes. Task b109: it proves that starting a scan saves the room's location and that the room screen shows it.
+/// closes. Tests check that a finished scan saves its location and a cancelled scan leaves it out.
 enum RoomLocationHarness {
     static let launchArgument = "-roomLocationScanHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }

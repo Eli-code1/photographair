@@ -1,19 +1,31 @@
 #!/bin/bash
-# Sends the archive build/PhotographAir.xcarchive to App Store Connect, for TestFlight.
+# Sends the archive build/PhotographAir.xcarchive to App Store Connect.
 #
 # This is the ONLY script that sends anything. It asks before it does, and it is run by the owner
 # or on his word. Before the first upload the app record must exist in App Store Connect
 # (docs/TESTFLIGHT.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -d build/PhotographAir.xcarchive ] || { echo "No archive. Run Scripts/build-photographair.sh archive first." >&2; exit 1; }
+MODE="${1:-testflight-internal}"
+case "$MODE" in
+  testflight-internal) DESTINATION="internal TestFlight"; CONFIRMATION="upload" ;;
+  app-store) DESTINATION="App Store Connect for public release review"; CONFIRMATION="upload app store" ;;
+  *) echo "Usage: $0 [testflight-internal|app-store]" >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { echo "Usage: $0 [testflight-internal|app-store]" >&2; exit 2; }
+[ -d build/PhotographAir.xcarchive ] || { echo "No archive. Run Scripts/build-photographair.sh archive <build number> first." >&2; exit 1; }
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" build/PhotographAir.xcarchive/Info.plist)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" build/PhotographAir.xcarchive/Info.plist)
-echo "This sends PhotographAir $VERSION (build $BUILD) to App Store Connect."
-read -r -p "Type upload to go on: " ANSWER
-[ "$ANSWER" = "upload" ] || { echo "Nothing was sent."; exit 1; }
-OPTIONS=$(mktemp -t photographair-upload).plist
-sed 's|<string>export</string>|<string>upload</string>|' Config/PhotographAir-ExportOptions.plist > "$OPTIONS"
+echo "This sends PhotographAir $VERSION (build $BUILD) to $DESTINATION."
+read -r -p "Type '$CONFIRMATION' to go on: " ANSWER
+[ "$ANSWER" = "$CONFIRMATION" ] || { echo "Nothing was sent."; exit 1; }
+OPTIONS=$(mktemp -t photographair-upload)
+trap 'rm -f "$OPTIONS"' EXIT
+cp Config/PhotographAir-ExportOptions.plist "$OPTIONS"
+/usr/libexec/PlistBuddy -c 'Set :destination upload' "$OPTIONS"
+if [ "$MODE" = app-store ]; then
+  /usr/libexec/PlistBuddy -c 'Set :testFlightInternalTestingOnly false' "$OPTIONS"
+fi
 # An App Store Connect API key, when the owner made one, signs in without the Xcode account (which
 # signs itself out now and then). Both files stay outside the repository: the settings file holds
 # KEY_ID=... and ISSUER_ID=... and the key is the .p8 file App Store Connect gave. The key is never printed.
@@ -32,4 +44,3 @@ else
 fi
 xcodebuild -exportArchive -archivePath build/PhotographAir.xcarchive -exportPath build/upload \
   -exportOptionsPlist "$OPTIONS" -allowProvisioningUpdates "${SIGN_IN[@]+"${SIGN_IN[@]}"}"
-rm -f "$OPTIONS"

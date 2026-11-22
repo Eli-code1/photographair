@@ -10,6 +10,8 @@ public enum ExportNaming {
     /// Keeps the full path inside an unzipped folder well under common 255 character limits.
     static let maximumProjectPartLength = 64
     static let maximumRoomFolderLength = 48
+    private static let windowsDeviceNames = Set(["con", "prn", "aux", "nul"]
+        + (1...9).flatMap { ["com\($0)", "lpt\($0)"] })
 
     /// "Engineering 214" gives "IndoorAirMapper-Engineering214". Spaces and symbols are dropped
     /// (as in the spec §77 example), hyphens the user typed are kept.
@@ -42,6 +44,7 @@ public enum ExportNaming {
     private static func roomFolderBase(_ name: String) -> String {
         let replaced = asciiFolded(name).lowercased().unicodeScalars.map { isASCIIAlphanumeric($0) ? Character($0) : "-" }
         let slug = trimHyphens(String(collapseHyphens(String(replaced)).prefix(maximumRoomFolderLength)))
+        if windowsDeviceNames.contains(slug) { return "room-\(slug)" }
         return slug.isEmpty ? fallbackRoomFolder : slug
     }
 

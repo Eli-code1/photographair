@@ -11,6 +11,13 @@ final class AirExchangeMethodTests: XCTestCase {
         AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: room ?? bedroom)
     }
 
+    func testEitherSideOfTheRateRangeCanBeTooWide() {
+        XCTAssertEqual(AirExchangeMethod.rateRangeReason(for: 1.00, range: 0.95...1.34, isOpen: false), .wideRange)
+        XCTAssertEqual(AirExchangeMethod.rateRangeReason(for: 1.00, range: 0.66...1.05, isOpen: false), .wideRange)
+        XCTAssertNil(AirExchangeMethod.rateRangeReason(for: 1.00, range: 0.80...1.20, isOpen: false))
+        XCTAssertEqual(AirExchangeMethod.rateRangeReason(for: 1.00, range: 0.95...1.34, isOpen: true), .rangeOpen)
+    }
+
     func testALongClosedHouseFallIsGoodAndHouseAir() throws {
         var synthetic = AirExchangeSyntheticReadings(seed: 1)
         let readings = synthetic.readings(minutes: 330, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 500))

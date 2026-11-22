@@ -11,6 +11,10 @@ final class RoomEditSaveRaceTests: XCTestCase {
     }
 
     private func store() async throws -> (FailingProjectStore, RoomRecord) {
+        try await Self.makeFixture(start: start)
+    }
+
+    private static func makeFixture(start: Date) async throws -> (FailingProjectStore, RoomRecord) {
         let store = FailingProjectStore()
         let project = try await store.createProject(ProjectDraft(name: "P", date: start))
         var room = try await store.createRoom(projectID: project.id, name: "Room 214")
@@ -113,6 +117,60 @@ final class RoomEditSaveRaceTests: XCTestCase {
         let later = start.addingTimeInterval(9)
         let updated = RoomMetadataForm.applyingEdits(from: baseline, to: values, on: room, now: later)
         XCTAssertEqual(updated, RoomMetadataForm.updatedRoom(room, with: values, now: later), "the same result as the whole form when every field was edited")
+    }
+
+    @MainActor
+    func testFinishingAnOlderWriteKeepsTheNewEditAvailableToFlushAndProtectsItFromReload() async throws {
+        let (store, room) = try await Self.makeFixture(start: start)
+        let baseline = RoomMetadataFormValues(room: room)
+        var firstEdit = baseline
+        firstEdit.notes = "First edit"
+        var nextEdit = firstEdit
+        nextEdit.notes = "Latest edit"
+        let queue = RoomMetadataSaveQueue()
+        XCTAssertTrue(queue.acceptReload(baseline, showing: nil, startingAt: queue.revision))
+
+        let (started, notifyStarted) = AsyncStream.makeStream(of: Void.self)
+        let (unblocked, unblock) = AsyncStream.makeStream(of: Void.self)
+        let write: RoomMetadataSaveQueue.Write = { [firstEdit, start] values, previous in
+            if values == firstEdit {
+                notifyStarted.yield()
+                for await _ in unblocked { break }
+            }
+            return (try? await RoomMetadataSaving.save(values, baseline: previous, store: store, projectID: room.projectID, roomID: room.id, now: start)) != nil
+        }
+        let first = try XCTUnwrap(queue.flush(firstEdit, write: write))
+        for await _ in started { break }
+        queue.schedule(nextEdit, after: .seconds(60), write: write)
+        unblock.yield()
+        await first.value
+
+        XCTAssertFalse(queue.acceptReload(firstEdit, showing: nextEdit, startingAt: queue.revision))
+        let final = try XCTUnwrap(queue.flush(nextEdit, write: write))
+        await final.value
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.notes, nextEdit.notes)
+    }
+
+    @MainActor
+    func testFlushingARevertedEditWaitsForTheWriteItReverts() async throws {
+        let (store, room) = try await Self.makeFixture(start: start)
+        let baseline = RoomMetadataFormValues(room: room)
+        var firstEdit = baseline
+        firstEdit.notes = "Temporary note"
+        let queue = RoomMetadataSaveQueue()
+        XCTAssertTrue(queue.acceptReload(baseline, showing: nil, startingAt: queue.revision))
+        let originalRevision = queue.revision
+        let write: RoomMetadataSaveQueue.Write = { [start] values, previous in
+            (try? await RoomMetadataSaving.save(values, baseline: previous, store: store, projectID: room.projectID, roomID: room.id, now: start)) != nil
+        }
+        XCTAssertNotNil(queue.flush(firstEdit, write: write))
+        let revert = try XCTUnwrap(queue.flush(baseline, write: write))
+        await revert.value
+
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertNil(after.notes)
+        XCTAssertFalse(queue.acceptReload(firstEdit, showing: baseline, startingAt: originalRevision), "a read made before the writes can't replace the form after both complete")
     }
 
     // MARK: Another Room, on the scan screen

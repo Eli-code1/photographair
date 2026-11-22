@@ -1,3 +1,4 @@
+import CryptoKit
 import ImageIO
 import SwiftUI
 import UIKit
@@ -6,8 +7,8 @@ import IndoorAirMapperCore
 /// The owner, 2026-10-27: no picture with people in it goes to the lab; 2026-10-31: nor one with
 /// someone's information. The room's pictures that nobody has looked at yet, in a grid; the checks
 /// on the iPad have already marked the ones with people or readable text as "Stays on this iPad"
-/// (the screen doesn't say why). A tap changes a mark. Done records the marks
-/// (`PictureReview.record`); only pictures left as "can go" are ever sent.
+/// (the screen doesn't say why). A tap changes a mark. A larger preview is available for each picture.
+/// Done saves the marks for the whole grid.
 struct PictureReviewView: View {
     let directory: URL
     /// Whether this iPad sends to the lab now, for what VoiceOver says about a tile.
@@ -16,6 +17,8 @@ struct PictureReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var pictures: [ReviewPicture] = []
     @State private var marks: [String: PictureDecision] = [:]
+    @State private var preview: ReviewPicture?
+    @State private var showSaveError = false
     @State private var isLooking = true
 
     private var groups: [PictureReviewGroup] { PictureReview.groups(of: pictures) }
@@ -50,9 +53,14 @@ struct PictureReviewView: View {
                                     .accessibilityIdentifier("pictureReview.group.\(group.id)")
                                 LazyVGrid(columns: columns, spacing: 8) {
                                     ForEach(group.pictures) { picture in
-                                        PictureReviewTile(picture: picture, stays: marks[picture.sha256] != .send, sendingToLab: sendingToLab) {
-                                            marks[picture.sha256] = marks[picture.sha256] == .send ? .stays : .send
-                                        }
+                                        let stays = mark(for: picture) == .stays
+                                        PictureReviewTile(
+                                            picture: picture,
+                                            stays: stays,
+                                            label: PictureReviewText.tileLabel(stays: stays, sendingToLab: sendingToLab),
+                                            toggle: { marks[picture.sha256] = stays ? .send : .stays },
+                                            open: { preview = picture }
+                                        )
                                     }
                                 }
                             }
@@ -75,11 +83,24 @@ struct PictureReviewView: View {
                 }
             }
             .task { await load() }
+            .sheet(item: $preview) { picture in
+                PictureReviewPreview(picture: picture, sendingToLab: sendingToLab) { decision in
+                    marks[picture.sha256] = decision
+                    preview = nil
+                }
+            }
+            .alert(PictureReviewText.saveFailed, isPresented: $showSaveError) {
+                Button(PictureReviewText.closePreview) {}
+            }
         }
     }
 
     private func count(_ decision: PictureDecision) -> Int {
-        tiles.filter { (marks[$0.sha256] ?? .stays) == decision }.count
+        tiles.filter { mark(for: $0) == decision }.count
+    }
+
+    private func mark(for picture: ReviewPicture) -> PictureDecision {
+        marks[picture.sha256] ?? .stays
     }
 
     private func load() async {
@@ -98,26 +119,28 @@ struct PictureReviewView: View {
     }
 
     private func finish() {
-        var decisions: [String: PictureDecision] = [:]
-        for picture in pictures { decisions[picture.sha256] = marks[picture.sha256] ?? .stays }
+        let decisions = Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) })
         do {
-            try PictureReview.record(decisions, directory: directory)
+            if !decisions.isEmpty {
+                try PictureReview.record(decisions, directory: directory)
+            }
         } catch {
             AppLog.record("sync", "the picture marks could not be saved: \(error)")
+            showSaveError = true
+            return
         }
         onDone()
         dismiss()
     }
 }
 
-/// One picture in a cell the same size as every other: a small copy, turned upright, with "Stays on
-/// this iPad" over it when it stays. A vent's crop shows whole on a plain background; the others
-/// fill the cell, and the cell cuts off what's over.
+/// Each tile has one control to change its mark and another to open a larger picture.
 private struct PictureReviewTile: View {
     let picture: ReviewPicture
     let stays: Bool
-    let sendingToLab: Bool
+    let label: String
     let toggle: () -> Void
+    let open: () -> Void
     @State private var image: UIImage?
 
     var body: some View {
@@ -127,13 +150,13 @@ private struct PictureReviewTile: View {
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
                 .overlay {
                     if let image {
-                        shown(image)
+                        Image(uiImage: image).resizable().scaledToFit().padding(4)
                     }
                 }
                 .clipped()
                 .overlay(alignment: .topLeading) {
                     if stays {
-                        Label(PictureReviewText.staysBadge, systemImage: "lock.fill")
+                        Label(label, systemImage: "lock.fill")
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -144,40 +167,113 @@ private struct PictureReviewTile: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(stays ? Color.accentColor : Color.clear, lineWidth: 3))
                 .contentShape(RoundedRectangle(cornerRadius: 10))
-                .opacity(stays ? 0.75 : 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(PictureReviewText.tileLabel(stays: stays, sendingToLab: sendingToLab))
+        .disabled(stays && image == nil)
+        .accessibilityLabel(label)
         .accessibilityIdentifier("pictureReview.tile")
+        .overlay(alignment: .bottomTrailing) {
+            Button(action: open) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PictureReviewText.openPreview)
+            .accessibilityIdentifier("pictureReview.preview")
+            .padding(4)
+        }
         .task(id: picture.sha256) {
-            let url = picture.url
-            image = await Task.detached(priority: .userInitiated) { Self.thumbnail(of: url) }.value
+            let picture = picture
+            image = await Task.detached(priority: .userInitiated) { PictureReviewImage.load(picture, maxPixels: 400) }.value
+        }
+    }
+}
+
+private struct PictureReviewPreview: View {
+    let picture: ReviewPicture
+    let sendingToLab: Bool
+    let decide: (PictureDecision) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var image: UIImage?
+    @State private var loading = true
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(PictureReviewText.previewTitle)
+                } else if loading {
+                    ProgressView()
+                } else {
+                    Text(PictureReviewText.previewFailed)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding()
+            .safeAreaInset(edge: .bottom) {
+                ViewThatFits {
+                    HStack { decisionButtons }
+                    VStack { decisionButtons }
+                }
+                .padding()
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+            }
+            .navigationTitle(PictureReviewText.previewTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(PictureReviewText.closePreview) { dismiss() }
+                }
+            }
+        }
+        .task(id: picture.sha256) {
+            let picture = picture
+            image = await Task.detached(priority: .userInitiated) { PictureReviewImage.load(picture, maxPixels: 2048, verifyHash: true) }.value
+            loading = false
         }
     }
 
     @ViewBuilder
-    private func shown(_ image: UIImage) -> some View {
-        if picture.fillsItsTile {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .rotationEffect(.degrees(Double(picture.turnDegrees)))
-                .scaleEffect(picture.turnDegrees % 180 == 0 ? 1 : 4.0 / 3.0)
-        } else {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .padding(4)
-        }
+    private var decisionButtons: some View {
+        Button(PictureReviewText.keepPicture) { decide(.stays) }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("pictureReview.keep")
+        Button(sendingToLab ? PictureReviewText.approveUpload : PictureReviewText.approveShare) { decide(.send) }
+            .buttonStyle(.borderedProminent)
+            .disabled(image == nil)
+            .accessibilityIdentifier("pictureReview.approve")
     }
+}
 
-    private static func thumbnail(of url: URL) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+private enum PictureReviewImage {
+    static func load(_ picture: ReviewPicture, maxPixels: Int, verifyHash: Bool = false) -> UIImage? {
+        let source: CGImageSource?
+        if verifyHash {
+            guard let data = try? Data(contentsOf: picture.url),
+                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == picture.sha256 else { return nil }
+            source = CGImageSourceCreateWithData(data as CFData, nil)
+        } else {
+            source = CGImageSourceCreateWithURL(picture.url as CFURL, nil)
+        }
+        guard let source,
               let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 400,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
               ] as CFDictionary) else { return nil }
-        return UIImage(cgImage: cg)
+        let orientation: UIImage.Orientation
+        switch picture.turnDegrees {
+        case 90: orientation = .right
+        case 180: orientation = .down
+        case 270: orientation = .left
+        default: orientation = .up
+        }
+        return UIImage(cgImage: cg, scale: 1, orientation: orientation)
     }
 }

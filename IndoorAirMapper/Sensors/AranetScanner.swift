@@ -51,7 +51,7 @@ import Observation
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading] {
         let (session, central, peripheral) = try begin(sensorID)
         defer { end(central, peripheral) }
-        return try await session.run(central: central, now: Date())
+        return try await session.run(central: central)
     }
 
     func prepare(_ sensorID: String, keepLog: @MainActor ([CO2Reading]) async throws -> Void) async throws -> AranetSetupOutcome {
@@ -241,15 +241,15 @@ final class AranetHistoryDownload: NSObject {
         return AranetSetupOutcome(smartHomeOn: smartHome, intervalSeconds: change.intervalSeconds, readingsDownloaded: change.readingsDownloaded, logRefusal: change.refusal)
     }
 
-    func run(central: CBCentralManager, now: Date) async throws -> [CO2Reading] {
+    func run(central: CBCentralManager) async throws -> [CO2Reading] {
         AppLog.record("sensor", "history fetch starts sensor=\(sensorID)")
         try await connect(central)
-        return try await downloadLog(wholeOnly: false, now: now)
+        return try await downloadLog(wholeOnly: false)
     }
 
     /// The log over a connection already made. `wholeOnly`: a download with anything missing is
     /// refused, because the sensor's copy is about to be rearranged.
-    private func downloadLog(wholeOnly: Bool, now: Date? = nil) async throws -> [CO2Reading] {
+    private func downloadLog(wholeOnly: Bool) async throws -> [CO2Reading] {
         onProgress?(.starting)
         defer { onProgress?(nil) }
         let total = Int(try await readUInt16(AranetBluetooth.totalReadingsCharacteristic))
@@ -274,7 +274,7 @@ final class AranetHistoryDownload: NSObject {
             AppLog.record("sensor", "history not whole sensor=\(sensorID) total=\(total)")
             throw CO2SensorError.noLog
         }
-        return history.entries(now: now ?? ageReadAt).map { CO2Reading($0, sensorID: sensorID) }
+        return history.entries(now: ageReadAt).map { CO2Reading($0, sensorID: sensorID) }
     }
 
     /// Writes 0x61 with the parameter, then reads the V2 characteristic chunk after chunk. A chunk

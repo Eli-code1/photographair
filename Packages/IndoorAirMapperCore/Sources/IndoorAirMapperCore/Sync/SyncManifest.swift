@@ -72,8 +72,20 @@ public struct SyncPictureFacts: Codable, Equatable, Sendable {
     }
 }
 
+/// A local change prevented an upload attempt. The next run builds a fresh plan.
+public enum SyncUploadDeferred: String, Error, Sendable {
+    case sourceChanged = "the local file changed after planning"
+    case localCopyUnavailable = "the local upload copy could not be prepared"
+    case pictureApprovalChanged = "a picture is no longer approved"
+}
+
 /// One file a room owns that is worth sending.
 public struct SyncFile: Equatable, Sendable, Identifiable {
+    struct PictureApproval: Equatable, Sendable {
+        var directory: URL
+        var hashes: Set<String>
+    }
+
     public var id: String { labKeyPath }
     public var kind: SyncFileKind
     public var localURL: URL
@@ -87,6 +99,18 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
     public var labKeyPath: String
     /// Set for a picture that gets a Pictures row.
     public var picture: SyncPictureFacts?
+    /// Replacement bytes prepared for the lab, while localURL still identifies the original file.
+    var uploadData: Data? = nil
+    private var originalSHA256: String?
+    var pictureApproval: PictureApproval?
+
+    /// The saved source before applying any preference about pictures. Row versions follow this hash.
+    public var sourceSHA256: String { originalSHA256 ?? sha256 }
+
+    /// The system can send a handoff later, without the app able to recheck a person's marks.
+    public var allowsBackgroundHandoff: Bool {
+        pictureApproval == nil && kind.pictureKind == nil && kind != .scanPictureSidecar && kind != .answeredPictureSidecar
+    }
 
     public init(kind: SyncFileKind, localURL: URL, relativePath: String, sha256: String, bytes: Int64, labKeyPath: String, picture: SyncPictureFacts?) {
         self.kind = kind
@@ -96,6 +120,64 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
         self.bytes = bytes
         self.labKeyPath = labKeyPath
         self.picture = picture
+    }
+
+    mutating func setUploadData(_ data: Data) {
+        originalSHA256 = sourceSHA256
+        uploadData = data
+        sha256 = SyncManifest.sha256(of: data)
+        bytes = Int64(data.count)
+    }
+
+    func checkedSourceData() throws -> Data {
+        let data = try Data(contentsOf: localURL)
+        guard SyncManifest.sha256(of: data) == sourceSHA256 else { throw SyncUploadDeferred.sourceChanged }
+        return data
+    }
+
+    /// Vent and sampler rows use the annotation snapshot. Their fields exclude photo references.
+    public func annotationsForRows() throws -> RoomAnnotations {
+        let data = try uploadData ?? checkedSourceData()
+        return try SchemaMigration.decode(RoomAnnotations.self, from: data, file: relativePath)
+    }
+
+    public var stillApprovedForUpload: Bool {
+        guard let approval = pictureApproval else { return true }
+        guard let book = SyncPeopleBook.loadIfReadable(fromDirectory: approval.directory) else { return false }
+        return approval.hashes.allSatisfy { book.lets(sha256: $0) }
+    }
+
+    /// A snapshot is hashed after copying so a concurrent edit cannot change an agreed payload.
+    public func stageUpload(at destination: URL) throws {
+        let manager = FileManager.default
+        guard !manager.fileExists(atPath: destination.path) else {
+            throw SyncUploadDeferred.localCopyUnavailable
+        }
+        do {
+            if let uploadData {
+                try uploadData.write(to: destination, options: .withoutOverwriting)
+            } else {
+                try manager.copyItem(at: localURL, to: destination)
+            }
+            guard try SyncManifest.sha256(ofFileAt: destination) == sha256 else {
+                throw SyncUploadDeferred.sourceChanged
+            }
+        } catch let deferred as SyncUploadDeferred {
+            try? manager.removeItem(at: destination)
+            throw deferred
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw SyncUploadDeferred.localCopyUnavailable
+        }
+    }
+
+    func put(using client: LabKeyClient) async throws -> LabKeyAnswer {
+        let staged = FileManager.default.temporaryDirectory.appendingPathComponent("sync-payload-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try stageUpload(at: staged)
+        try Task.checkCancellation()
+        guard stillApprovedForUpload else { throw SyncUploadDeferred.pictureApprovalChanged }
+        return try await client.putFile(at: staged, to: labKeyPath)
     }
 }
 
@@ -111,6 +193,11 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
 /// (`FileStore.temporaryMarker`) and hidden files stay out. A file that cannot be read is left out
 /// of this run and tried again next time.
 public enum SyncManifest {
+    private static let roomJSONFiles = Set([
+        "room.json", "annotations.json", "room-geometry.json", "airflow.json",
+        CO2SessionsFile.fileName, OpeningStateLog.fileName, HVACAnswerLog.fileName, VentMoveLog.fileName,
+    ] + RoomArtifact.allCases.map(\.fileName).filter { $0.hasSuffix(".json") })
+
     public static func projectFolder(deviceID: String, projectID: UUID) -> String {
         "devices/\(deviceID)/projects/\(projectID.uuidString)"
     }
@@ -124,8 +211,8 @@ public enum SyncManifest {
         let base = roomFolder(deviceID: deviceID, projectID: projectID, roomID: roomID)
         let annotations = try? FileStore().read(RoomAnnotations.self, from: room.appendingPathComponent("annotations.json"))
         var result: [SyncFile] = []
-        // The send record and the people check are the iPad's own bookkeeping and never go.
-        for name in regularFileNames(in: room) where name.hasSuffix(".json") && name != SendRecord.fileName && name != SyncPeopleBook.fileName {
+        // Only known research records go. Local preferences, decision books and recovery files stay.
+        for name in regularFileNames(in: room) where roomJSONFiles.contains(name) {
             result += file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
         }
         // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.
@@ -199,6 +286,10 @@ public enum SyncManifest {
 
     // MARK: Helpers
 
+    static func sha256(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// The picture, then its sidecar, for every pair in the folder, by name.
     private static func pictures(in room: URL, kind: SyncFileKind, sidecarKind: SyncFileKind, base: String, facts: (URL) -> SyncPictureFacts?) -> [SyncFile] {
         let folder = room.appendingPathComponent(kind.folder, isDirectory: true)
@@ -211,13 +302,19 @@ public enum SyncManifest {
             let sidecarURL = folder.appendingPathComponent(stem + ".json")
             let sent = file(kind, at: pictureURL, relativePath: kind.folder + "/" + stem + ".jpg", base: base, facts: facts(sidecarURL))
             guard let picture = sent.first else { continue }
-            result.append(picture)
             // The sidecar takes its picture's name and hash, so the two sit together on the server.
             guard let hash = try? sha256(ofFileAt: sidecarURL), let bytes = byteCount(of: sidecarURL) else { continue }
-            result.append(SyncFile(
+            var sidecar = SyncFile(
                 kind: sidecarKind, localURL: sidecarURL, relativePath: kind.folder + "/" + stem + ".json", sha256: hash, bytes: bytes,
                 labKeyPath: base + "/" + kind.folder + "/" + labFileName(for: stem + ".json", sha256: picture.sha256), picture: nil
-            ))
+            )
+            if sidecarKind == .scanPictureSidecar {
+                guard var frame = try? FileStore().read(DatasetFrameSidecar.self, from: sidecarURL) else { continue }
+                frame.schemaVersion = DatasetFrameSidecar.currentSchemaVersion
+                guard let data = try? JSONCoding.encoder().encode(frame) else { continue }
+                sidecar.setUploadData(data)
+            }
+            result.append(contentsOf: [picture, sidecar])
         }
         return result
     }
@@ -235,7 +332,8 @@ public enum SyncManifest {
 
     /// Sorted names of the regular files of a folder, without hidden files and half written ones.
     static func regularFileNames(in folder: URL) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+        guard isDirectory(folder) else { return [] }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { !$0.hasPrefix(".") && !$0.contains(FileStore.temporaryMarker) && isRegularFile(folder.appendingPathComponent($0)) }
             .sorted()
     }
@@ -245,9 +343,9 @@ public enum SyncManifest {
         return values.isRegularFile == true && values.isSymbolicLink != true
     }
 
-    private static func isDirectory(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    static func isDirectory(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+        return values.isDirectory == true && values.isSymbolicLink != true
     }
 
     private static func byteCount(of url: URL) -> Int64? {

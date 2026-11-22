@@ -57,9 +57,29 @@ public enum ScanRules {
 
     // MARK: - A new scan of a room
 
-    /// The room record at the moment a new capture has really started. From then on the files of
-    /// the previous scan are gone, so the record must say "not scanned" until the new scan is
-    /// saved. What the user entered stays. Nil when the record already says so.
+    /// Clear the completed status before deleting any part of the previous scan. Remove geometry
+    /// first because the room screen also recognizes a scan by the presence of a room model.
+    public static func removePreviousScan(
+        store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date
+    ) async throws -> RoomRecordUpdate {
+        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+            if let reset = roomRecordForNewScan(room, at: date) { room = reset }
+        }
+        try await store.deleteGeometry(projectID: projectID, roomID: roomID)
+        for kind in previousScanArtifacts {
+            try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
+        }
+        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
+        return update
+    }
+
+    /// Everything a scan produces in its coordinate frame, apart from the geometry and thumbnails.
+    private static let previousScanArtifacts: [RoomArtifact] = [
+        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord
+    ]
+
+    /// The room record at the moment a new capture has really started. The record says "not
+    /// scanned" until the new scan is saved. What the user entered stays. Nil when already reset.
     public static func roomRecordForNewScan(_ room: RoomRecord, at date: Date) -> RoomRecord? {
         guard room.scanStatus != .notScanned || room.geometrySource != nil || room.scanCompletedAt != nil else {
             return nil
@@ -70,6 +90,26 @@ public enum ScanRules {
         reset.scanCompletedAt = nil
         reset.updatedAt = date
         return reset
+    }
+
+    /// The new result and its location belong to the same scan. A scan without a fix clears
+    /// coordinates carried by a previous result.
+    public static func completeScan(
+        store: any ProjectStoring, projectID: UUID, roomID: UUID,
+        geometry: RoomGeometry, location: RoomLocation?, at date: Date
+    ) async throws -> RoomRecordUpdate {
+        let source = geometry.source
+        let observedDoorState = geometry.agreedDoorState
+        return try await store.updateRoom(projectID: projectID, roomID: roomID) { record in
+            record.scanStatus = .complete
+            record.geometrySource = source
+            record.scanCompletedAt = date
+            record.updatedAt = date
+            record.location = location
+            if record.doorState == .unknown, let observedDoorState {
+                record.doorState = observedDoorState
+            }
+        }
     }
 
     // MARK: - Leaving the scan flow

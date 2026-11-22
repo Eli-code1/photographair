@@ -58,6 +58,12 @@ final class ExportNamingTests: XCTestCase {
         XCTAssertEqual(names[symbols.id], "room")
     }
 
+    func testWindowsDeviceNamesBecomeUsableRoomFolders() {
+        let rooms = ["NUL", "COM9", "LPT1", "Room NUL", "aux"].map(makeRoom)
+        let names = ExportNaming.roomFolderNames(for: rooms)
+        XCTAssertEqual(rooms.compactMap { names[$0.id] }, ["room-nul", "room-com9", "room-lpt1", "room-nul-2", "room-aux"])
+    }
+
     private func makeRoom(_ name: String) -> RoomRecord {
         RoomRecord(projectID: UUID(), name: name, createdAt: PersistenceFixtures.start, updatedAt: PersistenceFixtures.start)
     }

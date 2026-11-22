@@ -39,14 +39,15 @@ struct ScanResultSaver: Sendable {
         _ result: RoomCaptureResult,
         projectID: UUID,
         roomID: UUID,
-        capturedAt: Date
+        capturedAt: Date,
+        location: RoomLocation?
     ) async throws -> ScanSaveSummary {
         switch result {
         case .roomPlan(let room, let rawData):
-            return try await save(room: room, rawData: rawData, projectID: projectID, roomID: roomID, capturedAt: capturedAt)
+            return try await save(room: room, rawData: rawData, projectID: projectID, roomID: roomID, capturedAt: capturedAt, location: location)
         case .fixture(let geometry):
             try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
-            let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt)
+            let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt, location: location)
             return ScanSaveSummary(
                 room: record,
                 geometry: geometry,
@@ -64,7 +65,8 @@ struct ScanResultSaver: Sendable {
         rawData: CapturedRoomData?,
         projectID: UUID,
         roomID: UUID,
-        capturedAt: Date
+        capturedAt: Date,
+        location: RoomLocation?
     ) async throws -> ScanSaveSummary {
         // Order: the processed room and the app's own geometry come first because the rest of the
         // app needs them. The raw scan and the USDZ model are the two steps that may fail without
@@ -73,7 +75,7 @@ struct ScanResultSaver: Sendable {
 
         let geometry = RoomGeometryConverter.convert(room, capturedAt: capturedAt)
         try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
-        let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt)
+        let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt, location: location)
 
         let rawDataBytes = await saveRawData(rawData, projectID: projectID, roomID: roomID)
         let usdzBytes = await saveModelFile(room, projectID: projectID, roomID: roomID)
@@ -98,9 +100,6 @@ struct ScanResultSaver: Sendable {
 
     // MARK: - Steps
 
-    /// Everything a scan produces, in the coordinate frame of that scan.
-    static let scanArtifacts: [RoomArtifact] = [.capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord]
-
     /// Call when a new capture has really started. A new scan has a new coordinate frame, so
     /// the files of the previous scan of this room are removed and the room record says
     /// "not scanned" until the new scan is saved. If the new scan fails or is cancelled later,
@@ -111,16 +110,7 @@ struct ScanResultSaver: Sendable {
     /// candidates of the new scan.
     @concurrent
     func beginNewScan(projectID: UUID, roomID: UUID, at date: Date) async throws {
-        for kind in Self.scanArtifacts {
-            try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
-        }
-        // Task 18: the candidate thumbnails belong to hvac-candidates.json and go with it.
-        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
-        try await store.deleteGeometry(projectID: projectID, roomID: roomID)
-        // Task b109, fix round 1: one step of the store, so the room's location, saved at about this moment, stays.
-        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
-            if let reset = ScanRules.roomRecordForNewScan(room, at: date) { room = reset }
-        }
+        let update = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: date)
         if update.changed {
             AppLog.scan.info("Previous scan of the room removed, the room is marked as not scanned")
         }
@@ -189,20 +179,12 @@ struct ScanResultSaver: Sendable {
         geometry: RoomGeometry,
         projectID: UUID,
         roomID: UUID,
-        completedAt: Date
+        completedAt: Date,
+        location: RoomLocation?
     ) async throws -> RoomRecord {
-        // Task b109, fix round 1: one step of the store, so a location saved during the scan stays.
-        let source = geometry.source
-        let observed = geometry.agreedDoorState
-        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { record in
-            record.scanStatus = .complete
-            record.geometrySource = source
-            record.scanCompletedAt = completedAt
-            record.updatedAt = completedAt
-            // A door state the user already entered is an observation by a person and is kept.
-            if record.doorState == .unknown, let observed {
-                record.doorState = observed
-            }
+        let update = try await ScanRules.completeScan(store: store, projectID: projectID, roomID: roomID, geometry: geometry, location: location, at: completedAt)
+        if let location {
+            AppLog.record("location", "saved with the room, approximate=\(location.isApproximate)")
         }
         await OpeningScanRecorder.record(store: store, projectID: projectID, geometry: geometry, previous: update.before, updated: update.after, at: completedAt)
         return update.after

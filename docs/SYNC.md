@@ -410,7 +410,7 @@ when it was closed, and its logs (sent last) never went. So:
 |---|---|
 | The processing task | `BGProcessingTask` `edu.wisc.pathology.photographair.sync.catchup`, network and external power wanted. Asked for (`SyncBackgroundSchedule.catchUp`) whenever a run ends with work left (files, rows a list refused, logs not sent) and when the app goes to the background; taken back when nothing is left, when sync is paused, or in a build without a key. When iOS launches it, `SyncEngine.runInSystemTask` walks the same plan on the same ordinary session, with every rule of the policy (Wi-Fi, Low Data Mode). Its expiration cancels the run the way the end of the background time does: every file answered is in the record, the one in flight goes again. While it runs, the engine asks for no time of its own (`SyncBackgroundTime.systemTaskStarted`). |
 | The refresh task | `BGAppRefreshTask` `edu.wisc.pathology.photographair.sync.refresh`, asked for when the app goes to the background, at the earliest 4 hours later. It only asks for the processing task when the last run left work (kept in UserDefaults, `sync.workLeft`), and asks for the next refresh. |
-| Big files | Files over 4 MB (world maps, models) still queued when the app goes to the background go on a background upload session (`SyncHandoff.sessionIdentifier`, `edu.wisc.pathology.photographair.sync.bigfiles`), as the same WebDAV PUT with the key and `If-None-Match: *` (`LabKeyClient.putRequest`; a PUT needs no token). Not when paused. The file goes as a hard link in Application Support/SyncHandoff, so a save of the room meanwhile cannot change the bytes under the hash's name. The book, Application Support/Sync/sync-handoff.json (`SyncHandoffBook`), keeps what went and what the lab answered. The next run's plan writes the answers into the rooms' records and leaves out the files still uploading. A failed upload (no answer, or anything the PUT rules don't call done, a 403 too), or one the system no longer holds at launch (the app closed from the switcher), goes again on the ordinary path, and iOS is asked for the processing task. Rows never go on this session. The app delegate keeps `handleEventsForBackgroundURLSession`'s completion and calls it once the session has delivered every answer. Off in the UI tests and the check against the lab. |
+| Big files | Files over 4 MB (world maps, models) still queued when the app goes to the background go on a background upload session (`SyncHandoff.sessionIdentifier`, `edu.wisc.pathology.photographair.sync.bigfiles`), as the same WebDAV PUT with the key and `If-None-Match: *` (`LabKeyClient.putRequest`; a PUT needs no token). Not when paused. The file is copied to Application Support/SyncHandoff and its checksum is verified before upload, so a concurrent save cannot change the bytes under the hash's name. The book, Application Support/Sync/sync-handoff.json (`SyncHandoffBook`), keeps what went and what the lab answered. The next run's plan writes the answers into the rooms' records and leaves out the files still uploading. A failed upload (no answer, or anything the PUT rules don't call done, a 403 too), or one the system no longer holds at launch (the app closed from the switcher), goes again on the ordinary path, and iOS is asked for the processing task. Rows never go on this session. The app delegate keeps `handleEventsForBackgroundURLSession`'s completion and calls it once the session has delivered every answer. Off in the UI tests and the check against the lab. |
 | The order | `SyncRunOrder`: the Devices row, the record of the person's yes (task b99), the lab's term map (task b102), the closed log files, the projects and rooms, the piece of the live log. The record, the map and the closed logs are small, so a short run still delivers them. |
 | Info.plist | `BGTaskSchedulerPermittedIdentifiers` with both names, `UIBackgroundModes` `processing` and `fetch` (Config/Info.plist). |
 
@@ -518,7 +518,7 @@ run the check by hand in "Before the role changes" below.
 
 Insert only (the Submitter role): write, never read, never change, never delete. The app never reads back (it trusts the
 201), never updates, never deletes. The WebDAV PUT carries `If-None-Match: *`, so an existing name is refused, never
-replaced; 201, 200 and 204 are "created", 412, 409 and 405 are "already there", 401 is "the key was not accepted" (the
+replaced; 201, 200 and 204 are "created", 412 is "already there", 401 is "the key was not accepted" (the
 run stops and tries again later; for a POST see "The token" above), 403 on a PUT is judged as below, anything else is a
 refusal with the start of what the server said.
 
@@ -528,7 +528,7 @@ A file the lab already holds is sent again every few days on a real iPad: the PU
 background upload whose answer was lost, a lost `sync-record.json`. A key that may add but not replace gets 403 for it.
 Today's key may look (`PROPFIND`, depth 0), so the look tells "already there" from "refused". The Submitter key may not
 look: its look is 403 too. Before b101 that turned every such file into "the key was not accepted", and every later run
-stopped at the same file. Now the run decides (`PutRun` in the package, `LabKeyClient.putRun`):
+stopped at the same file. The app keeps each unconfirmed delivery pending (`PutRun` in the package):
 
 | PUT answered | The look answered | PUTs of this run taken so far | What it counts as |
 |---|---|---|---|
@@ -536,20 +536,17 @@ stopped at the same file. Now the run decides (`PutRun` in the package, `LabKeyC
 | 403 | 207 or 200 (today's key) | any | already there |
 | 403 | 404 (today's key) | any | the key was not accepted |
 | 403 | anything else (500, 503, a redirect): server trouble, not a refused look | any | the key was not accepted, as before b101: the run stops and tries again later |
-| 403 | 401 or 403 (Submitter) | at least one | already there, with a flight recorder line |
-| 403 | 401 or 403 (Submitter) | none yet | set aside for now, nothing marked |
+| 403 | 401 or 403 (Submitter) | any | delivery unconfirmed, stays pending |
 | 403 on a PUT without `If-None-Match: *` | 401 or 403 | any | the key was not accepted (the app never sends one) |
 
 "Taken" is a PUT the lab answered 200, 201, 204 or 412: the key got past the lab's door in this run. A 409 (a missing
-folder) or a 405 (a refused method) is still "already there" for its own file, as before, but proves nothing about the
-key, so it is not taken. A look that found the file is not taken either.
+folder) or a 405 (a refused method) leaves its file pending. A look that found the file confirms that file only.
 
 | Step | What happens |
 |---|---|
-| A file is set aside | The run goes on with the next file (or the next log, after the record of the yes). Its record is not written, so nothing is marked done; the flight recorder gets "a refused file waits: no file of this run went yet kind=photo" (fixed words and the kind, never the path) |
-| The end of the run, something was taken | The files set aside go again (`SyncSetAside`): the record of the yes, the logs (planned again), each room or project file. A 403 now counts as already there and goes into its record. Before each file the engine looks again as the walk does: a hold (Wi-Fi gone, battery low) stops the rest and the run ends as held; a file handed to the background upload session meanwhile, or kept back on the iPad, is skipped. A Pictures row of a picture that went this way follows on the next run. A room's version rows (from room.json or annotations.json) go with the walk even when that file itself waits; the file follows at the end of the run or the next run |
+| A file is set aside | The run goes on with the next file (or the next log, after the record of the yes). Its record is not written, so nothing is marked done; the flight recorder gets "a refused file waits: its delivery couldn't be confirmed kind=photo" (fixed words and the kind, never the path) |
+| The end of the run, something was taken | The files set aside go again (`SyncSetAside`): the record of the yes, the logs (planned again), each room or project file. A second 403 stays pending unless the look confirms the exact file. Before each file the engine looks again as the walk does: a hold (Wi-Fi gone, battery low) stops the rest and the run ends as held; a file handed to the background upload session meanwhile, or kept back on the iPad, is skipped. A Pictures row of a picture that went this way follows on the next run. A room's version rows (from room.json or annotations.json) go with the walk even when that file itself waits; the file follows at the end of the run or the next run |
 | The end of the run, nothing taken | Every PUT was refused, so the run ends as "the key was not accepted", as before b101: the flight recorder says "every file of this run was refused and none went, so the key was not accepted", the run stops, and it tries again with the policy's waits |
-| A file counted by the run | The flight recorder says "a refused file counted as sent: other files of this run went, so the lab most likely holds it already kind=photo" |
 
 Only this run counts, never an earlier one, and each run starts afresh. The run and its end live in the package
 (`SyncRunPuts.run`, fix round of b101): it starts the client's run (`LabKeyClient.startRun`), hands the engine's walk the
@@ -558,9 +555,7 @@ leave it out. The end of session send of the logs is a run of its own the same w
 account, with the same key and the same build, so every PUT is 403 from the start. If an earlier run's PUTs counted, the
 app would mark every file done that never reached the lab. With this run only, nothing is taken, every file is set aside,
 nothing is marked, and the run ends as "the key was not accepted" (`SyncRunPutsTests`, the worst case end to end, and
-`LabKeyClientTests`, the bad case). What it
-costs: a run whose only file is one the lab already holds ends as "the key was not accepted" once; the next run that
-has anything new to send (usually the closed log of the launch before) puts it again after that and counts it.
+`LabKeyClientTests`, the bad case). The submission endpoint needs to acknowledge a conditional duplicate with 412 when the account cannot verify the exact path.
 
 What the other reads do under Submitter (not tried yet, see the check below):
 
@@ -631,11 +626,11 @@ What the answers mean for the app:
 | 1 is 201 | the key can add files and the server makes the folders | yes |
 | 1 is 401 or 403 | the key can't add files: every run would end as "the key was not accepted", nothing marked | no: fix the role or the file area's own permissions first |
 | 2 is 412 | already there at once, counted as taken | yes |
-| 2 is 403, 3 is 403 or 401 | the rule above: already there once a PUT of the run went | yes |
+| 2 is 403, 3 is 403 or 401 | delivery cannot be confirmed by the app | no, configure conditional duplicate responses before enabling public sync |
 | 2 is 403, 3 is 207 | the look still works: already there | yes |
 | 2 is 403, 3 is 404 | the server hides the file instead of refusing the look, so every repeat would end as "the key was not accepted" | no: tell the controller, the rule needs a change first |
 | 2 is 201 or 204 | the server replaced the file despite `If-None-Match: *` | no: tell the controller (nothing should ever be replaced) |
-| 1 or 2 is 409, 405 or anything not listed here | the app would count that answer as "already there" for the file without proof the key can add | no: stop, tell the controller |
+| 1 or 2 is 409, 405 or anything not listed here | the app keeps the file pending | no: stop, tell the controller |
 | 4 is 200 and "token" | rows go as today | yes |
 | 4 is 401 or 403, or "no token" | no row would go: every run would stop at the Devices row or the first row | no: tell the controller |
 

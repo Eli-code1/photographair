@@ -44,10 +44,10 @@ final class RoomLocationTests: XCTestCase {
         XCTAssertEqual(try JSONCoding.decoder().decode(RoomRecord.self, from: data), room)
     }
 
-    func testANewScanKeepsTheRoomsLocation() throws {
+    func testAResetKeepsThePriorLocationUntilAReplacementScanCommits() throws {
         var room = RoomRecord(projectID: UUID(), name: "R", scanStatus: .complete, geometrySource: .roomPlan, scanCompletedAt: start, createdAt: start, updatedAt: start)
         room.location = fix(12)
-        XCTAssertEqual(ScanRules.roomRecordForNewScan(room, at: start)?.location, fix(12), "the fix of the new scan replaces it, not the reset")
+        XCTAssertEqual(ScanRules.roomRecordForNewScan(room, at: start)?.location, fix(12))
     }
 
     func testTheDemoProjectHasNoLocation() {
@@ -103,29 +103,40 @@ final class RoomLocationTests: XCTestCase {
         var named = room
         named.roomNumber = "214"
         try await store.saveRoom(named)
-        let saved = await RoomLocationSaving.save(fix(12), store: store, projectID: room.projectID, roomID: room.id)
-        XCTAssertTrue(saved)
+        let completedAt = start.addingTimeInterval(20)
+        let geometry = try PersistenceFixtures.geometry()
+        _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                             geometry: geometry, location: fix(12), at: completedAt)
         let loaded = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(loaded.location, fix(12))
         XCTAssertEqual(loaded.roomNumber, "214")
-        XCTAssertEqual(loaded.updatedAt, named.updatedAt, "the person didn't change the room")
+        XCTAssertEqual(loaded.scanStatus, .complete)
+        XCTAssertEqual(loaded.geometrySource, geometry.source)
+        XCTAssertEqual(loaded.scanCompletedAt, completedAt)
+        XCTAssertEqual(loaded.updatedAt, completedAt)
     }
 
     func testTheFixOfAScanAgainReplacesTheOneBefore() async throws {
         let (store, room) = try await storeWithRoom()
-        _ = await RoomLocationSaving.save(fix(12), store: store, projectID: room.projectID, roomID: room.id)
-        _ = await RoomLocationSaving.save(fix(3_000, approximate: true, after: 60), store: store, projectID: room.projectID, roomID: room.id)
+        let geometry = try PersistenceFixtures.geometry()
+        _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                             geometry: geometry, location: fix(12), at: start.addingTimeInterval(15))
+        _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                             geometry: geometry, location: fix(3_000, approximate: true, after: 60), at: start.addingTimeInterval(75))
         let loaded = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(loaded.location, fix(3_000, approximate: true, after: 60), "the newest: approximate when the person chose that")
     }
 
-    func testARoomThatIsGoneIsNotMadeAgain() async throws {
+    func testAReplacementWithoutAFixClearsThePriorLocation() async throws {
         let (store, room) = try await storeWithRoom()
-        try await store.deleteRoom(projectID: room.projectID, roomID: room.id)
-        let saved = await RoomLocationSaving.save(fix(12), store: store, projectID: room.projectID, roomID: room.id)
-        XCTAssertFalse(saved)
-        let rooms = try await store.roomSummaries(projectID: room.projectID)
-        XCTAssertTrue(rooms.isEmpty)
+        let geometry = try PersistenceFixtures.geometry()
+        _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                             geometry: geometry, location: fix(12), at: start.addingTimeInterval(15))
+        _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                             geometry: geometry, location: nil, at: start.addingTimeInterval(75))
+        let loaded = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertNil(loaded.location)
+        XCTAssertEqual(loaded.scanStatus, .complete)
     }
 
     // MARK: On the room screen
@@ -183,8 +194,7 @@ final class RoomLocationTests: XCTestCase {
     }
 }
 
-/// Task b109, fix round 1 (review finding 1): saving the location must never undo another save of the room, nor bring
-/// back a room that was removed. Another writer lands in the middle of the location's save.
+/// Another writer can edit or remove the room while the scanning result is being committed.
 final class RoomLocationSaveRaceTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
     private var fix: RoomLocation {
@@ -205,38 +215,25 @@ final class RoomLocationSaveRaceTests: XCTestCase {
         return (store, room)
     }
 
-    func testTheScansResetMidSaveIsKeptAndOnlyTheLocationChanges() async throws {
-        let (store, room) = try await store(scanned: true)
-        let resetAt = start.addingTimeInterval(5)
-        await store.setAnotherWriter { inner in
-            let current = try await inner.loadRoom(projectID: room.projectID, roomID: room.id)
-            if let reset = ScanRules.roomRecordForNewScan(current, at: resetAt) { try await inner.saveRoom(reset) }
-        }
-        _ = await RoomLocationSaving.save(fix, store: store, projectID: room.projectID, roomID: room.id)
-        let saved = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
-        var expected = try XCTUnwrap(ScanRules.roomRecordForNewScan(room, at: resetAt))
-        expected.location = fix
-        XCTAssertEqual(saved, expected, "not scanned, as the reset left it, with the location and nothing else changed")
-    }
-
-    func testTheScansCompletionMidSaveIsKeptAndOnlyTheLocationChanges() async throws {
+    func testCompletingTheScanKeepsMetadataSavedByAnotherWriter() async throws {
         let (store, room) = try await store(scanned: false)
         let doneAt = start.addingTimeInterval(14)
+        let geometry = try PersistenceFixtures.geometry()
         await store.setAnotherWriter { inner in
-            var current = try await inner.loadRoom(projectID: room.projectID, roomID: room.id)
-            current.scanStatus = .complete
-            current.geometrySource = .roomPlan
-            current.scanCompletedAt = doneAt
-            current.updatedAt = doneAt
-            try await inner.saveRoom(current)
+            _ = try await inner.updateRoom(projectID: room.projectID, roomID: room.id) {
+                $0.roomNumber = "214A"
+                $0.notes = "New notes"
+            }
         }
-        _ = await RoomLocationSaving.save(fix, store: store, projectID: room.projectID, roomID: room.id)
+        _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                             geometry: geometry, location: fix, at: doneAt)
         let saved = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(saved.scanStatus, .complete)
-        XCTAssertEqual(saved.geometrySource, .roomPlan)
+        XCTAssertEqual(saved.geometrySource, geometry.source)
         XCTAssertEqual(saved.scanCompletedAt, doneAt)
         XCTAssertEqual(saved.updatedAt, doneAt)
-        XCTAssertEqual(saved.roomNumber, "214")
+        XCTAssertEqual(saved.roomNumber, "214A")
+        XCTAssertEqual(saved.notes, "New notes")
         XCTAssertEqual(saved.location, fix)
     }
 
@@ -245,8 +242,14 @@ final class RoomLocationSaveRaceTests: XCTestCase {
         await store.setAnotherWriter { inner in
             try await inner.deleteRoom(projectID: room.projectID, roomID: room.id)
         }
-        let saved = await RoomLocationSaving.save(fix, store: store, projectID: room.projectID, roomID: room.id)
-        XCTAssertFalse(saved)
+        let geometry = try PersistenceFixtures.geometry()
+        do {
+            _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.id,
+                                                 geometry: geometry, location: fix, at: start)
+            XCTFail("Completing a removed room should fail")
+        } catch let error as PersistenceError {
+            guard case .roomNotFound = error else { return XCTFail("Unexpected error: \(error)") }
+        }
         let rooms = try await store.roomSummaries(projectID: room.projectID)
         XCTAssertTrue(rooms.isEmpty, "the removed room didn't come back")
     }

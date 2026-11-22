@@ -278,6 +278,55 @@ final class ScanPlacementRulesTests: XCTestCase {
         XCTAssertNil(ScanRules.roomRecordForNewScan(room, at: now.addingTimeInterval(60)))
     }
 
+    func testRescanClearsCompletedStatusBeforeRemovingAnyScanFiles() async throws {
+        let backing = InMemoryProjectStore()
+        let store = FailingProjectStore(wrapping: backing)
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let capturedAt = now
+        _ = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+            room.scanStatus = .complete
+            room.geometrySource = .fixture
+            room.scanCompletedAt = capturedAt
+        }
+        let geometry = try PersistenceFixtures.geometry()
+        try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+        try await store.saveArtifact(Data([1]), kind: .capturedRoom, projectID: projectID, roomID: roomID)
+        try await store.saveArtifact(Data([2]), kind: .capturedRoomData, projectID: projectID, roomID: roomID)
+        let replacementAt = now.addingTimeInterval(60)
+
+        await store.setAnotherWriter { _ in
+            throw PersistenceError.writeFailed(file: "room.json", reason: "simulated failure")
+        }
+        do {
+            _ = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: replacementAt)
+            XCTFail("expected the room record write to fail")
+        } catch {}
+        let originalRecord = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        let originalGeometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let originalCapture = await backing.artifactData(.capturedRoom, projectID: projectID, roomID: roomID)
+        XCTAssertEqual(originalRecord.scanStatus, .complete)
+        XCTAssertEqual(originalGeometry, geometry)
+        XCTAssertEqual(originalCapture, Data([1]))
+
+        await store.setArtifactThatFailsDeletion(.capturedRoomData)
+        do {
+            _ = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: replacementAt)
+            XCTFail("expected artifact removal to fail")
+        } catch {}
+        let interruptedRecord = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        let interruptedGeometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let interruptedCapture = await backing.artifactData(.capturedRoom, projectID: projectID, roomID: roomID)
+        XCTAssertEqual(interruptedRecord.scanStatus, .notScanned)
+        XCTAssertNil(interruptedRecord.scanCompletedAt)
+        XCTAssertNil(interruptedGeometry)
+        XCTAssertNil(interruptedCapture)
+
+        await store.setArtifactThatFailsDeletion(nil)
+        _ = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: replacementAt)
+        let remainingRawCapture = await backing.artifactData(.capturedRoomData, projectID: projectID, roomID: roomID)
+        XCTAssertNil(remainingRawCapture)
+    }
+
     // MARK: - Rescan names
 
     func testRescanNamesDoNotStack() {

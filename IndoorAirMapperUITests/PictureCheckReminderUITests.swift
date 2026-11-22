@@ -7,7 +7,8 @@ import XCTest
 /// answers everything itself, so nothing reaches the network). Every picture is attached, in light and in dark.
 @MainActor
 final class PictureCheckReminderUITests: XCTestCase {
-    private let seeded = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview", "-uiTestingLabKeyKey", "ui-test-key"]
+    private let seeded = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview",
+                          "-uiTestingLabKeyKey", "ui-test-key", "-uiTestingCurrentBuild", "0"]
     private let looks: [(name: String, appearance: XCUIDevice.Appearance)] = [("light", .light), ("dark", .dark)]
 
     override func setUp() {
@@ -57,7 +58,7 @@ final class PictureCheckReminderUITests: XCTestCase {
                 XCTAssertTrue(line.waitUntilExists(timeout: 10), "Not Now: the pictures still wait")
             } else {
                 element("pictureReview.done", in: app).tap()
-                XCTAssertTrue(line.waitUntilGone(timeout: 10), "after Done nothing waits, so the line goes")
+                XCTAssertTrue(line.waitUntilGone(timeout: 10), "Done saves the marks for every picture in the grid")
             }
             app.terminate()
         }

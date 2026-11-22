@@ -296,7 +296,8 @@ import Observation
         // A quiet read still under way holds the connection: this read would be refused.
         await catchUpTask?.value
         do {
-            keep(try await scanner.fetchHistory(of: session.sensorID), for: session)
+            let log = try await scanner.fetchHistory(of: session.sensorID)
+            try keep(log, for: session)
         } catch {
             AppLog.record("sensor", "co2 session log not read id=\(sessionID.uuidString) sensor=\(session.sensorID) reason=\(Self.reason(of: error)): \(String(describing: error))")
         }
@@ -317,10 +318,10 @@ import Observation
     }
 
     /// Keeps the session's minutes of a download, and marks its log as read when the download held any of them.
-    private func keep(_ log: [CO2Reading], for session: CO2Session) {
+    private func keep(_ log: [CO2Reading], for session: CO2Session) throws {
         let inside = session.readings(fromLog: log)
         let outcome = CO2LogRead.outcome(session: session, log: log)
-        let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == session.id }))
+        let added = try append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == session.id }))
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         sessions[index] = CO2LogRead.kept(sessions[index], log: log, readAt: Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down)))
         sessions[index].quality = quality(of: sessions[index])
@@ -427,7 +428,7 @@ import Observation
             var gotNothing = true
             do {
                 let log = try await scanner.fetchHistory(of: session.sensorID)
-                gotNothing = self?.keepSoFar(log, sessionID: session.id) == 0
+                gotNothing = try self?.keepSoFar(log, sessionID: session.id) == 0
             } catch {
                 AppLog.record("sensor", "co2 session catch up not read id=\(session.id.uuidString) sensor=\(session.sensorID) reason=\(Self.reason(of: error)): \(String(describing: error))")
             }
@@ -440,10 +441,10 @@ import Observation
     /// its quality waits for Stop.
     /// Returns how many readings of the log belong to the session, nil when the session is gone. A catch-up that reads nothing says why.
     @discardableResult
-    private func keepSoFar(_ log: [CO2Reading], sessionID: UUID) -> Int? {
+    private func keepSoFar(_ log: [CO2Reading], sessionID: UUID) throws -> Int? {
         guard let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
         let inside = session.readingsSoFar(fromLog: log)
-        let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == sessionID }))
+        let added = try append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == sessionID }))
         AppLog.record("sensor", "co2 session caught up id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added)")
         if let why = CO2CatchUp.whyNothing(logCount: log.count, insideCount: inside.count, newest: log.map(\.time).max(), startedAt: session.startedAt) {
             AppLog.record("sensor", "co2 session catch up read nothing id=\(sessionID.uuidString): \(why)")
@@ -740,13 +741,16 @@ import Observation
     private func keepBeforeSetup(_ log: [CO2Reading], sensorID: String) async throws {
         AppLog.record("sensor", "log downloaded before setup sensor=\(sensorID) readings=\(log.count)")
         // Asked again: this may run before `load` has finished.
-        if !log.isEmpty, let folder = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) {
+        if !log.isEmpty {
+            guard let folder = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else {
+                throw CO2SensorError.noLog
+            }
             let url = try CO2SensorLogFile.save(log, sensorID: sensorID, at: CO2Clock.now(), to: folder)
             AppLog.record("sensor", "log before setup saved file=\(url.lastPathComponent) room=\(roomID.uuidString)")
             onChange()
         }
         for session in AranetSetup.sessionsWaitingForLog(sessions, sensorID: sensorID) {
-            keep(log, for: session)
+            try keep(log, for: session)
         }
     }
 
@@ -793,20 +797,20 @@ import Observation
               live.time >= session.startedAt,
               CO2ReadingsJoin.isNewMeasurement(lastTime: lastLiveTime, time: live.time) else { return }
         live.session = .session(session.id)
-        lastLiveTime = live.time
-        append([live])
+        do {
+            try append([live])
+            lastLiveTime = live.time
+        } catch {
+            AppLog.record("sensor", "readings not saved room=\(roomID.uuidString): \(error.localizedDescription)")
+        }
     }
 
     @discardableResult
-    private func append(_ new: [CO2Reading]) -> Int {
+    private func append(_ new: [CO2Reading]) throws -> Int {
         var added = 0
         if let directory {
-            do {
-                added = try CO2ReadingsFile.append(new, to: directory)
-                readings = try CO2ReadingsFile.load(from: directory)
-            } catch {
-                AppLog.record("sensor", "readings not saved room=\(roomID.uuidString): \(error.localizedDescription)")
-            }
+            added = try CO2ReadingsFile.append(new, to: directory)
+            readings = try CO2ReadingsFile.load(from: directory)
         } else {
             let additions = CO2ReadingsFile.additions(to: readings, adding: new)
             added = additions.count

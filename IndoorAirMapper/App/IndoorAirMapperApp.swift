@@ -91,7 +91,11 @@ struct IndoorAirMapperApp: App {
         if Self.showsNeedsLiDAR {
             NeedsLiDARView()
         } else {
+            #if DEBUG
             RootView(seedsDemoProject: ProcessInfo.processInfo.arguments.contains(LaunchArgument.seedDemoProject))
+            #else
+            RootView(seedsDemoProject: false)
+            #endif
         }
     }
 

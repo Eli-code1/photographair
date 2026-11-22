@@ -77,6 +77,81 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory).count, 5)
     }
 
+    func testOlderApprovalAndHoldBothCarryForward() throws {
+        let room = try SyncTestFixtures.temporaryDirectory("old-review")
+        let file = room.appendingPathComponent(SyncPeopleBook.fileName)
+        try Data(#"{"schemaVersion":1,"decisions":{"older-yes":"send","keep-here":"stays"}}"#.utf8).write(to: file)
+
+        let migrated = SyncPeopleBook.load(fromDirectory: room)
+        XCTAssertTrue(migrated.lets(sha256: "older-yes"))
+        XCTAssertTrue(migrated.keepsOnThisIPad(sha256: "keep-here"))
+
+        try PictureReview.record(["new-yes": .send], directory: room)
+        let reviewed = SyncPeopleBook.load(fromDirectory: room)
+        XCTAssertTrue(reviewed.lets(sha256: "older-yes"))
+        XCTAssertTrue(reviewed.lets(sha256: "new-yes"))
+        XCTAssertTrue(reviewed.keepsOnThisIPad(sha256: "keep-here"))
+    }
+
+    func testOnlyApprovedPhotoMetadataAndReferencesReachTheUpload() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("photo-annotations"))
+        let original = room.appendingPathComponent("annotations.json")
+        var annotations = try FileStore().read(RoomAnnotations.self, from: original)
+        let approved = try XCTUnwrap(annotations.photos.first)
+        var kept = approved
+        kept.id = UUID()
+        kept.relativePath = "photos/002.heic"
+        kept.note = "kept private"
+        try Data("held bytes".utf8).write(to: room.appendingPathComponent(kept.relativePath))
+        var waiting = kept
+        waiting.id = UUID()
+        waiting.relativePath = "photos/003.heic"
+        waiting.note = "awaiting a look"
+        try Data("unreviewed bytes".utf8).write(to: room.appendingPathComponent(waiting.relativePath))
+        var vent = try PersistenceFixtures.hvac()
+        vent.referencePhotoID = kept.id
+        annotations.photos += [kept, waiting]
+        annotations.hvac.append(vent)
+        try FileStore().writeAtomically(annotations, to: original)
+
+        let manifest = SyncTestFixtures.roomFiles(in: room)
+        let approvedFile = try XCTUnwrap(manifest.first { $0.relativePath == approved.relativePath })
+        let heldFile = try XCTUnwrap(manifest.first { $0.relativePath == kept.relativePath })
+        try PictureReview.record([approvedFile.sha256: .send, heldFile.sha256: .stays], directory: room)
+        let filtered = SyncPeopleFilter.apply(manifest, directory: room).manifest
+        XCTAssertEqual(filtered.filter { $0.kind == .photo }.map(\.relativePath), [approved.relativePath])
+        let upload = try XCTUnwrap(filtered.first { $0.relativePath == "annotations.json" })
+        let payload = room.appendingPathComponent(".staged-annotations")
+        try upload.stageUpload(at: payload)
+        let sent = try FileStore().read(RoomAnnotations.self, from: payload)
+        XCTAssertEqual(sent.photos, [approved])
+        XCTAssertNil(sent.hvac.last?.referencePhotoID)
+        XCTAssertEqual(try SyncManifest.sha256(ofFileAt: payload), upload.sha256)
+        XCTAssertTrue(upload.labKeyPath.contains(String(upload.sha256.prefix(12))))
+        XCTAssertEqual(upload.sourceSHA256, try SyncManifest.sha256(ofFileAt: original))
+        XCTAssertEqual(try upload.annotationsForRows(), sent)
+        XCTAssertTrue(upload.stillApprovedForUpload)
+        try PictureReview.record([approvedFile.sha256: .stays], directory: room)
+        XCTAssertFalse(upload.stillApprovedForUpload)
+
+        let updated = SyncPeopleFilter.apply(manifest, directory: room).manifest
+        let updatedUpload = try XCTUnwrap(updated.first { $0.relativePath == "annotations.json" })
+        XCTAssertTrue(try updatedUpload.annotationsForRows().photos.isEmpty)
+        XCTAssertNotEqual(updatedUpload.sha256, upload.sha256)
+        XCTAssertEqual(updatedUpload.sourceSHA256, upload.sourceSHA256)
+
+        var record = SendRecord()
+        record.recordRows(of: .ventVersions, sourceHash: upload.sourceSHA256)
+        record.recordRows(of: .samplerVersions, sourceHash: upload.sourceSHA256)
+        let plannedRoom = SyncPlan.Room(
+            project: SyncTestFixtures.project(), room: SyncTestFixtures.room(), samplerCount: 1,
+            ventCount: 2, directory: room, manifest: updated, record: record
+        )
+        XCTAssertFalse(plannedRoom.listsWaiting.contains(.ventVersions))
+        XCTAssertFalse(plannedRoom.listsWaiting.contains(.samplerVersions))
+        XCTAssertEqual(try FileStore().read(RoomAnnotations.self, from: original), annotations)
+    }
+
     func testTheCheckMarksPeopleAndUnreadablePicturesAsStaying() async throws {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)

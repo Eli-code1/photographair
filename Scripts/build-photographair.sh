@@ -10,11 +10,31 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-device}"
+case "$MODE" in
+  device|archive|export) ;;
+  *) echo "usage: $0 device|archive|export <build number> [version]" >&2; exit 2 ;;
+esac
 # Every TestFlight upload needs a build number that was not used before.
 # The build number is a small whole number (59, 60, ...), the same one the release notes and the What's new card
 # use; the version is 0.2.0 since build 59. Give both: Scripts/build-photographair.sh archive 63 0.2.0
 BUILD_NUMBER="${2:?give the build number, for example 63}"
 MARKETING="${3:-0.2.0}"
+case "$BUILD_NUMBER" in
+  ""|*[!0-9]*) echo "Give a whole build number." >&2; exit 2 ;;
+esac
+if [ "$MODE" = export ]; then
+  ARCHIVE_INFO=build/PhotographAir.xcarchive/Info.plist
+  [ -f "$ARCHIVE_INFO" ] || { echo "No archive to export." >&2; exit 1; }
+  ARCHIVED_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$ARCHIVE_INFO")
+  ARCHIVED_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$ARCHIVE_INFO")
+  if [ "$ARCHIVED_BUILD" != "$BUILD_NUMBER" ] || [ "$ARCHIVED_VERSION" != "$MARKETING" ]; then
+    echo "The archive is $ARCHIVED_VERSION (build $ARCHIVED_BUILD). Expected $MARKETING (build $BUILD_NUMBER)." >&2
+    exit 1
+  fi
+  xcodebuild -exportArchive -archivePath build/PhotographAir.xcarchive -exportPath build/export \
+    -exportOptionsPlist Config/PhotographAir-ExportOptions.plist -allowProvisioningUpdates
+  exit
+fi
 # Task 81: the key the app sends to the lab with (docs/SYNC.md). It lives in the Mac's Keychain only, never in a
 # file of the repository, and it is never printed: xcodebuild echoes settings given on its command line, so the key
 # goes in through a temporary xcconfig (readable by the owner only, removed when the script ends) that includes the
@@ -41,15 +61,5 @@ case "$MODE" in
     ;;
   archive)
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -configuration Release -archivePath build/PhotographAir.xcarchive archive
-    ;;
-  export)
-    # Makes build/export/PhotographAir.ipa from the archive, signed for App Store Connect.
-    # It is written to disk. Nothing is sent.
-    rm -f build/export/*.ipa
-    xcodebuild -exportArchive -archivePath build/PhotographAir.xcarchive -exportPath build/export \
-      -exportOptionsPlist Config/PhotographAir-ExportOptions.plist -allowProvisioningUpdates
-    ;;
-  *)
-    echo "usage: $0 device|archive|export <build number> [version]" >&2; exit 2
     ;;
 esac

@@ -97,8 +97,6 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testConfirmCandidateWithNonFiniteCenterThrowsInvalidDataAndSavesNothing() async throws {
-        // Review Focus 3 (degenerate geometry): a candidate that somehow carries a non-finite
-        // center must be rejected with a handled error, never stored.
         let store = InMemoryProjectStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
@@ -106,7 +104,10 @@ final class AnnotationEditorHVACTests: XCTestCase {
         let candidate = makeCandidate(center: SIMD3<Float>(.nan, 0, 0))
 
         do {
-            _ = try await editor.confirmCandidate(candidate, score: makeScore(), type: .supply, now: Support.date)
+            _ = try await editor.confirmCandidate(
+                candidate, score: makeScore(), type: .supply,
+                referencePhoto: HVACReferencePhoto(data: Data([1]), fileExtension: "jpg"), now: Support.date
+            )
             XCTFail("expected an error")
         } catch {
             guard case .invalidData = error as? PersistenceError else {
@@ -116,6 +117,9 @@ final class AnnotationEditorHVACTests: XCTestCase {
 
         let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
         XCTAssertTrue(stored.hvac.isEmpty)
+        XCTAssertTrue(stored.photos.isEmpty)
+        let nextPath = try await store.savePhoto(Data([2]), fileExtension: "jpg", projectID: projectID, roomID: roomID)
+        XCTAssertEqual(nextPath, "photos/001.jpg", "an invalid candidate must not reserve or write a picture")
     }
 
     func testRejectCandidateAppendsToRejectedHVACCandidatesAndPersists() async throws {

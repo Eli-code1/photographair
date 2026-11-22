@@ -1,6 +1,6 @@
 import XCTest
 
-/// Task b109: starting a scan saves where the iPad is with the room, and the room's screen shows it as one label and
+/// Task b109: finishing a scan saves where the iPad is with the room, and the room's screen shows it as one label and
 /// value row. The location is simulated (`-uiTestingRoomLocation`), so iPadOS asks nothing and no real place is used;
 /// the scan is the real scan flow with the stand-in capture (`-useMockRoomCapture`), since the simulator can't scan.
 /// Screenshots go to ROOM_LOCATION_SCREENSHOT_DIR when set, and into the result bundle.
@@ -32,7 +32,7 @@ final class RoomLocationUITests: XCTestCase {
         }
     }
 
-    func testAScanSavesTheRoomsLocationAndTheRoomScreenShowsIt() {
+    private func startScan() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-useMockRoomCapture", "-roomLocationScanHarness",
                                "-uiTestingRoomLocation", "43.0731,-89.4012"]
@@ -43,8 +43,20 @@ final class RoomLocationUITests: XCTestCase {
         start.tap()
         allowTheCameraIfAsked()
         XCTAssertTrue(element("scan.mockCaptureView", in: app).waitUntilExists(timeout: 15), "the scan runs")
+        return app
+    }
+
+    func testAFinishedScanSavesTheRoomsLocationAndTheRoomScreenShowsIt() {
+        let app = startScan()
         save("room-location-scan-running", of: app)
-        app.buttons["Cancel"].firstMatch.tap()
+        let finish = element("scan.finishButton", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: finish, timeout: 20))
+        finish.tap()
+        let finishAnyway = element("scan.finishQuestion.finishAnyway", in: app)
+        if finishAnyway.waitUntilExists(timeout: 4) { finishAnyway.tap() }
+        let close = element("scan.completeCloseButton", in: app)
+        XCTAssertTrue(close.waitUntilExists(timeout: 20))
+        close.tap()
 
         let row = element("room.location", in: app)
         XCTAssertTrue(row.waitUntilExists(timeout: 15), "the room screen shows the location")
@@ -53,10 +65,17 @@ final class RoomLocationUITests: XCTestCase {
         save("room-location-row", of: app)
     }
 
+    func testACancelledScanDoesNotSaveItsLocation() {
+        let app = startScan()
+        element("scan.cancelButton", in: app).tap()
+        XCTAssertTrue(element("room.nameField", in: app).waitUntilExists(timeout: 15))
+        XCTAssertFalse(element("room.location", in: app).exists)
+    }
+
     /// The demo project has no real place: no Location row.
     func testTheDemoRoomHasNoLocation() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingCurrentBuild", "0"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

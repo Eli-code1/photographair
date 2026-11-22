@@ -108,6 +108,19 @@ final class SyncHandoffTests: XCTestCase {
         XCTAssertEqual(picked.map(\.relativePath), ["room.usdz", "world-map.data"])
     }
 
+    func testFilesThatDependOnPictureApprovalStayOnTheAppManagedPath() {
+        let bytes = SyncHandoff.minimumBytes + 1
+        let photo = file("photos/001.heic", bytes: bytes, kind: .photo)
+        let sidecar = file("dataset-frames/frame-0001.json", bytes: bytes, kind: .scanPictureSidecar)
+        var annotations = file("annotations.json", bytes: bytes, kind: .roomFile)
+        annotations.pictureApproval = .init(directory: URL(fileURLWithPath: "/room"), hashes: [photo.sha256])
+        let model = file("room.usdz", bytes: bytes)
+        let picked = SyncHandoff.files(
+            toHandOff: [photo, sidecar, annotations, model], book: SyncHandoffBook(), inFlight: nil, hold: nil
+        )
+        XCTAssertEqual(picked, [model])
+    }
+
     func testTheFileInFlightAndTheFilesHandedOffBeforeStay() {
         let big = file("room.usdz", bytes: 9_000_000)
         let map = file("world-map.data", bytes: 80_000_000, kind: .worldMap)
@@ -128,7 +141,7 @@ final class SyncHandoffTests: XCTestCase {
 
     func testTheAnswersOfABackgroundUploadAreThePutRules() {
         let big = file("room.usdz", bytes: 9_000_000)
-        for (status, answer) in [(201, LabKeyAnswer.created), (204, .created), (412, .alreadyThere), (405, .alreadyThere)] {
+        for (status, answer) in [(201, LabKeyAnswer.created), (204, .created), (412, .alreadyThere)] {
             var book = SyncHandoffBook()
             book.handedOff(big, at: SyncTestFixtures.day)
             XCTAssertEqual(book.finish(labKeyPath: big.labKeyPath, status: status, at: SyncTestFixtures.laterDay), answer, "\(status)")
@@ -139,7 +152,7 @@ final class SyncHandoffTests: XCTestCase {
 
     func testAFailedUploadGoesAgainOnTheOrdinaryPath() {
         let big = file("room.usdz", bytes: 9_000_000)
-        for status: Int? in [nil, 403, 500, 401] {
+        for status: Int? in [nil, 403, 405, 409, 500, 401] {
             var book = SyncHandoffBook()
             book.handedOff(big, at: SyncTestFixtures.day)
             XCTAssertNil(book.finish(labKeyPath: big.labKeyPath, status: status, at: SyncTestFixtures.laterDay), "\(String(describing: status))")

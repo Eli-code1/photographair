@@ -290,7 +290,7 @@ final class PicturePrecheckTests: XCTestCase {
         let result = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText()) { true }
         XCTAssertEqual(result.looked, 0)
         XCTAssertEqual(try Data(contentsOf: file), Data("not json".utf8), "the person's earlier work isn't overwritten")
-        XCTAssertThrowsError(try SyncPeopleBook.update(inDirectory: directory, replacingAnUnreadableBook: false) { $0.verdicts["x"] = .noPeople })
+        XCTAssertThrowsError(try SyncPeopleBook.update(inDirectory: directory) { $0.verdicts["x"] = .noPeople })
         XCTAssertEqual(try Data(contentsOf: file), Data("not json".utf8))
     }
 

@@ -1,14 +1,14 @@
 # Indoor Air Mapper
 
-A native iPad app for documenting indoor air-sampling deployments, using only the sensors built into a LiDAR-equipped iPad.
+A native iPad and iPhone app for documenting indoor air-sampling deployments. Room scanning uses a LiDAR-equipped device.
 
 ## 1. What this app is
 
-Indoor Air Mapper helps a field researcher record a spatially accurate, machine-readable model of a room during an air-sampling deployment. You scan the room with the iPad's LiDAR (a laser sensor that measures distance and shape), mark where air samplers and HVAC vents are, take reference photos, and export a folder of files that another program (or a colleague) can read. Everything stays on the iPad until you choose to export it. The app works with no internet connection, no external hardware, and no server.
+Indoor Air Mapper helps a field researcher record a machine-readable model of a room during an air-sampling deployment. You scan the room with LiDAR, mark where air samplers and HVAC vents are, take reference photos, and export a folder of files that another program or colleague can read. Scanning and export work offline. Builds set up for lab sync send automatically after you agree.
 
 What it is not:
 - It is not a general-purpose 3D scanner. It only models what an air-sampling deployment needs: walls, doors, windows, furniture outlines, HVAC vents, and sampler positions.
-- It is not an airflow measurement tool. Any airflow picture it shows is a rough, qualitative guess from a simple software model, never a measurement. It never shows speeds, flow rates, or air changes per hour.
+- The airflow drawing is a qualitative estimate from a software model. The separate CO₂ workflow can estimate air exchange from readings taken with an Aranet4.
 
 ## 2. What you need
 
@@ -96,12 +96,7 @@ A scanned room has **Scan Again** as a plain row on its screen. When the room al
 
 ## 6. Data and privacy
 
-Indoor Air Mapper never uploads anything on its own. Room scans, photographs, sampler and vent metadata, and every other piece of data you record stay on the iPad unless you deliberately export or share them. The app shows this reminder:
-
-```
-Room scans remain on this iPad unless you
-choose to export or share them.
-```
+You can export or share your work directly. If the build supports lab sync and you agree, it can also send research records, diagnostic logs, and pictures you explicitly approve. The [privacy policy](docs/PRIVACY-POLICY.md) describes both paths.
 
 While **Save scan pictures** is on (Settings > Research pictures; it is on by default), each scan also saves a camera picture every 2 seconds, at most 150 per scan, into the room's folder on the iPad. They are for the research team's vent picture set. They are never part of an export. Deleting the room deletes them. Settings > Research pictures says how many each project has and shares them. See `docs/VENT-DETECTOR.md`.
 

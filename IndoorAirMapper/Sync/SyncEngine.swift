@@ -76,7 +76,12 @@ struct SyncDeviceFacts: Sendable {
     private(set) var status: SyncStatus = .notSetUp
     private(set) var lastSentAt: Date?
     var useCellular: Bool {
-        didSet { persist(); refreshStatus(); kick(reason: "cellular switch") }
+        didSet {
+            client?.setCellularAccess(useCellular)
+            persist()
+            refreshStatus()
+            kick(reason: "cellular switch")
+        }
     }
     var paused: Bool {
         didSet {
@@ -194,6 +199,7 @@ struct SyncDeviceFacts: Sendable {
         isSetUp = client != nil
         let saved = settings.load()
         useCellular = saved.useCellular
+        client?.setCellularAccess(saved.useCellular)
         paused = saved.paused
         lastSentAt = saved.lastSentAt
         deviceRowSentAt = saved.deviceRowSentAt
@@ -675,6 +681,7 @@ struct SyncDeviceFacts: Sendable {
     private enum Outcome: String { case sent, stopped, rowsNotAppended = "rows not appended" }
 
     private func perform(client: LabKeyClient, reason: String, force: Bool) async {
+        client.setNetworkOverride(force)
         AppLog.record("sync", "run starts: \(reason)")
         backgroundTime.runStarted()
         stoppedForBackground = false
@@ -693,6 +700,7 @@ struct SyncDeviceFacts: Sendable {
         } catch {
             stopError = error
         }
+        client.setNetworkOverride(false)
         puts = nil
         var sentSomething = walkTally.sentSomething
         var failed = walkTally.failed
@@ -851,6 +859,9 @@ struct SyncDeviceFacts: Sendable {
                     self.queuedBigFiles[file.labKeyPath] = nil
                     self.filesLeft = max(0, self.filesLeft - 1)
                     self.status = .sending(filesLeft: self.filesLeft)
+                case .failure(let deferred as SyncUploadDeferred):
+                    self.queuedBigFiles[file.labKeyPath] = nil
+                    AppLog.record("sync", "a file waits for the next sync: \(deferred.rawValue)")
                 case .failure(let error):
                     self.report.record(file.kind, .failure(error))
                     AppLog.record("sync", "refused a file put again: \(Self.describe(error))")
@@ -894,7 +905,7 @@ struct SyncDeviceFacts: Sendable {
             var bytes: Int64 = 0
             var count = 0
             var skipped = 0
-            // Task b101: refused before any PUT of the run went, so put again at the end of the run.
+            // Task b101: unconfirmed files wait for a later attempt.
             var waiting = 0
             var outcome = Outcome.sent
             var stopError: Error?
@@ -918,7 +929,7 @@ struct SyncDeviceFacts: Sendable {
                     inFlightPath = file.labKeyPath
                     do {
                         guard let taken = try await puts.put(file, directory: directory) else {
-                            // Task b101: refused before any PUT of this run went; it waits for the end of the run.
+                            // Task b101: this file waits for another attempt.
                             inFlightPath = nil
                             waiting += 1
                             continue
@@ -980,8 +991,9 @@ struct SyncDeviceFacts: Sendable {
                 record.recordRows(of: .roomVersions, sourceHash: roomHash)
             }
         }
-        if let annotationsHash = work.manifest.first(where: { $0.relativePath == "annotations.json" })?.sha256 {
-            let annotations = try await store.loadAnnotations(projectID: work.project.id, roomID: work.room.id)
+        if let source = work.manifest.first(where: { $0.relativePath == "annotations.json" }),
+           let annotations = try? source.annotationsForRows() {
+            let annotationsHash = source.sourceSHA256
             if record.needsRows(of: .ventVersions, sourceHash: annotationsHash) {
                 let rows = SyncRows.ventRows(annotations, sentAt: now)
                 let inserted = rows.isEmpty ? true : try await insert(client, .ventVersions, rows)
@@ -1040,14 +1052,12 @@ struct SyncDeviceFacts: Sendable {
     /// the run, as for any file. A record that can't be written on the iPad waits for the next run.
     private func sendConsentRecord(_ client: LabKeyClient) async throws {
         guard let consentRecordDirectory else { return }
-        let countedBefore = puts?.countedSoFar ?? 0
         do {
             guard let sent = try await ConsentLabRecord.sendIfDue(consent: consent, policyVersion: policyVersion, deviceID: device.deviceID, appVersion: device.appVersion, appBuild: device.appBuild, directory: consentRecordDirectory, client: client) else { return }
             report.record(.consent, .success(sent.answer))
-            puts?.noteCounted(since: countedBefore, kind: .consent)
             AppLog.record("sync", "consent record sent policy=\(sent.record.policyVersion) answer=\(sent.answer.rawValue)")
         } catch LabKeyError.setAside {
-            // Task b101: no PUT of this run went yet; it goes again at the end of the run.
+            // Task b101: the record waits for another attempt.
             puts?.waits(.consent)
         } catch let error as LabKeyError {
             report.record(.consent, .failure(error))
@@ -1063,11 +1073,9 @@ struct SyncDeviceFacts: Sendable {
     /// run goes on; a refused key or a lost link stops it; refused before any PUT of the run went, it waits.
     private func sendOntologyTerms(_ client: LabKeyClient) async throws {
         guard let ontologyRecordDirectory, let ontologyTerms else { return }
-        let countedBefore = puts?.countedSoFar ?? 0
         do {
             guard let sent = try await OntologyLabRecord.sendIfDue(terms: ontologyTerms, consent: consent, policyVersion: policyVersion, deviceID: device.deviceID, directory: ontologyRecordDirectory, client: client) else { return }
             report.record(.ontology, .success(sent.answer))
-            puts?.noteCounted(since: countedBefore, kind: .ontology)
             AppLog.record("sync", "ontology terms sent answer=\(sent.answer.rawValue)")
         } catch LabKeyError.setAside {
             puts?.waits(.ontology)
@@ -1150,14 +1158,12 @@ struct SyncDeviceFacts: Sendable {
                 break
             }
             let cut = record.files[send.file.name]?.offCut == true
-            let countedBefore = puts?.countedSoFar ?? 0
             do {
                 let bytes = send.isWhole ? try Data(contentsOf: send.file.url).prefix(Int(send.end)) : try SyncLogs.bytes(of: send)
                 let answer = try await client.putBytes(SyncLogs.redact(bytes, ids: held), to: send.labKeyPath)
                 report.record(.log, .success(answer))
-                puts?.noteCounted(since: countedBefore, kind: .log)
             } catch LabKeyError.setAside {
-                // Task b101: no PUT of this run went yet; the logs are planned again at the end of the run.
+                // Task b101: the logs are planned again at the end of the run.
                 puts?.waits(.log)
                 continue
             } catch {
@@ -1265,7 +1271,7 @@ struct SyncDeviceFacts: Sendable {
         case LabKeyError.refused(let status, let message): return "status \(status): \(message)"
         case LabKeyError.noAnswer(let reason): return "no answer: \(reason)"
         case LabKeyError.notAllowed: return "sending is off: the person's answer"
-        case LabKeyError.setAside(let status): return "set aside for this run (status \(status)): no file of this run went yet"
+        case LabKeyError.setAside(let status): return "delivery not confirmed (status \(status)); the file will be tried again"
         default: return String(describing: error)
         }
     }

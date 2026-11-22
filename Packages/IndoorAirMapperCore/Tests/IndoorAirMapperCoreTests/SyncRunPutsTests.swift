@@ -36,8 +36,10 @@ final class SyncRunPutsTests: XCTestCase {
 
     private func roomFile(_ name: String) throws -> SyncFile {
         let local = try SyncTestFixtures.temporaryDirectory("run-puts").appendingPathComponent("\(name).jpg")
-        try Data("bytes of \(name)".utf8).write(to: local)
-        return SyncFile(kind: .photo, localURL: local, relativePath: "photos/\(name).jpg", sha256: name, bytes: 10, labKeyPath: "devices/D/projects/P/rooms/R/photos/\(name).jpg", picture: nil)
+        let data = Data("bytes of \(name)".utf8)
+        try data.write(to: local)
+        let hash = try SyncManifest.sha256(ofFileAt: local)
+        return SyncFile(kind: .photo, localURL: local, relativePath: "photos/\(name).jpg", sha256: hash, bytes: Int64(data.count), labKeyPath: "devices/D/projects/P/rooms/R/photos/\(name).jpg", picture: nil)
     }
 
     private func end() -> SyncRunPuts.EndOfRun {
@@ -108,8 +110,8 @@ final class SyncRunPutsTests: XCTestCase {
     }
 
     /// The add-only key: the first PUTs are refused before any went and wait; once one went, the end of
-    /// the run puts them again, and the 403 counts as there and goes into the record.
-    func testWhatWaitedGoesAgainOnceAPutOfTheRunWent() async throws {
+    /// the run puts them again. An unconfirmed file stays eligible for retry.
+    func testWhatWaitedCanBeRetriedWithoutMarkingAnUnconfirmedFileSent() async throws {
         Stub.lock.withLock { Stub.putAnswers = [(403, ""), (403, ""), (403, ""), (201, ""), (403, "")]; Stub.propfind = (403, "") }
         let consentFolder = try SyncTestFixtures.temporaryDirectory("again-consent")
         let roomFolder = try SyncTestFixtures.temporaryDirectory("again-room")
@@ -118,15 +120,90 @@ final class SyncRunPutsTests: XCTestCase {
             try await walk(puts, consentFolder: consentFolder, roomFolder: roomFolder, files: files)
             return true
         }
-        XCTAssertEqual(ending, .done(sentAgain: 1))
+        XCTAssertEqual(ending, .done(sentAgain: 0))
         XCTAssertEqual(consentAgain, 1, "the record of the yes is asked again")
         XCTAssertEqual(logsAgain, 1, "the logs are planned again")
         let record = SendRecord.load(fromDirectory: roomFolder)
-        XCTAssertEqual(Set(record.entries.map(\.labKeyPath)), Set(files.map(\.labKeyPath)))
-        XCTAssertEqual(record.entries.first { $0.labKeyPath == files[0].labKeyPath }?.answer, .alreadyThere)
+        XCTAssertEqual(record.entries.map(\.labKeyPath), [files[1].labKeyPath])
         XCTAssertEqual(answered.count, 1)
         XCTAssertNil(refused)
-        XCTAssertTrue(lines.contains(PutRun.countedLine(kind: .photo)))
+        XCTAssertTrue(lines.contains(PutRun.setAsideLine(kind: .photo)))
+    }
+
+    func testChangedOrMissingLocalFileLeavesTheRestOfTheRunEligible() async throws {
+        Stub.lock.withLock { Stub.answer = (201, "") }
+        let room = try SyncTestFixtures.temporaryDirectory("local-deferral")
+        let changed = try roomFile("changed")
+        let missing = try roomFile("missing")
+        let ready = try roomFile("ready")
+        try Data("new contents".utf8).write(to: changed.localURL, options: .atomic)
+        try FileManager.default.removeItem(at: missing.localURL)
+
+        let ending = try await run { puts in
+            let changedAnswer = try await puts.put(changed, directory: room)
+            let missingAnswer = try await puts.put(missing, directory: room)
+            let readyAnswer = try await puts.put(ready, directory: room)
+            XCTAssertNil(changedAnswer)
+            XCTAssertNil(missingAnswer)
+            XCTAssertEqual(readyAnswer, .created)
+            XCTAssertTrue(puts.waiting.isEmpty)
+            return true
+        }
+        XCTAssertEqual(ending, .done(sentAgain: 0))
+        XCTAssertEqual(puts, 1)
+        XCTAssertNil(refused)
+    }
+
+    func testWithdrawingApprovalAfterPlanningPreventsPictureAndSidecarPuts() async throws {
+        Stub.lock.withLock { Stub.answer = (201, "") }
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("revoked"))
+        let manifest = SyncTestFixtures.roomFiles(in: room)
+        let scan = try XCTUnwrap(manifest.first { $0.kind == .scanPicture })
+        let photo = try XCTUnwrap(manifest.first { $0.kind == .photo })
+        try PictureReview.record([scan.sha256: .send, photo.sha256: .send], directory: room)
+        let plan = SyncPeopleFilter.apply(manifest, directory: room).manifest.filter {
+            [.scanPicture, .scanPictureSidecar, .photo].contains($0.kind) || $0.relativePath == "annotations.json"
+        }
+        XCTAssertEqual(plan.count, 4)
+
+        try PictureReview.record([scan.sha256: .stays, photo.sha256: .stays], directory: room)
+        let ending = try await run { puts in
+            for file in plan {
+                let answer = try await puts.put(file, directory: room)
+                XCTAssertNil(answer, file.relativePath)
+            }
+            XCTAssertTrue(puts.waiting.isEmpty)
+            return true
+        }
+        XCTAssertEqual(ending, .done(sentAgain: 0))
+        XCTAssertEqual(puts, 0)
+    }
+
+    func testWithdrawingApprovalPreventsAnEndOfRunRetry() async throws {
+        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (201, "")]; Stub.propfind = (403, "") }
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("revoked-retry"))
+        let manifest = SyncTestFixtures.roomFiles(in: room)
+        let scan = try XCTUnwrap(manifest.first { $0.kind == .scanPicture })
+        try PictureReview.record([scan.sha256: .send], directory: room)
+        let approved = try XCTUnwrap(SyncPeopleFilter.apply(manifest, directory: room).manifest.first { $0.kind == .scanPicture })
+        let roomFile = try XCTUnwrap(manifest.first { $0.relativePath == "room.json" })
+
+        let ending = try await run { puts in
+            let first = try await puts.put(approved, directory: room)
+            XCTAssertNil(first)
+            XCTAssertEqual(puts.waiting.files.count, 1)
+            let another = try await puts.put(roomFile, directory: room)
+            XCTAssertEqual(another, .created)
+            try PictureReview.record([scan.sha256: .stays], directory: room)
+            return true
+        }
+        XCTAssertEqual(ending, .done(sentAgain: 0))
+        XCTAssertEqual(puts, 2)
+        XCTAssertEqual(answered.count, 1)
+        guard case .failure(let error) = answered.first?.1 else {
+            return XCTFail("the retry must report a local deferral")
+        }
+        XCTAssertEqual(error as? SyncUploadDeferred, .pictureApprovalChanged)
     }
 
     /// Task b102: the term map waits like the record of the yes, and is asked again at the end of the run
@@ -192,7 +269,7 @@ final class SyncRunPutsTests: XCTestCase {
     /// Fix round, S3: a file handed to the background upload session meanwhile is skipped, and a hold
     /// stops the end of the run.
     func testTheEndOfTheRunSkipsAndHoldsAsTheEngineSays() async throws {
-        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (403, ""), (403, ""), (201, ""), (403, "")]; Stub.propfind = (403, "") }
+        Stub.lock.withLock { Stub.putAnswers = [(403, ""), (403, ""), (403, ""), (201, ""), (412, "")]; Stub.propfind = (403, "") }
         let roomFolder = try SyncTestFixtures.temporaryDirectory("skip-room")
         let files = [try roomFile("a"), try roomFile("b"), try roomFile("c"), try roomFile("d")]
         looks[files[0].labKeyPath] = .skip

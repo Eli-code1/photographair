@@ -20,9 +20,7 @@ struct RoomDetailView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.scenePhase) private var scenePhase
     @State private var values: RoomMetadataFormValues?
-    /// Task b110: the form as it was loaded or last saved, so a save changes only the fields the person edited.
-    @State private var savedValues: RoomMetadataFormValues?
-    @State private var saveTask: Task<Void, Never>?
+    @State private var metadataSaves = RoomMetadataSaveQueue()
     @State private var fullScreenFlow: FullScreenFlow?
     @State private var errorMessage: String?
     /// Design batch E (review D, N1): the alert's title says what failed.
@@ -243,13 +241,11 @@ struct RoomDetailView: View {
         .onChange(of: environment.syncEngine.offMarksRevision) { _, _ in
             refreshOffFacts()
         }
-        .onChange(of: values) { oldValue, _ in
-            // The first assignment is the load itself, not a user edit.
-            guard oldValue != nil else { return }
-            scheduleSave()
+        .onChange(of: values) { _, newValue in
+            guard let newValue else { return }
+            metadataSaves.schedule(newValue, after: Self.saveDelay, write: save)
         }
-        // A debounced edit must not be lost if the app is backgrounded (or killed) before the delay
-        // elapses (spec §94), so leaving .active flushes it immediately instead of waiting it out.
+        // Leaving the foreground flushes edits without waiting for the typing delay (spec §94).
         .onChange(of: scenePhase) { _, newPhase in
             // Build 75: a running reading went on while the app was away, so its chart catches up.
             guard newPhase != .active else {
@@ -551,10 +547,14 @@ struct RoomDetailView: View {
     }
 
     private func load() async {
+        await flushPendingSave()?.value
+        let revision = metadataSaves.revision
         do {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
-            values = RoomMetadataFormValues(room: room)
-            savedValues = values
+            let loaded = RoomMetadataFormValues(room: room)
+            if metadataSaves.acceptReload(loaded, showing: values, startingAt: revision) {
+                values = loaded
+            }
             location = room.location
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
@@ -579,46 +579,29 @@ struct RoomDetailView: View {
         }
     }
 
-    private func scheduleSave() {
-        saveTask?.cancel()
-        saveTask = Task {
-            do {
-                try await Task.sleep(for: Self.saveDelay)
-            } catch {
-                return
-            }
-            await save()
-            // Only a save that ran to completion on its own clears this: a cancelled task returns
-            // above without touching it, so it never clobbers a newer task that superseded it.
-            saveTask = nil
-        }
-    }
-
-    private func flushPendingSave() {
-        guard let pending = saveTask else { return }
-        pending.cancel()
-        saveTask = nil
-        Task { await save() }
+    @discardableResult
+    private func flushPendingSave() -> Task<Void, Never>? {
+        metadataSaves.flush(values, write: save)
     }
 
     /// Task b110 (task b109's review): one step of the store (`RoomMetadataSaving`) that applies only the fields the
     /// person edited to the freshest record, so a location, a scan or a door saved meanwhile is never undone.
-    private func save() async {
-        guard let values, let baseline = savedValues else { return }
+    private func save(_ values: RoomMetadataFormValues, baseline: RoomMetadataFormValues) async -> Bool {
         let store = environment.projectStore
         do {
-            guard let update = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: projectID, roomID: roomID, now: Date()) else { return }
-            savedValues = values
-            guard update.changed else { return }
+            guard let update = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: projectID, roomID: roomID, now: Date()) else { return false }
+            guard update.changed else { return true }
             environment.diagnostics.recordSave(succeeded: true, what: "room")
             if await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: update.before, updated: update.after) {
                 changesRevision += 1
             }
+            return true
         } catch {
             AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
             errorTitle = AlertTitles.roomNotSaved
             errorMessage = error.localizedDescription
             environment.diagnostics.recordSave(succeeded: false, what: "room")
+            return false
         }
     }
 }
