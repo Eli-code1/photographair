@@ -305,7 +305,7 @@ public struct CO2SessionQuality: Codable, Equatable, Hashable, Sendable {
 }
 
 /// The file `co2-sessions.json` of a room folder.
-public struct CO2SessionsDocument: Codable, Equatable, Sendable {
+public struct CO2SessionsDocument: Codable, Equatable, Sendable, SchemaVersionedDocument {
     public static let currentSchemaVersion = 1
     public var schemaVersion: Int
     public var sessions: [CO2Session]
@@ -324,7 +324,8 @@ public enum CO2SessionsFile {
     public static func load(from directory: URL) throws -> [CO2Session] {
         let url = directory.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        return try JSONCoding.decoder().decode(CO2SessionsDocument.self, from: Data(contentsOf: url)).sessions.sorted { $0.startedAt < $1.startedAt }
+        let document = try SchemaMigration.decode(CO2SessionsDocument.self, from: Data(contentsOf: url), file: fileName)
+        return document.sessions.sorted { $0.startedAt < $1.startedAt }
     }
 
     public enum LoadFailure: Equatable, Sendable {
@@ -335,7 +336,8 @@ public enum CO2SessionsFile {
     }
 
     public static func failure(of error: Error) -> LoadFailure {
-        error is DecodingError ? .damaged : .notOpenedJustNow
+        if case .corruptFile = error as? PersistenceError { return .damaged }
+        return error is DecodingError ? .damaged : .notOpenedJustNow
     }
 
     /// The file that couldn't be read moves aside under a dated name before anything can be written over it,

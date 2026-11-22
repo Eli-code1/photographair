@@ -292,6 +292,21 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertTrue(text.contains("\"heightMeters\" : 1.1"), text)
     }
 
+    func testAFutureSessionsFileIsHeldInPlace() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("co2-sessions-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(CO2SessionsFile.fileName)
+        let future = Data(#"{"schemaVersion":2,"sessions":[],"newField":42}"#.utf8)
+        try future.write(to: file)
+
+        XCTAssertThrowsError(try CO2SessionsFile.load(from: folder)) {
+            XCTAssertEqual($0 as? PersistenceError, .unsupportedSchemaVersion(found: 2, file: CO2SessionsFile.fileName))
+            XCTAssertEqual(CO2SessionsFile.failure(of: $0), .notOpenedJustNow)
+        }
+        XCTAssertEqual(try Data(contentsOf: file), future)
+    }
+
     func testThePlacementWords() {
         XCTAssertEqual(CO2SessionText.placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)), "1.2 m up", "the words about the camera are gone")
         XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: 0.75)), "0.75 m up")
