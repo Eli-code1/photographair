@@ -11,6 +11,10 @@ final class RoomEditSaveRaceTests: XCTestCase {
     }
 
     private func store() async throws -> (FailingProjectStore, RoomRecord) {
+        try await Self.makeFixture(start: start)
+    }
+
+    private static func makeFixture(start: Date) async throws -> (FailingProjectStore, RoomRecord) {
         let store = FailingProjectStore()
         let project = try await store.createProject(ProjectDraft(name: "P", date: start))
         var room = try await store.createRoom(projectID: project.id, name: "Room 214")
@@ -117,7 +121,7 @@ final class RoomEditSaveRaceTests: XCTestCase {
 
     @MainActor
     func testFinishingAnOlderWriteKeepsTheNewEditAvailableToFlushAndProtectsItFromReload() async throws {
-        let (store, room) = try await store()
+        let (store, room) = try await Self.makeFixture(start: start)
         let baseline = RoomMetadataFormValues(room: room)
         var firstEdit = baseline
         firstEdit.notes = "First edit"
@@ -150,7 +154,7 @@ final class RoomEditSaveRaceTests: XCTestCase {
 
     @MainActor
     func testFlushingARevertedEditWaitsForTheWriteItReverts() async throws {
-        let (store, room) = try await store()
+        let (store, room) = try await Self.makeFixture(start: start)
         let baseline = RoomMetadataFormValues(room: room)
         var firstEdit = baseline
         firstEdit.notes = "Temporary note"
