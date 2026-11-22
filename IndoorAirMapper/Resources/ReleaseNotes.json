@@ -1,5 +1,24 @@
 [
   {
+    "build": 90,
+    "date": "2026-11-22",
+    "title": "A reminder to check pictures",
+    "lines": [
+      "When pictures wait for your check, the scan-finished screen and the project screen say how many, with Check Pictures right there. Settings no longer says everything's sent while any wait.",
+      "Check Pictures says which pictures will be uploaded, and a new scan's pictures wait for their own check.",
+      "A vent low on a wall whose face slants out, like a grille on a box at the foot of the wall, stays on the wall at its slant instead of lying flat on the floor.",
+      "If you said no to location, the room screen has Turn On Location, so the next scan saves where the room is.",
+      "The vents after a scan read as one group, and the vent buttons read clearly in dark mode."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-reminder",
+        "title": "A reminder to check pictures",
+        "text": "After a scan you see how many pictures wait for your check, with Check Pictures right there."
+      }
+    ]
+  },
+  {
     "build": 89,
     "date": "2026-11-18",
     "title": "Vents explained, rooms scanned first",
