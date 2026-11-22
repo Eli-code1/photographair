@@ -9,6 +9,13 @@
       "If a file changes during a send, like a CO2 reading that's still going, it goes in the next send and the rest carries on.",
       "A big room that takes a while to work out after Finish gets the time it needs, so its scan isn't lost.",
       "Room edits save one after another, CO2 history and backups are safer, and two exports with the same name both stay."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-grid-marks",
+        "title": "Check pictures in the grid",
+        "text": "Tap a picture to keep it on the iPad, open any one larger with its corner button, and tap Done to save your marks."
+      }
     ]
   },
   {
