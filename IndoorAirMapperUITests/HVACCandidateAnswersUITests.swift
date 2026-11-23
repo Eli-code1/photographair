@@ -27,9 +27,9 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Possible Vents")).firstMatch.waitUntilExists(timeout: 10))
     }
 
-    func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() {
+    func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingShowsDeveloper"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingShowsDeveloper"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -40,8 +40,11 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         openCandidates(app)
         XCTAssertTrue(app.navigationBars["Possible Vents (3)"].waitUntilExists(timeout: 10))
 
+        XCTAssertTrue(app.buttons["hvacReview.picture.1"].exists)
         element("hvacReview.reject.\(ceilingVentA)", in: app).tap()
         XCTAssertTrue(app.navigationBars["Possible Vents (2)"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["hvacReview.picture.1"].exists, "the crossed-out picture stays in its row")
+        XCTAssertTrue(element("hvacReview.notAVentCross.1", in: app).exists)
 
         // Leave the screen and come back.
         element("hvacReview.closeButton", in: app).tap()
@@ -55,6 +58,17 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         // Found by its title: inside the "Less likely" group the row's identifiers are not all exposed.
         let bringBack = app.buttons["Bring Back"]
         XCTAssertTrue(bringBack.waitUntilExists(timeout: 5), "can be brought back")
+        let prefix = NSPredicate(format: "identifier BEGINSWITH %@", "hvacReview.notAVentCross.")
+        let cross = app.descendants(matching: .any).matching(prefix).firstMatch
+        XCTAssertTrue(cross.exists, "the rejection still has its cross")
+        let number = try XCTUnwrap(cross.identifier.split(separator: ".").last)
+        let picture = app.buttons["hvacReview.picture.\(number)"]
+        let showInRoom = app.buttons["hvacReview.showInRoom.\(number)"]
+        XCTAssertTrue(picture.exists, "the saved crop is still tappable after reopening")
+        XCTAssertEqual(showInRoom.label, "Show in Room")
+        if app.frame.width >= 700 {
+            XCTAssertEqual(bringBack.frame.midY, showInRoom.frame.midY, accuracy: 1)
+        }
         attachScreenshot("t33-rejected-before", of: app)
 
         bringBack.tap()
