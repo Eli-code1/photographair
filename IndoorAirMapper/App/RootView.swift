@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(AppRouter.self) private var router
     @State private var isReady = false
+    @State private var offersTutorial = Self.shouldOfferTutorial
 
     var body: some View {
         @Bindable var router = router
@@ -14,6 +15,11 @@ struct RootView: View {
             // Until the person answers the current policy the app asks that, and nothing else.
             if environment.syncEngine.needsConsentAnswer {
                 ConsentView()
+            } else if offersTutorial {
+                FirstRunTutorialView {
+                    UserDefaults.standard.set(true, forKey: FirstRunTutorialView.completedKey)
+                    offersTutorial = false
+                }
             } else {
                 NavigationStack(path: $router.path) {
                     Group {
@@ -52,6 +58,17 @@ struct RootView: View {
             Task { _ = await HVACAnswerTakeOver.runIfNeeded(store: store, now: Date()) }
             isReady = true
         }
+    }
+
+    private static var shouldOfferTutorial: Bool {
+        let defaults = UserDefaults.standard
+        let completed = defaults.bool(forKey: FirstRunTutorialView.completedKey)
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-uiTestingFirstRunTutorial") { return !completed }
+        if arguments.contains(LaunchArgument.uiTestingInMemoryStore) { return false }
+        #endif
+        return !completed && ReleaseNotesRule.lastSeenBuild(in: defaults) == nil
     }
 
     @ViewBuilder
