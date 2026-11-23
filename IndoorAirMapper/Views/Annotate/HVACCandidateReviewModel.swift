@@ -284,6 +284,9 @@ final class HVACCandidateReviewModel {
         savingCandidateID = row.id
         defer { savingCandidateID = nil }
         let now = Date()
+        // Task b119: the row keeps its place and its picture, crossed out.
+        let picture = pictures[row.id]
+        rejectedInPlace.remember(row.id, in: list)
         do {
             try await editor.rejectCandidate(row.candidate, now: now)
             diagnostics.recordSave(succeeded: true, what: "rejected HVAC candidate")
@@ -291,6 +294,7 @@ final class HVACCandidateReviewModel {
             AppLog.hvac.error("Rejecting an HVAC candidate failed: \(String(describing: error), privacy: .public)")
             diagnostics.recordSave(succeeded: false, what: "rejected HVAC candidate")
             errorMessage = HVACCandidateText.saveFailedMessage
+            rejectedInPlace.forget(row.id)
             return false
         }
         let entry = HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: spatialContext, projectID: projectID, roomID: roomID, date: now)
@@ -299,6 +303,7 @@ final class HVACCandidateReviewModel {
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
         await answers.record(entry)
         await removeFromList(row.id)
+        if let picture { pictures[row.id] = picture }
         await unmark(row.id)
         return true
     }
@@ -327,6 +332,7 @@ final class HVACCandidateReviewModel {
             candidateID: candidate.id, projectID: projectID, roomID: roomID, date: Date()
         ))
         annotations = await editor.current
+        rejectedInPlace.forget(row.id)
         let others = rows.map(\.candidate).filter { $0.id != row.id }
         list = buildList(others + [candidate])
         revision += 1
@@ -356,8 +362,11 @@ final class HVACCandidateReviewModel {
             candidates: candidates, context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates,
             marked: markedIDs
-        )
+        ).keepingRejectedInPlace(rejectedInPlace)
     }
+
+    /// Task b119: the rows answered Not a Vent on this screen, kept at their place with their picture crossed out.
+    private(set) var rejectedInPlace = HVACRejectedInPlace()
 
     /// Task b119: the candidates the person tapped during the scan, kept whatever the rules for offering say.
     private var markedIDs: Set<UUID> { Set(scanMarks.map(\.candidateID)) }
@@ -382,6 +391,10 @@ final class HVACCandidateReviewModel {
             guard let source = sources[row.id],
                   let picture = HVACCandidatePicture(candidateID: row.id, number: row.number, data: source.data, info: source.info) else { continue }
             loaded[row.id] = picture
+        }
+        // Task b119: a row answered Not a Vent here keeps the picture it had; its file went with the answer.
+        for (id, picture) in pictures where loaded[id] == nil && rejectedInPlace.contains(id) {
+            loaded[id] = picture
         }
         pictures = loaded
     }
