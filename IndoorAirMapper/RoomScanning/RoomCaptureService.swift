@@ -94,6 +94,8 @@ final class RoomCaptureService: RoomCapturing {
             AppLog.scan.info("RoomPlan capture started")
         case .ended(let error):
             if let error {
+                // Task b119: the whole error, which the line above cuts short.
+                AppLog.record("scan", "RoomPlan error at the end of the capture: \(String(describing: error).prefix(200))")
                 // The matching failure arrives through captureView(shouldPresent:error:) as well.
                 // It is resolved here too, in case the view callback does not come.
                 resolve(.failure(Self.scanError(from: error)))
@@ -107,6 +109,7 @@ final class RoomCaptureService: RoomCapturing {
         case .processed(let room):
             resolve(.success(.roomPlan(room: room, rawData: rawData)))
         case .failed(let error):
+            AppLog.record("scan", "RoomPlan error: \(String(describing: error).prefix(200))")
             resolve(.failure(Self.scanError(from: error)))
         }
     }

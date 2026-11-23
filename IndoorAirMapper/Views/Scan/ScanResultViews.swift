@@ -318,6 +318,8 @@ struct ScanRescanBlockedView: View {
 /// what to do next, and Close is the way back.
 struct ScanFailureView: View {
     let message: String
+    /// Task b119: said when the room got its earlier scan back.
+    var earlierScanWasKept = false
     let onClose: () -> Void
 
     var body: some View {
@@ -330,6 +332,11 @@ struct ScanFailureView: View {
                 .accessibilityHidden(true)
             Text(message)
                 .accessibilityIdentifier("scan.errorMessage")
+            if earlierScanWasKept {
+                Text(ScanRules.earlierScanKeptNote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("scan.earlierScanKept")
+            }
             Button("Close", action: onClose)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)

@@ -69,6 +69,9 @@ final class HVACDetectionPipeline {
         /// Task 65: where the room's saved vents are, confirmed or placed by hand. Listed
         /// candidates this near to one are joined with it (`HVACConfirmedVentJoin`).
         var ventCenters: [SIMD3<Float>] = []
+        /// Task b119: the candidates the person tapped during this scan. They are kept and offered
+        /// whatever the rules for offering say (`HVACCandidateSelection.select(_:rules:marked:)`).
+        var marked: Set<UUID> = []
 
         /// What the tracker and the file list, before the join with the saved vents.
         var listed: [HVACCandidate] { carried + tracker.stableCandidates }
@@ -84,7 +87,8 @@ final class HVACDetectionPipeline {
                 notStable: tracker.candidates.filter { $0.status != .stable },
                 carriedUnshown: carriedUnshown,
                 rules: rules,
-                joinedWithConfirmedVent: joinedWithConfirmedVent
+                joinedWithConfirmedVent: joinedWithConfirmedVent,
+                marked: marked
             )
         }
     }
@@ -172,6 +176,23 @@ final class HVACDetectionPipeline {
             saveCandidates(of: currentRoom)
         }
         AppLog.hvac.info("HVAC detection stopped")
+    }
+
+    /// Task b119: a capture that saved nothing gives the room its earlier scan back. What this
+    /// capture found for the room is dropped, after every write it queued, so none of it lands on
+    /// the files that come back, and the list reads them from the file again.
+    func dropScan(of roomID: UUID) async {
+        if currentRoom?.roomID == roomID { stop() }
+        await saveTask?.value
+        memory[roomID] = nil
+        if currentRoom?.roomID == roomID {
+            crops.removeAll()
+            thumbnails.removeAll()
+            thumbnailLedger.removeAll()
+            writtenThumbnailInfos = [:]
+            looks = [:]
+            currentRoom = nil
+        }
     }
 
     private func begin(_ room: RoomKey, isNewScan: Bool) {

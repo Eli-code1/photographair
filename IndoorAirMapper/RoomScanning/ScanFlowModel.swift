@@ -110,6 +110,11 @@ final class ScanFlowModel {
     @ObservationIgnored private(set) var captureHadRoomData = false
     /// Task 64: what the end of a scan that saved nothing did with the room, for the self test.
     @ObservationIgnored private(set) var lastUnsavedScanOutcome: ScanRules.UnsavedScanRoom?
+    /// Task b119: a copy of the room's scan from before this capture, taken when the capture had room
+    /// data and its files went. A capture that saves nothing puts it back (`PreviousScanHold`).
+    @ObservationIgnored private var heldScan: HeldScan?
+    /// Task b119: true once a capture that saved nothing gave the room its earlier scan back.
+    private(set) var earlierScanWasKept = false
     /// What the samples of the running capture cover so far.
     private(set) var captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
     /// For how long the iPad has had trouble knowing its place during the running capture.
@@ -320,6 +325,8 @@ final class ScanFlowModel {
         samplesDuringCapture = []
         captureHadRoomData = false
         lastUnsavedScanOutcome = nil
+        heldScan = nil
+        earlierScanWasKept = false
         captureStartedAt = Date()
         phase = .capturing
 
@@ -414,7 +421,10 @@ final class ScanFlowModel {
     /// says "not scanned" until the new scan is saved. Returns false when that failed.
     private func removePreviousScan(cancelling service: (any RoomCapturing)?) async -> Bool {
         captureHadRoomData = true
-        AppLog.record("scan", "capture has room data, the previous scan of the room is removed")
+        if heldScan == nil {
+            heldScan = await PreviousScanHold.hold(store: store, projectID: projectID, roomID: roomID)
+        }
+        AppLog.record("scan", "capture has room data, the previous scan of the room is removed\(heldScan == nil ? "" : " and held until the new one is saved")")
         do {
             try await ScanResultSaver(store: store).beginNewScan(projectID: projectID, roomID: roomID, at: Date())
             // Task b107, fix round 1: a vent tapped in the scan before and never saved isn't kept in this one.
@@ -588,6 +598,7 @@ final class ScanFlowModel {
         let outcome = ScanRules.roomAfterUnsavedScan(roomWasCreatedForThisScan: roomWasCreatedForThisScan, captureHadRoomData: captureHadRoomData)
         lastUnsavedScanOutcome = outcome
         AppLog.record("scan", "room after a scan that saved nothing: \(outcome.rawValue) createdForThisScan=\(roomWasCreatedForThisScan) roomData=\(captureHadRoomData)")
+        restoreHeldScan()
         guard outcome == .removeTheNewRoom else { return }
         roomWasCreatedForThisScan = false
         let store = store, projectID = projectID, roomID = roomID
@@ -599,6 +610,25 @@ final class ScanFlowModel {
                 AppLog.record("scan", "the new room of the scan was removed again room=\(roomID.uuidString)")
             } catch {
                 AppLog.record("scan", "the new room of the scan could not be removed: \(String(describing: error).prefix(200))")
+            }
+        }
+    }
+
+    /// Task b119: a capture that saved nothing gives the room its earlier scan back. What the vent
+    /// search of this capture found goes first, after its writes, so nothing of it lands on the files.
+    private func restoreHeldScan() {
+        guard let held = heldScan else { return }
+        heldScan = nil
+        let store = store, projectID = projectID, roomID = roomID, pipeline = hvacPipeline
+        Task { [weak self] in
+            await pipeline.dropScan(of: roomID)
+            do {
+                try await PreviousScanHold.restore(held, store: store, projectID: projectID, roomID: roomID, at: Date())
+                HVACScanMarkStore.forget(roomID)
+                self?.earlierScanWasKept = true
+                AppLog.record("scan", "the earlier scan of the room is back after a capture that saved nothing")
+            } catch {
+                AppLog.record("scan", "the earlier scan could not be put back: \(String(describing: error).prefix(200))")
             }
         }
     }
@@ -730,6 +760,8 @@ final class ScanFlowModel {
             let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date(), location: location)
             // The room has a scan now: it is no longer one that "Scan as New Room" made for nothing.
             roomWasCreatedForThisScan = false
+            // Task b119: the new scan is saved, so the one before it is not needed any more.
+            heldScan = nil
             guard phase == .processing else { return }
             lastSummary = summary
             sessionManager.runAnnotationConfiguration()

@@ -131,7 +131,8 @@ final class ScanCompletionNoticesTests: XCTestCase {
         XCTAssertEqual(
             ScanRules.alignmentSuspectMessage,
             "Scan the room again, slowly, for at least 15 seconds. "
-                + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot."
+                + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot. "
+                + "This scan is kept until a new one is saved."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.suspect, reason: .floorHeightDoesNotMatch, floorOffset: 0.46)),

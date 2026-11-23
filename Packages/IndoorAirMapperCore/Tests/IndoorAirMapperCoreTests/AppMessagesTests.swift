@@ -35,6 +35,7 @@ final class AppMessagesTests: XCTestCase {
         .scanReplacesTheScanBefore: .shouldKnow,
         .scanOfARoomWithAnnotations: .shouldKnow,
         .scanFailed: .mustAct,
+        .scanEarlierScanKept: .information,
         // The room screen
         .roomSessionActive: .information,
         .roomSessionEnded: .information,

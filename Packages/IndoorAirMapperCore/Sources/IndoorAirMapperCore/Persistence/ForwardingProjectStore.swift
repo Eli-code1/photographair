@@ -128,6 +128,12 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         try await roomWrite(projectID, roomID) { try await inner.deleteArtifact(kind, projectID: projectID, roomID: roomID) }
     }
     public func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? { await inner.artifactURL(kind, projectID: projectID, roomID: roomID) }
+    public func loadArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> Data? {
+        await inner.loadArtifact(kind, projectID: projectID, roomID: roomID)
+    }
+    public func loadCandidateThumbnail(candidateID: UUID, projectID: UUID, roomID: UUID) async -> Data? {
+        await inner.loadCandidateThumbnail(candidateID: candidateID, projectID: projectID, roomID: roomID)
+    }
 
     public func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String {
         try await roomWrite(projectID, roomID) { try await inner.savePhoto(data, fileExtension: fileExtension, projectID: projectID, roomID: roomID) }

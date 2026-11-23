@@ -76,6 +76,11 @@ enum HVACScanMarkStore {
         await lastWrite?.value
     }
 
+    /// Task b119: the earlier scan came back with its own marks file, so the copy here is read again.
+    static func forget(_ roomID: UUID) {
+        memory[roomID] = nil
+    }
+
     /// Marks or unmarks one candidate, and writes the file at once.
     static func set(_ candidateID: UUID, marked: Bool, store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date = Date()) async {
         let current = await marks(store: store, projectID: projectID, roomID: roomID)
