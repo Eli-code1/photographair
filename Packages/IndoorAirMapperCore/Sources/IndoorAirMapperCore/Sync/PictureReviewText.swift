@@ -9,7 +9,7 @@ public enum PictureReviewText {
     public static let screenHint = "Look through the grid. Tap a picture to keep it on this iPad if it shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information. Tap Done to save the marks."
     public static let looking = "Looking through the pictures"
     public static let loadingPictures = "Loading pictures"
-    public static let incompleteChecks = "Some pictures could not be rechecked for people or text. Look through the grid before tapping Done."
+    public static let incompleteChecks = "Some pictures could not be rechecked for people or text. Review the grid. Done approves every picture you leave marked to go."
     public static let automaticCheckLimit: Duration = .seconds(5)
     public static let staysBadge = "Stays on this iPad"
     /// The owner, 2026-11-20: "instead of 'can go' say 'will be uploaded'". With sending off nothing is uploaded (a

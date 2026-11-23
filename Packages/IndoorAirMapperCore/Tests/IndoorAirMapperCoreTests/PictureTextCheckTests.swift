@@ -184,6 +184,6 @@ final class PictureTextCheckTests: XCTestCase {
 
     func testTheTimeoutExplainsWhichChecksMayBeIncomplete() {
         XCTAssertTrue(PictureReviewText.incompleteChecks.contains("people or text"))
-        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("before tapping Done"))
+        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("Done approves every picture you leave marked to go"))
     }
 }
