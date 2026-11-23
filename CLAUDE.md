@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-22 (build 91 archived locally, not uploaded, after the release gate on the Mac Studio: 4,606 package tests with quiet skips switched off and 237 screen tests in 3 balanced parts with 6 copies, every failure fixed or passed alone; build 91 holds ChatGPT's store release audit (sync sends only pictures approved right before each send, safer saving and exports, Check Pictures grid marks with an optional larger preview, the policy wording for it), the test cleanup, the quiet skip guard (ReleaseSkipRules) and the room scan wait (RoomProcessingWatchdog); build 90 went to Eli for an Organizer upload; the policy web page waits until all changes are done; nothing goes to the store; no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-22 (build 92 archived locally, not uploaded, from build-2 226b889e after the release gate on the Mac Studio: 4,624 package tests with quiet skips switched off and 239 screen tests, every failure fixed or passed alone; build 92 answers Eli's build 91 field test: a rescan keeps the earlier scan until the new one is saved (PreviousScanHold, PendingScanRestore), a tapped vent is kept whatever the rules say, Not a Vent stays in place crossed out and shows under Scan pictures, Review Pictures opens its grid after 5 s with unfinished checks left for upload and no second automatic check (Eli's decision), the first install practice room, "upload to LabKey" wording; tracker in the ledger folder, build-92-tracker.md; the policy web page waits until all changes are done; nothing goes to the store; no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -19,7 +19,7 @@ For pictures, use "upload to LabKey" in the app and tester instructions. When La
   TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 91 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 92 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
