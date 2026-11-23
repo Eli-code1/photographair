@@ -45,10 +45,26 @@ extension ReviewPicture {
 
     var groupKind: PictureReviewGroup.Kind? {
         switch kind {
-        case .answeredPicture: return .vent
+        // Task b119: a picture the person answered Not a Vent is no vent picture; it shows with the scan pictures.
+        case .answeredPicture: return isAnsweredNotAVent ? .scan : .vent
         case .photo: return .photo
         case .scanPicture: return .scan
         case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log, .consent, .ontology: return nil
         }
+    }
+}
+
+extension ReviewPicture {
+    /// Task b119: the sidecar next to an answered picture says the person answered Not a Vent.
+    var isAnsweredNotAVent: Bool {
+        guard kind == .answeredPicture else { return false }
+        let sidecar = url.deletingPathExtension().appendingPathExtension("json")
+        guard let data = try? Data(contentsOf: sidecar),
+              let answer = try? JSONDecoder().decode(AnsweredOutcome.self, from: data) else { return false }
+        return answer.outcome == HVACAnswerOutcome.rejected.rawValue
+    }
+
+    private struct AnsweredOutcome: Decodable {
+        let outcome: String
     }
 }
