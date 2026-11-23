@@ -64,6 +64,8 @@ public protocol ProjectStoring: Sendable {
     func deleteArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws
     /// Nil if the file does not exist.
     func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL?
+    /// Task b119: the bytes of the file, nil if it does not exist. Read from `artifactURL` by default.
+    func loadArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> Data?
 
     /// Returns the relative path, for example "photos/001.heic".
     func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String
@@ -78,6 +80,8 @@ public protocol ProjectStoring: Sendable {
     func saveCandidateThumbnail(_ data: Data, candidateID: UUID, projectID: UUID, roomID: UUID) async throws
     /// Nil if there is none, or the store has no files (the in-memory store).
     func candidateThumbnailURL(candidateID: UUID, projectID: UUID, roomID: UUID) async -> URL?
+    /// Task b119: the bytes of the thumbnail, nil if there is none. Read from `candidateThumbnailURL` by default.
+    func loadCandidateThumbnail(candidateID: UUID, projectID: UUID, roomID: UUID) async -> Data?
     /// Deletes every candidate thumbnail of the room except those in `keeping`. Touches nothing
     /// outside candidate-thumbnails/.
     func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws
@@ -90,6 +94,16 @@ public protocol ProjectStoring: Sendable {
 
 public extension ProjectStoring {
     func projectDirectoryURL(projectID: UUID) async -> URL? { nil }
+
+    func loadArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> Data? {
+        guard let url = await artifactURL(kind, projectID: projectID, roomID: roomID) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    func loadCandidateThumbnail(candidateID: UUID, projectID: UUID, roomID: UUID) async -> Data? {
+        guard let url = await candidateThumbnailURL(candidateID: candidateID, projectID: projectID, roomID: roomID) else { return nil }
+        return try? Data(contentsOf: url)
+    }
 }
 
 /// A store that wraps another store and forwards to it (the app's sync watcher is one). Rules that look

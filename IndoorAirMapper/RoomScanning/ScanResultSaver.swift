@@ -103,7 +103,8 @@ struct ScanResultSaver: Sendable {
     /// Call when a new capture has really started. A new scan has a new coordinate frame, so
     /// the files of the previous scan of this room are removed and the room record says
     /// "not scanned" until the new scan is saved. If the new scan fails or is cancelled later,
-    /// the room is a consistent room without a scan, never a mix of two scans.
+    /// the room is never a mix of two scans: the scan flow puts the copy of the earlier scan back
+    /// (task b119, `PreviousScanHold`), or the room is left without a scan when there was none.
     ///
     /// This happens at the start and not when the scan is saved, because the HVAC pipeline
     /// writes hvac-candidates.json DURING the capture. Deleting at the end would delete the

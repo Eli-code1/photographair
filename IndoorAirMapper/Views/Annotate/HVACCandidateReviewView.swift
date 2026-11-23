@@ -338,11 +338,13 @@ struct HVACCandidateRowView: View {
                 if let picture {
                     Button { onShowPicture(picture) } label: {
                         HVACCandidatePictureView(picture: picture, width: Self.thumbnailWidth)
+                            .overlay { if row.rejectedBefore != nil { NotAVentCross(number: row.number) } }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("hvacReview.picture.\(row.number)")
                 } else {
                     HVACCandidatePicturePlaceholder(width: Self.thumbnailWidth)
+                        .overlay { if row.rejectedBefore != nil { NotAVentCross(number: row.number) } }
                 }
                 Text("\(row.number)")
                     .font(.headline.monospacedDigit())
@@ -413,5 +415,25 @@ struct HVACCandidateRowView: View {
             .buttonStyle(.bordered)
             .foregroundStyle(Self.greyButtonLabel)
             .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
+    }
+}
+
+/// Task b119: the picture of a candidate answered Not a Vent, crossed out, so the answer is plain to see.
+struct NotAVentCross: View {
+    let number: Int
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+            Image(systemName: "xmark")
+                .font(.system(size: 52, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.5), radius: 2)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel(HVACCandidateText.notAVentButton)
+        .accessibilityIdentifier("hvacReview.notAVentCross.\(number)")
     }
 }

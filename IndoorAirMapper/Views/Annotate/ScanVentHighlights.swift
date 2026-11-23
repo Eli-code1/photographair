@@ -94,7 +94,7 @@ final class ScanVentHighlights {
         // outline of the detector is offered after the scan too. Taking the mark back leaves it a
         // candidate in the list.
         let isMarked = markedIDs.contains(id)
-        if isMarked { pipeline.markDuringScan(id, roomID: roomID()) }
+        if isMarked { pipeline.markDuringScan(id, roomID: roomID()) } else { pipeline.unmarkDuringScan(id, roomID: roomID()) }
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
         // Design A: a tap that marks opens the small chooser near the outline.
         chooserID = ScanTypeChooserRule.afterTap(on: id, isMarkedNow: isMarked, open: chooserID)

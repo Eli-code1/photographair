@@ -66,4 +66,22 @@ final class PictureReviewGroupsTests: XCTestCase {
             XCTAssertTrue(AppMessage.roomPictureCheck.texts.contains(kind.title), kind.title)
         }
     }
+
+    /// Task b119: Eli, build 91: pictures answered Not a Vent show under Scan pictures, not as vents.
+    func testAPictureAnsweredNotAVentShowsWithTheScanPictures() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("b119-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func answered(_ name: String, outcome: String) throws -> ReviewPicture {
+            let url = folder.appendingPathComponent(name + ".jpg")
+            try Data([1]).write(to: url)
+            try Data(#"{"outcome":"\#(outcome)","schemaVersion":1}"#.utf8).write(to: folder.appendingPathComponent(name + ".json"))
+            return ReviewPicture(relativePath: "answered-pictures/\(name).jpg", url: url, sha256: name, kind: .answeredPicture, turnDegrees: 0)
+        }
+        let notAVent = try answered("no", outcome: HVACAnswerOutcome.rejected.rawValue)
+        let vent = try answered("yes", outcome: HVACAnswerOutcome.confirmed.rawValue)
+        let groups = PictureReview.groups(of: [notAVent, vent, picture("dataset-frames/a.jpg", .scanPicture)])
+        XCTAssertEqual(groups.map(\.kind), [.vent, .scan])
+        XCTAssertEqual(groups.map { $0.pictures.map(\.relativePath) }, [["answered-pictures/yes.jpg"], ["answered-pictures/no.jpg", "dataset-frames/a.jpg"]])
+    }
 }
