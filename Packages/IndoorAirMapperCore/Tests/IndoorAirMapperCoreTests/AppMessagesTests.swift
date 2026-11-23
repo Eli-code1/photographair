@@ -74,6 +74,7 @@ final class AppMessagesTests: XCTestCase {
         .ventsRoomModelMayNotLineUp: .shouldKnow,
         .ventMayNotBeAVent: .shouldKnow,
         .ventRejectedBefore: .information,
+        .ventsMarkedWaiting: .shouldKnow,
         .ventsCouldNotBeLoadedOrSaved: .mustAct,
         .ventsDetectionStopped: .information,
         .ventAnswerNotKept: .information,

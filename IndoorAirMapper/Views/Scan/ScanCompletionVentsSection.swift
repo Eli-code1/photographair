@@ -109,6 +109,14 @@ struct ScanCompletionVentsSection: View {
                 // count is never read as a count of every vent.
                 if let kept = section.keptValue {
                     keptRow(kept)
+                    // Task b120: the tapped vents that wait for Continue Anyway, said under the count that holds them.
+                    if model.confirmIsBlocked, let note = HVACScanMarks.waitingNote(count: model.markedGroup.marked.count) {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, Self.cardInset)
+                            .accessibilityIdentifier("scan.ventsWaiting")
+                    }
                 }
                 if let title = section.title {
                     VStack(alignment: .leading, spacing: Self.headingSpacing) {

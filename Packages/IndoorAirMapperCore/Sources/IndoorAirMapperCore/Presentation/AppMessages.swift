@@ -57,7 +57,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewAirflowNotShown, reviewNoVents, reviewVentNote, reviewOutsideTheRoomModel
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
 
-    case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
+    case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved, ventsMarkedWaiting
     case ventsDetectionStopped, ventAnswerNotKept, ventSuggestionCannotTell
 
     case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
@@ -176,7 +176,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .scanOfARoomWithAnnotations,
              .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .annotateUncertainPosition,
-             .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent,
+             .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventsMarkedWaiting,
              .statusLowStorage:
             return .shouldKnow
         case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
@@ -314,7 +314,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
-        case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
+        case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved, .ventsMarkedWaiting,
              .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell:
             return .ventCandidates
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
@@ -474,6 +474,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventsRoomModelMayNotLineUp: return [HVACCandidateText.alignmentWarning]
         case .ventMayNotBeAVent: return [VentSuggestionText.mayNotBeVent]
         case .ventRejectedBefore: return [HVACAnswerText.rejectedBeforeNote]
+        case .ventsMarkedWaiting: return [HVACScanMarks.waitingNote(count: 1), HVACScanMarks.waitingNote(count: 2)].compactMap { $0 }
         case .ventsCouldNotBeLoadedOrSaved: return [HVACCandidateText.loadFailedMessage, HVACCandidateText.saveFailedMessage]
         case .ventsDetectionStopped: return [HVACCandidateText.detectionStoppedMessage, HVACCandidateText.detectionPausedMessage]
         case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
