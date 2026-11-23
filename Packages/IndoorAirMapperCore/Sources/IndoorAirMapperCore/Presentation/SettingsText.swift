@@ -27,7 +27,7 @@ public enum SettingsText {
     /// L1: the privacy sentence is the footer under About.
     /// When nothing is sent: the person said no, or the build has no key.
     public static let privacyFooterNotSending = "Nothing goes to the lab from this iPad. Rooms and pictures stay here unless you export or share them."
-    public static let privacyFooter = "Rooms, readings, and the pictures you check go to the research lab. You look at each picture, and any you mark stay on this iPad."
+    public static let privacyFooter = "Rooms, readings, and the pictures you approve upload to LabKey. You look at each picture, and any you mark stay on this iPad."
     /// L12: the two picture switches, in Research pictures.
     public static let saveScanPicturesSwitch = "Save scan pictures"
     public static let saveVentPicturesSwitch = "Save vent pictures"

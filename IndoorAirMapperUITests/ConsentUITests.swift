@@ -86,7 +86,7 @@ final class ConsentUITests: XCTestCase {
 
         let line = element("sharePictures.sizeLine", in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 15))
-        XCTAssertEqual(line.label, "Check your pictures first: only the ones you've looked at go in the file.")
+        XCTAssertEqual(line.label, "Check your pictures first. The file includes only pictures you approve.")
         let roomRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sharePictures.check.")).firstMatch
         XCTAssertTrue(roomRow.waitUntilExists(timeout: 5))
         XCTAssertTrue(roomRow.label.contains("Seeded room"), roomRow.label)

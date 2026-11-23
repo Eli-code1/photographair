@@ -17,7 +17,7 @@ public enum ConsentText {
     public static let rows = [
         Row(title: "What's sent", text: "Your room scans, the 3D model and a map of each room made from the camera's pictures, the iPad's location when you scan a room, vents, samplers, CO2 readings, what you type (names of projects and rooms, the site, and notes), the pictures you approve, the app's logs, and this iPad's name, model and ID."),
         Row(title: "Where it goes", text: "To the lab's research database, which LabKey stores for the lab. The app sends it to no one else. The lab and the researchers who work with it can see it for research, but it's never made public or sold. The iPad's location is saved with each room you scan, so the lab can link rooms to the building they're in."),
-        Row(title: "Pictures reviewed before upload", text: "A picture is uploaded only after you approve it on the room's screen. The iPad first marks the ones it thinks show people or readable text, but it can miss things, so look closely. Any you mark to stay on this iPad aren't uploaded."),
+        Row(title: "Pictures reviewed before upload", text: "A picture uploads to LabKey only after you approve it on the room's screen. The iPad first marks the ones it thinks show people or readable text, but it can miss things, so look closely. Any you mark to stay on this iPad aren't uploaded."),
         Row(title: "When", text: "Uploads happen on their own over Wi-Fi (or cellular if you turn it on) while the app is open, and while the iPad charges with the app closed."),
         Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. Turning it off doesn't delete what the lab already has; to ask for that, see the full privacy policy."),
     ]
@@ -34,7 +34,7 @@ public enum ConsentText {
     public static let settingsSwitch = "Send to the lab"
     /// Task b85a: what's recorded while this is off stays on the iPad for good.
     /// Polish pass 2026-11-16: four plain sentences, same facts (it read "stays here, also after you turn it on").
-    public static let settingsOffFooter = "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start going, and their pictures go once you check them. What the lab already has stays there."
+    public static let settingsOffFooter = "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start uploading to LabKey. Their pictures upload after you approve them. What the lab already has stays there."
 
     /// Every text of the screen, for the table of `AppMessage`.
     public static var allTexts: [String] {

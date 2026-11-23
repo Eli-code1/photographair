@@ -46,7 +46,7 @@ final class PictureCheckReminderUITests: XCTestCase {
             let app = openProject(seeded)
             let line = element("project.picturesWaiting", in: app)
             XCTAssertTrue(line.waitUntilExists(timeout: 15))
-            XCTAssertEqual(line.label, "3 pictures from HVAC Candidate Test Room wait for your check before they go to the lab.")
+            XCTAssertEqual(line.label, "3 pictures from HVAC Candidate Test Room wait for your check before upload to LabKey.")
             save("reminder-project-screen-\(look.name)", app)
 
             element("project.checkPictures", in: app).tap()
@@ -90,7 +90,7 @@ final class PictureCheckReminderUITests: XCTestCase {
             XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 15))
             let line = element("scan.picturesWaiting", in: app)
             XCTAssertTrue(line.waitUntilExists(timeout: 15))
-            XCTAssertEqual(line.label, "3 pictures from this room wait for your check before they go to the lab.")
+            XCTAssertEqual(line.label, "3 pictures from this room wait for your check before upload to LabKey.")
             let check = element("scan.checkPictures", in: app)
             XCTAssertTrue(check.exists)
             for _ in 0..<4 where !check.isHittable { app.swipeUp(velocity: .slow) }

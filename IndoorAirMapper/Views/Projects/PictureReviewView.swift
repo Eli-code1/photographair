@@ -39,6 +39,9 @@ struct PictureReviewView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("pictureReview.hint")
+                    Text(sendingToLab ? PictureReviewText.confirmUpload : PictureReviewText.confirmSharing)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     if didReachCheckLimit {
                         Label(PictureReviewText.incompleteChecks, systemImage: "info.circle")
                             .font(.subheadline)
@@ -53,7 +56,7 @@ struct PictureReviewView: View {
                         }
                         .accessibilityIdentifier(isLooking ? "pictureReview.looking" : "pictureReview.loading")
                     } else {
-                        Text(PictureReviewText.tally(stays: count(.stays), goes: count(.send), sendingToLab: sendingToLab))
+                        Text(PictureReviewText.tally(stays: count(.stays), approved: count(.send), sendingToLab: sendingToLab))
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("pictureReview.tally")
                         ForEach(groups) { group in

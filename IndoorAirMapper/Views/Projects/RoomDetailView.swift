@@ -162,7 +162,7 @@ struct RoomDetailView: View {
                 } header: {
                     // The message over its button, on the screen's background.
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(PictureReviewText.cardTitle)
+                        Text(PictureReviewText.cardTitle(sendingToLab: environment.syncEngine.sendsToLab))
                             .font(.headline)
                         Text(PictureReviewText.cardDetail(waiting: picturesWaiting))
                             .font(.subheadline)

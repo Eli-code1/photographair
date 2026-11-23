@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Practice uses its own sample state. The room, vent choices and photo marks are reset every time it opens.
 struct FirstRunTutorialView: View {
-    static let title = "Practice with a Sample Room"
+    static let title = FirstRunTutorialText.title
     static let completedKey = "firstRunTutorial.completed"
     let onDone: () -> Void
     @State private var lesson = Lesson.scan
@@ -16,9 +16,9 @@ struct FirstRunTutorialView: View {
 
         var title: String {
             switch self {
-            case .scan: "Scan the whole room"
-            case .vent: "Keep a vent when you're unsure"
-            case .pictures: "Choose which pictures go"
+            case .scan: FirstRunTutorialText.scanTitle
+            case .vent: FirstRunTutorialText.ventTitle
+            case .pictures: FirstRunTutorialText.picturesTitle
             }
         }
 
@@ -32,9 +32,9 @@ struct FirstRunTutorialView: View {
 
         var prompt: String {
             switch self {
-            case .scan: "Move slowly and point the iPad at the walls, floor and ceiling. In this practice, tap each surface to mark it covered."
-            case .vent: "You found a vent and can't tell which way the air moves. Choose how to keep it in the room."
-            case .pictures: "Tap the picture with a name badge to keep it on this iPad. Tap it again to change the mark."
+            case .scan: FirstRunTutorialText.scanPrompt
+            case .vent: FirstRunTutorialText.ventPrompt
+            case .pictures: FirstRunTutorialText.picturesPrompt
             }
         }
     }
@@ -65,10 +65,10 @@ struct FirstRunTutorialView: View {
 
         var feedback: String {
             switch self {
-            case .supply: "Choose this when the vent blows air into the room."
-            case .returnAir: "Choose this when the vent pulls air out of the room."
-            case .unknown: "Vent kept. You can choose the airflow later in Review in 3D."
-            case .rejected: "Not a Vent marks the suggestion with an X. Choose Not Sure when the vent is real."
+            case .supply: FirstRunTutorialText.supplyFeedback
+            case .returnAir: FirstRunTutorialText.returnFeedback
+            case .unknown: FirstRunTutorialText.unknownFeedback
+            case .rejected: FirstRunTutorialText.rejectedFeedback
             }
         }
     }
@@ -141,7 +141,7 @@ struct FirstRunTutorialView: View {
                     .accessibilityIdentifier("tutorial.surface.\(surface.rawValue)")
                 }
             }
-            if lessonReady { feedback("All three surfaces covered. Tap Finish Room.") }
+            if lessonReady { feedback(FirstRunTutorialText.scanComplete) }
         case .vent:
             VStack(spacing: 8) {
                 ForEach(VentAnswer.allCases) { answer in
@@ -157,7 +157,7 @@ struct FirstRunTutorialView: View {
                 VStack(spacing: 12) { pictureCards }
             }
             if keptPictures.contains(.badge) {
-                feedback("The badge stays on this iPad. Done saves your picture marks.")
+                feedback(FirstRunTutorialText.picturesComplete)
             }
         }
     }
@@ -174,7 +174,7 @@ struct FirstRunTutorialView: View {
                         .foregroundStyle(Color.accentColor)
                         .accessibilityHidden(true)
                     Text(picture.rawValue).font(.headline)
-                    Text(stays ? PictureReviewText.staysBadge : "Can go")
+                    Text(stays ? PictureReviewText.staysBadge : PictureReviewText.uploadLabel)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -219,7 +219,7 @@ struct FirstRunTutorialView: View {
     private var lessonReady: Bool {
         switch lesson {
         case .scan: covered.count == Surface.allCases.count
-        case .vent: ventAnswer == .unknown
+        case .vent: ventAnswer != nil
         case .pictures: keptPictures.contains(.badge)
         }
     }

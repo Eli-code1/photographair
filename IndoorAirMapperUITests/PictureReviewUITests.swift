@@ -58,7 +58,7 @@ final class PictureReviewUITests: XCTestCase {
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))
         XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).count, 1)
         save("picture-review-2-screen")
 
@@ -71,11 +71,11 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: approve, timeout: 5))
         preview.buttons["Close"].tap()
         XCTAssertTrue(preview.waitUntilGone(timeout: 5))
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
 
-        let canGo = app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Can go'"))
-        canGo.firstMatch.tap()
-        let moved = NSPredicate(format: "label == '2 stay on this iPad, 1 can go.'")
+        let shareable = app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Allowed to share'"))
+        shareable.firstMatch.tap()
+        let moved = NSPredicate(format: "label == '2 stay on this iPad, 1 allowed to share.'")
         XCTAssertTrue(QuickWait.until(moved, on: tally, timeout: 5))
         save("picture-review-3-after-a-tap")
 
@@ -92,7 +92,7 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(notice.waitUntilExists(timeout: 8), "a slow check should stop blocking the grid after five seconds")
         XCTAssertFalse(element("pictureReview.looking", in: app).exists)
         let tally = element("pictureReview.tally", in: app)
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
         let done = element("pictureReview.done", in: app)
         XCTAssertTrue(done.isEnabled)
         save("picture-review-check-limit")
@@ -134,7 +134,7 @@ final class PictureReviewUITests: XCTestCase {
         save("picture-review-4-groups")
 
         let before = tally.label
-        tiles.matching(NSPredicate(format: "label == 'Can go'")).firstMatch.tap()
+        tiles.matching(NSPredicate(format: "label == 'Allowed to share'")).firstMatch.tap()
         let moved = NSPredicate(format: "label != %@", before)
         XCTAssertTrue(QuickWait.until(moved, on: tally, timeout: 5))
         element("pictureReview.done", in: app).tap()
@@ -156,7 +156,7 @@ final class PictureReviewUITests: XCTestCase {
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: 5), "the marks are on when the screen opens")
         XCTAssertFalse(element("pictureReview.looking", in: app).exists, "the screen had nothing left to look at")
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
         save("picture-review-6-marks-ready")
         element("pictureReview.later", in: app).tap()
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilExists(timeout: 10), "Not Now: every picture still waits")

@@ -55,20 +55,20 @@ final class LaunchUITests: XCTestCase {
         let title = element("tutorial.lesson", in: app)
         let next = element("tutorial.continue", in: app)
         XCTAssertTrue(title.waitUntilExists(timeout: 10))
-        XCTAssertEqual(title.label, "Scan the whole room")
+        XCTAssertEqual(title.label, "Let's try a scan")
         XCTAssertEqual(next.label, "Finish Room")
         XCTAssertFalse(next.isEnabled)
         for surface in ["Walls", "Floor", "Ceiling"] { element("tutorial.surface.\(surface)", in: app).tap() }
         attachScreenshot("tutorial-scan", of: app)
         next.tap()
 
-        XCTAssertEqual(title.label, "Keep a vent when you're unsure")
+        XCTAssertEqual(title.label, "Not sure which way the air goes?")
         element("tutorial.vent.Not Sure", in: app).tap()
         XCTAssertTrue(element("tutorial.feedback", in: app).label.contains("Vent kept"))
         attachScreenshot("tutorial-vent", of: app)
         next.tap()
 
-        XCTAssertEqual(title.label, "Choose which pictures go")
+        XCTAssertEqual(title.label, "Check pictures before uploading to LabKey")
         element("tutorial.picture.Name badge", in: app).tap()
         XCTAssertTrue(element("tutorial.feedback", in: app).label.contains("The badge stays"))
         attachScreenshot("tutorial-pictures", of: app)

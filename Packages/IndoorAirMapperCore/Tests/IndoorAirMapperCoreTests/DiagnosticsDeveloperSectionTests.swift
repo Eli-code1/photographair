@@ -69,7 +69,7 @@ final class DiagnosticsDeveloperSectionTests: XCTestCase {
     // MARK: Share Pictures for Research
 
     func testTheShareRowSaysItIsSeparateFromTheAutomaticUpload() {
-        XCTAssertEqual(PicturesForResearch.rowLine, "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to the lab.")
+        XCTAssertEqual(PicturesForResearch.rowLine, "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to LabKey.")
         XCTAssertEqual(PicturesForResearch.projectsHeader, "Projects")
         XCTAssertEqual(PicturesForResearch.countsLine(pictures: 12, answered: 3), "12 scan pictures, 3 vent pictures")
         let texts = AppMessage.settingsSharePictures.texts
