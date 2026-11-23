@@ -113,6 +113,8 @@ final class ScanFlowModel {
     /// Task b119: a copy of the room's scan from before this capture, taken when the capture had room
     /// data and its files went. A capture that saves nothing puts it back (`PreviousScanHold`).
     @ObservationIgnored private var heldScan: HeldScan?
+    /// Task b119, review finding 1: the hold and removal of the earlier scan while it runs.
+    @ObservationIgnored private var removal: Task<Bool, Never>?
     /// Task b119: true once a capture that saved nothing gave the room its earlier scan back.
     private(set) var earlierScanWasKept = false
     /// What the samples of the running capture cover so far.
@@ -231,6 +233,8 @@ final class ScanFlowModel {
 
     /// Decides whether this room may be scanned. Safe to call more than once.
     func prepare() async {
+        // Task b119, review finding 2: a scan that comes back from a capture that saved nothing is put back first.
+        await PendingScanRestore.wait(for: roomID)
         guard phase == .preparing else { return }
         do {
             let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
@@ -421,8 +425,23 @@ final class ScanFlowModel {
     /// says "not scanned" until the new scan is saved. Returns false when that failed.
     private func removePreviousScan(cancelling service: (any RoomCapturing)?) async -> Bool {
         captureHadRoomData = true
+        // Task b119, review finding 1: a restore asked for meanwhile waits for this to end.
+        let task = Task { @MainActor in await self.holdAndRemovePreviousScan(cancelling: service) }
+        removal = task
+        return await task.value
+    }
+
+    /// Task b119: the copy of the earlier scan first, then its files go. A flow that ended while the
+    /// copy was read removes nothing, so the room keeps its scan as it is.
+    private func holdAndRemovePreviousScan(cancelling service: (any RoomCapturing)?) async -> Bool {
         if heldScan == nil {
-            heldScan = await PreviousScanHold.hold(store: store, projectID: projectID, roomID: roomID)
+            let held = await PreviousScanHold.hold(store: store, projectID: projectID, roomID: roomID)
+            guard phase == .capturing || phase == .processing else {
+                AppLog.record("scan", "the scan ended while the earlier scan was being held; nothing was removed")
+                return false
+            }
+            heldScan = held
+            if let held { AppLog.record("scan", "earlier scan held bytes=\(held.byteCount)") }
         }
         AppLog.record("scan", "capture has room data, the previous scan of the room is removed\(heldScan == nil ? "" : " and held until the new one is saved")")
         do {
@@ -564,8 +583,8 @@ final class ScanFlowModel {
     /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was,
     /// and the session too, unless this flow made a scan that was not accepted.
     /// Task 64: a capture that runs leaves the room as it was until it has room data; from then
-    /// on the previous scan of the room is gone (see `beginNewScan`), so the room is left
-    /// without a scan. A room that "Scan as New Room" made is removed again when nothing of it
+    /// on the previous scan's files are gone (see `beginNewScan`). Task b119: a copy is held, and the
+    /// room gets that scan back (`restoreHeldScan`). A room that "Scan as New Room" made is removed again when nothing of it
     /// was captured (`settleRoomAfterUnsavedScan`). Once "Finish Room" was tapped the files of
     /// the scan are being saved, and the flow cannot be left until that is done.
     func cancel() {
@@ -614,23 +633,32 @@ final class ScanFlowModel {
         }
     }
 
-    /// Task b119: a capture that saved nothing gives the room its earlier scan back. What the vent
-    /// search of this capture found goes first, after its writes, so nothing of it lands on the files.
+    /// Task b119: a capture that saved nothing gives the room its earlier scan back. It waits for the
+    /// removal of that scan's files (review finding 1), then the vent search of this capture is dropped
+    /// and the marks written, so nothing of it lands on the files that come back. A new scan of the
+    /// room waits for this (`PendingScanRestore`, review finding 2). The model stays alive until it is done.
     private func restoreHeldScan() {
-        guard let held = heldScan else { return }
-        heldScan = nil
+        let removal = removal
+        let previous = PendingScanRestore.task(for: roomID)
         let store = store, projectID = projectID, roomID = roomID, pipeline = hvacPipeline
-        Task { [weak self] in
+        let task = Task { @MainActor in
+            await previous?.value
+            await removal?.value
+            guard let held = self.heldScan else { return }
+            self.heldScan = nil
             await pipeline.dropScan(of: roomID)
+            await HVACScanMarkStore.flush()
             do {
                 try await PreviousScanHold.restore(held, store: store, projectID: projectID, roomID: roomID, at: Date())
                 HVACScanMarkStore.forget(roomID)
-                self?.earlierScanWasKept = true
+                self.earlierScanWasKept = true
                 AppLog.record("scan", "the earlier scan of the room is back after a capture that saved nothing")
             } catch {
+                HVACScanMarkStore.forget(roomID)
                 AppLog.record("scan", "the earlier scan could not be put back: \(String(describing: error).prefix(200))")
             }
         }
+        PendingScanRestore.register(task, for: roomID)
     }
 
     // MARK: - After the capture
@@ -975,5 +1003,29 @@ final class ScanFlowModel {
         }
         return ScanError.roomProcessingFailed(reason: "an unexpected error happened").errorDescription
             ?? "The room scan could not be processed. Try scanning the room again."
+    }
+}
+
+/// Task b119, review finding 2: the restores of earlier scans still running, by room. A new scan of
+/// the room waits for its restore, so the restore never writes over a capture that has begun.
+@MainActor
+enum PendingScanRestore {
+    private static var tasks: [UUID: Task<Void, Never>] = [:]
+
+    static func task(for roomID: UUID) -> Task<Void, Never>? { tasks[roomID] }
+
+    static func register(_ task: Task<Void, Never>, for roomID: UUID) {
+        tasks[roomID] = task
+        Task { @MainActor in
+            await task.value
+            if tasks[roomID] == task { tasks[roomID] = nil }
+        }
+    }
+
+    static func wait(for roomID: UUID) async {
+        while let task = tasks[roomID] {
+            await task.value
+            if tasks[roomID] == task { tasks[roomID] = nil }
+        }
     }
 }

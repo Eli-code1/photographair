@@ -179,7 +179,7 @@ public enum ScanRules {
 
     public static let alignmentSuspectMessage = "Scan the room again, slowly, for at least 15 seconds. "
         + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot. "
-        + "This scan is kept until a new one is saved."
+        + "If a new scan is cancelled or fails, this one comes back."
 
     /// The first button is "Continue" for a scan that could not be checked.
     private static let continueFirst = "Continue, then check the positions in Review in 3D. "
@@ -268,7 +268,7 @@ public enum ScanRules {
 
     /// Shown before a scan of a room that already has one.
     public static let replacesScanNote = "This room already has a scan, and the new one takes its place once it's "
-        + "saved (cancel the new scan and the room keeps the one it has)."
+        + "saved (cancel the new scan and the earlier one comes back)."
 
     /// Task b119: under the message of a new scan that failed or was cancelled, when the room got its scan back.
     public static let earlierScanKeptNote = "Your earlier scan of this room is kept."

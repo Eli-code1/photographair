@@ -417,6 +417,25 @@ class ProjectStoringConformanceTests: XCTestCase {
         try await store.saveArtifact(Data([8]), kind: .usdz, projectID: project.id, roomID: room.id)
     }
 
+    /// Task b119, review finding 10: the bytes of a file and of a thumbnail read back, on every store and through a wrapper.
+    func testArtifactsAndThumbnailsReadBack() async throws {
+        let inner = try makeStore()
+        for store in [inner, ForwardingProjectStore(inner) as any ProjectStoring] {
+            let (project, room) = try await makeProjectAndRoom(store)
+            let candidate = UUID()
+            try await store.saveArtifact(Data([5, 6]), kind: .worldMap, projectID: project.id, roomID: room.id)
+            try await store.saveCandidateThumbnail(Data([9]), candidateID: candidate, projectID: project.id, roomID: room.id)
+            let map = await store.loadArtifact(.worldMap, projectID: project.id, roomID: room.id)
+            let missing = await store.loadArtifact(.usdz, projectID: project.id, roomID: room.id)
+            let thumbnail = await store.loadCandidateThumbnail(candidateID: candidate, projectID: project.id, roomID: room.id)
+            let noThumbnail = await store.loadCandidateThumbnail(candidateID: UUID(), projectID: project.id, roomID: room.id)
+            XCTAssertEqual(map, Data([5, 6]))
+            XCTAssertNil(missing)
+            XCTAssertEqual(thumbnail, Data([9]))
+            XCTAssertNil(noThumbnail)
+        }
+    }
+
     func testDeletingInAnUnknownRoomThrowsRoomNotFound() async throws {
         let store = try makeStore()
         let (project, _) = try await makeProjectAndRoom(store)

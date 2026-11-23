@@ -55,16 +55,37 @@ extension ReviewPicture {
 }
 
 extension ReviewPicture {
-    /// Task b119: the sidecar next to an answered picture says the person answered Not a Vent.
+    /// Task b119: the sidecar next to an answered picture says the person answered Not a Vent. Read
+    /// once per file and its bytes (review finding 8): the grid asks on every redraw.
     var isAnsweredNotAVent: Bool {
         guard kind == .answeredPicture else { return false }
-        let sidecar = url.deletingPathExtension().appendingPathExtension("json")
-        guard let data = try? Data(contentsOf: sidecar),
-              let answer = try? JSONDecoder().decode(AnsweredOutcome.self, from: data) else { return false }
-        return answer.outcome == HVACAnswerOutcome.rejected.rawValue
+        return AnsweredOutcomeCache.shared.isNotAVent(self)
+    }
+}
+
+/// Task b119: what each answered picture's sidecar says, by the picture's path and bytes.
+final class AnsweredOutcomeCache: @unchecked Sendable {
+    static let shared = AnsweredOutcomeCache()
+    private let lock = NSLock()
+    private var known: [String: Bool] = [:]
+
+    func isNotAVent(_ picture: ReviewPicture) -> Bool {
+        let key = picture.relativePath + "#" + picture.sha256
+        lock.lock()
+        if let value = known[key] { lock.unlock(); return value }
+        lock.unlock()
+        let sidecar = picture.url.deletingPathExtension().appendingPathExtension("json")
+        var value = false
+        if let data = try? Data(contentsOf: sidecar), let answer = try? JSONDecoder().decode(Outcome.self, from: data) {
+            value = answer.outcome == HVACAnswerOutcome.rejected.rawValue
+        }
+        lock.lock()
+        known[key] = value
+        lock.unlock()
+        return value
     }
 
-    private struct AnsweredOutcome: Decodable {
+    private struct Outcome: Decodable {
         let outcome: String
     }
 }

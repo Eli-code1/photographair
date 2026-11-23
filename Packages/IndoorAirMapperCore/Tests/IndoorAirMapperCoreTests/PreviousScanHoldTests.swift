@@ -80,7 +80,8 @@ final class PreviousScanHoldTests: XCTestCase {
         let candidates = await store.loadArtifact(.hvacCandidates, projectID: projectID, roomID: roomID)
         let rawData = await store.loadArtifact(.capturedRoomData, projectID: projectID, roomID: roomID)
         let newThumbnail = await store.loadCandidateThumbnail(candidateID: newCandidate, projectID: projectID, roomID: roomID)
-        XCTAssertNotEqual(candidates, Data([7]))
+        XCTAssertEqual(candidates, held.artifacts[.hvacCandidates])
+        XCTAssertNotNil(candidates)
         XCTAssertNil(rawData, "the scan before had no raw data, so none of the failed capture's may stay")
         XCTAssertNil(newThumbnail)
     }

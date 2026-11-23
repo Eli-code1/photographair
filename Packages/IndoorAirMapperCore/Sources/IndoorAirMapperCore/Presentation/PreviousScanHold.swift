@@ -1,6 +1,8 @@
 import Foundation
 
-/// Task b119: the scan of a room that a new capture replaces, kept until the new scan is saved.
+/// Task b119: the scan of a room that a new capture replaces, held in memory until the new scan is
+/// saved. The copy lives as long as the app does (review finding 3): holding the files on disk, so a
+/// copy survives the app being closed during the capture, is a follow-up.
 ///
 /// Found in Eli's basement on build 91 (2026-11-22): a 113 second scan was saved, Scan Again
 /// removed it two seconds into the next capture, that capture failed five seconds later, and the
@@ -14,6 +16,11 @@ public struct HeldScan: Equatable, Sendable {
     public var geometry: RoomGeometry?
     public var artifacts: [RoomArtifact: Data]
     public var thumbnails: [UUID: Data]
+
+    /// For the recorder: what the copy holds in memory.
+    public var byteCount: Int {
+        artifacts.values.reduce(0) { $0 + $1.count } + thumbnails.values.reduce(0) { $0 + $1.count }
+    }
 }
 
 public enum PreviousScanHold {

@@ -183,7 +183,11 @@ final class HVACDetectionPipeline {
     /// the files that come back, and the list reads them from the file again.
     func dropScan(of roomID: UUID) async {
         if currentRoom?.roomID == roomID { stop() }
-        await saveTask?.value
+        // Review finding 4: a save can queue another while it runs, so wait until none is left.
+        while let task = saveTask {
+            await task.value
+            if saveTask == task { break }
+        }
         memory[roomID] = nil
         if currentRoom?.roomID == roomID {
             crops.removeAll()

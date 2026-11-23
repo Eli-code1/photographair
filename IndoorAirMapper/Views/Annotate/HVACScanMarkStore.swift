@@ -76,6 +76,14 @@ enum HVACScanMarkStore {
         await lastWrite?.value
     }
 
+    /// Task b119, review finding 5: every write queued so far is done.
+    static func flush() async {
+        while let write = lastWrite {
+            await write.value
+            if lastWrite == write { break }
+        }
+    }
+
     /// Task b119: the earlier scan came back with its own marks file, so the copy here is read again.
     static func forget(_ roomID: UUID) {
         memory[roomID] = nil

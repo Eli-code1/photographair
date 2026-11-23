@@ -444,6 +444,10 @@ a result. Only from that moment are the files of the previous scan removed and t
 "not scanned"; the HVAC search and the dataset pictures start then too. A room that "Scan as
 New Room" made is removed again when its scan ends (cancel or failure) before any room data; with
 room data it stays as "not scanned", with what the attempt saved. There is no "failed" status.
+Task b119: a room that had a scan gets it back when the new capture is cancelled or fails after room data. The scan
+flow holds a copy of its files in memory (`PreviousScanHold`) before they go, and writes it back once the vent search
+of the failed capture has stopped; a new scan of the room waits for that (`PendingScanRestore`). The copy lives as long
+as the app does: if the app is closed during the capture, the room is left "not scanned" as before.
 The self test `comeBack` ends with a new scan after the come back ("comeBack newScan").
 
 ## What a person hits while placing (build 78)

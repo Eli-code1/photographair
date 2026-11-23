@@ -62,4 +62,19 @@ final class HVACRejectedInPlaceTests: XCTestCase {
         places.remember(answered.id, in: before)
         XCTAssertEqual(places.apply(to: before), before, "only a row that the list shows as rejected moves")
     }
+
+    /// Review finding 7: likely A, B, C; B answered Not a Vent, then A answered Vent and gone. B stays above C.
+    func testTheRowStaysAboveTheRowsItWasAboveWhenARowAboveItLeaves() throws {
+        let built = try list()
+        let rows = built.likely + built.lessLikely
+        XCTAssertEqual(rows.count, 3)
+        let (a, b, c) = (rows[0], rows[1], rows[2])
+        var places = HVACRejectedInPlace()
+        places.remember(b.id, in: HVACCandidateList(likely: [a, b, c]))
+        var rejected = b
+        rejected.rejectedBefore = UUID()
+        let shown = places.apply(to: HVACCandidateList(likely: [c], lessLikely: [rejected]))
+        XCTAssertEqual(shown.likely.map(\.id), [b.id, c.id])
+        XCTAssertEqual(shown.lessLikely, [])
+    }
 }

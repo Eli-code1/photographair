@@ -87,7 +87,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         }
 
         placed = setAsideTilesAroundOthers(placed, setAside: &result.setAside, originals: candidates)
-        placed = joinParts(placed, setAside: &result.setAside, originals: candidates)
+        placed = joinParts(placed, setAside: &result.setAside, originals: candidates, marked: marked)
         // Task 55 (review B, I2): the size limit and the tile rule once more, for what was joined.
         placed = placed.filter { entry in
             guard max(entry.candidate.widthMeters, entry.candidate.heightMeters) > HVACDetectionConstants.maximumPlausibleSideMeters else { return true }
@@ -177,7 +177,8 @@ public struct HVACCandidateSelection: Equatable, Sendable {
     private static func joinParts(
         _ placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)],
         setAside: inout [HVACSetAsideCandidate],
-        originals: [HVACCandidate]
+        originals: [HVACCandidate],
+        marked: Set<UUID> = []
     ) -> [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] {
         let withParts = placed.indices.compactMap { index in placed[index].candidate.asPart.map { (index: index, part: $0) } }
         guard withParts.count > 1 else { return placed }
@@ -201,7 +202,9 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             }
             for members in bySurface.values where members.count > 1 {
                 let indices = members.map { withParts[$0].index }
-                guard let keeper = indices.max(by: { isSeenLess(placed[$0].candidate, than: placed[$1].candidate) }) else { continue }
+                // Task b119, review finding 6: a part the person tapped is the one that stays, with the union's size.
+                guard let keeper = indices.first(where: { marked.contains(placed[$0].candidate.id) })
+                    ?? indices.max(by: { isSeenLess(placed[$0].candidate, than: placed[$1].candidate) }) else { continue }
                 let union = HVACPartUnion.union(of: members.map { withParts[$0].part })
                 guard members.allSatisfy({ hasGrilleStructure(candidateOf($0)) })
                     || union.longSide <= HVACDetectionConstants.maximumPlausibleSideMeters else { continue }

@@ -10,6 +10,8 @@ public struct HVACRejectedInPlace: Equatable, Sendable {
     public struct Place: Equatable, Sendable {
         public var section: Section
         public var index: Int
+        /// Review finding 7: the rows above it then, nearest last, so it stays after the nearest one still listed.
+        public var above: [UUID]
     }
 
     /// By candidate, where its row was when it was answered.
@@ -20,9 +22,9 @@ public struct HVACRejectedInPlace: Equatable, Sendable {
     /// Before the answer is saved: where the row is now.
     public mutating func remember(_ candidateID: UUID, in list: HVACCandidateList) {
         if let index = list.likely.firstIndex(where: { $0.id == candidateID }) {
-            places[candidateID] = Place(section: .likely, index: index)
+            places[candidateID] = Place(section: .likely, index: index, above: list.likely[..<index].map(\.id))
         } else if let index = list.lessLikely.firstIndex(where: { $0.id == candidateID }) {
-            places[candidateID] = Place(section: .lessLikely, index: index)
+            places[candidateID] = Place(section: .lessLikely, index: index, above: list.lessLikely[..<index].map(\.id))
         }
     }
 
@@ -45,9 +47,15 @@ public struct HVACRejectedInPlace: Equatable, Sendable {
             } else {
                 continue
             }
+            func position(in rows: [HVACCandidateRow]) -> Int {
+                for id in place.above.reversed() {
+                    if let previous = rows.firstIndex(where: { $0.id == id }) { return previous + 1 }
+                }
+                return 0
+            }
             switch place.section {
-            case .likely: result.likely.insert(row, at: min(place.index, result.likely.count))
-            case .lessLikely: result.lessLikely.insert(row, at: min(place.index, result.lessLikely.count))
+            case .likely: result.likely.insert(row, at: position(in: result.likely))
+            case .lessLikely: result.lessLikely.insert(row, at: position(in: result.lessLikely))
             }
         }
         return result
