@@ -52,6 +52,8 @@ final class PictureCheckReminderUITests: XCTestCase {
             element("project.checkPictures", in: app).tap()
             let tally = element("pictureReview.tally", in: app)
             XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally), "the room's own Check Pictures opens")
+            XCTAssertTrue(tally.label.contains("will upload to LabKey"))
+            save("reminder-picture-grid-\(look.name)", app)
             if look.name == "light" {
                 // Not Now leaves every picture waiting, so the line stays.
                 element("pictureReview.later", in: app).tap()

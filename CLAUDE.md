@@ -7,6 +7,7 @@ anything stale every time a build is made. If something here contradicts the cod
 A native iPad app (Swift, SwiftUI, RoomPlan, ARKit, RealityKit, Vision, Core ML) for documenting indoor air sampling in
 rooms. University research, published as PhotographAir, distributed by TestFlight. The owner is an amateur hobbyist:
 plain language, tables, no em dashes anywhere (code comments, docs, screens, reports).
+For pictures, use "upload to LabKey" in the app and tester instructions. When LabKey uploads are off, describe the separate sharing choice plainly.
 
 ## Layout
 - `Packages/IndoorAirMapperCore`: the pure Swift package with every decision and rule. Tested with

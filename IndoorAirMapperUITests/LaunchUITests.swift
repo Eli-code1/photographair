@@ -55,7 +55,7 @@ final class LaunchUITests: XCTestCase {
         let title = element("tutorial.lesson", in: app)
         let next = element("tutorial.continue", in: app)
         XCTAssertTrue(title.waitUntilExists(timeout: 10))
-        XCTAssertEqual(title.label, "Let's try a scan")
+        XCTAssertEqual(title.label, "Let's practice a scan")
         XCTAssertEqual(next.label, "Finish Room")
         XCTAssertFalse(next.isEnabled)
         for surface in ["Walls", "Floor", "Ceiling"] { element("tutorial.surface.\(surface)", in: app).tap() }

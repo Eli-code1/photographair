@@ -29,7 +29,7 @@ saved on the iPad, and, if you agree, sent to the research lab.
    screen and the project screen also say how many pictures wait, with **Check Pictures** right under the line, and
    Settings shows "12 pictures wait for your check" until you do. The iPad suggests which pictures to keep here.
    Tap a picture in the grid to switch its mark. Open its larger preview if you need a closer look.
-   **Done** approves all pictures marked to go and keeps the others on your device. New pictures from a later scan need their own check.
+   **Done** approves any pictures marked for upload to LabKey and keeps the others on your iPad. New pictures from a later scan need their own check.
 
 ## Keeping your rooms safe
 
