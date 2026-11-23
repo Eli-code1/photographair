@@ -25,8 +25,8 @@ saved on the iPad, and, if you agree, sent to the research lab.
 5. **Place the sampler.** In Review in 3D, **Suggest a Spot** shows where the app would put it, and you can move it.
 6. **CO2 (optional).** On the room's CO2 page, **Start a Reading** with the Aranet4 in the room. The app works out
    roughly how quickly air exchanges between the room and its surroundings.
-7. **Check pictures.** If you agreed to send, a card on the room's screen opens **Check Pictures**. The scan-finished
-   screen and the project screen also say how many pictures wait, with **Check Pictures** right under the line, and
+7. **Review pictures.** If you agreed to send, a card on the room's screen opens **Review Pictures**. The scan-finished
+   screen and the project screen also say how many pictures wait, with **Review Pictures** right under the line, and
    Settings shows "12 pictures wait for your check" until you do. The iPad suggests which pictures to keep here.
    Tap a picture in the grid to switch its mark. Open its larger preview if you need a closer look.
    **Done** approves any pictures marked for upload to LabKey and keeps the others on your iPad. New pictures from a later scan need their own check.

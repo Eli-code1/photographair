@@ -1,13 +1,13 @@
 import Foundation
 
-/// The owner, 2026-10-27: the room's Check pictures card and screen. A picture goes to the lab only
+/// The owner, 2026-10-27: the room's Review pictures card and screen. A picture goes to the lab only
 /// after someone looked at it here (`PictureReview`).
 public enum PictureReviewText {
     public static func cardTitle(sendingToLab: Bool) -> String {
-        sendingToLab ? "Check pictures before uploading to LabKey" : "Check pictures before sharing"
+        sendingToLab ? "Review pictures before uploading to LabKey" : "Review pictures before sharing"
     }
-    public static let cardButton = "Check Pictures"
-    public static let screenTitle = "Check pictures"
+    public static let cardButton = "Review Pictures"
+    public static let screenTitle = cardButton
     public static let screenHint = "Look through the grid. Tap a picture to keep it on this iPad if it shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information."
     public static let looking = "Looking through the pictures"
     public static let loadingPictures = "Loading pictures"
@@ -21,7 +21,7 @@ public enum PictureReviewText {
     public static let doneButton = "Done"
     public static let laterButton = "Not Now"
     public static let openPreview = "Open larger preview"
-    public static let previewTitle = "Check this picture"
+    public static let previewTitle = "Review this picture"
     public static let closePreview = "Close"
     public static let keepPicture = "Keep on This iPad"
     public static let approveUpload = "Allow Upload to LabKey"

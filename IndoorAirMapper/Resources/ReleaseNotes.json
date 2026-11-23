@@ -4,7 +4,7 @@
     "date": "2026-11-22",
     "title": "Safer sending and saving",
     "lines": [
-      "Check Pictures can show a picture larger before you mark it, and Done still saves your marks for the whole grid.",
+      "Review Pictures can show a picture larger before you mark it, and Done still saves your marks for the whole grid.",
       "A picture you mark to stay on the iPad while a send is under way stays on the iPad.",
       "If a file changes during a send, like a CO2 reading that's still going, it goes in the next send and the rest carries on.",
       "A big room that takes a while to work out after Finish gets the time it needs, so its scan isn't lost.",
@@ -13,7 +13,7 @@
     "highlights": [
       {
         "image": "whatsnew-grid-marks",
-        "title": "Check pictures in the grid",
+        "title": "Review pictures in the grid",
         "text": "Tap a picture to keep it on the iPad, open any one larger with its corner button, and tap Done to save your marks."
       }
     ]
@@ -23,8 +23,8 @@
     "date": "2026-11-22",
     "title": "A reminder to check pictures",
     "lines": [
-      "When pictures wait for your check, the scan-finished screen and the project screen say how many, with Check Pictures right there. Settings no longer says everything's sent while any wait.",
-      "Check Pictures shows which pictures will upload to LabKey, and a new scan's pictures wait for their own check.",
+      "When pictures wait for your check, the scan-finished screen and the project screen say how many, with Review Pictures right there. Settings no longer says everything's sent while any wait.",
+      "Review Pictures shows which pictures will upload to LabKey, and a new scan's pictures wait for their own check.",
       "A vent low on a wall whose face slants out, like a grille on a box at the foot of the wall, stays on the wall at its slant instead of lying flat on the floor.",
       "If you said no to location, the room screen has Turn On Location, so the next scan saves where the room is.",
       "The vents after a scan read as one group, and the vent buttons read clearly in dark mode."
@@ -33,7 +33,7 @@
       {
         "image": "whatsnew-check-reminder",
         "title": "A reminder to check pictures",
-        "text": "After a scan you see how many pictures wait for your check, with Check Pictures right there."
+        "text": "After a scan you see how many pictures wait for your check, with Review Pictures right there."
       }
     ]
   },
@@ -46,7 +46,7 @@
       "After a scan, Vents Kept counts the vents you kept, and Possible Vents lists the ones still to answer.",
       "Each room saves where the iPad was when its scan started, so the lab can link rooms to their building. The privacy screen asks again once to say so.",
       "A room's screen starts with Scan Room until the room has a scan, since everything else builds on it.",
-      "The iPad looks through new pictures ahead of time, so Check Pictures opens ready. You still approve every picture before it uploads to LabKey.",
+      "The iPad looks through new pictures ahead of time, so Review Pictures opens ready. You still approve every picture before it uploads to LabKey.",
       "A vent the scan measured as leaning is drawn at its angle, and windows show their glass, flat when closed and tilted in when open.",
       "A sampler's details show its intake height above the floor and what it stands on.",
       "On an iPhone, placing a sampler or vent no longer covers the 3D view.",

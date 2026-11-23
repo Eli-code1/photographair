@@ -65,7 +65,7 @@ final class PictureReviewUITests: XCTestCase {
         let openPreview = element("pictureReview.preview", in: app)
         XCTAssertTrue(openPreview.exists)
         openPreview.tap()
-        let preview = app.navigationBars["Check this picture"]
+        let preview = app.navigationBars["Review this picture"]
         XCTAssertTrue(preview.waitUntilExists(timeout: 5))
         let approve = element("pictureReview.approve", in: app)
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: approve, timeout: 5))

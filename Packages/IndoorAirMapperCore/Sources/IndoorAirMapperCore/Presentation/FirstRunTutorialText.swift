@@ -9,9 +9,9 @@ public enum FirstRunTutorialText {
     public static let returnFeedback = "Use Air goes in when the vent pulls air out of the room."
     public static let unknownFeedback = "Vent kept. You can set the airflow later in Review in 3D."
     public static let rejectedFeedback = "Not a Vent marks the picture with an X. If it's a vent and you're unsure about the air, tap Not Sure."
-    public static let picturesTitle = "Check pictures before uploading to LabKey"
+    public static let picturesTitle = "Review pictures before uploading to LabKey"
     public static let picturesPrompt = "Look through the pictures. Tap the one with the name badge to keep it on your iPad."
-    public static let picturesComplete = "The badge stays on this iPad. In Check Pictures, Done approves any pictures marked for upload to LabKey."
+    public static let picturesComplete = "The badge stays on this iPad. In Review Pictures, Done approves any pictures marked for upload to LabKey."
 
     static let allTexts = [
         title, scanTitle, scanPrompt, scanComplete, ventTitle, ventPrompt, supplyFeedback,

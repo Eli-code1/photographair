@@ -4,7 +4,7 @@ import XCTest
 
 /// Task b114. The owner, 2026-11-20: "I forgot to check pictures. Can you please implement this as a feature such that
 /// there is a reminder or smth so people don't forget to check picture?" The scan-finished screen and the project screen
-/// say how many pictures wait for a check, with Check Pictures right there, and Settings no longer says "Everything
+/// say how many pictures wait for a check, with Review Pictures right there, and Settings no longer says "Everything
 /// sent" while any wait. Nothing here lets a picture go: a person still looks at each one and taps Done.
 final class PictureCheckReminderTests: XCTestCase {
     private func makeRoom(_ label: String = "reminder") throws -> URL {
@@ -136,7 +136,7 @@ final class PictureCheckReminderTests: XCTestCase {
     }
 
     func testTheButtonIsTheRoomScreensButton() {
-        XCTAssertEqual(PictureCheckReminder.button, "Check Pictures")
+        XCTAssertEqual(PictureCheckReminder.button, "Review Pictures")
         XCTAssertEqual(PictureCheckReminder.button, PictureReviewText.cardButton)
     }
 
@@ -181,7 +181,7 @@ final class PictureCheckReminderTests: XCTestCase {
         }
     }
 
-    // MARK: Check Pictures from the scan-finished screen
+    // MARK: Review Pictures from the scan-finished screen
 
     func testCheckPicturesFromTheScanOpensOnTheRoomScreenRightAfter() {
         let roomID = UUID()
