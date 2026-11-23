@@ -100,12 +100,14 @@ struct ScanCompleteView: View {
                     .frame(maxWidth: Self.ventsWidth)
             }
             // Task b114 (the owner, 2026-11-20: "I forgot to check pictures"): said here, while the person still stands
-            // in the room and remembers who was in it. One calm line and a blue text action, as Scan Again is.
+            // in the room and remembers who was in it. One calm line and, build 92, a small grey outlined button:
+            // plainly tappable, and secondary to the buttons under it.
             if picturesWaiting > 0 {
                 VStack(spacing: 8) {
                     Text(PictureCheckReminder.scanLine(waiting: picturesWaiting))
                         .accessibilityIdentifier("scan.picturesWaiting")
-                    Button(PictureCheckReminder.button, action: onCheckPictures)
+                    Button(PictureCheckReminder.button, systemImage: "person.crop.rectangle.badge.xmark", action: onCheckPictures)
+                        .buttonStyle(.bordered)
                         .disabled(isCheckingPosition)
                         .accessibilityIdentifier("scan.checkPictures")
                 }
