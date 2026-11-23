@@ -124,7 +124,8 @@ final class HVACCandidateReviewModel {
             let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
             dismissedCandidates = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
             scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
-            list = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
+            let tappedSetAside = await pipeline.markedSetAside(markedIDs, projectID: projectID, roomID: roomID)
+            list = buildList(HVACCandidate.addingThumbnailFacts(to: candidates + tappedSetAside, from: sources.values.map(\.info)))
             revision += 1
             // Task 66: the reasons are not on the user's screens; they stay in the recorder.
             for row in rows {
@@ -156,7 +157,8 @@ final class HVACCandidateReviewModel {
             let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
             dismissedCandidates = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
             scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
-            let next = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
+            let tappedSetAside = await pipeline.markedSetAside(markedIDs, projectID: projectID, roomID: roomID)
+            let next = buildList(HVACCandidate.addingThumbnailFacts(to: candidates + tappedSetAside, from: sources.values.map(\.info)))
             guard next != list else { return }
             list = next
             revision += 1
@@ -352,9 +354,13 @@ final class HVACCandidateReviewModel {
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         HVACCandidateListBuilder.build(
             candidates: candidates, context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
-            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates
+            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates,
+            marked: markedIDs
         )
     }
+
+    /// Task b119: the candidates the person tapped during the scan, kept whatever the rules for offering say.
+    private var markedIDs: Set<UUID> { Set(scanMarks.map(\.candidateID)) }
 
     /// Only the resolved candidate changes, so the list is rebuilt without it instead of read again.
     private func removeFromList(_ candidateID: UUID) async {

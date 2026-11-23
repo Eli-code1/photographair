@@ -111,12 +111,14 @@ public enum HVACCandidateListBuilder {
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current,
-        dismissedDuringScan: [HVACCandidate] = []
+        dismissedDuringScan: [HVACCandidate] = [],
+        marked: Set<UUID> = []
     ) -> HVACCandidateList {
         var numbering = HVACCandidateNumbering()
         return build(
             candidates: candidates, context: context, annotations: annotations, geometry: geometry, numbering: &numbering,
-            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale, dismissedDuringScan: dismissedDuringScan
+            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale, dismissedDuringScan: dismissedDuringScan,
+            marked: marked
         )
     }
 
@@ -136,7 +138,8 @@ public enum HVACCandidateListBuilder {
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current,
-        dismissedDuringScan: [HVACCandidate] = []
+        dismissedDuringScan: [HVACCandidate] = [],
+        marked: Set<UUID> = []
     ) -> HVACCandidateList {
         // Task 58: a candidate dismissed during the scan is listed only in its own group.
         let dismissedIDs = Set(dismissedDuringScan.map(\.id))
@@ -147,9 +150,10 @@ public enum HVACCandidateListBuilder {
         // list any more (it leaves hvac-candidates.json when rejected) is listed from its record.
         let rules = HVACCandidateRoomRules(geometry: geometry)
         let unresolved = candidates
-            .filter { $0.status == .stable && isFinite($0) }
+            // Task b119: a candidate the person tapped is listed even when a save set it aside.
+            .filter { ($0.status == .stable || marked.contains($0.id)) && isFinite($0) }
             .filter { !HVACRoomMemory.isNearSavedVent($0, in: annotations) }
-        let selection = HVACCandidateSelection.select(unresolved, rules: rules)
+        let selection = HVACCandidateSelection.select(unresolved, rules: rules, marked: marked)
         let listable = selection.kept
         // Task 67: the wall vents kept behind furniture, for their Why.
         var behindFurniture = selection.behindFurniture
