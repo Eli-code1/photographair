@@ -89,6 +89,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     // Task 69, 70: the What's new card on the first screen. Design E cut the Release Notes page.
     case releaseNotesWhatsNew
+    case firstRunPractice
     // Task 68: a room whose air could mostly not be estimated.
     case reviewAirNotEstimated
     // Task 66: the type as one picture question, and the group of what was tapped during the scan.
@@ -215,7 +216,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnsweredPictures:
             return .information
         // Task 69.
-        case .releaseNotesWhatsNew:
+        case .releaseNotesWhatsNew, .firstRunPractice:
             return .information
         // Task 68.
         case .reviewAirNotEstimated:
@@ -321,7 +322,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
-        case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo, .releaseNotesWhatsNew:
+        case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo, .releaseNotesWhatsNew, .firstRunPractice:
             return .firstScreen
         // Task 53.
         case .captureFindAgainLater:
@@ -531,6 +532,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 69.
         case .releaseNotesWhatsNew: return [ReleaseNotesText.whatsNewTitle, ReleaseNotesText.continueButton]
+        case .firstRunPractice: return FirstRunTutorialText.allTexts
         case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         // Task 66.
         case .ventAirQuestion:
