@@ -1,0 +1,41 @@
+# Build 91 iPad field test
+
+## Owner feedback and acceptance checks
+
+| # | Report | Verification |
+|---|---|---|
+| 1 | A completed scan asked for another scan. | Keep usable geometry available. A cancelled or failed replacement leaves the previous scan and its decisions available. A position warning explains which actions remain available. |
+| 2 | Rejecting a proposed vent made its picture disappear. | The picture stays visible with an X and an accessible rejected label. |
+| 3 | Check Pictures took too long. | The automatic people and text checks stop blocking the grid after five seconds. The notice explains incomplete checks, and Done saves the current marks. |
+| 4 | Vent proposals were often incorrect. | Measure precision and recall on separate buildings. Review errors on switches, outlets and other vent-like fixtures. |
+| 5 | Pictures marked Not a Vent appeared as vent pictures. | Show these pictures under Scan pictures. Preserve the recorded answer for evaluation. |
+| 6 | Too many clear pictures were marked to stay. | Compare people and text suggestions with labeled pictures, including photos that should stay. |
+| 7 | Not Sure seemed to discard a vent. | Retain one vent with unknown airflow and confirm it survives reopening the room. |
+| 8 | Inspect the uploaded basement record. | Use the upload and its matching flight log to reproduce the scan and vent issues. Keep the room as an evaluation case. |
+| 9 | First install needs an interactive, design-reviewed tutorial. | Practice scan coverage, a vent decision and a picture decision using examples. Provide Skip and a way to reopen it in Settings. |
+| 10 | Check other iPad flows. | Exercise CO2, exports, 3D review, project and room actions, Settings and sync. Record simulator and device results. |
+
+## Independent basement findings
+
+The upload viewer and a flight log from the same iPad identify build 91 and the November 22 basement session.
+
+- The 113-second first capture reached RoomPlan processing and completed. The room binder later kept a mapped world map. The wall-alignment check classified the room as serious, while the floor was within about 3 cm of the model.
+- The replacement began and removed the earlier scan as soon as the camera produced data. About four seconds later that replacement failed. The app then recorded the room as unscanned. This is a separate event from the first capture finishing.
+- A later 51-second capture completed and also received the wall-alignment warning. The app recorded a Not Sure answer during capture. The final upload viewer shows zero saved vents.
+- The lab viewer shows 73 pictures, including 71 scan pictures and two photos labeled Not a vent under Vent answers. One crop looks like a wall switch or cover. The other has a narrow, dark shape with too little visual context to identify confidently. The flight log records four rejected answers. The uploaded subset cannot establish the detector's overall accuracy.
+
+The raw flight log, home imagery and room identifiers stay outside the repository.
+
+## Detector evidence
+
+The first shipped vent detector and the current detector were trained on generated pictures. On an earlier real scan benchmark, the second model found 18 of 73 labeled sightings and the current model found 26, at a box overlap cutoff of 0.5. The current model still missed 47 sightings. That set comes from the owner's rooms, so it measures those rooms only. The three checkpoints are available in the history of the bundled model. [Vent detector history and evaluation](VENT-DETECTOR.md)
+
+Claude's separate review of the basement candidate log traced all four recorded rejections to rectangle-only suggestions ranked low. It also found that the trained detector saw a duct register that did not make it through placement. The acceptance checks should measure the model's boxes, the rectangle suggestions, and the final offered list on the same real frames.
+
+Use labeled generated photos to smoke-test people, text, vents and look-alikes. For a vent comparison, label camera frames by building and room, and keep every view of the same physical fixture on the same side of the split. Include distant, partly occluded and slanted vents as well as switches, outlets, lights and blinds. Keep the basement and other owner rooms for evaluation.
+
+## Check Pictures on public photographs
+
+On the Mac, the app's Vision requests ran on 128 COCO photos (61 with a person annotation and 67 without one). The current people rule found 53 of 61 and marked 15 of 67 without a person annotation. Face, hand and body requests alone found 51 of 61 and marked 3 of 67 without a person annotation. Requiring the segmentation flag twice in different orientations found 52 of 61 and marked 13 of 67 without a person annotation. Each change missed additional labeled people. These are general photos and the labels do not cover every incidental person, reflection or partial figure. [COCO128 photos and annotations](https://docs.ultralytics.com/datasets/detect/coco128/)
+
+Among the 61 photos with COCO-Text annotations, 15 had a legible word of at least three letters or digits. The current OCR rule found 7 of those 15 and flagged 8 of the remaining 46. Raising the confidence threshold from 0.3 to 0.5 found the same 7 and flagged 5 of the remaining 46 in this first sample. A separate labeled sample and an iPad run are needed to confirm this would help with real room pictures. [COCO-Text annotations](https://bgshih.github.io/cocotext/)
