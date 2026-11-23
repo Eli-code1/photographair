@@ -239,8 +239,11 @@ struct HVACCandidateReviewView: View {
                         Text(row.placeAndSizeText)
                             .font(.headline)
                             .accessibilityIdentifier("hvacReview.dismissedPlace.\(row.number)")
-                        Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
+                        Button {
                             Task { await model.bringBackDismissed(row) }
+                        } label: {
+                            Label(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward")
+                                .labelStyle(.titleAndIcon)
                         }
                         .buttonStyle(.bordered)
                         .foregroundStyle(HVACCandidateRowView.greyButtonLabel)
@@ -373,13 +376,14 @@ struct HVACCandidateRowView: View {
                         VStack(alignment: .leading, spacing: 8) { decisionButtons }
                     } else {
                         ViewThatFits(in: .horizontal) {
-                            HStack { decisionButtons.fixedSize() }
+                            HStack(alignment: .center, spacing: 8) { decisionButtons.fixedSize() }
                             VStack(alignment: .leading, spacing: 8) { decisionButtons }
                         }
                     }
                 }
                 // A button's words wrap only between words, onto two lines at most.
                 .lineLimit(2)
+                .controlSize(.regular)
                 .padding(.top, 4)
             }
         }
@@ -390,8 +394,11 @@ struct HVACCandidateRowView: View {
     @ViewBuilder
     private var decisionButtons: some View {
         if row.rejectedBefore != nil {
-            Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
+            Button {
                 Task { await model.bringBack(row) }
+            } label: {
+                Label(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward")
+                    .labelStyle(.titleAndIcon)
             }
             .buttonStyle(.bordered)
             .foregroundStyle(Self.greyButtonLabel)
@@ -411,10 +418,13 @@ struct HVACCandidateRowView: View {
             .disabled(model.savingCandidateID != nil)
             .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
         }
-        Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
-            .buttonStyle(.bordered)
-            .foregroundStyle(Self.greyButtonLabel)
-            .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
+        Button(action: onShowInRoom) {
+            Label(HVACCandidateText.showInRoom, systemImage: "cube")
+                .labelStyle(.titleAndIcon)
+        }
+        .buttonStyle(.bordered)
+        .foregroundStyle(Self.greyButtonLabel)
+        .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
     }
 }
 
