@@ -28,7 +28,7 @@ The raw flight log, home imagery and room identifiers stay outside the repositor
 
 ## Detector evidence
 
-The first shipped vent detector and the current detector were trained on generated pictures. On an earlier real scan benchmark, the second model found 18 of 73 labeled sightings and the current model found 26, at a box overlap cutoff of 0.5. The current model still missed 47 sightings. That set comes from the owner's rooms, so it measures those rooms only. The three checkpoints are available in the history of the bundled model. [Vent detector history and evaluation](VENT-DETECTOR.md)
+The first shipped vent detector and the current detector were trained on generated pictures. Claude's review of an earlier real-scan benchmark found 3 of 73 labeled sightings for the first model, 18 for the second and 26 for the current model, at a box overlap cutoff of 0.5. Those sightings covered six vents in one home. The three checkpoints are available in the history of the bundled model. [Vent detector history and evaluation](VENT-DETECTOR.md)
 
 Claude's separate review of the basement candidate log traced all four recorded rejections to rectangle-only suggestions ranked low. It also found that the trained detector saw a duct register that did not make it through placement. The acceptance checks should measure the model's boxes, the rectangle suggestions, and the final offered list on the same real frames.
 
@@ -38,4 +38,10 @@ Use labeled generated photos to smoke-test people, text, vents and look-alikes. 
 
 On the Mac, the app's Vision requests ran on 128 COCO photos (61 with a person annotation and 67 without one). The current people rule found 53 of 61 and marked 15 of 67 without a person annotation. Face, hand and body requests alone found 51 of 61 and marked 3 of 67 without a person annotation. Requiring the segmentation flag twice in different orientations found 52 of 61 and marked 13 of 67 without a person annotation. Each change missed additional labeled people. These are general photos and the labels do not cover every incidental person, reflection or partial figure. [COCO128 photos and annotations](https://docs.ultralytics.com/datasets/detect/coco128/)
 
-Among the 61 photos with COCO-Text annotations, 15 had a legible word of at least three letters or digits. The current OCR rule found 7 of those 15 and flagged 8 of the remaining 46. Raising the confidence threshold from 0.3 to 0.5 found the same 7 and flagged 5 of the remaining 46 in this first sample. A separate labeled sample and an iPad run are needed to confirm this would help with real room pictures. [COCO-Text annotations](https://bgshih.github.io/cocotext/)
+Among the 61 photos with COCO-Text annotations, 15 had a legible word of at least three letters or digits. The current OCR rule found 7 of those 15 and flagged 8 of the remaining 46. Raising the confidence threshold from 0.3 to 0.5 found the same 7 and flagged 5 of the remaining 46 in this first sample. [COCO-Text annotations](https://bgshih.github.io/cocotext/)
+
+On a separate, fixed sample from the COCO-Text validation split, the existing threshold found readable text in 17 of 24 photos. The 0.5 threshold found 14 of 24. Both left all 24 photos with no text annotations clear. Keep the current threshold because the higher one lost three legible cases and removed zero flags in this sample.
+
+## Upload confirmation
+
+The LabKey viewer displayed the build 91 room and its 73 uploaded pictures. The iPad's matching flight log also recorded successful upload batches. The client waits for server replies before counting a photo as received. The Studio ran 42 tests against simulated replies, including accepted uploads, interrupted uploads, refused files and retry handling.
