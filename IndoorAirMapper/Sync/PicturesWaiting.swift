@@ -8,7 +8,7 @@ import IndoorAirMapperCore
 /// changed (the hash cache is shared with the look ahead). It counts and reminds; it never decides about a picture.
 @MainActor @Observable final class PicturesWaiting {
     @ObservationIgnored private let store: any ProjectStoring
-    @ObservationIgnored private let hashes: PictureHashCache
+    @ObservationIgnored let hashes: PictureHashCache
     /// Every room counted so far, by project, in the order of the project screen.
     private(set) var roomsByProject: [UUID: [PictureCheckReminder.Room]] = [:]
     /// Check Pictures on the scan-finished screen: the room screen opens the check as soon as it shows.

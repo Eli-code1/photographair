@@ -83,6 +83,23 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(card.waitUntilGone(timeout: 10), "Done saves the whole grid, including the untouched marks")
     }
 
+    func testSlowCheckingOpensTheGridAndKeepsCompletedMarks() {
+        let app = openRoom(extra: ["-seedPictureReviewSlowCheck"])
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(check.waitUntilExists(timeout: 10))
+        check.tap()
+        let notice = element("pictureReview.incompleteChecks", in: app)
+        XCTAssertTrue(notice.waitUntilExists(timeout: 8), "a slow check should stop blocking the grid after five seconds")
+        XCTAssertFalse(element("pictureReview.looking", in: app).exists)
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
+        let done = element("pictureReview.done", in: app)
+        XCTAssertTrue(done.isEnabled)
+        save("picture-review-check-limit")
+        done.tap()
+        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10))
+    }
+
     /// The same bytes are one tile on the screen, so the card counts them once too.
     func testTheCardCountsThePicturesTheScreenShows() {
         let app = openRoom(extra: ["-seedPictureReviewCopies"])

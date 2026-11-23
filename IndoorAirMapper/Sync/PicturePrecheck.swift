@@ -49,7 +49,7 @@ import IndoorAirMapperCore
             if await precheck.mayLook() {
                 for room in await Self.roomsWithPictures(store: store) {
                     let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
-                                                               textChecker: SyncVisionTextCheck(priority: PicturePrecheckRule.visionPriority),
+                                                               textChecker: room.textCheck,
                                                                hashes: hashes, skipping: skipping) {
                         await precheck.mayLook()
                     }
@@ -89,6 +89,7 @@ import IndoorAirMapperCore
     private struct Room: Sendable {
         let directory: URL
         let peopleCheck: any SyncPeopleChecking
+        let textCheck: any SyncTextChecking
     }
 
     /// Every room folder of the store (the in-memory store of the UI tests has none).
@@ -97,7 +98,7 @@ import IndoorAirMapperCore
         #if DEBUG
         // UI tests: the made-up room of Check Pictures, with the people check standing aside as on its screen.
         if let seeded = PictureReviewSeeder.directory {
-            rooms.append(Room(directory: seeded, peopleCheck: PictureReviewSeeder.NoPeople()))
+            rooms.append(Room(directory: seeded, peopleCheck: PictureReviewSeeder.peopleCheck, textCheck: PictureReviewSeeder.TextCheck()))
         }
         #endif
         guard let projects = try? await store.listProjects() else { return rooms }
@@ -106,7 +107,9 @@ import IndoorAirMapperCore
             guard let summaries = try? await store.roomSummaries(projectID: projectID) else { continue }
             for room in summaries {
                 if let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) {
-                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck(priority: PicturePrecheckRule.visionPriority)))
+                    let priority = PicturePrecheckRule.visionPriority
+                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck(priority: priority),
+                                      textCheck: SyncVisionTextCheck(priority: priority)))
                 }
             }
         }

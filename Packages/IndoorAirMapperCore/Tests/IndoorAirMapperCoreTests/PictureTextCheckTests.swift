@@ -92,10 +92,13 @@ final class PictureTextCheckTests: XCTestCase {
         XCTAssertEqual(marks[room.pictures[0].sha256], .send)
     }
 
-    func testAPictureWithPeopleAndNoTextStillStays() async throws {
+    func testAPictureWithPeopleStaysWithoutWaitingForText() async throws {
         let room = try await makeRoomWithOnePicture()
-        let marks = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: People(), textChecker: StubText(answer: 0))
+        let text = StubText(answer: 0)
+        let marks = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: People(), textChecker: text)
         XCTAssertEqual(marks[room.pictures[0].sha256], .stays)
+        XCTAssertEqual(text.questions, 0)
+        XCTAssertEqual(PictureReview.cachedMarks(for: room.pictures, directory: room.directory), marks)
     }
 
     func testATextCheckThatCannotRunMeansThePictureStaysAndIsAskedAgain() async throws {
@@ -171,11 +174,16 @@ final class PictureTextCheckTests: XCTestCase {
         XCTAssertEqual(PictureReviewText.tally(stays: 1, goes: 2, sendingToLab: false), "1 stays on this iPad, 2 can go.")
     }
 
-    func testTheScreenDoesNotSayHowTheMarksWereMade() {
-        for text in PictureReviewText.allTexts {
+    func testRoutineCopyDoesNotSayHowTheMarksWereMade() {
+        for text in PictureReviewText.allTexts where text != PictureReviewText.incompleteChecks {
             for word in ["text", "vision", "word", "confidence", "detect", "recogni", "looking for"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)")
             }
         }
+    }
+
+    func testTheTimeoutExplainsWhichChecksMayBeIncomplete() {
+        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("people or text"))
+        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("before tapping Done"))
     }
 }
