@@ -36,7 +36,7 @@ Use labeled generated photos to smoke-test people, text, vents and look-alikes. 
 
 ### Real reference pictures
 
-I visually checked ten public photographs and ran the first and bundled Core ML checkpoints on each with the existing detector script, at the app's 0.5 confidence threshold. These photographs give concrete cases to recheck. Several were taken close up or outdoors, and ten photographs cannot establish accuracy across rooms.
+I visually checked 12 public photographs and ran the first and bundled Core ML checkpoints on each with the existing detector script, at the app's 0.5 confidence threshold. These photographs give concrete cases to recheck. Several were taken close up or outdoors, and 12 photographs cannot establish accuracy across rooms.
 
 | Photograph | What the two checkpoints did |
 | --- | --- |
@@ -49,6 +49,8 @@ I visually checked ten public photographs and ran the first and bundled Core ML 
 | [Recessed smoke detector in an ornate ceiling](https://commons.wikimedia.org/wiki/File:Firesafetyretrofit_Page_3_Image_0003.jpg), Caroline Alderson, Nick Artim and Rick Allen, public domain | Neither detected a vent. |
 | [Grille on masonry](https://commons.wikimedia.org/wiki/File:House_vent.jpg), Michiel1972, CC BY-SA 3.0 | The early checkpoint detected it. The current one missed it. |
 | [Round exterior grille](https://commons.wikimedia.org/wiki/File:Air_conditioning_vent.jpg) and [rectangular exterior grille](https://commons.wikimedia.org/wiki/File:Air_conditioning_vent_20160905.jpg), Santeri Viinamäki, CC BY-SA 4.0 | Both checkpoints boxed both grilles, with different labels. |
+| [Floor register in carpet](https://commons.wikimedia.org/wiki/File:Floor_Register.jpg), Angelsharum, CC BY-SA 3.0 | Both found the register and assigned wall or fan labels. Neither assigned the floor label. |
+| [Wall register above a doorway](https://commons.wikimedia.org/wiki/File:Wall_register.jpg), Tim Evanson, CC BY-SA 2.0 | Both found it and assigned the wall label. |
 
 Use the indoor examples for detection checks and the hardware and smoke detector as look-alikes. For a room-scale benchmark, [3DFacilities](https://zenodo.org/records/3549034) documents color frames and diffuser labels across 110 scanned scenes. The authors ask users to complete their terms-of-use form. It was not used for these results.
 
