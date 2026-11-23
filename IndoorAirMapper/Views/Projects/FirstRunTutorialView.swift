@@ -52,11 +52,21 @@ struct FirstRunTutorialView: View {
     }
 
     private enum VentAnswer: String, CaseIterable, Identifiable {
-        case supply = "Supply", unknown = "Not Sure", rejected = "Not a Vent"
+        case supply = "Air comes out", returnAir = "Air goes in", unknown = "Not Sure", rejected = "Not a Vent"
         var id: Self { self }
+        var icon: String {
+            switch self {
+            case .supply: "arrow.up.forward"
+            case .returnAir: "arrow.down.backward"
+            case .unknown: "questionmark.circle"
+            case .rejected: "xmark.circle"
+            }
+        }
+
         var feedback: String {
             switch self {
-            case .supply: "Supply keeps a vent that blows air into the room."
+            case .supply: "Choose this when the vent blows air into the room."
+            case .returnAir: "Choose this when the vent pulls air out of the room."
             case .unknown: "Vent kept. You can choose the airflow later in Review in 3D."
             case .rejected: "Not a Vent marks the suggestion with an X. Choose Not Sure when the vent is real."
             }
@@ -135,7 +145,7 @@ struct FirstRunTutorialView: View {
         case .vent:
             VStack(spacing: 8) {
                 ForEach(VentAnswer.allCases) { answer in
-                    row(answer.rawValue, icon: answer == .unknown ? "questionmark.circle" : "square.grid.3x3",
+                    row(answer.rawValue, icon: answer.icon,
                         selected: ventAnswer == answer) { ventAnswer = answer }
                         .accessibilityIdentifier("tutorial.vent.\(answer.rawValue)")
                 }
