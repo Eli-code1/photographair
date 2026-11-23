@@ -122,6 +122,12 @@ public enum HVACCandidateListBuilder {
         )
     }
 
+    /// Task b120: faces down and lies under the room's known ceiling. Without the ceiling's height nothing is said.
+    static func isUnderTheCeiling(_ candidate: HVACCandidate, context: RoomSpatialContext) -> Bool {
+        guard let ceilingY = context.ceilingY, candidate.normal.y < -0.8 else { return false }
+        return candidate.center.y < ceilingY
+    }
+
     /// Rules (Task 18, from the owner's real scans): one whose position spread is above
     /// `maximumPositionSpreadMeters` got a note and went to "Less likely" (since Task 36 neither); the main section lists ceiling
     /// candidates first, then upper wall, then the rest by score.
@@ -185,7 +191,8 @@ public enum HVACCandidateListBuilder {
                 score: score,
                 contextText: HVACCandidateText.context(score.surfaceContext),
                 placeAndSizeText: HVACCandidateText.placeAndSize(
-                    score.surfaceContext, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters)
+                    score.surfaceContext, facesDown: isUnderTheCeiling(candidate, context: context),
+                    widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters)
                 ),
                 confidenceText: HVACCandidateText.confidence(score.level),
                 note: note,
@@ -332,6 +339,16 @@ public enum HVACCandidateText {
     /// Task b80 (item 14): the size in the one spelling of screens, "Ceiling, 61 × 61 cm".
     public static func placeAndSize(_ place: HVACSurfaceContext, widthMeters: Double, heightMeters: Double) -> String {
         "\(context(place)), \(VentSizeText.onScreen(widthMeters: widthMeters, heightMeters: heightMeters))"
+    }
+
+    /// Task b120: a down-facing one the scorer can't put on the ceiling (a register on a duct, 0.44 m under the
+    /// ceiling in Eli's build 92 test) is "Under the ceiling", not "Location unknown". Display only: the saved
+    /// surface context stays unknown.
+    public static let underCeiling = "Under the ceiling"
+
+    public static func placeAndSize(_ place: HVACSurfaceContext, facesDown: Bool, widthMeters: Double, heightMeters: Double) -> String {
+        guard place == .unknown, facesDown else { return placeAndSize(place, widthMeters: widthMeters, heightMeters: heightMeters) }
+        return "\(underCeiling), \(VentSizeText.onScreen(widthMeters: widthMeters, heightMeters: heightMeters))"
     }
 
     /// Spec §31: a level, never a number. Task 56: one word.

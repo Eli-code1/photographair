@@ -203,6 +203,12 @@ struct HVACCandidateReviewView: View {
                 .foregroundStyle(.primary)
                 .textCase(nil)
                 .accessibilityIdentifier("hvacReview.marked")
+        } footer: {
+            // Task b120: while placing waits for a flagged scan, say how the wait ends.
+            if model.confirmIsBlocked, let note = HVACScanMarks.waitingNote(count: rows.count) {
+                Text(note)
+                    .accessibilityIdentifier("hvacReview.markedWaiting")
+            }
         }
     }
 
