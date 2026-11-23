@@ -140,7 +140,7 @@ without ids.
 
 The owner, 2026-11-06, on build 82: "replace this with 'This room was not uploaded to the lab. Would you like to upload
 it?' or something and then a button to do so or not." So b85a's line on a marked room's screen is now a question,
-asked once per room while sending is on, where the Check pictures card would be: "This room hasn't been sent to the lab.
+asked once per room while sending is on, where the Review pictures card would be: "This room hasn't been sent to the lab.
 Send it now?" over the buttons Send to the Lab and Keep on This iPad (`AppMessage.roomNotSentQuestion`, shouldKnow). A
 room the lab already has an earlier version of (its send record lists a file) asks "This room's changes haven't gone to
 the lab. Send them now?" instead. When the room's project is held too (its details, or made while off), "Its project's
@@ -160,7 +160,7 @@ Fix round 1 of the review:
 | `notRecordedWhileOff` | no mark, no record | everything, as before |
 | `notAskedYet` | the mark without an answer (every b85a mark reads so), or the room stays with a project made while off | nothing; the question shows |
 | `keptOnThisIPad` | the mark with `choice` `keptOnThisIPad` and `answeredAt` | nothing, for good; no question; the row "Send This Room to the Lab" with the room's other actions asks again in an alert |
-| `sentToTheLab` | no mark; `.sent-after-sending-was-off.json` (hidden, never sent) keeps the old mark with `choice` `sentToTheLab` and `answeredAt` | the room as any room recorded while on, its pictures only after Check pictures (the card shows as for any room) |
+| `sentToTheLab` | no mark; `.sent-after-sending-was-off.json` (hidden, never sent) keeps the old mark with `choice` `sentToTheLab` and `answeredAt` | the room as any room recorded while on, its pictures only after Review pictures (the card shows as for any room) |
 
 Send to the Lab, in this order so a stop halfway only sends less: when the project was made while off, each of its
 other rooms without a mark of its own gets one (cause `withItsProject`), so none of them goes; the room's record is
@@ -185,7 +185,7 @@ no Sync now: the iPad sends on its own.
 | The status line | "Everything sent", "12 pictures wait for your check" (task b114: in place of "Everything sent" while pictures wait for a check in a room that sends, with a clock), "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send, so the iPad will try again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
 | Under it | "Last sent 27 Oct 2026 at 5:30 PM", or "Nothing sent yet". |
 | Use cellular | off. On, the iPad sends over cellular too. |
-| Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Check pictures card. |
+| Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Review pictures card. |
 | Pause sync | off. On, no new batch starts until it is off again. A batch under way goes on to its end, and big files already handed to the system go on (only "Send to the lab" stops those). |
 
 The footer: "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after
@@ -197,11 +197,11 @@ the lab."
 ### Pictures with people stay on the iPad (`SyncPeopleFilter`, `PictureReview`, 2026-10-27)
 
 The owner: "any photos with any people in them are not uploaded". A picture of a room (a photo, a scan picture, an
-answered picture) goes to the lab only once a person has looked at it on the room's Check pictures screen and left it
+answered picture) goes to the lab only once a person has looked at it on the room's Review pictures screen and left it
 as "Will be uploaded" (the screen says "can go" while sending is off). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
-The room screen shows a card, "Check pictures before uploading to LabKey", while any picture waits. Its screen shows the
+The room screen shows a card, "Review pictures before uploading to LabKey", while any picture waits. Its screen shows the
 waiting pictures in a grid, scan pictures turned upright. Before the person looks, Apple's Vision on the iPad
 (`SyncVisionPeopleCheck`: faces, whole and upper bodies, hands, and person segmentation, each picture as it is and turned
 a quarter both ways) marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a
@@ -222,16 +222,16 @@ about 1.1% or less was not, at any setting, so small text gets through and the p
 
 Since task b110 (2026-11-18; the owner: "If you can do that beforehand, that would be very helpful") the iPad looks
 ahead: the same two checks run on new pictures in the background (`PicturePrecheckRule`, `PictureReview.lookAhead`, the
-app's `PicturePrecheck`), so Check Pictures opens with its marks on. A pass starts when the app opens or comes back
+app's `PicturePrecheck`), so Review Pictures opens with its marks on. A pass starts when the app opens or comes back
 (a return within 10 seconds of a pass's start is the same moment, so a launch runs one pass), and when a camera screen
 closes (the scan and placing save their pictures while the camera runs); only a camera screen closing during a pass asks
-for another. The pass runs at the lowest priority; its Vision requests run at `.utility`, as on Check Pictures (at the lowest priority they never finished on a busy simulator). Before each room and before each picture,
+for another. The pass runs at the lowest priority; its Vision requests run at `.utility`, as on Review Pictures (at the lowest priority they never finished on a busy simulator). Before each room and before each picture,
 before any file is read, it stops while a camera screen shows, in Low Power Mode, or while the iPad is hot; the next
 moment starts it again. It lists only the picture folders (never the world map, the model or the room's other files) and
 keeps each picture's hash by its size and change date for the launch, so a room with nothing new costs one listing. A
 picture no check could read is skipped for the rest of the launch, and an answer is dropped if the file changed during
 its look. It writes only what the checks found (`verdicts`, `textBoxCounts`), never a decision, so it can't let a
-picture go: every picture still waits for a person's look and Done. Check Pictures still looks at any picture the look
+picture go: every picture still waits for a person's look and Done. Review Pictures still looks at any picture the look
 ahead didn't get to, as before. The screen, Done and the look ahead each change `people-check.json` one at a time
 (`SyncPeopleBook.update`), so none drops what another wrote, and the checks' answers never replace a book that can't be
 read just now.
@@ -245,22 +245,22 @@ Nothing nags on a timer. The person taps nothing special: the iPad sends on its 
 ### The reminder to check pictures (`PictureCheckReminder`, task b114, 2026-11-20)
 
 The owner scanned a room, Settings said "Everything sent", and the vent pictures never reached the lab: they waited on
-the room's Check Pictures card, which the owner forgot. The owner: "I forgot to check pictures. Can you please implement
+the room's Review Pictures card, which the owner forgot. The owner: "I forgot to check pictures. Can you please implement
 this as a feature such that there is a reminder or smth so people don't forget to check picture?"
 
 The reminder rides on moments the person is already in, never on a clock and never as a notification (the owner, about
 reminders: "Just poking randomly every 30 minutes seems annoying"). Each is one calm line (`shouldKnow`) on the screen's
-background with **Check Pictures** as a blue text action right under it.
+background with **Review Pictures** as a blue text action right under it.
 
-| Where | What it says | Check Pictures |
+| Where | What it says | Review Pictures |
 |---|---|---|
-| The scan-finished screen, above its buttons | "36 pictures from this room wait for your check before upload to LabKey." | closes the scan as Done does, and the room screen opens Check Pictures at once (a request nobody picks up within 30 seconds runs out) |
-| The project screen, under the project's summary | "36 pictures from Living Room wait for your check before upload to LabKey.", or "Pictures from Living Room and 2 other rooms wait ..." | opens the named room's Check Pictures over the project screen; after Done the line moves on to the next room or goes |
+| The scan-finished screen, above its buttons | "36 pictures from this room wait for your check before upload to LabKey." | closes the scan as Done does, and the room screen opens Review Pictures at once (a request nobody picks up within 30 seconds runs out) |
+| The project screen, under the project's summary | "36 pictures from Living Room wait for your check before upload to LabKey.", or "Pictures from Living Room and 2 other rooms wait ..." | opens the named room's Review Pictures over the project screen; after Done the line moves on to the next room or goes |
 | Settings, Sync | "36 pictures wait for your check" in place of "Everything sent", with a clock | none: the check lives where the person works |
 | The room screen | the card, as before | as before |
 
 Only while this iPad sends to the lab (the person said yes and the build has a key), and never for a room that stays on
-the iPad (`SyncOffMarks.roomStays`). The count is the number Check Pictures shows (the same bytes count once):
+the iPad (`SyncOffMarks.roomStays`). The count is the number Review Pictures shows (the same bytes count once):
 `PictureReview.waitingCount` lists only the picture folders and hashes a picture only when it is new or changed, with the
 hash cache the look ahead uses (`PicturesWaiting` in the app, counted when the project screen or Settings shows and when
 the scan-finished screen opens). It reminds only: nothing lets a picture go without a person's look and Done.
@@ -640,9 +640,9 @@ key can't delete); the folder admin may remove the `devices/role-check-<time>/` 
 ## What stays as it is
 
 Scanning, detection, the room screens and the export change nothing. The research share zip of Settings stays, for a
-tester with a build without a key. It holds only pictures a person let go on Check pictures (`SyncPeopleBook.lets`),
+tester with a build without a key. It holds only pictures a person let go on Review pictures (`SyncPeopleBook.lets`),
 whatever the answer about sending. Someone who said no or turned sending off gets no card on the room screen, so the
-sheet lists the rooms where looking could put a picture in the file, and each row opens Check pictures. Those marks
+sheet lists the rooms where looking could put a picture in the file, and each row opens Review pictures. Those marks
 are kept, so an approved picture uploads to LabKey if they later turn sending on, unless its room was recorded into
 while sending was off: then it never goes. With no picture to share, no
 file is made and the sheet says so. Pictures are never deleted from the iPad by the sync.

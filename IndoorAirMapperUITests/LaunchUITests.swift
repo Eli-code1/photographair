@@ -68,7 +68,7 @@ final class LaunchUITests: XCTestCase {
         attachScreenshot("tutorial-vent", of: app)
         next.tap()
 
-        XCTAssertEqual(title.label, "Check pictures before uploading to LabKey")
+        XCTAssertEqual(title.label, "Review pictures before uploading to LabKey")
         element("tutorial.picture.Name badge", in: app).tap()
         XCTAssertTrue(element("tutorial.feedback", in: app).label.contains("The badge stays"))
         attachScreenshot("tutorial-pictures", of: app)

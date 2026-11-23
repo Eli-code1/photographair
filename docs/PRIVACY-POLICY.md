@@ -53,7 +53,7 @@ Everything the app works out from pictures and rooms runs on the iPad: the vent 
 
 ## How pictures are checked
 
-Check Pictures shows the pictures in a grid and marks the ones the iPad suggests keeping on the device. Look through the grid, open a larger preview if you need it, and tap pictures to change their marks. When LabKey uploads are on, Done approves every picture marked for upload to LabKey. Pictures marked “Stays on this iPad” stay there. The iPad can miss part of a person, such as a hand at the edge of a picture, so look through the grid before tapping Done. If you see a person in a picture that was sent, tell us and we'll delete it, as described under Asking for your data to be deleted.
+Review Pictures shows the pictures in a grid and marks the ones the iPad suggests keeping on the device. Look through the grid, open a larger preview if you need it, and tap pictures to change their marks. When LabKey uploads are on, Done approves every picture marked for upload to LabKey. Pictures marked “Stays on this iPad” stay there. The iPad can miss part of a person, such as a hand at the edge of a picture, so look through the grid before tapping Done. If you see a person in a picture that was sent, tell us and we'll delete it, as described under Asking for your data to be deleted.
 
 ## How we use it
 

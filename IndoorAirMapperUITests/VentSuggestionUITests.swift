@@ -49,7 +49,7 @@ final class VentSuggestionUITests: XCTestCase {
         let toggle = element("settings.ventTypeSuggestionToggle", in: app)
         scrollTo(toggle, in: app)
         XCTAssertTrue(toggle.exists, "settings: the toggle")
-        XCTAssertTrue(app.staticTexts["Suggestions are made on this iPad. Room pictures are uploaded only after you approve them."].exists, "settings: the footer")
+        XCTAssertTrue(app.staticTexts["Suggestions are made on this iPad. Room pictures upload to LabKey only after you approve them."].exists, "settings: the footer")
         app.openDiagnosticsFromSettings()
         app.developerRow("settings.systemStatusLink").tap()
         let row = element("systemStatus.row.ventTypeSuggestions", in: app)
