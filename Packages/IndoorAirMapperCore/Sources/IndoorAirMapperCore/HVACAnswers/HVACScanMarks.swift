@@ -94,6 +94,16 @@ public enum HVACScanMarks {
         "\(groupName) (\(count))"
     }
 
+    /// Task b120: while placing waits for a flagged scan, the vents tapped during it wait unsaved too. Said under
+    /// the marked group and under Vents Kept, with the tap that ends the wait. Nil when nothing waits.
+    public static func waitingNote(count: Int) -> String? {
+        switch count {
+        case ..<1: return nil
+        case 1: return "The vent you marked is kept once you tap Continue Anyway."
+        default: return "The \(count) vents you marked are kept once you tap Continue Anyway."
+        }
+    }
+
     /// A tap on an outline marks it, with the time; a second tap takes the mark back.
     public static func toggled(_ marks: [HVACScanMark], _ candidateID: UUID, at date: Date) -> [HVACScanMark] {
         if marks.contains(where: { $0.candidateID == candidateID }) { return removing(candidateID, from: marks) }
