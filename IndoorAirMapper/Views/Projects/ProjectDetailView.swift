@@ -72,9 +72,14 @@ struct ProjectDetailView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(line)
                                 .accessibilityIdentifier("project.picturesWaiting")
-                            Button(PictureCheckReminder.button) { Task { await openCheck(of: first) } }
-                                .buttonStyle(.borderless)
-                                .accessibilityIdentifier("project.checkPictures")
+                            // Build 92 (the owner: optional, and plain what is tappable): a small grey outlined button,
+                            // secondary, with the icon of the room screen's row.
+                            Button(PictureCheckReminder.button, systemImage: "person.crop.rectangle.badge.xmark") {
+                                Task { await openCheck(of: first) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("project.checkPictures")
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .plainLine()
