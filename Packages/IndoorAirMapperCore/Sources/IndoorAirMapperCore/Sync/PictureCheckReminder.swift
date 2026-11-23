@@ -52,9 +52,9 @@ public enum PictureCheckReminder {
     public static let button = PictureReviewText.cardButton
 
     /// The scan-finished screen (`AppMessage.scanPicturesWait`): "36 pictures from this room wait for your check
-    /// before they go to the lab."
+    /// before upload to LabKey."
     public static func scanLine(waiting: Int) -> String {
-        "\(pictures(waiting)) from this room \(waits(waiting)) for your check before \(goes(waiting)) to the lab."
+        "\(pictures(waiting)) from this room \(waits(waiting)) for your check before upload to LabKey."
     }
 
     /// The project screen (`AppMessage.projectPicturesWait`). It names the room Check Pictures opens; with more rooms
@@ -62,10 +62,10 @@ public enum PictureCheckReminder {
     public static func projectLine(rooms: [Room]) -> String? {
         guard let first = rooms.first else { return nil }
         if rooms.count == 1 {
-            return "\(pictures(first.waiting)) from \(first.name) \(waits(first.waiting)) for your check before \(goes(first.waiting)) to the lab."
+            return "\(pictures(first.waiting)) from \(first.name) \(waits(first.waiting)) for your check before upload to LabKey."
         }
         let others = rooms.count - 1
-        return "Pictures from \(first.name) and \(others) other \(others == 1 ? "room" : "rooms") wait for your check before they go to the lab."
+        return "Pictures from \(first.name) and \(others) other \(others == 1 ? "room" : "rooms") wait for your check before upload to LabKey."
     }
 
     /// Settings, in place of "Everything sent": "36 pictures wait for your check".
@@ -75,7 +75,6 @@ public enum PictureCheckReminder {
 
     private static func pictures(_ count: Int) -> String { "\(count) \(count == 1 ? "picture" : "pictures")" }
     private static func waits(_ count: Int) -> String { count == 1 ? "waits" : "wait" }
-    private static func goes(_ count: Int) -> String { count == 1 ? "it goes" : "they go" }
 
     /// Check Pictures on the scan-finished screen closes the scan, and the room screen opens the check as soon as it
     /// shows. A request nobody picks up soon after runs out, so the check never opens out of the blue later.

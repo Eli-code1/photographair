@@ -320,7 +320,7 @@ final class SyncOffChoiceTests: XCTestCase {
 
     /// Ruling 3: the Settings footer while off agrees with the policy.
     func testTheSettingsFooterOffersTheRoomsChoice() {
-        XCTAssertEqual(ConsentText.settingsOffFooter, "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start going, and their pictures go once you check them. What the lab already has stays there.")
+        XCTAssertEqual(ConsentText.settingsOffFooter, "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start uploading to LabKey. Their pictures upload after you approve them. What the lab already has stays there.")
         XCTAssertFalse(ConsentText.settingsOffFooter.contains("\u{2014}"))
     }
 

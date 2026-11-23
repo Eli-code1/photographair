@@ -21,7 +21,7 @@ public enum PicturesForResearch {
     public static let sheetTitle = "Pictures for research"
     /// Task b110 (the owner, 2026-11-18: "clarify ... this is somehow separate from the automatic upload"): the line under
     /// the row in Settings.
-    public static let rowLine = "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to the lab."
+    public static let rowLine = "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to LabKey."
     /// Task b110: over the list of projects, so a name like "OC house" reads as a project.
     public static let projectsHeader = "Projects"
     public static let shareButtonTitle = "Share"
@@ -29,7 +29,7 @@ public enum PicturesForResearch {
     public static let noProjectsLine = "No projects yet."
     public static let couldNotMakeFileLine = "The file couldn't be made. Try again."
     public static let nothingToShareLine = "No pictures to share."
-    public static let checkFirstLine = "Check your pictures first: only the ones you've looked at go in the file."
+    public static let checkFirstLine = "Check your pictures first. The file includes only pictures you approve."
     public static let checkSectionTitle = PictureReviewText.screenTitle
 
     static let archivePrefix = "PhotographAir-pictures-"

@@ -15,11 +15,15 @@ struct PictureReviewView: View {
     let sendingToLab: Bool
     let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppEnvironment.self) private var environment
     @State private var pictures: [ReviewPicture] = []
     @State private var marks: [String: PictureDecision] = [:]
     @State private var preview: ReviewPicture?
     @State private var showSaveError = false
     @State private var isLooking = true
+    @State private var hasListedPictures = false
+    @State private var didReachCheckLimit = false
+    @State private var checking: Task<Void, Never>?
 
     private var groups: [PictureReviewGroup] { PictureReview.groups(of: pictures) }
     /// What the screen shows: the same bytes are one tile, with one mark.
@@ -35,14 +39,24 @@ struct PictureReviewView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("pictureReview.hint")
-                    if isLooking {
+                    Text(sendingToLab ? PictureReviewText.confirmUpload : PictureReviewText.confirmSharing)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if didReachCheckLimit {
+                        Label(PictureReviewText.incompleteChecks, systemImage: "info.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("pictureReview.incompleteChecks")
+                    }
+                    if isLooking || !hasListedPictures {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(PictureReviewText.looking).foregroundStyle(.secondary)
+                            Text(isLooking ? PictureReviewText.looking : PictureReviewText.loadingPictures)
+                                .foregroundStyle(.secondary)
                         }
-                        .accessibilityIdentifier("pictureReview.looking")
+                        .accessibilityIdentifier(isLooking ? "pictureReview.looking" : "pictureReview.loading")
                     } else {
-                        Text(PictureReviewText.tally(stays: count(.stays), goes: count(.send), sendingToLab: sendingToLab))
+                        Text(PictureReviewText.tally(stays: count(.stays), approved: count(.send), sendingToLab: sendingToLab))
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("pictureReview.tally")
                         ForEach(groups) { group in
@@ -78,11 +92,24 @@ struct PictureReviewView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(PictureReviewText.doneButton) { finish() }
-                        .disabled(isLooking)
+                        .disabled(isLooking || !hasListedPictures)
                         .accessibilityIdentifier("pictureReview.done")
                 }
             }
             .task { await load() }
+            .task(id: isLooking) {
+                guard isLooking else { return }
+                do {
+                    try await Task.sleep(for: PictureReviewText.automaticCheckLimit)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, isLooking else { return }
+                didReachCheckLimit = true
+                isLooking = false
+                checking?.cancel()
+            }
+            .onDisappear { checking?.cancel() }
             .sheet(item: $preview) { picture in
                 PictureReviewPreview(picture: picture, sendingToLab: sendingToLab) { decision in
                     marks[picture.sha256] = decision
@@ -100,22 +127,58 @@ struct PictureReviewView: View {
     }
 
     private func mark(for picture: ReviewPicture) -> PictureDecision {
-        marks[picture.sha256] ?? .stays
+        marks[picture.sha256] ?? (didReachCheckLimit ? .send : .stays)
     }
 
     private func load() async {
+        guard !hasListedPictures else { return }
         let directory = directory
-        let found = await Task.detached { PictureReview.waiting(inRoomDirectory: directory) }.value
+        let hashes = environment.picturesWaiting.hashes
+        let listing = Task.detached(priority: .userInitiated) {
+            let found = PictureReview.waiting(inRoomDirectory: directory, hashes: hashes)
+            let tiles = PictureReview.tiles(of: found)
+            return (found, tiles, PictureReview.cachedMarks(for: tiles, directory: directory))
+        }
+        let (found, tiles, cached) = await withTaskCancellationHandler {
+            await listing.value
+        } onCancel: {
+            listing.cancel()
+        }
+        guard !Task.isCancelled else { return }
         pictures = found
-        marks = await PictureReview.firstMarks(for: found, directory: directory, checker: peopleCheck, textChecker: SyncVisionTextCheck())
-        isLooking = false
+        marks = cached
+        hasListedPictures = true
+        guard isLooking else { return }
+
+        checking = Task { @MainActor in
+            _ = await PictureReview.firstMarks(
+                for: tiles, directory: directory, checker: peopleCheck, textChecker: textCheck
+            ) { sha, decision in
+                await MainActor.run {
+                    guard isLooking else { return false }
+                    marks[sha] = decision
+                    return true
+                }
+            }
+            guard !Task.isCancelled else { return }
+            isLooking = false
+        }
+        await checking?.value
+        checking = nil
     }
 
     private var peopleCheck: any SyncPeopleChecking {
         #if DEBUG
-        if PictureReviewSeeder.isRequested { return PictureReviewSeeder.NoPeople() }
+        if PictureReviewSeeder.isRequested { return PictureReviewSeeder.peopleCheck }
         #endif
         return SyncVisionPeopleCheck()
+    }
+
+    private var textCheck: any SyncTextChecking {
+        #if DEBUG
+        if PictureReviewSeeder.isRequested { return PictureReviewSeeder.TextCheck() }
+        #endif
+        return SyncVisionTextCheck()
     }
 
     private func finish() {

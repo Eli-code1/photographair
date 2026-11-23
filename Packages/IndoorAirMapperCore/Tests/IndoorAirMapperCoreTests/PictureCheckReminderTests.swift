@@ -119,20 +119,20 @@ final class PictureCheckReminderTests: XCTestCase {
     // MARK: The words
 
     func testTheScanFinishedLineSaysHowManyWaitAndWhy() {
-        XCTAssertEqual(PictureCheckReminder.scanLine(waiting: 36), "36 pictures from this room wait for your check before they go to the lab.")
-        XCTAssertEqual(PictureCheckReminder.scanLine(waiting: 1), "1 picture from this room waits for your check before it goes to the lab.")
+        XCTAssertEqual(PictureCheckReminder.scanLine(waiting: 36), "36 pictures from this room wait for your check before upload to LabKey.")
+        XCTAssertEqual(PictureCheckReminder.scanLine(waiting: 1), "1 picture from this room waits for your check before upload to LabKey.")
     }
 
     func testTheProjectLineNamesTheRoomTheButtonOpens() {
         XCTAssertNil(PictureCheckReminder.projectLine(rooms: []))
         XCTAssertEqual(PictureCheckReminder.projectLine(rooms: [room("Living Room", waiting: 36)]),
-                       "36 pictures from Living Room wait for your check before they go to the lab.")
+                       "36 pictures from Living Room wait for your check before upload to LabKey.")
         XCTAssertEqual(PictureCheckReminder.projectLine(rooms: [room("Living Room", waiting: 1)]),
-                       "1 picture from Living Room waits for your check before it goes to the lab.")
+                       "1 picture from Living Room waits for your check before upload to LabKey.")
         XCTAssertEqual(PictureCheckReminder.projectLine(rooms: [room("Living Room", waiting: 36), room("Kitchen", waiting: 2)]),
-                       "Pictures from Living Room and 1 other room wait for your check before they go to the lab.")
+                       "Pictures from Living Room and 1 other room wait for your check before upload to LabKey.")
         XCTAssertEqual(PictureCheckReminder.projectLine(rooms: [room("Living Room", waiting: 36), room("Kitchen", waiting: 2), room("Hall", waiting: 9)]),
-                       "Pictures from Living Room and 2 other rooms wait for your check before they go to the lab.")
+                       "Pictures from Living Room and 2 other rooms wait for your check before upload to LabKey.")
     }
 
     func testTheButtonIsTheRoomScreensButton() {

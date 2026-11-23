@@ -39,7 +39,7 @@ The first time the app opens, it asks whether to send what you record to the lab
 |---|---|
 | Rooms and scans | Details you enter about rooms and buildings, 3D scans and models of rooms, the iPad's world map of each room, which is built from the camera's pictures of the room, the vents, doors, windows and samplers you mark or place, the vents the app finds and your answers about them, and the measurements you take. |
 | Location | Where the iPad was when you started scanning a room: its latitude and longitude, how exact that was, whether it was approximate, and when. It's saved with that room. |
-| Pictures | Pictures the app takes while you scan and photos you take, with when each was taken and where the camera stood in the room. Pictures go only after you've checked them; see below. |
+| Pictures | Pictures the app takes while you scan and photos you take, with when each was taken and where the camera stood in the room. Pictures upload to LabKey only after you approve them. |
 | Sensor readings | CO2, temperature, humidity and pressure from a connected sensor such as the Aranet4, with their times, the sensor's name and where the sensor sat, and the estimates the app works out from them. The first time the app sets up a sensor, it also sends the history saved on the sensor, which can reach back days or weeks, to places the sensor was before. |
 | What you type | Names of projects, rooms and sites, the investigator, notes, and how many people were in a room. A name you type reaches the lab as you typed it. |
 | Device and app information | An ID for the app on this iPad, the iPad's name and model, the app's version, and the app's logs, error reports and records of what was sent. |
@@ -53,7 +53,7 @@ Everything the app works out from pictures and rooms runs on the iPad: the vent 
 
 ## How pictures are checked
 
-Check Pictures shows the pictures in a grid and marks the ones the iPad suggests keeping on the device. Look through the grid, open a larger preview if you need it, and tap pictures to change their marks. Done approves the pictures marked to go, including those you leave on that mark. Pictures marked “Stays on this iPad” stay there. The iPad can miss part of a person, such as a hand at the edge of a picture, so look through the grid before tapping Done. If you see a person in a picture that was sent, tell us and we'll delete it, as described under Asking for your data to be deleted.
+Check Pictures shows the pictures in a grid and marks the ones the iPad suggests keeping on the device. Look through the grid, open a larger preview if you need it, and tap pictures to change their marks. When LabKey uploads are on, Done approves every picture marked for upload to LabKey. Pictures marked “Stays on this iPad” stay there. The iPad can miss part of a person, such as a hand at the edge of a picture, so look through the grid before tapping Done. If you see a person in a picture that was sent, tell us and we'll delete it, as described under Asking for your data to be deleted.
 
 ## How we use it
 

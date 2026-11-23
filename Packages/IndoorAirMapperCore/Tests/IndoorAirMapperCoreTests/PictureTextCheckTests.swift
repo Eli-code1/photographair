@@ -92,10 +92,13 @@ final class PictureTextCheckTests: XCTestCase {
         XCTAssertEqual(marks[room.pictures[0].sha256], .send)
     }
 
-    func testAPictureWithPeopleAndNoTextStillStays() async throws {
+    func testAPictureWithPeopleStaysWithoutWaitingForText() async throws {
         let room = try await makeRoomWithOnePicture()
-        let marks = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: People(), textChecker: StubText(answer: 0))
+        let text = StubText(answer: 0)
+        let marks = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: People(), textChecker: text)
         XCTAssertEqual(marks[room.pictures[0].sha256], .stays)
+        XCTAssertEqual(text.questions, 0)
+        XCTAssertEqual(PictureReview.cachedMarks(for: room.pictures, directory: room.directory), marks)
     }
 
     func testATextCheckThatCannotRunMeansThePictureStaysAndIsAskedAgain() async throws {
@@ -157,8 +160,8 @@ final class PictureTextCheckTests: XCTestCase {
     /// What VoiceOver says for a tile. The lab is named only when the iPad really sends; with sending
     /// off the picture can still go in a shared file, and the words match the line over the grid.
     func testATileSaysWhatItsMarkMeansWhetherSendingIsOnOrOff() {
-        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: true), "Will be uploaded")
-        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: false), "Can go")
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: true), "Will upload to LabKey")
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: false), "Allowed to share")
         XCTAssertEqual(PictureReviewText.tileLabel(stays: true, sendingToLab: true), "Stays on this iPad")
         XCTAssertEqual(PictureReviewText.tileLabel(stays: true, sendingToLab: false), "Stays on this iPad")
         XCTAssertFalse(PictureReviewText.tileLabel(stays: false, sendingToLab: false).lowercased().contains("lab"))
@@ -166,16 +169,21 @@ final class PictureTextCheckTests: XCTestCase {
 
     /// The owner, 2026-11-20: "instead of 'can go' say 'will be uploaded'". Only true while the iPad sends.
     func testTheLineOverTheGridSaysWhatWillBeUploaded() {
-        XCTAssertEqual(PictureReviewText.tally(stays: 4, goes: 32, sendingToLab: true), "4 stay on this iPad, 32 will be uploaded.")
-        XCTAssertEqual(PictureReviewText.tally(stays: 1, goes: 1, sendingToLab: true), "1 stays on this iPad, 1 will be uploaded.")
-        XCTAssertEqual(PictureReviewText.tally(stays: 1, goes: 2, sendingToLab: false), "1 stays on this iPad, 2 can go.")
+        XCTAssertEqual(PictureReviewText.tally(stays: 4, approved: 32, sendingToLab: true), "4 stay on this iPad, 32 will upload to LabKey.")
+        XCTAssertEqual(PictureReviewText.tally(stays: 1, approved: 1, sendingToLab: true), "1 stays on this iPad, 1 will upload to LabKey.")
+        XCTAssertEqual(PictureReviewText.tally(stays: 1, approved: 2, sendingToLab: false), "1 stays on this iPad, 2 allowed to share.")
     }
 
-    func testTheScreenDoesNotSayHowTheMarksWereMade() {
-        for text in PictureReviewText.allTexts {
+    func testRoutineCopyDoesNotSayHowTheMarksWereMade() {
+        for text in PictureReviewText.allTexts where text != PictureReviewText.incompleteChecks {
             for word in ["text", "vision", "word", "confidence", "detect", "recogni", "looking for"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)")
             }
         }
+    }
+
+    func testTheTimeoutExplainsWhichChecksMayBeIncomplete() {
+        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("people or text"))
+        XCTAssertTrue(PictureReviewText.confirmUpload.contains("Done approves every picture marked for upload to LabKey"))
     }
 }

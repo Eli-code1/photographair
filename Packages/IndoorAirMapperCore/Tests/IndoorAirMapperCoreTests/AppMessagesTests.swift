@@ -114,6 +114,7 @@ final class AppMessagesTests: XCTestCase {
         .roomAnsweredPictures: .information,
         // Task 69: the release notes page and the line about a new build.
         .releaseNotesWhatsNew: .information,
+        .firstRunPractice: .information,
         // Task 66: the type as one picture question, and the group of what was tapped during the scan.
         .ventAirQuestion: .information,
         .ventsMarkedDuringScan: .information,

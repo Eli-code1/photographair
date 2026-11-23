@@ -59,7 +59,7 @@ final class DemoVideoUITests: XCTestCase {
         // The person sees something the iPad missed and keeps that picture here.
         mark("tap")
         pause(1.5)
-        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Can go'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Allowed to share'")).firstMatch.tap()
         pause(4)
 
         mark("done")

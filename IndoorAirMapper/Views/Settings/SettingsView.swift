@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var pictureCounts: [PictureCountRow] = []
     @State private var sharingPictures = false
+    @State private var showingTutorial = false
 
     var body: some View {
         @Bindable var environment = environment
@@ -140,6 +141,15 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                Button {
+                    showingTutorial = true
+                } label: {
+                    Label(FirstRunTutorialView.title, systemImage: "book")
+                }
+                .accessibilityIdentifier("settings.practiceTutorial")
+            }
+
             // Task b110: Load Demo Project is in Diagnostics, Developer.
 
             // L3: always at the bottom, in every build; no switch hides it.
@@ -154,6 +164,9 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .sheet(isPresented: $sharingPictures, onDismiss: { Task { await loadPictureCounts() } }) { SharePicturesView() }
+        .sheet(isPresented: $showingTutorial) {
+            FirstRunTutorialView { showingTutorial = false }
+        }
         .task {
             await loadPictureCounts()
             await environment.picturesWaiting.refreshAll()

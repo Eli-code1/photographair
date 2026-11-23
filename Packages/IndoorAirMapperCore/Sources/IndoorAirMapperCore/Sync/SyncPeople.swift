@@ -195,18 +195,35 @@ public struct ReviewPicture: Sendable, Equatable, Identifiable {
 /// iPad puts on them first, and the person's decisions.
 public enum PictureReview {
     /// Every picture of the room folder, in the order the sync sends them.
-    public static func pictures(inRoomDirectory directory: URL) -> [ReviewPicture] {
+    public static func pictures(inRoomDirectory directory: URL, hashes: PictureHashCache = PictureHashCache()) -> [ReviewPicture] {
         pictureFiles(inRoomDirectory: directory).compactMap { file in
-            guard let sha256 = try? SyncManifest.sha256(ofFileAt: file.url) else { return nil }
+            guard !Task.isCancelled, let sha256 = hashes.hash(of: file.url) else { return nil }
             let degrees = file.kind == .scanPicture ? turn(ofSidecarAt: file.url.deletingPathExtension().appendingPathExtension("json")) : 0
             return ReviewPicture(relativePath: file.relativePath, url: file.url, sha256: sha256, kind: file.kind, turnDegrees: degrees)
         }
     }
 
     /// The pictures nobody has decided about yet.
-    public static func waiting(inRoomDirectory directory: URL) -> [ReviewPicture] {
+    public static func waiting(inRoomDirectory directory: URL, hashes: PictureHashCache = PictureHashCache()) -> [ReviewPicture] {
         let book = SyncPeopleBook.load(fromDirectory: directory)
-        return pictures(inRoomDirectory: directory).filter { book.decisions[$0.sha256] == nil }
+        return pictures(inRoomDirectory: directory, hashes: hashes).filter { book.decisions[$0.sha256] == nil }
+    }
+
+    /// Available suggestions at opening. A known person or text still matters when the other check is pending.
+    public static func cachedMarks(for pictures: [ReviewPicture], directory: URL) -> [String: PictureDecision] {
+        let book = SyncPeopleBook.load(fromDirectory: directory)
+        var marks: [String: PictureDecision] = [:]
+        for picture in pictures {
+            let sha = picture.sha256
+            if let decision = book.decisions[sha] {
+                marks[sha] = decision
+            } else if book.verdicts[sha] == .showsPeople || (book.textBoxCounts[sha] ?? 0) > 0 {
+                marks[sha] = .stays
+            } else if book.verdicts[sha] == .noPeople && book.textBoxCounts[sha] == 0 {
+                marks[sha] = .send
+            }
+        }
+        return marks
     }
 
     /// The first marks: "stays" for a picture the check thinks shows people or has text, or one
@@ -214,23 +231,34 @@ public enum PictureReview {
     /// what the looks found, so each picture is looked at once. The two are kept apart, so a book
     /// from before the text check still gets it. Task b110: what the look ahead in the background
     /// found is used as it is, also when it finds it while this screen looks.
-    public static func firstMarks(for pictures: [ReviewPicture], directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking) async -> [String: PictureDecision] {
+    public static func firstMarks(
+        for pictures: [ReviewPicture], directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking,
+        onMark: @Sendable (String, PictureDecision) async -> Bool = { _, _ in true }
+    ) async -> [String: PictureDecision] {
         var book = SyncPeopleBook.load(fromDirectory: directory)
         var marks: [String: PictureDecision] = [:]
         var found: [String: PictureLook] = [:]
         for picture in pictures {
+            guard !Task.isCancelled else { break }
             let sha = picture.sha256
             if PicturePrecheckRule.needsALook(sha256: sha, book: book), found[sha] == nil {
                 // The look ahead may have got there meanwhile.
                 book = SyncPeopleBook.load(fromDirectory: directory)
             }
-            if let decided = book.decisions[sha] { marks[sha] = decided; continue }
-            var look = found[sha] ?? PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
-            if look.verdict == nil || look.textBoxes == nil {
-                look = await self.look(at: picture, known: look, checker: checker, textChecker: textChecker)
-                found[sha] = look
+            let mark: PictureDecision
+            if let decided = book.decisions[sha] {
+                mark = decided
+            } else {
+                var look = found[sha] ?? PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
+                if look.verdict == nil || look.textBoxes == nil {
+                    look = await self.look(at: picture, known: look, checker: checker, textChecker: textChecker,
+                                           stopOnHold: true)
+                    found[sha] = look
+                }
+                mark = look.verdict == .noPeople && look.textBoxes == 0 ? .send : .stays
             }
-            marks[sha] = look.verdict == .noPeople && look.textBoxes == 0 ? .send : .stays
+            guard !Task.isCancelled, await onMark(sha, mark) else { break }
+            marks[sha] = mark
         }
         if !found.isEmpty {
             try? SyncPeopleBook.update(inDirectory: directory) { book in
@@ -241,12 +269,16 @@ public enum PictureReview {
     }
 
     /// The checks a picture still needs, run on it. A check that throws leaves its answer nil.
-    static func look(at picture: ReviewPicture, known: PictureLook, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking) async -> PictureLook {
+    static func look(at picture: ReviewPicture, known: PictureLook, checker: any SyncPeopleChecking,
+                     textChecker: any SyncTextChecking, stopOnHold: Bool = false) async -> PictureLook {
         var look = known
+        if stopOnHold && (look.verdict == .showsPeople || (look.textBoxes ?? 0) > 0) { return look }
         if look.verdict == nil, let shows = try? await checker.showsPeople(imageAt: picture.url) {
             look.verdict = shows ? .showsPeople : .noPeople
         }
-        if look.textBoxes == nil, let count = try? await textChecker.textBoxCount(imageAt: picture.url) {
+        // Deliver a finished hold before the foreground timer can interrupt the text check.
+        if stopOnHold && look.verdict == .showsPeople { return look }
+        if !Task.isCancelled, look.textBoxes == nil, let count = try? await textChecker.textBoxCount(imageAt: picture.url) {
             look.textBoxes = count
         }
         return look

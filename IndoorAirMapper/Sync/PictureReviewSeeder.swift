@@ -6,12 +6,32 @@ import UIKit
 /// `-seedPictureReview` (debug builds only): the in-memory store of the UI tests has no folders, so
 /// the room's Check pictures card and screen get a made-up room folder in the temporary folder: two
 /// plain pictures and one of a drawn sign. The people check stands aside (the simulator refuses its
-/// requests, so every picture would stay), which leaves the text check to decide the marks.
+/// requests), and a repeatable text result keeps the grid tests independent of Vision startup time.
 enum PictureReviewSeeder {
     static let launchArgument = "-seedPictureReview"
 
     struct NoPeople: SyncPeopleChecking {
         func showsPeople(imageAt url: URL) async throws -> Bool { false }
+    }
+
+    struct TextCheck: SyncTextChecking {
+        func textBoxCount(imageAt url: URL) async throws -> Int {
+            url.lastPathComponent == "sign.jpg" ? 1 : 0
+        }
+    }
+
+    struct SlowWallCheck: SyncPeopleChecking {
+        func showsPeople(imageAt url: URL) async throws -> Bool {
+            if url.lastPathComponent == "wall.jpg" { try await Task.sleep(for: .seconds(30)) }
+            return false
+        }
+    }
+
+    static var peopleCheck: any SyncPeopleChecking {
+        if ProcessInfo.processInfo.arguments.contains("-seedPictureReviewSlowCheck") {
+            return SlowWallCheck()
+        }
+        return NoPeople()
     }
 
     /// Added to the seed: a tall vent crop and a scan picture, each with its sidecar, for the groups.

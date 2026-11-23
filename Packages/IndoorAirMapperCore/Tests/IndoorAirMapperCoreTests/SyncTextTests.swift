@@ -39,11 +39,11 @@ final class SyncTextTests: XCTestCase {
 
     func testNoTextNamesTheMachinery() {
         for text in SyncText.allTexts {
-            for word in ["upload", "server", "backend", "auth", "labkey", "webdav", "api", "tracking", "frame", "coordinate", "relocaliz", "feature", "\u{2014}", "please", "!"] {
+            for word in ["server", "backend", "auth", "webdav", "api", "tracking", "frame", "coordinate", "relocaliz", "feature", "\u{2014}", "please", "!"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
             }
         }
-        XCTAssertTrue(SyncText.footer.contains("sent to the lab"))
+        XCTAssertTrue(SyncText.footer.contains("upload to LabKey"))
         XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send, so the iPad will try again."), "task 87")
     }
 
@@ -62,13 +62,13 @@ final class SyncTextTests: XCTestCase {
 
     /// A person checks each picture and the ones they mark stay; the footer promises no more than that.
     func testTheFooterSaysAPersonChecksAndMarkedPicturesStay() {
-        XCTAssertTrue(SyncText.footer.contains("Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad."), SyncText.footer)
+        XCTAssertTrue(SyncText.footer.contains("Pictures upload only after you approve them on the room's screen. Any you mark to keep stay on the iPad."), SyncText.footer)
     }
 
     /// Pause leaves what's under way going; only Send to the lab stops everything.
     func testTheFooterSaysWhatPauseLeavesGoing() {
         XCTAssertFalse(SyncText.footer.contains("nothing left the iPad"), SyncText.footer)
-        XCTAssertTrue(SyncText.footer.contains("what's already under way still finishes"), SyncText.footer)
+        XCTAssertTrue(SyncText.footer.contains("What's already under way still finishes"), SyncText.footer)
         XCTAssertTrue(SyncText.footer.contains("To stop everything, turn off Send to the lab."), SyncText.footer)
     }
 

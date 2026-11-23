@@ -29,6 +29,8 @@ final class LaunchUITests: XCTestCase {
     func testProductionStartupOpensSettingsAndPrivacyPolicy() {
         let app = XCUIApplication()
         app.launch()
+        let skipPractice = element("tutorial.skip", in: app)
+        if skipPractice.waitUntilExists(timeout: 3) { skipPractice.tap() }
         let whatsNew = element("whatsNew.continue", in: app)
         if whatsNew.waitUntilExists(timeout: 4) {
             whatsNew.tap()
@@ -42,6 +44,52 @@ final class LaunchUITests: XCTestCase {
         privacy.tap()
         XCTAssertTrue(app.navigationBars["Privacy policy"].waitUntilExists(timeout: 10))
         attachScreenshot("production-privacy", of: app)
+    }
+
+    func testFirstInstallPracticeUsesSampleStateAndCanBeReopened() {
+        let app = XCUIApplication()
+        let launch = ["-uiTestingInMemoryStore", "-uiTestingFirstRunTutorial", "-uiTestingCurrentBuild", "0"]
+        app.launchArguments = launch + ["-firstRunTutorial.completed", "NO"]
+        app.launch()
+
+        let title = element("tutorial.lesson", in: app)
+        let next = element("tutorial.continue", in: app)
+        XCTAssertTrue(title.waitUntilExists(timeout: 10))
+        XCTAssertEqual(title.label, "Let's practice a scan")
+        XCTAssertEqual(next.label, "Finish Room")
+        XCTAssertFalse(next.isEnabled)
+        for surface in ["Walls", "Floor", "Ceiling"] { element("tutorial.surface.\(surface)", in: app).tap() }
+        attachScreenshot("tutorial-scan", of: app)
+        next.tap()
+
+        XCTAssertEqual(title.label, "Not sure which way the air goes?")
+        element("tutorial.vent.Not Sure", in: app).tap()
+        XCTAssertTrue(element("tutorial.feedback", in: app).label.contains("Vent kept"))
+        attachScreenshot("tutorial-vent", of: app)
+        next.tap()
+
+        XCTAssertEqual(title.label, "Check pictures before uploading to LabKey")
+        element("tutorial.picture.Name badge", in: app).tap()
+        XCTAssertTrue(element("tutorial.feedback", in: app).label.contains("The badge stays"))
+        attachScreenshot("tutorial-pictures", of: app)
+        next.tap()
+        XCTAssertTrue(app.navigationBars["Projects"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No Projects Yet"].exists)
+
+        app.terminate()
+        app.launchArguments = launch
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Projects"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(title.exists)
+
+        element("projects.settingsButton", in: app).tap()
+        let practice = element("settings.practiceTutorial", in: app)
+        for _ in 0..<8 where !practice.isHittable { app.swipeUp() }
+        XCTAssertTrue(practice.isHittable)
+        practice.tap()
+        XCTAssertTrue(title.waitUntilExists(timeout: 5))
+        element("tutorial.skip", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 5))
     }
 
     /// The empty store: the Projects screen, the new project form with Create off, and a created

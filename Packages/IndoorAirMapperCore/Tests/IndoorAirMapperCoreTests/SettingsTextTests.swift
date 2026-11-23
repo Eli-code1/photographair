@@ -14,11 +14,11 @@ final class SettingsTextTests: XCTestCase {
     }
 
     func testThePrivacySentenceIsTheFooterUnderAbout() {
-        XCTAssertEqual(SettingsText.privacyFooter, "Rooms, readings, and the pictures you check go to the research lab. You look at each picture, and any you mark stay on this iPad.")
+        XCTAssertEqual(SettingsText.privacyFooter, "Rooms, readings, and the pictures you approve upload to LabKey. You look at each picture, and any you mark stay on this iPad.")
     }
 
     func testTheVentSuggestionNoteSaysPicturesGoOnlyAfterACheck() {
-        XCTAssertEqual(VentSuggestionText.settingsFooter, "Suggestions are made on this iPad. Room pictures are uploaded only after you approve them.")
+        XCTAssertEqual(VentSuggestionText.settingsFooter, "Suggestions are made on this iPad. Room pictures upload to LabKey only after you approve them.")
     }
 
     func testThePictureSwitchesAreShort() {

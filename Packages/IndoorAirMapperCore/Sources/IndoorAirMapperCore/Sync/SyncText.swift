@@ -16,7 +16,7 @@ public enum SyncText {
     public static let lastSentNever = "Nothing sent yet"
     /// Task 88: it sends while the app is open and for a short while after you leave it. Task 90: and
     /// while the iPad charges on Wi-Fi, with the app closed.
-    public static let footer = "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it plugged in to catch up. Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad. Pause it to keep new sends from starting; what's already under way still finishes. To stop everything, turn off Send to the lab."
+    public static let footer = "Rooms and pictures upload to LabKey over Wi-Fi while the app is open (and for a short while after you leave it), as long as the iPad has charge to spare. Uploads also run while the iPad charges on Wi-Fi, so leave it plugged in to catch up. Pictures upload only after you approve them on the room's screen. Any you mark to keep stay on the iPad. Pause it to keep new uploads from starting. What's already under way still finishes. To stop everything, turn off Send to the lab."
     public static let notSetUpFooter = "This build sends nothing to the lab. Rooms stay on the iPad until you export or share them."
 
     public static func statusLine(_ status: SyncStatus) -> String {

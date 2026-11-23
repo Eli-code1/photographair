@@ -216,7 +216,7 @@ final class SettingsUITests: XCTestCase {
         }
         let line = element("settings.sharePicturesLine", in: app)
         scrollTo(line, in: app)
-        XCTAssertEqual(line.label, "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to the lab.")
+        XCTAssertEqual(line.label, "Makes a file of your approved pictures to send yourself (by AirDrop or email, for example), separate from the automatic upload to LabKey.")
         let projects = element("settings.picturesProjectsHeader", in: app)
         scrollTo(projects, in: app)
         XCTAssertEqual(projects.label, "Projects")

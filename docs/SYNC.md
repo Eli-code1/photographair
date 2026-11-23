@@ -190,7 +190,7 @@ no Sync now: the iPad sends on its own.
 
 The footer: "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after
 you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it
-plugged in to catch up. Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad.
+plugged in to catch up. Pictures upload to LabKey only after you approve them on the room's screen. Any you mark to keep stay on the iPad.
 Pause it to keep new sends from starting; what's already under way still finishes. To stop everything, turn off Send to
 the lab."
 
@@ -201,7 +201,7 @@ answered picture) goes to the lab only once a person has looked at it on the roo
 as "Will be uploaded" (the screen says "can go" while sending is off). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
-The room screen shows a card, "Check the pictures before they're uploaded", while any picture waits. Its screen shows the
+The room screen shows a card, "Check pictures before uploading to LabKey", while any picture waits. Its screen shows the
 waiting pictures in a grid, scan pictures turned upright. Before the person looks, Apple's Vision on the iPad
 (`SyncVisionPeopleCheck`: faces, whole and upper bodies, hands, and person segmentation, each picture as it is and turned
 a quarter both ways) marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a
@@ -254,8 +254,8 @@ background with **Check Pictures** as a blue text action right under it.
 
 | Where | What it says | Check Pictures |
 |---|---|---|
-| The scan-finished screen, above its buttons | "36 pictures from this room wait for your check before they go to the lab." | closes the scan as Done does, and the room screen opens Check Pictures at once (a request nobody picks up within 30 seconds runs out) |
-| The project screen, under the project's summary | "36 pictures from Living Room wait for your check before they go to the lab.", or "Pictures from Living Room and 2 other rooms wait ..." | opens the named room's Check Pictures over the project screen; after Done the line moves on to the next room or goes |
+| The scan-finished screen, above its buttons | "36 pictures from this room wait for your check before upload to LabKey." | closes the scan as Done does, and the room screen opens Check Pictures at once (a request nobody picks up within 30 seconds runs out) |
+| The project screen, under the project's summary | "36 pictures from Living Room wait for your check before upload to LabKey.", or "Pictures from Living Room and 2 other rooms wait ..." | opens the named room's Check Pictures over the project screen; after Done the line moves on to the next room or goes |
 | Settings, Sync | "36 pictures wait for your check" in place of "Everything sent", with a clock | none: the check lives where the person works |
 | The room screen | the card, as before | as before |
 
@@ -643,6 +643,6 @@ Scanning, detection, the room screens and the export change nothing. The researc
 tester with a build without a key. It holds only pictures a person let go on Check pictures (`SyncPeopleBook.lets`),
 whatever the answer about sending. Someone who said no or turned sending off gets no card on the room screen, so the
 sheet lists the rooms where looking could put a picture in the file, and each row opens Check pictures. Those marks
-are kept, so a picture left as "can go" goes to the lab if they later turn sending on, unless its room was recorded into
+are kept, so an approved picture uploads to LabKey if they later turn sending on, unless its room was recorded into
 while sending was off: then it never goes. With no picture to share, no
 file is made and the sheet says so. Pictures are never deleted from the iPad by the sync.
