@@ -6,7 +6,7 @@ Start with labeled iPad frames from several buildings and retrain the existing C
 
 - The build 92 detector reported 30 boxes across 213 sampled frames. The tracker received 24 of those boxes. The rectangle finder reported 771 rectangles. The floor-level Everlast patch and a dark wall opening that Eli rejected both came from rectangle-only candidates. Comparing models alone would miss that source of false prompts.
 - The room’s Not Sure mark was recorded. Its candidate came from the trained detector and was seen ten times. The wall check held up placement in 3D. The crop faced down below the inferred ceiling, beyond the distance used for the existing location labels.
-- The Trinity build 79 scan used the same trained model file as build 92. The older record shows detections of both floor registers, with oversized boxes. Neither progressed to a useful suggestion and both were placed by hand. The saved camera frames can show how a new model recognizes those vents. Live box stability requires a device run or denser recordings.
+- The Trinity build 79 scan used the same trained model file as build 92. The older record shows detections near both manually placed annotations, with oversized boxes. The two reference crops show grilles on what appear to be panel radiators or convectors. Keep their identity separate from confirmed duct vents. The wider frames include ceiling slots and a square inset for review. The saved frames support a detector comparison. Live box stability requires a device run or denser recordings.
 
 ## Labels and data splits
 
