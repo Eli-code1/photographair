@@ -162,7 +162,7 @@ struct ScanFlowView: View {
             .scrollBounceBehavior(.basedOnSize)
             }
         case .failed(let message):
-            ScanFailureView(message: message, onClose: { dismiss() })
+            ScanFailureView(message: message, earlierScanWasKept: model.earlierScanWasKept, onClose: { dismiss() })
         case .cancelled:
             // The flow is being dismissed. Nothing is left to show.
             Color.clear

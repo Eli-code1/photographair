@@ -20,7 +20,7 @@ extension HVACDetectionPipeline {
     /// into one), for the outlines drawn in the camera picture. Empty when this session found none.
     func shownCandidates(for roomID: UUID) -> [HVACCandidate] {
         guard let roomMemory = memory[roomID] else { return [] }
-        return HVACCandidateSelection.select(roomMemory.published, rules: roomMemory.rules).kept
+        return HVACCandidateSelection.select(roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked).kept
     }
 
     /// Task 56, during the scan: the candidates task 36 offers, each with the facts of its picture
@@ -51,9 +51,28 @@ extension HVACDetectionPipeline {
     /// sightings, so it is published, saved, and offered after the scan with the marked ones.
     func markDuringScan(_ id: UUID, roomID: UUID) {
         guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
-        guard roomMemory.tracker.markStable(candidateID: id) else { return }
+        // Task b119: kept from the tap on, whatever the rules for offering say at the end.
+        roomMemory.marked.insert(id)
+        _ = roomMemory.tracker.markStable(candidateID: id)
         memory[roomID] = roomMemory
         publish(for: room)
+    }
+
+    /// Task b119: a mark taken back during the scan. The candidate stays as the tracker has it.
+    func unmarkDuringScan(_ id: UUID, roomID: UUID) {
+        guard var roomMemory = memory[roomID], roomMemory.marked.contains(id) else { return }
+        roomMemory.marked.remove(id)
+        memory[roomID] = roomMemory
+    }
+
+    /// Task b119: the candidates the person tapped that a save set aside. Files written before
+    /// build 92 set such a candidate aside (Eli's basement, 2026-11-22); it is offered again from
+    /// there. Empty while this session still holds the room's candidates.
+    func markedSetAside(_ ids: Set<UUID>, projectID: UUID, roomID: UUID) async -> [HVACCandidate] {
+        guard !ids.isEmpty, candidates(for: roomID) == nil,
+              let document = try? await loadSavedDocument(of: RoomKey(projectID: projectID, roomID: roomID)) else { return [] }
+        let listed = Set(document.candidates.map(\.id))
+        return document.unshownCandidates.filter { ids.contains($0.id) && !listed.contains($0.id) }
     }
 
     /// Task 58, the X on an outline during the scan: the candidate is rejected as the list's Reject

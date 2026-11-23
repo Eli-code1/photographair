@@ -78,7 +78,8 @@ final class ScanPlacementRulesTests: XCTestCase {
             ScanRules.alignmentSuspectMessage,
             // Changed with task 38, here and below: what to do comes first.
             "Scan the room again, slowly, for at least 15 seconds. "
-                + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot."
+                + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot. "
+                + "If a new scan is cancelled or fails, this one comes back."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: nil),
@@ -98,8 +99,8 @@ final class ScanPlacementRulesTests: XCTestCase {
         XCTAssertEqual(ScanRules.placingOpensAfterScanMessage, "Placing opens once the scan is finished and checked.")
         XCTAssertEqual(
             ScanRules.replacesScanNote,
-            "This room already has a scan, and the new one replaces it as soon as the capture starts "
-                + "(cancel the new scan and the room is left with none)."
+            "This room already has a scan, and the new one takes its place once it's saved "
+                + "(cancel the new scan and the earlier one comes back)."
         )
         XCTAssertEqual(
             ScanRules.choiceNotSavedMessage,

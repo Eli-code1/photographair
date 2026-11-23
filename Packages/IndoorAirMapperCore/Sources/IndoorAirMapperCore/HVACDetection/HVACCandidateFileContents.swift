@@ -18,9 +18,10 @@ public struct HVACCandidateFileContents: Equatable, Sendable {
         notStable: [HVACCandidate],
         carriedUnshown: [HVACCandidate],
         rules: HVACCandidateRoomRules?,
-        joinedWithConfirmedVent: [HVACCandidate] = []
+        joinedWithConfirmedVent: [HVACCandidate] = [],
+        marked: Set<UUID> = []
     ) -> HVACCandidateFileContents {
-        let selection = HVACCandidateSelection.select(published, rules: rules)
+        let selection = HVACCandidateSelection.select(published, rules: rules, marked: marked)
         var reasons: [UUID: HVACCandidateSetAsideReason] = [:]
         for item in selection.setAside { reasons[item.candidate.id] = item.reason }
 

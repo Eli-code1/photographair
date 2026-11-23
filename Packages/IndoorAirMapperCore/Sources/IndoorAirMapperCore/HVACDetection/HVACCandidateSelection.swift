@@ -47,21 +47,24 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         self.behindFurniture = behindFurniture
     }
 
-    public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?) -> HVACCandidateSelection {
-        select(candidates, rules: HVACCandidateRoomRules(geometry: geometry))
+    public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?, marked: Set<UUID> = []) -> HVACCandidateSelection {
+        select(candidates, rules: HVACCandidateRoomRules(geometry: geometry), marked: marked)
     }
 
-    public static func select(_ candidates: [HVACCandidate], rules: HVACCandidateRoomRules?) -> HVACCandidateSelection {
+    /// Task b119: `marked` are the candidates the person tapped during the scan. Each is kept, whatever
+    /// its size, its place, or another candidate beside it: the person said it is a vent.
+    public static func select(_ candidates: [HVACCandidate], rules: HVACCandidateRoomRules?, marked: Set<UUID> = []) -> HVACCandidateSelection {
         var result = HVACCandidateSelection()
         var placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] = []
         var behindFurniture = Set<UUID>()
         for candidate in candidates {
-            if HVACCandidateRoomRules.isTooSmall(candidate)
+            let isMarked = marked.contains(candidate.id)
+            if !isMarked, HVACCandidateRoomRules.isTooSmall(candidate)
                 || min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.minimumShorterSideMeters {
                 result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: .tooSmall))
                 continue
             }
-            if max(candidate.widthMeters, candidate.heightMeters) > HVACDetectionConstants.maximumPlausibleSideMeters {
+            if !isMarked, max(candidate.widthMeters, candidate.heightMeters) > HVACDetectionConstants.maximumPlausibleSideMeters {
                 result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: .tooLarge))
                 continue
             }
@@ -70,6 +73,9 @@ public struct HVACCandidateSelection: Equatable, Sendable {
                 continue
             }
             switch rules.verdict(for: candidate) {
+            case .setAside where isMarked:
+                // As it was measured, on no surface of the room model.
+                placed.append((candidate, nil))
             case .setAside(let reason):
                 result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: reason))
             case .kept(let place):
@@ -81,7 +87,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         }
 
         placed = setAsideTilesAroundOthers(placed, setAside: &result.setAside, originals: candidates)
-        placed = joinParts(placed, setAside: &result.setAside, originals: candidates)
+        placed = joinParts(placed, setAside: &result.setAside, originals: candidates, marked: marked)
         // Task 55 (review B, I2): the size limit and the tile rule once more, for what was joined.
         placed = placed.filter { entry in
             guard max(entry.candidate.widthMeters, entry.candidate.heightMeters) > HVACDetectionConstants.maximumPlausibleSideMeters else { return true }
@@ -94,6 +100,8 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         // The one seen more often first; ties go to the id, so the choice never flips.
         let byCount = placed.indices.sorted {
             let a = placed[$0].candidate, b = placed[$1].candidate
+            let aMarked = marked.contains(a.id), bMarked = marked.contains(b.id)
+            if aMarked != bMarked { return aMarked }
             return a.observationCount != b.observationCount ? a.observationCount > b.observationCount : a.id.uuidString < b.id.uuidString
         }
         var stays: [Int] = []
@@ -104,7 +112,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
                 isSameSurface(entry, placed[other])
                     && simd_distance(entry.candidate.center.simd, placed[other].candidate.center.simd) <= HVACDetectionConstants.sameThingDistanceMeters
             }
-            if isSameThing { merged.insert(index) } else { stays.append(index) }
+            if isSameThing, !marked.contains(entry.candidate.id) { merged.insert(index) } else { stays.append(index) }
         }
         for index in placed.indices {
             if merged.contains(index) {
@@ -115,6 +123,12 @@ public struct HVACCandidateSelection: Equatable, Sendable {
                 result.kept.append(placed[index].candidate)
             }
         }
+        // Task b119: a tapped candidate that a join or a tile rule set aside comes back as it was measured.
+        let keptIDs = Set(result.kept.map(\.id))
+        for item in result.setAside where marked.contains(item.candidate.id) && !keptIDs.contains(item.candidate.id) {
+            result.kept.append(candidates.first { $0.id == item.candidate.id } ?? item.candidate)
+        }
+        result.setAside.removeAll { marked.contains($0.candidate.id) }
         result.behindFurniture = behindFurniture.intersection(result.kept.map(\.id))
         return result
     }
@@ -163,7 +177,8 @@ public struct HVACCandidateSelection: Equatable, Sendable {
     private static func joinParts(
         _ placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)],
         setAside: inout [HVACSetAsideCandidate],
-        originals: [HVACCandidate]
+        originals: [HVACCandidate],
+        marked: Set<UUID> = []
     ) -> [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] {
         let withParts = placed.indices.compactMap { index in placed[index].candidate.asPart.map { (index: index, part: $0) } }
         guard withParts.count > 1 else { return placed }
@@ -187,7 +202,9 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             }
             for members in bySurface.values where members.count > 1 {
                 let indices = members.map { withParts[$0].index }
-                guard let keeper = indices.max(by: { isSeenLess(placed[$0].candidate, than: placed[$1].candidate) }) else { continue }
+                // Task b119, review finding 6: a part the person tapped is the one that stays, with the union's size.
+                guard let keeper = indices.first(where: { marked.contains(placed[$0].candidate.id) })
+                    ?? indices.max(by: { isSeenLess(placed[$0].candidate, than: placed[$1].candidate) }) else { continue }
                 let union = HVACPartUnion.union(of: members.map { withParts[$0].part })
                 guard members.allSatisfy({ hasGrilleStructure(candidateOf($0)) })
                     || union.longSide <= HVACDetectionConstants.maximumPlausibleSideMeters else { continue }

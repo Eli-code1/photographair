@@ -117,6 +117,14 @@ actor FailingProjectStore: ProjectStoring {
     func deleteGeometry(projectID: UUID, roomID: UUID) async throws {
         try await wrapped.deleteGeometry(projectID: projectID, roomID: roomID)
     }
+    func loadArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> Data? {
+        await wrapped.loadArtifact(kind, projectID: projectID, roomID: roomID)
+    }
+
+    func loadCandidateThumbnail(candidateID: UUID, projectID: UUID, roomID: UUID) async -> Data? {
+        await wrapped.loadCandidateThumbnail(candidateID: candidateID, projectID: projectID, roomID: roomID)
+    }
+
     func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? {
         await wrapped.artifactURL(kind, projectID: projectID, roomID: roomID)
     }

@@ -212,6 +212,14 @@ public actor InMemoryProjectStore: ProjectStoring {
         nil
     }
 
+    public func loadArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> Data? {
+        artifactData(kind, projectID: projectID, roomID: roomID)
+    }
+
+    public func loadCandidateThumbnail(candidateID: UUID, projectID: UUID, roomID: UUID) async -> Data? {
+        candidateThumbnailData(candidateID: candidateID, projectID: projectID, roomID: roomID)
+    }
+
     func artifactData(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) -> Data? {
         try? existingRoom(projectID: projectID, roomID: roomID).artifacts[kind]
     }
