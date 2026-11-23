@@ -41,7 +41,7 @@ public enum HVACAnsweredPictures {
 
     /// Copies the picture and writes its sidecar: the picture first, so a picture without its
     /// sidecar is what a stopped save left behind, and it is not counted.
-    public static func keep(_ entry: HVACAnswerEntry, jpeg: Data?, roomDirectory: URL?) -> KeepResult {
+    public static func keep(_ entry: HVACAnswerEntry, jpeg: Data?, roomDirectory: URL?, orientation: HVACThumbnailOrientation? = nil) -> KeepResult {
         guard entry.outcome != .rejectionTakenBack else { return .notKeptForThisOutcome }
         guard entry.candidateID != nil else { return .noCandidate }
         guard let jpeg, !jpeg.isEmpty else { return .noPicture }
@@ -51,13 +51,30 @@ public enum HVACAnsweredPictures {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try jpeg.write(to: folder.appendingPathComponent(name + "." + imageExtension), options: [.atomic])
-            let sidecar = try JSONCoding.encoder().encode(HVACAnsweredPictureSidecar(entry: entry))
+            let sidecar = try JSONCoding.encoder().encode(HVACAnsweredPictureSidecar(entry: entry, orientation: orientation))
             try sidecar.write(to: folder.appendingPathComponent(name + "." + sidecarExtension), options: [.atomic])
             return .kept
         } catch {
             AppLog.hvac.error("An answered picture could not be kept: \(String(describing: error), privacy: .public)")
             return .failed
         }
+    }
+
+    /// Retrieves the saved crop for a room rejection after the original candidate thumbnail is removed.
+    public static func rejectedPictures(matching rejections: [RejectedHVACCandidate], inRoomDirectory roomDirectory: URL) -> [UUID: (data: Data, orientation: HVACThumbnailOrientation)] {
+        guard !rejections.isEmpty else { return [:] }
+        let folder = folder(inRoomDirectory: roomDirectory)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        var pictures: [UUID: (data: Data, orientation: HVACThumbnailOrientation)] = [:]
+        for file in files where file.pathExtension == sidecarExtension {
+            guard let sidecar = try? FileStore().read(HVACAnsweredPictureSidecar.self, from: file),
+                  sidecar.outcome == .rejected, let candidateID = sidecar.candidateID,
+                  let rejection = rejections.first(where: { $0.candidate?.id == candidateID && $0.rejectedAt == sidecar.date }),
+                  let jpeg = try? Data(contentsOf: file.deletingPathExtension().appendingPathExtension(imageExtension)),
+                  !jpeg.isEmpty else { continue }
+            pictures[rejection.id] = (jpeg, sidecar.orientation ?? .up)
+        }
+        return pictures
     }
 
     /// Fix round 1: a pair is kept only while its answer exists. When an answer is taken out of
@@ -123,8 +140,9 @@ public struct HVACAnsweredPictureSidecar: Codable, Equatable, Sendable {
     public var facts: HVACAnswerFacts
     public var roomID: UUID
     public var date: Date
+    public var orientation: HVACThumbnailOrientation?
 
-    public init(entry: HVACAnswerEntry) {
+    public init(entry: HVACAnswerEntry, orientation: HVACThumbnailOrientation? = nil) {
         answerID = entry.id
         candidateID = entry.candidateID
         outcome = entry.outcome
@@ -132,5 +150,6 @@ public struct HVACAnsweredPictureSidecar: Codable, Equatable, Sendable {
         facts = entry.facts
         roomID = entry.roomID
         date = entry.date
+        self.orientation = orientation
     }
 }

@@ -16,13 +16,18 @@ struct HVACCandidatePicture: Identifiable {
     var id: UUID { candidateID }
 
     init?(candidateID: UUID, number: Int, data: Data, info: HVACCandidateThumbnailInfo) {
-        guard let image = UIImage(data: data), info.corners.count == 4 else { return nil }
+        guard info.corners.count == 4 else { return nil }
+        self.init(candidateID: candidateID, number: number, data: data, orientation: info.orientation, corners: info.corners)
+    }
+
+    init?(candidateID: UUID, number: Int, data: Data, orientation: HVACThumbnailOrientation, corners: [HVACThumbnailPoint] = []) {
+        guard let image = UIImage(data: data) else { return nil }
         self.candidateID = candidateID
         self.number = number
         self.image = image
         jpegData = data
-        corners = info.corners.map { CGPoint(x: $0.x, y: $0.y) }
-        rotationDegrees = info.orientation.displayRotationDegrees
+        self.corners = corners.map { CGPoint(x: $0.x, y: $0.y) }
+        rotationDegrees = orientation.displayRotationDegrees
     }
 
     var isQuarterTurn: Bool { abs(rotationDegrees).truncatingRemainder(dividingBy: 180) == 90 }

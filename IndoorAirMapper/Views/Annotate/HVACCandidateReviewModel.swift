@@ -396,6 +396,19 @@ final class HVACCandidateReviewModel {
         for (id, picture) in pictures where loaded[id] == nil && rejectedInPlace.contains(id) {
             loaded[id] = picture
         }
+        let missingRejectedRows = rows.filter { $0.rejectedBefore != nil && loaded[$0.id] == nil }
+        if !missingRejectedRows.isEmpty,
+           let directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) {
+            let rejectionIDs = Set(missingRejectedRows.compactMap(\.rejectedBefore))
+            let rejections = annotations.rejectedHVACCandidates.filter { rejectionIDs.contains($0.id) }
+            let saved = await Task.detached(priority: .utility) {
+                HVACAnsweredPictures.rejectedPictures(matching: rejections, inRoomDirectory: directory)
+            }.value
+            for row in missingRejectedRows {
+                guard let rejectionID = row.rejectedBefore, let picture = saved[rejectionID] else { continue }
+                loaded[row.id] = HVACCandidatePicture(candidateID: row.id, number: row.number, data: picture.data, orientation: picture.orientation)
+            }
+        }
         pictures = loaded
     }
 

@@ -94,6 +94,27 @@ final class HVACAnsweredPicturesTests: ExportServiceTestCase {
         XCTAssertNil(HVACAnsweredPictures.keptCount(inRoomDirectory: roomDirectory), "no folder, no line")
     }
 
+    func testReopenedRejectionsReadTheirOwnCropAndSupportOlderPictures() throws {
+        let candidates = HVACCandidatesDocument.demo(roomID: UUID()).candidates
+        let first = try XCTUnwrap(candidates.first)
+        let second = try XCTUnwrap(candidates.dropFirst().first)
+        let legacyAnswer = entry(.rejected, candidateID: first.id)
+        let rotatedAnswer = entry(.rejected, candidateID: second.id)
+        let legacyRejection = RejectedHVACCandidate(rejecting: first, scanCompletedAt: nil, at: legacyAnswer.date)
+        let rotatedRejection = RejectedHVACCandidate(rejecting: second, scanCompletedAt: nil, at: rotatedAnswer.date)
+        let olderRejection = RejectedHVACCandidate(rejecting: second, scanCompletedAt: nil, at: rotatedAnswer.date.addingTimeInterval(-60))
+        XCTAssertEqual(HVACAnsweredPictures.keep(legacyAnswer, jpeg: jpeg, roomDirectory: roomDirectory), .kept)
+        XCTAssertEqual(HVACAnsweredPictures.keep(rotatedAnswer, jpeg: jpeg, roomDirectory: roomDirectory, orientation: .leftEdgeUp), .kept)
+
+        let pictures = HVACAnsweredPictures.rejectedPictures(matching: [legacyRejection, rotatedRejection, olderRejection], inRoomDirectory: roomDirectory)
+
+        XCTAssertEqual(pictures[legacyRejection.id]?.data, jpeg)
+        XCTAssertEqual(pictures[legacyRejection.id]?.orientation, .up)
+        XCTAssertEqual(pictures[rotatedRejection.id]?.data, jpeg)
+        XCTAssertEqual(pictures[rotatedRejection.id]?.orientation, .leftEdgeUp)
+        XCTAssertNil(pictures[olderRejection.id], "a new rejection cannot replace an older one's picture")
+    }
+
     /// Point 2: the room screen's line under the dataset pictures line, when the folder exists.
     func testTheRoomScreenLine() {
         XCTAssertEqual(HVACAnsweredPictures.keptLine(count: 5), "5 answered vent pictures kept.")
