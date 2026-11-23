@@ -1,5 +1,24 @@
 [
   {
+    "build": 92,
+    "date": "2026-11-22",
+    "title": "Keep your scan and check pictures faster",
+    "lines": [
+      "If Scan Again fails or you cancel it, you get your earlier scan back.",
+      "Not Sure keeps the vent. You can set the airflow later in Review in 3D.",
+      "Tap Not a Vent and the picture stays in place with an X. You'll find it under Scan pictures in Review Pictures.",
+      "If the iPad takes more than five seconds to check pictures, the grid opens. Done approves the pictures marked for upload to LabKey.",
+      "New to the app? Try scanning, marking a vent and checking pictures in a sample room. You can do it again from Settings."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-not-a-vent",
+        "title": "Not a Vent stays in view",
+        "text": "Tap Not a Vent and its picture stays in place with an X, so you can see what you answered."
+      }
+    ]
+  },
+  {
     "build": 91,
     "date": "2026-11-22",
     "title": "Safer sending and saving",
