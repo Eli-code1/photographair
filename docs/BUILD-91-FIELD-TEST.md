@@ -34,6 +34,24 @@ Claude's separate review of the basement candidate log traced all four recorded 
 
 Use labeled generated photos to smoke-test people, text, vents and look-alikes. For a vent comparison, label camera frames by building and room, and keep every view of the same physical fixture on the same side of the split. Include distant, partly occluded and slanted vents as well as switches, outlets, lights and blinds. Keep the basement and other owner rooms for evaluation.
 
+### Real reference pictures
+
+I visually checked ten public photographs and ran the first and bundled Core ML checkpoints on each with the existing detector script, at the app's 0.5 confidence threshold. These photographs give concrete cases to recheck. Several were taken close up or outdoors, and ten photographs cannot establish accuracy across rooms.
+
+| Photograph | What the two checkpoints did |
+| --- | --- |
+| [Small vent behind a sign in a motel lobby](https://commons.wikimedia.org/wiki/File:Motel_6_lobby_sign_Streetsboro_OH_March_2022.jpg), Artaxerxes, CC BY-SA 4.0 | Both missed the partly hidden vent. The early one boxed part of the sign. |
+| [Slanted view of a fairground duct grille](https://commons.wikimedia.org/wiki/File:OC_Fairground_HVAC_vent.jpg), Eric Polk, CC BY-SA 4.0 | Both boxed the duct grille. |
+| [Rectangular ceiling grille](https://commons.wikimedia.org/wiki/File:Ceiling_vent.jpg), Teepetersen, CC BY-SA 4.0 | Both detected the grille. The current one produced several overlapping labels. |
+| [Round vent with dust and uneven contrast](https://commons.wikimedia.org/wiki/File:Poussi%C3%A8re_a%C3%A9ration.jpg), Lamiot, CC BY-SA 3.0 | Both detected it, with more than one class assigned. |
+| [Clogged grille](https://commons.wikimedia.org/wiki/File:Clogged_ventilation_cover.JPG), Dmitry G, public domain | The early checkpoint detected it. The current one missed it. |
+| [Hardware cooling perforations](https://commons.wikimedia.org/wiki/File:Mac_Studio_(2023)_-_detail_of_cooling_airflow_holes_on_rear_side.jpg), Paul Hudson, CC BY 2.0 | The current checkpoint gave two wall-vent boxes. The early one gave none. |
+| [Recessed smoke detector in an ornate ceiling](https://commons.wikimedia.org/wiki/File:Firesafetyretrofit_Page_3_Image_0003.jpg), Caroline Alderson, Nick Artim and Rick Allen, public domain | Neither detected a vent. |
+| [Grille on masonry](https://commons.wikimedia.org/wiki/File:House_vent.jpg), Michiel1972, CC BY-SA 3.0 | The early checkpoint detected it. The current one missed it. |
+| [Round exterior grille](https://commons.wikimedia.org/wiki/File:Air_conditioning_vent.jpg) and [rectangular exterior grille](https://commons.wikimedia.org/wiki/File:Air_conditioning_vent_20160905.jpg), Santeri Viinamäki, CC BY-SA 4.0 | Both checkpoints boxed both grilles, with different labels. |
+
+Use the indoor examples for detection checks and the hardware and smoke detector as look-alikes. For a room-scale benchmark, [3DFacilities](https://zenodo.org/records/3549034) documents color frames and diffuser labels across 110 scanned scenes. The authors ask users to complete their terms-of-use form. It was not used for these results.
+
 ## Check Pictures on public photographs
 
 On the Mac, the app's Vision requests ran on 128 COCO photos (61 with a person annotation and 67 without one). The current people rule found 53 of 61 and marked 15 of 67 without a person annotation. Face, hand and body requests alone found 51 of 61 and marked 3 of 67 without a person annotation. Requiring the segmentation flag twice in different orientations found 52 of 61 and marked 13 of 67 without a person annotation. Each change missed additional labeled people. These are general photos and the labels do not cover every incidental person, reflection or partial figure. [COCO128 photos and annotations](https://docs.ultralytics.com/datasets/detect/coco128/)
