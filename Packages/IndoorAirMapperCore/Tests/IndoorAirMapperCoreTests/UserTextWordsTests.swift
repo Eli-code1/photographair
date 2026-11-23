@@ -464,6 +464,7 @@ final class AllScreenTextListsTests: XCTestCase {
         ("SyncText", SyncText.allTexts),
         ("DeviceIDText", DeviceIDText.allTexts),
         ("PictureReviewText", PictureReviewText.allTexts),
+        ("FirstRunTutorialText", FirstRunTutorialText.allTexts),
         ("PictureCheckReminder", PictureCheckReminder.allTexts),
         ("CO2StopWarning", CO2StopWarning.allTexts),
         ("CO2SessionText", CO2SessionText.allTexts),
