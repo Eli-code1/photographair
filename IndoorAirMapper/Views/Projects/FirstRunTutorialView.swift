@@ -22,9 +22,17 @@ struct FirstRunTutorialView: View {
             }
         }
 
+        var nextButtonTitle: String {
+            switch self {
+            case .scan: "Finish Room"
+            case .vent: "Continue"
+            case .pictures: "Done"
+            }
+        }
+
         var prompt: String {
             switch self {
-            case .scan: "Move slowly and include the walls, floor and ceiling. Tap each surface as you would cover it during a scan."
+            case .scan: "Move slowly and point the iPad at the walls, floor and ceiling. In this practice, tap each surface to mark it covered."
             case .vent: "You found a vent and can't tell which way the air moves. Choose how to keep it in the room."
             case .pictures: "Tap the picture with a name badge to keep it on this iPad. Tap it again to change the mark."
             }
@@ -98,7 +106,7 @@ struct FirstRunTutorialView: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    Button(lesson == .pictures ? "Done" : "Continue", action: moveForward)
+                    Button(lesson.nextButtonTitle, action: moveForward)
                         .buttonStyle(.borderedProminent)
                         .disabled(!lessonReady)
                         .accessibilityIdentifier("tutorial.continue")
@@ -123,7 +131,7 @@ struct FirstRunTutorialView: View {
                     .accessibilityIdentifier("tutorial.surface.\(surface.rawValue)")
                 }
             }
-            if lessonReady { feedback("All three surfaces covered. You're ready to tap Finish.") }
+            if lessonReady { feedback("All three surfaces covered. Tap Finish Room.") }
         case .vent:
             VStack(spacing: 8) {
                 ForEach(VentAnswer.allCases) { answer in

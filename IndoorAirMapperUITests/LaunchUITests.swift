@@ -56,6 +56,7 @@ final class LaunchUITests: XCTestCase {
         let next = element("tutorial.continue", in: app)
         XCTAssertTrue(title.waitUntilExists(timeout: 10))
         XCTAssertEqual(title.label, "Scan the whole room")
+        XCTAssertEqual(next.label, "Finish Room")
         XCTAssertFalse(next.isEnabled)
         for surface in ["Walls", "Floor", "Ceiling"] { element("tutorial.surface.\(surface)", in: app).tap() }
         attachScreenshot("tutorial-scan", of: app)
