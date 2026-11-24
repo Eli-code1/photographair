@@ -62,7 +62,7 @@ final class HVACVentDetectorTests: XCTestCase {
         XCTAssertEqual(HVACDetectorSettings.shape(forLabel: "wall"), .wall)
         XCTAssertEqual(HVACDetectorSettings.shape(forLabel: "fan"), .fan)
         XCTAssertNil(HVACDetectorSettings.shape(forLabel: "vent"), "a label the model does not have is not made up")
-        XCTAssertEqual(HVACDetectorSettings.minimumConfidence, 0.5)
+        XCTAssertEqual(HVACDetectorSettings.minimumConfidence, 0.5, "task 80: the new model's validation cutoff")
     }
 
     func testEveryShapeIsKeptInTheFileAndARectangleIsNotWritten() throws {

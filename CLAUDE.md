@@ -115,9 +115,10 @@ screen, no exclamation marks, no "simply", no "please note", no "something went 
 Labels stay labels. The owner's guide: .superpowers/sdd/2026-09-27-indoor-air-mapper/WriteLikeEli.md (email register).
 
 ## Vent detection in one paragraph
-Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmodel`, six shapes, trained on the owner's
-synthetic set; on by default, switched off in Settings > Diagnostics, Developer, shown after 8 taps on the version line) propose candidate boxes; the tracker joins
-sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
+Apple's rectangle search and the trained detector (`Resources/VentDetectorRFDETR.mlmodelc` from task 80, build 93 on:
+RF-DETR Nano, one class, taught by OWLv2 labels checked by eye on public photos and Team Canada frames, run on the
+upright picture, cutoff 0.5; until build 92 a six-shape Create ML model; on by default, switched off in Settings > Diagnostics, Developer, shown after 8 taps on the version line) propose candidate boxes; the tracker joins
+sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20 from 0.5 to 0.75, never
 negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence. The
 app has no MobileCLIP look from build 88 on (research-only license, docs/MOBILECLIP.md); a look in an older file still counts
 for that candidate. A tap on an outline keeps the vent: it is saved as it

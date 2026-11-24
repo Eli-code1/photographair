@@ -79,7 +79,7 @@ extension DeviceSelfTest {
             emit(stats.rectangleSource.selfTestLine(.rectangle, modelLoadMilliseconds: nil))
             emit(stats.detectorSource.selfTestLine(.detector, modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds))
             emit("hvac detectorModel available=\(!VentDetectorModel.shared.isUnavailable) "
-                + "minimumConfidence=\(HVACDetectorSettings.minimumConfidence) cropAndScale=scaleFill")
+                + "minimumConfidence=\(HVACDetectorSettings.minimumConfidence) input=upright\(RFDETRVentModel.inputSide)")
         }
         // Task 60: the points the trained detector's best confidence gave the room's candidates.
         emit(HVACOutlineSources.detectorPointsLine(

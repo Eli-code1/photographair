@@ -113,7 +113,8 @@ final class HVACDetectorOutlineTests: XCTestCase {
         ]
         XCTAssertEqual(
             HVACOutlineSources.detectorPointsLine(candidates: candidates, context: RoomSpatialContext()),
-            "hvac detectorPoints candidates=4 seenByDetector=3 given=2 total=30 max=20"
+            // task 80: points from 0.5 to 0.75, so 0.9 gives 20, 0.7 gives 16 and 0.5 gives none
+            "hvac detectorPoints candidates=4 seenByDetector=3 given=2 total=36 max=20"
         )
     }
 }
