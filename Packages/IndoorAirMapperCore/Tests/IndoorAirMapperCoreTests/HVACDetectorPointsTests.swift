@@ -29,15 +29,16 @@ final class HVACDetectorPointsTests: XCTestCase {
     // MARK: - The points
 
     func testTheNumbersAreTheControllers() {
-        XCTAssertEqual(HVACDetectorSettings.confidenceForNoPoints, 0.5)
-        XCTAssertEqual(HVACDetectorSettings.confidenceForAllPoints, 0.9)
+        // Task 80: chosen on the new model's validation pictures, never the test buildings (ledger 2026-11-24).
+        XCTAssertEqual(HVACDetectorSettings.confidenceForNoPoints, 0.4)
+        XCTAssertEqual(HVACDetectorSettings.confidenceForAllPoints, 0.7)
         XCTAssertEqual(HVACDetectorSettings.detectorPoints, 20)
     }
 
     func testThePointsGrowByDegreeFromTheBestConfidence() {
-        XCTAssertEqual(HVACCandidateScorer.detectorPoints(0.5), 0)
-        XCTAssertEqual(HVACCandidateScorer.detectorPoints(0.7), 10)
-        XCTAssertEqual(HVACCandidateScorer.detectorPoints(0.9), 20)
+        XCTAssertEqual(HVACCandidateScorer.detectorPoints(0.4), 0)
+        XCTAssertEqual(HVACCandidateScorer.detectorPoints(0.55), 10)
+        XCTAssertEqual(HVACCandidateScorer.detectorPoints(0.7), 20)
         XCTAssertEqual(HVACCandidateScorer.detectorPoints(1.0), 20)
         XCTAssertEqual(HVACCandidateScorer.detectorPoints(nil), 0)
         XCTAssertEqual(HVACCandidateScorer.detectorPoints(.nan), 0)
@@ -48,7 +49,7 @@ final class HVACDetectorPointsTests: XCTestCase {
         let scorer = HVACCandidateScorer()
         let never = scorer.score(candidate(), context: context)
         XCTAssertNil(never.components["ventDetector"], "a candidate the detector never saw loses nothing")
-        for (confidence, points) in [(0.5, 0), (0.7, 10), (0.9, 20), (1.0, 20)] {
+        for (confidence, points) in [(0.4, 0), (0.55, 10), (0.7, 20), (1.0, 20)] {
             let seen = scorer.score(candidate(confidence: confidence, seenByDetector: 3, shape: .square), context: context)
             XCTAssertEqual(seen.components["ventDetector"], points == 0 ? nil : points, "\(confidence)")
             XCTAssertEqual(seen.components.filter { $0.key != "ventDetector" }, never.components, "nothing else changes")
