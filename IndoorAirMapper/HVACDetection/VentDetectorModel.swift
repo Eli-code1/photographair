@@ -9,83 +9,72 @@ import IndoorAirMapperCore
 /// the six-shape Create ML model of task 59, which found 18 of 69 vents in three held-out
 /// buildings against 36 for this one (docs/VENT-DETECTOR.md).
 ///
-/// Loaded once, lazily, the first time a frame is analyzed while the switch "Trained vent detector"
-/// is on, in the detached task of the frame analysis, never on the main thread. A model that does
-/// not load is recorded once in the flight recorder and the app goes on without it: the rectangle
-/// search alone proposes candidates, as before.
+/// Task 81: loaded once on a background queue as early as possible (at launch, and again asked for when the vent
+/// search starts), never inside a frame's detection and never on the main thread. Build 93 loaded it inside the first
+/// frame's detection: on an M1 iPad Pro the first load took 18 s, the 5 s detection timer stopped the vent search for
+/// the whole scan, and the main thread waited 13 s on the loader's lock. Now nothing ever waits for the load: until
+/// the model is ready a frame has no boxes of the detector and the rectangle search goes on alone. A model that does
+/// not load is recorded once in the flight recorder and the app goes on without it.
 final class VentDetectorModel: @unchecked Sendable {
     static let shared = VentDetectorModel()
 
     static let resourceName = "VentDetectorRFDETR"
 
-    private enum State {
-        case notLoaded
-        case loaded(MLModel, input: String, boxes: String, scores: String)
-        case unavailable
+    struct Loaded: @unchecked Sendable {
+        let model: MLModel
+        let input: String
+        let boxes: String
+        let scores: String
     }
 
-    /// Guards `state`. The pipeline analyzes one frame at a time.
-    private let lock = NSLock()
-    private var state = State.notLoaded
-    private var loadTime: Double?
+    private struct Unavailable: Error, CustomStringConvertible { let description: String }
 
-    /// How long compiling and loading took, once loaded. Nil before, and when it did not load.
-    var loadMilliseconds: Double? {
-        lock.lock()
-        defer { lock.unlock() }
-        return loadTime
-    }
-
-    /// True once a load was tried and failed.
-    var isUnavailable: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if case .unavailable = state { return true }
-        return false
-    }
-
-    /// The model and the names of its input and its two outputs (boxes: last size 4; scores: one
-    /// per class), loaded on the first call. Nil when it is not in the app or does not load.
-    func model() -> (model: MLModel, input: String, boxes: String, scores: String)? {
-        lock.lock()
-        defer { lock.unlock() }
-        switch state {
-        case let .loaded(model, input, boxes, scores):
-            return (model, input, boxes, scores)
-        case .unavailable:
-            return nil
-        case .notLoaded:
-            let started = ContinuousClock.now
-            guard let url = Bundle.main.url(forResource: Self.resourceName, withExtension: "mlmodelc") else {
-                state = .unavailable
-                AppLog.record("hvac", "vent detector model unavailable: not in the app")
-                return nil
-            }
-            do {
-                let model = try MLModel(contentsOf: url, configuration: MLModelConfiguration())
-                let description = model.modelDescription
-                guard let input = description.inputDescriptionsByName.keys.first,
-                      let boxes = description.outputDescriptionsByName.first(where: { $0.value.multiArrayConstraint?.shape.last?.intValue == 4 })?.key,
-                      let scores = description.outputDescriptionsByName.keys.first(where: { $0 != boxes }) else {
-                    state = .unavailable
-                    AppLog.record("hvac", "vent detector model unavailable: unexpected inputs or outputs")
-                    return nil
-                }
-                state = .loaded(model, input: input, boxes: boxes, scores: scores)
-                let milliseconds = Self.milliseconds(ContinuousClock.now - started)
-                loadTime = milliseconds
-                AppLog.record("hvac", "vent detector model loaded ms=\(Int(milliseconds.rounded()))")
-                return (model, input, boxes, scores)
-            } catch {
-                state = .unavailable
+    private let loader = BackgroundLoad<Loaded>(
+        load: { try VentDetectorModel.loadFromBundle() },
+        onFinish: { result, milliseconds in
+            switch result {
+            case .success:
+                AppLog.record("hvac", "vent detector model loaded ms=\(Int(milliseconds.rounded())) inBackground=true")
+            case .failure(let error):
                 AppLog.record("hvac", "vent detector model unavailable: \(String(describing: error).prefix(160))")
-                return nil
             }
         }
+    )
+
+    /// Starts the background load the first time; later calls do nothing. Never waits.
+    func prepare() {
+        loader.start()
     }
 
-    static func milliseconds(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
+    /// How long compiling and loading took, once loaded. Nil before, and when it did not load. Never waits.
+    var loadMilliseconds: Double? { loader.loadMilliseconds }
+
+    /// True once a load was tried and failed. Never waits.
+    var isUnavailable: Bool { loader.isFailed }
+
+    /// The model and the names of its input and its two outputs (boxes: last size 4; scores: one per class), once the
+    /// background load has finished. Nil while it loads and when it did not load. Starts the load if nothing has yet.
+    /// Never waits.
+    func model() -> (model: MLModel, input: String, boxes: String, scores: String)? {
+        guard let loaded = loader.value else {
+            loader.start()
+            return nil
+        }
+        return (loaded.model, loaded.input, loaded.boxes, loaded.scores)
+    }
+
+    private static func loadFromBundle() throws -> Loaded {
+        guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mlmodelc") else {
+            throw Unavailable(description: "not in the app")
+        }
+        let model = try MLModel(contentsOf: url, configuration: MLModelConfiguration())
+        let description = model.modelDescription
+        guard let input = description.inputDescriptionsByName.keys.first,
+              let boxes = description.outputDescriptionsByName.first(where: { $0.value.multiArrayConstraint?.shape.last?.intValue == 4 })?.key,
+              let scores = description.outputDescriptionsByName.keys.first(where: { $0 != boxes }) else {
+            throw Unavailable(description: "unexpected inputs or outputs")
+        }
+        return Loaded(model: model, input: input, boxes: boxes, scores: scores)
     }
 }
 
