@@ -31,8 +31,11 @@ final class HintSteadinessTests: XCTestCase {
         var s = HintSteadiness()
         _ = s.shown(for: "A", at: 0)
         XCTAssertEqual(s.shown(for: "A", at: 1.5), "A")
-        XCTAssertEqual(s.shown(for: "B", at: 5), "A", "B has not held yet")
-        XCTAssertEqual(s.shown(for: "B", at: 6.5), "B")
+        XCTAssertEqual(s.shown(for: "B", at: 3), "A", "A stays its three seconds")
+        XCTAssertEqual(s.shown(for: "B", at: 4.6), "B", "A's time is over and B has held since 3")
+        XCTAssertEqual(s.shown(for: "C", at: 7), "B", "B stays its three seconds")
+        XCTAssertNil(s.shown(for: "C", at: 7.7), "B's time is over and C has not held yet")
+        XCTAssertEqual(s.shown(for: "C", at: 8.5), "C")
     }
 
     // MARK: - The reminder to look up comes once the walls are covered
