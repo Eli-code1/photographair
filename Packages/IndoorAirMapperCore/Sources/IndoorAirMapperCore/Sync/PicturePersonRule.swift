@@ -4,10 +4,10 @@ import Foundation
 /// there are better already built models than the app jank ones"). The people check of Check Pictures is RF-DETR Nano
 /// with its standard COCO weights (Roboflow, Apache 2.0), on the iPad, in place of Apple's five people requests.
 ///
-/// Measured on this Mac before the change (ledger 2026-11-24; the rule and its cutoff were fixed before the iPad build):
-/// on 1,000 Open Images photos with a human-verified person it caught 980 (Apple's check 955); it held back 74 of 2,294
+/// Measured on this Mac with this exact code and model (ledger 2026-11-24; the cutoff was fixed before the iPad build):
+/// on 1,000 Open Images photos with a human-verified person it caught 981 (Apple's check 955); it held back 82 of 2,294
 /// home pictures, most of them with a real person in a mirror, feet at the edge or a poster of a person (Apple's check
-/// 291); and 1 of 172 of Eli's room pictures (Apple's check 34, none with a person).
+/// 291); and 1 of 172 of Eli's room pictures (Apple's check 34, none with a person). No picture was left unchecked.
 ///
 /// The picture is looked at as it is and turned a quarter both ways, as before: a scan picture is the camera's own
 /// landscape image, so a person in it may lie on their side. A person anywhere at `minimumConfidence` or more counts.

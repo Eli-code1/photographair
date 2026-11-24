@@ -207,9 +207,10 @@ marks the ones it thinks show people, or couldn't read, as "Stays on this iPad".
 marks. The check alone isn't enough, so the person decides.
 
 Since task 84 (build 96) the detector is RF-DETR Nano with its standard COCO weights (Roboflow, Apache 2.0,
-`SyncRFDETRPeopleCheck`, `PicturePersonRule`): each picture as it is and turned a quarter both ways, a person at a
-confidence of 0.5 or more in any look holds it. Measured before the change (ledger 2026-11-24): on 1,000 Open Images
-photos with a human-verified person it caught 980; it held back 74 of 2,294 home pictures (most with a real person in a
+`SyncRFDETRPeopleCheck`, `PicturePersonRule`): each picture decoded smoothly at 1,024 pixels, looked at as it is, turned
+a quarter both ways and upside down; a person at a confidence of 0.5 or more in any look holds it, and an answer that
+can't be trusted means the picture stays. Measured with this exact code (ledger 2026-11-24): on 1,000 Open Images
+photos with a human-verified person it caught 981; it held back 82 of 2,294 home pictures (most with a real person in a
 mirror, feet at the edge or a poster of a person) and 1 of 172 of the owner's room pictures. Until build 95 it was Apple's
 Vision (`SyncVisionPeopleCheck`: faces, bodies, hands and person segmentation), which caught 955 of the 1,000 and held back
 291 home pictures and 34 of the owner's, none with a person: its person segmentation marked plain walls as people.
