@@ -1,5 +1,24 @@
 [
   {
+    "build": 95,
+    "date": "2026-11-24",
+    "title": "Calmer, surer scans",
+    "lines": [
+      "Each vent gets one outline during the scan, even when the iPad sees it more than once.",
+      "A swipe or a notification during a scan no longer stops the iPad from finding vents.",
+      "When a scan is done, the screen says what it found, like 4 walls, 1 door and 2 windows, so you can scan again for a missed door while you're still there.",
+      "If the iPad needs to confirm where it is after a scan, it starts by itself: look around the room for a moment.",
+      "Hints during the scan stay up long enough to read, and the reminder to look up comes once you've covered the walls."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vent-box-hint",
+        "title": "One outline per vent",
+        "text": "Each vent gets one outline during the scan, so the picture stays calm and a tap keeps the right one."
+      }
+    ]
+  },
+  {
     "build": 94,
     "date": "2026-11-24",
     "title": "A smoother start to every scan",

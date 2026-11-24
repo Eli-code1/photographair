@@ -66,7 +66,15 @@ final class HVACSureCandidateTests: XCTestCase {
     }
 
     func testAtMostSixSureOnes() {
-        let candidates = [0, 0.7, -0.7, 0.35, -0.35, 1.0, -1.0].map { vent(Float($0), sightings: 36, look: 1.0) }
+        // Task 82: small vents in a grid, so no two outlines cover the same spot (they would be drawn once).
+        let spots: [(Float, Float)] = [(0, 0), (0.45, 0), (-0.45, 0), (0, 0.5), (0.45, 0.5), (-0.45, 0.5), (0, -0.5)]
+        let candidates = spots.map { spot -> HVACCandidate in
+            var candidate = vent(spot.0, sightings: 36, look: 1.0)
+            candidate.center = CodableVector3(x: spot.0, y: 2.7, z: spot.1)
+            candidate.widthMeters = 0.3
+            candidate.heightMeters = 0.3
+            return candidate
+        }
         XCTAssertEqual(VentHighlightPlanner.scanHighlights(candidates: candidates, context: room, camera: camera, marked: []).count, 6)
     }
 

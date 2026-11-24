@@ -171,6 +171,11 @@ final class HVACDetectionPipeline {
                 modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds
             ))
         }
+        // Task 83: what happened to every frame the vent search read, so a stalled search shows in the recorder.
+        AppLog.record("hvac", "vent search frames read=\(stats.framesRead) analyzed=\(stats.framesAnalyzed) skipped "
+            + "notHeldOrNotRunning=\(stats.skipped[.skipSamplingNotAllowed] ?? 0) notNew=\(stats.skipped[.skipNoNewFrame] ?? 0) "
+            + "busy=\(stats.skipped[.skipBusy] ?? 0) trackingNotNormal=\(stats.skipped[.skipTrackingNotNormal] ?? 0) "
+            + "otherRoom=\(stats.skipped[.skipOtherRoom] ?? 0)")
         // Always written when detection ends (the end of a scan), so the file holds the final list.
         if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)

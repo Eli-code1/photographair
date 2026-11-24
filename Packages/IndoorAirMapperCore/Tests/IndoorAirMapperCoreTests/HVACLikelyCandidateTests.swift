@@ -98,8 +98,16 @@ final class HVACLikelyCandidateTests: XCTestCase {
     }
 
     func testAtMostSixInAll() {
-        let sure = [0, 0.3, -0.3].map { vent(Float($0), sightings: 36) }
-        let likely = [0.6, -0.6, 0.9, -0.9, 1.1].map { vent(Float($0), sightings: 5) }
+        // Task 82: small and far enough apart that no two outlines cover the same spot (they would be drawn once).
+        func small(_ x: Float, _ z: Float, sightings: Int) -> HVACCandidate {
+            var candidate = vent(x, sightings: sightings)
+            candidate.center = CodableVector3(x: x, y: 2.7, z: z)
+            candidate.widthMeters = 0.3
+            candidate.heightMeters = 0.3
+            return candidate
+        }
+        let sure = [(0, 0), (0.45, 0), (-0.45, 0)].map { small(Float($0.0), Float($0.1), sightings: 36) }
+        let likely = [(0, 0.5), (0.45, 0.5), (-0.45, 0.5), (0, -0.5), (0.45, -0.5)].map { small(Float($0.0), Float($0.1), sightings: 5) }
         let sureIDs = Set(sure.map(\.id))
         let highlights = VentHighlightPlanner.scanHighlights(
             candidates: likely + sure, isSure: { sureIDs.contains($0.id) }, level: { _ in .medium }, camera: camera, marked: []
