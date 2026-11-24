@@ -100,7 +100,43 @@ public enum VentHighlightPlanner {
             copy.opacity = HVACLikelyCandidateRule.opacity(sightings: sightings[highlight.candidateID] ?? 0)
             return copy
         }
-        return Array((drawnSure + drawnLikely).prefix(maximumShown))
+        return Array(oneOutlinePerSpot(drawnSure + drawnLikely, candidates: candidates, marked: marked).prefix(maximumShown))
+    }
+
+    /// Task 82 (Eli, 2026-11-24: "prevent overlapping boundary boxes, just show one"): outlines on the same spot in
+    /// the picture are drawn once. Kept first: a marked one, then a sure one before a likely one, then the bigger one
+    /// (the whole vent rather than a slat of it). The kept ones stay in the order they came in.
+    static func oneOutlinePerSpot(_ highlights: [VentHighlight], candidates: [HVACCandidate], marked: [UUID]) -> [VentHighlight] {
+        func area(_ h: VentHighlight) -> Float { boundingBox(h.screenCorners).area }
+        let ranked = highlights.enumerated().sorted { a, b in
+            let am = marked.contains(a.element.candidateID), bm = marked.contains(b.element.candidateID)
+            if am != bm { return am }
+            let asure = a.element.style == .sure, bsure = b.element.style == .sure
+            if asure != bsure { return asure }
+            if area(a.element) != area(b.element) { return area(a.element) > area(b.element) }
+            return a.offset < b.offset
+        }
+        var kept: [(offset: Int, element: VentHighlight)] = []
+        for item in ranked where !kept.contains(where: { coversTheSameSpot($0.element.screenCorners, item.element.screenCorners) }) {
+            kept.append(item)
+        }
+        return kept.sorted { $0.offset < $1.offset }.map(\.element)
+    }
+
+    /// True when at least half of the smaller outline's box lies under the other one.
+    static func coversTheSameSpot(_ a: [SIMD2<Float>], _ b: [SIMD2<Float>]) -> Bool {
+        let boxA = boundingBox(a), boxB = boundingBox(b)
+        let width = min(boxA.maxX, boxB.maxX) - max(boxA.minX, boxB.minX)
+        let height = min(boxA.maxY, boxB.maxY) - max(boxA.minY, boxB.minY)
+        guard width > 0, height > 0 else { return false }
+        let smaller = min(boxA.area, boxB.area)
+        return smaller > 0 && width * height >= 0.5 * smaller
+    }
+
+    private static func boundingBox(_ corners: [SIMD2<Float>]) -> (minX: Float, minY: Float, maxX: Float, maxY: Float, area: Float) {
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        let minX = xs.min() ?? 0, maxX = xs.max() ?? 0, minY = ys.min() ?? 0, maxY = ys.max() ?? 0
+        return (minX, minY, maxX, maxY, (maxX - minX) * (maxY - minY))
     }
 
     /// The outline under a tap, the nearest one when outlines overlap.
