@@ -1,5 +1,21 @@
 [
   {
+    "build": 96,
+    "date": "2026-11-24",
+    "title": "A better people check",
+    "lines": [
+      "Review Pictures marks far fewer empty walls and ceilings to stay on the iPad, and catches more pictures that do show someone.",
+      "You still look at every picture before it's uploaded to LabKey, and a tap changes any mark."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Fewer wrong marks in Review Pictures",
+        "text": "Pictures of empty rooms are no longer marked to stay on the iPad, so checking pictures takes fewer taps."
+      }
+    ]
+  },
+  {
     "build": 95,
     "date": "2026-11-24",
     "title": "Calmer, surer scans",
