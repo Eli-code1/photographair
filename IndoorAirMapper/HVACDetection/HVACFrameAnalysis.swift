@@ -92,8 +92,9 @@ enum HVACFrameAnalysis {
         let elapsed = ContinuousClock.now - started
         let milliseconds = Self.milliseconds(elapsed)
         let gated = HVACRectangleGate.droppingOpenings(found, camera: camera, rules: rules)
-        // Task 59: the trained detector on the same frame, in the same orientation. Its boxes go
-        // through the same drop on openings, the same pictures, and the same tracker.
+        // Task 59: the trained detector on the same frame. Task 80: it reads the picture turned
+        // upright and gives its boxes back in the camera picture as taken. Its boxes go through the
+        // same drop on openings, the same pictures, and the same tracker.
         var detectorResult: HVACDetectorFrameResult?
         var kept = gated.kept
         if let ventDetector {
@@ -102,7 +103,7 @@ enum HVACFrameAnalysis {
             // or the pipeline.
             let boxes: [HVACImageCandidate]?
             do {
-                boxes = try ventDetector.detect(pixelBuffer: pixelBuffer, orientation: .up)
+                boxes = try ventDetector.detect(pixelBuffer: pixelBuffer, upright: orientation)
             } catch {
                 AppLog.hvac.error("The trained vent detector failed on a frame: \(String(describing: error), privacy: .public)")
                 boxes = nil
