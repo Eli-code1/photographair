@@ -1,5 +1,22 @@
 [
   {
+    "build": 93,
+    "date": "2026-11-25",
+    "title": "Finds more vents in any building",
+    "lines": [
+      "The iPad finds about twice as many vents as before, and far fewer lights, radiators and remotes get a box.",
+      "It looks for vents the same way whether you hold the iPad upright or on its side.",
+      "It learned from many kinds of buildings, so it finds vents in schools, offices and every other kind of room too."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vents-found",
+        "title": "Better at finding vents",
+        "text": "The iPad finds about twice as many vents during a scan and boxes far fewer things that aren't vents."
+      }
+    ]
+  },
+  {
     "build": 92,
     "date": "2026-11-22",
     "title": "Keep your scan and check pictures faster",
