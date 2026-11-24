@@ -59,6 +59,19 @@ extension DeviceSelfTest {
                 + Self.describe(pipeline.stats, trackedCount: pipeline.memory[roomID]?.tracker.candidates.count, stableCount: pipeline.stableCandidates.count))
             if let error = pipeline.lastError { throw SelfTestFailure("pipeline stopped: \(error)") }
         }
+        // Task 81: what the vent model sees and answers on the current frame, read two ways.
+        if environment.featureFlags.ventDetector {
+            for _ in 0..<3 {
+                guard let frame = environment.arSessionManager.currentFrame else { break }
+                let camera = frame.camera.transform
+                let upright = HVACThumbnailOrientation.upright(
+                    cameraRightInWorld: SIMD3<Float>(camera.columns.0.x, camera.columns.0.y, camera.columns.0.z),
+                    cameraUpInWorld: SIMD3<Float>(camera.columns.1.x, camera.columns.1.y, camera.columns.1.z)
+                )
+                emit("hvac " + TrainedVentDetector().probe(pixelBuffer: frame.capturedImage, upright: upright))
+                try await Task.sleep(for: .seconds(1))
+            }
+        }
         let stats = pipeline.stats
         let elapsed = Date().timeIntervalSince(start)
         emit("hvac rate framesAnalyzedPerSecond=\(String(format: "%.2f", Double(stats.framesAnalyzed - baseline) / elapsed)) "

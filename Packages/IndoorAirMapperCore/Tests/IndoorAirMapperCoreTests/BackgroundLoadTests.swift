@@ -1,0 +1,78 @@
+import Foundation
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 81: build 93 froze for 13 s and found no vents on an M1 iPad because the vent model (18 s to load the first
+/// time there) loaded inside the first frame's detection: the 5 s detection timer stopped the vent search, and the
+/// main thread then waited on the model's lock. A background load must never make a reader wait.
+final class BackgroundLoadTests: XCTestCase {
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func add() { lock.lock(); count += 1; lock.unlock() }
+        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+    }
+
+    private struct Broken: Error {}
+
+    func testNothingBeforeStart() {
+        let load = BackgroundLoad<Int>(load: { 7 })
+        XCTAssertNil(load.value)
+        XCTAssertFalse(load.isFailed)
+        XCTAssertNil(load.loadMilliseconds)
+    }
+
+    func testReadersNeverWaitWhileItLoads() {
+        let release = DispatchSemaphore(value: 0)
+        let load = BackgroundLoad<Int>(load: { release.wait(); return 7 })
+        load.start()
+        let started = Date()
+        for _ in 0..<100 {
+            XCTAssertNil(load.value, "still loading")
+            XCTAssertNil(load.loadMilliseconds)
+            XCTAssertFalse(load.isFailed)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.2, "reading the state never waits for the load")
+        release.signal()
+        let done = expectation(description: "loaded")
+        DispatchQueue.global().async {
+            while load.value == nil { usleep(1000) }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(load.value, 7)
+    }
+
+    func testItLoadsOnceAndRecordsTheTime() {
+        let calls = Counter()
+        let finished = expectation(description: "finished once")
+        let load = BackgroundLoad<Int>(load: { calls.add(); usleep(50_000); return 7 }, onFinish: { result, milliseconds in
+            XCTAssertEqual(try? result.get(), 7)
+            XCTAssertGreaterThanOrEqual(milliseconds, 40)
+            finished.fulfill()
+        })
+        load.start()
+        load.start()
+        wait(for: [finished], timeout: 5)
+        load.start()
+        XCTAssertEqual(load.value, 7)
+        XCTAssertEqual(calls.value, 1, "a second start does not load again")
+        XCTAssertGreaterThanOrEqual(load.loadMilliseconds ?? 0, 40)
+    }
+
+    func testAFailedLoadIsRecordedOnceAndNeverRetried() {
+        let calls = Counter()
+        let finished = expectation(description: "failed once")
+        let load = BackgroundLoad<Int>(load: { calls.add(); throw Broken() }, onFinish: { result, _ in
+            if case .success = result { XCTFail("it failed") }
+            finished.fulfill()
+        })
+        load.start()
+        wait(for: [finished], timeout: 5)
+        load.start()
+        XCTAssertTrue(load.isFailed)
+        XCTAssertNil(load.value)
+        XCTAssertNil(load.loadMilliseconds)
+        XCTAssertEqual(calls.value, 1)
+    }
+}

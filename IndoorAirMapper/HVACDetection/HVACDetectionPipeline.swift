@@ -205,6 +205,8 @@ final class HVACDetectionPipeline {
             return
         }
         if isRunning, currentRoom == room, !isNewScan { return }
+        // Task 81: asks for the vent model's background load (a no-op once started); frames never wait for it.
+        if featureFlags().ventDetector { VentDetectorModel.shared.prepare() }
         stop()
         if currentRoom?.roomID != room.roomID || isNewScan {
             crops.removeAll()

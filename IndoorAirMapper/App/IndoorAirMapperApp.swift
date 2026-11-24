@@ -36,6 +36,9 @@ struct IndoorAirMapperApp: App {
                     // Task b110: pictures from before this launch get their look ahead of Check Pictures.
                     environment.picturePrecheck.nudge(.appOpened)
                     stopCO2ReadingsPastTheirLimit(when: "launch")
+                    // Task 81: the vent model loads in the background from launch (18 s the first time on an M1
+                    // iPad Pro), so it is ready, or nearly, when a scan starts; nothing waits for it.
+                    if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
                 }
                 .preferredColorScheme(Self.uiTestColorScheme)
         }

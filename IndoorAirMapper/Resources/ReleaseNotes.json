@@ -1,5 +1,22 @@
 [
   {
+    "build": 94,
+    "date": "2026-11-24",
+    "title": "A smoother start to every scan",
+    "lines": [
+      "The scan no longer freezes for a few seconds when it starts.",
+      "The iPad keeps looking for vents through the whole scan, also right after you install an update.",
+      "Right after an update the new vent finder takes a moment to get ready, and the rest of the scan works meanwhile."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-scan-first",
+        "title": "Scans start smoothly",
+        "text": "Tap Scan Room and the scan starts at once, and the iPad looks for vents the whole time."
+      }
+    ]
+  },
+  {
     "build": 93,
     "date": "2026-11-25",
     "title": "Finds more vents in any building",
