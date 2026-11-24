@@ -1,6 +1,7 @@
 import CoreML
 import CoreVideo
 import Foundation
+import ImageIO
 import IndoorAirMapperCore
 
 /// Task 80: the trained vent detector is RF-DETR Nano (Roboflow, Apache 2.0), trained on upright
@@ -152,3 +153,68 @@ struct TrainedVentDetector: Sendable {
         return true
     }
 }
+
+#if DEBUG
+extension TrainedVentDetector {
+    /// Task 81, debug builds only: what the model sees and answers on one camera frame, for the `hvac` self test.
+    /// Reports the camera picture's format, the input's mean per channel, each output's shape, strides and type, and
+    /// the best confidences read two ways: by plain order (as `detect` reads them) and by each element's index
+    /// through the strides. When the two differ, the outputs are laid out with padding.
+    func probe(pixelBuffer: CVPixelBuffer, upright: HVACThumbnailOrientation) -> String {
+        guard let loaded = VentDetectorModel.shared.model() else { return "probe model=notReady" }
+        let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
+        let fourCC = String(bytes: [24, 16, 8, 0].map { UInt8((format >> $0) & 0xff) }, encoding: .ascii) ?? "\(format)"
+        let side = RFDETRVentModel.inputSide
+        guard let input = try? MLMultiArray(shape: [1, 3, NSNumber(value: side), NSNumber(value: side)], dataType: .float32) else { return "probe input=failed" }
+        let turns = RFDETRVentModel.quarterTurns(for: upright)
+        guard Self.fill(input, from: pixelBuffer, side: side, quarterTurns: turns) else { return "probe fill=failed format=\(fourCC)" }
+        let pointer = input.dataPointer.assumingMemoryBound(to: Float.self)
+        let plane = side * side
+        let means = (0..<3).map { c in (0..<plane).reduce(Float(0)) { $0 + pointer[c * plane + $1] } / Float(plane) }
+        guard let output = try? loaded.model.prediction(from: MLDictionaryFeatureProvider(dictionary: [loaded.input: MLFeatureValue(multiArray: input)])),
+              let boxes = output.featureValue(for: loaded.boxes)?.multiArrayValue,
+              let scores = output.featureValue(for: loaded.scores)?.multiArrayValue else { return "probe predict=failed" }
+        func describe(_ a: MLMultiArray) -> String {
+            "shape=\(a.shape.map(\.intValue)) strides=\(a.strides.map(\.intValue)) type=\(a.dataType.rawValue) count=\(a.count)"
+        }
+        func sigmoid(_ x: Float) -> Float { 1 / (1 + exp(-x)) }
+        let queries = scores.shape[scores.shape.count - 2].intValue, classes = scores.shape.last!.intValue
+        var plain = [Float](), strided = [Float]()
+        for q in 0..<queries {
+            var bestPlain = -Float.infinity, bestStrided = -Float.infinity
+            for c in 0..<classes {
+                bestPlain = max(bestPlain, scores[q * classes + c].floatValue)
+                bestStrided = max(bestStrided, scores[[0, NSNumber(value: q), NSNumber(value: c)]].floatValue)
+            }
+            plain.append(sigmoid(bestPlain)); strided.append(sigmoid(bestStrided))
+        }
+        let top = { (v: [Float]) in v.sorted(by: >).prefix(5).map { String(format: "%.3f", $0) }.joined(separator: ",") }
+        // The same input on the plain processor, to compare with the Neural Engine's answer.
+        var cpuTop = "none"
+        if let url = Bundle.main.url(forResource: VentDetectorModel.resourceName, withExtension: "mlmodelc") {
+            let configuration = MLModelConfiguration()
+            configuration.computeUnits = .cpuOnly
+            if let cpu = try? MLModel(contentsOf: url, configuration: configuration),
+               let out = try? cpu.prediction(from: MLDictionaryFeatureProvider(dictionary: [loaded.input: MLFeatureValue(multiArray: input)])),
+               let s2 = out.featureValue(for: loaded.scores)?.multiArrayValue {
+                cpuTop = top((0..<queries).map { q in sigmoid((0..<classes).map { s2[q * classes + $0].floatValue }.max() ?? -50) })
+            }
+        }
+        // The exact picture the model sees, as a JPEG in tmp (pulled to the Mac for comparison, then deleted).
+        let name = "vent-probe-\(Int(Date().timeIntervalSince1970 * 1000) % 1_000_000).jpg"
+        var rgba = [UInt8](repeating: 255, count: plane * 4)
+        let mean: [Float] = [0.485, 0.456, 0.406], spread: [Float] = [0.229, 0.224, 0.225]
+        for i in 0..<plane { for c in 0..<3 { rgba[i * 4 + c] = UInt8(max(0, min(255, (pointer[c * plane + i] * spread[c] + mean[c]) * 255))) } }
+        if let provider = CGDataProvider(data: Data(rgba) as CFData),
+           let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+           let destination = CGImageDestinationCreateWithURL(FileManager.default.temporaryDirectory.appendingPathComponent(name) as CFURL, "public.jpeg" as CFString, 1, nil) {
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+            CGImageDestinationFinalize(destination)
+        }
+        return "probe format=\(fourCC) upright=\(upright) turns=\(turns) inputMean=\(means.map { String(format: "%.2f", $0) }) "
+            + "boxes[\(describe(boxes))] scores[\(describe(scores))] topPlain=\(top(plain)) topStrided=\(top(strided)) topCPU=\(cpuTop) saved=tmp/\(name)"
+    }
+}
+#endif
