@@ -108,7 +108,7 @@ import IndoorAirMapperCore
             for room in summaries {
                 if let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) {
                     let priority = PicturePrecheckRule.visionPriority
-                    rooms.append(Room(directory: directory, peopleCheck: SyncVisionPeopleCheck(priority: priority),
+                    rooms.append(Room(directory: directory, peopleCheck: SyncRFDETRPeopleCheck(priority: priority),
                                       textCheck: SyncVisionTextCheck(priority: priority)))
                 }
             }
