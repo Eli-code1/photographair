@@ -112,4 +112,19 @@ extension CameraLivenessTests {
         XCTAssertFalse(CameraLiveness.isLive(newestFrameAgeSeconds: -3600))
         XCTAssertEqual(CameraLiveness.largestSecondsAheadOfTheClock, 0.5)
     }
+
+    // MARK: - Task 83: a moment the app is inactive during a scan
+
+    func testDuringAScanAnInactiveMomentWithTheCameraRunningIsNoInterruption() {
+        XCTAssertFalse(CameraLiveness.inactiveMomentInterrupts(isCapturing: true, framesKeptComing: true))
+    }
+
+    func testDuringAScanAnInactiveMomentWithTheCameraStoppedIsAnInterruption() {
+        XCTAssertTrue(CameraLiveness.inactiveMomentInterrupts(isCapturing: true, framesKeptComing: false))
+    }
+
+    func testOutsideAScanEveryInactiveMomentIsAnInterruptionAsBefore() {
+        XCTAssertTrue(CameraLiveness.inactiveMomentInterrupts(isCapturing: false, framesKeptComing: true))
+        XCTAssertTrue(CameraLiveness.inactiveMomentInterrupts(isCapturing: false, framesKeptComing: false))
+    }
 }

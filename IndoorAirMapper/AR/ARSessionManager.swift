@@ -117,6 +117,12 @@ final class ARSessionManager {
     /// True while the session has stopped although the app did not stop it.
     @ObservationIgnored private var cameraStoppedByItself = false
     @ObservationIgnored private var isAppActive = true
+    /// Task 83: the app went inactive during a scan; whether it counts is decided when it comes back.
+    @ObservationIgnored private var inactiveDuringCapture = false
+    /// Task 83: a frame taken after the app went inactive during a scan was seen, so the camera kept running.
+    @ObservationIgnored private var framesKeptComingWhileInactive = false
+    /// Task 83: when the app went inactive during a scan (system uptime, the clock of frame timestamps).
+    @ObservationIgnored private var inactiveSince: TimeInterval = 0
     @ObservationIgnored private var frameGenerationState = FrameGenerationState()
     /// Finds breaks in the camera pose between two frames that follow each other.
     @ObservationIgnored private var jumpDetector = CameraJumpDetector()
@@ -1190,6 +1196,26 @@ final class ARSessionManager {
             // The session had stopped before. It is reported as resumed when frames arrive.
             return
         }
+        // Task 83: during a scan, a moment the app is inactive (an edge swipe, a notification) counts only when the
+        // camera really stopped meanwhile (`CameraLiveness.inactiveMomentInterrupts`).
+        if !isActive, isCapturing {
+            inactiveDuringCapture = true
+            framesKeptComingWhileInactive = false
+            inactiveSince = ProcessInfo.processInfo.systemUptime
+            AppLog.record("ar", "app became inactive during the scan, judged when it comes back \(sessionDescription)")
+            return
+        }
+        if isActive, inactiveDuringCapture {
+            inactiveDuringCapture = false
+            if CameraLiveness.inactiveMomentInterrupts(isCapturing: isCapturing, framesKeptComing: framesKeptComingWhileInactive) {
+                AppLog.record("ar", "app became active, the camera stopped while it was inactive during the scan \(sessionDescription)")
+                handle(.interrupted)
+                handle(.resumed)
+            } else {
+                AppLog.record("ar", "app became active, the camera kept running during the scan, nothing to restore \(sessionDescription)")
+            }
+            return
+        }
         handle(isActive ? .resumed : .interrupted)
         AppLog.record("ar", "app became \(isActive ? "active" : "inactive") \(sessionDescription)")
         AppLog.ar.info("App became \(isActive ? "active" : "inactive", privacy: .public), world frame is \(self.worldFrameState.rawValue, privacy: .public)")
@@ -1248,6 +1274,11 @@ final class ARSessionManager {
     private func watchCameraLiveness() {
         guard activeRoomID != nil else { return }
         let age = newestFrameAgeSeconds
+        // Task 83: while the app is inactive during a scan, a frame taken after it went inactive means the camera
+        // kept running. (A frame from just before would still look live for up to a second.)
+        if inactiveDuringCapture, !isAppActive, let frame = session.currentFrame, frame.timestamp > inactiveSince + 0.2 {
+            framesKeptComingWhileInactive = true
+        }
         if let frame = session.currentFrame, CameraLiveness.isFresh(frameTimestamp: frame.timestamp, lastRunTime: lastRunTime) {
             freshFramesSeenSinceLastRun = true
         }
