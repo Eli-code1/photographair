@@ -16,19 +16,16 @@ public enum PicturePersonRule {
     public static let minimumConfidence: Float = 0.5
     /// RF-DETR numbers the COCO classes from 1; "person" is 1.
     public static let personClass = 1
-    /// The three looks, in clockwise quarter turns.
-    public static let quarterTurns = [0, 1, 3]
+    /// The four looks, in clockwise quarter turns: as it is, a quarter both ways, then upside down (a scan picture taken
+    /// with the iPad held landscape the other way round is upside down; review of 2026-11-24).
+    public static let quarterTurns = [0, 1, 3, 2]
 
-    /// The best person confidence among the model's queries: the sigmoid of the largest person logit.
-    /// `logits` holds `queries` rows of `classes` values. Zero when the shape doesn't hold the person class.
-    public static func bestPersonConfidence(logits: UnsafeBufferPointer<Float>, queries: Int, classes: Int) -> Float {
-        guard classes > personClass, queries > 0, logits.count >= queries * classes else { return 0 }
-        var best = -Float.infinity
-        for query in 0..<queries {
-            let value = logits[query * classes + personClass]
-            if value.isFinite { best = max(best, value) }
-        }
-        return best.isFinite ? 1 / (1 + exp(-best)) : 0
+    /// The best person confidence: the sigmoid of the largest person logit among the model's queries. Nil when the
+    /// answer can't be trusted (no queries, or any person logit that isn't a number): the caller must then treat the
+    /// picture as not checked, so it stays on the iPad, never as "no people" (review of 2026-11-24).
+    public static func bestPersonConfidence(personLogits: [Float]) -> Float? {
+        guard !personLogits.isEmpty, personLogits.allSatisfy(\.isFinite), let best = personLogits.max() else { return nil }
+        return 1 / (1 + exp(-best))
     }
 
     /// True when any of the looks found a person.

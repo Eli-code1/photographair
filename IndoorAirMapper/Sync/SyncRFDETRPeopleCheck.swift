@@ -21,9 +21,18 @@ struct SyncRFDETRPeopleCheck: SyncPeopleChecking {
         }.value
     }
 
+    /// The longest side the picture is decoded at. A smooth decode at this size, then the model's own shrink to its
+    /// square: close to how the model was trained (smoothed shrinks), and a 12 MP picture never sits whole in memory.
+    static let decodeLongestSide = 1024
+
     private static func look(at url: URL, with loaded: PersonDetectorModel.Loaded) throws -> Bool {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: false,
+            kCGImageSourceThumbnailMaxPixelSize: decodeLongestSide,
+        ]
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               let pixels = CGImageRGBSource(image) else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -36,19 +45,25 @@ struct SyncRFDETRPeopleCheck: SyncPeopleChecking {
                 side: side, source: pixels, quarterTurns: turns, normalize: true
             )
             let output = try loaded.model.prediction(from: MLDictionaryFeatureProvider(dictionary: [loaded.input: MLFeatureValue(multiArray: input)]))
-            guard let logits = output.featureValue(for: loaded.scores)?.multiArrayValue, logits.shape.count >= 2 else {
+            guard let logits = output.featureValue(for: loaded.scores)?.multiArrayValue,
+                  let confidence = PicturePersonRule.bestPersonConfidence(personLogits: personLogits(of: logits)) else {
+                // An answer that can't be trusted is no answer: the picture stays (review of 2026-11-24).
                 throw CocoaError(.fileReadUnknown)
             }
-            let queries = logits.shape[logits.shape.count - 2].intValue
-            let classes = logits.shape[logits.shape.count - 1].intValue
-            let values = (0..<logits.count).map { logits[$0].floatValue }
-            confidences.append(values.withUnsafeBufferPointer {
-                PicturePersonRule.bestPersonConfidence(logits: $0, queries: queries, classes: classes)
-            })
+            confidences.append(confidence)
             // One look with a person is enough.
             if PicturePersonRule.showsPeople(bestConfidences: confidences) { return true }
         }
         return false
+    }
+
+    /// The person logit of every query, read through the array's own strides (safe when the model's output is laid
+    /// out with gaps). Empty when the shape isn't queries by classes with the person class in it.
+    static func personLogits(of logits: MLMultiArray) -> [Float] {
+        let shape = logits.shape.map(\.intValue)
+        guard shape.count == 3, shape[0] == 1, shape[2] > PicturePersonRule.personClass else { return [] }
+        let personClass = NSNumber(value: PicturePersonRule.personClass)
+        return (0..<shape[1]).map { query in logits[[0, NSNumber(value: query), personClass]].floatValue }
     }
 }
 
@@ -107,7 +122,12 @@ final class PersonDetectorModel: @unchecked Sendable {
         // One practice prediction here, so the slow first one never lands in a check (task 81).
         let side = NSNumber(value: RFDETRVentModel.inputSide)
         let practice = try MLMultiArray(shape: [1, 3, side, side], dataType: .float32)
-        _ = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
+        let answer = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
+        // A model whose practice answer isn't usable must not judge pictures (review of 2026-11-24).
+        guard let logits = answer.featureValue(for: scores)?.multiArrayValue,
+              PicturePersonRule.bestPersonConfidence(personLogits: SyncRFDETRPeopleCheck.personLogits(of: logits)) != nil else {
+            throw Unavailable(description: "the practice prediction gave no usable answer")
+        }
         return Loaded(model: model, input: input, scores: scores)
     }
 }

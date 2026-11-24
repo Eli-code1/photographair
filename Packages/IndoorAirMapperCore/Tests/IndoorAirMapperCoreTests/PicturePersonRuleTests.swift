@@ -3,26 +3,20 @@ import XCTest
 
 /// Task 84: the people check reads RF-DETR's person class and holds a picture at 0.5 or more in any look.
 final class PicturePersonRuleTests: XCTestCase {
-    private func confidence(_ logits: [Float], queries: Int, classes: Int) -> Float {
-        logits.withUnsafeBufferPointer { PicturePersonRule.bestPersonConfidence(logits: $0, queries: queries, classes: classes) }
-    }
-
     func testTheNumbersWereFixedBeforeTheBuild() {
         XCTAssertEqual(PicturePersonRule.minimumConfidence, 0.5)
         XCTAssertEqual(PicturePersonRule.personClass, 1)
-        XCTAssertEqual(PicturePersonRule.quarterTurns, [0, 1, 3])
+        XCTAssertEqual(PicturePersonRule.quarterTurns, [0, 1, 3, 2], "upside down is looked at too")
     }
 
-    func testItReadsThePersonClassOfEveryQuery() {
-        // 3 queries, 4 classes: class 1 is person; a high logit of another class doesn't count.
-        let logits: [Float] = [9, -5, 0, 0,   0, 2, 0, 0,   0, -1, 8, 0]
-        XCTAssertEqual(confidence(logits, queries: 3, classes: 4), 1 / (1 + exp(-2)), accuracy: 1e-6)
+    func testTheBestPersonLogitDecides() {
+        XCTAssertEqual(PicturePersonRule.bestPersonConfidence(personLogits: [-5, 2, -1]) ?? -1, 1 / (1 + exp(-2)), accuracy: 1e-6)
     }
 
-    func testNoPersonClassMeansNoPerson() {
-        XCTAssertEqual(confidence([1, 2], queries: 2, classes: 1), 0)
-        XCTAssertEqual(confidence([], queries: 0, classes: 91), 0)
-        XCTAssertEqual(confidence([0, .nan, 0, .nan], queries: 2, classes: 2), 0)
+    func testAnAnswerThatCantBeTrustedIsNoAnswerNeverNoPeople() {
+        XCTAssertNil(PicturePersonRule.bestPersonConfidence(personLogits: []))
+        XCTAssertNil(PicturePersonRule.bestPersonConfidence(personLogits: [0, .nan, -3]), "one bad number spoils the answer")
+        XCTAssertNil(PicturePersonRule.bestPersonConfidence(personLogits: [.infinity]))
     }
 
     func testAnyLookAtTheCutoffHoldsThePicture() {
