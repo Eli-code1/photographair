@@ -8,7 +8,13 @@
       "The iPad keeps looking for vents through the whole scan, also right after you install an update.",
       "Right after an update the new vent finder takes a moment to get ready, and the rest of the scan works meanwhile."
     ],
-    "highlights": []
+    "highlights": [
+      {
+        "image": "whatsnew-scan-first",
+        "title": "Scans start smoothly",
+        "text": "Tap Scan Room and the scan starts at once, and the iPad looks for vents the whole time."
+      }
+    ]
   },
   {
     "build": 93,
