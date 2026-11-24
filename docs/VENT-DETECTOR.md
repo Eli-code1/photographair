@@ -4,6 +4,18 @@ Task 59. Indoor Air Mapper (published as PhotographAir) is a university research
 
 ## What the model is
 
+Task 80 (2026-11-24) replaced the model. The app now carries `IndoorAirMapper/Resources/VentDetectorRFDETR.mlpackage`, RF-DETR Nano (Roboflow, Apache 2.0), converted with Roboflow's own Core ML exporter (rfdetr 1.12.1, coremltools 9.0, half precision). Xcode compiles it into the app as `VentDetectorRFDETR.mlmodelc`.
+
+- Size: about 54 MB as a package (the six-shape model was 7.2 MB).
+- Input: the camera picture turned upright and shrunk to 384 by 384, red, green and blue normalized with ImageNet's mean and spread. Output: 300 boxes (centre x, centre y, width, height as fractions of the upright picture) and a score per class; one class, a vent, so the candidate's shape is `rectangle`.
+- How it was trained: OWLv2 (Google, Apache 2.0) suggested boxes on public photos (Open Images, CC BY 2.0, and COCO, permissive licenses only), Florence-2 (MIT) gave a second opinion, and every kept box was checked by eye; plus the Team Canada iPad frames turned upright. The owner's rooms, Trinity, and ARKitScenes are test pictures only, never trained on. Experiments and numbers: `vent-detection-data/experiments/2026-11-23-*` and `2026-11-24-*` (outside the repository), and the ledger.
+- Held-out buildings (each Team Canada site left out of training in turn, 69 vents, the first round of 2026-11-23, confidence 0.5): 36 found against 18 for the six-shape model, 13 wrong boxes against 119. At 0.3: 47 found, 25 wrong.
+- The picture shrink must be the plain bilinear one of training, with no smoothing: a smoothed shrink found 14 of 25 Toronto vents against 18 (`RFDETRVentModel.fillInput`, tested against PyTorch's own numbers). The app's Swift code, run on the Toronto test pictures upright and laid on their side, found the same 18 of 25 as PyTorch, at about 21 ms a picture on the Mac.
+- The model sees the picture upright: `HVACFrameAnalysis` passes the same upright choice the thumbnails use (`HVACThumbnailOrientation`), and each box is turned back into the camera picture as taken (`RFDETRVentModel.sensorRect`), where ARKit's points are.
+- The six-shape Create ML model below (task 59 to build 92) is history: its notes stay for reference.
+
+## The six-shape model (builds 54 to 92)
+
 - `IndoorAirMapper/Resources/VentDetector.mlmodel` is a Create ML object detector trained by transfer learning on Vision's object print (revision 1). The bundled model's metadata records 1,000 iterations and Create ML 26.7.0. Xcode compiles it into the app as `VentDetector.mlmodelc`.
 - Size: 7.2 MB as a file, 7.4 MB compiled in the app, about 6.0 MB compressed. The app's download grows by about 6 MB, its size on the iPad by about 7.4 MB.
 - Input: a color picture of 299 by 299. Output: boxes with one of six labels, which are the candidate's shape: `square` (square ceiling diffuser), `round` (round diffuser), `slot` (slot diffuser), `floor` (floor register), `wall` (wall grille), `fan` (bathroom fan).
@@ -49,7 +61,7 @@ Until task 60 it was off by default. From build 55 it is on, by the owner's deci
 When the switch is on (the default from build 55):
 
 - The model is loaded once, the first time a frame is analyzed, off the main thread (`VentDetectorModel`). A model that does not load is recorded once in the flight recorder; the app goes on with the rectangle search alone.
-- On every frame the rectangle search takes, in the same orientation, one `VNCoreMLRequest` runs with crop and scale `scaleFill`. Create ML trains on the whole picture stretched to 299 by 299, and the spike measured the model that way. The training pictures were about 4 by 3, as the iPad's camera image is (1920 by 1440), so the stretch is the one of training.
+- On every frame the rectangle search takes, the model runs once on the picture turned upright and shrunk to 384 by 384 (task 80; until build 92 a `VNCoreMLRequest` on the six-shape model, stretched to 299 by 299).
 - Boxes at confidence 0.5 or more are kept (`HVACDetectorSettings`). Each box becomes a candidate (task 65): when a rectangle of the rectangle search lies inside the box (all four corners, at least 0.6 of its area), the box takes the corners of that rectangle and goes through the four corner raycasts like a rectangle (`boxSource` `rectangle`). Otherwise the box is raycast once, at its center, and laid on the plane of that hit with the size it has in the picture at that depth (`boxSource` `detectorPlane`), so no corner can land on another surface. It also has the shape of its label and the source `detector`.
 - The drop on windows, doors, and openings and the drop by size (task 57) apply to its boxes too.
 - The tracker joins a box with a rectangle of the same spot (task 36's rule). A candidate keeps the source of its first sighting, counts the detector's sightings (`seenByDetector`), and takes the label the detector gave most often as its shape.
