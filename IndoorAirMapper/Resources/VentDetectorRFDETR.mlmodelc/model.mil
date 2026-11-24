@@ -1059,7 +1059,7 @@ program(1.0)
             tensor<fp16, [1, 300, 256]> linear_75_cast_fp16 = linear(bias = p_transformer_enc_out_bbox_embed_0_layers_1_bias_to_fp16, weight = p_transformer_enc_out_bbox_embed_0_layers_1_weight_to_fp16, x = relu_cast_fp16)[name = tensor<string, []>("linear_75_cast_fp16")];
             tensor<fp16, [1, 300, 256]> relu_1_cast_fp16 = relu(x = linear_75_cast_fp16)[name = tensor<string, []>("relu_1_cast_fp16")];
             tensor<fp16, [4, 256]> p_transformer_enc_out_bbox_embed_0_layers_2_weight_to_fp16 = const()[name = tensor<string, []>("p_transformer_enc_out_bbox_embed_0_layers_2_weight_to_fp16"), val = tensor<fp16, [4, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(46949312)))];
-            tensor<fp16, [4]> p_transformer_enc_out_bbox_embed_0_layers_2_bias_to_fp16 = const()[name = tensor<string, []>("p_transformer_enc_out_bbox_embed_0_layers_2_bias_to_fp16"), val = tensor<fp16, [4]>([0x1.dap-10, 0x1.58p-6, 0x1.468p-3, 0x1.92p-3])];
+            tensor<fp16, [4]> p_transformer_enc_out_bbox_embed_0_layers_2_bias_to_fp16 = const()[name = tensor<string, []>("p_transformer_enc_out_bbox_embed_0_layers_2_bias_to_fp16"), val = tensor<fp16, [4]>([0x1.6ecp-10, 0x1.5cp-6, 0x1.478p-3, 0x1.92p-3])];
             tensor<fp16, [1, 300, 4]> linear_76_cast_fp16 = linear(bias = p_transformer_enc_out_bbox_embed_0_layers_2_bias_to_fp16, weight = p_transformer_enc_out_bbox_embed_0_layers_2_weight_to_fp16, x = relu_1_cast_fp16)[name = tensor<string, []>("linear_76_cast_fp16")];
             tensor<int32, [3]> slice_18_begin_0 = const()[name = tensor<string, []>("slice_18_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
             tensor<int32, [3]> slice_18_end_0 = const()[name = tensor<string, []>("slice_18_end_0"), val = tensor<int32, [3]>([1, 300, 2])];
@@ -1510,7 +1510,7 @@ program(1.0)
             tensor<fp16, [1, 300, 256]> linear_100_cast_fp16 = linear(bias = p_bbox_embed_layers_1_bias_to_fp16, weight = p_bbox_embed_layers_1_weight_to_fp16, x = relu_5_cast_fp16)[name = tensor<string, []>("linear_100_cast_fp16")];
             tensor<fp16, [1, 300, 256]> relu_6_cast_fp16 = relu(x = linear_100_cast_fp16)[name = tensor<string, []>("relu_6_cast_fp16")];
             tensor<fp16, [4, 256]> p_bbox_embed_layers_2_weight_to_fp16 = const()[name = tensor<string, []>("p_bbox_embed_layers_2_weight_to_fp16"), val = tensor<fp16, [4, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(53679680)))];
-            tensor<fp16, [4]> p_bbox_embed_layers_2_bias_to_fp16 = const()[name = tensor<string, []>("p_bbox_embed_layers_2_bias_to_fp16"), val = tensor<fp16, [4]>([0x1.1fcp-7, -0x1.fe4p-9, -0x1.3fcp-6, -0x1.1acp-6])];
+            tensor<fp16, [4]> p_bbox_embed_layers_2_bias_to_fp16 = const()[name = tensor<string, []>("p_bbox_embed_layers_2_bias_to_fp16"), val = tensor<fp16, [4]>([0x1.298p-7, -0x1.1fp-8, -0x1.364p-6, -0x1.1a8p-6])];
             tensor<fp16, [1, 300, 4]> linear_101_cast_fp16 = linear(bias = p_bbox_embed_layers_2_bias_to_fp16, weight = p_bbox_embed_layers_2_weight_to_fp16, x = relu_6_cast_fp16)[name = tensor<string, []>("linear_101_cast_fp16")];
             tensor<int32, [3]> slice_41_begin_0 = const()[name = tensor<string, []>("slice_41_begin_0"), val = tensor<int32, [3]>([0, 0, 0])];
             tensor<int32, [3]> slice_41_end_0 = const()[name = tensor<string, []>("slice_41_end_0"), val = tensor<int32, [3]>([1, 300, 2])];
@@ -1537,7 +1537,7 @@ program(1.0)
             tensor<fp16, [1, 300, 4]> concat_2_cast_fp16 = concat(axis = const_712, interleave = concat_2_interleave_1, values = (add_44_cast_fp16, mul_47_cast_fp16))[name = tensor<string, []>("concat_2_cast_fp16")];
             tensor<string, []> concat_2_cast_fp16_to_fp32_dtype_0 = const()[name = tensor<string, []>("concat_2_cast_fp16_to_fp32_dtype_0"), val = tensor<string, []>("fp32")];
             tensor<fp16, [2, 256]> p_class_embed_weight_to_fp16 = const()[name = tensor<string, []>("p_class_embed_weight_to_fp16"), val = tensor<fp16, [2, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(53681792)))];
-            tensor<fp16, [2]> p_class_embed_bias_to_fp16 = const()[name = tensor<string, []>("p_class_embed_bias_to_fp16"), val = tensor<fp16, [2]>([-0x1.2acp+2, -0x1.1cp+2])];
+            tensor<fp16, [2]> p_class_embed_bias_to_fp16 = const()[name = tensor<string, []>("p_class_embed_bias_to_fp16"), val = tensor<fp16, [2]>([-0x1.2a8p+2, -0x1.1cp+2])];
             tensor<fp16, [1, 300, 2]> linear_102_cast_fp16 = linear(bias = p_class_embed_bias_to_fp16, weight = p_class_embed_weight_to_fp16, x = layer_norm_47_cast_fp16)[name = tensor<string, []>("linear_102_cast_fp16")];
             tensor<string, []> linear_102_cast_fp16_to_fp32_dtype_0 = const()[name = tensor<string, []>("linear_102_cast_fp16_to_fp32_dtype_0"), val = tensor<string, []>("fp32")];
             tensor<fp32, [1, 300, 2]> linear_102 = cast(dtype = linear_102_cast_fp16_to_fp32_dtype_0, x = linear_102_cast_fp16)[name = tensor<string, []>("cast_143")];

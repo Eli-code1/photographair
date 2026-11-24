@@ -91,7 +91,7 @@
         "type" : "MultiArray"
       }
     ],
-    "generatedClassName" : "VentDetectorRFDETR",
+    "generatedClassName" : "rfdetr_nano_fp16",
     "method" : "predict"
   }
 ]
