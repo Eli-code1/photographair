@@ -11,16 +11,16 @@ public enum HVACDetectorSettings {
     public static let switchTitle = "Trained vent detector"
 
     /// Boxes below this confidence are not taken. Task 80: the lowest cutoff whose wrong boxes stay at
-    /// or under 6 per 100 validation pictures (round 1: 62 of 102 vents found, 5.7 wrong per 100
-    /// pictures), never chosen on the test buildings (ledger 2026-11-24).
-    public static let minimumConfidence: Float = 0.4
+    /// or under 6 per 100 validation pictures (the shipping model: 97 of 133 vents found, 5.4 wrong per
+    /// 100 pictures), never chosen on the test buildings (ledger 2026-11-24).
+    public static let minimumConfidence: Float = 0.5
 
     /// Task 60: the points of the detector's best confidence for a candidate, a straight line from
-    /// none to all. Task 80: none at the cutoff (0.4), all at 0.7, where the new model's wrong boxes
-    /// fall to about 1 per 100 validation pictures (round 1: 1.1). Until build 92 the six-shape
+    /// none to all. Task 80: none at the cutoff (0.5), all at 0.75, where the shipping model's wrong
+    /// boxes fall under 1 per 100 validation pictures (0.9). Until build 92 the six-shape
     /// model's numbers were 0.5 and 0.9. No points against: a candidate it never saw loses nothing.
-    public static let confidenceForNoPoints = 0.4
-    public static let confidenceForAllPoints = 0.7
+    public static let confidenceForNoPoints = 0.5
+    public static let confidenceForAllPoints = 0.75
     public static let detectorPoints = 20
     /// Task 67: the detector's points do not count when the candidate's look is under this. The
     /// controller's number (2026-10-11) from review C: the drum pedals were a floor register to the
