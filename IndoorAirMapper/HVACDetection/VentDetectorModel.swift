@@ -34,7 +34,7 @@ final class VentDetectorModel: @unchecked Sendable {
         onFinish: { result, milliseconds in
             switch result {
             case .success:
-                AppLog.record("hvac", "vent detector model loaded ms=\(Int(milliseconds.rounded())) inBackground=true")
+                AppLog.record("hvac", "vent detector model loaded ms=\(Int(milliseconds.rounded())) inBackground=true practicePrediction=true")
             case .failure(let error):
                 AppLog.record("hvac", "vent detector model unavailable: \(String(describing: error).prefix(160))")
             }
@@ -74,6 +74,12 @@ final class VentDetectorModel: @unchecked Sendable {
               let scores = description.outputDescriptionsByName.keys.first(where: { $0 != boxes }) else {
             throw Unavailable(description: "unexpected inputs or outputs")
         }
+        // Task 81: one practice prediction here, in the background. On an M1 iPad Pro the first prediction after a load
+        // took 5.0 s (the system prepares the model for its chips), as long as the 5 s detection timer; after it,
+        // a prediction takes well under a second.
+        let side = NSNumber(value: RFDETRVentModel.inputSide)
+        let practice = try MLMultiArray(shape: [1, 3, side, side], dataType: .float32)
+        _ = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
         return Loaded(model: model, input: input, boxes: boxes, scores: scores)
     }
 }
