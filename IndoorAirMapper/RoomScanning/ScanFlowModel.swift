@@ -100,6 +100,8 @@ final class ScanFlowModel {
     @ObservationIgnored private var locationAttemptID: UUID?
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
     @ObservationIgnored private var positionCheckTask: Task<Void, Never>?
+    /// Task 83: the completion screen of this scan already started a check by itself.
+    @ObservationIgnored private var positionCheckStartedByItself = false
     /// The room that "Scan as New Room" was started from, nil for an ordinary scan.
     @ObservationIgnored private var rescanOrigin: (roomID: UUID, name: String)?
     /// Task 64: true while the room was made by "Scan as New Room" of this flow and has no saved
@@ -125,6 +127,8 @@ final class ScanFlowModel {
     @ObservationIgnored private var captureRecord = ScanCaptureRecord()
     /// Task 47: asks once to look up at the ceiling while vents are searched.
     @ObservationIgnored private var lookUpReminder = ScanLookUpReminder(searchesForVents: false)
+    /// Task 83: what the capture hint shows, steadied so nothing flashes.
+    @ObservationIgnored private var hintSteadiness = HintSteadiness()
     /// Task 53: says once to move a little more while the map of the room is still weak.
     @ObservationIgnored private var findAgainHint = WorldMapCaptureHint()
     @ObservationIgnored private var hasRecordedEndOfCapture = false
@@ -258,6 +262,12 @@ final class ScanFlowModel {
     /// Build 78: the line of the completion screen while the map of the scan is weak. Looking
     /// around saves a better one by itself (`RoomSessionController.watchWorldMapImprovement`), and
     /// the line goes then. Read once a second: nothing here is observable.
+    /// Task 83: "The scan found 4 walls, 1 door and 2 windows." under the title of the scan-finished screen.
+    var foundLine: String? {
+        guard let counts = lastSummary?.elementCounts else { return nil }
+        return ScanFoundLine.text(walls: counts.walls, doors: counts.doors, openings: counts.openings, windows: counts.windows)
+    }
+
     var weakMapLine: String? {
         WorldMapCaptureHint.completionLine(kept: sessionManager.keptWorldMap?.mappingStatus, frameIsHeld: sessionManager.worldFrameState == .held)
     }
@@ -324,6 +334,7 @@ final class ScanFlowModel {
         captureWatch.reset()
         captureRecord = ScanCaptureRecord()
         lookUpReminder = ScanLookUpReminder(searchesForVents: searchesForHVAC)
+        hintSteadiness = HintSteadiness()
         findAgainHint = WorldMapCaptureHint()
         hasRecordedEndOfCapture = false
         samplesDuringCapture = []
@@ -466,7 +477,8 @@ final class ScanFlowModel {
     private func watchPitchDuringCapture() {
         guard let captureStartedAt else { return }
         let pitch = sessionManager.currentFrameWhileRunning.flatMap { ScanLookUpReminder.pitchDegrees(cameraToWorld: $0.camera.transform) }
-        lookUpReminder.observe(pitchDegrees: pitch, elapsedSeconds: Date().timeIntervalSince(captureStartedAt))
+        lookUpReminder.observe(pitchDegrees: pitch, elapsedSeconds: Date().timeIntervalSince(captureStartedAt),
+                               wallsCovered: captureCoverage.hasEnoughWalls && captureCoverage.hasEnoughDirections)
     }
 
     /// Task 53: the mapping status of the newest reading, for the hint about the map.
@@ -541,7 +553,9 @@ final class ScanFlowModel {
         let elapsed = captureStartedAt.map { date.timeIntervalSince($0) } ?? 0
         let shown = phase == .capturing && lookUpReminder.isShown(elapsedSeconds: elapsed)
         let mapHint = phase == .capturing && findAgainHint.isShown(elapsedSeconds: elapsed)
-        return ScanCaptureAdvice.captureHint(for: captureProblems(at: date), lookUpReminderIsShown: shown, findAgainHintIsShown: mapHint)
+        let raw = ScanCaptureAdvice.captureHint(for: captureProblems(at: date), lookUpReminderIsShown: shown, findAgainHintIsShown: mapHint)
+        // Task 83: shown only once it holds, and then long enough to read.
+        return hintSteadiness.shown(for: raw, at: elapsed)
     }
 
     /// True when what the capture screen says now must be acted on now (`AppMessage`).
@@ -690,6 +704,7 @@ final class ScanFlowModel {
         hvacPipeline.stop()
         captureService = makeCaptureService()
         lastSummary = nil
+        positionCheckStartedByItself = false
         replacesExistingScan = true
         producedScanThatWasNotAccepted = true
         if captureService == nil {
@@ -722,6 +737,17 @@ final class ScanFlowModel {
             await self?.tryAgainToVerifyFrame()
             self?.positionCheckTask = nil
         }
+    }
+
+    /// Task 83 (Eli's scan of 2026-11-24: the screen waited 4.5 minutes for a tap on Check Position that never came,
+    /// then Scan Again dropped his tapped vent): when the completion screen shows a position to confirm, the check
+    /// starts by itself, once per scan. The screen says to look around meanwhile; the button stays for another try.
+    func startPositionCheckByItselfOnce() {
+        guard !positionCheckStartedByItself, case .complete(let completion) = phase, completion.frameIsLost,
+              completion.offersTryAgain, positionCheckTask == nil else { return }
+        positionCheckStartedByItself = true
+        AppLog.record("scan", "position check starts by itself on the completion screen")
+        startPositionCheck()
     }
 
     /// Every way out of the completion screen ends a check that is still running.
@@ -792,6 +818,8 @@ final class ScanFlowModel {
             heldScan = nil
             guard phase == .processing else { return }
             lastSummary = summary
+            AppLog.record("scan", "found walls=\(summary.elementCounts.walls) doors=\(summary.elementCounts.doors) "
+                + "openings=\(summary.elementCounts.openings) windows=\(summary.elementCounts.windows) objects=\(summary.elementCounts.objects)")
             sessionManager.runAnnotationConfiguration()
             // When the app was interrupted during the capture, the frame is unverified now. No
             // position check runs here: the screen says "Processing room scan...", so the user

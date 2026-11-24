@@ -120,6 +120,7 @@ struct ScanFlowView: View {
                 offersTryAgain: completion.offersTryAgain,
                 isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
                 weakMapLine: { model.weakMapLine },
+                foundLine: model.foundLine,
                 otherRoomQuestion: completion.otherRoomQuestion,
                 renameError: completion.renameError,
                 onSameRoom: { model.answerSameRoom() },
@@ -158,6 +159,8 @@ struct ScanFlowView: View {
             .task(id: model.roomID) {
                 picturesWaiting = await environment.picturesWaiting.waiting(projectID: projectID, roomID: model.roomID, sendsToLab: environment.syncEngine.sendsToLab)
             }
+            // Task 83: a position to confirm is checked without a tap, once per scan.
+            .onAppear { model.startPositionCheckByItselfOnce() }
             }
             .scrollBounceBehavior(.basedOnSize)
             }

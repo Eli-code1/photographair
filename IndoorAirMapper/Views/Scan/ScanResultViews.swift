@@ -23,6 +23,8 @@ struct ScanCompleteView: View {
     var isCheckingPosition = false
     /// Build 78: the line while the map of the scan is weak, read once a second.
     var weakMapLine: () -> String? = { nil }
+    /// Task 83: what the scan found.
+    var foundLine: String?
     /// "This scan looks different from Porch. Is it the same room?", nil for no question.
     var otherRoomQuestion: String?
     var renameError: String?
@@ -64,6 +66,11 @@ struct ScanCompleteView: View {
                 Text(screen.title)
                     .font(.title.bold())
                     .accessibilityIdentifier("scan.completeTitle")
+                if let foundLine {
+                    Text(foundLine)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("scan.foundLine")
+                }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     if let line = weakMapLine() {
                         Text(line)

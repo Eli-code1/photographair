@@ -30,7 +30,12 @@ public struct ScanLookUpReminder: Equatable, Sendable {
 
     /// One reading of the camera: its pitch, nil without a frame. The time since the reading
     /// before counts as looking up when that one looked up.
-    public mutating func observe(pitchDegrees: Double?, elapsedSeconds: TimeInterval) {
+    /// Task 83: the reminder comes once the walls are covered from enough sides (`wallsCovered`), when the person
+    /// is ready to look up, rather than at a fixed time (in Eli's scans it came at 12 s while he still scanned the
+    /// walls, and timed out unheeded). It comes anyway after `latestSecondsWithoutWalls`.
+    public static let latestSecondsWithoutWalls: TimeInterval = 30
+
+    public mutating func observe(pitchDegrees: Double?, elapsedSeconds: TimeInterval, wallsCovered: Bool = true) {
         guard elapsedSeconds.isFinite else { return }
         if let last = lastReadingSeconds, lastReadingWasUp, elapsedSeconds > last {
             lookedUpSeconds += min(elapsedSeconds - last, Self.longestReadingGapSeconds)
@@ -38,7 +43,8 @@ public struct ScanLookUpReminder: Equatable, Sendable {
         lastReadingSeconds = elapsedSeconds
         lastReadingWasUp = pitchDegrees.map { $0.isFinite && $0 >= Self.pitchDegreesUp } ?? false
         if searchesForVents, shownSinceSeconds == nil, lookedUpSeconds < Self.lookedUpSecondsNeeded,
-           ScanRules.isFinishAllowed(elapsedSeconds: elapsedSeconds) {
+           ScanRules.isFinishAllowed(elapsedSeconds: elapsedSeconds),
+           wallsCovered || elapsedSeconds >= Self.latestSecondsWithoutWalls {
             shownSinceSeconds = elapsedSeconds
         }
     }
