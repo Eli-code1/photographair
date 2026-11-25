@@ -80,6 +80,7 @@ final class AcknowledgementsTextTests: XCTestCase {
         XCTAssertEqual(AppMessage.settingsAcknowledgements.place, .settings)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.texts, [
             AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable,
+            AcknowledgementsText.rfdetrNotice, AcknowledgementsText.rfdetrPictures,
             AcknowledgementsText.trademarksNotice, AcknowledgementsText.trademarksUse,
         ])
         for text in AppMessage.settingsAcknowledgements.texts {
@@ -99,5 +100,38 @@ final class AcknowledgementsTextTests: XCTestCase {
             "\"License\" shall mean the terms and conditions.",
         ])
         XCTAssertEqual(AcknowledgementsText.paragraphs(of: "\n \n"), [])
+    }
+
+    /// Audit REV-8, the owner's choice: the app carries two RF-DETR Nano models (Apache 2.0, Roboflow), the vent model and
+    /// the people check's (COCO weights). The notice keeps Roboflow's copyright line, names the work RF-DETR is built on
+    /// with its owners, and credits the COCO and Open Images pictures; the license text ships as a file.
+    func testTheRFDETRNoticeKeepsRoboflowsLineAndCreditsTheWorkAndPictures() {
+        XCTAssertEqual(AcknowledgementsText.rfdetrSection, "RF-DETR object models")
+        let notice = AcknowledgementsText.rfdetrNotice
+        for part in ["RF-DETR Nano", "Copyright 2025 Roboflow, Inc.", "Apache License, Version 2.0 (below)",
+                     "LW-DETR (Baidu)", "DETR (Facebook)", "Conditional DETR (Microsoft)", "Deformable DETR (SenseTime)", "DINOv2 (Meta)"] {
+            XCTAssertTrue(notice.contains(part), part)
+        }
+        for part in ["COCO", "CC BY 4.0", "Open Images", "CC BY 2.0"] {
+            XCTAssertTrue(AcknowledgementsText.rfdetrPictures.contains(part), part)
+        }
+        XCTAssertEqual(AcknowledgementsText.rfdetrLicenseFile, "RF-DETR-LICENSE")
+        for text in [notice, AcknowledgementsText.rfdetrPictures] {
+            XCTAssertFalse(text.contains("\u{2014}"), text)
+            for word in ["detector", "score", "points", "tracking", "frame", "features"] {
+                XCTAssertFalse(text.lowercased().contains(word), "\(word) in \(text)")
+            }
+        }
+        XCTAssertTrue(AppMessage.settingsAcknowledgements.texts.contains(notice))
+        XCTAssertTrue(AppMessage.settingsAcknowledgements.texts.contains(AcknowledgementsText.rfdetrPictures))
+    }
+
+    func testTheRFDETRLicenseFileIsInTheAppWithRoboflowsLine() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent("IndoorAirMapper/Resources/RF-DETR-LICENSE.txt"), encoding: .utf8)
+        for part in ["Apache License", "Version 2.0, January 2004", "4. Redistribution.", "END OF TERMS AND CONDITIONS", "Copyright 2025 Roboflow, Inc."] {
+            XCTAssertTrue(text.contains(part), part)
+        }
     }
 }

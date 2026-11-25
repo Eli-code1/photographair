@@ -518,6 +518,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .statusCameraNotAskedYet: return Self.statusRows.filter { $0.messageKind == .information }.map(\.detail)
         case .settingsAcknowledgements:
             return [AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable,
+                    AcknowledgementsText.rfdetrNotice, AcknowledgementsText.rfdetrPictures,
                     AcknowledgementsText.trademarksNotice, AcknowledgementsText.trademarksUse]
 
         case .deviceCannotScan:

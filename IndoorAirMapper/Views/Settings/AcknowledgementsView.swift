@@ -19,6 +19,16 @@ struct AcknowledgementsView: View {
                 licenseText(AcknowledgementsText.caimiraLicenseFile)
                     .accessibilityIdentifier("acknowledgements.caimiraLicense")
 
+                // Audit REV-8, the owner's choice: the two RF-DETR models, with RF-DETR's own license file.
+                heading(AcknowledgementsText.rfdetrSection)
+                Text(AcknowledgementsText.rfdetrNotice)
+                    .accessibilityIdentifier("acknowledgements.rfdetrNotice")
+                Text(AcknowledgementsText.rfdetrPictures)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("acknowledgements.rfdetrPictures")
+                licenseText(AcknowledgementsText.rfdetrLicenseFile)
+                    .accessibilityIdentifier("acknowledgements.rfdetrLicense")
+
                 // Build 87: whose names the screens use, and that the app is none of theirs.
                 heading(AcknowledgementsText.trademarksSection)
                 Text(AcknowledgementsText.trademarksNotice)
