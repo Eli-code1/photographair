@@ -1,0 +1,24 @@
+{
+  "appVersion" : "27.2",
+  "projectID" : "B3D13A10-0000-4000-8000-000000000001",
+  "rooms" : [
+    {
+      "files" : [
+        "airflow.json",
+        "annotations.json",
+        "hvac-candidates.json",
+        "hvac-scan-marks.json",
+        "opening-states.json",
+        "room-geometry.json",
+        "room.json",
+        "scan-alignment.json",
+        "world-map.json"
+      ],
+      "lastPhotoNumber" : 0,
+      "name" : "Classroom 101",
+      "roomID" : "B3D13A10-0000-4000-8000-000000000002"
+    }
+  ],
+  "schemaVersion" : 1,
+  "updatedAt" : "2026-11-18T11:06:40Z"
+}

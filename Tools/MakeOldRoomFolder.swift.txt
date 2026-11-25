@@ -1,0 +1,68 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+/// Task 99 (audit TEST-8): writes the Demo Classroom as build 96's own code writes a room folder, with every document
+/// a room of build 96 can have that the package writes: the room, its scan, samplers and vents, airflow, the vent
+/// candidates, the scan check, the saved map's record, the marks of the scan, a door change, a CO2 reading, the send
+/// record, and the app wide vent answers. Run once on the build-96 tag; the folder is committed and never regenerated.
+final class MakeOldRoomFolder: XCTestCase {
+    func testWriteTheFolder() async throws {
+        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = tests.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Generated/room-folder-build-96", isDirectory: true) // rename for the build
+        try? FileManager.default.removeItem(at: root)
+        let now = Date(timeIntervalSince1970: 1_795_000_000)
+        let store = ProjectStore(rootDirectory: root, now: { now })
+        let bundle = try await DemoClassroom.install(into: store, now: now)
+        let projectID = bundle.project.id, roomID = bundle.room.id
+        let maybeDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID)
+        let directory = try XCTUnwrap(maybeDirectory)
+
+        // The vent candidates of the scan, from build 96's sample, written by build 96's encoder.
+        let sample = try Data(contentsOf: tests.appendingPathComponent("Fixtures/sample-hvac-candidates.json"))
+        let candidates = try HVACCandidatesDocument.decode(from: sample)
+        try await store.saveArtifact(try JSONCoding.encoder().encode(candidates), kind: .hvacCandidates, projectID: projectID, roomID: roomID)
+        if let first = candidates.candidates.first {
+            try await HVACScanMarkFiles.write([HVACScanMark(candidateID: first.id, markedAt: now)], store: store, projectID: projectID, roomID: roomID)
+        }
+
+        // The check of the scan and the saved map's record (the map itself is Apple's and stays out).
+        let result = ScanAlignmentResult(sampleCount: 60, agreeingCount: 21, ignoredSampleCount: 25, medianDistanceMeters: 0.04, verdict: .aligned)
+        let alignment = ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
+        try await store.saveArtifact(try JSONCoding.encoder().encode(alignment), kind: .scanAlignment, projectID: projectID, roomID: roomID)
+        let map = WorldMapRecord(roomID: roomID, savedAt: now, mappingStatus: .mapped, bytes: 4_000_000, anchorCount: 2,
+                                 includesTheMarker: true, secondsToGetTheMap: 0.02, savedOn: .statusImproved)
+        try await store.saveArtifact(try JSONCoding.encoder().encode(map), kind: .worldMapRecord, projectID: projectID, roomID: roomID)
+
+        // A door opened.
+        let door = try XCTUnwrap(bundle.geometry.surfaces.first { $0.kind == .door })
+        let log = try OpeningStateLog(roomID: roomID).appending(.change(
+            target: .surface(door.id), targetName: "Door 1", surfaceKind: .door, from: "closed", to: "open",
+            occurredAt: now, recordedAt: now, source: .user
+        ))
+        try await store.saveOpeningStateLog(log, projectID: projectID)
+
+        // The demo's CO2 reading, as the app adds it.
+        let reading = try XCTUnwrap(DemoClassroom.co2Reading(for: bundle, now: now))
+        _ = try DemoClassroom.saveCO2Reading(reading, in: directory)
+
+        // A vent answer (the app wide answers file).
+        try await store.appendHVACAnswer(HVACAnswerEntry(date: now, projectID: projectID, roomID: roomID, outcome: .confirmed, assignedType: .supply,
+                                                         facts: HVACAnswerFacts(surfaceContext: .ceiling, widthMeters: 0.6, heightMeters: 0.6)))
+
+        // What went to the lab: the room's files and rows, as after one send.
+        let plan = try await SyncPlan.make(store: store, deviceID: "DEMO-DEVICE")
+        let room = try XCTUnwrap(plan.projects.first?.rooms.first)
+        var record = SendRecord()
+        for file in room.manifest { record.record(file, answer: .created, at: now) }
+        record.recordRows(forPaths: Set(room.manifest.map(\.labKeyPath)), at: now)
+        try record.save(toDirectory: room.directory)
+
+        // Read back once with build 96's own store, so the folder is whole.
+        let reread = ProjectStore(rootDirectory: root)
+        let projects = try await reread.listProjects()
+        XCTAssertEqual(projects.count, 1)
+        let annotations = try await reread.loadAnnotations(projectID: projectID, roomID: roomID)
+        XCTAssertEqual(annotations.samplers.count, bundle.annotations.samplers.count)
+    }
+}

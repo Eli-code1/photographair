@@ -1,0 +1,21 @@
+{
+  "entries" : [
+    {
+      "id" : "1D179B7F-7676-4429-8BA5-39B4110DC6B8",
+      "kind" : "change",
+      "newValue" : "open",
+      "occurredAt" : "2026-11-18T11:06:40Z",
+      "oldValue" : "closed",
+      "recordedAt" : "2026-11-18T11:06:40Z",
+      "source" : "user",
+      "surfaceKind" : "door",
+      "target" : {
+        "kind" : "surface",
+        "surfaceID" : "B3D13A10-0000-4000-8000-000000000015"
+      },
+      "targetName" : "Door 1"
+    }
+  ],
+  "roomID" : "B3D13A10-0000-4000-8000-000000000002",
+  "schemaVersion" : 1
+}

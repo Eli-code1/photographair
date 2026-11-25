@@ -1,0 +1,11 @@
+{
+  "roomID" : "B3D13A10-0000-4000-8000-000000000002",
+  "schemaVersion" : 4,
+  "settings" : {
+    "detail" : "normal",
+    "disclaimerAcknowledged" : false,
+    "gridResolutionMeters" : 0.35,
+    "isEnabled" : false,
+    "showStreamlines" : true
+  }
+}
