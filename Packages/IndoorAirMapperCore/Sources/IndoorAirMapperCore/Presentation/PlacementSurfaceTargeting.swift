@@ -115,9 +115,27 @@ public enum PlacementTargeting {
 
     /// The nearest thing, as before task 45, but never a spot behind the walls (the rule of the
     /// suggested spots, e42f434). A wall, door, or window lies on the outline itself and is kept.
+    /// Audit H13: Review in 3D opens with the camera outside the room and draws the walls see through, so a ray that
+    /// meets a wall, door or window from outside goes on to what lies inside (the far wall, the floor), as the person
+    /// sees it. When nothing inside is met, the outer wall is kept. A wall, door or window always faces into the room,
+    /// as the Wall choice does.
     private static func asTapped(origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry, outline: AirflowWallOutline, tops: DrawnFurnitureTops) -> PlacementTargetResult {
         guard var hit = RoomModelRaycaster.raycast(origin: origin, direction: direction, in: geometry) else { return .miss(.nothingHit) }
-        if case .surface(let kind, _) = hit.target, kind != .floor { return .hit(hit) }
+        if case .surface(let kind, let id) = hit.target, kind != .floor {
+            let surface = geometry.surfaces.first { $0.id == id }
+            let inward = surface.flatMap { intoTheRoom($0.worldNormal, at: hit.position, outline: outline) }
+            if let inward, simd_dot(inward, direction) > 0 {
+                // Seen from outside: the first thing beyond it, if it is in the room.
+                let beyond = hit.position + direction * insideProbeMeters
+                if case .hit(let inside) = asTapped(origin: beyond, direction: direction, geometry: geometry, outline: outline, tops: tops) {
+                    var further = inside
+                    further.distance += simd_distance(origin, beyond)
+                    return .hit(further)
+                }
+            }
+            if let inward { hit.normal = inward }
+            return .hit(hit)
+        }
         hit = onDrawnTop(hit, origin: origin, direction: direction, geometry: geometry, tops: tops)
         return outline.contains(hit.position) ? .hit(hit) : .miss(.outsideTheWalls)
     }

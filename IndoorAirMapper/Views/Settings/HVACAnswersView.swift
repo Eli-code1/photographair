@@ -8,6 +8,8 @@ struct HVACAnswersView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var summary: HVACAnswerSummary?
     @State private var loadFailed = false
+    /// Audit REV-11: a Forget that wasn't saved stays said after the list is read again.
+    @State private var forgetFailed = false
     @State private var isAskingToForget = false
 
     var body: some View {
@@ -25,7 +27,7 @@ struct HVACAnswersView: View {
                     if let countsFrom = summary?.countsFrom {
                         Text(HVACAnswerText.forgottenSince(countsFrom)).foregroundStyle(.secondary)
                     }
-                    if loadFailed {
+                    if loadFailed || forgetFailed {
                         // For information: the project is saved and nothing is to be done (task 39).
                         Text(HVACAnswerText.recordFailed).foregroundStyle(.secondary)
                     }
@@ -121,9 +123,10 @@ struct HVACAnswersView: View {
     private func forget() async {
         do {
             try await logStore?.setHVACAnswersCountFrom(Date())
+            forgetFailed = false
         } catch {
             AppLog.hvac.error("The answers could not be set to count from now: \(String(describing: error), privacy: .public)")
-            loadFailed = true
+            forgetFailed = true
         }
         await load()
     }

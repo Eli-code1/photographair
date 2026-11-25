@@ -113,7 +113,8 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     public var centerHitSightings: Int?
 
     /// Task b115, fix round 1: the mean facing of its four-corner sightings only (the rectangle search's own, and detector
-    /// boxes that took a rectangle's corners), center hits left out, and how many there were. Written only when there
+    /// boxes that took a rectangle's corners; task 87: and detector boxes whose depth gave a plane, `depthPlaneSightings`),
+    /// center hits left out, and how many there were. Written only when there
     /// was at least one; nil in files written before, which then behave as before. `normal` stays the mean of every
     /// sighting.
     public var cornerNormal: CodableVector3?
@@ -123,6 +124,18 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// rigid plane, so every view reads it alike; a flat register whose far corners catch the wall reads a different
     /// lean from every place the camera stood. Written with `cornerNormal`; nil in files written before.
     public var cornerAgreement: Double?
+    /// Task 87: how many of `cornerSightings` were boxes of the vent model whose facing the depth inside them measured
+    /// (`HVACDetectorBoxDepth`): those count with the four-corner sightings in `cornerNormal`, `cornerSightings` and
+    /// `cornerAgreement`, a facing measured as a plane either way. Written only when there was one; nil in files
+    /// written before.
+    public var depthPlaneSightings: Int?
+
+    /// Task 87: every measured sighting was a depth fit, so the plate's corners were never measured: the vent
+    /// model's box is a loose box around the vent, and only its middle was read (`HVACDetectorBoxDepth.innerShare`).
+    public var facingIsMeasuredOnlyByDepth: Bool {
+        guard let depthPlaneSightings, let cornerSightings, depthPlaneSightings > 0 else { return false }
+        return depthPlaneSightings >= cornerSightings
+    }
 
     /// Task b111, fix round 1: true when its facing is a plane fit through four corners in every sighting: the
     /// rectangle search's own candidate, or one whose detector boxes all took a rectangle's corners. Only such a
@@ -173,6 +186,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
         case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings, cornerNormal, cornerSightings, cornerAgreement
+        case depthPlaneSightings
         case broughtBack
         case storedShape = "shape"
         case storedSource = "source"

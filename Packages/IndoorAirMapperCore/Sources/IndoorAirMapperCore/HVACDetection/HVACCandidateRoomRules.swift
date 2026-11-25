@@ -86,6 +86,9 @@ public struct HVACCandidateRoomRules: Sendable {
     private let walls: [RoomSurface]
     private let openings: [RoomSurface]
     private let furniture: [RoomObject]
+    /// Audit VENT-4: the walls seen from above, to tell a floor or ceiling vent inside them from one seen through a
+    /// door (only when they close into one outline, as task b85 judges vents outside the room).
+    private let plan: VentWallPlan
     private static let facingCosine = cos(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)
 
     public init?(geometry: RoomGeometry?) {
@@ -98,6 +101,12 @@ public struct HVACCandidateRoomRules: Sendable {
         self.walls = walls
         openings = geometry.surfaces.filter { [.door, .window, .opening].contains($0.kind) }
         furniture = geometry.objects.filter { !HVACDetectionConstants.categoriesThatAreNotFurniture.contains($0.category) }
+        plan = VentWallPlan(walls: walls)
+    }
+
+    /// Audit VENT-4: clearly outside a closed outline of walls, seen from above.
+    private func isOutsideTheWalls(_ center: SIMD3<Float>) -> Bool {
+        plan.isClosed && plan.isClearlyOutside(SIMD2(center.x, center.z))
     }
 
     /// Section 2 of Task 36: smaller is out, with or without a room model.
@@ -129,10 +138,23 @@ public struct HVACCandidateRoomRules: Sendable {
         let center = candidate.center.simd
         let normal = facing.simd
 
-        if openings.contains(where: { Self.liesOn($0, center) }) {
+        // Audit VENT-12: a door, an opening and a floor length window end at the floor, where a floor register's center
+        // is within a centimeter. The lowest `floorNormalUntrustedHeightMeters` of an opening is left to the floor rules,
+        // so the same register isn't kept or dropped by a millimeter between scans.
+        let isAtFloorHeight = center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters
+        if !isAtFloorHeight, openings.contains(where: { Self.liesOn($0, center) }) {
             return .setAside(.onWindowOrDoor)
         }
-        let isInFurniture = furniture.contains { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }
+        // Audit VENT-13: RoomPlan's box of a table, bed or desk reaches the floor, so a floor register under it with a
+        // grille, or one the vent model saw, is not taken for the furniture. Only away from the walls: at a wall, task
+        // 67's rules decide (the return behind the futon, whose vent model boxes read up, stays a wall vent).
+        let looksLikeAVent = HVACCandidateSelection.hasGrilleStructure(candidate)
+            || candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumModelSightingsForOutline
+        let isAwayFromTheWalls = !walls.contains {
+            Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.behindFurnitureWallDistanceMeters
+        }
+        let isInFurniture = !(isAtFloorHeight && looksLikeAVent && isAwayFromTheWalls)
+            && furniture.contains { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }
         // Task 67: a wall vent behind a sofa stays, although the sofa's box reaches the wall.
         let isBehindFurniture = isInFurniture && isOnAWallBehindFurniture(center, normal: normal)
         if isInFurniture, !isBehindFurniture {
@@ -147,19 +169,31 @@ public struct HVACCandidateRoomRules: Sendable {
             return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: corner, isBehindFurniture: isBehindFurniture))
         }
         // Task 65: a floor register at the foot of a wall keeps the floor's direction.
-        if isFloorRegisterAtAWallFoot(center: center, normal: normal) {
+        if isFloorRegisterAtAWallFoot(center: center, normal: normal), !isOutsideTheWalls(center) {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
         }
         let facingWall = nearestWall(to: center, facing: normal)
+        // Bug hunt 1 (the controller's ruling): a facing measured as a plane (four corners, or the depth inside the
+        // vent model's boxes, task 87) that faces a wall decides near the floor: a vent low in that wall, out to the 15
+        // cm at which saving lays it on the wall (review 2, L1), and up to task 65's wall foot height
+        // (`floorRegisterHeightMeters`), since the face of a baseboard register stands out from its wall. A center hit keeps the rules below: it
+        // can't tell a low wall vent from a floor register (review C's floor register read 9.4 cm up).
+        if facingWall == nil, candidate.trustedFacing != nil, center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters,
+           // Review 2, L1: out to the 15 cm at which saving lays a vent on its wall (`VentSurfaceSnap`), never floating.
+           let footWall = nearestWall(to: center, facing: normal, within: VentSurfaceSnapConstants.maximumDistanceMeters) {
+            return .kept(HVACCandidatePlace(surface: .wall(footWall.wall.id), normal: CodableVector3(footWall.normal), isBehindFurniture: isBehindFurniture))
+        }
         if center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters {
             if let facingWall {
                 return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: CodableVector3(facingWall.normal), isBehindFurniture: isBehindFurniture))
             }
+            if isOutsideTheWalls(center) { return .setAside(.notOnARoomSurface) }
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0), isBehindFurniture: isBehindFurniture))
         }
 
         let isAtCeiling = abs(ceilingY - center.y) <= HVACDetectionConstants.roomSurfaceDistanceMeters
         if isAtCeiling, simd_length(normal) > .ulpOfOne, -simd_normalize(normal).y >= Self.facingCosine {
+            if isOutsideTheWalls(center) { return .setAside(.notOnARoomSurface) }
             return .kept(HVACCandidatePlace(surface: .ceiling, normal: facing, isBehindFurniture: isBehindFurniture))
         }
         if let facingWall {
@@ -224,13 +258,13 @@ public struct HVACCandidateRoomRules: Sendable {
     /// `roomSurfaceFacingDegrees`, with the wall's normal turned to the side the candidate was
     /// seen from. A candidate is only ever seen from the room side of a wall, so either side of
     /// the wall's own normal counts.
-    private func nearestWall(to center: SIMD3<Float>, facing normal: SIMD3<Float>) -> (wall: RoomSurface, normal: SIMD3<Float>)? {
+    private func nearestWall(to center: SIMD3<Float>, facing normal: SIMD3<Float>, within reach: Float = HVACDetectionConstants.roomSurfaceDistanceMeters) -> (wall: RoomSurface, normal: SIMD3<Float>)? {
         guard simd_length(normal) > .ulpOfOne else { return nil }
         let unit = simd_normalize(normal)
         var best: (wall: RoomSurface, normal: SIMD3<Float>, distance: Float)?
         for wall in walls {
             let distance = Self.distance(from: center, toRectangle: wall).total
-            guard distance <= HVACDetectionConstants.roomSurfaceDistanceMeters else { continue }
+            guard distance <= reach else { continue }
             let wallNormal = wall.worldNormal
             let cosine = simd_dot(unit, wallNormal)
             guard abs(cosine) >= Self.facingCosine else { continue }

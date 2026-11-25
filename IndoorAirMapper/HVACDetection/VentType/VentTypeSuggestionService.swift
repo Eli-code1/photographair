@@ -22,7 +22,14 @@ final class VentTypeSuggestionService {
     @ObservationIgnored private let availabilityProvider: @Sendable () -> VentSuggestionAvailability
     @ObservationIgnored private let modelSuggester: any VentTypeSuggesting
     @ObservationIgnored private let rulesSuggester = RuleBasedVentTypeSuggester()
-    @ObservationIgnored private var cache: [UUID: VentTypeSuggestion] = [:]
+    /// Audit PIPE-10: an answer is kept with the facts and the suggester it came from, and used again only for the same
+    /// facts from the same suggester, so a sheet opened later with the room known, or with the camera off, asks again.
+    private struct Cached {
+        let features: VentFeatureSummary
+        let suggester: VentSuggester
+        let suggestion: VentTypeSuggestion
+    }
+    @ObservationIgnored private var cache: [UUID: Cached] = [:]
     @ObservationIgnored private var inFlight: [UUID: Task<VentTypeSuggestion, Never>] = [:]
 
     init(
@@ -45,7 +52,7 @@ final class VentTypeSuggestionService {
     }
 
     func cachedSuggestion(for candidateID: UUID) -> VentTypeSuggestion? {
-        isEnabled() ? cache[candidateID] : nil
+        isEnabled() ? cache[candidateID]?.suggestion : nil
     }
 
     /// Nil when the feature is switched off. The suggesters run off the main actor; the caller
@@ -53,19 +60,19 @@ final class VentTypeSuggestionService {
     /// that asked may have closed in the meantime (the result is still cached for next time).
     func suggestion(for candidateID: UUID, features: VentFeatureSummary) async -> VentTypeSuggestion? {
         guard isEnabled() else { return nil }
-        if let cached = cache[candidateID] { return cached }
+        let availability = availabilityProvider()
+        let cameraRuns = cameraRunsInARoom()
+        var routedCameraRuns = cameraRuns
+        #if DEBUG
+        if debugAsksModelWhileCameraRuns { routedCameraRuns = false }
+        #endif
+        let choice = VentSuggestionRouting.suggester(availability: availability, cameraRunsInARoom: routedCameraRuns)
+        if let cached = cache[candidateID], cached.features == features, cached.suggester == choice { return cached.suggestion }
         let task: Task<VentTypeSuggestion, Never>
         var askedAt: ContinuousClock.Instant?
         if let running = inFlight[candidateID] {
             task = running
         } else {
-            let availability = availabilityProvider()
-            let cameraRuns = cameraRunsInARoom()
-            var routedCameraRuns = cameraRuns
-            #if DEBUG
-            if debugAsksModelWhileCameraRuns { routedCameraRuns = false }
-            #endif
-            let choice = VentSuggestionRouting.suggester(availability: availability, cameraRunsInARoom: routedCameraRuns)
             AppLog.record("hvac", VentSuggestionRouting.askedLine(candidateID: candidateID, suggester: choice, availability: availability, cameraRunsInARoom: cameraRuns))
             let suggester: any VentTypeSuggesting = choice == .languageModel ? modelSuggester : rulesSuggester
             askedAt = .now
@@ -79,8 +86,10 @@ final class VentTypeSuggestionService {
             AppLog.record("hvac", VentSuggestionRouting.answeredLine(candidateID: candidateID, suggestion: result, seconds: seconds))
         }
         inFlight[candidateID] = nil
-        cache[candidateID] = result
-        return isEnabled() ? result : nil
+        // Audit PIPE-10: an answer that comes after the switch was turned off is not kept.
+        guard isEnabled() else { return nil }
+        cache[candidateID] = Cached(features: features, suggester: choice, suggestion: result)
+        return result
     }
 
     /// For the DEBUG test screen: always asks again, never caches, and reports what happened.

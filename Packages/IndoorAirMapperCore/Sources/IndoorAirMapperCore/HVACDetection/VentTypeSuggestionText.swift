@@ -65,6 +65,8 @@ public enum VentSuggestionText {
         public static let floorOrFurniture = "Rectangles on the floor or on furniture are rarely vents in these buildings."
         public static let floorWithGrille = "This has a grille texture but is on the floor or on furniture, where vents are rare."
         public static let notEnoughEvidence = "There is not enough evidence to suggest a type."
+        /// Audit VENT-8.
+        public static let floorRegister = "A register in the floor usually supplies air."
         public static let signWords = "a sign"
 
         /// Task 60: the trained vent detector's label.

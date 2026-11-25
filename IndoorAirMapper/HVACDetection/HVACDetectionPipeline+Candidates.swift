@@ -35,7 +35,7 @@ extension HVACDetectionPipeline {
         if let roomMemory = memory[roomID] {
             // Task 65: not those of a vent that was confirmed or placed.
             let early = HVACConfirmedVentJoin.split(
-                HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates), ventCenters: roomMemory.ventCenters
+                HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates), spots: roomMemory.ventSpots
             ).kept
             if !early.isEmpty {
                 let ids = Set(shown.map(\.id))
@@ -82,9 +82,20 @@ extension HVACDetectionPipeline {
     /// Nothing is written to annotations.json during the capture.
     func dismissDuringScan(_ candidate: HVACCandidate, roomID: UUID, context: RoomSpatialContext, at date: Date) async {
         guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
-        _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
-        roomMemory.tracker.suppress(center: candidate.center.simd)
-        roomMemory.carried.removeAll { $0.id == candidate.id }
+        // Audit VENT-7: its parts and second sightings go with it. Review of task 96, M1: they are worked out while
+        // the row is still listed, before it is taken out.
+        HVACCandidateSelection.settle(
+            candidate, list: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked,
+            takeOutRow: {
+                _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
+                roomMemory.tracker.suppress(HVACResolvedSpot(candidate: candidate))
+                roomMemory.carried.removeAll { $0.id == candidate.id }
+            },
+            takeOutSibling: { sibling in
+                roomMemory.tracker.remove(candidateID: sibling.id)
+                roomMemory.carried.removeAll { $0.id == sibling.id }
+            }
+        )
         if !roomMemory.dismissed.contains(where: { $0.id == candidate.id }) { roomMemory.dismissed.append(candidate) }
         memory[roomID] = roomMemory
         publish(for: room)
@@ -154,7 +165,8 @@ extension HVACDetectionPipeline {
         if var roomMemory = memory[roomID] {
             var carried = roomMemory.carried
             HVACDismissedCandidates.bringBack(candidate.id, from: &roomMemory.dismissed, into: &carried)
-            roomMemory.tracker.liftSuppression(around: candidate.center.simd)
+            // Audit VENT-14: every spot the X suppressed for this thing, also the mean of a register joined from parts.
+            roomMemory.tracker.liftSuppression(of: candidate)
             if !roomMemory.tracker.stableCandidates.contains(where: { $0.id == candidate.id }) { roomMemory.carried = carried }
             memory[roomID] = roomMemory
             publish(for: room)
@@ -208,17 +220,28 @@ extension HVACDetectionPipeline {
         }
 
         if var roomMemory = memory[roomID] {
-            switch resolution {
-            case .confirmed:
-                roomMemory.tracker.remove(candidateID: candidateID)
-                // Task 65: the listed candidates near it are joined with the confirmed vent.
-                roomMemory.ventCenters.append(row.candidate.center.simd)
-            case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
-            }
-            // A candidate carried over from the file was never tracked by this tracker, so its
-            // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
-            roomMemory.tracker.suppress(center: row.candidate.center.simd)
-            roomMemory.carried.removeAll { $0.id == candidateID }
+            // Audit VENT-7: the candidates the list folded into this row are settled with it. Review of task 96, M1:
+            // they are worked out while the row is still listed, before it is taken out.
+            HVACCandidateSelection.settle(
+                row.candidate, list: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked,
+                takeOutRow: {
+                    switch resolution {
+                    case .confirmed:
+                        roomMemory.tracker.remove(candidateID: candidateID)
+                        // Task 65: the listed candidates near it are joined with the confirmed vent.
+                        roomMemory.ventSpots.append(HVACResolvedSpot(candidate: row.candidate))
+                    case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
+                    }
+                    // A candidate carried over from the file was never tracked by this tracker, so its
+                    // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
+                    roomMemory.tracker.suppress(HVACResolvedSpot(candidate: row.candidate))
+                    roomMemory.carried.removeAll { $0.id == candidateID }
+                },
+                takeOutSibling: { sibling in
+                    roomMemory.tracker.remove(candidateID: sibling.id)
+                    roomMemory.carried.removeAll { $0.id == sibling.id }
+                }
+            )
             roomMemory.carriedThumbnails.removeAll { $0.candidateID == candidateID }
             memory[roomID] = roomMemory
             publish(for: room)
@@ -301,11 +324,12 @@ extension HVACDetectionPipeline {
         // stay known as seen but not shown. Their pictures stay too: a vent added by hand there
         // can use them.
         let contents = current.fileContents
-        let infos = (current.published + contents.unshown + current.dismissed).compactMap { candidate -> HVACCandidateThumbnailInfo? in
+        // Bug hunt 8: each candidate's picture once (a stable candidate the rules set aside is in both lists).
+        let infos = HVACCandidateThumbnailInfo.eachOnce((current.published + contents.unshown + current.dismissed).compactMap { candidate -> HVACCandidateThumbnailInfo? in
             if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return withLook(info) }
             // An older picture that got its look when the list was opened keeps it from now on.
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }.map(withLook)
-        }
+        })
         memory[room.roomID]?.carriedUnshown = contents.unshown
         // Task 40: each candidate carries the facts of its picture, in the file and in the answers.
         await writeDocument(
@@ -318,11 +342,19 @@ extension HVACDetectionPipeline {
     /// away, as at the start, and its listed candidates are joined with it at once.
     private func refreshVentCenters(of room: RoomKey, from annotations: RoomAnnotations?) {
         guard let annotations, var roomMemory = memory[room.roomID] else { return }
-        let centers = annotations.hvac.map(\.transform.position)
-        let added = centers.filter { center in !roomMemory.ventCenters.contains { simd_distance($0, center) < 1e-4 } }
-        guard !added.isEmpty else { return }
-        for center in added { roomMemory.tracker.suppress(center: center) }
-        roomMemory.ventCenters += added
+        let spots = annotations.hvac.map(HVACResolvedSpot.init(vent:))
+        let added = spots.filter { spot in !roomMemory.ventSpots.contains { simd_distance($0.center, spot.center) < 1e-4 } }
+        // Bug hunt 4: the spot of a vent deleted meanwhile is let go, and its joined candidates are listed again.
+        // Review 2, M1 and L3: gone only when no saved vent is left near it by place, and only that spot is let go.
+        let gone = roomMemory.ventSpots.filter { spot in
+            !annotations.hvac.contains { simd_distance($0.transform.position, spot.center) <= HVACConfirmedVentJoin.radiusMeters }
+        }
+        guard !added.isEmpty || !gone.isEmpty else { return }
+        let staying = roomMemory.ventSpots.filter { spot in !gone.contains(spot) }
+        for spot in gone { roomMemory.tracker.lift(spot, keeping: staying) }
+        roomMemory.ventSpots.removeAll { spot in gone.contains(spot) }
+        for spot in added { roomMemory.tracker.suppress(spot) }
+        roomMemory.ventSpots += added
         memory[room.roomID] = roomMemory
         publish(for: room)
     }

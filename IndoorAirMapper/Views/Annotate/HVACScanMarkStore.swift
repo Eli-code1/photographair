@@ -10,6 +10,8 @@ enum HVACScanMarkStore {
     private static var memory: [UUID: [HVACScanMark]] = [:]
     /// The writes of one tap after another, in order.
     private static var lastWrite: Task<Void, Never>?
+    /// Audit VENT-17: rooms whose marks file exists and couldn't be read. It is never written over this launch.
+    private static var unreadable: Set<UUID> = []
 
     #if DEBUG
     /// UI tests only: the first seeded test candidate (`HVACCandidatesDocument.demo`) was tapped
@@ -22,7 +24,15 @@ enum HVACScanMarkStore {
 
     static func marks(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> [HVACScanMark] {
         if let kept = memory[roomID] { return kept }
-        var read = await HVACScanMarkFiles.read(store: store, projectID: projectID, roomID: roomID) ?? []
+        // Audit VENT-17: a file that exists and can't be read is kept as it is: this launch's marks stay in memory only.
+        var read: [HVACScanMark]
+        do {
+            read = try await HVACScanMarkFiles.load(store: store, projectID: projectID, roomID: roomID) ?? []
+        } catch {
+            AppLog.record("hvac", "hvac-scan-marks.json could not be read, so it is not written this launch: \(error.localizedDescription)")
+            unreadable.insert(roomID)
+            read = []
+        }
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if read.isEmpty, arguments.contains(seedArgument) || arguments.contains(seedAnsweredArgument) {
@@ -45,6 +55,10 @@ enum HVACScanMarkStore {
 
     /// The writes in order, one after another.
     private static func write(_ next: [HVACScanMark], candidateID: UUID, store: any ProjectStoring, projectID: UUID, roomID: UUID) {
+        guard !unreadable.contains(roomID) else {
+            AppLog.record("hvac", "scan mark kept in memory only candidate=\(candidateID.uuidString.prefix(8)): the marks file couldn't be read")
+            return
+        }
         let previous = lastWrite
         lastWrite = Task {
             await previous?.value

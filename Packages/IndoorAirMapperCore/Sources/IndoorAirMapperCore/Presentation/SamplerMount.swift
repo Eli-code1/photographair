@@ -53,10 +53,11 @@ public enum SamplerMount {
     /// 2026-11-02 and answers of 2026-11-03. The AerosolSense values are the ones the controller gave
     /// for Task 24.
     public static func body(forSamplerType samplerType: String?) -> Body {
-        switch samplerType {
-        case "Apollo":
+        // Audit PRES-15: read as the drawn model reads it (trimmed, any case), so a hand typed "apollo" gets its body too.
+        switch SamplerCatalog.kind(forSamplerType: samplerType) {
+        case .apollo:
             return Body(intakeAboveBaseMeters: 0.067, intakeInFrontOfBackMeters: 0.05875, size: SIMD3<Float>(0.1105, 0.122, 0.0635), intakeAboveTripodBaseMeters: 0.069)
-        case "AerosolSense":
+        case .aerosolSense:
             // The intake is the top of the sampling head.
             return Body(intakeAboveBaseMeters: 0.368, intakeInFrontOfBackMeters: 0.165, size: SIMD3<Float>(0.356, 0.368, 0.330))
         default:

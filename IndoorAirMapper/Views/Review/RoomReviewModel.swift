@@ -47,7 +47,11 @@ enum ReviewAirflowStatus: Equatable {
     var flags: FeatureFlags
     private(set) var camera = ReviewCameraFraming.defaultCamera
     var visibility = ReviewLayerVisibility()
-    var selection: ReviewSelection?
+    /// Audit REV-9: a sampler or vent selected (a tap, or the one just saved) closes a door's or window's panel, in the
+    /// model, so the panel can't come back in front of the new inspector.
+    var selection: ReviewSelection? {
+        didSet { if selection != nil { openingsState.selectedSurfaceID = nil } }
+    }
     var errorMessage: String?
     /// Task b106: the alert says what failed (`AlertTitles`), never "Something Went Wrong". Every error here is a
     /// change that wasn't saved, except the room that couldn't be loaded.
@@ -127,17 +131,33 @@ enum ReviewAirflowStatus: Equatable {
     // MARK: Loading
 
     func load() async {
+        // Audit REV-12: the room, its scan and its annotations are read one by one, so one that can't be read doesn't
+        // hide the others, and the screen can say which one it was.
+        var failure: (any Error)?
         do {
             room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        } catch {
+            failure = error
+        }
+        do {
             geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
             #if DEBUG
             geometry = geometry.map(Self.debugAddingDemoChairs)
             #endif
+        } catch {
+            scanCouldNotBeRead = true
+            failure = failure ?? error
+        }
+        do {
             annotations = try await editor.load()
         } catch {
-            AppLog.persistence.error("Room review could not load the room: \(error.localizedDescription, privacy: .public)")
+            annotationsCouldNotBeRead = true
+            failure = failure ?? error
+        }
+        if let failure {
+            AppLog.persistence.error("Room review could not load the room: \(failure.localizedDescription, privacy: .public)")
             errorTitle = AlertTitles.roomNotLoaded
-            errorMessage = error.localizedDescription
+            errorMessage = failure.localizedDescription
         }
         // A broken airflow.json must never keep the room itself from being reviewed (spec §134).
         do {
@@ -394,6 +414,9 @@ enum ReviewAirflowStatus: Equatable {
 
     // MARK: End of task 27 airflow detail
 
+    /// The number of the newest airflow request (`recomputeAirflow`).
+    @ObservationIgnored private var airflowRequest = 0
+
     private func applyAirflowEnabled(_ enabled: Bool, settings: AirflowSettings) async {
         var updated = settings
         updated.isEnabled = enabled
@@ -402,6 +425,10 @@ enum ReviewAirflowStatus: Equatable {
         if enabled {
             await recomputeAirflow()
         } else {
+            // A run still under way is not kept: the switch is off. The estimate it was to replace may be of vents
+            // that changed since, so it goes too (audit PLACE-6).
+            if airflowStatus == .computing { airflowDocument.estimate = nil }
+            airflowRequest += 1
             airflowStatus = .off
             sceneRevision += 1
             await saveAirflowDocument()
@@ -409,6 +436,11 @@ enum ReviewAirflowStatus: Equatable {
     }
 
     private func recomputeAirflow() async {
+        // Audit PLACE-7, REV-3: every request has a number, and only the newest one's result is kept. A change made
+        // while one is worked out starts a newer one (`airflowInputChanged`), so the picture and airflow.json always
+        // end with the vents, doors and detail as they are now, whichever run finishes last.
+        airflowRequest += 1
+        let request = airflowRequest
         airflowStatus = .computing
         let input = AirflowInput(
             geometry: openings.currentGeometry(geometry),
@@ -416,7 +448,9 @@ enum ReviewAirflowStatus: Equatable {
             settings: airflowDocument.settings,
             includeStreamlines: ReviewAirflowPolicy.includesStreamlines(airflowDocument.settings)
         )
-        switch await AirflowEstimationRunner.estimate(input, using: estimator) {
+        let outcome = await AirflowEstimationRunner.estimate(input, using: estimator)
+        guard request == airflowRequest else { return }
+        switch outcome {
         case .success(let estimate):
             airflowDocument.estimate = estimate
             airflowStatus = airflowDocument.settings.isEnabled ? .shown : .off
@@ -444,8 +478,18 @@ enum ReviewAirflowStatus: Equatable {
     /// Task 30: a door or window changed state, so the drawing and the air movement estimate follow.
     func openingStatesChanged() async {
         sceneRevision += 1
-        if airflowStatus == .shown || airflowStatus == .failed {
+        await airflowInputChanged()
+    }
+
+    /// Something the estimate is made from was saved: shown, it is worked out again; otherwise the old one goes, in
+    /// memory and in airflow.json, so neither the picture nor an export keeps arrows of vents or doors that changed
+    /// (audit PLACE-6, REV-2).
+    private func airflowInputChanged() async {
+        if airflowStatus == .shown || airflowStatus == .failed || airflowStatus == .computing {
             await recomputeAirflow()
+        } else if airflowDocument.estimate != nil {
+            airflowDocument.estimate = nil
+            await saveAirflowDocument()
         }
     }
 
@@ -463,13 +507,42 @@ enum ReviewAirflowStatus: Equatable {
         }
     }
 
+    /// Audit REV-12: the scan exists but its file couldn't be read (not "no scan yet").
+    private(set) var scanCouldNotBeRead = false
+    /// Audit REV-12: annotations.json couldn't be read, so the lists are not "empty".
+    private(set) var annotationsCouldNotBeRead = false
+
+    /// Audit REV-11: the error of a failed save, handed to the sheet that shows it, so the alert under the sheet doesn't
+    /// show it again after Cancel.
+    func takeErrorMessage() -> String? {
+        defer { errorMessage = nil }
+        return errorMessage
+    }
+
+    /// Audit REV-10: true while a delete is saved (and the airflow worked out again), so the inspector's buttons are off.
+    var isDeletingSelection = false
+
+    /// Audit REV-10: Edit and Delete are off while a Move or a delete of the selection runs.
+    var inspectorActionsAreLocked: Bool { placementSession != nil || isDeletingSelection }
+
     func deleteSelection() async {
+        guard !isDeletingSelection else { return }
+        isDeletingSelection = true
+        defer { isDeletingSelection = false }
         let deleted: Bool
         switch selection {
         case .sampler(let id):
-            deleted = await performEdit { try await editor.deleteSampler(id: id) }
+            deleted = await performEdit(onSaved: { self.selection = nil }) { try await editor.deleteSampler(id: id) }
         case .hvac(let id):
-            deleted = await performEdit(affectsAirflow: true) { try await editor.deleteHVAC(id: id) }
+            let vent = annotations.hvac.first { $0.id == id }
+            // Audit REV-10: the selection goes as soon as the delete is saved, before the airflow is worked out again.
+            deleted = await performEdit(affectsAirflow: true, onSaved: { self.selection = nil }) { try await editor.deleteHVAC(id: id) }
+            // Bug hunt 4: a vent the scan found takes its confirmed answer and its answered picture with it. Its spot
+            // and the candidates joined with it are free the next time the scan's detection starts.
+            if deleted, let vent {
+                let outcome = await HVACAnswerRecording.takeBackConfirmation(of: vent, projectStore: store)
+                AppLog.record("hvac", "deleted vent answer taken back \(outcome.rawValue)")
+            }
         case nil:
             return
         }
@@ -478,7 +551,7 @@ enum ReviewAirflowStatus: Equatable {
 
     /// Runs one edit, then refreshes from what the editor actually saved. A failed save leaves the
     /// stored annotations unchanged and says so (spec §140).
-    func performEdit(affectsAirflow: Bool = false, _ edit: () async throws -> Void) async -> Bool {
+    func performEdit(affectsAirflow: Bool = false, onSaved: () -> Void = {}, _ edit: () async throws -> Void) async -> Bool {
         var succeeded = true
         do {
             try await edit()
@@ -489,8 +562,9 @@ enum ReviewAirflowStatus: Equatable {
         }
         annotations = await editor.current
         sceneRevision += 1
-        if affectsAirflow, airflowStatus == .shown || airflowStatus == .failed {
-            await recomputeAirflow()
+        if succeeded { onSaved() }
+        if affectsAirflow {
+            await airflowInputChanged()
         }
         return succeeded
     }

@@ -48,7 +48,18 @@ public struct VentDirectionForm: Equatable, Sendable {
         let frame = VentDirectionFrame(normal: pose.plateNormal, widthAxis: SIMD3(columns.0.x, columns.0.y, columns.0.z), surface: pose.surface)
         let lean = acos(min(1, simd_dot(pose.plateNormal, pose.measuredNormal))) * 180 / .pi
         let leans = lean > VentSurfaceSnapConstants.meaningfulLeanDegrees
-        self.init(frame: frame, stored: VentDirectionStoredValues(vent: vent), measuredDirection: leans ? pose.measuredNormal : nil)
+        let onSurface = VentDirectionForm(frame: frame, stored: VentDirectionStoredValues(vent: vent), measuredDirection: leans ? pose.measuredNormal : nil)
+        // Audit PRES-6: a direction chosen on the camera screen was framed on the measured normal (the louvers read 28
+        // to 32 degrees off the wall), so on the wall's own frame it fits no choice. When it fits one on the frame it
+        // was chosen on, that frame is shown, so the row says what the person chose, not "Custom".
+        if onSurface.selection == .custom, vent.plateTiltDegrees == nil {
+            let asChosen = VentDirectionForm(vent: vent)
+            if asChosen.selection != .custom {
+                self = asChosen
+                return
+            }
+        }
+        self = onSurface
     }
 
     /// A vent being placed: nothing chosen yet ("Not sure"), on the surface of its measured normal.

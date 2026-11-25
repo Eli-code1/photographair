@@ -25,7 +25,20 @@ public struct HVACCandidateFileContents: Equatable, Sendable {
         var reasons: [UUID: HVACCandidateSetAsideReason] = [:]
         for item in selection.setAside { reasons[item.candidate.id] = item.reason }
 
-        let shown = published.filter { reasons[$0.id] == nil }
+        // Audit H8: a candidate the selection joined with its parts is written at the size and center of the whole, as
+        // the list showed it, its measured facing kept; after a restart only it is read back, and nothing is left to
+        // join.
+        let joined = Dictionary(selection.kept.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shown = published.compactMap { candidate -> HVACCandidate? in
+            guard reasons[candidate.id] == nil else { return nil }
+            guard let whole = joined[candidate.id] else { return candidate }
+            var copy = candidate
+            copy.center = whole.center
+            copy.widthMeters = whole.widthMeters
+            copy.heightMeters = whole.heightMeters
+            copy.widthDirection = whole.widthDirection
+            return copy
+        }
         var unshown: [HVACCandidate] = published.compactMap { candidate in
             guard let reason = reasons[candidate.id] else { return nil }
             var copy = candidate

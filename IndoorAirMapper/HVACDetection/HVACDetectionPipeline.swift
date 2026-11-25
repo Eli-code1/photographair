@@ -67,8 +67,9 @@ final class HVACDetectionPipeline {
         /// as they were then. Not offered; listed after the scan under "Dismissed during the scan".
         var dismissed: [HVACCandidate] = []
         /// Task 65: where the room's saved vents are, confirmed or placed by hand. Listed
-        /// candidates this near to one are joined with it (`HVACConfirmedVentJoin`).
-        var ventCenters: [SIMD3<Float>] = []
+        /// candidates of the same thing near one are joined with it (`HVACConfirmedVentJoin`).
+        /// Bug hunt 3: with their facing and size.
+        var ventSpots: [HVACResolvedSpot] = []
         /// Task b119: the candidates the person tapped during this scan. They are kept and offered
         /// whatever the rules for offering say (`HVACCandidateSelection.select(_:rules:marked:)`).
         var marked: Set<UUID> = []
@@ -76,8 +77,8 @@ final class HVACDetectionPipeline {
         /// What the tracker and the file list, before the join with the saved vents.
         var listed: [HVACCandidate] { carried + tracker.stableCandidates }
         /// Task 65: without the candidates of a vent that was confirmed or placed.
-        var published: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, ventCenters: ventCenters).kept }
-        var joinedWithConfirmedVent: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, ventCenters: ventCenters).joined }
+        var published: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, spots: ventSpots).kept }
+        var joinedWithConfirmedVent: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, spots: ventSpots).joined }
 
         /// Task 36: what the file keeps. The candidates the rules set aside and those that never
         /// became stable are kept as seen but not shown, each once, with the reason.
@@ -135,6 +136,10 @@ final class HVACDetectionPipeline {
     @ObservationIgnored var broughtBackOnDisk: [UUID: Set<UUID>] = [:]
     /// Changes on every start and stop, so a detection that comes back late is ignored.
     @ObservationIgnored private var generation = 0
+    /// Audit PIPE-4: the number of the newest picture handed to the search, so a picture let go after the timeout is
+    /// not used when it comes back; and the lost pictures in a row.
+    @ObservationIgnored private var detectionRun = 0
+    @ObservationIgnored private var detectionFailures = HVACDetectionFailures()
 
     init(
         sessionManager: ARSessionManager,
@@ -186,11 +191,13 @@ final class HVACDetectionPipeline {
         timerTask = nil
         isDetecting = false
         detectionStartedAt = nil
+        detectionFailures = HVACDetectionFailures()
         // Task 59: one line per scan with what the trained detector did, while it was on.
         if stats.detectorSource.frames > 0 || featureFlags().ventDetector {
             AppLog.record("hvac", HVACSourceStats.scanLine(
                 rectangles: stats.rectangleSource, detector: stats.detectorSource,
-                modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds
+                modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds,
+                modelUnavailable: VentDetectorModel.shared.isUnavailable
             ))
         }
         // Task 83: what happened to every frame the vent search read, so a stalled search shows in the recorder.
@@ -239,6 +246,13 @@ final class HVACDetectionPipeline {
         stop()
         isPaused = false
         if currentRoom?.roomID != room.roomID || isNewScan {
+            // Audit H7: the pictures written for the room being left stay with that room's memory, so its list and
+            // its next save still find them when the person comes back to it in this session.
+            if let previous = currentRoom, previous.roomID != room.roomID, memory[previous.roomID] != nil {
+                let written = writtenThumbnailInfos.filter { thumbnailLedger.isWritten($0.key) }.values.map(withLook)
+                let carried = memory[previous.roomID]?.carriedThumbnails ?? []
+                memory[previous.roomID]?.carriedThumbnails = HVACCandidateThumbnailInfo.carrying(carried, written: Array(written))
+            }
             crops.removeAll()
             thumbnails.removeAll()
             thumbnailLedger.removeAll()
@@ -293,7 +307,21 @@ final class HVACDetectionPipeline {
             lastError = HVACCandidateText.detectionPausedMessage
             return false
         }
-        var saved = carryFileCandidates ? (try? await loadSavedDocument(of: room)) ?? nil : nil
+        // Audit PIPE-6: no file is no candidates; a file that can't be read (damaged, or written by a newer build) is
+        // not, and the next save would write over it. The search doesn't start then, as for annotations above.
+        var saved: HVACCandidatesDocument?
+        if carryFileCandidates {
+            do {
+                saved = try await loadSavedDocument(of: room)
+            } catch {
+                AppLog.hvac.error("HVAC detection paused, hvac-candidates.json could not be read: \(String(describing: error), privacy: .public)")
+                AppLog.record("hvac", "vent search not started: hvac-candidates.json could not be read")
+                guard generation == runGeneration else { return false }
+                stop()
+                lastError = HVACCandidateText.listUnreadableMessage
+                return false
+            }
+        }
         if let document = saved {
             // A list may name pictures whose files are gone; those are left out.
             let existing = await HVACThumbnailWriter.existingThumbnails(among: document.thumbnails.map(\.candidateID), store: store, projectID: room.projectID, roomID: room.roomID)
@@ -308,13 +336,15 @@ final class HVACDetectionPipeline {
         let dismissed = saved?.dismissedDuringScan ?? []
         let tracker = HVACCandidateTracker(
             rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
-            suppressedCenters: annotations.hvac.map(\.transform.position) + dismissed.map(\.center.simd)
+            suppressedSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:)) + dismissed.map(HVACResolvedSpot.init(candidate:))
         )
+        // Bug hunt 4: candidates joined with a vent that was deleted since are listed again.
+        let joins = HVACConfirmedVentJoin.releasing(saved?.unshownCandidates ?? [], vents: annotations.hvac)
         memory[room.roomID] = RoomMemory(
-            tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
-            carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry),
+            tracker: tracker, carried: (saved?.candidates ?? []) + joins.released, carriedThumbnails: saved?.thumbnails ?? [],
+            carriedUnshown: joins.stillUnshown, rules: HVACCandidateRoomRules(geometry: geometry),
             context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
-            ventCenters: annotations.hvac.map(\.transform.position)
+            ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
@@ -345,7 +375,13 @@ final class HVACDetectionPipeline {
     private func tick() {
         guard isRunning, let room = currentRoom, memory[room.roomID] != nil else { return }
         if HVACPipelinePolicy.isDetectionOverdue(startedAt: detectionStartedAt, now: ProcessInfo.processInfo.systemUptime) {
-            fail(with: PipelineError.detectionTimedOut)
+            // Audit PIPE-4: the stuck picture is let go (its result, if it ever comes, is not used) and the search goes
+            // on; only several lost pictures in a row stop it.
+            detectionRun += 1
+            isDetecting = false
+            detectionStartedAt = nil
+            AppLog.record("hvac", "a vent search picture took too long and was let go")
+            if detectionFailures.failed() { fail(with: PipelineError.detectionTimedOut) }
             return
         }
         // Task 91: while paused not even the frame is read.
@@ -379,7 +415,13 @@ final class HVACDetectionPipeline {
         detectionStartedAt = ProcessInfo.processInfo.systemUptime
 
         let handoff = CapturedImageHandoff(pixelBuffer: frame.capturedImage)
-        let cameraPosition = SIMD3<Float>(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z)
+        // Task 95's review, Low 2: on a visit whose floor reads higher or lower than at the scan, the search works in the
+        // scan's numbers, as placing does since task 95: the camera here, its raycast hits in `observe`.
+        let floorShift = sessionManager.trueFloorShiftMeters
+        let cameraPosition = TrueFloorShift.ventSearch(
+            position: SIMD3<Float>(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z),
+            shiftMeters: floorShift
+        )
         // Task b98: the tracker's times, which become firstSeen and lastSeen in hvac-candidates.json (it goes to the
         // lab), count from a fixed moment of this launch, not from the iPad's start (`ARFrame.timestamp`). Every
         // difference the tracker works with stays the same.
@@ -397,11 +439,16 @@ final class HVACDetectionPipeline {
         // take a picture or a tracker slot. Without it (during the scan) nothing changes.
         let rules = memory[room.roomID]?.rules
         let resolution = frame.camera.imageResolution
-        let capturedCamera = CapturedCamera(
+        let capturedCamera = TrueFloorShift.ventSearch(camera: CapturedCamera(
             cameraToWorld: camera, intrinsics: frame.camera.intrinsics,
             imageResolution: SIMD2(Float(resolution.width), Float(resolution.height))
-        )
+        ), shiftMeters: floorShift)
+        // Task 87: the frame's depth, copied now, so a box of the vent model can be laid on the plane its depth shows.
+        // Only while the vent model runs: the rectangle search's own rectangles never use it.
+        let depth = ventDetector == nil ? nil : DepthImageCopy.copy(of: frame)
         let runGeneration = generation
+        detectionRun += 1
+        let run = detectionRun
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
                 try await HVACFrameAnalysis.analyze(
@@ -409,7 +456,7 @@ final class HVACDetectionPipeline {
                     camera: capturedCamera, rules: rules
                 )
             }.result
-            self?.handle(outcome, generation: runGeneration, camera: capturedCamera, cameraPosition: cameraPosition, timestamp: timestamp)
+            self?.handle(outcome, generation: runGeneration, run: run, camera: capturedCamera, depth: depth, cameraPosition: cameraPosition, floorShift: floorShift, timestamp: timestamp)
         }
     }
 
@@ -418,18 +465,21 @@ final class HVACDetectionPipeline {
     }
 
     private func handle(
-        _ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, camera: CapturedCamera,
-        cameraPosition: SIMD3<Float>, timestamp: TimeInterval
+        _ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, run: Int, camera: CapturedCamera,
+        depth: DepthImage?, cameraPosition: SIMD3<Float>, floorShift: Double, timestamp: TimeInterval
     ) {
-        guard runGeneration == generation, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
+        guard runGeneration == generation, run == detectionRun, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
         isDetecting = false
         detectionStartedAt = nil
         let result: HVACFrameAnalysisResult
         switch outcome {
         case .success(let value):
             result = value
+            detectionFailures.succeeded()
         case .failure(let error):
-            fail(with: error)
+            // Audit PIPE-4: one thrown picture is a lost picture, as a failed vent model's already is.
+            AppLog.record("hvac", "a vent search picture failed: \(String(describing: error))")
+            if detectionFailures.failed() { fail(with: error) }
             return
         }
         stats.detectionMilliseconds.add(result.detectionMilliseconds)
@@ -452,12 +502,15 @@ final class HVACDetectionPipeline {
             stats.resultsDroppedAfterDetection += 1
             return
         }
+        // Audit PIPE-3: the corners are cast along the analyzed picture's own rays (`castAlong`), and a picture the
+        // iPad took more than a second ago is not placed at all.
+        if HVACPipelinePolicy.isResultTooOld(frameUptime: timestamp + Self.clockOrigin, now: ProcessInfo.processInfo.systemUptime) {
+            stats.resultsDroppedAfterDetection += 1
+            return
+        }
         let raycastStart = ContinuousClock.now
         for rectangle in result.rectangles {
-            // The raycasts use the newest frame, not the analyzed one, which is a few tens of
-            // milliseconds older. Slow hand movement shifts the hits by a few centimeters, well
-            // inside the tracker's merge distance.
-            guard let observation = observe(rectangle.candidate, camera: camera, cameraPosition: cameraPosition, timestamp: timestamp) else { continue }
+            guard let observation = observe(rectangle.candidate, camera: camera, depth: depth, cameraPosition: cameraPosition, floorShift: floorShift, timestamp: timestamp) else { continue }
             // Task 57: a window or door frame by its size takes no tracker slot.
             // Task 59: the boxes of the detector too.
             let isDetectorBox = rectangle.candidate.source == .detector
@@ -470,7 +523,8 @@ final class HVACDetectionPipeline {
                 }
                 continue
             }
-            roomMemory.tracker.ingest(observation)
+            // Bug hunt 2: the picture goes to the candidate the sighting joined, none when it was dropped.
+            guard let candidateID = roomMemory.tracker.ingest(observation) else { continue }
             stats.observationsIngested += 1
             if isDetectorBox {
                 stats.detectorSource.ingested += 1
@@ -478,10 +532,10 @@ final class HVACDetectionPipeline {
                 stats.rectangleSource.ingested += 1
             }
             if let crop = rectangle.crop {
-                crops.store(crop, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
+                crops.store(crop, for: candidateID)
             }
             if let thumbnail = rectangle.thumbnail {
-                thumbnails.storeBest(thumbnail, quality: thumbnail.visionConfidence, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
+                thumbnails.storeBest(thumbnail, quality: thumbnail.visionConfidence, for: candidateID)
             }
         }
         stats.raycastMilliseconds.add(Self.milliseconds(since: raycastStart))
@@ -497,13 +551,13 @@ final class HVACDetectionPipeline {
     /// Four corner raycasts and the plane fit (spec §29). Nil unless all four corners hit.
     /// Task 65: a box of the detector without a rectangle inside it is raycast at its center only
     /// and laid on that plane (`observeOnPlane`).
-    private func observe(_ candidate: HVACImageCandidate, camera: CapturedCamera, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) -> HVACWorldObservation? {
+    private func observe(_ candidate: HVACImageCandidate, camera: CapturedCamera, depth: DepthImage?, cameraPosition: SIMD3<Float>, floorShift: Double, timestamp: TimeInterval) -> HVACWorldObservation? {
         if candidate.boxSource == .detectorPlane {
-            return observeOnPlane(candidate, camera: camera, timestamp: timestamp)
+            return observeOnPlane(candidate, camera: camera, depth: depth, floorShift: floorShift, timestamp: timestamp)
         }
         var hits: [SIMD3<Float>] = []
         for corner in ImageCornerConversion.corners(of: candidate) {
-            guard case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: corner) else { return nil }
+            guard let hit = castAlong(corner, camera: camera, floorShift: floorShift) else { return nil }
             hits.append(hit.position)
         }
         stats.rectanglesWithFourCornerHits += 1
@@ -519,7 +573,7 @@ final class HVACDetectionPipeline {
         observation?.shape = candidate.shape
         observation?.boxSource = candidate.boxSource
         if recordsCenterCheck, let observation, let center = ImageCornerConversion.center(of: candidate) {
-            recordCenterCheck(center: center, observedCenter: observation.center)
+            recordCenterCheck(center: center, observedCenter: observation.center, floorShift: floorShift)
         }
         return observation
     }
@@ -527,25 +581,42 @@ final class HVACDetectionPipeline {
     /// Task 65: one raycast at the box's center. The corners are laid on the plane of that hit with
     /// the size the box has in the analyzed frame at that depth, so none lands on another surface.
     /// Nil when the center misses.
-    private func observeOnPlane(_ candidate: HVACImageCandidate, camera: CapturedCamera, timestamp: TimeInterval) -> HVACWorldObservation? {
+    /// Task 87: first the depth of the analyzed frame inside the box. When it shows one plane that passes every check
+    /// (`HVACDetectorBoxDepth`), the box is laid on that plane and its facing counts as measured, so a slanted face
+    /// low on a wall keeps its slant (task b115). Otherwise the center raycast, as before.
+    private func observeOnPlane(_ candidate: HVACImageCandidate, camera: CapturedCamera, depth: DepthImage?, floorShift: Double, timestamp: TimeInterval) -> HVACWorldObservation? {
+        if let depth, let plane = HVACDetectorBoxDepth.plane(ofBox: candidate, depth: depth, camera: camera),
+           let observation = HVACDetectorBoxPlacement.observation(ofBox: candidate, onDepthPlane: plane, camera: camera, timestamp: timestamp) {
+            return observation
+        }
         guard let center = ImageCornerConversion.center(of: candidate),
-              case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: center) else { return nil }
+              let hit = castAlong(center, camera: camera, floorShift: floorShift) else { return nil }
         return HVACDetectorBoxPlacement.observation(
             ofBox: candidate, centerHit: hit.position, surfaceNormal: hit.normal, camera: camera, timestamp: timestamp
         )
     }
 
+    /// Audit PIPE-3: a point of the analyzed picture cast along that picture's own ray, not from the newest pose. The
+    /// camera is in the scan's numbers (task 95's review, Low 2), so the ray goes back into the session's numbers for
+    /// the raycast and the hit comes back into the scan's.
+    private func castAlong(_ point: CGPoint, camera: CapturedCamera, floorShift: Double) -> (position: SIMD3<Float>, normal: SIMD3<Float>?)? {
+        guard let ray = camera.ray(throughNormalizedImagePoint: SIMD2(Float(point.x), Float(point.y))) else { return nil }
+        let sessionOrigin = ray.origin + SIMD3(0, Float(floorShift.isFinite ? floorShift : 0), 0)
+        guard case .success(let hit) = raycaster.candidateRaycast(origin: sessionOrigin, direction: ray.direction) else { return nil }
+        return (TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift), hit.normal)
+    }
+
     /// Corner mapping proof: the image center of the rectangle, mapped the same way as the corners,
     /// must hit next to the center computed from the corner hits. The same center with y NOT
     /// flipped shows how far off a wrong mapping would land, for comparison.
-    private func recordCenterCheck(center: CGPoint, observedCenter: SIMD3<Float>) {
+    private func recordCenterCheck(center: CGPoint, observedCenter: SIMD3<Float>, floorShift: Double) {
         if case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: center) {
-            let distance = Double(simd_distance(hit.position, observedCenter))
+            let distance = Double(simd_distance(TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift), observedCenter))
             stats.centerCheckMeters.add(distance)
             if distance <= HVACPipelineStats.centerCheckToleranceMeters { stats.centerChecksWithinTolerance += 1 }
         }
         if case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: CGPoint(x: center.x, y: 1 - center.y)) {
-            stats.unflippedCenterCheckMeters.add(Double(simd_distance(hit.position, observedCenter)))
+            stats.unflippedCenterCheckMeters.add(Double(simd_distance(TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift), observedCenter)))
         }
     }
 

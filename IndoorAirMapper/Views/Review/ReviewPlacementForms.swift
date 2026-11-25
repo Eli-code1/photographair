@@ -48,8 +48,13 @@ private struct ReviewHVACPlacementForm: View {
     @State private var direction: VentDirectionForm
     @State private var notes = ""
     @State private var size: VentFormSize
-    private let landmarks: [VentDialLandmark]
+    private let ventPosition: SIMD3<Float>
     private let likely: VentAirAnswer?
+    /// Audit REV-7: worked out from the dial's current frame each time, so after "use what the app saw" turned the
+    /// dial, the walls on it turn with it.
+    private var landmarks: [VentDialLandmark] {
+        VentDialLandmarks.landmarks(ventPosition: ventPosition, frame: direction.frame, geometry: model.geometry)
+    }
 
     /// Framed by the pose the vent will be saved with, on the surface of the room model it was
     /// placed on. Design D: opens on the answer chosen in the Add a Vent menu, with the tiles and
@@ -65,7 +70,7 @@ private struct ReviewHVACPlacementForm: View {
         if case .hvac(let type) = model.placementSession?.goal { chosen = type }
         _airChoice = State(initialValue: VentAirChoice.chosenBeforeAiming(chosen))
         likely = VentAirAnswerRule.likely(position: transform.position, normal: placement?.normal, floorY: model.geometry?.spatialContext.floorY)
-        landmarks = VentDialLandmarks.landmarks(ventPosition: transform.position, frame: form.frame, geometry: model.geometry)
+        ventPosition = transform.position
     }
 
     /// The vent is saved turned as the app measured it, so the dial is turned with it, and its

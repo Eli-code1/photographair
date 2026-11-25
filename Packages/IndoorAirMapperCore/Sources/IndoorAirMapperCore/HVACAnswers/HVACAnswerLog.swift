@@ -73,6 +73,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 58: true for a candidate the user dismissed with the X on its outline during the scan.
     /// False when absent, so older files read as before.
     public var answeredDuringScan: Bool = false
+    /// Audit VENT-9: why the room rules had set the candidate aside, for a vent placed by hand where they had.
+    /// Nil otherwise, and in older entries.
+    public var setAsideReason: HVACCandidateSetAsideReason?
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -97,7 +100,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case surfaceContext, heightAboveFloorMeters, widthMeters, heightMeters, grilleScore, observationCount
         case positionSpreadMeters, planeFitErrorMeters, colorfulness, hasFrame, visionLabels, featurePrint, ventLook, shape
-        case source, seenByDetector, detectorConfidence, boxSource, answeredDuringScan
+        case source, seenByDetector, detectorConfidence, boxSource, answeredDuringScan, setAsideReason
     }
 
     public init(from decoder: Decoder) throws {
@@ -121,6 +124,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
         detectorConfidence = try container.decodeIfPresent(Double.self, forKey: .detectorConfidence)
         boxSource = try container.decodeIfPresent(HVACBoxSource.self, forKey: .boxSource)
         answeredDuringScan = try container.decodeIfPresent(Bool.self, forKey: .answeredDuringScan) ?? false
+        setAsideReason = try container.decodeIfPresent(HVACCandidateSetAsideReason.self, forKey: .setAsideReason)
     }
 
     /// Nil when neither side is known.
@@ -203,6 +207,9 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocume
     public var takenOverAt: Date?
     /// How many answers were taken over then.
     public var takenOverCount: Int?
+    /// Review of task 96, M3: the entries of the file this build couldn't read (a word of a newer build), kept as they
+    /// were and written back unchanged, so an answer given with an older build never loses them.
+    public var unreadEntries: [HVACUnreadAnswerEntry] = []
 
     public init(schemaVersion: Int = HVACAnswerLog.currentSchemaVersion, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil, takenOverAt: Date? = nil, takenOverCount: Int? = nil) {
         self.schemaVersion = schemaVersion
@@ -252,6 +259,15 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocume
         return true
     }
 
+    /// Bug hunt 4: a vent the scan found was deleted in Review in 3D, so the newest confirmation of its candidate
+    /// leaves the file, as the X's quick rejection does on Bring Back: the lab and the learning no longer take it for
+    /// a vent. Returns the entry removed, nil when there was none.
+    @discardableResult
+    public mutating func removeConfirmation(of candidateID: UUID) -> HVACAnswerEntry? {
+        guard let index = entries.lastIndex(where: { $0.outcome == .confirmed && $0.candidateID == candidateID }) else { return nil }
+        return entries.remove(at: index)
+    }
+
     /// The entry `removeRejectionAnsweredDuringScan(of:)` would remove (task 62, fix round 1: its
     /// picture goes with it).
     public func rejectionAnsweredDuringScan(of candidateID: UUID) -> HVACAnswerEntry? {
@@ -282,6 +298,9 @@ public protocol HVACAnswerLogStoring: Sendable {
     /// Task 58: removes the rejection of `candidateID` answered during the scan (see
     /// `HVACAnswerLog.removeRejectionAnsweredDuringScan`). False, and nothing written, when there is none.
     func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool
+    /// Bug hunt 4: removes the newest confirmation of `candidateID` (`HVACAnswerLog.removeConfirmation`). Nil, and
+    /// nothing written, when there is none.
+    func removeHVACAnswerConfirmed(candidateID: UUID) async throws -> HVACAnswerEntry?
 }
 
 public enum HVACAnswerLogStorage {
@@ -302,32 +321,173 @@ extension ProjectStore: HVACAnswerLogStoring {
         return log
     }
 
+    /// Audit VENT-16: for a write. A file that can't be read is never written over; it is moved aside under a dated
+    /// name, kept as it was, and a new one starts, so later answers and Forget work again. Reading alone (Settings, the
+    /// export) still says the file can't be read and moves nothing.
+    /// Review of task 96, M3: a file of a newer build is refused as before and never moved aside (the newer build,
+    /// reinstalled, reads it again); an entry this build can't read is kept and written back (`unreadEntries`).
+    private func loadHVACAnswerLogForWriting() async throws -> HVACAnswerLog {
+        do {
+            return try await loadHVACAnswerLog()
+        } catch let error as PersistenceError {
+            if case .unsupportedSchemaVersion = error { throw error }
+            return try moveAside(after: error)
+        } catch {
+            return try moveAside(after: error)
+        }
+    }
+
+    private func moveAside(after error: Error) throws -> HVACAnswerLog {
+        let url = disk.hvacAnswerLogFile
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let aside = url.deletingLastPathComponent().appendingPathComponent("hvac-answers-unreadable-\(stamp).json")
+        try FileManager.default.moveItem(at: url, to: aside)
+        AppLog.record("hvac", "hvac-answers.json could not be read (\(error.localizedDescription)); kept as \(aside.lastPathComponent), a new one starts")
+        return HVACAnswerLog()
+    }
+
     public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         log.append(entry)
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
     }
 
     public func setHVACAnswersCountFrom(_ date: Date) async throws {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         log.countsFrom = date
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
     }
 
     public func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         guard log.removeRejectionAnsweredDuringScan(of: candidateID) else { return false }
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
         return true
     }
 
+    public func removeHVACAnswerConfirmed(candidateID: UUID) async throws -> HVACAnswerEntry? {
+        var log = try await loadHVACAnswerLogForWriting()
+        guard let removed = log.removeConfirmation(of: candidateID) else { return nil }
+        try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+        return removed
+    }
+
     public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         guard log.takenOverAt == nil else { return false }
         log.entries.append(contentsOf: entries)
         log.takenOverAt = date
         log.takenOverCount = entries.count
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
         return true
+    }
+}
+
+/// Audit VENT-16: the entries are read one by one, so an entry with a word this build doesn't know (an outcome, a shape
+/// or a surface written by a newer build) costs only that entry, not the whole file.
+extension HVACAnswerLog {
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, entries, countsFrom, takenOverAt, takenOverCount
+    }
+
+    private struct OneEntry: Decodable {
+        let entry: HVACAnswerEntry?
+        let raw: HVACRawJSON?
+        init(from decoder: Decoder) throws {
+            entry = try? HVACAnswerEntry(from: decoder)
+            raw = entry == nil ? try HVACRawJSON(from: decoder) : nil
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        var entries: [HVACAnswerEntry] = []
+        var unread: [HVACUnreadAnswerEntry] = []
+        for one in try container.decodeIfPresent([OneEntry].self, forKey: .entries) ?? [] {
+            if let entry = one.entry {
+                entries.append(entry)
+            } else if let raw = one.raw {
+                unread.append(HVACUnreadAnswerEntry(after: entries.count, json: raw))
+            }
+        }
+        self.init(
+            schemaVersion: try container.decode(Int.self, forKey: .schemaVersion),
+            entries: entries,
+            countsFrom: try container.decodeIfPresent(Date.self, forKey: .countsFrom),
+            takenOverAt: try container.decodeIfPresent(Date.self, forKey: .takenOverAt),
+            takenOverCount: try container.decodeIfPresent(Int.self, forKey: .takenOverCount)
+        )
+        unreadEntries = unread
+    }
+
+    /// Review of task 96, M3: the unread entries go back where they were, after as many read entries as stood before them
+    /// (or at the end, when entries were removed since).
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        var all = container.nestedUnkeyedContainer(forKey: .entries)
+        var unread = unreadEntries[...]
+        for (index, entry) in entries.enumerated() {
+            while let next = unread.first, next.after <= index {
+                try all.encode(next.json)
+                unread = unread.dropFirst()
+            }
+            try all.encode(entry)
+        }
+        for rest in unread { try all.encode(rest.json) }
+        try container.encodeIfPresent(countsFrom, forKey: .countsFrom)
+        try container.encodeIfPresent(takenOverAt, forKey: .takenOverAt)
+        try container.encodeIfPresent(takenOverCount, forKey: .takenOverCount)
+    }
+}
+
+/// Review of task 96, M3: an answer of the file this build couldn't read, as it was, and how many of the entries this
+/// build read stood before it.
+public struct HVACUnreadAnswerEntry: Equatable, Sendable {
+    public var after: Int
+    public var json: HVACRawJSON
+
+    public init(after: Int, json: HVACRawJSON) {
+        self.after = after
+        self.json = json
+    }
+}
+
+/// Any JSON value, read and written back unchanged (numbers as doubles, which hold every number the app writes).
+public indirect enum HVACRawJSON: Codable, Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case number(Double)
+    case string(String)
+    case array([HVACRawJSON])
+    case object([String: HVACRawJSON])
+
+    public init(from decoder: Decoder) throws {
+        let single = try decoder.singleValueContainer()
+        if single.decodeNil() {
+            self = .null
+        } else if let value = try? single.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? single.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? single.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? single.decode([HVACRawJSON].self) {
+            self = .array(value)
+        } else {
+            self = .object(try single.decode([String: HVACRawJSON].self))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var single = encoder.singleValueContainer()
+        switch self {
+        case .null: try single.encodeNil()
+        case .bool(let value): try single.encode(value)
+        case .number(let value): try single.encode(value)
+        case .string(let value): try single.encode(value)
+        case .array(let value): try single.encode(value)
+        case .object(let value): try single.encode(value)
+        }
     }
 }

@@ -47,3 +47,11 @@ public extension RoomAnnotations {
         return photos.first { $0.id == id }
     }
 }
+
+extension RoomAnnotations {
+    /// Bug hunt 9: the vent saved from `candidateID` (`AnnotationProvenance.detectedBy`), nil when none was. A vent
+    /// saved before the candidate was recorded with it is not found.
+    public func ventSaved(fromCandidate candidateID: UUID) -> HVACAnnotation? {
+        hvac.first { $0.provenance.detectedBy?.candidateID == candidateID }
+    }
+}

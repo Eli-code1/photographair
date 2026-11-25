@@ -87,6 +87,11 @@ enum VentTypeRules {
         let grille = grilleStrength(features.grilleScore)
         switch features.surfaceContext {
         case .floor, .furnitureHeightSurface:
+            // Audit VENT-8: what the vent model saw on the floor is a register, not unlikely (its one class since
+            // build 93 gives no label for `detectorSuggestion`). Said without naming how it was found.
+            if features.surfaceContext == .floor, features.seenByVentModel {
+                return make(.supply, .unsure, .low, Reason.floorRegister)
+            }
             // Floor registers exist but are rare in the buildings this app is used in; a desk or
             // shelf top is far more common.
             if grille == .strong { return make(.unknown, .unsure, .low, Reason.floorWithGrille) }

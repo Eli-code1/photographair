@@ -76,6 +76,22 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
         self.pixelHeight = pixelHeight
         self.visionConfidence = visionConfidence
     }
+
+    /// Bug hunt 8: the first picture of each candidate, in order. A stable candidate the rules set aside is both
+    /// published and unshown, and its picture, with its 768 number feature print, was written twice.
+    /// Audit H7: the pictures a room carries, with those written in this session for it: a written one replaces the
+    /// carried one of its candidate, new ones come after, in order.
+    public static func carrying(_ carried: [HVACCandidateThumbnailInfo], written: [HVACCandidateThumbnailInfo]) -> [HVACCandidateThumbnailInfo] {
+        let latest = Dictionary(written.map { ($0.candidateID, $0) }, uniquingKeysWith: { _, later in later })
+        let kept = carried.map { latest[$0.candidateID] ?? $0 }
+        let carriedIDs = Set(carried.map(\.candidateID))
+        return eachOnce(kept + written.filter { !carriedIDs.contains($0.candidateID) })
+    }
+
+    public static func eachOnce(_ infos: [HVACCandidateThumbnailInfo]) -> [HVACCandidateThumbnailInfo] {
+        var seen = Set<UUID>()
+        return infos.filter { seen.insert($0.candidateID).inserted }
+    }
 }
 
 /// The part of the camera image a thumbnail shows, and where the rectangle is in it.
@@ -94,6 +110,19 @@ public enum HVACThumbnailGeometry {
     public static let maximumLongSidePixels = 480
     /// JPEG encoding costs a few milliseconds each; the best rectangles of a frame come first.
     public static let maximumEncodesPerFrame = 4
+
+    /// Bug hunt 2: which candidates of a frame get a picture, in order: the vent model's boxes first (its
+    /// confidence, 0.5 to 0.95, is not comparable with the rectangle search's, usually 1), each search's by its own
+    /// confidence, at most `maximumEncodesPerFrame`. Indices into `candidates`.
+    public static func encodeOrder(of candidates: [HVACImageCandidate]) -> [Int] {
+        let ranked = candidates.indices.sorted { a, b in
+            let aBox = candidates[a].source == .detector, bBox = candidates[b].source == .detector
+            if aBox != bBox { return aBox }
+            if candidates[a].visionConfidence != candidates[b].visionConfidence { return candidates[a].visionConfidence > candidates[b].visionConfidence }
+            return a < b
+        }
+        return Array(ranked.prefix(maximumEncodesPerFrame))
+    }
 
     /// The bounding box of the rectangle, grown by `expansionFraction` of its width and height on
     /// each side and clamped to the image. Nil for a degenerate rectangle or image.

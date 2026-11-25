@@ -183,7 +183,7 @@ private struct ReviewSceneOverlay: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.isLoaded, !model.hasGeometry {
-                Label("No room scan yet", systemImage: "cube.transparent")
+                Label(model.scanCouldNotBeRead ? ReviewScreenText.scanNotRead : "No room scan yet", systemImage: "cube.transparent")
                     .font(.headline)
                     .padding(10)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))

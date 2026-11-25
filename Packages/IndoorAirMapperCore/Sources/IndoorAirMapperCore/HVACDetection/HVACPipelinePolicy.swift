@@ -74,4 +74,15 @@ public struct HVACCandidateSaveSchedule: Sendable {
         defer { hasUnsavedChanges = false }
         return hasUnsavedChanges
     }
+
+}
+
+public extension HVACPipelinePolicy {
+    /// Audit PIPE-3: a result whose picture was taken more than `maximumResultAgeSeconds` ago is not placed. Its corners
+    /// are cast along that picture's own rays, so the age no longer moves them; the limit keeps a picture the iPad has
+    /// long turned away from (a slow first prediction, a busy moment) from reaching the tracker.
+    static func isResultTooOld(frameUptime: TimeInterval, now: TimeInterval) -> Bool {
+        let age = now - frameUptime
+        return !age.isFinite || age > HVACDetectionConstants.maximumResultAgeSeconds
+    }
 }

@@ -7,7 +7,8 @@ import Foundation
 /// number of open, change, and save cycles gives the same centimeters and the same meters.
 public enum LengthSliderScale {
     public static let minimumCentimeters = 5
-    public static let maximumCentimeters = 150
+    /// Audit PRES-11: 3 m, so a slot diffuser of 1.8 to 2.4 m can be set (150 cm until task 96).
+    public static let maximumCentimeters = 300
     public static let stepCentimeters = 1
 
     public static var range: ClosedRange<Int> { minimumCentimeters...maximumCentimeters }
@@ -26,8 +27,9 @@ public enum LengthSliderScale {
     }
 
     /// The minus and plus buttons and VoiceOver: `steps` slider steps, kept inside the range.
+    /// Audit PRES-11: a stored size outside the range steps from where it is, never jumps to the end of the slider.
     public static func stepped(_ centimeters: Int, by steps: Int) -> Int {
-        clamped(clamped(centimeters) + steps * stepCentimeters)
+        min(max(centimeters + steps * stepCentimeters, minimumCentimeters), max(maximumCentimeters, centimeters))
     }
 
     /// "61 cm", next to the slider.

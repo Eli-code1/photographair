@@ -18,7 +18,8 @@ extension AnnotationEditor {
                 sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
                 sampler.notes = Self.nilIfBlank(values.notes)
             }
-            if let moved = position.movedTransform(from: sampler.transform, locale: locale) {
+            if let moved = try position.editedTransform(from: sampler.transform, locale: locale) {
+                sampler.provenance = Self.leavingTheSuggestedSpot(sampler.provenance, from: sampler.transform.position, to: moved.position)
                 sampler.transform = moved
                 sampler.provenance.placementMethod = .manualEntry
                 sampler.provenance.trackingQualityAtPlacement = .notAvailable
@@ -38,7 +39,7 @@ extension AnnotationEditor {
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else { throw Self.notFound("HVAC feature") }
             let original = annotations.hvac[index]
             var updated = form.applied(to: original)
-            if let moved = position.movedTransform(from: original.transform, locale: locale) {
+            if let moved = try position.editedTransform(from: original.transform, locale: locale) {
                 updated.transform = moved
                 updated.provenance.placementMethod = .manualEntry
                 updated.provenance.trackingQualityAtPlacement = .notAvailable

@@ -87,11 +87,13 @@ public struct HVACSourceStats: Equatable, Sendable {
         return line
     }
 
-    /// The flight recorder's one line per scan while the detector is on.
-    public static func scanLine(rectangles: HVACSourceStats, detector: HVACSourceStats, modelLoadMilliseconds: Double?) -> String {
+    /// The flight recorder's one line per scan while the detector is on. Review of task 96, M2: `ventModel=unavailable`
+    /// when the vent model failed to load, so a scan without outlines says why (no screen says it: the rectangle search
+    /// still outlines and offers nothing by itself).
+    public static func scanLine(rectangles: HVACSourceStats, detector: HVACSourceStats, modelLoadMilliseconds: Double?, modelUnavailable: Bool = false) -> String {
         "vent detector scan frames=\(detector.frames) found=\(detector.found) dropped=\(detector.dropped) ingested=\(detector.ingested) "
             + "ms mean=\(format(detector.meanMilliseconds)) max=\(format(detector.millisecondsCount > 0 ? detector.maximumMilliseconds : nil)) "
-            + "modelLoadMs=\(modelLoadMilliseconds.map { String(Int($0.rounded())) } ?? "none"); "
+            + "modelLoadMs=\(modelLoadMilliseconds.map { String(Int($0.rounded())) } ?? "none")\(modelUnavailable ? " ventModel=unavailable" : ""); "
             + "rectangles frames=\(rectangles.frames) found=\(rectangles.found) dropped=\(rectangles.dropped)"
     }
 

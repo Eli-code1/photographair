@@ -141,7 +141,9 @@ extension AnnotationEditor {
                 classificationMethod: record?.classificationMethod ?? .userConfirmed,
                 detectionMethod: .visionRectangle,
                 estimated: true,
-                markedDuringScan: markedDuringScan ? true : nil
+                markedDuringScan: markedDuringScan ? true : nil,
+                // Bug hunt 7: which search found it, and the candidate.
+                detectedBy: VentDetectionRecord(source: candidate.source, boxSource: candidate.boxSource, candidateID: candidate.id)
             )
             let hvac = HVACAnnotation(
                 type: type,
@@ -172,6 +174,11 @@ extension AnnotationEditor {
             // hits ignored. Fix round 2 (review finding 2): only when that is the facing being saved, so a candidate whose
             // normal is the mean of every sighting never gets a tilt from it.
             placed.plateTiltDegrees = candidate.facesItsTrustedFacing ? await measuredTilt(of: placed) : nil
+            // Bug hunt 6: a flat vent is saved where Review in 3D draws it, on its surface, so the airflow, the export
+            // and the lab get that place (a floor register measured 7.6 cm up was saved floating). A tilted one keeps
+            // the place the scan measured (b115), and one moved into the room (b85) keeps its few millimeters in front
+            // of the surface.
+            if placed.plateTiltDegrees == nil, move == nil { placed = await onItsSurface(placed) }
             annotations.hvac.append(placed)
             if let photo { annotations.photos.append(photo) }
             do {
@@ -244,10 +251,14 @@ extension AnnotationEditor {
                 throw Self.notFound("HVAC feature")
             }
             var hvac = annotations.hvac[index]
+            // Audit PRES-5: only turned (the same place), nothing was placed, so the visit mark stays as it was.
+            let onlyTurned = simd_distance(hvac.transform.position, transform.position) <= 0.001
+            let visitMark = hvac.provenance.placedAfterRelocalization
             hvac.transform = transform
             hvac.provenance.placementMethod = placementMethod
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
             hvac.provenance = markedForTheVisit(hvac.provenance)
+            if onlyTurned { hvac.provenance.placedAfterRelocalization = visitMark }
             hvac.updatedAt = now
             let (placed, move) = await intoRoom(hvac)
             annotations.hvac[index] = placed
@@ -262,8 +273,19 @@ extension AnnotationEditor {
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
                 throw Self.notFound("HVAC feature")
             }
-            annotations.hvac.remove(at: index)
+            let removed = annotations.hvac.remove(at: index)
+            // Audit ANNO-4: its reference picture goes with it; another vent's or a room photo stays.
+            let picture = removed.referencePhotoID.flatMap { id in annotations.photos.first { $0.id == id } }
+            if let picture { annotations.photos.removeAll { $0.id == picture.id } }
             try await persist(annotations)
+            if let picture {
+                // The vent is gone either way; a file that can't be removed is only logged.
+                do {
+                    try await store.deletePhoto(relativePath: picture.relativePath, projectID: projectID, roomID: roomID)
+                } catch {
+                    AppLog.persistence.error("A deleted vent's picture could not be removed: \(String(describing: error), privacy: .public)")
+                }
+            }
         }
     }
 }

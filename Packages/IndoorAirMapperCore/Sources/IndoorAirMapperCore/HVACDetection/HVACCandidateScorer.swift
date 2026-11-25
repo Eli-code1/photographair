@@ -13,11 +13,17 @@ public struct HVACCandidateScorer: Sendable {
         self.answers = answers
     }
 
+    static let wallLikeMaximumRise = sin(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)
+    static let untrustedWallLikeMaximumRise: Float = 0.3
+
     public func score(_ candidate: HVACCandidate, context: RoomSpatialContext) -> HVACCandidateScore {
         var components: [String: Int] = ["rectangleDetection": 20]
 
-        let isStable = candidate.observationCount >= HVACDetectionConstants.minimumStableObservations
-            && candidate.positionSpreadMeters <= HVACDetectionConstants.maximumPositionSpreadMeters
+        // Audit VENT-11: stability is a one way door in the tracker, and in the score too, so a few sightings that land
+        // a little off don't take the points away and an outline doesn't go and come back.
+        let isStable = candidate.status == .stable
+            || (candidate.observationCount >= HVACDetectionConstants.minimumStableObservations
+                && candidate.positionSpreadMeters <= HVACDetectionConstants.maximumPositionSpreadMeters)
         if isStable {
             components["stableOverTime"] = 15
         }
@@ -171,7 +177,11 @@ public struct HVACCandidateScorer: Sendable {
         let normalY = candidate.normal.y
         let facesDown = normalY < -0.8
         let facesUp = normalY > 0.8
-        let isWallLike = abs(normalY) < 0.3
+        // Audit VENT-10: as wall-like as the room rules keep a vent on its wall (`roomSurfaceFacingDegrees`, 35), so a
+        // grille that reads a lean of 20 degrees is scored on the wall it is kept on. Review of task 96, L5: only for a
+        // facing measured as a plane (`trustedFacing`); a raw facing of center hits keeps 0.3, since floor registers
+        // read 0.37 to 0.66 there (`floorNormalUntrustedHeightMeters`).
+        let isWallLike = abs(normalY) < (candidate.trustedFacing != nil ? Self.wallLikeMaximumRise : Self.untrustedWallLikeMaximumRise)
 
         let centerY = candidate.center.y
         let heightAboveFloor = centerY - floorY

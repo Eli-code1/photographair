@@ -20,7 +20,7 @@ struct ReviewRoomPanel: View {
                             .accessibilityIdentifier(row.label == "Size" ? "review.room.sizeLine" : "review.room.\(row.label)")
                     }
                 } else {
-                    Text("No room scan yet. Samplers and vents are shown at their saved positions.")
+                    Text(model.scanCouldNotBeRead ? ReviewScreenText.scanNotReadDetail : "No room scan yet. Samplers and vents are shown at their saved positions.")
                         .foregroundStyle(.secondary)
                         .plainLine()
                 }
@@ -47,7 +47,7 @@ struct ReviewSamplerListPanel: View {
             ReviewSuggestSpotMenu(model: model)
             if model.annotations.samplers.isEmpty {
                 Section {
-                    Text("No samplers in this room yet.")
+                    Text(model.annotationsCouldNotBeRead ? ReviewScreenText.annotationsNotRead : "No samplers in this room yet.")
                         .foregroundStyle(.secondary)
                         .plainLine()
                 }
@@ -60,7 +60,7 @@ struct ReviewSamplerListPanel: View {
                         // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
                         OpensRowLabel(title: sampler.samplerID, detail: ReviewListText.samplerLine(
                             type: sampler.samplerType,
-                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
+                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry, tops: model.drawnTops),
                             heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
                         ))
                     }
@@ -77,7 +77,7 @@ struct ReviewHVACListPanel: View {
     var body: some View {
         List {
             if model.annotations.hvac.isEmpty {
-                Text(AppWords.noVentsYet)
+                Text(model.annotationsCouldNotBeRead ? ReviewScreenText.annotationsNotRead : AppWords.noVentsYet)
                     .foregroundStyle(.secondary)
                     .plainLine()
             }

@@ -58,6 +58,10 @@ struct PlacementLabeledVent: Sendable {
     /// Directions the user gave, either as a direction or as a downward or four-way discharge pattern. Empty when
     /// neither was given, so the air stream is not known.
     let knownDischargeDirections: [SIMD3<Float>]
+    /// Audit H14: no direction or pattern was given, so the throw is the airflow picture's (straight out of its face).
+    var directionIsAssumed = false
+    /// Review 2, L4: with no surface facing, the assumed throw is straight down (as the airflow picture draws it).
+    var assumedThrowIsDown = false
 }
 
 /// The scanned room reduced to what the placement facts measure. Built once per request.
@@ -111,12 +115,19 @@ struct PlacementGeometry: Sendable {
             .enumerated()
             .map { index, vent in
                 let chosen = AirflowVents.unit(vent.direction?.simd)
-                let fromPattern = vent.dischargePattern == .downward || vent.dischargePattern == .fourWay
-                let known = chosen.map { [$0] } ?? (fromPattern ? AirflowVents.dischargeDirections(for: vent) : [])
-                return PlacementLabeledVent(
+                // Audit H14: a supply, and a vent of unknown type (it may be one), throws as the airflow picture draws
+                // it: the chosen direction (both ways when it blows both ways), the pattern, else straight out of its face.
+                var asSupply = vent
+                asSupply.type = .supply
+                let mayBeSupply = vent.type == .supply || vent.type == .unknown
+                let fromPattern = vent.dischargePattern == .downward || vent.dischargePattern == .fourWay || vent.dischargePattern == .linear
+                var labeled = PlacementLabeledVent(
                     label: "V\(index + 1)", name: ReviewInspectorFormatter.ventName(vent.id, in: annotations.hvac), type: vent.type, position: vent.transform.position,
-                    measuredDirection: chosen, knownDischargeDirections: vent.type == .supply ? known : []
+                    measuredDirection: chosen, knownDischargeDirections: mayBeSupply ? AirflowVents.dischargeDirections(for: asSupply) : []
                 )
+                labeled.directionIsAssumed = mayBeSupply && VentDischargeDirections.directions(for: asSupply).isEmpty && !fromPattern
+                labeled.assumedThrowIsDown = AirflowVents.unit(vent.surfaceNormal?.simd) == nil
+                return labeled
             }
         let placed = annotations.samplers.filter { SpatialMath.isFinite($0.transform.position) }
         samplers = placed.map { $0.transform.position }

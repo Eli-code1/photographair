@@ -54,11 +54,13 @@ public enum SamplerDrawingPlanner {
     public static let noticeableShiftMeters: Float = 0.05
 
     /// Nil for sampler types without a model; those keep the generic marker at the stored position.
-    public static func plan(for sampler: SamplerAnnotation, geometry: RoomGeometry?) -> SamplerDrawingPlan? {
+    /// Audit H12: `tops` are the drawn tops placing uses (the review builds them once); left out, each object under the
+    /// sampler is prepared here, with the same answers.
+    public static func plan(for sampler: SamplerAnnotation, geometry: RoomGeometry?, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> SamplerDrawingPlan? {
         guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)) else { return nil }
         let stored = sampler.transform.position
         let intakeAboveBase = description.intakePoint.y
-        let support = self.support(below: stored, geometry: geometry)
+        let support = self.support(below: stored, geometry: geometry, tops: tops)
 
         var stance = SamplerDrawingPlan.Stance.free
         var baseY = stored.y - intakeAboveBase
@@ -93,7 +95,10 @@ public enum SamplerDrawingPlanner {
 
     /// The highest floor or object top straight below `point`, or at most `supportSearchMeters`
     /// above it (marked a little under a table top). A surface further above is not a support.
-    public static func support(below point: SIMD3<Float>, geometry: RoomGeometry?) -> SamplerSupport? {
+    /// Audit H12: furniture counts by what the review draws (task b85), as placing does: a sampler on a sofa's seat
+    /// stands on the seat, not on the top of the sofa's box (its back), one on a mattress on the bed, not under the
+    /// headboard's height. An object leaning too far to have drawn tops counts by its box, as before.
+    public static func support(below point: SIMD3<Float>, geometry: RoomGeometry?, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> SamplerSupport? {
         guard let geometry, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return nil }
         var best: SamplerSupport?
         if let floorY = geometry.floorY, let low = geometry.boundsMin, let high = geometry.boundsMax,
@@ -106,7 +111,12 @@ public enum SamplerDrawingPlanner {
             let matrix = object.transform.simdMatrix
             let local = simd_mul(matrix.inverse, SIMD4(point, 1))
             guard abs(local.x) <= size.x / 2, abs(local.z) <= size.z / 2 else { continue }
-            let top = simd_mul(matrix, SIMD4(0, size.y / 2, 0, 1)).y
+            var top = simd_mul(matrix, SIMD4(0, size.y / 2, 0, 1)).y
+            if DrawnFurnitureTops.isUpright(object) {
+                let origin = point + SIMD3<Float>(0, supportSearchMeters, 0)
+                guard let drawn = tops.firstTop(of: object, origin: origin, direction: SIMD3(0, -1, 0)) else { continue }
+                top = drawn.position.y
+            }
             if top <= point.y + supportSearchMeters, top > (best?.topY ?? -.infinity) {
                 best = SamplerSupport(name: RoomObjectPresentation.forCategory(object.category).displayName, topY: top)
             }
@@ -145,6 +155,17 @@ public enum SamplerDrawingPlanner {
         var matrix = simd_float4x4(simd_quatf(angle: facingYawRadians, axis: SIMD3(0, 1, 0)))
         matrix.columns.3 = SIMD4(sampler.transform.position, 1)
         return try SpatialTransform(validating: matrix)
+    }
+
+    /// Audit REV-4: a turn by `radians` of a standing sampler, from the facing it is drawn with. A sampler whose facing
+    /// is not set is drawn facing the room; turned from its stored, untouched rotation it would jump the moment the
+    /// fingers lift.
+    public static func turned(_ sampler: SamplerAnnotation, geometry: RoomGeometry?, radians: Float) throws -> SpatialTransform {
+        let drawn = facing(of: sampler, geometry: geometry)
+        guard !drawn.isSet else {
+            return AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians)
+        }
+        return try transform(for: sampler, facingYawRadians: drawn.yaw + radians)
     }
 
     // MARK: Inspector text

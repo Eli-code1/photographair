@@ -63,12 +63,17 @@ public struct PlacementSuggestionRecord: Codable, Hashable, Sendable {
     public var relaxedPrinciples: [Int]
     /// Always true: the app suggested the position and the user confirmed it.
     public var suggestedByAppConfirmedByUser: Bool
+    /// Review of task 96, L7: how far the sampler stands from the suggested spot, in meters along x, y and z, added up
+    /// over every move since it was placed there, so many small moves count as one long one. Nil in older files (they
+    /// count from their next move on).
+    public var offsetFromSuggestedSpot: CodableVector3?
 
-    public init(guidanceName: String, guidanceVersion: Int, relaxedPrinciples: [Int], suggestedByAppConfirmedByUser: Bool = true) {
+    public init(guidanceName: String, guidanceVersion: Int, relaxedPrinciples: [Int], suggestedByAppConfirmedByUser: Bool = true, offsetFromSuggestedSpot: CodableVector3? = nil) {
         self.guidanceName = guidanceName
         self.guidanceVersion = guidanceVersion
         self.relaxedPrinciples = relaxedPrinciples
         self.suggestedByAppConfirmedByUser = suggestedByAppConfirmedByUser
+        self.offsetFromSuggestedSpot = offsetFromSuggestedSpot
     }
 }
 
@@ -168,11 +173,15 @@ public enum PlacementGuidanceAdvisor {
                 : whyNothing(evaluated, order: order, allows: allows, room: room, standAvailable: standAvailable, g)
             return result([], relaxed: [], notKnown: notKnown, summary: summary)
         }
+        // A spot that breaks fewer relaxed rules comes first, whatever its rank: a relaxed rule counts as weak in the
+        // rank, so without this a spot in a doorway or in a supply's stream could win on other points over a spot that
+        // keeps the rule (audit PLACE-5). The rank orders spots that break as many.
         let ranked = kept
-            .map { entry in (entry.spot, entry.checks.map { relax($0, relaxed: relaxed, g) }) }
-            .map { (spot: $0.0, checks: $0.1, rank: rankValue($0.1, g)) }
+            .map { entry in (entry.spot, entry.checks.map { relax($0, relaxed: relaxed, g) }, entry.checks.filter { $0.mark == .notSuggested }.count) }
+            .map { (spot: $0.0, checks: $0.1, broken: $0.2, rank: rankValue($0.1, g)) }
             .sorted { lhs, rhs in
-                lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
+                if lhs.broken != rhs.broken { return lhs.broken < rhs.broken }
+                return lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
             }
         let spacing = Float(g.minimumSpacingBetweenSuggestionsMeters)
         var picked: [PlacementGuidanceSpot] = []
@@ -196,7 +205,9 @@ public enum PlacementGuidanceAdvisor {
         let suggestions = picked.enumerated().map { index, spot in
             let described = PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
             let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
-            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: relaxed, lowIntake: lowIntake, g)
+            // Audit PLACE-9: each suggestion, and the record of an accepted one, names only the relaxed rules it breaks.
+            let ownRelaxed = relaxed.filter { principle in described.contains { $0.principle == principle && $0.mark == .notSuggested } }
+            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: ownRelaxed, lowIntake: lowIntake, g)
             if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
             if floorFallback, spot.candidate.supportingObject == nil {
                 made.note = PlacementGuidanceText.onTheFloorBelowBreathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters)
@@ -361,8 +372,12 @@ public enum PlacementGuidanceAdvisor {
             if !room.vents.contains(where: { g.ventTypesWhereAirLeaves.contains($0.type) }) {
                 sentences.append(noReturnSentence)
             }
-            for vent in room.vents where vent.type == .supply && vent.knownDischargeDirections.isEmpty {
-                sentences.append("The discharge direction of \(vent.name) is not set, so its air stream was judged by distance only.")
+            // Audit H14: what was assumed, said calmly; the panel's vent line asks for it.
+            for vent in room.vents where vent.type == .unknown {
+                sentences.append("The type of \(vent.name) isn't set, so it was taken as a supply blowing \(vent.assumedThrowIsDown ? "straight down" : "straight out of its face").")
+            }
+            for vent in room.vents where vent.type == .supply && vent.directionIsAssumed {
+                sentences.append("Which way \(vent.name) blows isn't set, so it was taken as blowing \(vent.assumedThrowIsDown ? "straight down" : "straight out of its face").")
             }
         }
         if room.seats.isEmpty {

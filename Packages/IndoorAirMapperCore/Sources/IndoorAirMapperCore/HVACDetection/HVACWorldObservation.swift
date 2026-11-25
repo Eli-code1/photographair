@@ -26,6 +26,9 @@ public struct HVACWorldObservation: Equatable, Sendable {
     /// Task 65: as the image candidate (`HVACImageCandidate.boxSource`); nil for a rectangle of the
     /// rectangle search.
     public var boxSource: HVACBoxSource?
+    /// Task 87: a box of the vent model laid on the plane the depth inside it showed (`HVACDetectorBoxDepth`), so its
+    /// facing was measured as a plane, as a four-corner fit's is. False for every other sighting.
+    public var facingMeasuredByDepth = false
 
     public init(
         center: SIMD3<Float>,

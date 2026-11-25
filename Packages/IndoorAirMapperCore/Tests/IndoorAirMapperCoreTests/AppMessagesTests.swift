@@ -80,6 +80,8 @@ final class AppMessagesTests: XCTestCase {
         .ventAnswerNotKept: .information,
         // Task 61: the suggestion says plainly that it cannot tell the type.
         .ventSuggestionCannotTell: .information,
+        // Review of task 96, L1: the list of possible vents couldn't be read (audit PIPE-6).
+        .ventsListUnreadable: .shouldKnow,
         // The export
         .exportFailed: .mustAct,
         .exportCheckFailed: .mustAct,

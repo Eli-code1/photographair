@@ -95,10 +95,12 @@ enum ExportReadme {
                                   before only, ventLook, how much the picture looked like an air
                                   vent to an image model the app no longer carries, from 0 to 1).
                                   answeredDuringScan is true for a candidate
-                                  the user dismissed with the X on its outline during the scan.
-                                  For a vent added
+                                  the user dismissed with the X on its outline during the scan,
+                                  or answered in the chooser during the scan. For a vent added
                                   by hand it says why the app had not offered it, or that the app
-                                  never saw it. The app learns from these answers on the iPad only.
+                                  never saw it, and setAsideReason why the room rules had set the
+                                  candidate aside. A deleted vent's confirmation is removed.
+                                  The app learns from these answers on the iPad only.
                                   countsFrom is the date from which it does ("Forget what was
                                   learned" sets it). Scores themselves are never exported.
             \(ontologyFiles)rooms/<room>/         One folder per room, named from the room name (for example
@@ -354,6 +356,8 @@ enum ExportReadme {
             placedAfterRelocalization  true when placed in AR after the app found the room again.
             markedDuringScan       true for a vent whose outline the person tapped during the scan,
                                    saved from the group "Marked during the scan". Missing otherwise.
+            detectedBy             For a vent saved from a candidate: source (rectangle or detector,
+                                   the vent model), boxSource and candidateID. Missing otherwise.
             facing                 For a sampler: who chose the way it faces (suggested,
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.

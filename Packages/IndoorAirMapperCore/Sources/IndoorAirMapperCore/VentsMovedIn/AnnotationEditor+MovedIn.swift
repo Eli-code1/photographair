@@ -19,6 +19,19 @@ extension AnnotationEditor {
         return VentSurfaceSnap.measuredTiltDegrees(for: vent, geometry: geometry)
     }
 
+    /// Bug hunt 6: the vent at the place Review in 3D draws it (`VentSurfaceSnap.pose`), its turn kept. As it is in
+    /// a room with no scan, or when it lies on no surface of the room model.
+    func onItsSurface(_ vent: HVACAnnotation) async -> HVACAnnotation {
+        guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID),
+              let pose = VentSurfaceSnap.pose(for: vent, geometry: geometry) else { return vent }
+        var matrix = vent.transform.simdMatrix
+        matrix.columns.3 = SIMD4<Float>(pose.transform.position, 1)
+        guard let transform = try? SpatialTransform(validating: matrix) else { return vent }
+        var moved = vent
+        moved.transform = transform
+        return moved
+    }
+
     /// Written only after the vent's own save succeeded, so a failed save leaves no record.
     func recordMoves(_ moves: [VentIntoRoomMove], source: VentMoveSource, now: Date) async {
         await VentMoveRecording.record(moves, source: source, store: store, projectID: projectID, roomID: roomID, now: now)

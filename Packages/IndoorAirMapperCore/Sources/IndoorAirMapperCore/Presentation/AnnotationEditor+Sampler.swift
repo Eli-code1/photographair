@@ -63,10 +63,20 @@ extension AnnotationEditor {
                 throw Self.notFound("sampler")
             }
             var sampler = annotations.samplers[index]
+            // Audit PRES-5: only turned (the same place), nothing was placed, so the visit mark stays as it was.
+            let onlyTurned = simd_distance(sampler.transform.position, transform.position) <= 0.001
+            let visitMark = sampler.provenance.placedAfterRelocalization
+            sampler.provenance = Self.leavingTheSuggestedSpot(sampler.provenance, from: sampler.transform.position, to: transform.position)
             sampler.transform = transform
             sampler.provenance.placementMethod = placementMethod
             sampler.provenance.trackingQualityAtPlacement = trackingQuality
             sampler.provenance = markedForTheVisit(sampler.provenance)
+            if onlyTurned { sampler.provenance.placedAfterRelocalization = visitMark }
+            // Audit REV-4: a turn in place is the person choosing the facing, which also makes a turn to exactly 0
+            // radians read as set. A suggested facing turned says so.
+            if onlyTurned, sampler.transform.simdMatrix != annotations.samplers[index].transform.simdMatrix {
+                sampler.provenance.facing = sampler.provenance.facing == nil || sampler.provenance.facing == .setByUser ? .setByUser : .suggestedThenTurnedByUser
+            }
             sampler.updatedAt = now
             annotations.samplers[index] = sampler
             try await persist(annotations)

@@ -111,22 +111,37 @@ print(String(format: "pictures %d, ms median %.1f", times.count, times.isEmpty ?
 
 if arguments.count > 4 {
     let annotations = try JSONDecoder().decode([Annotation].self, from: Data(contentsOf: URL(fileURLWithPath: arguments[4])))
+    // Audit PIPE-12: one to one, by confidence. Each box, most confident first, finds the vent not found yet that it
+    // overlaps most at IoU 0.5 or more; every box that finds none is false (a second box on a vent, a box between IoU
+    // 0.3 and 0.5, one box over two vents). Pictures of the folder without an entry are counted, not skipped silently.
     var vents = 0, found = 0, foundWithLabel = 0, falseBoxes = 0, pictures = 0
+    var annotated = Set<String>()
     for picture in annotations {
-        guard let result = results[(picture.image as NSString).lastPathComponent] else { continue }
+        let name = (picture.image as NSString).lastPathComponent
+        annotated.insert(name)
+        guard let result = results[name] else { continue }
         pictures += 1
         let truth = picture.annotations.map { entry -> (String, [Double]) in
             let c = entry.coordinates
             return (entry.label, [c.x - c.width / 2, c.y - c.height / 2, c.width, c.height])
         }
         vents += truth.count
-        for (label, box) in truth {
-            let hits = result.boxes.filter { iou($0.pixels, box) >= 0.5 }
-            if !hits.isEmpty { found += 1 }
-            if hits.contains(where: { $0.label == label }) { foundWithLabel += 1 }
+        var taken = Set<Int>()
+        for box in result.boxes.sorted(by: { $0.confidence > $1.confidence }) {
+            let best = truth.indices
+                .filter { !taken.contains($0) && iou(box.pixels, truth[$0].1) >= 0.5 }
+                .max { iou(box.pixels, truth[$0].1) < iou(box.pixels, truth[$1].1) }
+            guard let best else {
+                falseBoxes += 1
+                continue
+            }
+            taken.insert(best)
+            found += 1
+            if box.label == truth[best].0 { foundWithLabel += 1 }
         }
-        falseBoxes += result.boxes.filter { box in truth.allSatisfy { iou(box.pixels, $0.1) < 0.3 } }.count
     }
+    let notAnnotated = results.keys.filter { !annotated.contains($0) }.count
     print("scored pictures \(pictures), vents \(vents), found at IoU 0.5 \(found) (right label \(foundWithLabel)), "
-        + String(format: "false boxes %d (%.2f per picture)", falseBoxes, pictures > 0 ? Double(falseBoxes) / Double(pictures) : 0))
+        + String(format: "false boxes %d (%.2f per picture)", falseBoxes, pictures > 0 ? Double(falseBoxes) / Double(pictures) : 0)
+        + ", pictures without an entry \(notAnnotated) (not scored)")
 }

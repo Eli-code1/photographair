@@ -65,7 +65,12 @@ public struct VentSizeForm: Equatable, Sendable {
 
     /// The minus and plus buttons: `steps` slider steps, kept inside the range.
     public mutating func step(_ side: VentSizeSide, by steps: Int) {
-        set(side, centimeters: LengthSliderScale.stepped(centimeters(side), by: steps))
+        // Audit PRES-11: from where it is, so a size above the slider's end is not cut to it.
+        let value = LengthSliderScale.stepped(centimeters(side), by: steps)
+        switch side {
+        case .width: widthCentimeters = value
+        case .height: heightCentimeters = value
+        }
     }
 
     public mutating func choose(_ size: VentCommonSize) {

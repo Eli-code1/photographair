@@ -114,7 +114,8 @@ enum HVACFrameAnalysis {
                 // Task 65: a box with a rectangle of this frame's rectangle search inside it takes
                 // the rectangle's tight corners; any other box is laid on the plane of its center
                 // after the raycast (`HVACDetectorBoxPlacement`), never raycast at its corners.
-                kept += gatedBoxes.kept.map { ImageCornerConversion.tightened($0, by: gated.kept) }
+                // Audit PIPE-8: such a box stands for its rectangle, which is left out, so the picture is one sighting.
+                kept = ImageCornerConversion.joined(boxes: gatedBoxes.kept, rectangles: gated.kept)
                 detectorResult = HVACDetectorFrameResult(
                     found: boxes.count, droppedOnOpenings: gatedBoxes.droppedOnOpenings, milliseconds: detectorMilliseconds
                 )
@@ -149,8 +150,8 @@ enum HVACFrameAnalysis {
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
         let image = CIImage(cvPixelBuffer: pixelBuffer)
-        let chosen = Set(rectangles.indices.sorted { rectangles[$0].candidate.visionConfidence > rectangles[$1].candidate.visionConfidence }
-            .prefix(HVACThumbnailGeometry.maximumEncodesPerFrame))
+        // Bug hunt 2: the vent model's boxes first, so a frame full of rectangles still pictures them.
+        let chosen = Set(HVACThumbnailGeometry.encodeOrder(of: rectangles.map(\.candidate)))
         var result = rectangles
         for index in chosen {
             let candidate = rectangles[index].candidate

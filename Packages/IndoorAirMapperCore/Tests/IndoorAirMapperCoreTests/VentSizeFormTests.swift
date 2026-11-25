@@ -36,9 +36,9 @@ final class VentSizeFormTests: XCTestCase {
         form.step(.width, by: -1)
         form.step(.height, by: 1)
         XCTAssertEqual(form.widthCentimeters, 5)
-        XCTAssertEqual(form.heightCentimeters, 150)
+        XCTAssertEqual(form.heightCentimeters, 151, "audit PRES-11: the sliders reach 3 m")
         form.set(.width, centimeters: 400)
-        XCTAssertEqual(form.widthCentimeters, 150)
+        XCTAssertEqual(form.widthCentimeters, 300)
     }
 
     func testAStoredSizeOutsideTheSliderRangeIsShownAsItIs() throws {

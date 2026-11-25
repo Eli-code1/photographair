@@ -39,6 +39,9 @@ protocol CandidateRaycasting {
     /// Needs a running session, a verified frame, and usable tracking. Does not need the
     /// alignment check to have passed.
     @MainActor func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<CandidateHit, PlacementError>
+    /// Audit PIPE-3: along the ray of the picture the point was found in (`CapturedCamera.ray`), with the same rule,
+    /// so a point is never cast from a later pose of the iPad.
+    @MainActor func candidateRaycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<CandidateHit, PlacementError>
 }
 
 protocol Raycasting {
@@ -92,6 +95,21 @@ final class RaycastService: Raycasting, CandidateRaycasting {
     func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<CandidateHit, PlacementError> {
         raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isSamplingAllowed(tracking: $0) }
             .map(CandidateHit.init)
+    }
+
+    func candidateRaycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<CandidateHit, PlacementError> {
+        guard let frame = sessionManager.currentFrameWhileRunning else {
+            return .failure(.trackingTooPoor)
+        }
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        guard sessionManager.isSamplingAllowed(tracking: tracking) else {
+            return .failure(.trackingTooPoor)
+        }
+        let query = ARRaycastQuery(origin: origin, direction: direction, allowing: .estimatedPlane, alignment: .any)
+        guard let nearest = sessionManager.session.raycast(query).first else {
+            return .failure(.raycastMissed)
+        }
+        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality).map(CandidateHit.init)
     }
 
     /// The frame is read once. The tracking condition of that frame decides whether a position

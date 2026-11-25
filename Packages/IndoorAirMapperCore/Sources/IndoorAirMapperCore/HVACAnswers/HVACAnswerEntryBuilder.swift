@@ -3,10 +3,13 @@ import simd
 
 /// Builds the answer entries (Task 33) from what the screens have when the user answers.
 public enum HVACAnswerEntryBuilder {
-    public static func confirmed(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
-        HVACAnswerEntry(
+    /// Bug hunt 10: `duringScan` for a vent kept from a mark answered in the chooser during the scan.
+    public static func confirmed(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date, duringScan: Bool = false) -> HVACAnswerEntry {
+        var facts = facts(of: candidate, surface: score.surfaceContext, context: context)
+        facts.answeredDuringScan = duringScan
+        return HVACAnswerEntry(
             date: date, projectID: projectID, roomID: roomID, outcome: .confirmed, assignedType: type,
-            facts: facts(of: candidate, surface: score.surfaceContext, context: context), candidateID: candidate.id
+            facts: facts, candidateID: candidate.id
         )
     }
 
@@ -66,6 +69,8 @@ public enum HVACAnswerEntryBuilder {
         // Task 41: the nearest candidate need not be the vent (a part, a tile), so its print is no reference.
         var nearestFacts = facts(of: nearest, surface: score.surfaceContext, context: context)
         nearestFacts.featurePrint = nil
+        // Audit VENT-9: the room rules' own reason, when they had set it aside.
+        nearestFacts.setAsideReason = nearest.status == .seenNotShown ? nearest.setAsideReason : nil
         return HVACAnswerEntry(
             date: date, projectID: projectID, roomID: roomID, outcome: .addedByHand, assignedType: vent.type,
             facts: nearestFacts, candidateID: nearest.id,
@@ -101,6 +106,14 @@ public enum HVACAnswerEntryBuilder {
     /// small, scored low or unsteady. Anything else was offered.
     static func reason(for candidate: HVACCandidate, score: HVACCandidateScore, annotations: RoomAnnotations, roomScanCompletedAt: Date?) -> HVACAnswerHiddenReason {
         if HVACRoomMemory.rejection(near: candidate, in: annotations, roomScanCompletedAt: roomScanCompletedAt) != nil { return .rejectedBefore }
+        // Audit VENT-9: a candidate the room rules set aside was never offered.
+        if candidate.status == .seenNotShown, let setAside = candidate.setAsideReason {
+            switch setAside {
+            case .tooSmall: return .tooSmall
+            case .notSeenEnough: return .tooFewSightings
+            default: return .scoredLow
+            }
+        }
         if candidate.status != .stable { return .tooFewSightings }
         if min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.obviouslyTooSmallSideMeters { return .tooSmall }
         if score.level == .low || candidate.positionSpreadMeters > HVACDetectionConstants.maximumPositionSpreadMeters { return .scoredLow }
@@ -143,7 +156,8 @@ public enum HVACRoomMemory {
     }
 
     public static func isNearSavedVent(_ candidate: HVACCandidate, in annotations: RoomAnnotations) -> Bool {
-        annotations.hvac.contains { simd_distance($0.transform.position, candidate.center.simd) <= HVACAnswerLearningConstants.roomMemoryRadiusMeters }
+        // Bug hunt 3: the same thing as the saved vent, not just near it.
+        annotations.hvac.contains { HVACResolvedSpot(vent: $0).isSameThing(as: candidate, within: HVACAnswerLearningConstants.roomMemoryRadiusMeters) }
     }
 
     static func isSameThing(_ candidate: HVACCandidate, as rejected: RejectedHVACCandidate) -> Bool {

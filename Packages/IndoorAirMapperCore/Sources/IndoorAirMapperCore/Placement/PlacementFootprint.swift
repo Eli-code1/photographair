@@ -63,6 +63,20 @@ struct PlacementFootprint: Sendable {
         return perPolygon.max { ($0.min() ?? 0) < ($1.min() ?? 0) } ?? []
     }
 
+    /// Audit PLACE-10: the directions of the edges of the deepest polygon that contains the point within `meters` of it.
+    func edgeDirections(_ point: SIMD2<Float>, within meters: Float) -> [SIMD2<Float>] {
+        let containing = polygons.filter { Self.contains(point, polygon: $0) }
+        guard let polygon = containing.max(by: { a, b in
+            let da = a.indices.map { Self.segmentDistance(point, a[$0], a[($0 + 1) % a.count]) }.min() ?? 0
+            let db = b.indices.map { Self.segmentDistance(point, b[$0], b[($0 + 1) % b.count]) }.min() ?? 0
+            return da < db
+        }) else { return [] }
+        return polygon.indices.compactMap { index in
+            let a = polygon[index], b = polygon[(index + 1) % polygon.count]
+            return Self.segmentDistance(point, a, b) <= meters ? b - a : nil
+        }
+    }
+
     /// Area weighted centroid of all polygons.
     var centroid: SIMD2<Float> {
         var weighted = SIMD2<Float>(0, 0)

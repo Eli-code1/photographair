@@ -229,7 +229,9 @@ not from the lab's manual.
 8. Ranking detail: a principle marked "weak" earns half of its weight (0.5, a choice of the
    ranking, sure: low), "fits" earns all of it, "not known" is left out, and a relaxed rule
    counts as weak. Two principles count by degree instead: toward the return (principle 3,
-   version 6) and central (principle 10).
+   version 6) and central (principle 10). When rules were relaxed, a spot that breaks fewer of
+   them comes before one that breaks more, whatever their ranking (task 96, audit PLACE-5), so a
+   spot in a doorway or right by a supply never wins on other points over one that keeps the rule.
 
 ## What the user sees
 
@@ -259,7 +261,11 @@ With every suggestion that the user accepts: the guidance name and version
 ("generalGuidance" and its version, 6 today), which rule was relaxed if any, and that the position was suggested by
 the app and confirmed by the user. The ranking number is not recorded. From task b108 (the owner, 2026-11-18) these
 facts, and who chose the facing, are kept in the saved record, the export and Diagnostics only: the sampler inspector
-and the placement form no longer show a Placement or a Facing line for them.
+and the placement form no longer show a Placement or a Facing line for them. From task 96 (audit REV-4, REV-5) a
+sampler moved by hand more than 10 cm from the suggested spot (Move, a typed position, the camera screen's Move; the
+moves add up in the record's `offsetFromSuggestedSpot`, so many small moves count as one long one) loses the
+suggestion's record and a suggested facing, and a turn in place records the facing as the person's
+(`suggestedThenTurnedByUser` for a suggested one, else `setByUser`).
 
 ## The on-device model
 

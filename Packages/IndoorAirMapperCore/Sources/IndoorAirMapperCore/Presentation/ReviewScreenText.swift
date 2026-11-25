@@ -16,8 +16,14 @@ public enum ReviewScreenText {
     /// Under the position of a sampler or vent placed on the room model.
     public static let placedOnTheModelNote = "Placed on the room model, which gives the height."
 
+    /// Audit REV-12: the room has a scan, but its file couldn't be read (not "No room scan yet").
+    public static let scanNotRead = "The room scan couldn't be read"
+    public static let scanNotReadDetail = "The room scan couldn't be read, so samplers and vents are shown at their saved positions."
+    /// Audit REV-12: annotations.json couldn't be read, so the lists aren't empty, only unknown.
+    public static let annotationsNotRead = "The samplers and vents of this room couldn't be read."
+
     public static var allTexts: [String] {
-        [deleteMessage, spotHasNothingBelow, pickASpotFirst, pictureNotLoaded, doorGuessNote, placedOnTheModelNote]
+        [deleteMessage, spotHasNothingBelow, pickASpotFirst, pictureNotLoaded, doorGuessNote, placedOnTheModelNote, scanNotRead, scanNotReadDetail, annotationsNotRead]
     }
 }
 

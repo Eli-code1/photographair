@@ -62,6 +62,7 @@ extension RoomReviewModel {
     func beginPlacement(_ goal: ReviewPlacementSession.Goal) {
         guard hasGeometry else { return }
         if !goal.isMove { selection = nil }
+        clearOpeningSelection()
         placementForm = nil
         suggestionState = nil
         var session = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
@@ -97,6 +98,8 @@ extension RoomReviewModel {
     /// always ends with the saved position on screen (`ReviewTabSwitchRule.allowsCancel`).
     func cancelPlacement() {
         guard !isSavingPlacement else { return }
+        // Audit REV-11: the form showed the error; it must not pop up again once the person gave up.
+        errorMessage = nil
         placementForm = nil
         placementSession = nil
         suggestionState = nil
@@ -320,7 +323,8 @@ extension RoomReviewModel {
               let relocation = VentRelocation.relocate(hvac, to: placement.position, normal: placement.normal) else {
             throw PlacementError.invalidTransform
         }
-        try await editor.relocateHVAC(id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal, trackingQuality: Self.roomModelTrackingQuality, clearsSize: false, now: Date(), placementMethod: .roomModelTap)
+        // Audit REV-6: on another surface the size is measured again, as the camera screen does.
+        try await editor.relocateHVAC(id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal, trackingQuality: Self.roomModelTrackingQuality, clearsSize: relocation.clearsSize, now: Date(), placementMethod: .roomModelTap)
     }
 }
 
