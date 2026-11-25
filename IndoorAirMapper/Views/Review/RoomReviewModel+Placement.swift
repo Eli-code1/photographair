@@ -62,6 +62,7 @@ extension RoomReviewModel {
     func beginPlacement(_ goal: ReviewPlacementSession.Goal) {
         guard hasGeometry else { return }
         if !goal.isMove { selection = nil }
+        clearOpeningSelection()
         placementForm = nil
         suggestionState = nil
         var session = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))

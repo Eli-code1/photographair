@@ -19,6 +19,8 @@ extension RoomReviewModel {
         let before = panelState(tab: old.tab)
         let after = ReviewTabSwitchRule.state(afterTapping: new.tab, from: before)
         if after.selectedAnnotationID == nil { selection = nil }
+        // Audit REV-9: a door's or window's panel closes with the tab, as Done closes it.
+        if old.tab != new.tab { clearOpeningSelection() }
         if after.placement == .none, placementSession != nil { cancelPlacement() }
         if !after.suggestionsOpen { suggestionState = nil }
     }

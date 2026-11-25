@@ -47,7 +47,11 @@ enum ReviewAirflowStatus: Equatable {
     var flags: FeatureFlags
     private(set) var camera = ReviewCameraFraming.defaultCamera
     var visibility = ReviewLayerVisibility()
-    var selection: ReviewSelection?
+    /// Audit REV-9: a sampler or vent selected (a tap, or the one just saved) closes a door's or window's panel, in the
+    /// model, so the panel can't come back in front of the new inspector.
+    var selection: ReviewSelection? {
+        didSet { if selection != nil { openingsState.selectedSurfaceID = nil } }
+    }
     var errorMessage: String?
     /// Task b106: the alert says what failed (`AlertTitles`), never "Something Went Wrong". Every error here is a
     /// change that wasn't saved, except the room that couldn't be loaded.
