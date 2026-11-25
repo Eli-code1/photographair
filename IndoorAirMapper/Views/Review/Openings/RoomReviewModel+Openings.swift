@@ -44,15 +44,18 @@ extension RoomReviewModel {
 
     /// A tap on one of the state choices. Tapping the current state records nothing.
     func setOpeningState(_ state: SurfaceOpeningState, for item: RoomOpeningItem) async {
-        guard state != item.resolved.state, let editor = openingsState.editor else { return }
+        guard let editor = openingsState.editor else { return }
         let now = Date()
         // Audit REV-17: the change is made from the log as it is stored at that moment, not from the button's item, so
-        // a second quick tap neither repeats the change nor records a wrong "from".
+        // a second quick tap neither repeats the change nor records a wrong "from". Review of task 96, L3: the button's
+        // item isn't asked whether the state changed either (it may still show the state before a quick first tap);
+        // the stored log decides, and an unchanged state records nothing.
         let surface = item.surface, room = room, name = item.name
         do {
-            try await editor.record(making: { log in
+            let recorded = try await editor.record(making: { log in
                 OpeningStateChange.entries(setting: surface, named: name, to: state, room: room, log: log, at: now)
             })
+            guard !recorded.isEmpty else { return }
         } catch {
             AppLog.persistence.error("Door or window state not saved: \(error.localizedDescription, privacy: .public)")
             errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."
