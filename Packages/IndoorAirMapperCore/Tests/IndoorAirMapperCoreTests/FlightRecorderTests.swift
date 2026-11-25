@@ -83,15 +83,39 @@ final class FlightRecorderTests: XCTestCase {
         XCTAssertFalse(try names.contains { try text(of: $0).contains("launch 0\n") })
     }
 
-    func testAFileStopsGrowingAtTheLimitAndSaysSo() throws {
+    /// Audit APP-8: at the limit the launch went on with no record at all (a launch can last days). A second file
+    /// takes over once; after it, nothing more.
+    func testAFileAtTheLimitGoesOnInASecondFileThenStops() throws {
         let recorder = FlightRecorder(maximumFileBytes: 300)
         recorder.start(in: directory, now: date(0))
         for index in 0..<50 {
             recorder.record("ar", "line number \(index)", now: date(Double(index)))
         }
-        let content = try text(of: try files()[0])
-        XCTAssertLessThan(content.utf8.count, 300 + 200)
-        XCTAssertTrue(content.hasSuffix("| recorder | file is full, nothing more is recorded in this launch\n"), content)
+        let names = try files()
+        XCTAssertEqual(names.count, 2)
+        let first = try text(of: names[0])
+        XCTAssertLessThan(first.utf8.count, 300 + 200)
+        XCTAssertTrue(first.hasSuffix("| recorder | file is full, this launch goes on in the next file\n"), first)
+        let second = try text(of: names[1])
+        XCTAssertTrue(second.contains("line number"), second)
+        XCTAssertTrue(second.hasSuffix("| recorder | file is full, nothing more is recorded in this launch\n"), second)
+        XCTAssertEqual(recorder.currentFileURL?.lastPathComponent, names[1])
+    }
+
+    /// Audit APP-7: with the iPad's clock set back, eight files of later names than this launch's made the recorder
+    /// remove the file it had just opened.
+    func testTheFileJustOpenedIsKeptWhenOlderLaunchesHaveLaterNames() throws {
+        for launch in 0..<FlightRecorder.keptFileCount {
+            let recorder = FlightRecorder()
+            recorder.start(in: directory, now: date(Double(launch + 1000) * 60))
+        }
+        let recorder = FlightRecorder()
+        recorder.start(in: directory, now: date(0))
+        recorder.record("app", "after the clock went back", now: date(1))
+        let current = try XCTUnwrap(recorder.currentFileURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: current.path))
+        XCTAssertTrue(try text(of: current.lastPathComponent).contains("after the clock went back"))
+        XCTAssertEqual(try files().count, FlightRecorder.keptFileCount)
     }
 
     func testOtherFilesInTheDirectoryAreLeftAlone() throws {
