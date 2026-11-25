@@ -24,6 +24,9 @@ esac
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" build/PhotographAir.xcarchive/Info.plist)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" build/PhotographAir.xcarchive/Info.plist)
 [ "$BUILD" = "$EXPECTED_BUILD" ] || { echo "The archive is build $BUILD, not $EXPECTED_BUILD. Archive build $EXPECTED_BUILD first. Nothing was sent." >&2; exit 1; }
+# Review of task 98: another session may archive into the same folder while the question waits, so the archive is
+# read again right before it goes and must be the one the person said yes to.
+ARCHIVE_STAMP=$(stat -f %m build/PhotographAir.xcarchive/Info.plist)
 echo "This sends PhotographAir $VERSION (build $BUILD) to $DESTINATION."
 read -r -p "Type '$CONFIRMATION' to go on: " ANSWER
 [ "$ANSWER" = "$CONFIRMATION" ] || { echo "Nothing was sent."; exit 1; }
@@ -50,5 +53,10 @@ if [ -f "$KEY_SETTINGS" ]; then
 else
   echo "Signing in with the Xcode account (no key settings at $KEY_SETTINGS)."
 fi
+STILL_VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" build/PhotographAir.xcarchive/Info.plist 2>/dev/null)
+STILL_BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" build/PhotographAir.xcarchive/Info.plist 2>/dev/null)
+STILL_STAMP=$(stat -f %m build/PhotographAir.xcarchive/Info.plist 2>/dev/null)
+[ "$STILL_VERSION" = "$VERSION" ] && [ "$STILL_BUILD" = "$BUILD" ] && [ "$STILL_STAMP" = "$ARCHIVE_STAMP" ] || {
+  echo "The archive changed while the question waited (it is now build ${STILL_BUILD:-none}). Nothing was sent." >&2; exit 1; }
 xcodebuild -exportArchive -archivePath build/PhotographAir.xcarchive -exportPath build/upload \
   -exportOptionsPlist "$OPTIONS" -allowProvisioningUpdates "${SIGN_IN[@]+"${SIGN_IN[@]}"}"
