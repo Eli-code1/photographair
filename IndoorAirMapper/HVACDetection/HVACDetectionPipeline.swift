@@ -306,7 +306,21 @@ final class HVACDetectionPipeline {
             lastError = HVACCandidateText.detectionPausedMessage
             return false
         }
-        var saved = carryFileCandidates ? (try? await loadSavedDocument(of: room)) ?? nil : nil
+        // Audit PIPE-6: no file is no candidates; a file that can't be read (damaged, or written by a newer build) is
+        // not, and the next save would write over it. The search doesn't start then, as for annotations above.
+        var saved: HVACCandidatesDocument?
+        if carryFileCandidates {
+            do {
+                saved = try await loadSavedDocument(of: room)
+            } catch {
+                AppLog.hvac.error("HVAC detection paused, hvac-candidates.json could not be read: \(String(describing: error), privacy: .public)")
+                AppLog.record("hvac", "vent search not started: hvac-candidates.json could not be read")
+                guard generation == runGeneration else { return false }
+                stop()
+                lastError = HVACCandidateText.detectionPausedMessage
+                return false
+            }
+        }
         if let document = saved {
             // A list may name pictures whose files are gone; those are left out.
             let existing = await HVACThumbnailWriter.existingThumbnails(among: document.thumbnails.map(\.candidateID), store: store, projectID: room.projectID, roomID: room.roomID)
