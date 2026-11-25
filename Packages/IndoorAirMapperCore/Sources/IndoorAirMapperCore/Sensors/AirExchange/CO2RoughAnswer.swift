@@ -19,6 +19,10 @@ extension CO2AirExchange {
     /// itself: the person chooses it on the reading's page (`CO2SessionAir.usingRoughAnswer`).
     public static func answers(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir, volumeCubicMeters: Double?,
                                placement: MonitorPlacementCheck?, buildUp: Bool = AirExchangeBuildUp.isOn) -> CO2AirAnswers {
+        // Review of task 98: the clock rule guards the shown answer too, not only the CAiMIRA fit.
+        guard !session.clockWasMoved else {
+            return CO2AirAnswers(firm: .nothing(reason: .clockChanged, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 0), rise: nil)
+        }
         let parts = fallAndRise(session: session, minutes: minutes, air: air, volumeCubicMeters: volumeCubicMeters, placement: placement,
                                 buildUp: buildUp, crossCheck: true, riseBesideAFall: true)
         return CO2AirAnswers(firm: parts.fall, rise: parts.rise)

@@ -168,6 +168,8 @@ public enum AirExchangeText {
         switch reason {
         case .morePeopleLikely:
             return morePeopleLine
+        case .clockChanged:
+            return clockChangedLine
         case .noFallReadings:
             // Build 84: the owner's night in the room, when nobody left: what to do next time comes too.
             return "Mark when people left the room. If nobody left, next time close the door and leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running."
@@ -188,6 +190,9 @@ public enum AirExchangeText {
     }
 
     public static let noRateLine = "A longer reading after people leave will tell how fast the air changes."
+    /// Review of task 98: the iPad's clock was moved during the reading (`AirExchangeResult.Reason.clockChanged`). One
+    /// line of the past list, so no colon (the reading's page says it in full, `CO2SessionText.whyNotClockChanged`).
+    public static let clockChangedLine = "Start a new reading to get the air exchange, since the iPad's clock was changed during this one."
     /// Audit SENS-2, the owner's choice: CO2 rose far faster than the people named could make it rise
     /// (`AppMessage.roomCO2MorePeople`, shouldKnow).
     public static let morePeopleLine = "Were more people in the room? CO2 rose faster than the people you named could make it rise, so change the count and the app works it out again."

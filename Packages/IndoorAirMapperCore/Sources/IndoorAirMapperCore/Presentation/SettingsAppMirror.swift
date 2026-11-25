@@ -159,16 +159,30 @@ public enum SettingsAppMirror {
         public var lastWritten: [String: Bool]?
     }
 
+    /// The keys the app's two stores save its switches under: `FeatureFlagStorage` and `SyncSettings`.
+    public static let appStoreKeys: Set<String> = ["featureFlags", "sync.useCellular", "sync.paused"]
+
+    /// Audit PRES-8: whether the app's own stores hold anything, read at launch before anything is saved. False on a
+    /// new install (and on an update by someone who never changed a switch, whose values are the defaults anyway).
+    public static func appHoldsChoices(storedKeys: some Sequence<String>) -> Bool {
+        storedKeys.contains { appStoreKeys.contains($0) }
+    }
+
     /// One pass, at start, on coming back to the front, at every defaults change and at every change of
     /// an app value. `mirror` holds the switch keys found in the defaults; `lastWritten` is nil before the
-    /// first pass of this build, when the app's values are written out and nothing in the app changes.
-    public static func reconcile(app: Values, mirror: [String: Bool], lastWritten: [String: Bool]?) -> Outcome {
+    /// first pass of this build. Then, when the app's stores hold choices (an update from a build without the page),
+    /// the app's values are written out and nothing in the app changes: what the Settings app shows is its default.
+    /// Audit PRES-8: when they hold nothing (a new install), a value in the mirror is a choice the person made in the
+    /// Settings app before the first launch, and the app takes it. `appHoldsChoices` matters only on that first pass.
+    public static func reconcile(app: Values, mirror: [String: Bool], lastWritten: [String: Bool]?, appHoldsChoices: Bool = true) -> Outcome {
         var result = app
         var writes: [String: Bool] = [:]
         for item in Switch.allCases {
             let key = item.key
             let shown = mirror[key]
-            if let lastWritten, let shown, shown != lastWritten[key] {
+            if lastWritten == nil, !appHoldsChoices, let shown {
+                result[item] = shown
+            } else if let lastWritten, let shown, shown != lastWritten[key] {
                 // Changed in the Settings app since the app last wrote it: the newer act wins.
                 result[item] = shown
             } else if shown != app[item] {

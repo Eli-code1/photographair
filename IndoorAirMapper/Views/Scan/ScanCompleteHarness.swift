@@ -136,7 +136,7 @@ private struct ScanCompleteCandidatesHarness: View {
             let store = environment.projectStore
             try? await DemoSeeder.seed(into: store)
             await HVACCandidateSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, environment: environment)
-            guard let project = try? await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName })?.project,
+            guard let project = try? await store.loadProject(id: DemoClassroom.projectID),
                   let seeded = try? await store.roomSummaries(projectID: project.id).first(where: { $0.room.name == HVACCandidateSeeder.roomName })?.room else { return }
             room = (project.id, seeded.id)
             picturesWaiting = await environment.picturesWaiting.waiting(projectID: project.id, roomID: seeded.id, sendsToLab: environment.syncEngine.sendsToLab)

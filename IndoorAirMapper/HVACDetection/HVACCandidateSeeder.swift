@@ -59,7 +59,7 @@ enum HVACCandidateSeeder {
         guard arguments.contains(launchArgument) else { return }
         do {
             let store = environment.projectStore
-            guard let project = try await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName })?.project,
+            guard let project = try? await store.loadProject(id: DemoClassroom.projectID),
                   let demoRoom = try await store.roomSummaries(projectID: project.id).first?.room else {
                 AppLog.hvac.error("No demo room to seed HVAC candidates into")
                 return

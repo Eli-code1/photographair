@@ -16,6 +16,8 @@ Nothing goes to the lab before a person agreed to the current version of docs/PR
 consent screen (`ConsentView`) instead of its other screens until the answer is in; an existing install sees it once on
 its next launch and stops sending until then. A build without a key doesn't ask, since it can't send. "Continue without
 sending" gives the whole app with sending off. Settings, Sync has the switch "Send to the lab" and About has the policy.
+On an iPhone the consent text still says "this iPad's name, model and ID": the policy defines "iPad" as the iPad or
+iPhone the app runs on, so the approved, versioned consent text stays as it is (the controller's ruling on audit PRES-13).
 
 | Piece | What it does |
 |---|---|
@@ -195,7 +197,8 @@ everything, turn off Send to the lab."); the package's tests read it from there.
 
 The owner: "any photos with any people in them are not uploaded". A picture of a room (a photo, a scan picture, an
 answered picture) goes to the lab only once a person has looked at it on the room's Review pictures screen and left it
-as "Will be uploaded" (the screen says "can go" while sending is off). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
+as "Will upload to LabKey" (with sending off the grid says "Allowed to share", and the line over it says the approval
+uploads to LabKey too if the room goes to the lab later). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
 The room screen shows a card, "Review pictures before uploading to LabKey", while any picture waits. Its screen shows the
@@ -313,8 +316,10 @@ count, so the place opens and the screen looks at what is left as it always has.
 The checks start as early as they can (`PicturePrecheck`):
 
 - When the people model finishes its first load (`peopleModelLoaded`), a pass checks every waiting picture.
-- A pass waits for the model, however long its first load takes, before its first picture, so a slow first load after
-  an install never counts as a picture no check could read (the screen's own check still gives up after 120 seconds).
+- A pass waits for the model, however long its first load takes, before the first room that has a picture to check
+  (since task 94; before, before its first picture), so a slow first load after an install never counts as a picture no
+  check could read, and a room with nothing to check isn't held behind it (the screen's own check still gives up after
+  120 seconds).
 - When a place that opens Review Pictures shows with a picture still without an answer (`someoneWaits`), it asks for a
   pass, once per showing; that room comes first, and while someone waits only a camera screen holds the pass (Low Power
   Mode and a warm iPad don't, as on the screen itself, which always looked then).
@@ -363,10 +368,38 @@ can't be stopped halfway, but on the graphics chip it takes seconds, not 90.
 
 ### No feature prints of candidate pictures (task 88, code audit PIPE-2)
 
-hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.withoutFeaturePrints`,
-bytes of their own named by their hash, as annotations.json): those are Vision's numbers of candidate pictures, which never
-pass the picture check since they never leave the iPad, and the export leaves them out too. Vision's labels stay (the
-owner's call, the audit said).
+hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.leavingBytes`, with
+the keys of `SyncManifest.keysKeptOnTheIPad`, bytes of their own named by their hash, as annotations.json): those are
+Vision's numbers of candidate pictures, which never pass the picture check since they never leave the iPad, and the export
+leaves them out too. Vision's labels stay (the owner's call, the audit said).
+An answered vent picture's sidecar (`answered-pictures/*.json`) carries the same print in its facts, so it goes without
+it too (review 2 of task 101, `SyncManifest.answeredSidecarKeysKeptOnTheIPad`). Its name at the lab comes from its
+picture's hash, not its own bytes, so the stripped sidecar keeps the name and nothing is sent again; a sidecar without a
+print goes as it is. Sidecars already at the lab keep their print there. A sidecar that isn't JSON stays out
+with its picture, as a scan picture's does.
+
+### No steady clock mark of a CO2 reading (review of task 98)
+
+co2-sessions.json goes to the lab, and into the export, with every `startClock` left out (`CO2SessionsFile.keysKeptOnTheIPad`,
+the same way as the feature prints): the iPad's start id and its seconds since it started are only for the iPad's own check
+that its clock wasn't moved during a reading. The privacy manifest lets only differences of the boot time leave the iPad,
+and the two values together could recognise it. `clockMovedSeconds`, a difference, goes.
+A sessions file with no mark in it (every one written before task 98, which the lab already holds) goes with its own
+bytes, so its name at the lab stays and it is not sent again (`SyncManifest.sentAsTheyAreWithoutKeptKeys`). The vent
+files above go re-encoded whatever they hold, as they have since build 97.
+
+Share Pictures for Research (Settings > Diagnostics) puts each file into its zip by the same rule
+(`SyncManifest.leavingBytes`, review of task 101): hvac-candidates.json without feature prints, and each scan picture's
+sidecar as today's version, without the `frameTimestamp` that sidecars from before task b98 hold (the camera's time since
+the iPad started). A sidecar that can't be read stays out with its picture, as the sync leaves it out.
+
+One old time still leaves the iPad, by the sync and in the zip alike (review 2 of task 101). Vent candidates in an
+hvac-candidates.json written before task b98 keep `firstSeen` and `lastSeen` as the iPad saved them then: seconds since
+the iPad started, and a candidate carried from such a file into a newer one keeps them. Newer candidates count those
+times from a moment of each launch. They stay because the lab names a room file by the hash of the bytes that go
+(above): taking them out would change the bytes of every candidates file that has a candidate set aside, so the lab would
+get each of those files again under a new name, and nothing in the file tells an old time from a new one. Nothing reads
+them off the iPad.
 
 ## When the iPad sends (`SyncPolicy`)
 

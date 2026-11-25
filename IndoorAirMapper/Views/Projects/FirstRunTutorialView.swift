@@ -24,9 +24,9 @@ struct FirstRunTutorialView: View {
 
         var nextButtonTitle: String {
             switch self {
-            case .scan: "Finish Room"
-            case .vent: "Continue"
-            case .pictures: "Done"
+            case .scan: FirstRunTutorialText.finishRoomButton
+            case .vent: FirstRunTutorialText.continueButton
+            case .pictures: FirstRunTutorialText.doneButton
             }
         }
 
@@ -39,9 +39,17 @@ struct FirstRunTutorialView: View {
         }
     }
 
-    private enum Surface: String, CaseIterable, Identifiable {
-        case walls = "Walls", floor = "Floor", ceiling = "Ceiling"
+    private enum Surface: CaseIterable, Identifiable {
+        case walls, floor, ceiling
         var id: Self { self }
+        /// Audit CO2UI-17: the words come from the package; the UI tests' identifiers end in them as before.
+        var title: String {
+            switch self {
+            case .walls: FirstRunTutorialText.walls
+            case .floor: FirstRunTutorialText.floor
+            case .ceiling: FirstRunTutorialText.ceiling
+            }
+        }
         var icon: String {
             switch self {
             case .walls: "square.split.2x1"
@@ -51,9 +59,17 @@ struct FirstRunTutorialView: View {
         }
     }
 
-    private enum VentAnswer: String, CaseIterable, Identifiable {
-        case supply = "Air comes out", returnAir = "Air goes in", unknown = "Not Sure", rejected = "Not a Vent"
+    private enum VentAnswer: CaseIterable, Identifiable {
+        case supply, returnAir, unknown, rejected
         var id: Self { self }
+        var title: String {
+            switch self {
+            case .supply: FirstRunTutorialText.airComesOut
+            case .returnAir: FirstRunTutorialText.airGoesIn
+            case .unknown: FirstRunTutorialText.notSure
+            case .rejected: FirstRunTutorialText.notAVent
+            }
+        }
         var icon: String {
             switch self {
             case .supply: "arrow.up.forward"
@@ -73,9 +89,10 @@ struct FirstRunTutorialView: View {
         }
     }
 
-    private enum SamplePicture: String, CaseIterable, Identifiable {
-        case empty = "Empty wall", badge = "Name badge"
+    private enum SamplePicture: CaseIterable, Identifiable {
+        case empty, badge
         var id: Self { self }
+        var title: String { self == .empty ? FirstRunTutorialText.emptyWall : FirstRunTutorialText.nameBadge }
         var icon: String { self == .empty ? "square.split.2x1" : "person.crop.rectangle" }
     }
 
@@ -84,8 +101,8 @@ struct FirstRunTutorialView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     ProgressView(value: Double(lesson.rawValue + 1), total: Double(Lesson.allCases.count))
-                        .accessibilityLabel("Practice progress")
-                        .accessibilityValue("\(lesson.rawValue + 1) of \(Lesson.allCases.count)")
+                        .accessibilityLabel(FirstRunTutorialText.progressLabel)
+                        .accessibilityValue(FirstRunTutorialText.progressValue(step: lesson.rawValue + 1, of: Lesson.allCases.count))
                     Text(lesson.title)
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
@@ -104,14 +121,14 @@ struct FirstRunTutorialView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Skip", action: onDone)
+                    Button(FirstRunTutorialText.skipButton, action: onDone)
                         .accessibilityIdentifier("tutorial.skip")
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 16) {
                     if lesson != .scan {
-                        Button("Back") {
+                        Button(FirstRunTutorialText.backButton) {
                             if let previous = Lesson(rawValue: lesson.rawValue - 1) { lesson = previous }
                         }
                         .buttonStyle(.bordered)
@@ -135,19 +152,19 @@ struct FirstRunTutorialView: View {
         case .scan:
             VStack(spacing: 8) {
                 ForEach(Surface.allCases) { surface in
-                    row(surface.rawValue, icon: surface.icon, selected: covered.contains(surface)) {
+                    row(surface.title, icon: surface.icon, selected: covered.contains(surface)) {
                         if covered.contains(surface) { covered.remove(surface) } else { covered.insert(surface) }
                     }
-                    .accessibilityIdentifier("tutorial.surface.\(surface.rawValue)")
+                    .accessibilityIdentifier("tutorial.surface.\(surface.title)")
                 }
             }
             if lessonReady { feedback(FirstRunTutorialText.scanComplete) }
         case .vent:
             VStack(spacing: 8) {
                 ForEach(VentAnswer.allCases) { answer in
-                    row(answer.rawValue, icon: answer.icon,
+                    row(answer.title, icon: answer.icon,
                         selected: ventAnswer == answer) { ventAnswer = answer }
-                        .accessibilityIdentifier("tutorial.vent.\(answer.rawValue)")
+                        .accessibilityIdentifier("tutorial.vent.\(answer.title)")
                 }
             }
             if let ventAnswer { feedback(ventAnswer.feedback) }
@@ -173,7 +190,7 @@ struct FirstRunTutorialView: View {
                         .font(.largeTitle)
                         .foregroundStyle(Color.accentColor)
                         .accessibilityHidden(true)
-                    Text(picture.rawValue).font(.headline)
+                    Text(picture.title).font(.headline)
                     Text(stays ? PictureReviewText.staysBadge : PictureReviewText.uploadLabel)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -185,7 +202,7 @@ struct FirstRunTutorialView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(stays ? .isSelected : [])
-            .accessibilityIdentifier("tutorial.picture.\(picture.rawValue)")
+            .accessibilityIdentifier("tutorial.picture.\(picture.title)")
         }
     }
 

@@ -84,9 +84,13 @@ The sampler should stand in or next to the part of the room people use, with som
 to the nearest person.
 - Why: it should sample what the group breathes. Very close to one seat it samples mostly
   one person and is in the way.
-- Preferred: 1.0 to 3.0 m from the nearest seat. Closer than 0.6 m: not suggested (in the
-  way). Farther than 4.0 m from every seat: a weakness.
-- When the scan found no seats: the middle of the floor stands in for where people are.
+- Preferred: at least 1.0 m from the nearest seat; from 1.0 to 4.0 m it fits fully (the 3.0 m
+  in `seatPreferredMeters` is said only in the guidance's short form, the ranking never reads
+  it). Closer than 1.0 m: a weakness. Closer than 0.6 m: not suggested (in the way). Farther
+  than 4.0 m from every seat: a weakness.
+- When the scan found no seats: this principle is "not known" and left out of the ranking ("No
+  seats were found in the scan, so the distance to people was not considered."). Only the
+  facing (principle 11) uses the middle of the floor then.
 - Sure: medium for the idea. Low for the numbers.
 
 ### 5. Away from doors and windows that open
@@ -108,9 +112,9 @@ to the nearest person.
 - Why: air along walls and in corners moves differently from air in the room (slow air in
   corners, air sliding down walls), and a wall close to the device can block its intake or
   send its own outflow back in.
-- Preferred: intake 0.5 m or more from every wall. Closer than 0.3 m: not suggested, unless
-  the device hangs on that wall on purpose (then it faces into the room and only principle
-  2, 3 and 5 apply to that wall).
+- Preferred: intake 0.5 m or more from every wall. Closer than 0.3 m: not suggested. (A
+  device hung on a wall on purpose has no exception in the code: the app only suggests spots
+  on a stand, a furniture top or the floor.)
 - Corners: within 1.0 m of two walls at once is a weakness.
 - Sure: medium.
 
@@ -160,8 +164,8 @@ not from the lab's manual.
   middle of the outline).
 - Why: the intake then draws the air of the used part of the room, not the air of a wall or
   a cabinet right in front of it.
-- Nothing is closer than 0.5 m in front of the intake: no wall, closed body of furniture, or
-  window. Otherwise the facing is turned in steps of 15 degrees to the nearest free
+- Nothing is closer than 0.5 m in front of the intake: no wall, piece of furniture (tables and
+  chairs too, other than what the device stands on), or window. Otherwise the facing is turned in steps of 15 degrees to the nearest free
   direction, the smaller turn first (left first when both are equal).
 - The front does not face into the air stream of a supply: a supply within 3.0 m of the
   intake must be more than 30 degrees off the front, otherwise the facing is turned away by
@@ -188,7 +192,8 @@ not from the lab's manual.
    device's own intake height.
 3. Spots that break a "not suggested" rule are removed. If that removes every spot, the rules
    are relaxed in this order, and the suggestion says which one was relaxed: 6, 4, 5, 2.
-   Principles 1, 7, 9 are never relaxed.
+   Principles 1, 7, 8 and 9 are never relaxed (8, the 2.0 m from another sampler, is in
+   neither order).
 4. The remaining spots are ranked by how well they meet the preferences. Weights, out of 100
    (version 6): toward the return 25, out of the supply stream 20, breathing height 20, near
    people 15, doors and windows 8, walls and corners 7, other sources and samplers 3,
@@ -219,8 +224,13 @@ not from the lab's manual.
      than breathing height. A tripod or a higher table would be better." The owner's rooms have
      coffee tables about 0.5 m high, and his words were "if we dont have tripods table is a
      suitable alternative". If no furniture top is left, the result says: "No table or shelf at
-     a usable height was found. Without a tripod the sampler would stand on the floor, below
+     a usable height was found, so without a tripod the sampler would stand on the floor, below
      breathing height."
+   - The Review screen asks through `PlacementSuggestionRequest`: with "I have a tripod" off it
+     passes the advisor's own no-tripod rules (task 96, audit PLACE-2) and drops any spot that still
+     needs a stand. When the advisor itself finds nothing, its own reason stays (audit PLACE-2),
+     as on the test screen and in the self test, which call the advisor directly. Only when
+     dropping those spots leaves nothing does it say "No spot without a tripod was found."
    - When nothing can be suggested, the result names the rule that removed the last
      candidates, for example "Every table or shelf top left is within 2.0 m of sampler
      AE-104."
@@ -247,13 +257,16 @@ Simple, with the details one tap away:
   nearest supply vent."
 - "Why here?" opens the list: every principle with the measured value for this spot and a
   plain mark: fits, weak, or not known.
-- What was not known is said plainly: "No vents are marked in this room, so the air supply
-  was not considered. Mark the vents for a better suggestion."
-- A fixed note under every suggestion: "A suggestion from general practice for room air
-  sampling. It is not a measurement and not proven for every room. You decide."
+- What was not known is said in "Why here?", principle by principle. The panel itself shows
+  one line only when a vent or its type is missing, with "Mark a Vent" (design batch C: no
+  fixed note, no About sheet, no fold of what the room lacked). The other "not known"
+  sentences reach only the DEBUG test screen.
 - Each ghost is turned the suggested way, with an arrow on the floor and the word "Front"
-  at its tip; the best spot's arrow is drawn stronger. "Use This Spot" keeps the facing.
-- "About this guidance" shows this document's principles in short form and the version.
+  at its tip; the best spot's arrow is drawn stronger. "Place Here", pinned under the list,
+  places the sampler at the chosen spot and keeps the facing; "Place by Hand" closes the
+  suggestions.
+- `PlacementGuidance.about` (this document's principles in short form and the version) is
+  built in the package but not shown in Review.
 
 ## What is recorded
 

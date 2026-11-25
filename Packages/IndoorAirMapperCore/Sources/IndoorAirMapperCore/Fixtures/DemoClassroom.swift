@@ -3,7 +3,7 @@ import simd
 
 /// Everything `DemoClassroom` builds, ready to hand to a `ProjectStoring` or to encode straight to a
 /// fixture file.
-public struct DemoProjectBundle: Sendable {
+public struct DemoProjectBundle: Equatable, Sendable {
     public var project: Project
     public var room: RoomRecord
     public var geometry: RoomGeometry
@@ -142,15 +142,57 @@ public enum DemoClassroom {
 
     /// Writes the whole bundle into `store`, in the dependency order every `ProjectStoring`
     /// implementation requires (a project before its room, a room before its annotations).
+    /// Audit APP-15: the room's model goes last, so a demo whose room has its model is whole (`installIfNeeded`).
     @discardableResult
     public static func install(into store: any ProjectStoring, now: Date = Date()) async throws -> DemoProjectBundle {
         let bundle = make(now: now)
         try await store.saveProject(bundle.project)
+        try await saveTheRest(of: bundle, into: store)
+        return bundle
+    }
+
+    /// Everything after project.json, the model last.
+    private static func saveTheRest(of bundle: DemoProjectBundle, into store: any ProjectStoring) async throws {
         try await store.saveRoom(bundle.room)
-        try await store.saveGeometry(bundle.geometry, projectID: bundle.project.id, roomID: bundle.room.id)
         try await store.saveAnnotations(bundle.annotations, projectID: bundle.project.id)
         try await store.saveAirflow(bundle.airflow, projectID: bundle.project.id)
-        return bundle
+        try await store.saveGeometry(bundle.geometry, projectID: bundle.project.id, roomID: bundle.room.id)
+    }
+
+    /// The demo's fixed ids: it is found by these, never by its name (audit GEOM-4).
+    public static let projectID = UUID(uuidString: FixedID.project) ?? UUID()
+    public static let roomID = UUID(uuidString: FixedID.room) ?? UUID()
+
+    public enum InstallOutcome: Equatable, Sendable {
+        /// The demo wasn't there and now is.
+        case installed(DemoProjectBundle)
+        /// An install cut short was finished: the project was kept as it was, the demo room saved again.
+        case repaired(DemoProjectBundle)
+        /// The demo is there and whole, whatever its name now and whatever was changed in it: nothing written.
+        case alreadyThere
+    }
+
+    /// Load Demo Project and Look at the Demo Room. Audit GEOM-4: "already there" goes by the fixed project id, so a
+    /// demo that was renamed and added to is never written over. Audit APP-15: a demo whose room has no model is an
+    /// install cut short (the model is saved last), and is finished; its project.json stays, so a room the person
+    /// added stays listed. A project file that can't be read is not written over: the error goes to the caller.
+    public static func installIfNeeded(into store: any ProjectStoring, now: Date = Date()) async throws -> InstallOutcome {
+        let existing: Project
+        do {
+            existing = try await store.loadProject(id: projectID)
+        } catch PersistenceError.projectNotFound {
+            return .installed(try await install(into: store, now: now))
+        }
+        if existing.roomIDs.contains(roomID),
+           (try? await store.loadRoom(projectID: projectID, roomID: roomID)) != nil,
+           (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) != nil {
+            return .alreadyThere
+        }
+        let bundle = make(now: now)
+        try await saveTheRest(of: bundle, into: store)
+        var repaired = bundle
+        repaired.project = (try? await store.loadProject(id: projectID)) ?? existing
+        return .repaired(repaired)
     }
 
     // MARK: Shared helpers

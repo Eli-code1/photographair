@@ -6,10 +6,14 @@ import simd
 /// placing waited, and the tapped vent waited unsaved with it; the screens never said so. And its row read "Location
 /// unknown": the trained detector's candidate faced down 0.44 m under the ceiling (a duct), outside the ceiling distance.
 final class HVACPendingMarkTextTests: XCTestCase {
-    func testTheWaitIsSaidWithTheTapThatEndsIt() {
+    /// Audit VENT-18: since task 86 a tapped vent is saved while placing waits, so a marked row is left only when its
+    /// save didn't happen (it failed, or the camera screen hadn't found the room yet). Continue Anyway doesn't end that
+    /// wait: the list's next opening saves it.
+    func testTheWaitSaysWhatEndsIt() {
         XCTAssertNil(HVACScanMarks.waitingNote(count: 0))
-        XCTAssertEqual(HVACScanMarks.waitingNote(count: 1), "The vent you marked is kept once you tap Continue Anyway.")
-        XCTAssertEqual(HVACScanMarks.waitingNote(count: 2), "The 2 vents you marked are kept once you tap Continue Anyway.")
+        XCTAssertEqual(HVACScanMarks.waitingNote(count: 1), "The iPad couldn't save the vent you marked yet, so it tries again the next time this list opens.")
+        XCTAssertEqual(HVACScanMarks.waitingNote(count: 2), "The iPad couldn't save the 2 vents you marked yet, so it tries again the next time this list opens.")
+        for count in 1...3 { XCTAssertFalse(HVACScanMarks.waitingNote(count: count)?.contains("Continue Anyway") ?? true) }
     }
 
     func testTheWaitIsAMessageToKnow() {

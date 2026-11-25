@@ -70,7 +70,7 @@ struct RoomChangesSection: View {
         }
         // The history page shows its own errors while it is open.
         .alert(model?.errorTitle ?? AlertTitles.changeNotSaved, isPresented: Binding(get: { !isShowingHistory && model?.errorMessage != nil }, set: { if !$0 { model?.errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(RoomChangesText.okButton, role: .cancel) {}
         } message: {
             Text(model?.errorMessage ?? "")
         }
@@ -124,7 +124,7 @@ struct RoomHistoryView: View {
                     .accessibilityIdentifier("room.changes.row")
                 }
                 if model.canAdd {
-                    Button("Add a Change", systemImage: "plus") { isAdding = true }
+                    Button(RoomChangesText.addChangeTitle, systemImage: "plus") { isAdding = true }
                         .accessibilityIdentifier("room.changes.add")
                 }
             } footer: {
@@ -142,7 +142,7 @@ struct RoomHistoryView: View {
             }
         }
         .alert(model.errorTitle, isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(RoomChangesText.okButton, role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
         }

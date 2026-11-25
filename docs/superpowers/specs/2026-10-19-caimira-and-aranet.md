@@ -1,5 +1,11 @@
 # CAiMIRA in PhotographAir, and Aranet CO2 sensors
 
+**Replaced in part (marked 2026-11-25, code audit CO2UI-18).** The "Sensors" row on the room screen and "Fetch history"
+described below were never kept: since build 73 every CO2 reading is a guided session on the room's CO2 page, which
+reads the sensor's log at Stop. See `2026-10-27-co2-placement-check.md` ("Every CO2 reading comes from a guided
+session") and the code (`RoomSensorModel`, `CO2Session`). The CAiMIRA parts still describe the port; docs/CAIMIRA.md is
+the current account.
+
 Written 2026-10-19 from the owner's note "CAiMIRA Inputs and iPad Sensing Plan" (same day), the CAiMIRA documentation
 (models, fitting algorithm, REST API, license pages) and the community record of the Aranet4 Bluetooth interface.
 

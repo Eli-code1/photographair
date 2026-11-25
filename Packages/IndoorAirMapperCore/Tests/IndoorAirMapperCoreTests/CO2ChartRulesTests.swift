@@ -67,6 +67,42 @@ final class CO2ChartRulesTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.outdoorAir, "Outdoor air (about 440)")
     }
 
+    // MARK: The outdoor air caption
+
+    /// The build 97 walk: on the demo's finished reading the caption at the far end sat on the curve, which settles near
+    /// outdoor air. It goes where the curve stays farthest above the dashed line.
+    func testTheOutdoorCaptionGoesWhereTheCurveIsFarFromTheLine() throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let demo = try XCTUnwrap(DemoClassroom.co2Reading(for: DemoClassroom.make(now: now), now: now))
+        let session = demo.session
+        let stop = try XCTUnwrap(session.stoppedAt)
+        let minutes = CO2SessionRules.minutes(start: session.startedAt, stop: stop, sensorID: session.sensorID, readings: demo.readings)
+        let domain = CO2ChartRules.pastDomain(start: session.startedAt, stop: stop)
+        let place = CO2ChartRules.outdoorLabelPlace(lines: CO2ChartRules.lines(minutes), domain: domain)
+        XCTAssertNotEqual(place, .trailing, "the demo's curve ends near outdoor air")
+        // Where the caption sits, the curve stays well above the line (more than a tenth of the scale).
+        let scale = CO2ChartRules.yDomain(ppm: minutes.compactMap { $0.reading?.co2PPM })
+        XCTAssertGreaterThan(CO2ChartRules.outdoorLabelClearance(lines: CO2ChartRules.lines(minutes), domain: domain, place: place),
+                             Double(scale.upperBound - scale.lowerBound) / 10)
+    }
+
+    func testTheOutdoorCaptionStaysAtTheFarEndWhenTheCurveIsHighThere() {
+        // Starts near outdoor air, rises and stays high: the far end is clear.
+        let minutes = (0..<120).map { minute($0, ppm: $0 < 40 ? 460 : 1_200) }
+        let domain = CO2ChartRules.pastDomain(start: at(0), stop: at(120))
+        XCTAssertEqual(CO2ChartRules.outdoorLabelPlace(lines: CO2ChartRules.lines(minutes), domain: domain), .trailing)
+    }
+
+    func testAPlaceWithNoReadingsOrACurveBelowTheLineIsClear() {
+        // High at the start, near the line in the middle, below the line at the end: the far end is clear.
+        let minutes = (0..<120).map { minute($0, ppm: $0 < 40 ? 1_200 : ($0 < 70 ? 450 : 400)) }
+        let domain = CO2ChartRules.pastDomain(start: at(0), stop: at(120))
+        XCTAssertEqual(CO2ChartRules.outdoorLabelPlace(lines: CO2ChartRules.lines(minutes), domain: domain), .trailing)
+        // A running reading's chart reaches past its last minute: the empty far end is clear.
+        let running = CO2ChartRules.runningDomain(start: at(0), now: at(30))
+        XCTAssertEqual(CO2ChartRules.outdoorLabelPlace(lines: CO2ChartRules.lines(Array(minutes.prefix(30))), domain: running), .trailing)
+    }
+
     // MARK: The time axis
 
     func testTheStrideGrowsWithTheLength() {

@@ -15,6 +15,7 @@ public enum ScanAccuracyNotes {
         }.joined(separator: ", ")
         let stablePosition = Int((WorldFrameConstants.stablePositionToleranceMeters * 1000).rounded())
         let stableYaw = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), WorldFrameConstants.stableYawToleranceDegrees)
+        let stableReadings = WorldFrameConstants.requiredStableReadings
         let tolerance = Int((ScanAlignmentConstants.toleranceMeters * 100).rounded())
         let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
         let count = ScanAlignmentConstants.minimumAgreeingCount
@@ -32,11 +33,14 @@ public enum ScanAccuracyNotes {
         raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
 
         While annotations are placed, the app keeps the coordinate frame on the frame of the scan. \
+        When a scan ends, the app sets a marker on the origin of the scan. \
         After the scan, and whenever the app comes back to the foreground, it puts the frame back \
         to within \(stablePosition) mm and \(stableYaw) degrees about the vertical axis before anything can be placed. \
-        Afterwards the app does not move the frame by itself: when the frame is found off by more than \(position) cm \
-        or \(yaw) degrees, placing closes until the position check against the room model passes again. \
-        Smaller differences are not acted on. So a position can be off by up to \(position) cm plus \
+        Afterwards, when the marker is found off by more than \(position) cm or \(yaw) degrees, \
+        the app puts the frame back on the marker by itself. Placing closes while it does and opens again after \
+        \(stableReadings) readings in a row within \(stablePosition) mm and \(stableYaw) degrees, with no new position \
+        check against the room model. Smaller differences are not acted on. \
+        The app never moves the frame to fit the room model. So a position can be off by up to \(position) cm plus \
         the distance from the origin of the scan times the tangent of \(yaw) degrees: \(examples) \
         from the origin. The origin of the scan is where the iPad was when the scan started. \
         The error of the LiDAR raycast itself, usually a few centimeters, comes on top.

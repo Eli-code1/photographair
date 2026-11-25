@@ -186,9 +186,10 @@ final class AirExchangeBuildUpStudyTests: XCTestCase {
     private func judge(setNumber: Int) {
         let offset = Self.seedOffsets[setNumber]
         let passes = gate(offset: offset)
-        if AirExchangeBuildUp.isOn {
-            XCTAssertTrue(passes, "on only when every seed set passes the gate (seeds from \(offset + 1))")
-        }
+        // Audit TEST-10: asserted every run, not only inside `if isOn`. The answer is on (task b97); turning it off
+        // changes what this study proves, so that change has to come here too.
+        XCTAssertTrue(AirExchangeBuildUp.isOn, "the build-up answer is on; if it goes off, say here what this study checks then")
+        XCTAssertTrue(passes, "on only when every seed set passes the gate (seeds from \(offset + 1))")
     }
 
     /// Every reading of a seed set worked out side by side on all the Mac's cores (2026-11-17); the tally goes through
