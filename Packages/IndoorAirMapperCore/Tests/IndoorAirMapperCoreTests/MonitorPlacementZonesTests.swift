@@ -137,10 +137,15 @@ final class MonitorPlacementZonesTests: XCTestCase {
     func testAGoodSpotIsAGreenCheckmarkAndNothingIsStrong() throws {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
-        // At head height, more than a metre from the bed, the chair, the door, the window and the supply.
-        let point = SIMD3<Float>(2.0, 1.5, 1.2)
-        let aim = try XCTUnwrap(zones.aim(at: point))
-        XCTAssertEqual(aim.check, MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents))
+        // At head height, more than a metre from the bed, the chair, the door, the window and the supply: the check
+        // passes, but no green is drawn in the air, so the marker shows no verdict (review S5 of task 104).
+        let air = SIMD3<Float>(2.0, 1.5, 1.2)
+        XCTAssertEqual(MonitorPlacementCheck.check(position: CodableVector3(air), statedHeightMeters: nil, geometry: geometry, vents: vents).verdict, .fine)
+        XCTAssertNil(zones.aim(at: air))
+        // On the green of a lone table, a chair 1.9 m off.
+        let (lone, point) = try loneTable()
+        let aim = try XCTUnwrap(lone.zones.aim(at: point))
+        XCTAssertEqual(aim.check, MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: lone.geometry, vents: []))
         XCTAssertEqual(aim.check.verdict, .fine)
         XCTAssertEqual(aim.look, .good)
         XCTAssertTrue(aim.isGood)
@@ -148,11 +153,22 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertEqual(aim.line, "Good spot")
         XCTAssertNil(aim.nearestZoneID)
         // A step to the side changes the distances, not the marker: the screen doesn't redraw for it.
-        let beside = try XCTUnwrap(zones.aim(at: point + SIMD3(0.05, 0, 0)))
+        let beside = try XCTUnwrap(lone.zones.aim(at: point + SIMD3(0.05, 0, 0)))
         XCTAssertNotEqual(beside, aim)
         XCTAssertTrue(beside.showsTheSame(as: aim))
         XCTAssertFalse(beside.showsTheSame(as: nil))
         XCTAssertFalse(try XCTUnwrap(zones.aim(at: SIMD3(1.6, 2.4, 2.1))).showsTheSame(as: aim))
+    }
+
+    /// A table 1.2 by 0.8 m with its top at 0.75 m and a chair 1.9 m from its edge, nothing else: its whole top is
+    /// green. Returns the zones and the top's middle.
+    private func loneTable() throws -> ((geometry: RoomGeometry, zones: MonitorPlacementZones), SIMD3<Float>) {
+        let table = RoomObject(category: "table", transform: try transform(0, 0.375, 0), dimensions: CodableVector3(x: 1.2, y: 0.75, z: 0.8))
+        let chair = RoomObject(category: "chair", transform: try transform(2.7, 0.45, 0), dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5))
+        let geometry = RoomGeometry(source: .fixture, surfaces: [], objects: [table, chair], capturedAt: date)
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        XCTAssertEqual(zones.spots.patches.count, 1, "the made-up table is green")
+        return ((geometry, zones), SIMD3(0, 0.75, 0))
     }
 
     func testBesideTheBedTheBedZoneIsStrongAndTheMarkerShowsABed() throws {
@@ -198,8 +214,9 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertNil(low.nearestZoneID)
         XCTAssertEqual(low.symbol, "arrow.up")
         XCTAssertEqual(low.line, "Put it on a table or shelf")
-        // A table top's height is fine.
-        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(2.3, 0.75, 1.1))).look, .good)
+        // A table top's height is fine; review S5 of task 104: the marker says so only on the drawn green.
+        XCTAssertEqual(MonitorPlacementCheck.check(position: CodableVector3(SIMD3(2.3, 0.75, 1.1)), statedHeightMeters: nil, geometry: geometry, vents: vents).verdict, .fine)
+        XCTAssertEqual(try XCTUnwrap(loneTable().0.zones.aim(at: SIMD3(0.2, 0.75, 0.1))).look, .good)
     }
 
     func testWindowsDoorsOpeningsAndSuppliesHaveTheirOwnSymbols() throws {
@@ -269,7 +286,8 @@ final class MonitorPlacementZonesTests: XCTestCase {
     func testAnAimSaysItsKind() throws {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
-        XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(2.0, 1.5, 1.2))).messageKind, AppMessage.annotateSensorSpotGood.kind)
+        let (lone, top) = try loneTable()
+        XCTAssertEqual(try XCTUnwrap(lone.zones.aim(at: top)).messageKind, AppMessage.annotateSensorSpotGood.kind)
         XCTAssertEqual(try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.3, 1.7))).messageKind, AppMessage.annotateSensorSpotMove.kind)
     }
 

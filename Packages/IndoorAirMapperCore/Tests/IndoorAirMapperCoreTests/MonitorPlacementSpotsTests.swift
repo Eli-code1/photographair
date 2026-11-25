@@ -370,6 +370,24 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         }
     }
 
+    /// Review S5 of task 104: the marker's check mark and the drawn green never disagree. The bottom of the basin of a
+    /// made-up vanity passes every rule of the check (a level surface 0.65 m up), but no green is drawn there, so the
+    /// marker shows no verdict; on the counter beside it, where green is drawn, it shows "Good spot".
+    func testTheMarkerSaysGoodSpotOnlyWhereGreenIsDrawn() throws {
+        let vanity = RoomObject(category: "storage", transform: try transform(2.0, 0.425, 2.25), dimensions: CodableVector3(x: 0.9, y: 0.85, z: 0.55))
+        let sink = RoomObject(category: "sink", transform: try transform(1.8, 0.75, 2.25), dimensions: CodableVector3(x: 0.5, y: 0.2, z: 0.4))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [vanity, sink], capturedAt: date)
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        let basin = SIMD3<Float>(1.8, 0.65, 2.25)
+        XCTAssertEqual(MonitorPlacementCheck.check(position: CodableVector3(basin), statedHeightMeters: nil, geometry: geometry, vents: []).verdict,
+                       .fine, "the basin's bottom passes the check itself")
+        XCTAssertNil(zones.aim(at: basin), "no check mark in the sink")
+        let counter = SIMD3<Float>(2.3, 0.85, 2.25)
+        XCTAssertEqual(zones.aim(at: counter)?.look, .good, "on the drawn green")
+        // A room with nothing drawn at all (no scan) judges as before.
+        XCTAssertNil(MonitorPlacementZones(geometry: nil, vents: []).spots.fallback)
+    }
+
     /// Task 104: a table with a chair pushed under it keeps its green: only what sits in a top (a sink, a stove) or
     /// is no top at all (a toilet, a bathtub) takes cells away, not what stands under it.
     func testAChairPushedUnderATableTakesNoGreenAway() throws {

@@ -68,6 +68,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     public private(set) var fallback: Fallback?
 
     public var best: MonitorPlacementPatch? { patches.first(where: \.isBest) }
+    /// The camera draws something: a patch or the marked spot.
+    public var isDrawn: Bool { !patches.isEmpty || fallback != nil }
 
     /// A grid cell is at most this wide along each side of a top: fine enough to follow a metre's curve.
     public static let gridSpacingMeters: Float = 0.05

@@ -179,7 +179,8 @@ public struct MonitorPlacementZones: Equatable, Sendable {
 
     /// The marker's verdict for the aimed point, nil when there's no point to judge. Runs the same check as after
     /// the reading, with no stated height: a room without a floor judges no height. Over the one marked spot of a
-    /// room where no top passes (task b91), it says so, whatever the check gives there.
+    /// room where no top passes (task b91), it says so, whatever the check gives there. A point that passes off the
+    /// drawn green and off the marked spot gets no verdict (review S5 of task 104).
     public func aim(at point: SIMD3<Float>?) -> MonitorAim? {
         guard let point, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return nil }
         let check = MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents)
@@ -194,6 +195,11 @@ public struct MonitorPlacementZones: Equatable, Sendable {
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.bestInRoom)
         }
         guard let first else {
+            // Review S5 of task 104: green with a check mark only where green is drawn. A point that passes the check
+            // off every patch (a sink's basin, a patch too small for the sensor, a top the scan didn't see) gets no
+            // verdict, so the marker and the green never disagree. A room with nothing drawn judges as before.
+            if spots.isDrawn, spots.fallback?.contains(point) != true,
+               !spots.patches.contains(where: { $0.rectangles.contains { $0.contains(point) } }) { return nil }
             return MonitorAim(look: .good, check: check, nearestZoneID: nil,
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.good)
         }
