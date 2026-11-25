@@ -83,12 +83,12 @@ extension FeatureFlagSnapshot: Codable {
 }
 
 extension FeatureFlagSnapshot {
-    /// `nil` for anything the tolerant `init(from:)` above cannot make sense of: an unsupported
-    /// schema version, or data that fails to decode at all (corrupt, truncated, not JSON). Callers
-    /// fall back to `FeatureFlags.defaults` and log once; they never retry or guess at a shape.
     /// Audit APP-6: the switches' own format version, apart from `SchemaVersion.current` of the project files.
     public static let snapshotVersion = 1
 
+    /// `nil` for anything the tolerant `init(from:)` above cannot make sense of: a schema version under 1, or data
+    /// that fails to decode at all (corrupt, truncated, not JSON). Callers fall back to `FeatureFlags.defaults` and
+    /// log once; they never retry or guess at a shape.
     public static func decode(_ data: Data) -> FeatureFlagSnapshot? {
         try? JSONCoding.decoder().decode(FeatureFlagSnapshot.self, from: data)
     }
