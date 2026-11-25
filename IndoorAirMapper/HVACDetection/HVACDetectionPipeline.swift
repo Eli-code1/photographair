@@ -136,6 +136,10 @@ final class HVACDetectionPipeline {
     @ObservationIgnored var broughtBackOnDisk: [UUID: Set<UUID>] = [:]
     /// Changes on every start and stop, so a detection that comes back late is ignored.
     @ObservationIgnored private var generation = 0
+    /// Audit PIPE-4: the number of the newest picture handed to the search, so a picture let go after the timeout is
+    /// not used when it comes back; and the lost pictures in a row.
+    @ObservationIgnored private var detectionRun = 0
+    @ObservationIgnored private var detectionFailures = HVACDetectionFailures()
 
     init(
         sessionManager: ARSessionManager,
@@ -187,6 +191,7 @@ final class HVACDetectionPipeline {
         timerTask = nil
         isDetecting = false
         detectionStartedAt = nil
+        detectionFailures = HVACDetectionFailures()
         // Task 59: one line per scan with what the trained detector did, while it was on.
         if stats.detectorSource.frames > 0 || featureFlags().ventDetector {
             AppLog.record("hvac", HVACSourceStats.scanLine(
@@ -355,7 +360,13 @@ final class HVACDetectionPipeline {
     private func tick() {
         guard isRunning, let room = currentRoom, memory[room.roomID] != nil else { return }
         if HVACPipelinePolicy.isDetectionOverdue(startedAt: detectionStartedAt, now: ProcessInfo.processInfo.systemUptime) {
-            fail(with: PipelineError.detectionTimedOut)
+            // Audit PIPE-4: the stuck picture is let go (its result, if it ever comes, is not used) and the search goes
+            // on; only several lost pictures in a row stop it.
+            detectionRun += 1
+            isDetecting = false
+            detectionStartedAt = nil
+            AppLog.record("hvac", "a vent search picture took too long and was let go")
+            if detectionFailures.failed() { fail(with: PipelineError.detectionTimedOut) }
             return
         }
         // Task 91: while paused not even the frame is read.
@@ -421,6 +432,8 @@ final class HVACDetectionPipeline {
         // Only while the vent model runs: the rectangle search's own rectangles never use it.
         let depth = ventDetector == nil ? nil : DepthImageCopy.copy(of: frame)
         let runGeneration = generation
+        detectionRun += 1
+        let run = detectionRun
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
                 try await HVACFrameAnalysis.analyze(
@@ -428,7 +441,7 @@ final class HVACDetectionPipeline {
                     camera: capturedCamera, rules: rules
                 )
             }.result
-            self?.handle(outcome, generation: runGeneration, camera: capturedCamera, depth: depth, cameraPosition: cameraPosition, floorShift: floorShift, timestamp: timestamp)
+            self?.handle(outcome, generation: runGeneration, run: run, camera: capturedCamera, depth: depth, cameraPosition: cameraPosition, floorShift: floorShift, timestamp: timestamp)
         }
     }
 
@@ -437,18 +450,21 @@ final class HVACDetectionPipeline {
     }
 
     private func handle(
-        _ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, camera: CapturedCamera,
+        _ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, run: Int, camera: CapturedCamera,
         depth: DepthImage?, cameraPosition: SIMD3<Float>, floorShift: Double, timestamp: TimeInterval
     ) {
-        guard runGeneration == generation, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
+        guard runGeneration == generation, run == detectionRun, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
         isDetecting = false
         detectionStartedAt = nil
         let result: HVACFrameAnalysisResult
         switch outcome {
         case .success(let value):
             result = value
+            detectionFailures.succeeded()
         case .failure(let error):
-            fail(with: error)
+            // Audit PIPE-4: one thrown picture is a lost picture, as a failed vent model's already is.
+            AppLog.record("hvac", "a vent search picture failed: \(String(describing: error))")
+            if detectionFailures.failed() { fail(with: error) }
             return
         }
         stats.detectionMilliseconds.add(result.detectionMilliseconds)

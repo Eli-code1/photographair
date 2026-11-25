@@ -12,4 +12,17 @@ final class VentPipelineAuditTests: XCTestCase {
         XCTAssertTrue(HVACPipelinePolicy.isResultTooOld(frameUptime: 100, now: 101.2), "the model's first slow prediction")
         XCTAssertTrue(HVACPipelinePolicy.isResultTooOld(frameUptime: 100, now: .nan))
     }
+
+    // MARK: PIPE-4
+
+    func testOneFailedPictureNeverEndsTheVentSearchButThreeInARowDo() {
+        var failures = HVACDetectionFailures()
+        XCTAssertFalse(failures.failed(), "one picture lost")
+        XCTAssertFalse(failures.failed())
+        failures.succeeded()
+        XCTAssertFalse(failures.failed(), "a good picture between starts the count again")
+        XCTAssertFalse(failures.failed())
+        XCTAssertTrue(failures.failed(), "three in a row: the search stops and says so")
+        XCTAssertEqual(HVACDetectionFailures.maximumInARow, 3)
+    }
 }
