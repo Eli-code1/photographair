@@ -168,11 +168,15 @@ public enum PlacementGuidanceAdvisor {
                 : whyNothing(evaluated, order: order, allows: allows, room: room, standAvailable: standAvailable, g)
             return result([], relaxed: [], notKnown: notKnown, summary: summary)
         }
+        // A spot that breaks fewer relaxed rules comes first, whatever its rank: a relaxed rule counts as weak in the
+        // rank, so without this a spot in a doorway or in a supply's stream could win on other points over a spot that
+        // keeps the rule (audit PLACE-5). The rank orders spots that break as many.
         let ranked = kept
-            .map { entry in (entry.spot, entry.checks.map { relax($0, relaxed: relaxed, g) }) }
-            .map { (spot: $0.0, checks: $0.1, rank: rankValue($0.1, g)) }
+            .map { entry in (entry.spot, entry.checks.map { relax($0, relaxed: relaxed, g) }, entry.checks.filter { $0.mark == .notSuggested }.count) }
+            .map { (spot: $0.0, checks: $0.1, broken: $0.2, rank: rankValue($0.1, g)) }
             .sorted { lhs, rhs in
-                lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
+                if lhs.broken != rhs.broken { return lhs.broken < rhs.broken }
+                return lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
             }
         let spacing = Float(g.minimumSpacingBetweenSuggestionsMeters)
         var picked: [PlacementGuidanceSpot] = []

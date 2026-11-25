@@ -1,0 +1,49 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+/// Fixes from the code audit of build 96 (docs/code-audit-2026-11-24, placement and airflow).
+final class PlacementAuditFixTests: XCTestCase {
+    private let date = PlacementTestRooms.date
+    private let g = PlacementGuidance.generalGuidance
+
+    private func adviseWithoutStand(_ geometry: RoomGeometry, hvac: [HVACAnnotation] = []) -> PlacementGuidanceResult {
+        let roomID = PlacementTestRooms.roomID
+        return PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, hvac: hvac),
+            samplerKind: "Apollo", standAvailable: false, now: date
+        )
+    }
+
+    /// Two low coffee tables in a 10 by 4 m room, without a tripod, so breathing height has to be relaxed and the rules
+    /// before it in the order (6, 4, 5, 2) are relaxed with it. The near table stands 0.8 m from a floor supply, with a
+    /// chair beside it; the far table is far from the supply and from the chair.
+    private func twoLowTables() throws -> (geometry: RoomGeometry, hvac: [HVACAnnotation]) {
+        let near = try AirflowTestRooms.object("table", center: SIMD3(3.9, 0.26, 0), size: SIMD3(0.6, 0.52, 1.0))
+        let far = try AirflowTestRooms.object("table", center: SIMD3(-3.5, 0.26, 0), size: SIMD3(0.6, 0.52, 1.0))
+        let chair = try AirflowTestRooms.object("chair", center: SIMD3(2.5, 0.45, 0), size: SIMD3(0.5, 0.9, 0.5))
+        let geometry = RoomGeometry(
+            source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 10, length: 4, height: 2.5), objects: [near, far, chair], capturedAt: date
+        )
+        let hvac = [
+            try AirflowTestRooms.vent(.supply, at: SIMD3(4.5, 0, 0), surfaceNormal: SIMD3(0, 1, 0)),
+            try AirflowTestRooms.vent(.returnAir, at: SIMD3(4.95, 2.0, 0), surfaceNormal: SIMD3(-1, 0, 0)),
+        ]
+        return (geometry, hvac)
+    }
+
+    // MARK: PLACE-5
+
+    func testASpotThatBreaksARelaxedRuleComesAfterOneThatKeepsIt() throws {
+        let room = try twoLowTables()
+        let result = adviseWithoutStand(room.geometry, hvac: room.hvac)
+        let first = try XCTUnwrap(result.suggestions.first)
+        // Both tables break breathing height (relaxed). The middle of the near table also breaks the supply rule, so it
+        // must not win on the points of the chair and the return over a spot that keeps that rule (before the fix it
+        // did: 0.9 m from the supply).
+        XCTAssertEqual(result.relaxedPrinciples, [.supplyStream, .breathingHeight])
+        let supply = try XCTUnwrap(first.whyHere.first { $0.principle == .supplyStream })
+        XCTAssertFalse(supply.sentence.contains("relaxed"), supply.sentence)
+        XCTAssertEqual(first.whyHere.filter { $0.sentence.contains("relaxed") }.map(\.principle), [.breathingHeight])
+    }
+}

@@ -229,7 +229,9 @@ not from the lab's manual.
 8. Ranking detail: a principle marked "weak" earns half of its weight (0.5, a choice of the
    ranking, sure: low), "fits" earns all of it, "not known" is left out, and a relaxed rule
    counts as weak. Two principles count by degree instead: toward the return (principle 3,
-   version 6) and central (principle 10).
+   version 6) and central (principle 10). When rules were relaxed, a spot that breaks fewer of
+   them comes before one that breaks more, whatever their ranking (task 96, audit PLACE-5), so a
+   spot in a doorway or right by a supply never wins on other points over one that keeps the rule.
 
 ## What the user sees
 
