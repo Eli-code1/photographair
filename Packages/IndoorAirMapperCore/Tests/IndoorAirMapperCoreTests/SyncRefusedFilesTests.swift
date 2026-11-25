@@ -25,7 +25,13 @@ final class SyncRefusedFilesTests: XCTestCase {
     }
 
     func testOnlyARefusalOfTheFileSetsItAside() {
-        XCTAssertTrue(SyncRefusedFiles.setsAside(LabKeyError.refused(status: 413, message: "too large")))
+        // Review B: only refusals about the file itself; a lab that is down or busy stops the walk as before.
+        for status in [400, 409, 413, 415, 422] {
+            XCTAssertTrue(SyncRefusedFiles.setsAside(LabKeyError.refused(status: status, message: "about the file")), "\(status)")
+        }
+        for status in [408, 429, 500, 502, 503, 504, 507] {
+            XCTAssertFalse(SyncRefusedFiles.setsAside(LabKeyError.refused(status: status, message: "the lab")), "\(status) stops the walk")
+        }
         XCTAssertFalse(SyncRefusedFiles.setsAside(LabKeyError.keyNotAccepted(status: 401)), "a refused key stops the run")
         XCTAssertFalse(SyncRefusedFiles.setsAside(URLError(.notConnectedToInternet)), "a lost link stops the run")
     }
