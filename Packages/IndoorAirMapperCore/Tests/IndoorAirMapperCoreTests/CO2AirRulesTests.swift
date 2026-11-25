@@ -102,6 +102,20 @@ final class CO2AirRulesTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.refusalLine(.sensorInterval), CO2SessionText.whyNotSensorInterval)
     }
 
+    /// Review of task 93, F3: the interval recorded at Start can be the sensor's old one (an announcement lags a setup),
+    /// so the log's own spacing decides when there is a log.
+    func testTheLogsSpacingDecidesOverTheRecordedInterval() throws {
+        var readings = try minutes(count: 180, first: 900, volume: 75, people: [(0, 3), (1.5, 0)], exhalation: 0.6, air: 1.5)
+        for index in readings.indices { readings[index].reading?.source = .history }
+        XCTAssertNil(CO2AirRules.whyNot(minutes: readings, volumeCubicMeters: 75, sensorIntervalSeconds: 300), "a log a minute apart is a minute sensor")
+        let everyFifth = readings.enumerated().map { index, minute -> CO2SessionMinute in
+            var kept = minute
+            if index % 5 != 0 { kept.reading = nil }
+            return kept
+        }
+        XCTAssertEqual(CO2AirRules.whyNot(minutes: everyFifth, volumeCubicMeters: 75, sensorIntervalSeconds: nil), .sensorInterval, "a log 5 minutes apart is refused, whatever was recorded")
+    }
+
     func testAWrongPeopleCountIsNotPassedOffAsAGoodFit() throws {
         let readings = try minutes(count: 180, first: 600, volume: 75, people: [(0, 3)], exhalation: 0.6, air: 1.5)
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 300)])

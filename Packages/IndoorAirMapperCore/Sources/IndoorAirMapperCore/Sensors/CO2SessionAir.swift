@@ -186,9 +186,25 @@ public enum CO2AirRules {
 
     /// Audit SENS-4: the interval the fresh air method is made for. An unknown interval counts as this one, as
     /// everywhere (`CO2SessionRules.expectedIntervalSeconds`).
-    static func intervalRefusal(_ sensorIntervalSeconds: Int?) -> Refusal? {
+    /// Review of task 93, F3: the log's own spacing decides when the reading has a log (the interval recorded at Start
+    /// can be the sensor's old one, since its announcement lags a setup); the recorded interval only without one.
+    static func intervalRefusal(minutes: [CO2SessionMinute], recorded sensorIntervalSeconds: Int?) -> Refusal? {
+        if let logged = loggedIntervalSeconds(minutes) {
+            return logged > loggedIntervalMargin * Double(CO2SessionRules.expectedIntervalSeconds) ? .sensorInterval : nil
+        }
         guard let seconds = sensorIntervalSeconds, seconds > CO2SessionRules.expectedIntervalSeconds else { return nil }
         return .sensorInterval
+    }
+
+    /// A median spacing up to half again a minute is a minute sensor (the log's times are worked out to the second).
+    static let loggedIntervalMargin = 1.5
+
+    /// The median spacing of the reading's log readings, nil with fewer than three.
+    static func loggedIntervalSeconds(_ minutes: [CO2SessionMinute]) -> Double? {
+        let times = minutes.compactMap(\.reading).filter { $0.source == .history }.map(\.time).sorted()
+        guard times.count >= 3 else { return nil }
+        let gaps = zip(times, times.dropFirst()).map { $1.timeIntervalSince($0) }.sorted()
+        return gaps[gaps.count / 2]
     }
 
     /// Saved in `CO2SessionAir.refusal` when the work failed for any other reason than a refusal.
@@ -209,7 +225,7 @@ public enum CO2AirRules {
     /// The CO2 fit over the kept minutes, starting from the first kept reading.
     public static func estimate(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir,
                                 volumeCubicMeters: Double?) throws -> CO2SessionAir.Estimate {
-        if let refusal = roomRefusal(volumeCubicMeters) ?? intervalRefusal(session.sensorIntervalSeconds) { throw refusal }
+        if let refusal = roomRefusal(volumeCubicMeters) ?? intervalRefusal(minutes: minutes, recorded: session.sensorIntervalSeconds) { throw refusal }
         guard let volumeCubicMeters else { throw Refusal.noRoomSize }
         let kept = keptReadings(minutes)
         guard let first = kept.first, let last = kept.last else { throw Refusal.tooFewReadings }
@@ -316,7 +332,7 @@ public enum CO2AirRules {
 
     /// Why a finished reading can't give the fresh air, whoever was in the room. Nil when it's worth asking.
     public static func whyNot(minutes: [CO2SessionMinute], volumeCubicMeters: Double?, sensorIntervalSeconds: Int? = nil) -> Refusal? {
-        roomRefusal(volumeCubicMeters) ?? intervalRefusal(sensorIntervalSeconds) ?? readingRefusal(keptReadings(minutes))
+        roomRefusal(volumeCubicMeters) ?? intervalRefusal(minutes: minutes, recorded: sensorIntervalSeconds) ?? readingRefusal(keptReadings(minutes))
     }
 
     /// What the readings alone say, with no change of air marked: the fit has only their start and their end.
