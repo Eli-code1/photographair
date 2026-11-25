@@ -224,6 +224,20 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(behindLeft.side, .left)
     }
 
+    func testTheArrowStaysAboveThePanelAtTheBottom() throws {
+        let inset = CO2GuideConstants.edgeInsetPoints
+        let bottom = CO2GuideConstants.panelClearancePoints
+        let behind = try XCTUnwrap(EdgePointer.pointer(camera: camera, target: SIMD3(0, 0, 3), bottomInset: bottom))
+        XCTAssertEqual(behind.position, SIMD2(500, 750 - bottom), "above the hint and Place Here")
+        let below = try XCTUnwrap(EdgePointer.pointer(camera: camera, target: SIMD3(0, -6, -1), bottomInset: bottom))
+        XCTAssertEqual(below.position.y, 750 - bottom, accuracy: 0.01)
+        let right = try XCTUnwrap(EdgePointer.pointer(camera: camera, target: SIMD3(6, 0, -1), bottomInset: bottom))
+        XCTAssertEqual(right.position.x, 1000 - inset, accuracy: 0.01)
+        XCTAssertEqual(right.angle, 0, accuracy: 1e-4, "still straight to the right")
+        let above = try XCTUnwrap(EdgePointer.pointer(camera: camera, target: SIMD3(0, 6, -1), bottomInset: bottom))
+        XCTAssertEqual(above.position.y, inset, accuracy: 0.01)
+    }
+
     // MARK: - GuideRibbon
 
     func testTheStripFollowsTheWayFacingUpJustAboveTheFloor() throws {

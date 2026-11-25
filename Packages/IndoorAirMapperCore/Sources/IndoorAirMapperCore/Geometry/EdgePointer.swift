@@ -24,10 +24,13 @@ public enum EdgePointer {
         }
     }
 
-    /// Nil while the target is on the screen in front of the camera.
-    public static func pointer(camera: ViewCamera, target: SIMD3<Float>, inset: Float = CO2GuideConstants.edgeInsetPoints) -> Pointer? {
+    /// Nil while the target is on the screen in front of the camera. `bottomInset` keeps the arrow above what sits at
+    /// the bottom of the screen (the camera screen passes `panelClearancePoints`).
+    public static func pointer(camera: ViewCamera, target: SIMD3<Float>, inset: Float = CO2GuideConstants.edgeInsetPoints,
+                               bottomInset: Float? = nil) -> Pointer? {
         let size = camera.viewportSize
-        guard size.x > 2 * inset, size.y > 2 * inset, SpatialMath.isFinite(target) else { return nil }
+        let bottom = bottomInset ?? inset
+        guard size.x > 2 * inset, size.y > inset + bottom, SpatialMath.isFinite(target) else { return nil }
         if let point = camera.project(target), point.x >= 0, point.y >= 0, point.x <= size.x, point.y <= size.y { return nil }
         let local = camera.cameraToWorld.inverse * SIMD4<Float>(target, 1)
         let side = side(camera: camera, target: target)
@@ -36,16 +39,19 @@ public enum EdgePointer {
         if local.z > 0 {
             // Behind the camera: straight behind, the bottom middle pointing down; otherwise turned to by its side.
             if atan2(abs(local.x), local.z) < CO2GuideConstants.behindHalfAngleRadians {
-                return Pointer(position: SIMD2(size.x / 2, size.y - inset), angle: .pi / 2, side: side)
+                return Pointer(position: SIMD2(size.x / 2, size.y - bottom), angle: .pi / 2, side: side)
             }
             direction = SIMD2(local.x, 0)
         }
         guard simd_length(direction) > 1e-6, direction.x.isFinite, direction.y.isFinite else { return nil }
         direction = simd_normalize(direction)
-        let half = size / 2 - SIMD2(repeating: inset)
-        let scaleX = abs(direction.x) > 1e-6 ? half.x / abs(direction.x) : .infinity
-        let scaleY = abs(direction.y) > 1e-6 ? half.y / abs(direction.y) : .infinity
-        return Pointer(position: size / 2 + direction * min(scaleX, scaleY), angle: atan2(direction.y, direction.x), side: side)
+        // From the screen's middle along the direction to the box the arrow may sit on.
+        let middle = size / 2
+        let reachX = middle.x - inset
+        let reachY = direction.y > 0 ? middle.y - bottom : middle.y - inset
+        let scaleX = abs(direction.x) > 1e-6 ? reachX / abs(direction.x) : .infinity
+        let scaleY = abs(direction.y) > 1e-6 ? reachY / abs(direction.y) : .infinity
+        return Pointer(position: middle + direction * min(scaleX, scaleY), angle: atan2(direction.y, direction.x), side: side)
     }
 
     /// Seen from above: within 45 degrees of where the camera looks is ahead, beyond 135 behind, else left or right.

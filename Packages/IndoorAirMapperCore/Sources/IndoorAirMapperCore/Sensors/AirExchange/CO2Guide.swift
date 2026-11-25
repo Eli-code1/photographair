@@ -37,6 +37,8 @@ public enum CO2GuideConstants {
     /// The edge arrow: a disc this wide, its middle this far in from the screen's edge.
     public static let arrowDiameterPoints: Float = 44
     public static let edgeInsetPoints: Float = 40
+    /// At the bottom the arrow stays this far up, above the hint and Place Here, which sit at the bottom middle.
+    public static let panelClearancePoints: Float = 220
     /// A spot within this angle of straight behind puts the arrow at the bottom middle, pointing down and around.
     public static let behindHalfAngleRadians: Float = .pi / 6
     /// Eli's open question 1 (co2-placement-ar-design.md, "Two questions for Eli"). Until he answers, Another Spot

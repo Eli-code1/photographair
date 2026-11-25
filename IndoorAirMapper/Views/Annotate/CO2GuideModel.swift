@@ -169,7 +169,7 @@ final class CO2GuideModel {
     private func updateArrow(camera: ViewCamera, person: SIMD3<Float>) {
         guard let target else { return }
         let aimAt = guide?.arrowTarget(from: person, way: way) ?? target.position
-        let pointer = EdgePointer.pointer(camera: camera, target: aimAt).map { pointer in
+        let pointer = EdgePointer.pointer(camera: camera, target: aimAt, bottomInset: CO2GuideConstants.panelClearancePoints).map { pointer in
             EdgePointer.Pointer(position: pointer.position.rounded(.toNearestOrEven),
                                 angle: (pointer.angle / 0.05).rounded() * 0.05, side: pointer.side)
         }
