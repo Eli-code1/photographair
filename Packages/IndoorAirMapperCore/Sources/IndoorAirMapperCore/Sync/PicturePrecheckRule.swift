@@ -171,23 +171,32 @@ public enum PicturePrecheckRule {
 /// The model's practice holds while the camera runs (`CameraOffGate`), so a scan of a few minutes must not use up the
 /// longest wait: in Eli's build 97 flow it did, and Review Pictures then said "didn't finish checking" the moment it opened.
 /// Second review minor 2: nor the time the app spent in the background (`AwayTime`), when the load is held too.
+/// Second review minor 3: each load has its own wait; when the count of loads changes, the clock starts again.
 public struct ModelWaitClock: Sendable {
     public private(set) var countedSeconds: Double = 0
     private var last: Date
     private var lastAwaySeconds: Double
+    private var attempt: Int
 
-    /// `awaySeconds`: `AwayTime.seconds(at:)` now.
-    public init(start: Date, awaySeconds: Double = 0) {
+    /// `awaySeconds`: `AwayTime.seconds(at:)` now; `attempt`: the loads started so far.
+    public init(start: Date, awaySeconds: Double = 0, attempt: Int = 0) {
         last = start
         lastAwaySeconds = awaySeconds
+        self.attempt = attempt
     }
 
     /// The time since the last tick counts unless a camera screen shows now, less the time the app was away meanwhile.
-    public mutating func tick(now: Date, cameraRuns: Bool, awaySeconds: Double? = nil) {
+    /// A new load (`attempt` changed) starts the count again from now.
+    public mutating func tick(now: Date, cameraRuns: Bool, awaySeconds: Double? = nil, attempt: Int? = nil) {
         let away = awaySeconds ?? lastAwaySeconds
         defer {
             last = now
             lastAwaySeconds = away
+        }
+        if let attempt, attempt != self.attempt {
+            self.attempt = attempt
+            countedSeconds = 0
+            return
         }
         guard !cameraRuns else { return }
         countedSeconds += max(0, now.timeIntervalSince(last) - max(0, away - lastAwaySeconds))

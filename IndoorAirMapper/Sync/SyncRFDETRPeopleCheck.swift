@@ -197,7 +197,7 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// answer at once that the model isn't ready (`PeopleCheckNotReady`). Task 102: the pictures are still being checked,
     /// never "couldn't check"; the places say so, and the next pass looks once the model is there.
     /// Review must-fix 1: the time a camera screen shows doesn't count (`ModelWaitClock`): the load holds then. Second
-    /// review minor 2: nor the time in the background.
+    /// review minors 2 and 3: nor the time in the background, and a load tried again gets its own wait.
     func waitUntilSettled() async {
         var clock = newWaitClock()
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
@@ -231,15 +231,15 @@ final class PersonDetectorModel: @unchecked Sendable {
         }
     }
 
-    /// Second review minor 2: a wait starts now.
+    /// Second review minors 2 and 3: a wait starts now, for the load started last.
     private func newWaitClock() -> ModelWaitClock {
         let now = Date()
-        return ModelWaitClock(start: now, awaySeconds: awaySeconds(at: now))
+        return ModelWaitClock(start: now, awaySeconds: awaySeconds(at: now), attempt: loader.attempts)
     }
 
     private func tick(_ clock: inout ModelWaitClock) {
         let now = Date()
-        clock.tick(now: now, cameraRuns: Self.cameraGate.cameraRuns, awaySeconds: awaySeconds(at: now))
+        clock.tick(now: now, cameraRuns: Self.cameraGate.cameraRuns, awaySeconds: awaySeconds(at: now), attempt: loader.attempts)
     }
 
     /// Task 88: the graphics chip, not the Neural Engine. Measured on the Mac (buildq 8yeov72af, fresh copies of the

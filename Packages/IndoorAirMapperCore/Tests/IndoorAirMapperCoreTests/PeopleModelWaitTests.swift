@@ -95,4 +95,19 @@ final class PeopleModelWaitTests: XCTestCase {
         XCTAssertEqual(away.cameBack(at: start + 60) ?? 0, 50, accuracy: 0.01)
         XCTAssertEqual(away.seconds(at: start + 90), 50, accuracy: 0.01)
     }
+
+    /// Second review minor 3: a retry can start within one look of a failure, so the wait never sees the failure. Each
+    /// load gets its own wait: when the count of loads changes, the clock starts again from nothing, so the old load's
+    /// time can't set the long wait flag for the new one.
+    func testANewLoadGetsItsOwnWaitStart() {
+        var clock = ModelWaitClock(start: start, attempt: 1)
+        clock.tick(now: start + 110, cameraRuns: false, attempt: 1)
+        XCTAssertEqual(clock.countedSeconds, 110, accuracy: 0.01)
+        // Load 1 failed and load 2 started inside the same quarter second.
+        clock.tick(now: start + 110.25, cameraRuns: false, attempt: 2)
+        XCTAssertEqual(clock.countedSeconds, 0, accuracy: 0.01, "the new load's wait starts now")
+        clock.tick(now: start + 125, cameraRuns: false, attempt: 2)
+        XCTAssertEqual(clock.countedSeconds, 14.75, accuracy: 0.01)
+        XCTAssertFalse(clock.isPastTheLongestWait, "130 s in all, but only 15 for this load")
+    }
 }
