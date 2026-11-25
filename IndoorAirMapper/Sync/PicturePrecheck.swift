@@ -53,8 +53,9 @@ import IndoorAirMapperCore
     }
 
     /// Task 88: the people model could not load at all, so pictures without an answer stay on the iPad. Not in the UI
-    /// tests of `-seedPictureReview`, whose made-up room has its own check. Task 102: only once the iPad gave up on it for
-    /// this launch (`PicturePrecheckRule.peopleModelGaveUp`), never while it loads or will be tried again.
+    /// tests of `-seedPictureReview`, whose made-up room has its own check. Task 102: only once the iPad gave up on it
+    /// (`PicturePrecheckRule.peopleModelGaveUp`: Review Pictures' latest try failed too), never while it loads or will be
+    /// tried again. Not for the whole launch: after 5 minutes away the loads start again (`cameBackToTheFront`).
     var peopleModelUnavailable: Bool {
         #if DEBUG
         if PictureReviewSeeder.isRequested { return false }
