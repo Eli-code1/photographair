@@ -21,7 +21,7 @@ final class PictureCheckSelfTestUITests: XCTestCase {
         let folder = urls[0].deletingLastPathComponent()
         XCTAssertTrue(urls.allSatisfy { $0.deletingLastPathComponent() == folder })
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-pictureCheckSelfTest", folder.path, names.joined(separator: ",")]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-pictureCheckSelfTest", folder.path, names.joined(separator: ",")]
         app.launch()
         let done = app.descendants(matching: .any).matching(identifier: "pictureCheck.done").firstMatch
         XCTAssertTrue(done.waitUntilExists(timeout: 300), "the checks finished")

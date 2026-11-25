@@ -16,7 +16,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
 
     private func openDemoReview() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes", "-reviewSlowPlacementSaves"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-reviewPlacementProbes", "-reviewSlowPlacementSaves"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -117,7 +117,7 @@ final class ReviewPlacementControlSizeUITests: XCTestCase {
 
     func testEveryPlacementButtonIsAtLeast44Points() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-reviewPlacementProbes"]
         app.launch()
         func element(_ identifier: String) -> XCUIElement {
             app.descendants(matching: .any).matching(identifier: identifier).firstMatch
