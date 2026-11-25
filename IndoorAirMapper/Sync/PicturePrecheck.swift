@@ -20,12 +20,56 @@ import IndoorAirMapperCore
     /// Fix round 1 (review I1): each picture's hash by its size and change date, for the launch. Task b114: shared with
     /// the count of pictures that wait (`PicturesWaiting`).
     @ObservationIgnored private let hashes: PictureHashCache
-    /// Fix round 1 (review M5): pictures no check could read this launch; Check Pictures still looks at them.
-    @ObservationIgnored private var failed: Set<String> = []
+    /// Fix round 1 (review M5): pictures no check could read this launch. Task 88: they stay on the iPad, and Review
+    /// Pictures marks them so at once (`PictureReview.firstMarks(skipping:)`).
+    private(set) var failed: Set<String> = []
+    /// Task 88: goes up after each picture looked at and at the end of each pass, so the places that open Review Pictures
+    /// count again.
+    private(set) var revision = 0
+    /// Task 88: someone waits at a place that opens Review Pictures, so only a camera screen holds this pass.
+    @ObservationIgnored private var someoneWaits = false
+    /// Task 88: the rooms someone waits for, looked at first by the next pass.
+    @ObservationIgnored private var waitedFor: [URL] = []
 
     init(store: any ProjectStoring, hashes: PictureHashCache = PictureHashCache()) {
         self.store = store
         self.hashes = hashes
+    }
+
+    /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): a place that opens
+    /// Review Pictures for this room shows while some of its pictures have no answer yet.
+    func someoneWaits(forRoomAt directory: URL) {
+        if !waitedFor.contains(directory) { waitedFor.append(directory) }
+        someoneWaits = true
+        nudge(.someoneWaits)
+    }
+
+    /// Task 88: the people model finished loading (or couldn't load), so the places that open Review Pictures look again.
+    func peopleModelSettled() {
+        revision += 1
+        nudge(.peopleModelLoaded)
+    }
+
+    /// Task 88: the people model could not load at all, so pictures without an answer stay on the iPad. Not in the UI
+    /// tests of `-seedPictureReview`, whose made-up room has its own check.
+    var peopleModelUnavailable: Bool {
+        #if DEBUG
+        if PictureReviewSeeder.isRequested { return false }
+        #endif
+        return PersonDetectorModel.shared.isUnavailable
+    }
+
+    /// Task 88: where the room's place to open Review Pictures stands. Off the main thread: it may hash new pictures.
+    /// `someoneWaits`: the place just showed, so a picture without an answer asks for a pass (once per showing, so a
+    /// picture no pass can answer never starts pass after pass).
+    func readiness(ofRoomAt directory: URL, someoneWaits asks: Bool) async -> PictureCheckReadiness.State {
+        let hashes = hashes
+        let failed = failed
+        let count = await Task.detached(priority: .userInitiated) {
+            PictureReview.readinessCount(inRoomDirectory: directory, hashes: hashes, couldNotCheck: failed)
+        }.value
+        if asks, count.unchecked > 0, !peopleModelUnavailable { someoneWaits(forRoomAt: directory) }
+        return PictureCheckReadiness.state(count, checkRuns: passRuns, modelUnavailable: peopleModelUnavailable)
     }
 
     func nudge(_ moment: PicturePrecheckRule.Moment) {
@@ -38,19 +82,28 @@ import IndoorAirMapperCore
         passRuns = true
         lastStart = Date()
         momentsDuringThePass = []
+        revision += 1
         let store = store
         let hashes = hashes
         let skipping = failed
+        let waitedFor = waitedFor
         Task.detached(priority: PicturePrecheckRule.priority) { [weak self] in
             guard let precheck = self else { return }
             var looked = 0
             var failed: Set<String> = []
             // Asked before the store is even listed, then before each room and each picture (inside `lookAhead`).
             if await precheck.mayLook() {
-                for room in await Self.roomsWithPictures(store: store) {
+                let rooms = await Self.roomsWithPictures(store: store)
+                // Task 88: the pass waits for the people model here, however long its first load takes, so a slow first
+                // load after an install never counts as a picture no check could read.
+                if rooms.contains(where: \.usesThePeopleModel) { await PersonDetectorModel.shared.waitUntilSettled() }
+                let order = PicturePrecheckRule.order(rooms.map(\.directory), waitedFor: waitedFor)
+                for directory in order {
+                    guard let room = rooms.first(where: { $0.directory == directory }) else { continue }
                     let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
                                                                textChecker: room.textCheck,
-                                                               hashes: hashes, skipping: skipping) {
+                                                               hashes: hashes, skipping: skipping,
+                                                               onLooked: { sha, failed in await precheck.looked(sha: sha, failed: failed) }) {
                         await precheck.mayLook()
                     }
                     looked += result.looked
@@ -62,18 +115,31 @@ import IndoorAirMapperCore
         }
     }
 
+    private func looked(sha: String, failed didFail: Bool) {
+        if didFail { failed.insert(sha) }
+        revision += 1
+    }
+
     private func passEnded(after moment: PicturePrecheckRule.Moment, looked: Int, failed newlyFailed: Set<String>) {
-        passRuns = false
-        passesDone += 1
         failed.formUnion(newlyFailed)
         if looked > 0 { AppLog.record("sync", "looked ahead at \(looked) pictures for Check Pictures (\(moment.rawValue))") }
         if PicturePrecheckRule.runsAgain(momentsDuringThePass: momentsDuringThePass) {
-            startAPass(after: .cameraStopped)
+            // Task 88: a person who came to wait during the pass keeps the next one free of the power and heat holds.
+            let next: PicturePrecheckRule.Moment = momentsDuringThePass.contains(.someoneWaits) ? .someoneWaits : .cameraStopped
+            passesDone += 1
+            startAPass(after: next)
+        } else {
+            passRuns = false
+            passesDone += 1
+            someoneWaits = false
+            waitedFor = []
         }
+        revision += 1
     }
 
     private func mayLook() -> Bool {
-        PicturePrecheckRule.mayLook(cameraRuns: cameraRuns(), lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled, heat: Self.heat)
+        PicturePrecheckRule.mayLook(cameraRuns: cameraRuns(), lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled, heat: Self.heat,
+                                    someoneWaits: someoneWaits)
     }
 
     private static var heat: PicturePrecheckRule.Heat {
@@ -90,6 +156,7 @@ import IndoorAirMapperCore
         let directory: URL
         let peopleCheck: any SyncPeopleChecking
         let textCheck: any SyncTextChecking
+        var usesThePeopleModel = true
     }
 
     /// Every room folder of the store (the in-memory store of the UI tests has none).
@@ -98,7 +165,8 @@ import IndoorAirMapperCore
         #if DEBUG
         // UI tests: the made-up room of Check Pictures, with the people check standing aside as on its screen.
         if let seeded = PictureReviewSeeder.directory {
-            rooms.append(Room(directory: seeded, peopleCheck: PictureReviewSeeder.peopleCheck, textCheck: PictureReviewSeeder.TextCheck()))
+            rooms.append(Room(directory: seeded, peopleCheck: PictureReviewSeeder.peopleCheck, textCheck: PictureReviewSeeder.TextCheck(),
+                              usesThePeopleModel: false))
         }
         #endif
         guard let projects = try? await store.listProjects() else { return rooms }

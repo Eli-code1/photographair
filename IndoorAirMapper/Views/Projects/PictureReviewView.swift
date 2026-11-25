@@ -127,7 +127,8 @@ struct PictureReviewView: View {
     }
 
     private func mark(for picture: ReviewPicture) -> PictureDecision {
-        marks[picture.sha256] ?? (didReachCheckLimit ? .send : .stays)
+        // Task 88: a picture without an answer of the checks stays here until the person allows it.
+        marks[picture.sha256] ?? PictureReview.markWithoutAnAnswer
     }
 
     private func load() async {
@@ -150,9 +151,11 @@ struct PictureReviewView: View {
         hasListedPictures = true
         guard isLooking else { return }
 
+        // Task 88: what no check could read this launch stays, with no second try, so the screen opens ready.
+        let couldNotCheck = environment.picturePrecheck.failed
         checking = Task { @MainActor in
             _ = await PictureReview.firstMarks(
-                for: tiles, directory: directory, checker: peopleCheck, textChecker: textCheck
+                for: tiles, directory: directory, checker: peopleCheck, textChecker: textCheck, skipping: couldNotCheck
             ) { sha, decision in
                 await MainActor.run {
                     guard isLooking else { return false }

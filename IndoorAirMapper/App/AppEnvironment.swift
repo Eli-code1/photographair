@@ -198,6 +198,9 @@ enum LaunchArgument {
         syncEngine.cameraRuns = { [weak self] in self?.arSessionManager.activeRoomID != nil }
         // Task b110: nor does the look ahead at the pictures look.
         picturePrecheck.cameraRuns = { [weak self] in self?.arSessionManager.activeRoomID != nil }
+        // Task 88: once the people model is loaded (or couldn't load), the places that open Review Pictures look again.
+        let precheck = picturePrecheck
+        PersonDetectorModel.whenSettled = { [weak precheck] in precheck?.peopleModelSettled() }
 
         // MARK: - Task 19 additions
         self.ventTypeSuggestions.isEnabled = { [weak self] in self?.featureFlags.ventTypeSuggestion ?? false }
