@@ -23,8 +23,9 @@ final class RoomPlaceNamer {
     private let mode: PlaceNameMode
     private let defaults: UserDefaults?
     private var attempts: PlaceNameAttempts
-    /// The lookup running for a room, so a second caller (the room screen after the scan's save) waits for it.
-    private var running: [UUID: Task<RoomLocation?, Never>] = [:]
+    /// The lookup running for one fix of a room (`PlaceNameAttempts.key`), so a second caller (the room screen after
+    /// the scan's save) waits for it, and a newer scan's fix never waits on an older one.
+    private var running: [String: Task<RoomLocation?, Never>] = [:]
 
     private init(arguments: [String]) {
         #if DEBUG
@@ -41,7 +42,8 @@ final class RoomPlaceNamer {
     func nameIfNeeded(store: any ProjectStoring, projectID: UUID, roomID: UUID, location: RoomLocation?) async -> RoomLocation? {
         guard let location, RoomPlaceName.needsLookup(location),
               RoomPlaceName.mayLookUp(mode: mode, permission: RoomLocationRecorder.shared.permission) else { return nil }
-        if let task = running[roomID] { return await task.value }
+        let key = PlaceNameAttempts.key(roomID: roomID, location: location)
+        if let task = running[key] { return await task.value }
         guard attempts.mayStart(roomID: roomID, location: location) else { return nil }
         let task = Task { [mode] () -> RoomLocation? in
             let (name, outcome) = await Self.lookUp(location, mode: mode)
@@ -57,10 +59,10 @@ final class RoomPlaceNamer {
             AppLog.record("location", "place name lookup: \(outcome)")
             self.attempts.finished(roomID: roomID, location: location, outcome: outcome)
             self.defaults?.set(self.attempts.answeredKeys, forKey: Self.answeredKey)
-            self.running[roomID] = nil
+            self.running[key] = nil
             return saved
         }
-        running[roomID] = task
+        running[key] = task
         return await task.value
     }
 
