@@ -1320,8 +1320,16 @@ final class ARSessionManager {
         return readsOften ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
     }
 
-    /// Review of task 100, item 3: where a capture ends (Finish runs the annotation configuration; a come back), a watch
-    /// still going gets its last look and ends.
+    /// Review 2 of task 100, finding B: the capture ends at Finish, or when RoomPlan ends it by itself, not when the
+    /// annotation configuration runs seconds later. The scan flow calls this there, before RoomPlan stops: a stop, or
+    /// the processing screen holding the main thread, would otherwise read as a stall or a gap.
+    func endInactiveMomentWatch() {
+        lastLookOfInactiveMomentWatch()
+    }
+
+    /// Review of task 100, item 3: where a capture ends, a watch still going gets its last look and ends. The scan flow
+    /// calls it at Finish (`endInactiveMomentWatch`); running the annotation configuration and a come back call it too,
+    /// for the self test and the iPad drive.
     private func lastLookOfInactiveMomentWatch() {
         guard let until = inactiveMomentWatchUntil else { return }
         watchAfterInactiveMoment(until: until, endsNow: true)
