@@ -205,10 +205,17 @@ public enum CO2ReadingsFile {
     /// Audit CO2UI-6: `append` that also hands back every reading the file now holds, so the caller doesn't read
     /// the file again.
     public static func appending(_ new: [CO2Reading], to directory: URL) throws -> (added: Int, all: [CO2Reading]) {
-        let existing = try load(from: directory)
+        let url = directory.appendingPathComponent(fileName)
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        let text = exists ? String(decoding: try Data(contentsOf: url), as: UTF8.self) : ""
+        let existing = parse(text)
         let added = additions(to: existing, adding: new)
-        guard !added.isEmpty || !FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return (0, existing) }
-        try FileStore().writeAtomically(data: Data(csv(existing + added).utf8), to: directory.appendingPathComponent(fileName))
+        guard !added.isEmpty || !exists else { return (0, existing) }
+        // Audit SENS-7: the file's own text with the new lines after it, so a row this build can't read stays as it was.
+        let written = exists && !text.isEmpty
+            ? text + (text.hasSuffix(lineEnding) || text.hasSuffix("\n") ? "" : lineEnding) + added.map(line).map { $0 + lineEnding }.joined()
+            : csv(added)
+        try FileStore().writeAtomically(data: Data(written.utf8), to: url)
         return (added.count, existing + added)
     }
 

@@ -103,6 +103,21 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(CO2ReadingsJoin.joined(try CO2ReadingsFile.load(from: folder)).map(\.co2PPM), [700])
     }
 
+    /// Audit SENS-7: the file was written again from what this build could parse, so a row it can't read (a later
+    /// build's column, a hand edit) was gone after the next reading.
+    func testARowThisBuildCannotReadStaysWhenAReadingIsAdded() throws {
+        let folder = try directory("unreadable")
+        try CO2ReadingsFile.append([Self.reading(0)], to: folder)
+        let url = folder.appendingPathComponent(CO2ReadingsFile.fileName)
+        let odd = "2026-11-24T10:00:00Z,700,21.00,40.0,1000.0,Aranet4 12345,history,,extra"
+        try Data((String(decoding: try Data(contentsOf: url), as: UTF8.self) + odd + "\r\n").utf8).write(to: url)
+        XCTAssertEqual(try CO2ReadingsFile.append([Self.reading(60)], to: folder), 1)
+        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        XCTAssertTrue(text.contains(odd), text)
+        XCTAssertEqual(try CO2ReadingsFile.load(from: folder).count, 2)
+        XCTAssertTrue(text.hasSuffix("\r\n"))
+    }
+
     func testTimesWriteAndReadBackTheSameWithTheSharedFormatter() {
         let readings = (0..<200).map { Self.reading(Double($0) * 61) }
         XCTAssertEqual(CO2ReadingsFile.parse(CO2ReadingsFile.csv(readings)), readings)
