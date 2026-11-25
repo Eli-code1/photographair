@@ -18,11 +18,22 @@ enum HVACCandidateDebugStore {
     static let importArgument = "-importProjectFolder"
     static let namedStoreArgument = "-uiTestingDiskStoreAt"
 
-    /// Review of task 99: the made-up CO2 readings (`-uiTestingCO2Seed`, `-seedCO2SensorSpots`) go into a room's files
-    /// only on one of these test stores, so a seed argument given by mistake can never overwrite a real room's readings.
-    static func seedsMayWriteToDisk(arguments: [String]) -> Bool {
-        arguments.contains(temporaryStoreArgument) || arguments.contains(namedStoreArgument)
+    /// Review of task 99: made-up data (`-uiTestingCO2Seed`, `-seedCO2SensorSpots`, `-seedTiltedVent`,
+    /// `-seedHVACCandidates`) goes into a store on disk only on one of these test stores, so a seed argument given by
+    /// mistake can never overwrite a real room. Second review (M2): the store in use decides, not only the arguments:
+    /// `directory`, a folder of that store, must sit in a test store this type makes in the temporary folder (a
+    /// `-uiTestingDiskStoreAt` with no usable name leaves the app on its own store). Nil `directory` is a store
+    /// without files (in memory), which may always take the seed.
+    static func seedsMayWrite(arguments: [String], directory: URL?) -> Bool {
+        guard let directory else { return true }
+        guard arguments.contains(temporaryStoreArgument) || arguments.contains(namedStoreArgument) else { return false }
+        let temporary = FileManager.default.temporaryDirectory.standardizedFileURL.path
+        let path = directory.standardizedFileURL.path
+        return testStorePrefixes.contains { path.hasPrefix(temporary + "/" + $0) }
     }
+
+    /// The names of the test stores' folders in the temporary folder (`temporaryStore`).
+    static let testStorePrefixes = ["UITestStore-", "DebugStore-"]
 
     static func temporaryStore(for arguments: [String]) -> ProjectStore? {
         if let index = arguments.firstIndex(of: namedStoreArgument), arguments.indices.contains(index + 1) {

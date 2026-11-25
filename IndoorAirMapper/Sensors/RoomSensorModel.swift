@@ -211,7 +211,7 @@ import Observation
         }
         #if DEBUG
         // Review of task 99: on a store on disk only when it is a test store, never on the app's own.
-        if directory == nil || HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: ProcessInfo.processInfo.arguments),
+        if HVACCandidateDebugStore.seedsMayWrite(arguments: ProcessInfo.processInfo.arguments, directory: directory),
            let seed = CO2ShotSeed.seed(roomID: roomID) {
             sessions = seed.sessions
             readings = seed.readings

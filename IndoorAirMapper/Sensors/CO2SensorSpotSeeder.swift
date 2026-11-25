@@ -22,7 +22,7 @@ enum CO2SensorSpotSeeder {
             let made = sessions(roomID: room.id)
             if let directory = await store.roomDirectoryURL(projectID: project.id, roomID: room.id) {
                 // Review of task 99: never into the app's own store, only a test store on disk.
-                guard HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: arguments) else {
+                guard HVACCandidateDebugStore.seedsMayWrite(arguments: arguments, directory: directory) else {
                     AppLog.record("sensor", "made-up CO2 readings not seeded: not a test store")
                     return
                 }

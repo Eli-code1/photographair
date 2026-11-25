@@ -133,26 +133,48 @@ final class RoomSensorModelTests: AppModelTestCase {
     }
 
     /// Review of task 99: a seed argument given by mistake never overwrites a room's readings on the app's own store.
+    /// Second review (M2): the store in use decides. This test's store sits outside the test stores, so even with the
+    /// test store's argument it keeps its readings; a test store made as the app makes it takes them.
     func testMadeUpReadingsGoIntoARoomsFilesOnlyOnATestStore() async throws {
         let environment = environment()
         let bundle = try await DemoClassroom.install(into: environment.projectStore)
         let file = try await roomFolder(bundle, in: environment).appendingPathComponent(CO2SessionsFile.fileName)
         let before = try? Data(contentsOf: file)
+        for arguments in [[CO2SensorSpotSeeder.launchArgument],
+                          [CO2SensorSpotSeeder.launchArgument, HVACCandidateDebugStore.temporaryStoreArgument],
+                          [CO2SensorSpotSeeder.launchArgument, HVACCandidateDebugStore.namedStoreArgument, "../"]] {
+            await CO2SensorSpotSeeder.seedIfRequested(arguments: arguments, store: environment.projectStore)
+            XCTAssertEqual(try? Data(contentsOf: file), before, "not a test store: the room's readings are as they were \(arguments)")
+        }
 
-        await CO2SensorSpotSeeder.seedIfRequested(arguments: [CO2SensorSpotSeeder.launchArgument], store: environment.projectStore)
-        XCTAssertEqual(try? Data(contentsOf: file), before, "not a test store: the room's readings are as they were")
-
-        await CO2SensorSpotSeeder.seedIfRequested(arguments: [CO2SensorSpotSeeder.launchArgument, HVACCandidateDebugStore.temporaryStoreArgument],
-                                                  store: environment.projectStore)
-        XCTAssertEqual(try CO2SessionsFile.load(from: file.deletingLastPathComponent()).count, 6, "a test store gets the made-up readings")
+        let arguments = [CO2SensorSpotSeeder.launchArgument, HVACCandidateDebugStore.temporaryStoreArgument]
+        let testStore = try XCTUnwrap(HVACCandidateDebugStore.temporaryStore(for: arguments))
+        let testBundle = try await DemoClassroom.install(into: testStore)
+        let maybeTestFolder = await testStore.roomDirectoryURL(projectID: testBundle.project.id, roomID: testBundle.room.id)
+        let testFolder = try XCTUnwrap(maybeTestFolder)
+        addTeardownBlock { try? FileManager.default.removeItem(at: testFolder.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()) }
+        await CO2SensorSpotSeeder.seedIfRequested(arguments: arguments, store: testStore)
+        XCTAssertEqual(try CO2SessionsFile.load(from: testFolder).count, 6, "a test store gets the made-up readings")
     }
 
-    func testOnlyTheTwoTestStoresTakeMadeUpReadings() {
-        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: []))
-        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [CO2ShotSeed.argument, "past"]))
-        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [HVACCandidateDebugStore.importArgument, "/a/folder"]))
-        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [HVACCandidateDebugStore.temporaryStoreArgument]))
-        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [HVACCandidateDebugStore.namedStoreArgument, "relaunch"]))
+    func testOnlyATestStoreInUseTakesMadeUpReadings() throws {
+        let temporary = FileManager.default.temporaryDirectory
+        let testRoom = temporary.appendingPathComponent("UITestStore-relaunch/Projects/A/rooms/B", isDirectory: true)
+        let debugRoom = temporary.appendingPathComponent("DebugStore-\(UUID().uuidString)/Projects/A/rooms/B", isDirectory: true)
+        let ownRoom = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+            .appendingPathComponent("Projects/A/rooms/B", isDirectory: true)
+        let named = [HVACCandidateDebugStore.namedStoreArgument, "relaunch"]
+        let fresh = [HVACCandidateDebugStore.temporaryStoreArgument]
+        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWrite(arguments: named, directory: testRoom))
+        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWrite(arguments: fresh, directory: debugRoom))
+        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWrite(arguments: [], directory: nil), "a store without files")
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWrite(arguments: [], directory: testRoom), "no test store asked for")
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWrite(arguments: named, directory: ownRoom), "the app's own store")
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWrite(arguments: [HVACCandidateDebugStore.importArgument, "/a/folder"], directory: debugRoom))
+        // A name with nothing usable makes no test store, so the app stays on its own store, which never takes a seed.
+        XCTAssertNil(HVACCandidateDebugStore.temporaryStore(for: [HVACCandidateDebugStore.namedStoreArgument, "../"]))
+        XCTAssertNil(HVACCandidateDebugStore.temporaryStore(for: [HVACCandidateDebugStore.namedStoreArgument]))
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWrite(arguments: [HVACCandidateDebugStore.namedStoreArgument, "../"], directory: ownRoom))
     }
 }
 
