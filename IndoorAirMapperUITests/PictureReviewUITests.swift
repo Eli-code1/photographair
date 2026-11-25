@@ -139,6 +139,27 @@ final class PictureReviewUITests: XCTestCase {
                       "Done decided only what a check finished: \(card.label)")
     }
 
+    /// Task 102, second review should-fix 1: the notice follows the person's taps too. With the wall picture's check still
+    /// waiting, the notice says the pictures stay on this iPad; after Deselect All every picture is marked for upload,
+    /// so the notice goes at once and the screen never says two things about where the pictures go.
+    func testDeselectAllTakesAwayTheUnfinishedNotice() {
+        let app = openRoom(extra: ["-seedPictureReviewStuckCheck", "-seedPictureReviewOpensAtOnce"])
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check, timeout: 10))
+        check.tap()
+        let notice = element("pictureReview.incompleteChecks", in: app)
+        XCTAssertTrue(notice.waitUntilExists(timeout: 15), "the grid opens after five seconds")
+        let all = element("pictureReview.allButton", in: app)
+        XCTAssertTrue(all.waitUntilExists(timeout: 5))
+        XCTAssertEqual(all.label, "Deselect All", "the unchecked wall and the sign are marked to stay on this iPad")
+        all.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '0 stay on this iPad, 3 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: notice, timeout: 5),
+                      "every picture is marked for upload, so the notice goes: \(notice.label)")
+        save("picture-review-notice-after-deselect-all")
+    }
+
     /// Task 102 (Eli, 2026-11-25): one button, as in Photos. Deselect All while any picture is marked to stay on this
     /// iPad marks every one for sharing, the sign the check held included ("We have approval for this"); Select All then
     /// keeps every one on this iPad; a single tap still changes one picture, and Done saves.

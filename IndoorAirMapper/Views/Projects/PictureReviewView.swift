@@ -222,9 +222,8 @@ struct PictureReviewView: View {
     /// (review E) a hold for a picture tapped before its answer.
     private func takeNewAnswers() {
         let book = SyncPeopleBook.load(fromDirectory: directory)
-        apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book))
         // Task 102: the notice goes once every picture nobody tapped has its answer (the same book, read once).
-        updateNotice(book: book)
+        apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book), book: book)
     }
 
     /// Task 102, review should-fix 2: the notice over the grid follows the pictures nobody tapped whose checks have no
@@ -236,17 +235,19 @@ struct PictureReviewView: View {
 
     /// Task 102: Select All or Deselect All, the person's own tap on every picture of the grid.
     private func setAll(by button: PictureReview.AllButton) {
+        let book = SyncPeopleBook.load(fromDirectory: directory)
         var next = grid
-        next.setAll(by: button, tiles: tiles.map(\.sha256), book: SyncPeopleBook.load(fromDirectory: directory))
-        apply(next)
+        next.setAll(by: button, tiles: tiles.map(\.sha256), book: book)
+        apply(next, book: book)
     }
 
     /// The person's tap on a tile or in the preview: it decides (review E: remembered as made before an answer when the
     /// picture has none yet).
     private func tap(_ sha: String, to decision: PictureDecision) {
+        let book = SyncPeopleBook.load(fromDirectory: directory)
         var next = grid
-        next.tap(sha, to: decision, book: SyncPeopleBook.load(fromDirectory: directory))
-        apply(next)
+        next.tap(sha, to: decision, book: book)
+        apply(next, book: book)
     }
 
     private var grid: PictureReview.GridMarks {
@@ -256,10 +257,13 @@ struct PictureReviewView: View {
         return grid
     }
 
-    private func apply(_ grid: PictureReview.GridMarks) {
+    /// Second review should-fix 1: the notice is worked out again with every change of the grid, the person's taps
+    /// included, from the book the change already read, so after Deselect All it never says the pictures stay.
+    private func apply(_ grid: PictureReview.GridMarks, book: SyncPeopleBook) {
         marks = grid.marks
         tapped = grid.tapped
         tappedBeforeAnAnswer = grid.tappedBeforeAnAnswer
+        updateNotice(book: book)
     }
 
     /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps and the marks of finished checks,
