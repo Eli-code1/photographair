@@ -25,7 +25,9 @@ extension AnnotateModel {
     }
 
     var highlights: [VentHighlight] {
-        guard showsHighlights, let camera = viewCamera else { return [] }
+        guard showsHighlights, let viewCamera else { return [] }
+        // Task 95's review, Low 2: the candidates are in the scan's numbers, so the camera that draws them is too.
+        let camera = TrueFloorShift.ventSearch(camera: viewCamera, shiftMeters: environment.arSessionManager.trueFloorShiftMeters)
         // Task 66: an outline tapped during the scan is drawn as marked here too.
         return VentHighlightPlanner.highlights(candidates: highlightableCandidates, camera: camera, marked: markedCandidateIDs + scanMarkIDs)
     }
