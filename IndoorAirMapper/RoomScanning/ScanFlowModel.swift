@@ -848,14 +848,16 @@ final class ScanFlowModel {
 
     /// What "Check Position" does. Call `startPositionCheck()` from a screen.
     func tryAgainToVerifyFrame() async {
-        guard case .complete(var completion) = phase, completion.frameIsLost else { return }
+        guard case .complete(let before) = phase, before.frameIsLost else { return }
         let message = await roomSession.prepareForPlacing(projectID: projectID, roomID: roomID)
-        guard case .complete = phase else { return }
+        // Audit SCAN-8: the screen's state as it is now (the question "Is it the same room?" may have been answered
+        // meanwhile); the check changes only its own fields.
+        guard case .complete(var completion) = phase else { return }
         let held = sessionManager.worldFrameState == .held
         completion.frameIsLost = !held
-        completion.offersTryAgain = sessionManager.offersTryAgainForFrame
+        completion.offersTryAgain = position.offersCheckPosition
         completion.warnings.removeAll { Self.frameMessages.contains($0) }
-        if !held, !completion.offersTryAgain {
+        if position.placingIsOver {
             // While "Check Position" is offered, the screen has its own text for it.
             completion.warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
         }
@@ -865,6 +867,8 @@ final class ScanFlowModel {
         }
         phase = .complete(completion)
     }
+        // Audit SCAN-5: only a check that gave up ends placing.
+        let position = ScanRules.completionPosition(frameHeld: held, hasGivenUp: sessionManager.hasGivenUpOnFrame)
 
     private static let frameMessages = [
         WorldFrameTexts.lostMessage, WorldFrameTexts.unverifiedMessage, WorldFrameTexts.givenUpMessage,
@@ -961,8 +965,11 @@ final class ScanFlowModel {
             let frameKeptAfterRelease = releasesCapture ? await sessionManager.releaseCaptureAndRunAnnotationAgain() : frameKept
             guard phase == .processing else { return }
             frameKept = frameKept && frameKeptAfterRelease
-            let canCheckPosition = frameKept || sessionManager.offersTryAgainForFrame
-            if !frameKept, !canCheckPosition {
+            // Audit SCAN-5: only a check that gave up ends placing; a frame that is only finding its place again
+            // (restoring after the frames stalled) still offers Check Position.
+            let position = ScanRules.completionPosition(frameHeld: frameKept, hasGivenUp: sessionManager.hasGivenUpOnFrame)
+            let canCheckPosition = position.offersCheckPosition
+            if position.placingIsOver {
                 // The scan itself is saved. While "Check Position" is offered, the screen has
                 // its own text for it.
                 warnings.append(ScanRules.completionMessageWhenPlacingIsOver)

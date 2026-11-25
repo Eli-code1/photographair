@@ -21,6 +21,19 @@ public enum ScanRules {
             && annotations.photos.isEmpty
     }
 
+    /// Audit SCAN-5: what the scan-finished screen offers about the iPad's place. Only a check that gave up
+    /// (`hasGivenUpOnFrame`) ends placing with the camera; a frame that is only finding its place again (restoring,
+    /// lost for a moment) still offers Check Position. Before, a snapshot of "Try Again is offered" was read, which is
+    /// false while the frame is restoring.
+    public struct CompletionPosition: Equatable, Sendable {
+        public var offersCheckPosition: Bool
+        public var placingIsOver: Bool
+    }
+
+    public static func completionPosition(frameHeld: Bool, hasGivenUp: Bool) -> CompletionPosition {
+        CompletionPosition(offersCheckPosition: frameHeld || !hasGivenUp, placingIsOver: !frameHeld && hasGivenUp)
+    }
+
     /// What a new scan in place renews (task 91, audit C2): the vents tapped during the scan being replaced, with their
     /// pictures. Since build 96 a tapped vent is saved the moment the scan-finished screen loads, in the coordinates of
     /// that scan. Eli: "redo vents but make sure the user knows that they've been renewed". Ask `canRescanInPlace` of
