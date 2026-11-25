@@ -18,6 +18,12 @@ enum HVACCandidateDebugStore {
     static let importArgument = "-importProjectFolder"
     static let namedStoreArgument = "-uiTestingDiskStoreAt"
 
+    /// Review of task 99: the made-up CO2 readings (`-uiTestingCO2Seed`, `-seedCO2SensorSpots`) go into a room's files
+    /// only on one of these test stores, so a seed argument given by mistake can never overwrite a real room's readings.
+    static func seedsMayWriteToDisk(arguments: [String]) -> Bool {
+        arguments.contains(temporaryStoreArgument) || arguments.contains(namedStoreArgument)
+    }
+
     static func temporaryStore(for arguments: [String]) -> ProjectStore? {
         if let index = arguments.firstIndex(of: namedStoreArgument), arguments.indices.contains(index + 1) {
             // Only letters, digits and dashes, so the name can't lead outside the temporary folder.

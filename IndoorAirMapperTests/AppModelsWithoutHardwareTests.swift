@@ -129,6 +129,29 @@ final class RoomSensorModelTests: AppModelTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         XCTAssertTrue(names.contains { $0 != CO2SessionsFile.fileName && $0.hasPrefix("co2-sessions") }, "\(names)")
     }
+
+    /// Review of task 99: a seed argument given by mistake never overwrites a room's readings on the app's own store.
+    func testMadeUpReadingsGoIntoARoomsFilesOnlyOnATestStore() async throws {
+        let environment = environment()
+        let bundle = try await DemoClassroom.install(into: environment.projectStore)
+        let file = try await roomFolder(bundle, in: environment).appendingPathComponent(CO2SessionsFile.fileName)
+        let before = try? Data(contentsOf: file)
+
+        await CO2SensorSpotSeeder.seedIfRequested(arguments: [CO2SensorSpotSeeder.launchArgument], store: environment.projectStore)
+        XCTAssertEqual(try? Data(contentsOf: file), before, "not a test store: the room's readings are as they were")
+
+        await CO2SensorSpotSeeder.seedIfRequested(arguments: [CO2SensorSpotSeeder.launchArgument, HVACCandidateDebugStore.temporaryStoreArgument],
+                                                  store: environment.projectStore)
+        XCTAssertEqual(try CO2SessionsFile.load(from: file.deletingLastPathComponent()).count, 5, "a test store gets the made-up readings")
+    }
+
+    func testOnlyTheTwoTestStoresTakeMadeUpReadings() {
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: []))
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [CO2ShotSeed.argument, "past"]))
+        XCTAssertFalse(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [HVACCandidateDebugStore.importArgument, "/a/folder"]))
+        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [HVACCandidateDebugStore.temporaryStoreArgument]))
+        XCTAssertTrue(HVACCandidateDebugStore.seedsMayWriteToDisk(arguments: [HVACCandidateDebugStore.namedStoreArgument, "relaunch"]))
+    }
 }
 
 @MainActor
