@@ -82,10 +82,43 @@ public enum CO2CatchUp {
     }
 
     /// Audit CO2UI-10: a finished reading whose minutes a read didn't find stays waiting, and the whole log came down
-    /// every 5 minutes while its sensor was heard. Each read that leaves it waiting doubles the wait, to 6 hours at most.
+    /// every 5 minutes while its sensor was heard. Each read that brought a log down and still left it waiting
+    /// doubles the wait, to 6 hours at most (`backOff`).
     public static let longestWaitForWaitingLog: TimeInterval = 6 * 3600
     public static func waitForWaitingLog(readsThatLeftItWaiting reads: Int) -> TimeInterval {
         min(minimumSecondsBetweenTries * pow(2, Double(min(max(reads, 0), 16))), longestWaitForWaitingLog)
+    }
+
+    /// Review 2, M4: a waiting reading's back-off: the reads by itself that brought a log down and still left it
+    /// waiting, and when the last of them was.
+    public struct WaitingLogBackOff: Equatable, Sendable {
+        public var reads: Int
+        public var lastRead: Date
+
+        public init(reads: Int, lastRead: Date) {
+            self.reads = reads
+            self.lastRead = lastRead
+        }
+    }
+
+    /// A reading's back-off after a read by itself. Review 2, M4: a read that brought no log down (out of range, a
+    /// timeout, a lost connection, another read under way) changes nothing, so the usual 5 minutes apply; one that
+    /// did doubles the wait while the reading still waits. Nil once it no longer waits.
+    public static func backOff(afterRead logCameDown: Bool, stillWaiting: Bool, previous: WaitingLogBackOff?, now: Date) -> WaitingLogBackOff? {
+        guard stillWaiting else { return nil }
+        guard logCameDown else { return previous }
+        return WaitingLogBackOff(reads: (previous?.reads ?? 0) + 1, lastRead: now)
+    }
+
+    /// The finished reading on this sensor to read by itself now: the oldest waiting one that isn't backing off.
+    /// Review 2, M4: a reading backing off never holds a newer one behind it; nil only when every waiting reading on
+    /// the sensor is backing off.
+    public static func waitingLogToRead(_ sessions: [CO2Session], sensorID: String, backOffs: [UUID: WaitingLogBackOff], now: Date) -> CO2Session? {
+        sessions.first { session in
+            guard session.isWaitingForLog, session.sensorID == sensorID else { return false }
+            guard let backOff = backOffs[session.id], backOff.reads > 0 else { return true }
+            return now.timeIntervalSince(backOff.lastRead) >= waitForWaitingLog(readsThatLeftItWaiting: backOff.reads)
+        }
     }
 
     public static func waitSeconds(lastTryGotNothing: Bool) -> TimeInterval {

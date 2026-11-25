@@ -55,9 +55,10 @@ import Observation
     @ObservationIgnored private var lastLiveTime: Date?
     /// What the sensors said after setup: an advertisement may still carry the old interval.
     @ObservationIgnored private var preparedIntervals: [String: Int] = [:]
+    /// Audit CO2UI-10: per finished reading, the reads by itself that brought a log down and left it waiting, for its
+    /// back-off (review 2, M4).
+    @ObservationIgnored private var waitingBackOffs: [UUID: CO2CatchUp.WaitingLogBackOff] = [:]
     /// Audit CO2UI-13: the interval a sensor gave over the connection, kept even when its setup wasn't done.
-    /// Audit CO2UI-10: per finished reading, the reads by itself that left it waiting, for its back-off.
-    @ObservationIgnored private var readsThatLeftItWaiting: [UUID: Int] = [:]
     @ObservationIgnored private(set) var reportedIntervals: [String: Int] = [:]
     /// Audit CO2UI-13: failed setups per sensor, for the sheet's line.
     private(set) var failedSetups: [String: Int] = [:]
@@ -298,12 +299,14 @@ import Observation
     }
 
     /// Downloads the sensor's log and keeps the readings between the session's start and stop. A log that
-    /// can't be read now waits: the next time the sensor is heard the iPad tries again by itself.
-    func readLog(of sessionID: UUID) async {
-        guard let session = sessions.first(where: { $0.id == sessionID }), session.stoppedAt != nil else { return }
+    /// can't be read now waits: the next time the sensor is heard the iPad tries again by itself. True when a log
+    /// came down and was kept (review 2, M4: only then does a reading still waiting back off).
+    @discardableResult
+    func readLog(of sessionID: UUID) async -> Bool {
+        guard let session = sessions.first(where: { $0.id == sessionID }), session.stoppedAt != nil else { return false }
         guard readingLogOf == nil else {
             AppLog.record("sensor", "co2 session log not read id=\(sessionID.uuidString): another log read is under way")
-            return
+            return false
         }
         readingLogOf = sessionID
         lastLogTry = CO2Clock.now()
@@ -315,8 +318,10 @@ import Observation
         do {
             let log = try await scanner.fetchHistory(of: session.sensorID)
             try keep(log, for: session)
+            return true
         } catch {
             AppLog.record("sensor", "co2 session log not read id=\(sessionID.uuidString) sensor=\(session.sensorID) reason=\(Self.reason(of: error)): \(String(describing: error))")
+            return false
         }
     }
 
@@ -406,21 +411,18 @@ import Observation
 
     /// The sensor of a finished reading whose log hasn't come in was heard: read it, nothing to tap.
     private func readWaitingLogIfDue(_ sensor: CO2SensorInRange) {
-        guard let waiting = CO2CatchUp.waitingForLog(sessions, sensorID: sensor.id) else { return }
-        // Audit CO2UI-10: reads that left this reading waiting back off.
-        if let reads = readsThatLeftItWaiting[waiting.id], reads > 0, let last = lastLogTry,
-           CO2Clock.now().timeIntervalSince(last) < CO2CatchUp.waitForWaitingLog(readsThatLeftItWaiting: reads) { return }
+        // Audit CO2UI-10: reads that brought a log down and left a reading waiting back off. Review 2, M4: the oldest
+        // waiting reading that isn't backing off, so a newer one never waits behind it.
+        guard let waiting = CO2CatchUp.waitingLogToRead(sessions, sensorID: sensor.id, backOffs: waitingBackOffs, now: CO2Clock.now()) else { return }
         let step = CO2CatchUp.step(sensorHeard: true, isBusy: logConnectionIsBusy, cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now())
         guard step == .read else { return }
         AppLog.record("sensor", "co2 session log read by itself id=\(waiting.id.uuidString) sensor=\(sensor.id)")
         waitingLogTask = Task { [weak self] in
-            await self?.readLog(of: waiting.id)
+            let logCameDown = await self?.readLog(of: waiting.id) ?? false
             guard let self else { return }
-            if self.sessions.first(where: { $0.id == waiting.id })?.isWaitingForLog == true {
-                self.readsThatLeftItWaiting[waiting.id, default: 0] += 1
-            } else {
-                self.readsThatLeftItWaiting[waiting.id] = nil
-            }
+            let stillWaiting = self.sessions.first(where: { $0.id == waiting.id })?.isWaitingForLog == true
+            self.waitingBackOffs[waiting.id] = CO2CatchUp.backOff(afterRead: logCameDown, stillWaiting: stillWaiting,
+                                                                  previous: self.waitingBackOffs[waiting.id], now: CO2Clock.now())
             self.waitingLogTask = nil
         }
     }
