@@ -25,10 +25,14 @@ public struct SetAsideScan: Codable, Equatable, Sendable {
     public var vents: [HVACAnnotation]
     /// Their pictures.
     public var photos: [PhotoAnnotation]
+    /// Review finding 5: the airflow estimate of airflow.json when vents were renewed. Its arrows belong to those vents,
+    /// in the old scan's frame, so the room keeps its airflow settings without an estimate until Review in 3D works it
+    /// out again, and the estimate comes back with the vents.
+    public var airflowEstimate: AirflowEstimate?
 
     public init(
         setAsideAt: Date, scanStatus: ScanStatus, geometrySource: GeometrySource?, scanCompletedAt: Date?,
-        vents: [HVACAnnotation], photos: [PhotoAnnotation]
+        vents: [HVACAnnotation], photos: [PhotoAnnotation], airflowEstimate: AirflowEstimate? = nil
     ) {
         self.setAsideAt = setAsideAt
         self.scanStatus = scanStatus
@@ -36,6 +40,7 @@ public struct SetAsideScan: Codable, Equatable, Sendable {
         self.scanCompletedAt = scanCompletedAt
         self.vents = vents
         self.photos = photos
+        self.airflowEstimate = airflowEstimate
     }
 }
 
@@ -61,15 +66,20 @@ public enum PreviousScanHold {
         guard room.scanStatus != .notScanned || geometry != nil else { return nil }
         let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
         let renewal = ScanRules.rescanRenewal(of: annotations, scanCompletedAt: room.scanCompletedAt)
+        var airflow = renewal.vents.isEmpty ? nil : try await store.loadAirflow(projectID: projectID, roomID: roomID)
         let setAside = SetAsideScan(
             setAsideAt: date, scanStatus: room.scanStatus, geometrySource: room.geometrySource, scanCompletedAt: room.scanCompletedAt,
-            vents: renewal.vents, photos: renewal.photos
+            vents: renewal.vents, photos: renewal.photos, airflowEstimate: airflow?.estimate
         )
         try await store.setAsideScan(
             photos: renewal.photos.map(\.relativePath), record: JSONCoding.encoder().encode(setAside), projectID: projectID, roomID: roomID
         )
         if !renewal.vents.isEmpty {
             try await store.saveAnnotations(renewal.remaining, projectID: projectID)
+        }
+        if airflow?.estimate != nil {
+            airflow?.estimate = nil
+            if let airflow { try await store.saveAirflow(airflow, projectID: projectID) }
         }
         return setAside
     }
@@ -100,6 +110,13 @@ public enum PreviousScanHold {
             }
             try await store.dropSetAsideScan(projectID: projectID, roomID: roomID)
             return SetAsideScan(setAsideAt: date, scanStatus: .complete, geometrySource: nil, scanCompletedAt: nil, vents: [], photos: [])
+        }
+        if let estimate = held.airflowEstimate {
+            var airflow = try await store.loadAirflow(projectID: projectID, roomID: roomID)
+            if airflow.estimate == nil {
+                airflow.estimate = estimate
+                try await store.saveAirflow(airflow, projectID: projectID)
+            }
         }
         if !held.vents.isEmpty || !held.photos.isEmpty {
             var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)

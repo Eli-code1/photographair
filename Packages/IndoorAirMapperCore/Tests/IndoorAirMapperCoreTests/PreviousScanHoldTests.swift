@@ -311,6 +311,25 @@ class PreviousScanHoldTests: ProjectStoreTestCase {
         }
     }
 
+    func testTheAirflowOfRenewedVentsIsSetAsideAndComesBack() async throws {
+        // Review finding 5: airflow.json kept the renewed vents' arrows in the old scan's frame, and an export wrote them.
+        for store in stores() {
+            let room = try await scannedRoom(in: store)
+            var airflow = AirflowDocument(roomID: room.roomID)
+            airflow.estimate = AirflowEstimate(arrows: [], streamlines: [], generatedAt: now)
+            try await store.saveAirflow(airflow, projectID: room.projectID)
+
+            _ = try await beginNewScan(room)
+            let during = try await store.loadAirflow(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertNil(during.estimate, "\(store)")
+            XCTAssertEqual(during.settings, airflow.settings, "the settings stay")
+
+            _ = try await PreviousScanHold.putBack(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(90))
+            let back = try await store.loadAirflow(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(back.estimate, airflow.estimate, "\(store)")
+        }
+    }
+
     func testASettingAsideThatStopsHalfWayLeavesTheScanInPlace() async throws {
         // Review finding 8: a rename that failed in the middle left some files in the folder, and the put back then
         // deleted the ones that were never moved.
