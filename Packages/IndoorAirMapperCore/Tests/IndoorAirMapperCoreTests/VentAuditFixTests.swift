@@ -422,4 +422,15 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertEqual(request.suggestions.map(\.intakePosition), advisor.suggestions.filter { !$0.needsStand }.map(\.intakePosition))
         XCTAssertFalse(request.suggestions.contains { $0.needsStand })
     }
+
+    // MARK: VENT-7. Settling a row settles every candidate the list folded into it
+
+    func testTheSiblingPartsOfAJoinedRowAreFoundWithIt() throws {
+        let left = inCeiling(x: 0.425, width: 0.17, height: 0.07, grille: 0.64, sightings: 50)
+        let right = inCeiling(x: 0.575, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        let elsewhere = inCeiling(x: 1.5, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        let row = try XCTUnwrap(HVACCandidateSelection.select([left, right, elsewhere], rules: nil).kept.first { $0.id == left.id })
+        XCTAssertEqual(row.widthMeters, 0.32, accuracy: 0.005, "the row is the whole register")
+        XCTAssertEqual(HVACCandidateSelection.foldedInto(row, among: [left, right, elsewhere]).map(\.id), [right.id])
+    }
 }

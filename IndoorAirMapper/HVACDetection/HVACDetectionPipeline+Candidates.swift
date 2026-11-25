@@ -85,6 +85,11 @@ extension HVACDetectionPipeline {
         _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
         roomMemory.tracker.suppress(HVACResolvedSpot(candidate: candidate))
         roomMemory.carried.removeAll { $0.id == candidate.id }
+        // Audit VENT-7: its parts and second sightings go with it.
+        for sibling in HVACCandidateSelection.foldedInto(candidate, among: roomMemory.listed) {
+            roomMemory.tracker.remove(candidateID: sibling.id)
+            roomMemory.carried.removeAll { $0.id == sibling.id }
+        }
         if !roomMemory.dismissed.contains(where: { $0.id == candidate.id }) { roomMemory.dismissed.append(candidate) }
         memory[roomID] = roomMemory
         publish(for: room)
@@ -219,6 +224,11 @@ extension HVACDetectionPipeline {
             // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
             roomMemory.tracker.suppress(HVACResolvedSpot(candidate: row.candidate))
             roomMemory.carried.removeAll { $0.id == candidateID }
+            // Audit VENT-7: the candidates the list folded into this row are settled with it.
+            for sibling in HVACCandidateSelection.foldedInto(row.candidate, among: roomMemory.listed) {
+                roomMemory.tracker.remove(candidateID: sibling.id)
+                roomMemory.carried.removeAll { $0.id == sibling.id }
+            }
             roomMemory.carriedThumbnails.removeAll { $0.candidateID == candidateID }
             memory[roomID] = roomMemory
             publish(for: room)

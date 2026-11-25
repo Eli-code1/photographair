@@ -47,6 +47,14 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         self.behindFurniture = behindFurniture
     }
 
+    /// Audit VENT-7: the other candidates the list folded into `row` (its parts, the same thing seen again): the same
+    /// thing as the row by `HVACResolvedSpot`. Settling the row (Vent, Not a Vent, the X) settles them too, so a
+    /// sibling part does not come back as a candidate of its own.
+    public static func foldedInto(_ row: HVACCandidate, among candidates: [HVACCandidate]) -> [HVACCandidate] {
+        let spot = HVACResolvedSpot(candidate: row)
+        return candidates.filter { $0.id != row.id && spot.isSameThing(as: $0) }
+    }
+
     public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?, marked: Set<UUID> = []) -> HVACCandidateSelection {
         select(candidates, rules: HVACCandidateRoomRules(geometry: geometry), marked: marked)
     }
