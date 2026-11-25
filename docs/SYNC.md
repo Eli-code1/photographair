@@ -308,12 +308,27 @@ The checks start as early as they can (`PicturePrecheck`):
   Mode and a warm iPad don't, as on the screen itself, which always looked then).
 - After a scan the camera stopping starts the pass, as before; the room screen counts down as each picture is done.
 
-Build 92 marked a picture the screen hadn't finished checking after 5 seconds for upload. A picture now reaches the grid
-without an answer only when no check could read it or it came in just then, so it stays on the iPad until the person
-allows it (`PictureReview.markWithoutAnAnswer`, "The iPad didn't finish checking some pictures for people or text, so
-they stay on this iPad. Tap one to allow it after you look."). A people check that can't answer keeps the picture
-whatever the text check says, so the screen skips the text check for it. None of this lets a picture go: every one still
-waits for a person's look and Done.
+#### Six pictures went to the lab by mistake (bughunt-pictures-sync.md, item 1)
+
+On build 96 Review Pictures turned every picture its checks hadn't finished into "Will upload" after 5 seconds (build 92's
+choice), read the look ahead's answers only when it opened, and Done wrote every tile's mark as the person's decision,
+defaults included; `SyncPeopleBook.lets` trusted any "send". Tonight 6 pictures that had to stay went to the lab (2 with
+Eli's arm, 4 with text). Now:
+
+| What | How |
+|---|---|
+| A picture without an answer of the checks never becomes "send" | it shows as staying (`PictureReview.markWithoutAnAnswer`), with "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look." The 5 seconds count from the listing, and the screen's own check always runs |
+| Answers that come while the screen is open are picked up | the look ahead's (`PictureReview.marksWithNewAnswers`, on each picture it checks) and the screen's own, after the 5 seconds too; a picture the person tapped keeps their mark |
+| Done records only a finished check's mark or the person's own tap | `PictureReview.done`, from the newest book; a picture with neither stays undecided and waits. The flight recorder gets one line with counts only: "picture marks saved: stays=2 send=39 chosenByThePerson=3 leftWaiting=0" |
+| The checks hold a picture even under "send" | `lets` needs "send" and either both checks found nothing or the picture is in `chosenByThePerson` (the person's own tap on a tile or the preview's buttons, kept in `people-check.json`). A "send" the checks haven't confirmed gets its look from the look ahead (`needsALook`), then goes if both find nothing and stays if one finds something |
+| The screen's own check keeps each answer as it finds it | so a Done while it still checks sees it |
+
+A people check that can't answer keeps the picture whatever the text check says, so the screen skips the text check for
+it. `people-check.json` from build 96 and before has no `chosenByThePerson`, so it can't tell a tap from a default: every
+older "send" is treated as nobody's tap. One on a picture a check flagged stays on the iPad (also a deliberate tap from
+then: the person can't allow it again on the screen, since decided pictures don't show there, bughunt item 5); one with a
+check missing waits for the look ahead. The 6 files of room Eli3 and their Pictures rows are already at the lab and need
+deleting there by hand: the app's key can't delete.
 
 The first load is faster too: the people model runs on the iPad's graphics chip (`PersonDetectorModel.computeUnits`,
 `.cpuAndGPU`), not the Neural Engine. Measured on the Mac with a fresh copy of the model for each load (buildq
@@ -325,6 +340,12 @@ the 4,768 public test photos of task 84 (buildq 8yewoxes8) the app's own check g
 1,000 people photos caught (981 before), 81 of 2,294 home pictures held (82); the five that changed scored within 0.02
 of the 0.5 cutoff, two each way. The iPad's own first load can't be measured from here: the flight recorder's line
 "people check model loaded ms=... units=gpu" says it on the next install.
+
+Since bughunt-scan-ar.md bug 3 (the camera stalled during "Processing room scan" while a model loaded), the people model's
+load starts only with no camera screen showing (`PicturePrecheckRule.startsThePeopleModelLoad`): at launch when
+`ARSessionManager.activeRoomID` is nil (the same sign the sync and the look ahead use for "a camera screen shows"), else
+the moment it turns nil (`RootView`). A pass waits for the load without starting it. A load that started before a scan
+can't be stopped halfway, but on the graphics chip it takes seconds, not 90.
 
 ## When the iPad sends (`SyncPolicy`)
 
