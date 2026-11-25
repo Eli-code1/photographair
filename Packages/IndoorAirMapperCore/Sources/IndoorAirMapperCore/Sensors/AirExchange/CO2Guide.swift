@@ -111,15 +111,41 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
             for index in corners.indices { edges.append((corners[index], corners[(index + 1) % corners.count])) }
         }
         guard !edges.isEmpty else { return nil }
-        let rooms = patch.points.map { point in edges.map { Self.squareDistance(local(point), to: $0) }.min() ?? 0 }
+        let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse)
+        let rooms = candidates.map { point in edges.map { Self.squareDistance(local(point), to: $0) }.min() ?? 0 }
         guard let most = rooms.max() else { return nil }
-        let tied = patch.points.indices.filter { rooms[$0] >= most - 1e-4 }
-        let middle = tied.map { patch.points[$0] }.reduce(SIMD3<Float>(repeating: 0), +) / Float(tied.count)
-        guard let pick = tied.min(by: { simd_distance(patch.points[$0], middle) < simd_distance(patch.points[$1], middle) }),
+        let tied = candidates.indices.filter { rooms[$0] >= most - 1e-4 }
+        let middle = tied.map { candidates[$0] }.reduce(SIMD3<Float>(repeating: 0), +) / Float(tied.count)
+        guard let pick = tied.min(by: { simd_distance(candidates[$0], middle) < simd_distance(candidates[$1], middle) }),
               most >= neededRoomMeters - 1e-4 else { return nil }
-        return MonitorPlacementTarget(position: patch.points[pick], alongX: Self.level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
+        return MonitorPlacementTarget(position: candidates[pick], alongX: Self.level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
                                       objectID: patch.objectID, patchIndex: index, roomMeters: most,
                                       areaSquareMeters: patch.areaSquareMeters, isBest: patch.isBest)
+    }
+
+    /// Review m3: where the sensor's middle may go. The cells' middles, and the points half a cell along and across
+    /// from them that lie on the patch (the cells' shared edges and corners), so a patch two cells across (10 cm,
+    /// the footprint with its margin) holds the sensor on the line between them.
+    static func candidates(in patch: MonitorPlacementPatch, matrix: simd_float4x4, inverse: simd_float4x4) -> [SIMD3<Float>] {
+        let locals = patch.points.map { inverse * SIMD4<Float>($0, 1) }
+        func halfStep(_ values: [Float]) -> Float? {
+            let sorted = Set(values.map { ($0 * 10_000).rounded() / 10_000 }).sorted()
+            let gaps = zip(sorted, sorted.dropFirst()).map { $1 - $0 }.filter { $0 > 1e-3 }
+            return gaps.min().map { $0 / 2 }
+        }
+        let alongX = [Float(0)] + (halfStep(locals.map(\.x)).map { [$0] } ?? [])
+        let alongZ = [Float(0)] + (halfStep(locals.map(\.z)).map { [$0] } ?? [])
+        var result = patch.points
+        for local in locals {
+            for dx in alongX {
+                for dz in alongZ where dx != 0 || dz != 0 {
+                    let world = matrix * SIMD4<Float>(local.x + dx, local.y, local.z + dz, 1)
+                    let point = SIMD3(world.x, world.y, world.z)
+                    if patch.rectangles.contains(where: { $0.contains(point) }) { result.append(point) }
+                }
+            }
+        }
+        return result
     }
 
     /// Every target of the room: the best patch first, then the rest by area (the scan's order for equal ones), or

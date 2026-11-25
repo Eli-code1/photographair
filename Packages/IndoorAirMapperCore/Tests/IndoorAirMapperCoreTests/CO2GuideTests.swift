@@ -35,7 +35,7 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertFalse(patch.rectangles.contains { $0.contains(average) }, "the made-up L's average lies outside it")
         let target = try XCTUnwrap(MonitorPlacementTarget.target(in: patch, index: 0))
         XCTAssertTrue(patch.rectangles.contains { $0.contains(target.position) }, "inside the L")
-        XCTAssertEqual(target.roomMeters, 0.125, accuracy: 0.002, "a middle cell of a 30 cm bar of 5 cm cells")
+        XCTAssertEqual(target.roomMeters, 0.15, accuracy: 0.002, "the middle line of a 30 cm bar of 5 cm cells, between two cells (review m3)")
         XCTAssertTrue(SensorGhost.fits(at: target.position, alongX: target.alongX, in: patch))
         XCTAssertEqual(target.position.y, 0.75, accuracy: 1e-4, "on the top")
         XCTAssertEqual(target.objectID, top.id)
@@ -48,6 +48,23 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertNil(MonitorPlacementTarget.target(in: strip, index: 0), "8 cm deep is less than the footprint with its margin")
         let enough = try XCTUnwrap(patches(on: try table(width: 0.3, depth: 0.15)) { _, _ in true }.first)
         XCTAssertNotNil(MonitorPlacementTarget.target(in: enough, index: 0), "15 cm deep holds 7 cm with 1.5 cm all round")
+    }
+
+    /// Review m3: the room was measured from the 5 cm cells' middles, so a patch needed three cells (15 cm) across, not
+    /// the 10 cm the rule names. A narrow shelf two cells deep holds the sensor on the line between its cells.
+    func testAPatchTwoCellsAcrossHoldsTheSensorBetweenItsCells() throws {
+        let shelf = try XCTUnwrap(patches(on: try table(width: 0.4, depth: 0.10)) { _, _ in true }.first)
+        let target = try XCTUnwrap(MonitorPlacementTarget.target(in: shelf, index: 0), "10 cm holds 7 cm with 1.5 cm a side")
+        XCTAssertEqual(target.position.z, 0, accuracy: 1e-4, "on the line between the two rows of cells")
+        XCTAssertEqual(target.roomMeters, 0.05, accuracy: 1e-3)
+        XCTAssertTrue(SensorGhost.fits(at: target.position, alongX: target.alongX, in: shelf))
+        let square = try XCTUnwrap(patches(on: try table(width: 0.10, depth: 0.10)) { _, _ in true }.first)
+        let middle = try XCTUnwrap(MonitorPlacementTarget.target(in: square, index: 0), "two by two cells, 10 cm square")
+        XCTAssertEqual(middle.position.x, 0, accuracy: 1e-4, "its middle, where the four cells meet")
+        XCTAssertEqual(middle.position.z, 0, accuracy: 1e-4)
+        let spots = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: [], objects: [try table(width: 0.6, depth: 0.10)],
+                                                                      capturedAt: Date(timeIntervalSince1970: 0)), vents: [])
+        XCTAssertEqual(spots.patches.count, 1, "the shelf is offered")
     }
 
     func testTheTargetOfAPatchWithAHoleStaysOutOfTheHole() throws {
