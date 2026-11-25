@@ -158,6 +158,81 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         }
     }
 
+    /// Task 94 (code audit SYNC-17, review finding 1): the same as `update`, but a book that is there and can't be
+    /// decoded (damaged, or written by a newer build) is copied aside as `people-check.unreadable-<time>.json` and a new
+    /// one is started with every "stays" of the old one, and their taps, so a "stays" is never undone. A file that can't
+    /// be read just now throws `Unreadable` as `update` does, and nothing is set aside. Returns the set-aside copy, nil
+    /// when the book was read as it is.
+    @discardableResult
+    public static func updateSettingAsideIfUndecodable(inDirectory directory: URL, _ change: (inout SyncPeopleBook) -> Void) throws -> URL? {
+        try writeLock.withLock {
+            let url = directory.appendingPathComponent(fileName)
+            var book = SyncPeopleBook()
+            var setAside: URL?
+            if FileManager.default.fileExists(atPath: url.path) {
+                guard let data = try? Data(contentsOf: url) else { throw Unreadable() }
+                if let read = try? JSONCoding.decoder().decode(SyncPeopleBook.self, from: data) {
+                    book = read
+                } else {
+                    let kept = staysKept(inUndecodable: data)
+                    for sha in kept.stays { book.decisions[sha] = .stays }
+                    book.chosenByThePerson = kept.tapped
+                    let aside = try copyAside(data, inDirectory: directory)
+                    setAside = aside
+                }
+            }
+            change(&book)
+            do {
+                try book.save(toDirectory: directory)
+            } catch {
+                // The old book is still in its place, so the copy isn't needed.
+                if let setAside { try? FileManager.default.removeItem(at: setAside) }
+                throw error
+            }
+            return setAside
+        }
+    }
+
+    /// The "stays" decisions of a book this build can't decode, and which of them the person tapped. A book that is JSON
+    /// (a newer build's) is read by its keys; a damaged one is searched for `"<hash>": "stays"`, so whatever of it is
+    /// still there counts.
+    static func staysKept(inUndecodable data: Data) -> (stays: Set<String>, tapped: Set<String>) {
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let decisions = object["decisions"] as? [String: Any] ?? [:]
+            let stays = Set(decisions.compactMap { sha, value in value as? String == PictureDecision.stays.rawValue ? sha : nil })
+            let chosen = Set((object["chosenByThePerson"] as? [Any] ?? []).compactMap { $0 as? String })
+            return (stays, stays.intersection(chosen))
+        }
+        let text = String(decoding: data, as: UTF8.self)
+        let stays = Set(matches(of: #""([^"\\]+)"\s*:\s*"stays""#, in: text))
+        var chosen: Set<String> = []
+        for list in matches(of: #""chosenByThePerson"\s*:\s*\[([^\]]*)"#, in: text) {
+            chosen.formUnion(matches(of: #""([^"\\]+)""#, in: list))
+        }
+        return (stays, stays.intersection(chosen))
+    }
+
+    /// The first group of each match.
+    private static func matches(of pattern: String, in text: String) -> [String] {
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return expression.matches(in: text, range: range).compactMap { match in
+            Range(match.range(at: 1), in: text).map { String(text[$0]) }
+        }
+    }
+
+    private static func copyAside(_ data: Data, inDirectory directory: URL) throws -> URL {
+        let stem = "people-check.unreadable-\(Int(Date().timeIntervalSince1970))"
+        var aside = directory.appendingPathComponent(stem + ".json")
+        var number = 2
+        while FileManager.default.fileExists(atPath: aside.path) {
+            aside = directory.appendingPathComponent("\(stem)-\(number).json")
+            number += 1
+        }
+        try data.write(to: aside, options: .withoutOverwriting)
+        return aside
+    }
+
     /// What the checks found, added where the book has nothing yet. Never a decision.
     mutating func add(_ found: PictureLook, sha256: String) {
         if verdicts[sha256] == nil, let verdict = found.verdict { verdicts[sha256] = verdict }
@@ -495,26 +570,23 @@ public enum PictureReview {
         return book.checksFoundNothing(sha256: sha) ? .send : nil
     }
 
-    /// Task 94 (code audit SYNC-17): a book that can't be read (damaged, or written by a newer build) is set aside under
-    /// another name and a new one is started, so Done doesn't fail for good. Returns where it was set aside, nil when
-    /// the book was read as it is. A new book lets nothing go that a person hasn't decided again.
+    /// Task 94 (code audit SYNC-17): a book that can't be decoded (damaged, or written by a newer build) is set aside under
+    /// another name and a new one is started, so Done doesn't fail for good. Review finding 1: the new book keeps every
+    /// "stays" of the old one, and a book that can't be read just now throws as before. Returns where it was set aside,
+    /// nil when the book was read as it is. A new book lets nothing go that a person hasn't decided again.
+    ///
+    /// A "stays" is never undone by a mark: only the person's own tap at this Done changes it.
     @discardableResult
     public static func record(_ done: Done, directory: URL) throws -> URL? {
         guard !done.decisions.isEmpty else { return nil }
-        var setAside: URL?
-        if SyncPeopleBook.loadIfReadable(fromDirectory: directory) == nil {
-            let book = directory.appendingPathComponent(SyncPeopleBook.fileName)
-            let aside = directory.appendingPathComponent("people-check.unreadable-\(Int(Date().timeIntervalSince1970)).json")
-            try FileManager.default.moveItem(at: book, to: aside)
-            setAside = aside
-        }
-        try SyncPeopleBook.update(inDirectory: directory) { book in
-            book.decisions.merge(done.decisions) { _, new in new }
-            for sha in done.decisions.keys {
-                if done.chosenByThePerson.contains(sha) { book.chosenByThePerson.insert(sha) } else { book.chosenByThePerson.remove(sha) }
+        return try SyncPeopleBook.updateSettingAsideIfUndecodable(inDirectory: directory) { book in
+            for (sha, decision) in done.decisions {
+                let tapped = done.chosenByThePerson.contains(sha)
+                if !tapped && book.decisions[sha] == .stays { continue }
+                book.decisions[sha] = decision
+                if tapped { book.chosenByThePerson.insert(sha) } else { book.chosenByThePerson.remove(sha) }
             }
         }
-        return setAside
     }
 
     /// The flight recorder's line at Done: counts only.
