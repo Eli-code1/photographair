@@ -327,9 +327,11 @@ Eli's arm, 4 with text). Now:
 
 A people check that can't answer keeps the picture whatever the text check says, so the screen skips the text check for
 it. `people-check.json` from build 96 and before has no `chosenByThePerson`, so it can't tell a tap from a default: every
-older "send" is treated as nobody's tap. One on a picture a check flagged stays on the iPad (also a deliberate tap from
-then: the person can't allow it again on the screen, since decided pictures don't show there, bughunt item 5); one with a
-check missing waits for the look ahead. The 6 files of room Eli3 and their Pictures rows are already at the lab and need
+older "send" is treated as nobody's tap. Eli's choice for those ("Ask again"): reading a `people-check.json` of build 96
+or before (no `chosenByThePerson`), a "send" the checks don't back up (a person or text found, or a check missing) becomes
+undecided, so the picture shows again on Review Pictures with its check marks on and the person decides once more. A
+"send" both checks back up stands, a "stays" is never undone, and the change is saved with the book's next write. A
+picture that already went stays at the lab: the app can't delete there. The 6 files of room Eli3 and their Pictures rows are already at the lab and need
 deleting there by hand: the app's key can't delete.
 
 The first load is faster too: the people model runs on the iPad's graphics chip (`PersonDetectorModel.computeUnits`,

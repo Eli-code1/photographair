@@ -62,7 +62,17 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         verdicts = try container.decodeIfPresent([String: SyncPeopleVerdict].self, forKey: .verdicts) ?? [:]
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
         textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
-        chosenByThePerson = try container.decodeIfPresent(Set<String>.self, forKey: .chosenByThePerson) ?? []
+        if let chosen = try container.decodeIfPresent(Set<String>.self, forKey: .chosenByThePerson) {
+            chosenByThePerson = chosen
+        } else {
+            // Task 88, Eli's choice ("Ask again"): a book of build 96 or before can't tell a tap from a default, so a
+            // "send" the checks don't back up becomes undecided. The picture shows again in Review Pictures with its
+            // check marks on, and the person decides once more. A "stays" is never undone. Saved with the next change.
+            chosenByThePerson = []
+            for (sha, decision) in decisions where decision == .send && !checksFoundNothing(sha256: sha) {
+                decisions[sha] = nil
+            }
+        }
         let looks = try container.decodeIfPresent(Int.self, forKey: .textCheckLooks) ?? 3
         if looks < PictureLooks.quarterTurns.count {
             textBoxCounts = textBoxCounts.filter { sha, count in count > 0 || decisions[sha] != nil }

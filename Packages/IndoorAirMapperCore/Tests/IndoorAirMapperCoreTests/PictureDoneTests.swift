@@ -166,3 +166,53 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertFalse(PicturePrecheckRule.startsThePeopleModelLoad(cameraRuns: true))
     }
 }
+
+/// Task 88, Eli's choice for older decisions ("Ask again"): builds up to 96 couldn't tell a tap from a default, so an
+/// older "send" the checks don't back up becomes undecided. The picture shows again in Review Pictures with its check
+/// marks on, and the person decides once more.
+final class OlderSendDecisionsTests: XCTestCase {
+    private let older = #"""
+    {"schemaVersion":2,
+     "verdicts":{"clean":"noPeople","arm":"showsPeople","sign":"noPeople","kept":"showsPeople"},
+     "textBoxCounts":{"clean":0,"arm":0,"sign":1,"kept":0},
+     "decisions":{"clean":"send","arm":"send","sign":"send","unchecked":"send","kept":"stays"}}
+    """#
+
+    func testAnOlderSendTheChecksDontBackUpIsAskedAgain() throws {
+        let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: Data(older.utf8))
+        XCTAssertEqual(book.decisions["clean"], .send, "both checks found nothing: it stands")
+        XCTAssertNil(book.decisions["arm"], "a person found: asked again")
+        XCTAssertNil(book.decisions["sign"], "text found: asked again")
+        XCTAssertNil(book.decisions["unchecked"], "no check: asked again")
+        XCTAssertEqual(book.decisions["kept"], .stays, "a stay is never undone")
+        XCTAssertEqual(book.verdicts["arm"], .showsPeople, "the check marks stay on for the screen")
+        XCTAssertEqual(book.textBoxCounts["sign"], 1)
+    }
+
+    func testThePicturesShowAgainInReviewPicturesWithTheirMarks() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("ask-again")
+        let photos = directory.appendingPathComponent("photos", isDirectory: true)
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        try Data("an arm at the edge".utf8).write(to: photos.appendingPathComponent("arm.jpg"))
+        try Data("an empty wall".utf8).write(to: photos.appendingPathComponent("wall.jpg"))
+        let arm = PictureReview.pictures(inRoomDirectory: directory).first { $0.relativePath.hasSuffix("arm.jpg") }!.sha256
+        let wall = PictureReview.pictures(inRoomDirectory: directory).first { $0.relativePath.hasSuffix("wall.jpg") }!.sha256
+        let text = #"{"schemaVersion":2,"verdicts":{"\#(arm)":"showsPeople","\#(wall)":"noPeople"},"textBoxCounts":{"\#(arm)":0,"\#(wall)":0},"decisions":{"\#(arm)":"send","\#(wall)":"send"}}"#
+        try Data(text.utf8).write(to: directory.appendingPathComponent(SyncPeopleBook.fileName))
+        let waiting = PictureReview.waiting(inRoomDirectory: directory)
+        XCTAssertEqual(waiting.map(\.sha256), [arm], "only the picture the checks don't back up")
+        XCTAssertEqual(PictureReview.cachedMarks(for: waiting, directory: directory)[arm], .stays, "with its mark on")
+        XCTAssertFalse(SyncPeopleBook.load(fromDirectory: directory).lets(sha256: arm), "and it doesn't go meanwhile")
+    }
+
+    /// A book this build wrote keeps its decisions as they are: Done records only taps and finished checks now.
+    func testABookOfThisBuildIsLeftAsItIs() throws {
+        var book = SyncPeopleBook()
+        book.decisions["arm"] = .send
+        book.verdicts["arm"] = .showsPeople
+        book.chosenByThePerson = ["arm"]
+        let read = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: JSONCoding.encoder().encode(book))
+        XCTAssertEqual(read.decisions["arm"], .send, "the person tapped it in this build")
+        XCTAssertTrue(read.lets(sha256: "arm"))
+    }
+}
