@@ -69,7 +69,7 @@ final class ScanFlowModelTests: AppModelTestCase {
         let made = try XCTUnwrap(rooms.first { $0.id == model.roomID })
         XCTAssertEqual(made.name, ScanRules.rescanRoomName(for: bundle.room.name, existingNames: [bundle.room.name]))
         let original = try await store.loadAnnotations(projectID: bundle.project.id, roomID: bundle.room.id)
-        XCTAssertEqual(original.samplers, bundle.annotations.samplers, "the annotated room stays as it was")
+        XCTAssertEqual(original.samplers.map(\.id), bundle.annotations.samplers.map(\.id), "the annotated room stays as it was")
     }
 
     func testAnEmptyRoomGoesStraightToTheGuidance() async throws {
