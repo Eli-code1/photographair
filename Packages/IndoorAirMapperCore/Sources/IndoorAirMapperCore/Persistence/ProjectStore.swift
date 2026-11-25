@@ -56,7 +56,8 @@ public actor ProjectStore: ProjectStoring {
                     hvacCount: rooms.reduce(0) { $0 + $1.hvacCount }
                 ))
             } catch {
-                unreadable += 1
+                // Review of task 98: a folder without its project.json (a create that failed) holds no project to speak of.
+                if disk.isRegularFile(disk.projectFile(id)) { unreadable += 1 }
                 AppLog.persistence.error("Skipped project \(id.uuidString, privacy: .public) while listing: \(String(describing: error), privacy: .public)")
             }
         }
@@ -278,7 +279,9 @@ public actor ProjectStore: ProjectStoring {
             do {
                 room = try readRoom(projectID: project.id, roomID: roomID)
             } catch {
-                unreadable += 1
+                // Review of task 98: an id whose room.json is gone (a kill during an older delete, `dropDanglingRoomIDs`)
+                // was deleted by the person and has no files, so it isn't counted.
+                if disk.isRegularFile(disk.roomFile(project.id, roomID)) { unreadable += 1 }
                 AppLog.persistence.error("Skipped room \(roomID.uuidString, privacy: .public) while listing: \(String(describing: error), privacy: .public)")
                 return nil
             }

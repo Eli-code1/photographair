@@ -38,6 +38,24 @@ final class UnreadableListTests: ProjectStoreTestCase {
         XCTAssertEqual(projects.projects.first?.roomCount, 1)
     }
 
+    /// Review of task 98: a room id whose room.json is gone (left after a kill during an older delete) or a project
+    /// folder without its project.json (a create that failed) has no files to speak of, so it isn't counted.
+    func testAnIDWithNoFileIsNotCounted() async throws {
+        let store = makeStore()
+        let (project, kept) = try await makeProjectAndRoom(store)
+        let deleted = try await store.createRoom(projectID: project.id, name: "Room 215")
+        try FileManager.default.removeItem(at: roomFolder(project.id, deleted.id))
+        let empty = projectFolder(UUID())
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+
+        let rooms = try await makeStore().roomListing(projectID: project.id)
+        XCTAssertEqual(rooms.rooms.map(\.room.id), [kept.id])
+        XCTAssertEqual(rooms.unreadable, 0, "the deleted room has no files")
+        let projects = try await makeStore().projectListing()
+        XCTAssertEqual(projects.projects.map(\.project.id), [project.id])
+        XCTAssertEqual(projects.unreadable, 0, "the empty folder holds no project")
+    }
+
     func testNothingLeftOutSaysNothing() async throws {
         let store = makeStore()
         let (project, _) = try await makeProjectAndRoom(store)
