@@ -229,8 +229,11 @@ final class CO2DesignShotsUITests: XCTestCase {
         // Task b85j: nobody in the room and no fall to read, so the new method's reason, not CAiMIRA's refusal.
         let note = element("co2.air.noRate", in: app)
         XCTAssertTrue(note.waitUntilExists(timeout: 30))
-        // Build 84: the line says what to do next time.
-        XCTAssertTrue(note.label.contains("close the door and leave the room for about 2 hours"), note.label)
+        // Build 84: the line says what to do next time. Build 97 (audit SENS-2, Eli's "Ask about people"): with nobody
+        // named, the rise in this reading is far faster than no one could make it, so the page asks about people instead;
+        // a count there lets the rise give an answer.
+        XCTAssertTrue(note.label.contains("close the door and leave the room for about 2 hours")
+                      || note.label.contains("Were more people in the room?"), note.label)
         both("14-past-refused-by-the-fit")
         back(app)
         // The reason is still there after reopening.

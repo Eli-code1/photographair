@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-24 (build 96 archived locally from build-2, tag build-96, after the release gate on the Mac Studio: every package test with quiet skips switched off and the full screen suite, every failure passed alone, then a second check of the package suite and 16 vent, scan and notes screen classes on the final tip; build 96: the people check of Check Pictures runs RF-DETR Nano with its standard COCO weights (Apache 2.0) instead of Apple's people requests (on Eli's rooms 1 held picture instead of 34; 981 of 1,000 people pictures caught against 955), scan outlines need the vent model's sightings (Apple's rectangle search alone outlined posters and frames since the MobileCLIP look went in build 88), and a vent tapped during the scan is always kept, even while the check after the scan holds placing (Eli's choice); build 95 was skipped by Eli; TestFlight uploads are Eli's call, by Organizer or Codex; messages signed by Codex are not Eli's approval; nothing goes to the store; no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-25 (build 97 from build-2 after the release gate: every package test with quiet skips off, the app unit tests and the full screen suite, failures rerun alone; build 97 fixes the bug hunts of 2026-11-24 and an independent full audit (CODE-AUDIT-2026-11-24.md): Review Pictures never sends an unchecked or flagged picture without the person's own tap (6 such pictures reached the lab on 2026-11-24 and must be deleted there by hand), Scan Again renews the vents tapped in the scan it replaces and keeps the earlier scan on disk, the check after the scan no longer calls furnished rooms misaligned, vent model boxes get a slant from depth, only what the vent model saw twice (or a tapped or brought-back one) is outlined or offered, policy version 4 (Apple Maps street and town), the CO2 page asks about people when the rise is too big for the count, the infection estimate counts each visit; every branch had an independent review before merging; Eli kept the lab key in the app as is; TestFlight uploads are Eli's call; messages signed by Codex are not Eli's approval; nothing goes to the store; no lab writes and no `-syncTestAgainstLab`; archive only with Scripts/build-photographair.sh and check it with Scripts/check-app-bundle.sh). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -19,7 +19,7 @@ For pictures, use "upload to LabKey" in the app and tester instructions. When La
   TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 96 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 97 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
@@ -121,7 +121,7 @@ Apple's rectangle search and the trained detector (`Resources/VentDetectorRFDETR
 RF-DETR Nano, one class, taught by OWLv2 labels checked by eye on public photos and Team Canada frames, run on the
 upright picture, cutoff 0.5; until build 92 a six-shape Create ML model; on by default, switched off in Settings > Diagnostics, Developer, shown after 8 taps on the version line) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20 from 0.5 to 0.75, never
-negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence, and since build 96 only what the vent model saw at least twice is outlined. The
+negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence, and since build 96 only what the vent model saw at least twice is outlined; since build 97 the list after the scan offers the same, plus tapped and brought-back candidates, and Apple's rectangle search only measures (corners, size, slant). The
 app has no MobileCLIP look from build 88 on (research-only license, docs/MOBILECLIP.md); a look in an older file still counts
 for that candidate. A tap on an outline keeps the vent: it is saved as it
 was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
