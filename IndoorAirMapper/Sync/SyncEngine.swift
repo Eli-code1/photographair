@@ -172,6 +172,8 @@ struct SyncDeviceFacts: Sendable {
     /// Task b85a: the walks owed and the off times walked (`SyncOffState`, the package's rule). The gate
     /// stays shut while a walk is owed or running.
     @ObservationIgnored private var offState: SyncOffState
+    /// Task 88 (code audit SYNC-8): the files the lab refused this launch, each waiting its own longer turn.
+    @ObservationIgnored private var refusedFiles = SyncRefusedFiles()
     /// The walks (the first launch of this build, turning sending on again), one after the other.
     @ObservationIgnored private var offWork: Task<Void, Never>?
     @ObservationIgnored private var offWorkNumber = 0
@@ -820,7 +822,7 @@ struct SyncDeviceFacts: Sendable {
                 try await self.appendProjectRows(client, work: project, record: &record)
             }
             if heldUp { break walk }
-            // A refused list waits for the next try; a refused file stops the walk.
+            // A refused list waits for the next try; a refused file is set aside (task 88, code audit SYNC-8).
             if projectOutcome == .stopped {
                 failed = true
                 break walk
@@ -946,6 +948,11 @@ struct SyncDeviceFacts: Sendable {
                         filesLeft = max(0, filesLeft - 1)
                         continue
                     }
+                    // Task 88 (code audit SYNC-8): a file the lab refused waits its turn and doesn't hold the rest.
+                    if !refusedFiles.triesAgain(file.labKeyPath, now: Date()) {
+                        skipped += 1
+                        continue
+                    }
                     let answer: LabKeyAnswer
                     inFlightPath = file.labKeyPath
                     do {
@@ -960,9 +967,17 @@ struct SyncDeviceFacts: Sendable {
                     } catch {
                         inFlightPath = nil
                         report.record(file.kind, .failure(error))
+                        if SyncRefusedFiles.setsAside(error) {
+                            // Task 88 (code audit SYNC-8): set aside; the walk goes on with the others.
+                            refusedFiles.refused(file.labKeyPath, at: Date())
+                            AppLog.record("sync", "refused file set aside kind=\(file.kind.rawValue): \(Self.describe(error))")
+                            skipped += 1
+                            continue
+                        }
                         throw error
                     }
                     inFlightPath = nil
+                    refusedFiles.delivered(file.labKeyPath)
                     queuedBigFiles[file.labKeyPath] = nil
                     record.record(file, answer: answer, at: Date())
                     try? record.save(toDirectory: directory)
