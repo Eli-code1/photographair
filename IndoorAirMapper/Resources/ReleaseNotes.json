@@ -1,5 +1,36 @@
 [
   {
+    "build": 97,
+    "date": "2026-11-25",
+    "title": "Steadier scans, surer vents, safer pictures",
+    "lines": [
+      "Review Pictures opens once every picture is checked, and a picture the check hasn't finished, or that shows someone or writing, stays on this iPad unless you tap it to share.",
+      "After a scan, only things the app is fairly sure are vents are offered, and a vent you've dealt with doesn't come back.",
+      "A vent low on the wall at a slant is saved at its slant, and floor vents sit on the floor.",
+      "Furnished rooms are rarely flagged as not lining up after a scan, and Scan Again keeps the earlier scan safe until the new one is saved.",
+      "The camera says when it's starting, and the room screen shows the street and town instead of numbers.",
+      "When CO2 rose faster than the people you named could make it rise, the CO2 page asks whether more people were in the room.",
+      "Many smaller fixes from a full review of the app."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Review Pictures waits for its checks",
+        "text": "It opens once every picture is checked, and nothing with a person or writing goes unless you tap it."
+      },
+      {
+        "image": "whatsnew-possible-vents",
+        "title": "Fewer vents to sort through",
+        "text": "Only things the app is fairly sure are vents are offered after a scan, and ones you've answered stay answered."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "CO2 asks about people",
+        "text": "When CO2 rose faster than the people you named could make it rise, the page asks whether more people were there."
+      }
+    ]
+  },
+  {
     "build": 96,
     "date": "2026-11-24",
     "title": "A better people check and fewer stray outlines",
