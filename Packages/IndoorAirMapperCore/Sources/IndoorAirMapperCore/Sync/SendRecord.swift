@@ -61,8 +61,9 @@ public struct SendRecord: Codable, Equatable, Sendable {
         return record
     }
 
+    /// Task 94 (code audit SYNC-15): never makes the folder: a room or project deleted during a walk stays deleted (the
+    /// consent and term map folders are made before their files are written).
     public func save(toDirectory directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONCoding.encoder().encode(self).write(to: directory.appendingPathComponent(Self.fileName), options: [.atomic])
     }
 
