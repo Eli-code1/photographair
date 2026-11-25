@@ -156,6 +156,23 @@ public actor ProjectStore: ProjectStoring {
         return update
     }
 
+    /// Task 90, review item 3: as `updateRoom`, then room.json gets its modification date back in the same step,
+    /// so the off-time check (`SyncOffMarks.fileWritten`) never counts the iPad's own bookkeeping as recording.
+    public func updateRoomBookkeeping(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        try prepare()
+        let file = disk.roomFile(projectID, roomID)
+        let before = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let update = RoomRecordUpdate.applying(change, to: try readRoom(projectID: projectID, roomID: roomID))
+        guard update.changed else { return update }
+        _ = try StoreInputValidation.requiredName(update.after.name, what: "Room")
+        try files.writeAtomically(update.after, to: file)
+        if let before {
+            try FileManager.default.setAttributes([.modificationDate: before], ofItemAtPath: file.path)
+        }
+        refreshManifest(projectID)
+        return update
+    }
+
     /// project.json is updated first. If that fails nothing has changed on disk. Once it succeeds
     /// the room is deleted as far as the project is concerned, and a kill or a failure while the
     /// folder is removed leaves only an unlisted folder, never a listed room without its data.

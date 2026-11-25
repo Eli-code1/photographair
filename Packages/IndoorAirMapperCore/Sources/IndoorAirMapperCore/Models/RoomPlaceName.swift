@@ -51,9 +51,10 @@ public enum RoomPlaceName {
     }
 
     /// One step of the store, on the freshest record, so an edit saved meanwhile is never undone. Returns the
-    /// location with its name, or nil when the room's location changed or went.
+    /// location with its name, or nil when the room's location changed or went. It's the iPad's own bookkeeping
+    /// (`updateRoomBookkeeping`): room.json keeps its date and nothing is marked while sending is off.
     public static func save(_ name: String, lookedUpFor looked: RoomLocation, store: any ProjectStoring, projectID: UUID, roomID: UUID) async throws -> RoomLocation? {
-        let update = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+        let update = try await store.updateRoomBookkeeping(projectID: projectID, roomID: roomID) { room in
             _ = apply(name, lookedUpFor: looked, to: &room)
         }
         guard update.changed else { return nil }

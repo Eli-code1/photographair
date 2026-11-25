@@ -150,6 +150,72 @@ final class RoomPlaceNameTests: XCTestCase {
         XCTAssertTrue(attempts.mayStart(roomID: room, location: fix()), "nothing reached Apple, so the next open asks")
     }
 
+    // MARK: The name is the iPad's own bookkeeping (review of task 90, item 3)
+
+    /// Two hours ago: the room's last change before sending was turned off an hour ago.
+    private let lastChange = Date().addingTimeInterval(-7200)
+    private let offSince = Date().addingTimeInterval(-3600)
+
+    private func diskRoom(_ name: String) async throws -> (ProjectStore, Project, RoomRecord, URL) {
+        let store = ProjectStore(rootDirectory: try SyncTestFixtures.temporaryDirectory("place-" + name))
+        let project = try await store.createProject(ProjectDraft(name: "P", date: start))
+        var room = try await store.createRoom(projectID: project.id, name: "Room 214")
+        room.location = fix()
+        try await store.saveRoom(room)
+        let found = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
+        let folder = try XCTUnwrap(found)
+        let projectFound = await store.projectDirectoryURL(projectID: project.id)
+        let projectFolder = try XCTUnwrap(projectFound)
+        for item in FileManager.default.enumerator(at: projectFolder, includingPropertiesForKeys: nil)?.compactMap({ $0 as? URL }) ?? [] {
+            try FileManager.default.setAttributes([.modificationDate: lastChange], ofItemAtPath: item.path)
+        }
+        return (store, project, room, folder.appendingPathComponent("room.json"))
+    }
+
+    /// Read from the file system each time (a URL can keep what it read before).
+    private func modified(_ file: URL) throws -> Date? {
+        try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+    }
+
+    func testTheNameKeepsRoomJSONsDate() async throws {
+        let (store, project, room, file) = try await diskRoom("date")
+        let saved = try await RoomPlaceName.save("1234 Main St, Madison", lookedUpFor: fix(), store: store, projectID: project.id, roomID: room.id)
+        XCTAssertEqual(saved?.placeName, "1234 Main St, Madison")
+        let date = try XCTUnwrap(try modified(file))
+        XCTAssertEqual(date.timeIntervalSince1970, lastChange.timeIntervalSince1970, accuracy: 1, "the file's date is the person's last change, not the name")
+        let loaded = try await store.loadRoom(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(loaded.location?.placeName, "1234 Main St, Madison", "the name is in the file")
+    }
+
+    func testASentRoomWhoseOnlyChangeIsItsNameIsNotMarkedWhenSendingIsOnAgain() async throws {
+        let (store, project, room, file) = try await diskRoom("sweep")
+        let folder = file.deletingLastPathComponent()
+        let off = SyncOffSwitch(isOff: true)
+        let watched = ForwardingProjectStore(store, offSwitch: off)
+        _ = try await RoomPlaceName.save("1234 Main St, Madison", lookedUpFor: fix(), store: watched, projectID: project.id, roomID: room.id)
+        XCTAssertFalse(SyncOffMarks.roomStays(roomDirectory: folder), "the name written while off marks nothing")
+        let result = try await SyncOffSweep.markRecordedWhileOff(store: store, since: offSince, now: Date())
+        XCTAssertEqual(result.rooms, 0)
+        XCTAssertFalse(SyncOffMarks.roomStays(roomDirectory: folder), "and turning sending on finds nothing recorded")
+    }
+
+    /// The same room with an ordinary write in the off time is found, so the check above can fail.
+    func testTurningOnStillFindsARoomTheStoreWroteInTheOffTime() async throws {
+        let (store, project, room, file) = try await diskRoom("written")
+        _ = try await store.updateRoom(projectID: project.id, roomID: room.id) { $0.notes = "New notes" }
+        let result = try await SyncOffSweep.markRecordedWhileOff(store: store, since: offSince, now: Date())
+        XCTAssertEqual(result.rooms, 1)
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: file.deletingLastPathComponent()))
+    }
+
+    func testAnEditWhileOffStillMarks() async throws {
+        let (store, project, room, file) = try await diskRoom("edit")
+        let off = SyncOffSwitch(isOff: true)
+        let watched = ForwardingProjectStore(store, offSwitch: off)
+        _ = try await watched.updateRoom(projectID: project.id, roomID: room.id) { $0.notes = "New notes" }
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: file.deletingLastPathComponent()), "the person's own edit is still recorded")
+    }
+
     // MARK: Which launches ask Apple
 
     func testAnOrdinaryLaunchAsksApple() {
