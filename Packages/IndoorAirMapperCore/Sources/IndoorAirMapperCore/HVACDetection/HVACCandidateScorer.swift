@@ -13,6 +13,8 @@ public struct HVACCandidateScorer: Sendable {
         self.answers = answers
     }
 
+    static let wallLikeMaximumRise = sin(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)
+
     public func score(_ candidate: HVACCandidate, context: RoomSpatialContext) -> HVACCandidateScore {
         var components: [String: Int] = ["rectangleDetection": 20]
 
@@ -171,7 +173,9 @@ public struct HVACCandidateScorer: Sendable {
         let normalY = candidate.normal.y
         let facesDown = normalY < -0.8
         let facesUp = normalY > 0.8
-        let isWallLike = abs(normalY) < 0.3
+        // Audit VENT-10: as wall-like as the room rules keep a vent on its wall (`roomSurfaceFacingDegrees`, 35), so a
+        // grille that reads a lean of 20 degrees is scored on the wall it is kept on.
+        let isWallLike = abs(normalY) < Self.wallLikeMaximumRise
 
         let centerY = candidate.center.y
         let heightAboveFloor = centerY - floorY
