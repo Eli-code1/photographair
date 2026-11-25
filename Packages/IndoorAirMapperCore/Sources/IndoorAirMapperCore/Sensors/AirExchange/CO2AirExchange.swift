@@ -207,11 +207,15 @@ public enum CO2AirExchange {
     }
 
     /// The infection estimate for a reading's answer, with the time in the room from the form: each visit its own
-    /// (task 97). With no visit on the form, the whole reading, as before.
+    /// (task 97). With no visit during the readings (nobody named, or the people left before the readings began) there
+    /// is no estimate and `riskLeftOut` says nobody was in the room (review of task 97, M1: never the whole reading as one
+    /// stretch with them in it). The reasons that come before it (no rate, house air, an air cleaner) still come first.
     public static func withRisk(_ result: AirExchangeResult, air: CO2SessionAir, volumeCubicMeters: Double?, minutes: [CO2SessionMinute]) -> AirExchangeResult {
         let visits = visits(air: air, minutes: minutes)
-        return visits.isEmpty ? withRisk(result, air: air, volumeCubicMeters: volumeCubicMeters, hours: readingHours(minutes))
-            : withRisk(result, air: air, volumeCubicMeters: volumeCubicMeters, visits: visits)
+        guard visits.isEmpty else { return withRisk(result, air: air, volumeCubicMeters: volumeCubicMeters, visits: visits) }
+        var nobody = air
+        nobody.peopleChanges = []
+        return withRisk(result, air: nobody, volumeCubicMeters: volumeCubicMeters)
     }
 
     /// CAiMIRA's infection estimate with the new rate, only where its assumptions hold: CAiMIRA takes the incoming
