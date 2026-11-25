@@ -96,6 +96,26 @@ final class CO2ChartRulesTests: XCTestCase {
         XCTAssertEqual(CO2ChartRules.tickTimes(domain: start...at(3 * 24 * 60), calendar: calendar), [midnight, midnight.addingTimeInterval(86400), midnight.addingTimeInterval(2 * 86400)])
     }
 
+    /// Audit SENS-9: on the morning the clocks go forward, the 2 and 6 hour labels moved off the round hours.
+    func testHourLabelsStayOnRoundHoursOnADayTheClocksChange() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        // 2027-03-14: the clocks go from 2:00 to 3:00.
+        let from = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 14, hour: 3, minute: 10)))
+        let to = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 14, hour: 12, minute: 30)))
+        let ticks = CO2ChartRules.tickTimes(domain: from...to, calendar: calendar)
+        XCTAssertFalse(ticks.isEmpty)
+        for tick in ticks {
+            let parts = calendar.dateComponents([.hour, .minute], from: tick)
+            XCTAssertEqual(parts.minute, 0)
+            XCTAssertEqual((parts.hour ?? 1) % 2, 0, "\(parts)")
+        }
+        let longer = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 15, hour: 2)))
+        for tick in CO2ChartRules.tickTimes(domain: from...longer, calendar: calendar) {
+            XCTAssertEqual((calendar.component(.hour, from: tick)) % 6, 0)
+        }
+    }
+
     func testARunningChartShowsAtLeastHalfAnHour() {
         XCTAssertEqual(CO2ChartRules.runningDomain(start: start, now: at(2)), start...at(30))
         XCTAssertEqual(CO2ChartRules.runningDomain(start: start, now: at(90)), start...at(90))
