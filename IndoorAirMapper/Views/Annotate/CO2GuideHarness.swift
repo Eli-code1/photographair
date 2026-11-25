@@ -93,7 +93,8 @@ private struct CO2GuideHarnessView: View {
     var body: some View {
         GeometryReader { geometry in
             let camera = CO2GuideHarness.camera(in: geometry.size)
-            let pointers = showsArrows ? CO2GuideHarness.arrowTargets().map { EdgePointer.pointer(camera: camera, target: $0, bottomInset: CO2GuideConstants.panelClearancePoints) } : []
+            let pointers = showsArrows ? CO2GuideHarness.arrowTargets().map { EdgePointer.pointer(camera: camera, target: $0, bottomInset: CO2GuideConstants.panelClearancePoints,
+                                                                                                              topInset: CO2GuideConstants.topClearancePoints) } : []
             ZStack {
                 LinearGradient(colors: [Color(white: 0.35), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)
                 ForEach(Array(pointers.enumerated()), id: \.offset) { index, pointer in

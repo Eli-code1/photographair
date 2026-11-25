@@ -252,6 +252,16 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(behindLeft.side, .left)
     }
 
+    /// Review m8: a spot high up put the arrow 40 pt from the top, over Done and the status line.
+    func testTheArrowStaysBelowDoneAtTheTop() throws {
+        let top = CO2GuideConstants.topClearancePoints
+        let above = try XCTUnwrap(EdgePointer.pointer(camera: camera, target: SIMD3(0, 6, -1),
+                                                     bottomInset: CO2GuideConstants.panelClearancePoints, topInset: top))
+        XCTAssertEqual(above.position, SIMD2(500, top), "below Done")
+        let aboveRight = try XCTUnwrap(EdgePointer.pointer(camera: camera, target: SIMD3(3, 6, -1), topInset: top))
+        XCTAssertGreaterThanOrEqual(aboveRight.position.y, top - 0.01)
+    }
+
     func testTheArrowStaysAboveThePanelAtTheBottom() throws {
         let inset = CO2GuideConstants.edgeInsetPoints
         let bottom = CO2GuideConstants.panelClearancePoints

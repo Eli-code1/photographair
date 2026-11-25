@@ -25,12 +25,14 @@ public enum EdgePointer {
     }
 
     /// Nil while the target is on the screen in front of the camera. `bottomInset` keeps the arrow above what sits at
-    /// the bottom of the screen (the camera screen passes `panelClearancePoints`).
+    /// the bottom of the screen (the camera screen passes `panelClearancePoints`), `topInset` below what sits at the
+    /// top (Done and the status line: `topClearancePoints`, review m8).
     public static func pointer(camera: ViewCamera, target: SIMD3<Float>, inset: Float = CO2GuideConstants.edgeInsetPoints,
-                               bottomInset: Float? = nil) -> Pointer? {
+                               bottomInset: Float? = nil, topInset: Float? = nil) -> Pointer? {
         let size = camera.viewportSize
         let bottom = bottomInset ?? inset
-        guard size.x > 2 * inset, size.y > inset + bottom, SpatialMath.isFinite(target) else { return nil }
+        let top = topInset ?? inset
+        guard size.x > 2 * inset, size.y > top + bottom, SpatialMath.isFinite(target) else { return nil }
         if let point = camera.project(target), point.x >= 0, point.y >= 0, point.x <= size.x, point.y <= size.y { return nil }
         let local = camera.cameraToWorld.inverse * SIMD4<Float>(target, 1)
         let side = side(camera: camera, target: target)
@@ -48,7 +50,7 @@ public enum EdgePointer {
         // From the screen's middle along the direction to the box the arrow may sit on.
         let middle = size / 2
         let reachX = middle.x - inset
-        let reachY = direction.y > 0 ? middle.y - bottom : middle.y - inset
+        let reachY = max(direction.y > 0 ? middle.y - bottom : middle.y - top, 0)
         let scaleX = abs(direction.x) > 1e-6 ? reachX / abs(direction.x) : .infinity
         let scaleY = abs(direction.y) > 1e-6 ? reachY / abs(direction.y) : .infinity
         return Pointer(position: middle + direction * min(scaleX, scaleY), angle: atan2(direction.y, direction.x), side: side)
