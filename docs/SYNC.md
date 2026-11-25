@@ -197,7 +197,8 @@ everything, turn off Send to the lab."); the package's tests read it from there.
 
 The owner: "any photos with any people in them are not uploaded". A picture of a room (a photo, a scan picture, an
 answered picture) goes to the lab only once a person has looked at it on the room's Review pictures screen and left it
-as "Will be uploaded" (the screen says "can go" while sending is off). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
+as "Will upload to LabKey" (with sending off the grid says "Allowed to share", and the line over it says the approval
+uploads to LabKey too if the room goes to the lab later). Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
 The room screen shows a card, "Review pictures before uploading to LabKey", while any picture waits. Its screen shows the
@@ -315,8 +316,10 @@ count, so the place opens and the screen looks at what is left as it always has.
 The checks start as early as they can (`PicturePrecheck`):
 
 - When the people model finishes its first load (`peopleModelLoaded`), a pass checks every waiting picture.
-- A pass waits for the model, however long its first load takes, before its first picture, so a slow first load after
-  an install never counts as a picture no check could read (the screen's own check still gives up after 120 seconds).
+- A pass waits for the model, however long its first load takes, before the first room that has a picture to check
+  (since task 94; before, before its first picture), so a slow first load after an install never counts as a picture no
+  check could read, and a room with nothing to check isn't held behind it (the screen's own check still gives up after
+  120 seconds).
 - When a place that opens Review Pictures shows with a picture still without an answer (`someoneWaits`), it asks for a
   pass, once per showing; that room comes first, and while someone waits only a camera screen holds the pass (Low Power
   Mode and a warm iPad don't, as on the screen itself, which always looked then).
