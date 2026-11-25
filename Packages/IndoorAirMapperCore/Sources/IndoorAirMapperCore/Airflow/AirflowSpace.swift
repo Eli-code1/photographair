@@ -143,6 +143,11 @@ struct AirflowSpace: Sendable {
         outline.contains(point)
     }
 
+    /// Audit PLACE-8: outside the walls with half the view open (`AirflowWallOutline.isOpenlyOutside`).
+    func isOpenlyOutsideWalls(_ point: SIMD3<Float>) -> Bool {
+        outline.isOpenlyOutside(point)
+    }
+
     /// True when the straight line from `source` to `point` runs through a closed body (a cabinet, a sofa). Since
     /// task 68 this makes the estimate at `point` a step less sure, never unestimated: air goes around furniture.
     /// A body that holds the source itself (within `sourceTolerance`) is not in the way, since the vent's air leaves it.

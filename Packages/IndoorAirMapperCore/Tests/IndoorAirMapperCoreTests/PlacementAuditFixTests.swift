@@ -111,4 +111,26 @@ final class PlacementAuditFixTests: XCTestCase {
         let saved = await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
         XCTAssertFalse(saved, "nothing to take out, nothing written")
     }
+
+    // MARK: PLACE-8
+
+    func testAJetLineEndsWhereItLeavesTheWallsThroughAGapInTheScan() throws {
+        // A 6 by 6 m room whose east wall was scanned in two pieces with a 1 m gap between them, on a floor that reaches
+        // 1 m past that wall, so the box around the room holds space outside the walls.
+        var surfaces = try AirflowTestRooms.boxSurfaces(width: 6, length: 6, height: 2.5).filter { $0.kind == .wall }
+        surfaces.removeAll { abs($0.transform.position.x - 3) < 0.01 }
+        surfaces.append(try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(3, 1.25, -1.75), width: 2.5, height: 2.5, yaw: -.pi / 2))
+        surfaces.append(try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(3, 1.25, 1.75), width: 2.5, height: 2.5, yaw: -.pi / 2))
+        surfaces.append(contentsOf: try AirflowTestRooms.boxSurfaces(width: 8, length: 6, height: 2.5).filter { $0.kind == .floor })
+        let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, capturedAt: date)
+        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(1, 2.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0))
+        let lines = StreamlineGenerator.streamlines(
+            input: AirflowInput(geometry: geometry, hvac: [supply], settings: AirflowSettings(detail: .less), includeStreamlines: true),
+            estimator: QualitativeAirflowEstimator()
+        )
+        XCTAssertFalse(lines.isEmpty)
+        for line in lines {
+            XCTAssertTrue(line.points.allSatisfy { $0.x <= 3.05 }, "a line runs on outside the walls: \(line.points.map(\.x).max() ?? 0)")
+        }
+    }
 }

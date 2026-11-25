@@ -38,6 +38,21 @@ struct AirflowWallOutline: Sendable {
         return inside * 2 > Self.rayCount
     }
 
+    /// Audit PLACE-8: outside the walls, and not only by the count of crossings: at least half of the rays from it
+    /// cross no wall at all, so the walls don't surround it. A full partition makes the count of crossings even
+    /// inside a room, but every ray from there still meets a wall.
+    func isOpenlyOutside(_ point: SIMD3<Float>) -> Bool {
+        guard segments.count >= 3, SpatialMath.isFinite(point), !contains(point) else { return false }
+        let origin = SIMD2(point.x, point.z)
+        var escaping = 0
+        for index in 0..<Self.rayCount {
+            let angle = Self.rayAngleOffset + 2 * Float.pi * Float(index) / Float(Self.rayCount)
+            let direction = SIMD2(cos(angle), sin(angle))
+            if !segments.contains(where: { Self.ray(from: origin, along: direction, crosses: $0) }) { escaping += 1 }
+        }
+        return escaping * 2 >= Self.rayCount
+    }
+
     /// Distance seen from above from `point` to the nearest wall; infinity when there are no walls.
     func distance(from point: SIMD3<Float>) -> Float {
         nearestFoot(from: point)?.distance ?? .infinity

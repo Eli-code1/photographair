@@ -87,6 +87,12 @@ public enum StreamlineGenerator {
         }
         var points = [start]
         var current = start
+        // Audit PLACE-8: a line that leaves the walls seen from above (through a gap of a partial scan, or a corner where
+        // two walls don't quite meet) ends there, at its last point inside, as a line through an opening does. Only
+        // for a line that starts inside, so an outline that can't tell (fewer than three walls) changes nothing, and
+        // only once it is clearly out (`isClearlyOutsideWalls`): a full partition makes the count of crossings unsure.
+        let startsInsideWalls = room.isInsideWalls(start)
+        var lastInside = 0
         var direction = seed.direction
         var travelled: Float = 0
         // A line along a surface stops bending: it follows the surface from there.
@@ -97,6 +103,10 @@ public enum StreamlineGenerator {
             guard travelled >= AirflowConstants.fanMinimumLineMeters else { return nil }
             // A ceiling jet that ran on to the wall past its upper throw fades over the way it went.
             return AirflowStreamline(sourceHVACID: seed.hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: nil, throwLengthMeters: max(length, travelled))
+        }
+        func endOutside() -> AirflowStreamline? {
+            points.removeSubrange((lastInside + 1)...)
+            return finish(.leftRoom)
         }
         func isSpent() -> Bool { travelled >= length - AirflowConstants.degenerateLength }
         // Along the ceiling the jet runs on to the wall whatever its length (the Coanda effect extends the throw).
@@ -111,8 +121,10 @@ public enum StreamlineGenerator {
             let next = current + direction * step
             switch space.trace(from: current, to: next) {
             case .clear:
+                if startsInsideWalls, isClearlyOutsideWalls(next, room: room) { return endOutside() }
                 guard !revisits(next, points) else { return finish(.stagnated) }
                 points.append(next)
+                if room.isInsideWalls(next) { lastInside = points.count - 1 }
                 current = next
                 travelled += step
                 // Where another supply's jet is the stronger one, this line ends (task 74).
@@ -121,10 +133,13 @@ public enum StreamlineGenerator {
                 }
             case .blocked(let stop, let normal):
                 let moved = simd_distance(current, stop)
+                // The side of the box around the room beyond a gap in the walls is no surface to follow.
+                if startsInsideWalls, isClearlyOutsideWalls(stop, room: room) { return endOutside() }
                 guard !makesNoProgress(moved: moved, direction: direction) else { return finish(.hitWall) }
                 let isRoomSurface = isRoomSurface(stop, from: current, to: next, room: room)
                 travelled += moved
                 appendIfDistinct(stop, to: &points)
+                if room.isInsideWalls(stop) { lastInside = points.count - 1 }
                 current = stop
                 if isSpent() { return finish(.throwSpent) }
                 // A jet stopped at once while heading back into the surface its vent sits on is aimed into its own
@@ -146,6 +161,16 @@ public enum StreamlineGenerator {
         }
         return finish(.throwSpent)
     }
+
+    /// Audit PLACE-8: outside the walls seen from above, with half the view open, and farther than
+    /// `outsideWallsMarginMeters` from every wall.
+    static func isClearlyOutsideWalls(_ point: SIMD3<Float>, room: AirflowSpace) -> Bool {
+        guard room.isOpenlyOutsideWalls(point) else { return false }
+        return (room.nearestWallFoot(from: point)?.distance ?? 0) > outsideWallsMarginMeters
+    }
+
+    /// Two steps of a line: near a wall, the outline's inside and outside are not trusted.
+    static let outsideWallsMarginMeters: Float = 2 * AirflowConstants.streamlineStepMeters
 
     /// Task 55 (review B, minor 2): a blocked step that moved nothing while the line already runs
     /// level would come back to the same spot forever, so it ends the line.
