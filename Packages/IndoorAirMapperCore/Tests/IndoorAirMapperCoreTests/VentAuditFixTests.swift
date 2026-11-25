@@ -403,4 +403,23 @@ final class VentAuditFixTests: XCTestCase {
         let later = await editor.current.hvac
         XCTAssertNil(later.first?.provenance.placedAfterRelocalization)
     }
+
+    // MARK: PLACE-2. "I have a tripod" off reaches the advisor, as on the Diagnostics test screen
+
+    /// Without a tripod the advisor's own rules apply (a low table is allowed), as on the Diagnostics test screen.
+    func testNoTripodGivesTheSameSpotsAsTheAdvisorsOwnNoTripodRules() throws {
+        let roomID = PlacementTestRooms.roomID
+        // A low coffee table, 0.42 m: without a tripod the advisor relaxes the lowest intake for it.
+        let geometry = try AirflowTestRooms.standardRoom(objects: [try AirflowTestRooms.object("table", center: SIMD3(1, 0.21, 1), size: SIMD3(1.2, 0.42, 0.6))])
+        let annotations = RoomAnnotations(roomID: roomID, samplers: [], hvac: [try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 2.9, -2))])
+        let request = PlacementSuggestionRequest.advise(
+            roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: "Apollo", standAvailable: false, now: PlacementTestRooms.date
+        )
+        let advisor = PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: "Apollo", standAvailable: false, now: PlacementTestRooms.date
+        )
+        XCTAssertFalse(advisor.suggestions.isEmpty, "the advisor finds a spot")
+        XCTAssertEqual(request.suggestions.map(\.intakePosition), advisor.suggestions.filter { !$0.needsStand }.map(\.intakePosition))
+        XCTAssertFalse(request.suggestions.contains { $0.needsStand })
+    }
 }

@@ -22,7 +22,8 @@ public enum PlacementSuggestionRequest {
     ) -> PlacementGuidanceResult {
         var result = PlacementGuidanceAdvisor.advise(
             roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind,
-            standHeightRange: standAvailable ? nil : noStandHeight, guidance: guidance, now: now
+            // Audit PLACE-2: the advisor's own no-tripod rules (the device on the floor, the low table allowed).
+            standHeightRange: standAvailable ? nil : noStandHeight, standAvailable: standAvailable, guidance: guidance, now: now
         )
         guard !standAvailable, geometry?.boundsMin != nil else { return result }
         // Never a spot that needs a stand without a tripod, whatever the advisor returned.
