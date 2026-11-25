@@ -336,6 +336,7 @@ final class HVACCandidateReviewModel {
         ))
         annotations = await editor.current
         rejectedInPlace.forget(row.id)
+        broughtBackIDs.insert(candidate.id)
         let others = rows.map(\.candidate).filter { $0.id != row.id }
         list = buildList(others + [candidate])
         revision += 1
@@ -352,6 +353,7 @@ final class HVACCandidateReviewModel {
         defer { savingCandidateID = nil }
         await pipeline.bringBackDismissed(row.candidate, projectID: projectID, roomID: roomID)
         await answers.removeRejectionDuringScan(of: row.id)
+        broughtBackIDs.insert(row.id)
         var candidates = rows.map(\.candidate)
         HVACDismissedCandidates.bringBack(row.id, from: &dismissedCandidates, into: &candidates)
         list = buildList(candidates)
@@ -363,11 +365,14 @@ final class HVACCandidateReviewModel {
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         // Task 89: Apple's rectangle search alone offers nothing; what the vent model saw and what was tapped are listed.
         HVACCandidateListBuilder.build(
-            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs), context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
+            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs, broughtBack: broughtBackIDs), context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates,
             marked: markedIDs
         ).keepingRejectedInPlace(rejectedInPlace)
     }
+
+    /// Review of task 91, finding 7: the candidates brought back on this screen, offered whatever the vent model saw.
+    @ObservationIgnored private var broughtBackIDs: Set<UUID> = []
 
     /// Task b119: the rows answered Not a Vent on this screen, kept at their place with their picture crossed out.
     private(set) var rejectedInPlace = HVACRejectedInPlace()

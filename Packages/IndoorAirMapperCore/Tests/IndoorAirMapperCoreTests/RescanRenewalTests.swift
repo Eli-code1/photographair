@@ -111,6 +111,18 @@ final class RescanRenewalTests: XCTestCase {
         XCTAssertEqual(ScanRules.rescanRenewal(of: annotations, scanCompletedAt: scannedAt).vents.count, 1, "a blank note is no note")
     }
 
+    // MARK: - Review of task 91, finding 7: Bring Back of a candidate the vent model never saw
+
+    func testACandidateBroughtBackIsOfferedWhateverTheVentModelSaw() {
+        let rectangleOnly = HVACCandidate(
+            id: UUID(), center: CodableVector3(SIMD3(0, 2.2, 0)), normal: CodableVector3(SIMD3(0, -1, 0)), widthMeters: 0.3,
+            heightMeters: 0.2, observationCount: 7, positionSpreadMeters: 0.02, meanPlaneFitErrorMeters: 0.005,
+            meanGrilleScore: 0.6, firstSeen: 0, lastSeen: 5, status: .stable
+        )
+        XCTAssertTrue(HVACCandidateOffer.offered([rectangleOnly], marked: []).isEmpty)
+        XCTAssertEqual(HVACCandidateOffer.offered([rectangleOnly], marked: [], broughtBack: [rectangleOnly.id]).map(\.id), [rectangleOnly.id])
+    }
+
     // MARK: - What the person is told
 
     func testTheGuidanceSaysTheTappedVentsAreRenewed() {

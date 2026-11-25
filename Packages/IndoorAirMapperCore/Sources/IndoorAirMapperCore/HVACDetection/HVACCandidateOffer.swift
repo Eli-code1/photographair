@@ -9,9 +9,11 @@ import Foundation
 /// build 88 that carries a MobileCLIP look (that look judged its rectangle). To place a vent the model missed, use
 /// Add by hand in Review in 3D.
 public enum HVACCandidateOffer {
-    public static func offered(_ candidates: [HVACCandidate], marked: Set<UUID>) -> [HVACCandidate] {
+    /// Review of task 91, finding 7: `broughtBack` are the candidates the person brought back (a dismissal or a Not a
+    /// Vent taken back). They were listed, so they stay listed whatever the vent model saw.
+    public static func offered(_ candidates: [HVACCandidate], marked: Set<UUID>, broughtBack: Set<UUID> = []) -> [HVACCandidate] {
         candidates.filter { candidate in
-            if marked.contains(candidate.id) { return true }
+            if marked.contains(candidate.id) || broughtBack.contains(candidate.id) { return true }
             if let look = candidate.ventLook, look.isFinite { return true }
             return HVACLikelyCandidateRule.modelAgrees(candidate)
         }
