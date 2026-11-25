@@ -9,6 +9,8 @@ struct ProjectDetailView: View {
     @Environment(AppRouter.self) private var router
     @State private var project: Project?
     @State private var rooms: [RoomSummary] = []
+    /// Audit STORE-7: rooms left out of the list because their room.json couldn't be read.
+    @State private var unreadableRooms = 0
     /// Build 75: the rooms of this project with a reading nobody has stopped yet.
     @State private var roomsReading: Set<UUID> = []
     @State private var isAskingForRoomName = false
@@ -110,6 +112,12 @@ struct ProjectDetailView: View {
             } header: {
                 // Design batch E (review D, D2): a normal section header.
                 Text(ProjectScreenText.roomsHeader)
+            } footer: {
+                // Audit STORE-7: a room that couldn't be read is said, not quietly gone.
+                if let line = ProjectScreenText.unreadableRoomsLine(count: unreadableRooms) {
+                    Text(line)
+                        .accessibilityIdentifier("project.unreadableRooms")
+                }
             }
         }
         .accessibilityIdentifier("project.roomsList")
@@ -206,7 +214,9 @@ struct ProjectDetailView: View {
     private func load() async {
         do {
             project = try await environment.projectStore.loadProject(id: projectID)
-            rooms = try await environment.projectStore.roomSummaries(projectID: projectID)
+            let listing = try await environment.projectStore.roomListing(projectID: projectID)
+            rooms = listing.rooms
+            unreadableRooms = listing.unreadable
         } catch {
             errorTitle = AlertTitles.projectNotLoaded
             errorMessage = error.localizedDescription

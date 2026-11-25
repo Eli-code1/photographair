@@ -59,6 +59,14 @@ struct CO2SessionChart: View, Equatable {
 
     private static let shadeOpacity = 0.08
 
+    private static func alignment(of place: CO2ChartRules.OutdoorLabelPlace) -> Alignment {
+        switch place {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+
     private func chart(series: [Series], shades: [CO2ChartRules.Shade], yDomain: ClosedRange<Int>) -> some View {
         Chart {
             ForEach(shades) { shade in
@@ -80,8 +88,9 @@ struct CO2SessionChart: View, Equatable {
                 RuleMark(y: .value(CO2SessionText.ppmAxis, CO2ChartRules.outdoorPPM))
                     .foregroundStyle(Color.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 0.75, dash: [4, 3]))
-                    // At the far end: the first minutes are shaded, and a reading often starts low.
-                    .annotation(position: .top, alignment: .trailing, spacing: 1) {
+                    // Build 97 walk: where the curve stays farthest above the line (`CO2ChartRules.outdoorLabelPlace`), so
+                    // the curve never runs through the caption; a finished reading settles near outdoor air at its end.
+                    .annotation(position: .top, alignment: Self.alignment(of: CO2ChartRules.outdoorLabelPlace(lines: series.map(\.points), domain: domain)), spacing: 1) {
                         Text(CO2SessionText.outdoorAir)
                             .font(.caption2)
                             .foregroundStyle(.secondary)

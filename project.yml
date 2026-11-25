@@ -33,7 +33,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
         # Task 85: iPhone and iPad. The setting of the project does not reach the target, so it
-        # is said here too. Scanning needs LiDAR (an iPhone Pro model); an iPhone without it reviews and exports.
+        # is said here too. Scanning needs LiDAR (an iPhone Pro model); an iPhone without it opens to the
+        # needs LiDAR screen, whose way in is Look at the Demo Room.
         TARGETED_DEVICE_FAMILY: "1,2"
         PRODUCT_NAME: Indoor Air Mapper
         PRODUCT_MODULE_NAME: IndoorAirMapper
@@ -41,7 +42,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: Indoor Air Mapper
-        INFOPLIST_KEY_NSCameraUsageDescription: Indoor Air Mapper uses the camera and LiDAR scanner to scan rooms, place samplers and vents, and take photos of the room. If you agree, rooms and the pictures you check go to the research lab.
+        INFOPLIST_KEY_NSCameraUsageDescription: Indoor Air Mapper uses the camera and LiDAR scanner to scan rooms, place samplers and vents, and take pictures of the room. If you agree, rooms and the pictures you check upload to LabKey.
         # Task 82: the Aranet4 CO2 sensor over Bluetooth.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Indoor Air Mapper uses Bluetooth to read the Aranet4 CO2 sensor in the room.
         # Task b109: the iPad's location once when a room scan starts, only while the app is in use (never Always).

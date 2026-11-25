@@ -21,22 +21,22 @@ struct NewProjectView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Project name", text: $name)
+                    TextField(NewProjectText.namePlaceholder, text: $name)
                         .accessibilityIdentifier("newProject.nameField")
                 } header: {
-                    Text("Name")
+                    Text(NewProjectText.nameHeader)
                 } footer: {
-                    Text("Required.")
+                    Text(NewProjectText.nameFooter)
                 }
                 // The owner, 2026-11-18: no Investigator box while the app has no accounts; the iPad's ID already says
                 // which iPad recorded a project. Older projects keep theirs, and it still shows and goes with them.
-                Section("Details") {
-                    TextField("Building or site", text: $site)
+                Section(NewProjectText.detailsHeader) {
+                    TextField(NewProjectText.sitePlaceholder, text: $site)
                 }
                 // The owner, 2026-11-02: the date in Apple's grey pill at the far right looked out of place
                 // beside the typed fields. It sits on the left in their font, under its own heading, in the tint because a
                 // tap opens the calendar.
-                Section("Date") {
+                Section(NewProjectText.dateHeader) {
                     Button {
                         withAnimation { showsCalendar.toggle() }
                     } label: {
@@ -44,34 +44,34 @@ struct NewProjectView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
-                    .accessibilityHint("Shows the calendar")
+                    .accessibilityHint(NewProjectText.dateHint)
                     .accessibilityIdentifier("newProject.dateRow")
                     if showsCalendar {
-                        DatePicker("Date", selection: $date, displayedComponents: .date)
+                        DatePicker(NewProjectText.dateHeader, selection: $date, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .labelsHidden()
                             .accessibilityIdentifier("newProject.calendar")
                     }
                 }
-                Section("Notes") {
-                    TextField("Notes", text: $notes, axis: .vertical)
+                Section(NewProjectText.notesHeader) {
+                    TextField(NewProjectText.notesHeader, text: $notes, axis: .vertical)
                         .lineLimit(3...8)
                 }
             }
-            .navigationTitle("New Project")
+            .navigationTitle(NewProjectText.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(NewProjectText.cancelButton) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") { Task { await create() } }
+                    Button(NewProjectText.createButton) { Task { await create() } }
                         .disabled(!canCreate)
                         .accessibilityIdentifier("newProject.createButton")
                 }
             }
             .alert(AlertTitles.projectNotCreated, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button(NewProjectText.okButton, role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
             }

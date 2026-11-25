@@ -47,9 +47,11 @@ final class HVACCandidateShapeTests: XCTestCase {
         let older = try JSONCoding.decoder().decode(HVACAnswerFacts.self, from: Data(#"{"surfaceContext":"ceiling"}"#.utf8))
         XCTAssertNil(older.shape, "an older answer does not say")
         let readme = ExportReadme.text(projectName: "Test", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
-        // Task 59: the README names every shape, the detector's labels too.
+        // Task 59: the README names every shape, the detector's labels too. Audit STORE-11: the one-class vent model of
+        // build 93 on gives no label, so the six labels are what older answers can carry, and its confidence starts at 0.5.
         XCTAssertTrue(readme.contains("the shape"), readme)
-        XCTAssertTrue(readme.contains("rectangle, or the label of the trained vent"))
+        XCTAssertTrue(readme.contains("rectangle; in answers from before"), readme)
         XCTAssertTrue(readme.contains("square, round, slot, floor, wall, or fan"))
+        XCTAssertTrue(readme.contains("its best confidence, 0.5 to 1"), readme)
     }
 }

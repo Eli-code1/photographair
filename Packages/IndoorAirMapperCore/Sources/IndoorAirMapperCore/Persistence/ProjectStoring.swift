@@ -29,6 +29,8 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
 public protocol ProjectStoring: Sendable {
     /// Newest first. Corrupt projects are skipped and logged, never thrown.
     func listProjects() async throws -> [ProjectSummary]
+    /// Audit STORE-7: the same list, with how many projects it left out because their file couldn't be read.
+    func projectListing() async throws -> ProjectListing
     func createProject(_ draft: ProjectDraft) async throws -> Project
     func loadProject(id: UUID) async throws -> Project
     func saveProject(_ project: Project) async throws
@@ -36,6 +38,8 @@ public protocol ProjectStoring: Sendable {
 
     func createRoom(projectID: UUID, name: String) async throws -> RoomRecord
     func roomSummaries(projectID: UUID) async throws -> [RoomSummary]
+    /// Audit STORE-7: the same list, with how many rooms it left out because their room.json couldn't be read.
+    func roomListing(projectID: UUID) async throws -> RoomListing
     func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord
     func saveRoom(_ room: RoomRecord) async throws
     /// Task b109, fix round 1: reads room.json, applies `change` and writes it, in one step of the store, so no other
@@ -162,5 +166,39 @@ public enum ProjectStoreUnwrapping {
             depth += 1
         }
         return current
+    }
+}
+
+/// Audit STORE-7: a list of projects, and how many were left out because their file couldn't be read (damaged, or saved
+/// by a newer build). The files of those stay on the iPad untouched.
+public struct ProjectListing: Equatable, Sendable {
+    public var projects: [ProjectSummary]
+    public var unreadable: Int
+
+    public init(projects: [ProjectSummary], unreadable: Int) {
+        self.projects = projects
+        self.unreadable = unreadable
+    }
+}
+
+/// Audit STORE-7: a project's rooms, and how many were left out because their room.json couldn't be read.
+public struct RoomListing: Equatable, Sendable {
+    public var rooms: [RoomSummary]
+    public var unreadable: Int
+
+    public init(rooms: [RoomSummary], unreadable: Int) {
+        self.rooms = rooms
+        self.unreadable = unreadable
+    }
+}
+
+extension ProjectStoring {
+    /// A store that can't fail to read an item (the stand-ins) leaves nothing out.
+    public func projectListing() async throws -> ProjectListing {
+        ProjectListing(projects: try await listProjects(), unreadable: 0)
+    }
+
+    public func roomListing(projectID: UUID) async throws -> RoomListing {
+        RoomListing(rooms: try await roomSummaries(projectID: projectID), unreadable: 0)
     }
 }

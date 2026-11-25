@@ -73,6 +73,51 @@ public enum CO2ChartRules {
     /// The model's own outdoor air, the floor its curve can fall to.
     public static let outdoorPPM = Caimira.CO2DataModel.atmosphereConcentration
 
+    /// Where the "Outdoor air" caption sits on its dashed line, always just above it.
+    public enum OutdoorLabelPlace: String, Equatable, Sendable, CaseIterable {
+        case leading, center, trailing
+    }
+
+    /// The share of the chart's width each place's caption is taken to cover (a little more than a third, so the curve
+    /// just beside a caption counts too).
+    static let outdoorLabelShare = 0.36
+
+    /// The build 97 walk: the caption sat at the far end, where a finished reading's curve settles near outdoor air
+    /// and ran right through it. Now it goes where the curve stays farthest above the line (a curve below the line
+    /// never meets a caption above it); a place with no readings is clear. A tie keeps the far end, then the middle.
+    public static func outdoorLabelPlace(lines: [[Point]], domain: ClosedRange<Date>) -> OutdoorLabelPlace {
+        var best = OutdoorLabelPlace.trailing
+        var bestClearance = outdoorLabelClearance(lines: lines, domain: domain, place: best)
+        for place in [OutdoorLabelPlace.center, .leading] {
+            let found = outdoorLabelClearance(lines: lines, domain: domain, place: place)
+            if found > bestClearance {
+                best = place
+                bestClearance = found
+            }
+        }
+        return best
+    }
+
+    /// How far above the outdoor line the curve stays under the caption at `place`, in ppm: infinity when no reading
+    /// there is at or above the line.
+    public static func outdoorLabelClearance(lines: [[Point]], domain: ClosedRange<Date>, place: OutdoorLabelPlace) -> Double {
+        let length = domain.upperBound.timeIntervalSince(domain.lowerBound)
+        guard length > 0 else { return .infinity }
+        let span: ClosedRange<Double>
+        switch place {
+        case .leading: span = 0...outdoorLabelShare
+        case .center: span = (0.5 - outdoorLabelShare / 2)...(0.5 + outdoorLabelShare / 2)
+        case .trailing: span = (1 - outdoorLabelShare)...1
+        }
+        var lowest = Double.infinity
+        for point in lines.joined() {
+            let share = point.time.timeIntervalSince(domain.lowerBound) / length
+            guard span.contains(share), Double(point.ppm) >= outdoorPPM else { continue }
+            lowest = min(lowest, Double(point.ppm) - outdoorPPM)
+        }
+        return lowest
+    }
+
     // MARK: The time axis
 
     public enum Ticks: Equatable, Sendable {

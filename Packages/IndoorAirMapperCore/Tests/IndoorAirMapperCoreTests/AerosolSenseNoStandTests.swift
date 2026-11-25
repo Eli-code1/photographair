@@ -79,11 +79,11 @@ final class AerosolSenseNoStandTests: XCTestCase {
         }
         XCTAssertEqual(lines, [
             "demo true Best spot|floor|true|1.2|2.5|-1.5;Also good|floor|true|1.2|3.0|0.0;Also good|floor|true|1.2|1.0|-2.0 || Three suggested spots, best first.",
-            "demo false  || No spot without a tripod was found.",
+            "demo false  || No spot can be suggested. Every table or shelf top left is within 2.0 m of sampler AE-104.",
             "table true Best spot|floor|true|1.2|0.0|-1.0;Also good|floor|true|1.2|0.0|1.0;Also good|top of the table|false|0.8|-0.1|0.0 || Three suggested spots, best first.",
             "table false Best spot|top of the table|false|0.8|-0.1|0.0 || One suggested spot.",
             "standard true Best spot|floor|true|1.2|0.0|0.0;Also good|floor|true|1.2|-1.5|0.0;Also good|floor|true|1.2|0.0|-1.5 || Three suggested spots, best first.",
-            "standard false  || No spot without a tripod was found.",
+            "standard false  || No table or shelf at a usable height was found, so without a tripod the sampler would stand on the floor, below breathing height.",
         ])
     }
 

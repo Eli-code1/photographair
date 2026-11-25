@@ -15,7 +15,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
     }
 
     func testDistanceIsNotAvailableWhenNil() {
-        XCTAssertEqual(ReviewInspectorFormatter.distance(nil, locale: enUS), "Not known")
+        XCTAssertEqual(ReviewInspectorFormatter.distance(nil, locale: enUS), "Unknown")
         XCTAssertEqual(ReviewInspectorFormatter.distance(1.239, locale: enUS), "1.24 m")
     }
 
@@ -42,7 +42,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         XCTAssertNil(byLabel["Cartridge ID"])
         XCTAssertFalse(rows.contains { $0.label.localizedCaseInsensitiveContains("cartridge") })
         XCTAssertEqual(byLabel["Nearest supply"], "2.50 m")
-        XCTAssertEqual(byLabel["Nearest return"], "Not known")
+        XCTAssertEqual(byLabel["Nearest return"], "Unknown")
         // Task b108: how it was placed stays in the saved provenance and the export.
         XCTAssertNil(byLabel["Placement"])
     }
@@ -51,7 +51,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         let rows = ReviewInspectorFormatter.samplerRows(try makeSampler(samplerType: nil, intake: nil), metrics: emptyMetrics, locale: enUS)
         let byLabel = Dictionary(uniqueKeysWithValues: rows.map { ($0.label, $0.value) })
         XCTAssertEqual(byLabel["Type"], "Not recorded")
-        XCTAssertEqual(byLabel["Intake height"], "Not known")
+        XCTAssertEqual(byLabel["Intake height"], "Unknown")
     }
 
     func testHVACRowsShowRecordedSize() throws {
@@ -98,9 +98,9 @@ final class ReviewInspectorFormatterTests: XCTestCase {
     func testRoomSummaryWithMissingHeight() {
         let dimensions = RoomDimensions(widthMeters: 8, lengthMeters: 6, heightMeters: nil, floorAreaSquareMeters: 48, volumeCubicMeters: nil, volumeIsApproximate: false)
         let byLabel = Dictionary(uniqueKeysWithValues: ReviewInspectorFormatter.roomSummaryRows(dimensions, locale: enUS).map { ($0.label, $0.value) })
-        XCTAssertEqual(byLabel["Height"], "Not known")
+        XCTAssertEqual(byLabel["Height"], "Unknown")
         XCTAssertEqual(byLabel["Floor area"], "48.00 m²")
-        XCTAssertEqual(byLabel["Volume"], "Not known")
+        XCTAssertEqual(byLabel["Volume"], "Unknown")
     }
 
     func testNoRowEverShowsAnAirflowQuantity() throws {

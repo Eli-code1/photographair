@@ -140,6 +140,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
     // Build 79: the projects screen's line when the project storage can't be opened.
     case projectsStorageNotOpened
+    /// Audit STORE-7: a list left out a project or room whose file couldn't be read.
+    case listsLeaveOutUnreadable
     // Task b86a: a room recorded while Send to the lab was off asks once whether to send it.
     case roomNotSentQuestion
     // Task b86a, fix round 1: the room's answer couldn't be saved; nothing went.
@@ -165,11 +167,21 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanPicturesWait, projectPicturesWait
     // Task 88: beside every place that opens Review Pictures, while its pictures are checked, and when some couldn't be.
     case picturesBeingChecked, picturesNotChecked
+    // Audit PRES-12: texts the package made that had no case, so no kind and no word check of the table.
+    case roomChangesNotSaved, reviewTapMissed, reviewPlacingHints, reviewSeenCandidate
     // Task 99 (audit PRES-12): what the forms say until a field is answered, shown in red; nothing is saved before.
     case roomFormIssues, annotateFormIssues, reviewPositionIssues
+    // Review 2 of task 101 (minor 4): the placement advisor's line under Suggested Spots on Review, and the notes and
+    // fixed sentences of a suggested spot.
+    case reviewPlacementSummary, reviewPlacementSpotNotes
 
     public var kind: MessageKind {
         switch self {
+        // Audit PRES-12.
+        case .reviewTapMissed, .roomChangesNotSaved:
+            return .shouldKnow
+        case .reviewPlacingHints, .reviewSeenCandidate:
+            return .information
         // Nothing can go on without the user.
         case .capturePlaceLost,
              .scanChoiceNotSaved, .scanResultMissing, .scanPositionNotConfirmed, .scanPlacingIsOver, .scanNothingFound, .scanFailed,
@@ -209,6 +221,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 99.
         case .roomFormIssues, .annotateFormIssues, .reviewPositionIssues:
             return .mustAct
+        // Review 2 of task 101 (minor 4): what the search for spots found, or why it found none, under the list as a
+        // plain line; the person decides what to do with it.
+        case .reviewPlacementSummary, .reviewPlacementSpotNotes:
+            return .information
         // Build 78.
         case .scanMapNeedsALook, .annotateNothingToMeasureInAim:
             return .shouldKnow
@@ -274,7 +290,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2BarelyMoved, .roomCO2StopEarly:
             return .shouldKnow
         // Build 79: a calm line, not a red bar.
-        case .projectsStorageNotOpened:
+        case .projectsStorageNotOpened, .listsLeaveOutUnreadable:
             return .shouldKnow
         // Task b86a: a choice the person would want to make, calm, never a warning.
         case .roomNotSentQuestion, .roomAnswerNotSaved:
@@ -316,6 +332,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     public var place: AppMessagePlace {
         switch self {
+        // Audit PRES-12.
+        case .roomChangesNotSaved: return .roomScreen
+        case .reviewTapMissed, .reviewPlacingHints, .reviewSeenCandidate: return .review
         case .captureCameraStarting, .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
              .captureFinishHint, .captureFinishQuestion, .captureLookUp:
             return .captureScreen
@@ -331,6 +350,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateFormIssues:
             return .annotationScreen
         case .reviewPositionIssues:
+            return .review
+        case .reviewPlacementSummary, .reviewPlacementSpotNotes:
             return .review
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
              .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
@@ -403,7 +424,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .alertTitles:
             return .firstScreen
-        case .projectsStorageNotOpened:
+        case .projectsStorageNotOpened, .listsLeaveOutUnreadable:
             return .firstScreen
         case .roomNotSentQuestion, .roomAnswerNotSaved:
             return .roomScreen
@@ -432,6 +453,15 @@ public enum AppMessage: String, Sendable, CaseIterable {
     /// has a name or a number in it, an example of it.
     public var texts: [String] {
         switch self {
+        // Audit CO2UI-17: the History page's errors and its correction footer.
+        case .roomChangesNotSaved: return RoomChangesText.errorTexts
+        // Audit PRES-12.
+        case .reviewTapMissed: return [PlacementTargetMiss.nothingHit, .outsideTheWalls, .noTopThere].map(\.message)
+        case .reviewPlacingHints:
+            return [RoomModelPlacementText.adjustHint, RoomModelPlacementText.ceilingHint, RoomModelPlacementText.orbitHint]
+                + ([.sampler, .hvac(.unknown), .hvac(.supply), .referencePoint, .moveSampler, .moveHVAC] as [RoomModelPlacementGoal]).map(RoomModelPlacementText.instruction(for:))
+        // Task 99 (audit PRES-12): the question about what the app saw where a vent is placed.
+        case .reviewSeenCandidate: return [HVACSeenCandidateText.question, HVACSeenCandidateText.use, HVACSeenCandidateText.decline, HVACSeenCandidateText.used]
         case .capturePlaceLost: return [PositionSensingAdvice.placeLost]
         case .captureCameraStarting: return [ScanCameraStart.text]
         case .captureGettingReady: return [PositionSensingAdvice.gettingReady]
@@ -473,8 +503,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanVentsRenewed: return [ScanRules.ventsRenewedNote(count: 1), ScanRules.ventsRenewedNote(count: 2)]
         case .scanVentsWereRenewed: return [1, 2].compactMap(ScanRules.ventsRenewedLine(count:))
         case .scanFailed:
-            return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
+            // Review of task 98, minor 7: every cause the scan names, the one for an error with no words of its own too.
+            return ([ScanError.cameraPermissionDenied, .trackingFailed]
+                    + [ScanFailureCause.trackingFailed, .deviceNotSupported, .areaTooLarge, .deviceTooHot, .notEnoughScanned, .internalError, .other("")]
+                        .map(\.scanError))
                 .compactMap(\.errorDescription)
+                .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
 
         case .roomSessionEnded: return [SessionLifetimeRules.sessionEndedNote]
         case .roomOlderCheck: return [ScanRules.olderCheckNote]
@@ -618,6 +652,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0),
                     RoomCardFormatter.rowLine(scanStatus: .complete, samplerCount: 2, ventCount: 3), RoomCardFormatter.rowLine(scanStatus: .notScanned, samplerCount: 0, ventCount: 0)]
                 + ProjectScreenText.allTexts
+                // Audit CO2UI-17: the New Project form.
+                + NewProjectText.allTexts
         case .roomWords:
             return RoomFirstButton.allCases.map(RoomFirstButtonRule.title(of:)) + [RoomFirstButtonRule.candidatesTitle]
                 // Task b102, fix round: the room form's door, window and heating choices.
@@ -665,8 +701,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), HVACCandidateText.manualPlacementNote(sessionHoldsRoom: false),
                     AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
                 + HVACCandidateText.typeChoices.map(\.title)
-                // Task 99 (audit PRES-12): the question about what the app saw where a vent is placed.
-                + [HVACSeenCandidateText.question, HVACSeenCandidateText.use, HVACSeenCandidateText.decline, HVACSeenCandidateText.used]
         case .settingsWords:
             // Design E: the Settings screen, and the switch that moved to Diagnostics.
             return SettingsText.allTexts + [AppWords.findVentsSwitch] + DiagnosticsText.allTexts
@@ -674,20 +708,26 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
+        // Review 2 of task 101 (minor 4).
+        case .reviewPlacementSummary: return PlacementGuidanceText.everySummary
+        case .reviewPlacementSpotNotes: return PlacementGuidanceText.everySpotNote
         case .roomScreenLines:
-            return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.scanFirstLine, RoomScreenText.historyTitle,
-                    RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3), RoomScreenText.historyFooter]
+            // Audit CO2UI-17: the form's headers and the History page's labels too.
+            return RoomScreenText.allTexts + RoomChangesText.pageTexts
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
         case .scanPrivacyNote:
             return [ScanPrivacyNote.text]
         // Design E.
         case .exportChoices:
-            return ExportChoiceText.allTexts
+            // Audit CO2UI-17: with the 3D model export screens' words.
+            return ExportChoiceText.allTexts + RoomModelExportText.allTexts
         case .alertTitles:
             return AlertTitles.all
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
+        case .listsLeaveOutUnreadable:
+            return [1, 2].flatMap { [ProjectScreenText.unreadableProjectsLine(count: $0), ProjectScreenText.unreadableRoomsLine(count: $0)] }.compactMap { $0 }
         case .roomNotSentQuestion:
             return [SyncText.roomNotSentQuestion, SyncText.roomChangesNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
         case .roomAnswerNotSaved:
@@ -736,12 +776,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
             + VentDirectionChoice.allCases.map(\.title)
     }
 
-    /// Task 99 (audit PRES-12): the words of Review in 3D that were outside the table: the surfaces to place on, the hints
-    /// while placing, and the airflow legends.
+    /// Task 99 (audit PRES-12): the words of Review in 3D that were outside the table: the surfaces to place on and the
+    /// airflow legends. The hints while placing are `reviewPlacingHints`.
     private static var reviewScreenWords: [String] {
         PlacementSurface.allCases.map(\.title)
-            + [RoomModelPlacementText.adjustHint, RoomModelPlacementText.ceilingHint, RoomModelPlacementText.orbitHint]
-            + [RoomModelPlacementGoal.sampler, .referencePoint, .moveSampler, .moveHVAC].map(RoomModelPlacementText.instruction(for:))
             + [ReviewAirflowText.heading, ReviewAirflowText.notEstimatedLegend, ReviewAirflowText.noLineLegend, ReviewAirflowText.temperatureLegend,
                ReviewAirflowText.detailLabel]
             + AirflowDetail.allCases.map(ReviewAirflowText.detailTitle)

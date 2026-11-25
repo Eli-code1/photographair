@@ -22,10 +22,11 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     /// A room folder with everything a room can hold.
     private func makeRoomFolder(_ name: String) throws -> URL {
         let room = root.appendingPathComponent(name, isDirectory: true)
+        let sidecar = String(decoding: try JSONCoding.encoder().encode(SyncTestFixtures.scanSidecar()), as: UTF8.self)
         try writeJPEG("dataset-frames/frame-0001.jpg", in: room)
-        try write("{}", "dataset-frames/frame-0001.json", in: room)
+        try write(sidecar, "dataset-frames/frame-0001.json", in: room)
         try writeJPEG("dataset-frames/frame-0002.jpg", in: room)
-        try write("{}", "dataset-frames/frame-0002.json", in: room)
+        try write(sidecar, "dataset-frames/frame-0002.json", in: room)
         try writeJPEG("dataset-frames/frame-0003.jpg", in: room)   // no sidecar: a stopped save
         let answer = UUID().uuidString
         try writeJPEG("answered-pictures/\(answer).jpg", in: room)
@@ -286,6 +287,55 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertEqual(files, files.sorted())
     }
 
+    /// Review of task 101 (must fix 1): the zip holds what the sync would send, never more. A scan picture's sidecar from
+    /// before task b98 holds `frameTimestamp` (the camera's time since the iPad started), and hvac-candidates.json holds
+    /// Vision's feature prints of candidate pictures; neither leaves the iPad this way either.
+    func testTheZipHoldsNoCameraTimeAndNoFeaturePrints() throws {
+        let room = root.appendingPathComponent("old-room", isDirectory: true)
+        try writeJPEG("dataset-frames/frame-0001.jpg", in: room)
+        try write("""
+        {"schemaVersion":1,"frameTimestamp":81234.5,"savedAt":"2026-11-01T10:00:00Z","scanStartedAt":"2026-11-01T09:59:00Z",
+         "imageWidth":1920,"imageHeight":1440}
+        """, "dataset-frames/frame-0001.json", in: room)
+        try write("""
+        {"schemaVersion":1,"candidates":[{"id":"A","featurePrint":{"elements":[0.25,0.5]},"label":"grille"}]}
+        """, "hvac-candidates.json", in: room)
+        try letEveryPictureGo(in: room)
+        let shared = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        let output = root.appendingPathComponent("out-" + UUID().uuidString, isDirectory: true)
+        let url = try PicturesForResearch.makeArchive(projects: [shared], appVersion: "1", build: "1", date: Date(), in: output)
+        let reader = try ZipArchiveReader(url: url)
+        let sidecarPath = try XCTUnwrap(reader.entries.map(\.path).first { $0.hasSuffix("dataset-frames/frame-0001.json") })
+        let candidatesPath = try XCTUnwrap(reader.entries.map(\.path).first { $0.hasSuffix("hvac-candidates.json") })
+        let sidecar = String(decoding: try reader.data(forEntryPath: sidecarPath), as: UTF8.self)
+        XCTAssertFalse(sidecar.contains("frameTimestamp"), sidecar)
+        XCTAssertFalse(sidecar.contains("81234"), sidecar)
+        XCTAssertTrue(sidecar.contains("imageWidth"), "the rest of the sidecar goes")
+        let candidates = String(decoding: try reader.data(forEntryPath: candidatesPath), as: UTF8.self)
+        XCTAssertFalse(candidates.contains("featurePrint"), candidates)
+        XCTAssertTrue(candidates.contains("grille"), "the rest of the file goes")
+    }
+
+    /// Review 2 of task 101 (should fix 1): an answered vent picture's sidecar goes into the zip without the candidate's
+    /// feature print, as the sync sends it.
+    func testTheZipHoldsNoFeaturePrintInAnAnsweredPictureSidecar() throws {
+        let room = root.appendingPathComponent("answered-room", isDirectory: true)
+        var sidecar = SyncTestFixtures.answeredSidecar()
+        sidecar.facts.featurePrint = HVACFeaturePrint(revision: 1, values: [0.25, 0.5])
+        let stem = sidecar.answerID.uuidString
+        try writeJPEG("answered-pictures/\(stem).jpg", in: room)
+        try write(String(decoding: try JSONCoding.encoder().encode(sidecar), as: UTF8.self), "answered-pictures/\(stem).json", in: room)
+        try letEveryPictureGo(in: room)
+        let shared = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        let output = root.appendingPathComponent("out-" + UUID().uuidString, isDirectory: true)
+        let url = try PicturesForResearch.makeArchive(projects: [shared], appVersion: "1", build: "1", date: Date(), in: output)
+        let reader = try ZipArchiveReader(url: url)
+        let path = try XCTUnwrap(reader.entries.map(\.path).first { $0.hasSuffix("answered-pictures/\(stem).json") })
+        let written = String(decoding: try reader.data(forEntryPath: path), as: UTF8.self)
+        XCTAssertFalse(written.contains("featurePrint"), written)
+        XCTAssertTrue(written.contains("surfaceContext"), "the rest of the facts go")
+    }
+
     func testARoomWithoutFoldersOrFilesGivesNothing() throws {
         let empty = root.appendingPathComponent("empty", isDirectory: true)
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
@@ -299,7 +349,8 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertEqual(PicturesForResearch.pictureCount(inRoomDirectory: room), 2)
         XCTAssertEqual(PicturesForResearch.answeredPictureCount(inRoomDirectory: room), 1)
         let annotationsBytes = try Data(contentsOf: room.appendingPathComponent("annotations.json")).count
-        let expected = Int64(14 + 4 + 7 + 2 + 4 + annotationsBytes)
+        let sidecarBytes = try Data(contentsOf: room.appendingPathComponent("dataset-frames/frame-0001.json")).count
+        let expected = Int64(14 + 2 * sidecarBytes + 7 + 2 + 4 + annotationsBytes)
         XCTAssertEqual(PicturesForResearch.byteCount(inRoomDirectory: room), expected)
     }
 
