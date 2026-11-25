@@ -56,6 +56,19 @@ final class UnreadableListTests: ProjectStoreTestCase {
         XCTAssertEqual(projects.unreadable, 0, "the empty folder holds no project")
     }
 
+    /// First review of task 101 (minor 3): a project folder that still holds rooms but lost its project.json has files
+    /// worth speaking of (pictures, readings), so the line counts it, as it did before.
+    func testAFolderWithRoomsButNoProjectFileIsCounted() async throws {
+        let store = makeStore()
+        let (project, _) = try await makeProjectAndRoom(store)
+        let healthy = try await store.createProject(ProjectDraft(name: "Healthy", date: PersistenceFixtures.start))
+        try FileManager.default.removeItem(at: projectFolder(project.id).appendingPathComponent("project.json"))
+
+        let listing = try await makeStore().projectListing()
+        XCTAssertEqual(listing.projects.map(\.project.id), [healthy.id])
+        XCTAssertEqual(listing.unreadable, 1, "its rooms are still on the iPad")
+    }
+
     func testNothingLeftOutSaysNothing() async throws {
         let store = makeStore()
         let (project, _) = try await makeProjectAndRoom(store)

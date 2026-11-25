@@ -57,7 +57,9 @@ public actor ProjectStore: ProjectStoring {
                 ))
             } catch {
                 // Review of task 98: a folder without its project.json (a create that failed) holds no project to speak of.
-                if disk.isRegularFile(disk.projectFile(id)) { unreadable += 1 }
+                // First review of task 101 (minor 3): unless it still holds rooms, whose pictures and readings are on the
+                // iPad, so the line says one project couldn't be opened, as it did before.
+                if disk.isRegularFile(disk.projectFile(id)) || disk.holdsRooms(id) { unreadable += 1 }
                 AppLog.persistence.error("Skipped project \(id.uuidString, privacy: .public) while listing: \(String(describing: error), privacy: .public)")
             }
         }
