@@ -8,7 +8,7 @@ final class SyncAuditLowTests: XCTestCase {
 
     func testTheSharingLineSaysTheApprovalAlsoCountsForLabKey() {
         XCTAssertTrue(PictureReviewText.confirmSharing.contains("upload to LabKey"), PictureReviewText.confirmSharing)
-        XCTAssertTrue(PictureReviewText.confirmSharing.contains("if you turn uploads on"), PictureReviewText.confirmSharing)
+        XCTAssertTrue(PictureReviewText.confirmSharing.contains("if this room goes to the lab later"), PictureReviewText.confirmSharing)
     }
 
     // MARK: SYNC-14: the Devices row follows the iPad's ID
