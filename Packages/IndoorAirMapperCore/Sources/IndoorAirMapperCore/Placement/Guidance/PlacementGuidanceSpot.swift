@@ -169,9 +169,17 @@ enum PlacementGuidanceMeasure {
         let edges = room.footprint?.edgeDistances(flat) ?? []
         let wallRectangles = room.wallCorners.compactMap { DerivedMetrics.distanceToRectangle(point: intake, corners: $0) }
         let nearestWall = (edges.map(Double.init) + wallRectangles).min()
-        // Corners: the floor outline's edges stand for the walls, scanned or not. Without an outline, the scanned walls.
-        let cornerSource = edges.isEmpty ? wallRectangles : edges.map(Double.init)
-        let wallsInCorner = cornerSource.filter { $0 <= g.cornerWithinMeters }.count
+        // Corners: the floor outline's edges stand for the walls, scanned or not, and the scanned walls add the inner
+        // corners an outline of one rectangle misses. Audit PLACE-10: two of them near the spot make a corner only when
+        // they meet at an angle, so two walls facing each other across a narrow room are no corner.
+        let within = Float(g.cornerWithinMeters)
+        let nearEdges = room.footprint?.edgeDirections(flat, within: within) ?? []
+        let nearWalls = room.wallCorners.compactMap { corners -> SIMD2<Float>? in
+            guard let d = DerivedMetrics.distanceToRectangle(point: intake, corners: corners), d <= g.cornerWithinMeters else { return nil }
+            return PlacementCorner.footDirection(of: corners)
+        }
+        let nearCount = edges.isEmpty ? wallRectangles.filter { $0 <= g.cornerWithinMeters }.count : edges.filter { Double($0) <= g.cornerWithinMeters }.count
+        let wallsInCorner = PlacementCorner.isCorner(nearEdges + nearWalls) ? 2 : min(nearCount, 1)
 
         // Free air: only objects whose bounding sphere reaches the clearance are measured.
         let clearance = Float(g.intakeClearanceMeters)

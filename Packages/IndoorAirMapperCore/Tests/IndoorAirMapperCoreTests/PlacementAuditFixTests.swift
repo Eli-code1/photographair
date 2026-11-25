@@ -227,4 +227,25 @@ final class PlacementAuditFixTests: XCTestCase {
         let record = PlacementGuidanceAdvisor.provenance(accepting: first, from: result).suggestion
         XCTAssertEqual(record?.relaxedPrinciples, [PlacementPrinciple.breathingHeight.rawValue])
     }
+
+    // MARK: PLACE-10
+
+    func testTwoOppositeWallsAreNoCorner() throws {
+        // A room 1.5 m wide: along its middle both long walls, which face each other, are within 1 m.
+        let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 1.5, length: 3, height: 2.5), capturedAt: date)
+        let roomID = PlacementTestRooms.roomID
+        let result = PlacementGuidanceAdvisor.advise(roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID), samplerKind: "Apollo", now: date)
+        // The spot nearest the room's long middle line, more than 1 m from both short walls.
+        let middle = try XCTUnwrap(result.suggestions.filter { abs($0.basePosition.z) < 0.5 }.min { abs($0.basePosition.x) < abs($1.basePosition.x) })
+        XCTAssertLessThanOrEqual(abs(middle.basePosition.x), 0.25, "a spot within 1 m of both long walls is offered")
+        let walls = try XCTUnwrap(middle.whyHere.first { $0.principle == .wallsAndCorners })
+        XCTAssertFalse(walls.sentence.contains("corner"), walls.sentence)
+    }
+
+    func testTwoWallsMeetingAtACornerAreStillACorner() {
+        let corner = PlacementCorner.isCorner([SIMD2(1, 0), SIMD2(0, 1)])
+        XCTAssertTrue(corner)
+        XCTAssertFalse(PlacementCorner.isCorner([SIMD2(1, 0), SIMD2(-1, 0.01)]), "parallel walls")
+        XCTAssertFalse(PlacementCorner.isCorner([SIMD2(1, 0)]))
+    }
 }
