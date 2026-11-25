@@ -368,7 +368,7 @@ can't be stopped halfway, but on the graphics chip it takes seconds, not 90.
 
 ### No feature prints of candidate pictures (task 88, code audit PIPE-2)
 
-hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.without`, with
+hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.leavingBytes`, with
 the keys of `SyncManifest.keysKeptOnTheIPad`, bytes of their own named by their hash, as annotations.json): those are
 Vision's numbers of candidate pictures, which never pass the picture check since they never leave the iPad, and the export
 leaves them out too. Vision's labels stay (the owner's call, the audit said).
