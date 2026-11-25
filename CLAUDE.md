@@ -119,7 +119,7 @@ Apple's rectangle search and the trained detector (`Resources/VentDetectorRFDETR
 RF-DETR Nano, one class, taught by OWLv2 labels checked by eye on public photos and Team Canada frames, run on the
 upright picture, cutoff 0.5; until build 92 a six-shape Create ML model; on by default, switched off in Settings > Diagnostics, Developer, shown after 8 taps on the version line) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20 from 0.5 to 0.75, never
-negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence. The
+negative); outlines during the scan follow the sure and likely rules on the sightings and the detector's confidence, and since build 96 only what the vent model saw at least twice is outlined. The
 app has no MobileCLIP look from build 88 on (research-only license, docs/MOBILECLIP.md); a look in an older file still counts
 for that candidate. A tap on an outline keeps the vent: it is saved as it
 was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
