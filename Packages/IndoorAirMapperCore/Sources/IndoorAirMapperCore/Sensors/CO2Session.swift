@@ -156,7 +156,12 @@ public enum CO2SessionRules {
             let index = Int((reading.time.timeIntervalSince(start) / 60).rounded(.down))
             guard minutes.indices.contains(index) else { continue }
             // The first of the minute, a reading of the log before one seen in passing.
-            if let kept = minutes[index].reading, !(kept.source == .live && reading.source == .history) { continue }
+            // Review of task 92, L6: a reading with CO2 before one without.
+            if let kept = minutes[index].reading {
+                let betterCO2 = kept.co2PPM == nil && reading.co2PPM != nil
+                let logOverPassing = kept.source == .live && reading.source == .history && (reading.co2PPM != nil || kept.co2PPM == nil)
+                guard betterCO2 || logOverPassing else { continue }
+            }
             minutes[index].reading = reading
         }
         for index in minutes.indices {

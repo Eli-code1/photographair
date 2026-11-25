@@ -138,6 +138,16 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(joined.map(\.co2PPM), [700, 700])
     }
 
+    /// Review of task 92, L6: a log row without CO2 hid a live row of the same minute that has it.
+    func testALogReadingWithoutCO2DoesNotHideALiveOneWithIt() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        let live = reading(atSecond: 5, live: true)
+        XCTAssertEqual(CO2ReadingsJoin.joined([empty, live]).compactMap(\.co2PPM), [700])
+        let minutes = CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(60), sensorID: sensor, readings: [empty, live])
+        XCTAssertEqual(minutes.first?.reading?.co2PPM, 700)
+    }
+
     func testAReadingWithoutCO2StaysWhenNothingBetterIsHeld() {
         var empty = reading(atSecond: 0)
         empty.co2PPM = nil

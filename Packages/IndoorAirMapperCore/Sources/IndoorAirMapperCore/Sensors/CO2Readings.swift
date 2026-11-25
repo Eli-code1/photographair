@@ -305,8 +305,9 @@ public enum CO2ReadingsJoin {
             reading.co2PPM != nil || !allHistory.contains { $0.co2PPM != nil && $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
         }
         let live = sorted.filter { $0.source == .live }
+        // Review of task 92, L6: only a log reading with CO2 hides the same measurement seen in passing.
         let kept = live.filter { reading in
-            !history.contains { $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
+            !history.contains { $0.co2PPM != nil && $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
         }
         return (history + kept).sorted { $0.time < $1.time }
     }
