@@ -370,6 +370,9 @@ final class HVACDetectionPipeline {
             cameraToWorld: camera, intrinsics: frame.camera.intrinsics,
             imageResolution: SIMD2(Float(resolution.width), Float(resolution.height))
         )
+        // Task 87: the frame's depth, copied now, so a box of the vent model can be laid on the plane its depth shows.
+        // Only while the vent model runs: the rectangle search's own rectangles never use it.
+        let depth = ventDetector == nil ? nil : DepthImageCopy.copy(of: frame)
         let runGeneration = generation
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
@@ -378,7 +381,7 @@ final class HVACDetectionPipeline {
                     camera: capturedCamera, rules: rules
                 )
             }.result
-            self?.handle(outcome, generation: runGeneration, camera: capturedCamera, cameraPosition: cameraPosition, timestamp: timestamp)
+            self?.handle(outcome, generation: runGeneration, camera: capturedCamera, depth: depth, cameraPosition: cameraPosition, timestamp: timestamp)
         }
     }
 
@@ -388,7 +391,7 @@ final class HVACDetectionPipeline {
 
     private func handle(
         _ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, camera: CapturedCamera,
-        cameraPosition: SIMD3<Float>, timestamp: TimeInterval
+        depth: DepthImage?, cameraPosition: SIMD3<Float>, timestamp: TimeInterval
     ) {
         guard runGeneration == generation, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
         isDetecting = false
@@ -426,7 +429,7 @@ final class HVACDetectionPipeline {
             // The raycasts use the newest frame, not the analyzed one, which is a few tens of
             // milliseconds older. Slow hand movement shifts the hits by a few centimeters, well
             // inside the tracker's merge distance.
-            guard let observation = observe(rectangle.candidate, camera: camera, cameraPosition: cameraPosition, timestamp: timestamp) else { continue }
+            guard let observation = observe(rectangle.candidate, camera: camera, depth: depth, cameraPosition: cameraPosition, timestamp: timestamp) else { continue }
             // Task 57: a window or door frame by its size takes no tracker slot.
             // Task 59: the boxes of the detector too.
             let isDetectorBox = rectangle.candidate.source == .detector
@@ -466,9 +469,9 @@ final class HVACDetectionPipeline {
     /// Four corner raycasts and the plane fit (spec §29). Nil unless all four corners hit.
     /// Task 65: a box of the detector without a rectangle inside it is raycast at its center only
     /// and laid on that plane (`observeOnPlane`).
-    private func observe(_ candidate: HVACImageCandidate, camera: CapturedCamera, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) -> HVACWorldObservation? {
+    private func observe(_ candidate: HVACImageCandidate, camera: CapturedCamera, depth: DepthImage?, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) -> HVACWorldObservation? {
         if candidate.boxSource == .detectorPlane {
-            return observeOnPlane(candidate, camera: camera, timestamp: timestamp)
+            return observeOnPlane(candidate, camera: camera, depth: depth, timestamp: timestamp)
         }
         var hits: [SIMD3<Float>] = []
         for corner in ImageCornerConversion.corners(of: candidate) {
@@ -496,7 +499,14 @@ final class HVACDetectionPipeline {
     /// Task 65: one raycast at the box's center. The corners are laid on the plane of that hit with
     /// the size the box has in the analyzed frame at that depth, so none lands on another surface.
     /// Nil when the center misses.
-    private func observeOnPlane(_ candidate: HVACImageCandidate, camera: CapturedCamera, timestamp: TimeInterval) -> HVACWorldObservation? {
+    /// Task 87: first the depth of the analyzed frame inside the box. When it shows one plane that passes every check
+    /// (`HVACDetectorBoxDepth`), the box is laid on that plane and its facing counts as measured, so a slanted face
+    /// low on a wall keeps its slant (task b115). Otherwise the center raycast, as before.
+    private func observeOnPlane(_ candidate: HVACImageCandidate, camera: CapturedCamera, depth: DepthImage?, timestamp: TimeInterval) -> HVACWorldObservation? {
+        if let depth, let plane = HVACDetectorBoxDepth.plane(ofBox: candidate, depth: depth, camera: camera),
+           let observation = HVACDetectorBoxPlacement.observation(ofBox: candidate, onDepthPlane: plane, camera: camera, timestamp: timestamp) {
+            return observation
+        }
         guard let center = ImageCornerConversion.center(of: candidate),
               case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: center) else { return nil }
         return HVACDetectorBoxPlacement.observation(
