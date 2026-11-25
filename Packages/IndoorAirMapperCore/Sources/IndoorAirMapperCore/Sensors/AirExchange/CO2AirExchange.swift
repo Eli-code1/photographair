@@ -162,31 +162,66 @@ public enum CO2AirExchange {
         return last.timeIntervalSince(first) / 3600
     }
 
-    /// Audit SENS-3: the hours people were in the room together, from the form: each visit from a row with people to
-    /// the row where the count drops to 0, or to the end of the reading when someone stayed. Review 2: every visit on
-    /// the form counts (people 9 to 10 and 2 to 4 is 3 hours), not the first only. Only the reading's own span counts
-    /// (a row before the first reading starts at it). Nil without people or readings.
-    public static func exposureHours(air: CO2SessionAir, minutes: [CO2SessionMinute]) -> Double? {
+    /// A stretch of the form with people in the room, in hours from the first arrival (task 97).
+    public struct Visit: Equatable, Sendable {
+        public var start: Double
+        public var end: Double
+
+        public init(start: Double, end: Double) {
+            self.start = start
+            self.end = end
+        }
+
+        public var hours: Double { end - start }
+    }
+
+    /// Task 97, Eli's choice "Separate visits": each visit on the form, from a row with people to the row where the
+    /// count drops to 0, or to the end of the readings when someone stayed. A change in the count while people stay is
+    /// one visit. Only the reading's own span counts (a row before the first reading starts at it). In hours from the
+    /// first arrival, in order; empty without people or readings.
+    public static func visits(air: CO2SessionAir, minutes: [CO2SessionMinute]) -> [Visit] {
         let kept = readings(minutes)
-        guard let first = kept.first?.time, let last = kept.last?.time, last > first else { return nil }
+        guard let first = kept.first?.time, let last = kept.last?.time, last > first else { return [] }
         let rows = occupancy(air)
-        var seconds: TimeInterval = 0
+        var stretches: [(from: Date, to: Date)] = []
         for (index, row) in rows.enumerated() where row.people > 0 {
             let ends = index + 1 < rows.count ? rows[index + 1].from : last
             let from = max(row.from, first)
             let to = min(ends, last)
-            if to > from { seconds += to.timeIntervalSince(from) }
+            guard to > from else { continue }
+            if let previous = stretches.last, previous.to >= from {
+                stretches[stretches.count - 1].to = max(previous.to, to)
+            } else {
+                stretches.append((from, to))
+            }
         }
-        guard seconds > 0 else { return nil }
-        return seconds / 3600
+        guard let origin = stretches.first?.from else { return [] }
+        return stretches.map { Visit(start: $0.from.timeIntervalSince(origin) / 3600, end: $0.to.timeIntervalSince(origin) / 3600) }
+    }
+
+    /// Audit SENS-3: the hours people were in the room together, from the form: every visit added up (people 9 to 10
+    /// and 2 to 4 is 3 hours; review 2 of task 93). Nil without people or readings.
+    public static func exposureHours(air: CO2SessionAir, minutes: [CO2SessionMinute]) -> Double? {
+        let total = visits(air: air, minutes: minutes).reduce(0) { $0 + $1.hours }
+        return total > 0 ? total : nil
+    }
+
+    /// The infection estimate for a reading's answer, with the time in the room from the form: each visit its own
+    /// (task 97). With no visit on the form, the whole reading, as before.
+    public static func withRisk(_ result: AirExchangeResult, air: CO2SessionAir, volumeCubicMeters: Double?, minutes: [CO2SessionMinute]) -> AirExchangeResult {
+        let visits = visits(air: air, minutes: minutes)
+        return visits.isEmpty ? withRisk(result, air: air, volumeCubicMeters: volumeCubicMeters, hours: readingHours(minutes))
+            : withRisk(result, air: air, volumeCubicMeters: volumeCubicMeters, visits: visits)
     }
 
     /// CAiMIRA's infection estimate with the new rate, only where its assumptions hold: CAiMIRA takes the incoming
     /// air as free of virus (outdoor air), so the new rate stands in for its rate only when the incoming air is
     /// outdoor-like. House air, an unclear level, no rate, an air cleaner or nobody in the room: no estimate, and
-    /// `riskLeftOut` says why. `hours` is how long the people were exposed (the reading's length), the answer's
-    /// stretch when not given.
-    public static func withRisk(_ result: AirExchangeResult, air: CO2SessionAir, volumeCubicMeters: Double?, hours: Double? = nil) -> AirExchangeResult {
+    /// `riskLeftOut` says why. `hours` is how long the people were exposed in one stretch, the answer's stretch when
+    /// not given. `visits` (task 97), when given, are the times in the room instead, each its own, so the air clears
+    /// between them; `riskHours` is then their sum.
+    public static func withRisk(_ result: AirExchangeResult, air: CO2SessionAir, volumeCubicMeters: Double?, hours: Double? = nil,
+                                visits: [Visit] = []) -> AirExchangeResult {
         var made = result
         made.infectionRiskPercent = nil
         made.riskLeftOut = nil
@@ -201,9 +236,12 @@ public enum CO2AirExchange {
         guard air.airCleanerRunning != true else { made.riskLeftOut = .airCleaner; return made }
         guard most > 0 else { made.riskLeftOut = .nobodyInTheRoom; return made }
         guard let volumeCubicMeters, volumeCubicMeters > 0 else { made.riskLeftOut = .noRoomSize; return made }
-        let exposedHours: Double = hours ?? ((made.stretch?.duration ?? 3600) / 3600)
-        let risk = try? CO2AirRules.infectionRisk(volume: volumeCubicMeters, ventilationTimes: [0, exposedHours], airChanges: [rate],
-                                                  hours: exposedHours, exposed: max(most - 1, 1))
+        let exposedHours: Double = visits.isEmpty ? hours ?? ((made.stretch?.duration ?? 3600) / 3600) : visits.reduce(0) { $0 + $1.hours }
+        // The air runs from 0 to the end of the last visit, at the one rate, gaps included.
+        let airUntil = visits.last?.end ?? exposedHours
+        let risk = try? CO2AirRules.infectionRisk(volume: volumeCubicMeters, ventilationTimes: [0, airUntil], airChanges: [rate],
+                                                  hours: exposedHours, exposed: max(most - 1, 1),
+                                                  presence: visits.isEmpty ? nil : visits.map { ($0.start, $0.end) })
         // Not a number can't be saved in JSON, and would cost the whole sessions file. The hours stand beside a percent
         // only (review 2's note, EXPORT-FORMAT.md).
         if let risk, risk.isFinite {
