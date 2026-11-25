@@ -209,6 +209,30 @@ public enum AirExchangeScreening {
         readings.compactMap { reading in reading.ppm.map { (reading.time, $0) } }
     }
 
+    /// Audit SENS-2: a breath plume rises in a few minutes; people filling a room raise it for as long as they stay. A
+    /// stretch set aside as breath whose level took this long to climb from a tenth to nine tenths of its rise is
+    /// people, more than were named.
+    static let peopleRiseMinutes = 15.0
+
+    /// Whether a stretch set aside as breath near the monitor rose the way a room full of people does: more people
+    /// were likely in the room than were named. `setAsides`: the screening already worked out, when there is one.
+    public static func morePeopleLikely(_ readings: [AirExchangeReading], room: Room, loggingIntervalSeconds: Double = 60,
+                                        setAsides known: [AirExchangeSetAside]? = nil) -> Bool {
+        let breath = (known ?? setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)).filter { $0.reason == .breathNearMonitor }
+        guard !breath.isEmpty else { return false }
+        let kept = present(readings.sorted { $0.time < $1.time })
+        return breath.contains { stretch in
+            let inside = kept.filter { $0.time >= stretch.start && $0.time <= stretch.end }
+            guard inside.count > smoothingReadings else { return false }
+            let smooth = runningMedians(inside.map(\.ppm))
+            guard let peak = smooth.indices.max(by: { smooth[$0] < smooth[$1] }), let base = smooth[...peak].min(), smooth[peak] > base else { return false }
+            let rise = smooth[peak] - base
+            guard let low = smooth[...peak].firstIndex(where: { $0 >= base + 0.1 * rise }),
+                  let high = smooth[...peak].firstIndex(where: { $0 >= base + 0.9 * rise }) else { return false }
+            return inside[high].time.timeIntervalSince(inside[low].time) >= peopleRiseMinutes * 60
+        }
+    }
+
     static func missingReadings(_ readings: [AirExchangeReading], intervalSeconds: Double) -> [AirExchangeSetAside] {
         let kept = present(readings)
         return zip(kept, kept.dropFirst()).compactMap { before, after in

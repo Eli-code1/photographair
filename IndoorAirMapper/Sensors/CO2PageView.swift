@@ -383,6 +383,7 @@ struct CO2AirSection: View {
     let formIsLoaded: Bool
     let answerAnchor: String
     @State private var betaIsOpen = false
+    @State private var peopleRework: Task<Void, Never>?
     #if DEBUG
     @Environment(\.ipadDriveOpensBeta) private var driveOpensBeta
     #endif
@@ -409,8 +410,25 @@ struct CO2AirSection: View {
         timeOnly ? [.hourAndMinute] : [.date, .hourAndMinute]
     }
 
+    /// Audit SENS-2: the answer asks whether more people were in the room.
+    private var asksAboutPeople: Bool {
+        session.air?.exchange?.reasons.contains(.morePeopleLikely) == true
+    }
+
     var body: some View {
         answerSection
+            // Audit SENS-2: when the page asks about people, a new count works the answer out again, once the person
+            // has stopped tapping for a moment (each Work Out reads the whole log).
+            .onChange(of: form.peopleAtStart) { _, _ in
+                guard asksAboutPeople, formIsLoaded else { return }
+                peopleRework?.cancel()
+                peopleRework = Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard !Task.isCancelled else { return }
+                    let air = form.air(startedAt: session.startedAt)
+                    await model.workOutAir(of: session.id, air: air)
+                }
+            }
         if session.logReadAt != nil, whyNot == nil {
             formSections
         }
@@ -454,6 +472,18 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: line, isMuted: isStale, identifier: "co2.air.noRate")
                     .plainLine()
                     .id(answerAnchor)
+                // Audit SENS-2, the owner's choice "Ask about people": the people count right under the question; a
+                // change works the answer out again by itself.
+                if asksAboutPeople, formIsLoaded {
+                    Stepper(value: $form.peopleAtStart, in: 0...200) {
+                        LabeledContent(CO2SessionText.peopleAtStart) {
+                            Text("\(form.peopleAtStart)")
+                                .foregroundStyle(.primary)
+                                .monospacedDigit()
+                        }
+                    }
+                    .accessibilityIdentifier("co2.air.morePeople.count")
+                }
                 staleLine
             }
         } else if let air = session.air, case .legacy = AirExchangeText.choice(for: air) {

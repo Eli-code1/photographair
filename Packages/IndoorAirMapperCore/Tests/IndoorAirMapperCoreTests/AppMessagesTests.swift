@@ -177,6 +177,7 @@ final class AppMessagesTests: XCTestCase {
         // footer, worth knowing before it's used; the firm answer's footer, a plain fact.
         .roomCO2RiseAnswer: .shouldKnow,
         .roomCO2FirmAnswer: .information,
+        .roomCO2MorePeople: .shouldKnow,
         // Task b89: the line under the aim marker while the CO2 sensor is placed: a good spot is information, a
         // nudge to move is worth knowing (fix round 1).
         .annotateSensorSpotGood: .information,
