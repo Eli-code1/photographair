@@ -9,7 +9,7 @@ final class SettingsUITests: XCTestCase {
 
     private func launch(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"] + extraArguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore"] + extraArguments
         app.launch()
         return app
     }
