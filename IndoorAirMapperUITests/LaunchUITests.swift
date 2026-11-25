@@ -9,7 +9,7 @@ final class LaunchUITests: XCTestCase {
 
     private func launch(seedingDemo: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"] + (seedingDemo ? ["-seedDemoProject"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore"] + (seedingDemo ? ["-seedDemoProject"] : [])
         app.launch()
         return app
     }
@@ -48,7 +48,7 @@ final class LaunchUITests: XCTestCase {
 
     func testFirstInstallPracticeUsesSampleStateAndCanBeReopened() {
         let app = XCUIApplication()
-        let launch = ["-uiTestingInMemoryStore", "-uiTestingFirstRunTutorial", "-uiTestingCurrentBuild", "0"]
+        let launch = ["-uiTestingTemporaryDiskStore", "-uiTestingFirstRunTutorial", "-uiTestingCurrentBuild", "0"]
         app.launchArguments = launch + ["-firstRunTutorial.completed", "NO"]
         app.launch()
 
@@ -198,7 +198,7 @@ final class LaunchUITests: XCTestCase {
     /// Task b110: Load Demo Project left Settings for the Developer section of Diagnostics.
     func testSettingsShowsPrivacyTextAndDiagnosticsLoadsTheDemo() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"]
         app.launch()
         element("projects.settingsButton", in: app).tap()
         XCTAssertTrue(element("settings.privacyText", in: app).waitUntilExists(timeout: 5))

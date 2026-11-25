@@ -28,7 +28,7 @@ final class ReviewCO2SensorMarkerUITests: XCTestCase {
 
     private func openReview(seeded: Bool, dark: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + (seeded ? ["-seedCO2SensorSpots"] : []) + (dark ? ["-uiTestingDarkMode"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + (seeded ? ["-seedCO2SensorSpots"] : []) + (dark ? ["-uiTestingDarkMode"] : [])
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

@@ -34,7 +34,7 @@ final class FurnitureUITests: XCTestCase {
 
     private func launch(seedDemo: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"] + (seedDemo ? ["-seedDemoProject"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"] + (seedDemo ? ["-seedDemoProject"] : [])
         app.launch()
         return app
     }

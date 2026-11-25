@@ -22,7 +22,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
 
     private func openDemoReview(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"] + extra
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-reviewPlacementProbes"] + extra
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

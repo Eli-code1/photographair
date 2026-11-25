@@ -2,7 +2,7 @@ import XCTest
 
 /// Every sheet, dialog, and alert of the live annotation screen, opened through the real
 /// `AnnotateScreen` in the DEBUG form harness (`-annotateFormHarness`, fake hits, throwaway
-/// in-memory store). The placement forms crashed on the iPad on Cancel and on Save
+/// temporary store on disk). The placement forms crashed on the iPad on Cancel and on Save
 /// (2026-09-27) because nothing had ever presented them in a test.
 @MainActor
 final class AnnotateFormsUITests: XCTestCase {

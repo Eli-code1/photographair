@@ -36,7 +36,7 @@ final class RoomLocationUITests: XCTestCase {
 
     private func startScan(placeName: String? = "Main St, Madison") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-useMockRoomCapture", "-roomLocationScanHarness",
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-useMockRoomCapture", "-roomLocationScanHarness",
                                "-uiTestingRoomLocation", "43.0731,-89.4012"]
         if let placeName { app.launchArguments += ["-uiTestingPlaceName", placeName] }
         app.launch()
@@ -95,7 +95,7 @@ final class RoomLocationUITests: XCTestCase {
     /// The demo project has no real place: no Location row.
     func testTheDemoRoomHasNoLocation() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingCurrentBuild", "0"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-uiTestingCurrentBuild", "0"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

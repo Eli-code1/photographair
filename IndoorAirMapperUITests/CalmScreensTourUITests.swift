@@ -55,7 +55,7 @@ final class CalmScreensTourUITests: XCTestCase {
         sleep(2)
     }
 
-    private func launch(_ arguments: [String] = ["-uiTestingInMemoryStore", "-seedDemoProject"]) -> XCUIApplication {
+    private func launch(_ arguments: [String] = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = arguments
         app.launch()
@@ -87,7 +87,7 @@ final class CalmScreensTourUITests: XCTestCase {
     }
 
     func testScanCompletion() {
-        let app = launch(["-uiTestingInMemoryStore", "-scanCompleteHarness"])
+        let app = launch(["-uiTestingTemporaryDiskStore", "-scanCompleteHarness"])
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         capture("scan-complete")
     }
@@ -114,7 +114,7 @@ final class CalmScreensTourUITests: XCTestCase {
     }
 
     func testVentCandidates() {
-        let app = launch(["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"])
+        let app = launch(["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates"])
         openRoom("HVAC Candidate Test Room", in: app)
         element("room.hvacCandidatesButton", in: app).tap()
         let confirm = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "hvacReview.confirm.")).firstMatch
@@ -206,7 +206,7 @@ final class CalmScreensTourUITests: XCTestCase {
     }
 
     func testSettingsAndLearnedAnswers() {
-        let app = launch(["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingShowsDeveloper"])
+        let app = launch(["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-uiTestingShowsDeveloper"])
         let settings = element("projects.settingsButton", in: app)
         XCTAssertTrue(settings.waitUntilExists(timeout: 10))
         settings.tap()

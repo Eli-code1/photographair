@@ -62,7 +62,7 @@ final class SettingsUITests: XCTestCase {
 
     /// Task 81: with a key (a fake one, every request answered by a stub inside the app) the section
     /// has the status line with the last sent line under it, and the two switches off. No Sync now
-    /// (the owner, 2026-10-27). The in-memory store owns no files, so everything is sent once the
+    /// (the owner, 2026-10-27). The store is a temporary one on disk with no projects, so everything is sent once the
     /// device row is in.
     func testSyncWithAKeyShowsTheStatusAndTheRows() {
         let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key"])

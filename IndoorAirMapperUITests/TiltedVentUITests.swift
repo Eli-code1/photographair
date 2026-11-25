@@ -32,7 +32,7 @@ final class TiltedVentUITests: XCTestCase {
 
     private func checkTiltedVent(dark: Bool) {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedTiltedVent", "-reviewPlacementProbes"] + (dark ? ["-uiTestingDarkMode"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedTiltedVent", "-reviewPlacementProbes"] + (dark ? ["-uiTestingDarkMode"] : [])
         app.launch()
         let review = element("room.reviewButton", in: app)
         let card = element("projects.card.Demo Classroom", in: app)
