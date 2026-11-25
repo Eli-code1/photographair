@@ -210,11 +210,18 @@ import Observation
             sessions = kept.sessions
         }
         #if DEBUG
-        if directory == nil, let seed = CO2ShotSeed.seed(roomID: roomID) {
+        if let seed = CO2ShotSeed.seed(roomID: roomID) {
             sessions = seed.sessions
             readings = seed.readings
             try? await CO2ShotSeed.saveLog(seed.openingLog, projectID: projectID, store: store)
-            Self.memory[roomID] = Memory(chosen: nil, readings: readings, sessions: sessions)
+            if let directory {
+                // Task 99 (audit TEST-2): the screen tests run on a store on disk, so the seed goes into the room's files.
+                // The seed stands for the room's whole CO2 history, as in memory: the demo's reading makes way for it.
+                try? CO2SessionsFile.save(sessions, to: directory)
+                try? Data(CO2ReadingsFile.csv(readings).utf8).write(to: directory.appendingPathComponent(CO2ReadingsFile.fileName), options: .atomic)
+            } else {
+                Self.memory[roomID] = Memory(chosen: nil, readings: readings, sessions: sessions)
+            }
         }
         #endif
         // Build 84: a reading that reached its last safe date while the app was closed stops at that date.
