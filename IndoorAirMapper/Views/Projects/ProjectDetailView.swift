@@ -77,8 +77,8 @@ struct ProjectDetailView: View {
                                 .accessibilityIdentifier("project.picturesWaiting")
                             // Build 92 (the owner: optional, and plain what is tappable): a small grey outlined button,
                             // secondary, with the icon of the room screen's row.
-                            // Task 88: usable once every picture of the room has its answer, with a small line beside
-                            // it while the iPad checks them.
+                            // Task 88: a small line beside it while the iPad checks the pictures. Task 102: usable then
+                            // too; Review Pictures gives the checks 5 more seconds.
                             HStack(spacing: 12) {
                                 Button(PictureCheckReminder.button, systemImage: "person.crop.rectangle.badge.xmark") {
                                     Task { await openCheck(of: first) }

@@ -103,7 +103,9 @@ struct PictureReviewView: View {
             }
             .task { await load() }
             // Task 88: the 5 seconds count from the listing, and the checks go on after them: their answers keep
-            // coming into the grid, and what they haven't finished shows as staying.
+            // coming into the grid, and what they haven't finished shows as staying. Task 102 (Eli, build 97: "if it
+            // doesn't load in 5 seconds then timeout and fail"): these are the only 5 seconds; nothing counts as not
+            // checked before Review Pictures opens.
             .task(id: hasListedPictures) {
                 guard hasListedPictures, isLooking else { return }
                 do {
@@ -178,6 +180,9 @@ struct PictureReviewView: View {
             }
             guard !Task.isCancelled else { return }
             isLooking = false
+            // Task 102: the screen's check ended before the 5 seconds (the people model wasn't there yet), so what has
+            // no answer shows as not checked here too; the look ahead goes on and its answers still come in.
+            if !picturesWithoutAnAnswer.isEmpty { didReachCheckLimit = true }
         }
         await checking?.value
         checking = nil
@@ -202,6 +207,13 @@ struct PictureReviewView: View {
     private func takeNewAnswers() {
         let book = SyncPeopleBook.load(fromDirectory: directory)
         apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book))
+        // Task 102: the notice goes once every picture nobody tapped has its answer.
+        if didReachCheckLimit, picturesWithoutAnAnswer.isEmpty { didReachCheckLimit = false }
+    }
+
+    /// Task 102: the pictures nobody tapped whose checks have no answer yet.
+    private var picturesWithoutAnAnswer: Set<String> {
+        PictureReview.withoutAnAnswer(tiles: tiles.map(\.sha256), book: SyncPeopleBook.load(fromDirectory: directory)).subtracting(tapped)
     }
 
     /// The person's tap on a tile or in the preview: it decides (review E: remembered as made before an answer when the

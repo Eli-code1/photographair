@@ -53,12 +53,21 @@ import IndoorAirMapperCore
     }
 
     /// Task 88: the people model could not load at all, so pictures without an answer stay on the iPad. Not in the UI
-    /// tests of `-seedPictureReview`, whose made-up room has its own check.
+    /// tests of `-seedPictureReview`, whose made-up room has its own check. Task 102: only once the iPad gave up on it for
+    /// this launch (`PicturePrecheckRule.peopleModelGaveUp`), never while it loads or will be tried again.
     var peopleModelUnavailable: Bool {
         #if DEBUG
         if PictureReviewSeeder.isRequested { return false }
         #endif
-        return PersonDetectorModel.shared.isUnavailable
+        return PersonDetectorModel.shared.gaveUp
+    }
+
+    /// Task 102: a check is going on: a pass runs, or the people model loads (a pass follows when it's there).
+    private var checkGoesOn: Bool {
+        #if DEBUG
+        if PictureReviewSeeder.isRequested { return passRuns }
+        #endif
+        return passRuns || PersonDetectorModel.shared.isLoading
     }
 
     /// Task 88: where the room's place to open Review Pictures stands. Off the main thread: it may hash new pictures.
@@ -71,7 +80,7 @@ import IndoorAirMapperCore
             PictureReview.readinessCount(inRoomDirectory: directory, hashes: hashes, couldNotCheck: failed)
         }.value
         if asks, count.unchecked > 0, !peopleModelUnavailable { someoneWaits(forRoomAt: directory) }
-        return PictureCheckReadiness.state(count, checkRuns: passRuns, modelUnavailable: peopleModelUnavailable)
+        return PictureCheckReadiness.state(count, checkRuns: checkGoesOn, modelUnavailable: peopleModelUnavailable)
     }
 
     func nudge(_ moment: PicturePrecheckRule.Moment) {
@@ -94,6 +103,8 @@ import IndoorAirMapperCore
             guard let precheck = self else { return }
             var looked = 0
             var failed: Set<String> = []
+            // Task 102: pictures whose people check found the model not there yet.
+            var waitedForTheModel = 0
             // Asked before the store is even listed, then before each room and each picture (inside `lookAhead`).
             if await precheck.mayLook() {
                 let rooms = await Self.roomsWithPictures(store: store)
@@ -101,16 +112,17 @@ import IndoorAirMapperCore
                 // first load after an install never counts as a picture no check could read.
                 // Review A: the next room is picked before each room, from the rooms people wait for now.
                 var left = rooms.map(\.directory)
-                var waitedForTheModel = false
+                var waitedForTheModelLoad = false
                 while let directory = await precheck.nextRoom(left: left) {
                     left.removeAll { $0 == directory }
                     guard let room = rooms.first(where: { $0.directory == directory }) else { continue }
                     // Task 94: the wait for the people model comes before the first room that needs it, so a room that
                     // doesn't (the UI tests' made-up room) isn't held behind it.
-                    if room.usesThePeopleModel, !waitedForTheModel {
-                        waitedForTheModel = true
+                    if room.usesThePeopleModel, !waitedForTheModelLoad {
+                        waitedForTheModelLoad = true
                         await PersonDetectorModel.shared.waitUntilSettled()
-                        // Review A: after the longest wait the places count again (they open with "couldn't check").
+                        // Review A: after the longest wait the places count again. Task 102: the pictures are still being
+                        // checked; the checks answer at once that the model isn't ready, and none counts as unreadable.
                         await precheck.modelWaitEnded()
                     }
                     let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
@@ -121,10 +133,11 @@ import IndoorAirMapperCore
                     }
                     looked += result.looked
                     failed.formUnion(result.failed)
+                    waitedForTheModel += result.waitingForTheModel.count
                     if result.stopped { break }
                 }
             }
-            await precheck.passEnded(after: moment, looked: looked, failed: failed)
+            await precheck.passEnded(after: moment, looked: looked, failed: failed, waitedForTheModel: waitedForTheModel)
         }
     }
 
@@ -142,9 +155,14 @@ import IndoorAirMapperCore
         revision += 1
     }
 
-    private func passEnded(after moment: PicturePrecheckRule.Moment, looked: Int, failed newlyFailed: Set<String>) {
+    private func passEnded(after moment: PicturePrecheckRule.Moment, looked: Int, failed newlyFailed: Set<String>, waitedForTheModel: Int) {
         failed.formUnion(newlyFailed)
         if looked > 0 { AppLog.record("sync", "looked ahead at \(looked) pictures for Check Pictures (\(moment.rawValue))") }
+        if waitedForTheModel > 0 {
+            AppLog.record("sync", "\(waitedForTheModel) pictures wait for the people check model, so they are looked at again once it is there")
+        }
+        // Task 102: the model came while this pass found it missing, so the pictures it left get their look now.
+        if waitedForTheModel > 0, PersonDetectorModel.shared.isLoaded { momentsDuringThePass.insert(.cameraStopped) }
         if PicturePrecheckRule.runsAgain(momentsDuringThePass: momentsDuringThePass) {
             // Task 88: a person who came to wait during the pass keeps the next one free of the power and heat holds.
             let next: PicturePrecheckRule.Moment = momentsDuringThePass.contains(.someoneWaits) ? .someoneWaits : .cameraStopped

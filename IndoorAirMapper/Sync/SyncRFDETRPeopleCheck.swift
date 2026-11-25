@@ -127,13 +127,9 @@ final class PersonDetectorModel: @unchecked Sendable {
         PicturePrecheckRule.peopleModelGaveUp(loaded: loader.value != nil, failed: loader.isFailed, attempts: loader.attempts)
     }
 
-    /// True once the load was tried and failed, or (review A) a pass waited the longest wait without it loading. A
-    /// load that ends later counts again. Never waits.
-    var isUnavailable: Bool {
-        PicturePrecheckRule.peopleModelUnavailable(loaded: loader.value != nil, failed: loader.isFailed, waitedTooLong: waitedTooLong.withLock { $0 })
-    }
-
-    /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded.
+    /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded, so the
+    /// checks answer at once that the model isn't ready (task 102: never "couldn't check"; the pictures wait for the
+    /// next pass, which starts when the model is there). Cleared when a load is tried again.
     private let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
 
     /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
@@ -142,31 +138,33 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// It doesn't start the load itself: that starts at launch or when the camera stops (`startsThePeopleModelLoad`),
     /// so a pass never loads the model while a camera screen runs.
     ///
-    /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the model counts
-    /// as unavailable: the checks answer at once that they can't, the pictures stay, and the places open with "couldn't
-    /// check" until the load ends.
+    /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the checks
+    /// answer at once that the model isn't ready (`PeopleCheckNotReady`). Task 102: the pictures are still being checked,
+    /// never "couldn't check"; the places say so, and the next pass looks once the model is there.
     func waitUntilSettled() async {
         let started = Date()
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
             if Date().timeIntervalSince(started) > PicturePrecheckRule.longestModelWaitSeconds {
                 waitedTooLong.withLock { $0 = true }
-                AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: pictures stay until it loads")
+                AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: the pictures wait for their check until it loads")
                 return
             }
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
-    /// The loaded model, waiting off the main thread for the background load. Throws when it can't load.
+    /// The loaded model, waiting off the main thread for the background load. Task 102: throws `PeopleCheckNotReady` when
+    /// the model isn't there (failed, or still loading after the longest wait), so the picture is not counted as one no
+    /// check could read: it keeps no answer and is looked at again.
     func waitUntilLoaded() async throws -> Loaded {
         loader.start()
         let started = Date()
         while true {
             if let loaded = loader.value { return loaded }
-            if loader.isFailed { throw Unavailable(description: "the people check model did not load") }
+            if loader.isFailed { throw PeopleCheckNotReady() }
             // Review A: a pass already waited the longest wait: answer at once that the check can't run.
-            if waitedTooLong.withLock({ $0 }) { throw Unavailable(description: "the people check model is still loading") }
-            if Date().timeIntervalSince(started) > Self.longestWaitSeconds { throw Unavailable(description: "the people check model is still loading") }
+            if waitedTooLong.withLock({ $0 }) { throw PeopleCheckNotReady() }
+            if Date().timeIntervalSince(started) > Self.longestWaitSeconds { throw PeopleCheckNotReady() }
             try await Task.sleep(for: .milliseconds(200))
         }
     }

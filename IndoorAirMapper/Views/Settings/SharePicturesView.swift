@@ -184,8 +184,8 @@ struct SharePicturesView: View {
 
 }
 
-/// A room whose pictures wait, opening its Review Pictures. Task 88: usable once every picture has its answer; while the
-/// iPad checks them, the small line stands in for the count, and the row can't be tapped.
+/// A room whose pictures wait, opening its Review Pictures. Task 88: while the iPad checks them, the small line stands in
+/// for the count. Task 102: the row can be tapped then too; Review Pictures gives the checks 5 more seconds.
 private struct RoomToCheckRow: View {
     let room: PictureWaitingRoom
     let open: () -> Void

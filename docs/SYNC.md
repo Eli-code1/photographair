@@ -296,25 +296,46 @@ a person or text, or both checks found nothing: exactly the pictures the screen 
 
 | Place | While the iPad checks | When it can't check |
 |---|---|---|
-| The room screen's card | "Checking 12 pictures" with a small spinner over the Review Pictures button, which waits | "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them." over a usable button |
-| The project screen's line | the same line beside its Review Pictures button, which waits | the same |
-| Share Pictures for Research, a room's row | the line in place of the count, and the row waits | the count, usable |
-| The scan-finished screen | its Review Pictures closes the scan as before; the room screen opens the check as soon as every picture has its answer, while it shows | the room screen opens it at once |
+| The room screen's card | "Checking 12 pictures" with a small spinner over the Review Pictures button, which opens (task 102) | "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them." over a usable button |
+| The project screen's line | the same line beside its Review Pictures button, which opens | the same |
+| Share Pictures for Research, a room's row | the line in place of the count, and the row opens | the count, usable |
+| The scan-finished screen | its Review Pictures closes the scan as before; the room screen opens the check at once | the room screen opens it at once |
 
 The lines are `AppMessage.picturesBeingChecked` (information) and `.picturesNotChecked` (should know), on the screen's
 background, never a row of their own, and there is no button for the checks: they run by themselves.
 
-`PictureCheckReadiness.state` decides: nothing without an answer is ready; a people model that can't load says so and
-opens (every picture without an answer stays on the iPad, as before); while a pass of the look ahead runs (or waits for
-the model) and a picture still has no answer, the place waits; a picture no check could read this launch doesn't hold it
-(it stays, and Review Pictures marks it so at once, with no second try). When no pass runs, nothing would finish the
-count, so the place opens and the screen looks at what is left as it always has.
+`PictureCheckReadiness.state` decides: nothing without an answer is ready; a people model the iPad gave up on for this
+launch says so (every picture without an answer stays on the iPad, as before); while a pass of the look ahead runs (or the
+people model loads) and a picture still has no answer, the place says "Checking"; a picture no check could read this
+launch (the file itself) says "couldn't check" (it stays, and Review Pictures marks it so at once, with no second try).
+When no pass runs, nothing would finish the count, so the place shows nothing and the screen looks at what is left as it
+always has.
+
+#### Checking, never "couldn't check", until Review Pictures opens (task 102, build 97)
+
+Eli on build 97: "it says the iPad couldn't check 56 pictures. But I haven't opened them yet. It should check, not do a
+timeout until it's open, and then if it doesn't load in 5 seconds then timeout and fail." His flight log: the people
+model's load started at launch, the scan started 22 seconds later, and 9 seconds into the scan "people check model
+unavailable: the practice prediction gave no usable answer". The practice input was an `MLMultiArray(shape:dataType:)`
+that was never filled; Apple's header for that initializer says "The contents of the object are left uninitialized; the
+client must initialize it." The leftover memory gave person scores that weren't numbers, the load counted as failed, a
+failed load was final for the launch, and every picture of every pass counted as one no check could read. Now:
+
+| What | How |
+|---|---|
+| The practice prediction of both models runs on a plain mid grey picture | `RFDETRVentModel.fillPracticeInput`, the same fill a real picture gets; an unusable answer says why in numbers ("4 of 300 person scores were not finite (4 not a number, 0 infinite)", `PicturePersonRule.unusableAnswer`) |
+| A failed load is tried again | when the camera stops, when a pass starts and when Review Pictures opens, three loads in all (`PicturePrecheckRule.triesThePeopleModelAgain`, `BackgroundLoad.tryAgain`) |
+| No load or practice beside the camera | the load and its practice hold while a camera screen shows (`CameraOffGate`, told by `RootView`) |
+| A check that waits for the model is not a picture no check could read | the people check throws `PeopleCheckNotReady`; the look ahead keeps no answer and looks again (`LookAheadResult.waitingForTheModel`), and only a file that can't be read counts in `failed` |
+| The places say "couldn't check" for the model only once the iPad gave up | `PicturePrecheckRule.peopleModelGaveUp`: the third load failed. While it loads or will be tried again, they say "Checking", and the 120 seconds a pass waits for the model no longer make anything "couldn't check" |
+| The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer as staying on this iPad, with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer |
 
 The checks start as early as they can (`PicturePrecheck`):
 
 - When the people model finishes its first load (`peopleModelLoaded`), a pass checks every waiting picture.
-- A pass waits for the model, however long its first load takes, before its first picture, so a slow first load after
-  an install never counts as a picture no check could read (the screen's own check still gives up after 120 seconds).
+- A pass waits for the model up to 120 seconds before its first picture; after that its people checks answer at once
+  that the model isn't ready, and those pictures are looked at again by the next pass (task 102), never counted as ones no
+  check could read. A pass that ends with such pictures after the model arrived starts another.
 - When a place that opens Review Pictures shows with a picture still without an answer (`someoneWaits`), it asks for a
   pass, once per showing; that room comes first, and while someone waits only a camera screen holds the pass (Low Power
   Mode and a warm iPad don't, as on the screen itself, which always looked then).
@@ -329,7 +350,7 @@ Eli's arm, 4 with text). Now:
 
 | What | How |
 |---|---|
-| A picture without an answer of the checks never becomes "send" | it shows as staying (`PictureReview.markWithoutAnAnswer`), with "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look." The 5 seconds count from the listing, and the screen's own check always runs |
+| A picture without an answer of the checks never becomes "send" | it shows as staying (`PictureReview.markWithoutAnAnswer`), with "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look." The 5 seconds count from the listing, and the screen's own check always runs; task 102: the notice also shows when the screen's own check ended sooner with pictures still without an answer (`PictureReview.withoutAnAnswer`) |
 | Answers that come while the screen is open are picked up | the look ahead's (`PictureReview.marksWithNewAnswers`, on each picture it checks) and the screen's own, after the 5 seconds too; a picture the person tapped keeps their mark |
 | Done records only a finished check's mark or the person's own tap | `PictureReview.done`, from the newest book; a picture with neither stays undecided and waits. The flight recorder gets one line with counts only: "picture marks saved: stays=2 send=39 chosenByThePerson=3 leftWaiting=0" |
 | The checks hold a picture even under "send" | `lets` needs "send" and either both checks found nothing or the picture is in `chosenByThePerson` (the person's own tap on a tile or the preview's buttons, kept in `people-check.json`). A "send" the checks haven't confirmed gets its look from the look ahead (`needsALook`), then goes if both find nothing and stays if one finds something |
@@ -359,7 +380,9 @@ Since bughunt-scan-ar.md bug 3 (the camera stalled during "Processing room scan"
 load starts only with no camera screen showing (`PicturePrecheckRule.startsThePeopleModelLoad`): at launch when
 `ARSessionManager.activeRoomID` is nil (the same sign the sync and the look ahead use for "a camera screen shows"), else
 the moment it turns nil (`RootView`). A pass waits for the load without starting it. A load that started before a scan
-can't be stopped halfway, but on the graphics chip it takes seconds, not 90.
+can't be stopped halfway, but on the graphics chip it takes seconds, not 90. Task 102: it holds between its steps while
+a camera screen shows (`CameraOffGate`): the model file's load and the practice prediction each wait for the camera to
+stop, and the flight recorder says "people check model waits for the camera to stop before the practice prediction".
 
 ### No feature prints of candidate pictures (task 88, code audit PIPE-2)
 

@@ -58,14 +58,11 @@ public enum PicturePrecheckRule {
         order(left, waitedFor: waitedFor).first
     }
 
-    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits.
+    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits. Task 102 (Eli,
+    /// build 97: "It should check, not do a timeout until it's open"): after it the pictures are still being checked,
+    /// never "couldn't check"; the pass leaves them for the next one, which starts when the model is there. Only a model
+    /// the iPad gave up on counts as unavailable (`peopleModelGaveUp`).
     public static let longestModelWaitSeconds: Double = 120
-
-    /// Review A: the model failed, or it hasn't loaded after the longest wait. The places then open with "couldn't check"
-    /// and the pictures stay; a load that ends later counts again.
-    public static func peopleModelUnavailable(loaded: Bool, failed: Bool, waitedTooLong: Bool) -> Bool {
-        !loaded && (failed || waitedTooLong)
-    }
 
     /// Task 88: the rooms someone waits for first, in the order asked, then the others in their own order.
     public static func order(_ rooms: [URL], waitedFor: [URL]) -> [URL] {

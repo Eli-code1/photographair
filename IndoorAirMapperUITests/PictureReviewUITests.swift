@@ -90,9 +90,10 @@ final class PictureReviewUITests: XCTestCase {
     }
 
     /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): while the iPad still
-    /// checks a picture, the card says so with a small line and its button waits; once every picture has its answer, the
-    /// button opens the grid at once with every mark on. The made-up check takes 30 seconds on the wall picture.
-    func testWhileThePicturesAreCheckedTheCardWaitsThenOpensReady() {
+    /// checks a picture, the card says so with a small line, never "couldn't check" (task 102: the button opens then too,
+    /// and Review Pictures gives the checks 5 more seconds); once every picture has its answer, the button opens the grid
+    /// at once with every mark on. The made-up check takes 30 seconds on the wall picture.
+    func testWhileThePicturesAreCheckedTheCardSaysSoThenOpensReady() {
         let app = openRoom(extra: ["-seedPictureReviewSlowCheck"])
         let check = element("room.checkPictures", in: app)
         XCTAssertTrue(check.waitUntilExists(timeout: 10))
@@ -100,7 +101,8 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(checking.waitUntilExists(timeout: 10), "a small line while the iPad checks")
         XCTAssertTrue(checking.label.hasPrefix("Checking "), checking.label)
         XCTAssertTrue(checking.label.hasSuffix(" picture") || checking.label.hasSuffix(" pictures"), checking.label)
-        XCTAssertEqual(check.value as? String, "checking", "the button waits for the checks")
+        XCTAssertEqual(check.value as? String, "checking", "the card says the pictures are being checked")
+        XCTAssertFalse(element("room.picturesNotChecked", in: app).exists, "nothing is \"couldn't check\" before Review Pictures opens")
         save("picture-review-checking")
 
         XCTAssertTrue(PictureCheckWait.untilReady(check), "ready once the slow check is done: \(check.value ?? "none")")

@@ -105,14 +105,11 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertNil(PicturePrecheckRule.nextRoom(left: [], waitedFor: [c]))
     }
 
-    /// Review A: the wait for the people model's first load has the same limit as a check's (120 s). After it the model
-    /// counts as unavailable, so the places open with "couldn't check" and the pictures stay, until it does load.
-    func testThePeopleModelCountsAsUnavailableAfterTheLongestWait() {
+    /// Review A: a pass waits for the people model's first load at most 120 s, the same as a check. Task 102 (Eli, build
+    /// 97: "It should check, not do a timeout until it's open"): after that wait the pictures are still being checked,
+    /// never "couldn't check"; only a model the iPad gave up on counts as unavailable (`PeopleModelRetryTests`).
+    func testTheLongestWaitForThePeopleModelIsTwoMinutes() {
         XCTAssertEqual(PicturePrecheckRule.longestModelWaitSeconds, 120)
-        XCTAssertFalse(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: false, waitedTooLong: false))
-        XCTAssertTrue(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: false, waitedTooLong: true))
-        XCTAssertTrue(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: true, waitedTooLong: false))
-        XCTAssertFalse(PicturePrecheckRule.peopleModelUnavailable(loaded: true, failed: false, waitedTooLong: true), "a late load counts")
     }
 
     /// Task 88: the rooms someone waits for come first in a pass, in the order they were asked for; the others follow in
@@ -359,6 +356,46 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertEqual(second.looked, 0)
         XCTAssertTrue(people.looks.isEmpty)
         XCTAssertNil(SyncPeopleBook.load(fromDirectory: directory).verdicts[hash("broken", in: directory)], "the screen still looks at it and keeps it")
+    }
+
+    /// Task 102: a people check that waits for its model (still loading, or failed and to be tried again) is not a
+    /// picture no check could read. Build 97 counted all 56 of Eli's pictures as "couldn't check" that way and never
+    /// looked at them again this launch. The picture keeps no answer and the next pass looks again.
+    func testAPeopleCheckWaitingForItsModelIsNotAPictureNoCheckCouldRead() async throws {
+        let directory = try makeRoom()
+        let first = await PictureReview.lookAhead(inRoomDirectory: directory, checker: ModelNotReady(), textChecker: CountingText()) { true }
+        XCTAssertEqual(first.failed, [hash("broken", in: directory)], "only the picture that can't be read")
+        XCTAssertEqual(first.waitingForTheModel, Set(["wall", "person", "sign"].map { hash($0, in: directory) }))
+        XCTAssertNil(SyncPeopleBook.load(fromDirectory: directory).verdicts[hash("wall", in: directory)])
+        let people = CountingPeople()
+        let second = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText(), skipping: first.failed) { true }
+        XCTAssertEqual(Set(people.looks), ["wall.jpg", "person.jpg", "sign.jpg"], "looked at again once the model is there")
+        XCTAssertTrue(second.waitingForTheModel.isEmpty)
+        XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: hash("wall", in: directory), book: SyncPeopleBook.load(fromDirectory: directory)))
+    }
+
+    /// Task 102: what the look ahead says for each picture: a picture waiting for the model is not one no check could read.
+    func testTheLookAheadSaysAPictureWaitingForTheModelIsNotAFailure() async throws {
+        let directory = try makeRoom()
+        let heard = Heard()
+        _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: ModelNotReady(), textChecker: CountingText(),
+                                          onLooked: { sha, failed in heard.add(sha, failed) }) { true }
+        XCTAssertEqual(heard.failedOnes, [hash("broken", in: directory)])
+    }
+
+    struct ModelNotReady: SyncPeopleChecking {
+        func showsPeople(imageAt url: URL) async throws -> Bool {
+            let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+            if text.contains("broken") { throw CocoaError(.fileReadCorruptFile) }
+            throw PeopleCheckNotReady()
+        }
+    }
+
+    private final class Heard: @unchecked Sendable {
+        private let lock = NSLock()
+        private var failed: Set<String> = []
+        func add(_ sha: String, _ didFail: Bool) { lock.withLock { if didFail { failed.insert(sha) } } }
+        var failedOnes: Set<String> { lock.withLock { failed } }
     }
 
     func testAPictureChangedDuringItsLookKeepsNoAnswer() async throws {
