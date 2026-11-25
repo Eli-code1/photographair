@@ -6,7 +6,7 @@ This describes how Indoor Air Mapper's code is organized and why, for anyone who
 
 The codebase has two parts:
 
-1. **`Packages/IndoorAirMapperCore`**, a plain Swift package. It contains every data model, every calculation, all file reading and writing, and the export and ZIP logic. It imports only Foundation, `simd` (a math library for vectors and matrices), `OSLog` (for logging), `Observation`, `Compression`, `zlib`, and `CoreGraphics`. It never imports ARKit, RoomPlan, RealityKit, Vision, UIKit, or SwiftUI.
+1. **`Packages/IndoorAirMapperCore`**, a plain Swift package. It contains every data model, every calculation, all file reading and writing, and the export and ZIP logic. It imports only Foundation, `simd` (a math library for vectors and matrices), `OSLog` (for logging), `Compression`, `zlib`, `CoreGraphics`, `ImageIO`, `CryptoKit` (hashes for the lab's records) and `Darwin` (the iPad's steady clock for the CO2 readings). It never imports ARKit, RoomPlan, RealityKit, Vision, UIKit, or SwiftUI.
 2. **`IndoorAirMapper`**, the app target. It contains the SwiftUI screens and every piece of code that needs a real Apple hardware framework: the camera, LiDAR, AR tracking, 3D rendering, and computer vision.
 
 The design document that planned this app (spec §83) originally suggested one single app target. This project uses two instead, for one practical reason: the package's tests run with `swift test` in a few seconds, directly on a Mac, with no iPad and no Simulator. That is what makes it possible to write a failing test, watch it fail, write the code, and watch it pass, dozens of times a day, without ever waiting on a slow Simulator boot or plugging in a device. Anything that can be written without importing an Apple hardware framework belongs in the package; the app target holds only what truly needs one, plus the screens themselves.
@@ -55,7 +55,7 @@ roomMapper/
 
 | Service | Lives in | Responsibility |
 |---|---|---|
-| `ProjectStoring` (protocol), `ProjectStore`, `InMemoryProjectStore` | Package, `Persistence/` | Reads and writes projects, rooms, annotations, geometry, airflow settings, and raw artifact files (RoomPlan JSON, USDZ, world maps). `ProjectStore` is disk-backed and used by the real app; `InMemoryProjectStore` is a mock used by tests and UI tests. |
+| `ProjectStoring` (protocol), `ProjectStore`, `InMemoryProjectStore` | Package, `Persistence/` | Reads and writes projects, rooms, annotations, geometry, airflow settings, and raw artifact files (RoomPlan JSON, USDZ, world maps). `ProjectStore` is disk-backed and used by the real app; `InMemoryProjectStore` is used by tests and UI tests, and by the live app as a fallback when its storage can't be opened (the projects screen then says so). |
 | `ProjectExporting` (protocol), `ExportService` | Package, `Export/` | Builds a validated ZIP export of a whole project. |
 | `AnnotationEditor` | Package, `Presentation/` | The single place where samplers, HVAC features, measurements, reference points, and photos are added, edited, or deleted. Every screen that changes annotations goes through it, so there is exactly one code path that can corrupt or lose annotation data, and it is the one that is most thoroughly tested. |
 | `HVACCandidateTracker`, `HVACCandidateScorer`, `GrilleTextureAnalyzer` | Package, `HVACDetection/` | Turn a stream of rectangle observations from the camera into stable, scored HVAC candidates, without ever touching a camera or a frame themselves. |
