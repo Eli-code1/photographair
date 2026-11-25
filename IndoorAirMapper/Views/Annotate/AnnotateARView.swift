@@ -359,7 +359,8 @@ struct AnnotateARView: UIViewRepresentable {
             }
         }
 
-        /// Task b91: built once per placing visit, taken away when placing ends. The aim changes nothing drawn.
+        /// Task b91: built once per placing visit, taken away when placing ends. The green itself never changes with
+        /// the aim (task 104's guide moves its see-through sensor with it).
         func syncSensorZones(shown: Bool) {
             let zones = shown ? model.sensorZones : nil
             if zones != renderedSensorZones {
