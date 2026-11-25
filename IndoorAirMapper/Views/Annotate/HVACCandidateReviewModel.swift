@@ -173,9 +173,10 @@ final class HVACCandidateReviewModel {
     /// as it was, with no question here or on the scan-finished screen. The answer given in the
     /// chooser during the scan sets its type; without one the type stays unknown and its air
     /// question waits in the Vents tab of Review in 3D. While the room's alignment does not allow
-    /// placing, the marks wait (as every Vent button does) and are saved on a later load.
+    /// placing, the marks wait (as every Vent button does) and are saved on a later load. Task 86: no longer; a
+    /// tapped vent is saved while placing waits (`HVACScanMarks.maySave`), so Review in 3D shows it.
     private func keepMarkedAsTheyWere() async {
-        guard !confirmIsBlocked, savingCandidateID == nil else { return }
+        guard savingCandidateID == nil else { return }
         // On the camera screen a save needs the iPad's place confirmed now; until then the marks
         // wait quietly (no alert for a save nobody asked for) and are kept on a later load.
         if let confirmGate, confirmGate.refusal(confirmGate.token()) != nil { return }
@@ -213,7 +214,9 @@ final class HVACCandidateReviewModel {
     /// Returns true when the HVAC feature was saved. `shownSuggestion` is the suggestion that was
     /// on screen when Save was tapped; it is recorded with the type the person saved.
     func confirm(_ row: HVACCandidateRow, type: HVACType, airAnswer: VentAirAnswer? = nil, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
-        guard !confirmIsBlocked, savingCandidateID == nil, row.rejectedBefore == nil else { return false }
+        let isMarked = scanMarks.contains { $0.candidateID == row.id }
+        guard HVACScanMarks.maySave(isMarkedDuringScan: isMarked, placingAllowed: !confirmIsBlocked),
+              savingCandidateID == nil, row.rejectedBefore == nil else { return false }
         AppLog.step("candidate confirmed")
         // The tap on Confirm is the moment of "aiming": its token must still hold at the write.
         let token = confirmGate?.token()
