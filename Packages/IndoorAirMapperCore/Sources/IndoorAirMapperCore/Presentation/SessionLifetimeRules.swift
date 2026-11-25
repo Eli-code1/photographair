@@ -37,18 +37,9 @@ public enum SessionLifetimeDecision: Equatable, Sendable {
 /// session that was switched off did not find its place again without a map. The room screen
 /// then showed where the iPad stood; now it shows nothing about the iPad's place.
 public enum SessionLifetimeRules {
-    /// Not shown since task 73: the room screen never holds a running session. Kept while
-    /// `AppMessage.roomSessionActive` reads it; the controller removes both together.
-    public static let sessionActiveNote = "You can place with the camera until you leave this room."
-
     /// The one note of the room screen about placing with the camera: a scanned room without
     /// the map of its scan (scanned before task 53) cannot come back, so the button is not there.
     public static let sessionEndedNote = "Use Review in 3D to add or move things. To place with the camera again, scan it as a new room."
-
-    /// Not shown since task 73: the camera screen itself says to look around when it finds the
-    /// room, so the room screen does not repeat it. Kept while `AppMessage.roomComeBack` reads
-    /// it; the controller removes both together.
-    public static let comeBackNote = "Place with the camera again: open it and look around the room."
 
     public static let tryAgainButtonTitle = "Try Again"
 

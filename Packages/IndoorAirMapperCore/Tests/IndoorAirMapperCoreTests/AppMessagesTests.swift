@@ -37,7 +37,6 @@ final class AppMessagesTests: XCTestCase {
         .scanFailed: .mustAct,
         .scanEarlierScanKept: .information,
         // The room screen
-        .roomSessionActive: .information,
         .roomSessionEnded: .information,
         .roomOlderCheck: .shouldKnow,
         .roomFailsTodaysCheck: .shouldKnow,
@@ -106,7 +105,6 @@ final class AppMessagesTests: XCTestCase {
         .annotateFindingTheRoom: .information,
         .annotateRoomNotFoundYet: .shouldKnow,
         .annotateRoomNotFound: .shouldKnow,
-        .roomComeBack: .information,
         // Task 58: what VoiceOver says of an outline during the scan. Nothing is written on screen.
         .captureVentOutline: .information,
         // Task 58: the folded group of the list after the scan.
@@ -202,6 +200,11 @@ final class AppMessagesTests: XCTestCase {
         // Task 88: beside the places that open Review Pictures while its pictures are checked, and when some couldn't be.
         .picturesBeingChecked: .information,
         .picturesNotChecked: .shouldKnow,
+        // Task 99 (audit PRES-12): what the forms say in red until a field is answered.
+        .roomFormIssues: .mustAct,
+        .annotateFormIssues: .mustAct,
+        .reviewPositionIssues: .mustAct,
+        .scanFound: .information,
     ]
 
     func testEveryMessageHasItsKind() {

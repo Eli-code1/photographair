@@ -42,7 +42,7 @@ final class ScanCompleteThreeLinesTests: XCTestCase {
 
     func testTheInvitationLineIsGone() {
         // F15: the button says it. The room screen's note stays one line.
-        XCTAssertEqual(AppMessage.roomSessionActive.texts, [SessionLifetimeRules.sessionActiveNote])
+        XCTAssertEqual(AppMessage.roomSessionEnded.texts, [SessionLifetimeRules.sessionEndedNote])
         for message in AppMessage.allCases {
             for text in message.texts {
                 XCTAssertFalse(text.contains("Place samplers and vents now"), message.rawValue)

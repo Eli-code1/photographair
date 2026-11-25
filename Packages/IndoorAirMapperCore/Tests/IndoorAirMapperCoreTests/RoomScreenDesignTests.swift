@@ -35,11 +35,6 @@ final class RoomScreenDesignTests: XCTestCase {
         XCTAssertEqual(RoomScreenText.historyValue(count: 3), "3 changes")
     }
 
-    func testTheSessionLinesInPlainWords() {
-        XCTAssertEqual(SessionLifetimeRules.sessionActiveNote, "You can place with the camera until you leave this room.")
-        XCTAssertEqual(SessionLifetimeRules.comeBackNote, "Place with the camera again: open it and look around the room.")
-    }
-
     func testLeavingTheRoomStillEndsTheSession() {
         // E5: no button ends the session by hand; leaving does it (task 10's rule, unchanged).
         XCTAssertEqual(SessionLifetimeRules.decision(for: .roomScreenDisappeared(roomIsStillOnNavigationPath: false), sessionHoldsThisRoom: true), .end)
@@ -53,7 +48,7 @@ final class RoomScreenDesignTests: XCTestCase {
         // Polish pass 2026-11-16: the History page's footer says what a person can do, with contractions or none needed.
         XCTAssertEqual(RoomScreenText.historyFooter, "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it.")
         XCTAssertFalse(RoomScreenText.historyFooter.contains("cannot"))
-        for message in [AppMessage.roomScreenLines, .roomSessionActive, .roomComeBack] {
+        for message in [AppMessage.roomScreenLines, .roomSessionEnded] {
             for text in message.texts {
                 for word in ["ar session", "annotat", "ar placing", "feature", "\u{2014}", "!"] {
                     XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
