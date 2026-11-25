@@ -491,6 +491,13 @@ enum ReviewAirflowStatus: Equatable {
         }
     }
 
+    /// Audit REV-11: the error of a failed save, handed to the sheet that shows it, so the alert under the sheet doesn't
+    /// show it again after Cancel.
+    func takeErrorMessage() -> String? {
+        defer { errorMessage = nil }
+        return errorMessage
+    }
+
     /// Audit REV-10: true while a delete is saved (and the airflow worked out again), so the inspector's buttons are off.
     var isDeletingSelection = false
 

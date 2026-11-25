@@ -9,6 +9,9 @@ struct SamplerEditSheet: View {
     let sampler: SamplerAnnotation
     let otherSamplerIDs: [String]
     let onSave: Save
+    /// Audit REV-11: why a save failed, taken from the screen under the sheet (whose alert can't show over it).
+    private let takeError: () -> String?
+    @State private var saveError: String?
 
     @Environment(\.dismiss) private var dismiss
     @State private var values: SamplerFormValues
@@ -16,9 +19,10 @@ struct SamplerEditSheet: View {
     @State private var isSaving = false
     private let originalValues: SamplerFormValues
 
-    init(sampler: SamplerAnnotation, otherSamplerIDs: [String], onSave: @escaping Save) {
+    init(sampler: SamplerAnnotation, otherSamplerIDs: [String], takeError: @escaping () -> String? = { nil }, onSave: @escaping Save) {
         self.sampler = sampler
         self.otherSamplerIDs = otherSamplerIDs
+        self.takeError = takeError
         self.onSave = onSave
         let initial = ReviewSamplerForm.values(from: sampler)
         originalValues = initial
@@ -39,11 +43,12 @@ struct SamplerEditSheet: View {
             Form {
                 SamplerFieldsSection(values: $values, issues: issues, identifierPrefix: "review.edit")
                 ReviewPositionSection(position: $position)
+                EditSheetSaveError(text: saveError)
             }
             .navigationTitle("Edit Sampler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.accessibilityIdentifier("review.edit.cancel") }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSaving).accessibilityIdentifier("review.edit.cancel") }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .disabled(!canSave)
@@ -58,9 +63,10 @@ struct SamplerEditSheet: View {
     private func save() {
         isSaving = true
         Task {
+            saveError = nil
             let saved = await onSave(values, originalValues, position)
             isSaving = false
-            if saved { dismiss() }
+            if saved { dismiss() } else { saveError = takeError() }
         }
     }
 }
@@ -140,6 +146,9 @@ struct HVACEditSheet: View {
 
     let hvac: HVACAnnotation
     let onSave: Save
+    /// Audit REV-11: as the sampler sheet's.
+    private let takeError: () -> String?
+    @State private var saveError: String?
 
     @Environment(\.dismiss) private var dismiss
     @State private var form: ReviewHVACForm
@@ -150,8 +159,9 @@ struct HVACEditSheet: View {
     private let likely: VentAirAnswer?
 
     /// `roomGeometry` draws the nearest walls on the direction dial. Nil where no room model is at hand.
-    init(hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil, onSave: @escaping Save) {
+    init(hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil, takeError: @escaping () -> String? = { nil }, onSave: @escaping Save) {
         self.hvac = hvac
+        self.takeError = takeError
         self.onSave = onSave
         let form = ReviewHVACForm(hvac: hvac, geometry: roomGeometry)
         landmarks = VentDialLandmarks.landmarks(ventPosition: hvac.transform.position, frame: form.direction.frame, geometry: roomGeometry)
@@ -181,11 +191,12 @@ struct HVACEditSheet: View {
                     Text(AppWords.ventSection)
                 }
                 ReviewPositionSection(position: $position)
+                EditSheetSaveError(text: saveError)
             }
             .navigationTitle(AppWords.editVentTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.accessibilityIdentifier("review.edit.cancel") }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSaving).accessibilityIdentifier("review.edit.cancel") }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .disabled(!canSave)
@@ -200,9 +211,10 @@ struct HVACEditSheet: View {
     private func save() {
         isSaving = true
         Task {
+            saveError = nil
             let saved = await onSave(form, position)
             isSaving = false
-            if saved { dismiss() }
+            if saved { dismiss() } else { saveError = takeError() }
         }
     }
 }
@@ -246,6 +258,19 @@ private struct ReviewPositionSection: View {
                 .keyboardType(.numbersAndPunctuation)
                 .multilineTextAlignment(.trailing)
                 .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+/// Audit REV-11: the reason a save failed, shown in the sheet itself.
+private struct EditSheetSaveError: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Section {
+                Text(text).foregroundStyle(.red).accessibilityIdentifier("review.edit.error")
+            }
         }
     }
 }

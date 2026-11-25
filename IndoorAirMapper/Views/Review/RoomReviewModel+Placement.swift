@@ -98,6 +98,8 @@ extension RoomReviewModel {
     /// always ends with the saved position on screen (`ReviewTabSwitchRule.allowsCancel`).
     func cancelPlacement() {
         guard !isSavingPlacement else { return }
+        // Audit REV-11: the form showed the error; it must not pop up again once the person gave up.
+        errorMessage = nil
         placementForm = nil
         placementSession = nil
         suggestionState = nil
