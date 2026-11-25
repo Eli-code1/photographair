@@ -490,8 +490,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanVentsRenewed: return [ScanRules.ventsRenewedNote(count: 1), ScanRules.ventsRenewedNote(count: 2)]
         case .scanVentsWereRenewed: return [1, 2].compactMap(ScanRules.ventsRenewedLine(count:))
         case .scanFailed:
-            return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
+            // Review of task 98, minor 7: every cause the scan names, the one for an error with no words of its own too.
+            return ([ScanError.cameraPermissionDenied, .trackingFailed]
+                    + [ScanFailureCause.trackingFailed, .deviceNotSupported, .areaTooLarge, .deviceTooHot, .notEnoughScanned, .internalError, .other("")]
+                        .map(\.scanError))
                 .compactMap(\.errorDescription)
+                .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
 
         case .roomSessionEnded: return [SessionLifetimeRules.sessionEndedNote]
         case .roomOlderCheck: return [ScanRules.olderCheckNote]
