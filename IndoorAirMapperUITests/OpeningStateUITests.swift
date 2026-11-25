@@ -1,7 +1,7 @@
 import XCTest
 
-/// Task 30 on the demo room: open Door 1 in the review's inspector, see it drawn open, find the
-/// change in the room's History, close it again, and find two entries. What the scene draws is read
+/// Task 30 on the demo room: open Door 1 in the review's inspector, see it drawn open, close it again. Task 103 (the
+/// owner): the room screen has no History any more; the changes are still written (package tests). What the scene draws is read
 /// from the door row's accessibility value (DEBUG builds), never from pixels. Screenshots go to
 /// OPENING_SCREENSHOT_DIR when it is set (TEST_RUNNER_OPENING_SCREENSHOT_DIR for xcodebuild).
 @MainActor
@@ -75,38 +75,14 @@ final class OpeningStateUITests: XCTestCase {
         (doorRow(in: app).value as? String) ?? ""
     }
 
-    /// The changes of the room, from its History row (design batch B: one row on the room form
-    /// with the count, opening the log).
-    private func changeRows(in app: XCUIApplication, count: Int) -> XCUIElementQuery {
-        let history = element("room.history", in: app)
-        for _ in 0..<8 {
-            guard !(history.exists && history.isHittable) else { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(history.waitUntilExists(timeout: 5), "the History row is on the room screen")
-        XCTAssertTrue(history.label.contains(count == 1 ? "1 change" : "\(count) changes"), history.label)
-        history.tap()
-        let add = element("room.changes.add", in: app)
-        XCTAssertTrue(add.waitUntilExists(timeout: 5), "the History page lists the changes")
-        return app.descendants(matching: .any).matching(identifier: "room.changes.row")
-    }
-
-    /// Back from the History page to the room screen.
-    private func leaveHistory(in app: XCUIApplication) {
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        // The room page is long and the list is lazy: after the pop the History row may be off
-        // screen and not in the tree, so scroll down and then back up to find it.
-        let history = element("room.history", in: app)
-        _ = history.waitUntilExists(timeout: 5)
-        for _ in 0..<8 {
-            guard !history.exists else { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            guard !history.exists else { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(history.waitUntilExists(timeout: 5), "back on the room page, the History row is found after scrolling")
+    /// Task 103 (the owner: "hide the history from the public view"): the room screen, scrolled to its end, has no
+    /// History row.
+    private func assertNoHistoryRow(in app: XCUIApplication) {
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 5), "back on the room screen")
+        for _ in 0..<6 { app.swipeUp() }
+        XCTAssertFalse(element("room.history", in: app).exists, "no History row")
+        XCTAssertFalse(app.staticTexts["History"].exists, "no History row")
+        for _ in 0..<6 { app.swipeDown() }
     }
 
     /// The row of a door or window in the review's room panel, scrolled into view.
@@ -224,7 +200,7 @@ final class OpeningStateUITests: XCTestCase {
         }
     }
 
-    func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {
+    func testOpeningAndClosingDoor1IsDrawnAndTheRoomScreenHasNoHistory() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
@@ -240,27 +216,13 @@ final class OpeningStateUITests: XCTestCase {
         screenshot("02-door1-drawn-open")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        var rows = changeRows(in: app, count: 1)
-        XCTAssertEqual(rows.count, 1)
-        XCTAssertTrue(rows.element(boundBy: 0).label.contains("Door 1 opened"), rows.element(boundBy: 0).label)
-        screenshot("03-changes-one-entry")
-        leaveHistory(in: app)
+        assertNoHistoryRow(in: app)
+        screenshot("03-room-screen-no-history")
 
-        app.swipeDown()
-        app.swipeDown()
         openReview(in: app)
         setDoor1("closed", in: app)
         element("opening.done", in: app).tap()
         XCTAssertTrue(drawn(in: app).hasPrefix("closed leaf=0"), drawn(in: app))
         screenshot("04-door1-drawn-closed")
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        rows = changeRows(in: app, count: 2)
-        XCTAssertEqual(rows.count, 2)
-        // Newest first.
-        XCTAssertTrue(rows.element(boundBy: 0).label.contains("Door 1 closed"), rows.element(boundBy: 0).label)
-        XCTAssertTrue(rows.element(boundBy: 1).label.contains("Door 1 opened"), rows.element(boundBy: 1).label)
-        XCTAssertTrue(rows.element(boundBy: 0).label.contains("Today"), rows.element(boundBy: 0).label)
-        screenshot("05-changes-two-entries")
     }
 }

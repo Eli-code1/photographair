@@ -66,18 +66,5 @@ public enum RoomScreenText {
     public static let numberLabel = "Number"
     /// Task b110: the one line under Scan Room until the room has a scan.
     public static let scanFirstLine = "Scan the room first. Everything else builds on it."
-    /// The one row that opens the log of changes of doors, windows and the heating answer.
-    public static let historyTitle = "History"
-    /// Polish pass 2026-11-16: the footer of the History page, from the package (it was written in the view), with what
-    /// a person can do in place of "Entries cannot be deleted".
-    public static let historyFooter = "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it."
-
-    /// The value of the History row: "No changes", "1 change", "3 changes".
-    public static func historyValue(count: Int) -> String {
-        switch count {
-        case 0: return "No changes"
-        case 1: return "1 change"
-        default: return "\(count) changes"
-        }
-    }
+    // Task 103 (the owner): no History row or page; the changes stay in the export and go to the lab.
 }

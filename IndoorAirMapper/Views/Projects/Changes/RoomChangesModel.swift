@@ -2,14 +2,10 @@ import Foundation
 import Observation
 import IndoorAirMapperCore
 
-/// Task 30: the room screen's list of changes of door, window, and heating states. Entries are
-/// only ever added: a change, possibly for a time in the past, a note on an entry, or a
-/// correction of a wrong entry. Nothing is deleted.
+/// Task 30: the room screen's answers for all doors or all windows, applied to the doors and windows with their own
+/// answer when the user says so. Entries are only ever added; nothing is deleted. Task 103: the list of changes and
+/// its sheets are gone from the screens (the owner keeps the history for the lab only).
 @MainActor @Observable final class RoomChangesModel {
-    private(set) var log: OpeningStateLog
-    private(set) var targets: [OpeningChangeTargetOption] = []
-    /// The doors and windows of the room model now; entries of others are from an earlier scan.
-    private(set) var currentSurfaceIDs: Set<UUID>?
     var errorMessage: String?
     /// Design batch E (review D, N1): the alert's title says what failed.
     var errorTitle = AlertTitles.changeNotSaved
@@ -18,42 +14,15 @@ import IndoorAirMapperCore
     @ObservationIgnored private let editor: OpeningStateEditor?
     @ObservationIgnored private let projectID: UUID
     @ObservationIgnored private let roomID: UUID
-    /// Called when the log's current value of a room-wide answer differs from the room form, after
-    /// a correction or an added change, so the form shows (and saves) what the log now says.
+    /// Called when the log's current value of a room-wide answer differs from the room form after an added change,
+    /// so the form shows (and saves) what the log now says.
     @ObservationIgnored var onRoomWideValue: ((OpeningLogTarget, String) -> Void)?
 
     init(store: any ProjectStoring, projectID: UUID, roomID: UUID) {
         self.store = store
         self.projectID = projectID
         self.roomID = roomID
-        log = OpeningStateLog(roomID: roomID)
         editor = OpeningStateLogStorage.logStore(for: store).map { OpeningStateEditor(store: $0, projectID: projectID, roomID: roomID) }
-    }
-
-    var canAdd: Bool { editor != nil }
-
-    func rows(now: Date) -> [OpeningChangeRow] {
-        OpeningStateText.rows(for: log, now: now, currentSurfaceIDs: currentSurfaceIDs)
-    }
-
-    func entry(_ id: UUID) -> OpeningStateLogEntry? {
-        log.entries.first { $0.id == id }
-    }
-
-    func load() async {
-        guard let editor else { return }
-        do {
-            log = try await editor.load()
-            let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
-            let annotations = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID)) ?? RoomAnnotations(roomID: roomID)
-            let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
-            targets = OpeningChangeForm.targets(openings: RoomOpenings(room: room, geometry: geometry, annotations: annotations, log: log))
-            currentSurfaceIDs = geometry.map { Set($0.surfaces.map(\.id)) }
-        } catch {
-            AppLog.persistence.error("opening-states.json could not be read: \(error.localizedDescription, privacy: .public)")
-            errorTitle = AlertTitles.changesNotLoaded
-            errorMessage = "The list of changes could not be read: \(error.localizedDescription)"
-        }
     }
 
     /// Doors (or windows) with their own answer that a new room answer would differ from, freshly read.
@@ -69,26 +38,10 @@ import IndoorAirMapperCore
     /// "All doors": each of them gets its own change entry to the room answer.
     func applyRoomAnswer(_ roomAnswer: OpeningState, to items: [RoomOpeningItem]) async {
         let entries = OpeningChangeForm.changesForAll(items, to: roomAnswer, at: Date())
-        _ = await append { _ in entries }
-    }
-
-    func addChange(option: OpeningChangeTargetOption, value: String, occurredAt: Date, note: String) async -> Bool {
-        await append { log in [OpeningChangeForm.change(option: option, value: value, occurredAt: occurredAt, note: note, log: log, now: Date())] }
-    }
-
-    func addNote(to entry: OpeningStateLogEntry, text: String) async -> Bool {
-        await append { _ in [try OpeningStateLogEntry.note(on: entry, text: text, recordedAt: Date())] }
-    }
-
-    func correct(_ entry: OpeningStateLogEntry, to value: String, note: String) async -> Bool {
-        await append { _ in [try OpeningStateLogEntry.correction(of: entry, to: value, recordedAt: Date(), note: note)] }
-    }
-
-    private func append(_ make: @escaping @Sendable (OpeningStateLog) throws -> [OpeningStateLogEntry]) async -> Bool {
-        guard let editor else { return false }
+        guard let editor else { return }
         do {
-            let added = try await editor.record(making: make)
-            log = await editor.current
+            let added = try await editor.record(making: { _ in entries })
+            let log = await editor.current
             if let room = try? await store.loadRoom(projectID: projectID, roomID: roomID) {
                 for target in Set(added.map(\.target)) {
                     if let value = OpeningChangeForm.roomWideValueToApply(log: log, target: target, room: room) {
@@ -96,12 +49,10 @@ import IndoorAirMapperCore
                     }
                 }
             }
-            return true
         } catch {
             AppLog.persistence.error("Change not added: \(error.localizedDescription, privacy: .public)")
             errorTitle = AlertTitles.changeNotSaved
             errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the list is still as it was)."
-            return false
         }
     }
 }

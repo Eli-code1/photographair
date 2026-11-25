@@ -64,25 +64,14 @@ final class RoomScreenDesignUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Number"].exists)
         save("design-b-room-scanned")
 
-        // E14 and E17: no explanatory footer, one History row with the count.
-        let history = element("room.history", in: app)
-        for _ in 0..<8 {
-            guard !(history.exists && history.isHittable) else { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(history.waitUntilExists(timeout: 5))
-        XCTAssertTrue(history.label.contains("History"), history.label)
-        XCTAssertTrue(history.label.contains("No changes"), history.label)
+        // E14: no explanatory footer. Task 103 (the owner: "hide the history from the public view"): no History row.
+        for _ in 0..<8 { app.swipeUp() }
+        XCTAssertFalse(element("room.history", in: app).exists, "no History row")
+        XCTAssertFalse(app.staticTexts["History"].exists, "no History row")
         let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
         XCTAssertFalse(texts.contains { $0.hasPrefix("Record what you observe") }, "\(texts)")
-        XCTAssertFalse(texts.contains { $0.hasPrefix("Every change of a door") }, "the log's footer is on its own page")
+        XCTAssertFalse(texts.contains { $0.hasPrefix("Every change of a door") }, "\(texts)")
         save("design-b-room-form")
-
-        history.tap()
-        XCTAssertTrue(element("room.changes.empty", in: app).waitUntilExists(timeout: 5))
-        // The Add button appears once the room's editor has loaded, a moment after the page.
-        XCTAssertTrue(element("room.changes.add", in: app).waitUntilExists(timeout: 5))
-        save("design-b-room-history")
     }
 
     func testTheRoomScreenBeforeAScan() {

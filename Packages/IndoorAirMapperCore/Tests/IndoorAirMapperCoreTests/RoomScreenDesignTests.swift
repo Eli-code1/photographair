@@ -26,13 +26,6 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheFormLabels() {
         XCTAssertEqual(RoomScreenText.nameLabel, "Name")
         XCTAssertEqual(RoomScreenText.numberLabel, "Number")
-        XCTAssertEqual(RoomScreenText.historyTitle, "History")
-    }
-
-    func testTheHistoryRowSaysHowManyChanges() {
-        XCTAssertEqual(RoomScreenText.historyValue(count: 0), "No changes")
-        XCTAssertEqual(RoomScreenText.historyValue(count: 1), "1 change")
-        XCTAssertEqual(RoomScreenText.historyValue(count: 3), "3 changes")
     }
 
     func testLeavingTheRoomStillEndsTheSession() {
@@ -44,10 +37,8 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheLinesAreInTheTable() {
         XCTAssertEqual(AppMessage.roomScreenLines.kind, .information)
         XCTAssertEqual(AppMessage.roomScreenLines.place, .roomScreen)
-        XCTAssertEqual(AppMessage.roomScreenLines.texts, ["Name", "Number", RoomScreenText.scanFirstLine, "History", "No changes", "3 changes", RoomScreenText.historyFooter])
-        // Polish pass 2026-11-16: the History page's footer says what a person can do, with contractions or none needed.
-        XCTAssertEqual(RoomScreenText.historyFooter, "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it.")
-        XCTAssertFalse(RoomScreenText.historyFooter.contains("cannot"))
+        // Task 103 (the owner: "hide the history from the public view"): no History row, page or footer.
+        XCTAssertEqual(AppMessage.roomScreenLines.texts, ["Name", "Number", RoomScreenText.scanFirstLine])
         for message in [AppMessage.roomScreenLines, .roomSessionEnded] {
             for text in message.texts {
                 for word in ["ar session", "annotat", "ar placing", "feature", "\u{2014}", "!"] {

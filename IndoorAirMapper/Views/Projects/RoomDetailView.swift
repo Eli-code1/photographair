@@ -35,8 +35,6 @@ struct RoomDetailView: View {
     @State private var scanState: (status: ScanStatus, source: GeometrySource?) = (.notScanned, nil)
     /// IDs that more than one sampler of this room shares (older rooms may have them).
     @State private var duplicateSamplerLines: [String] = []
-    /// Task 30: bumped after a changed answer was logged, so the Changes list reloads.
-    @State private var changesRevision = 0
     /// Task 53: the room has the map of its scan (world-map.arworldmap).
     @State private var hasWorldMap = false
     /// Task 53: "Scan Again" on the annotation screen, when the room was not found.
@@ -201,10 +199,11 @@ struct RoomDetailView: View {
                 RoomMetadataFields(values: Binding.pending($values, current: current), location: location,
                                    offersTurnOnLocation: TurnOnLocationRule.offers(savedLocation: location, permission: locationPermission, mode: RoomLocationRecorder.shared.launchMode))
             }
-            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision, doorState: values?.doorState, windowState: values?.windowState) { target, value in
-                values?.apply(roomWideValue: value, for: target)
-            }
         }
+        // Task 103 (the owner): no History row; the question about doors and windows with their own answer stays.
+        .modifier(RoomAnswerQuestions(projectID: projectID, roomID: roomID, doorState: values?.doorState, windowState: values?.windowState) { target, value in
+            values?.apply(roomWideValue: value, for: target)
+        })
         .navigationTitle(values?.name ?? "")
         .overlay(alignment: .topLeading) { pictureBookReadout }
         .watchesPictureChecks(ofRoomAt: tasks.showsPictureCheck ? roomDirectory : nil, refresh: picturesWaiting, state: $pictureChecks)
@@ -648,9 +647,9 @@ struct RoomDetailView: View {
             guard let update = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: projectID, roomID: roomID, now: Date()) else { return false }
             guard update.changed else { return true }
             environment.diagnostics.recordSave(succeeded: true, what: "room")
-            if await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: update.before, updated: update.after) {
-                changesRevision += 1
-            }
+            // Task 103: every change is still written to the room's change file (the export and the lab get it); the
+            // room screen just no longer lists them.
+            _ = await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: update.before, updated: update.after)
             return true
         } catch {
             AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
