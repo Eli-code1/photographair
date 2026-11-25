@@ -146,10 +146,14 @@ public struct HVACCandidateRoomRules: Sendable {
             return .setAside(.onWindowOrDoor)
         }
         // Audit VENT-13: RoomPlan's box of a table, bed or desk reaches the floor, so a floor register under it with a
-        // grille, or one the vent model saw, is not taken for the furniture.
+        // grille, or one the vent model saw, is not taken for the furniture. Only away from the walls: at a wall, task
+        // 67's rules decide (the return behind the futon, whose vent model boxes read up, stays a wall vent).
         let looksLikeAVent = HVACCandidateSelection.hasGrilleStructure(candidate)
             || candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumModelSightingsForOutline
-        let isInFurniture = !(isAtFloorHeight && looksLikeAVent)
+        let isAwayFromTheWalls = !walls.contains {
+            Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.behindFurnitureWallDistanceMeters
+        }
+        let isInFurniture = !(isAtFloorHeight && looksLikeAVent && isAwayFromTheWalls)
             && furniture.contains { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }
         // Task 67: a wall vent behind a sofa stays, although the sofa's box reaches the wall.
         let isBehindFurniture = isInFurniture && isOnAWallBehindFurniture(center, normal: normal)

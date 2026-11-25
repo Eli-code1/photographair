@@ -118,7 +118,7 @@ final class BringBackLiftTests: XCTestCase {
     }
 }
 
-/// Audit VENT-12 and VENT-13 (task 96): floor registers at the foot of a door, and under furniture.
+/// Audit VENT-12 and VENT-13 (task 96): floor registers at the foot of a door, and under furniture away from the walls.
 final class FloorRegisterRoomRuleTests: XCTestCase {
     private func register(at center: SIMD3<Float>, grille: Double? = 0.6) -> HVACCandidate {
         HVACCandidate(
