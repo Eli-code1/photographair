@@ -99,8 +99,6 @@ public final class FlightRecorder: @unchecked Sendable {
         if write(line), lost > 0 { lostLines -= lost }
     }
 
-    /// Writes a line to the open file. Audit APP-8: a failed write keeps the file open and counts the line, so one
-    /// failure (a full disk for a moment) doesn't silence the rest of the launch. The lock is held.
     /// Tests only: the next `count` writes fail as a full disk would.
     func failNextWritesForTesting(_ count: Int) {
         lock.lock()
@@ -109,6 +107,8 @@ public final class FlightRecorder: @unchecked Sendable {
     }
     private var failingWritesForTesting = 0
 
+    /// Writes a line to the open file. Audit APP-8: a failed write keeps the file open and counts the line, so one
+    /// failure (a full disk for a moment) doesn't silence the rest of the launch. The lock is held.
     @discardableResult
     private func write(_ line: String) -> Bool {
         guard let handle else { return false }
