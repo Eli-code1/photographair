@@ -94,6 +94,12 @@ final class ExportServiceTests: ExportServiceTestCase {
         XCTAssertEqual(rooms.first?["geometrySource"] as? String, "roomPlan")
     }
 
+    /// Review of task 92, L4: the export's README says why room.usdz can be missing.
+    func testTheReadmeSaysAModelThatCouldNotBeMadeIsMissingToo() {
+        let words = ExportReadme.text(projectName: "P", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0)).components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        XCTAssertTrue(words.contains("or whose model could not be made"), "the README names both reasons")
+    }
+
     func testUSDZAndCapturedRoomFilesAreCopiedByteForByte() async throws {
         let store = makeStore()
         var (project, room) = try await makeProjectAndRoom(store)
