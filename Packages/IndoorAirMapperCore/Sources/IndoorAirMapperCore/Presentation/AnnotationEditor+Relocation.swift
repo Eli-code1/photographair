@@ -24,6 +24,22 @@ extension AnnotationEditor {
         }
     }
 
+    /// Review 2, L2: the turn that takes `old` onto `new`. Between level facings it turns about world up, so out and down
+    /// stays down (between exactly opposite walls the shortest turn's axis is arbitrary); between exactly opposite
+    /// vertical facings (floor and ceiling) only the vertical part flips.
+    static func turned(_ direction: SIMD3<Float>, from old: SIMD3<Float>, to new: SIMD3<Float>) -> SIMD3<Float> {
+        let levelOld = SIMD3<Float>(old.x, 0, old.z), levelNew = SIMD3<Float>(new.x, 0, new.z)
+        if abs(old.y) < 1e-3, abs(new.y) < 1e-3, simd_length(levelOld) > .ulpOfOne, simd_length(levelNew) > .ulpOfOne {
+            let a = simd_normalize(levelOld), b = simd_normalize(levelNew)
+            let angle = atan2(simd_cross(a, b).y, simd_dot(a, b))
+            return simd_quatf(angle: angle, axis: SIMD3(0, 1, 0)).act(direction)
+        }
+        if simd_dot(old, new) < -0.999, abs(old.y) > 0.999 {
+            return SIMD3(direction.x, -direction.y, direction.z)
+        }
+        return simd_quatf(from: old, to: new).act(direction)
+    }
+
     /// Move in live AR for a vent. Same reasoning as `relocateSampler`. `clearsSize` removes a
     /// size that no longer matches the pose (`VentRelocation`), in the same save.
     public func relocateHVAC(id: UUID, to transform: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, clearsSize: Bool = false, now: Date, placementMethod: PlacementMethod = .lidarRaycast) async throws {
@@ -37,7 +53,7 @@ extension AnnotationEditor {
             if let old = VentDirectionFrame.unit(hvac.surfaceNormal?.simd), let new = VentDirectionFrame.unit(surfaceNormal),
                simd_dot(old, new) < cos(VentRelocation.maximumNormalChangeDegrees * .pi / 180),
                let direction = VentDirectionFrame.unit(hvac.direction?.simd) {
-                hvac.direction = CodableVector3(simd_quatf(from: old, to: new).act(direction))
+                hvac.direction = CodableVector3(Self.turned(direction, from: old, to: new))
             }
             hvac.transform = transform
             hvac.surfaceNormal = surfaceNormal.map(CodableVector3.init)

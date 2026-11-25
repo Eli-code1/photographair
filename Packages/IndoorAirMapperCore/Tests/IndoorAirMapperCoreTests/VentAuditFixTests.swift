@@ -516,4 +516,24 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertEqual(HVACConfirmedVentJoin.releasing([older], vents: saved).released, [])
         XCTAssertEqual(HVACConfirmedVentJoin.releasing([older], vents: []).released.count, 1, "released once its vent is gone")
     }
+
+    // MARK: Review 2, L2. Moved between opposite walls, out and down stays down
+
+    func testAVentMovedToTheOppositeWallStillBlowsDown() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let west = SIMD3<Float>(1, 0, 0), east = SIMD3<Float>(-1, 0, 0)
+        var vent = try await editor.addManualHVAC(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(-2, 2, 0), normal: west), surfaceNormal: west,
+            widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: AnnotationEditorTestSupport.date
+        )
+        vent.direction = CodableVector3(x: 0.8, y: -0.6, z: 0)
+        try await editor.updateHVAC(vent, now: AnnotationEditorTestSupport.date)
+        try await editor.relocateHVAC(id: vent.id, to: try SpatialTransform.planeAligned(center: SIMD3(2, 2, 0), normal: east), surfaceNormal: east, trackingQuality: .normal, now: AnnotationEditorTestSupport.date)
+        let after = await editor.current.hvac
+        let direction = try XCTUnwrap(after.first?.direction?.simd)
+        XCTAssertEqual(direction.y, -0.6, accuracy: 1e-4, "still out and down")
+        XCTAssertEqual(direction.x, -0.8, accuracy: 1e-4, "out of the east wall")
+    }
 }
