@@ -123,8 +123,14 @@ and the real floor agree with the saved room model (rule 11).
    call goes on to RoomPlan's delegate unchanged. The callbacks may come on any queue, so the
    recorder makes its record on the main actor with a `Task`.
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
-10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
-   this (`ScanRules.canRescanInPlace`). Do not work around it.
+10. **A room is never scanned again in place once it has annotations.** `ScanFlowModel.prepare` and again
+   `start` enforce this (`ScanRules.canRescanInPlace`), also after Scan Again on the scan-finished screen. Do not
+   work around it. The one exception (task 91, audit C2, Eli: "redo vents but make sure the user knows that they've
+   been renewed"): the vents tapped during the scan being replaced (`markedDuringScan`, saved at or after that scan,
+   `ScanRules.rescanRenewal`) are renewed with it. They are set aside with the scan, the guidance says "Tap the vents
+   again when the new scan outlines them: ..." (`ScanRules.ventsRenewedNote`), they come back if the new scan saves
+   nothing, and the new scan's finished screen says they were renewed (`ScanRules.ventsRenewedLine`). A vent saved
+   with its Vent button, placed by hand, or placed in Review in 3D still sends the room to Scan as New Room.
 8a. **Never read `session.currentFrame` for tracking, a raycast, or a pose.** Read
    `arSessionManager.currentFrameWhileRunning`. It is nil while the camera delivers no frames
    (the newest frame is older than 1 second), also when the session stopped without the app
@@ -445,10 +451,18 @@ a result. Only from that moment are the files of the previous scan removed and t
 "not scanned"; the HVAC search and the dataset pictures start then too. A room that "Scan as
 New Room" made is removed again when its scan ends (cancel or failure) before any room data; with
 room data it stays as "not scanned", with what the attempt saved. There is no "failed" status.
-Task b119: a room that had a scan gets it back when the new capture is cancelled or fails after room data. The scan
-flow holds a copy of its files in memory (`PreviousScanHold`) before they go, and writes it back once the vent search
-of the failed capture has stopped; a new scan of the room waits for that (`PendingScanRestore`). The copy lives as long
-as the app does: if the app is closed during the capture, the room is left "not scanned" as before.
+Task b119: a room that had a scan gets it back when the new capture is cancelled or fails after room data. Since task
+91 (audit H1) the scan is set aside on disk, not held in memory: at the moment of room data its files (the room model,
+the scan's files, the candidate pictures) and the vents tapped in it with their pictures are renamed into the hidden
+folder `.previous-scan` of the room (`PreviousScanHold.setAside`, `ProjectStoring.setAsideScan`), which needs no memory
+and no extra space; exports and sending skip hidden folders. The scan flow puts it back once the vent search of the
+failed capture has stopped; a new scan of the room waits for that (`PendingScanRestore`). It is dropped only once the
+new scan is saved. A put back that fails leaves it set aside, and the next launch tries again
+(`PreviousScanHold.settleAtLaunch`, before any scan can start): a room whose scan was saved after the setting aside has
+it dropped, any other gets it back, so a capture that ended with the app gives the room its earlier scan back. A room
+that can't be read keeps its scan and the capture fails (before, it looked like a room without a scan). A new scan in
+which RoomPlan found no walls and no floor counts as a capture that saved nothing when a scan is set aside
+(`ScanRules.foundNoRoom`): the scan before comes back.
 The self test `comeBack` ends with a new scan after the come back ("comeBack newScan").
 
 ## What a person hits while placing (build 78)
