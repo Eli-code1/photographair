@@ -151,6 +151,15 @@ public struct HVACCandidateRoomRules: Sendable {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
         }
         let facingWall = nearestWall(to: center, facing: normal)
+        // Bug hunt 1 (the controller's ruling): a facing measured as a plane (four corners, or the depth inside the
+        // vent model's boxes, task 87) that faces a wall decides near the floor: a vent low in that wall, out to task
+        // 65's wall foot reach (`floorRegisterWallDistanceMeters`, 20 cm) and height (`floorRegisterHeightMeters`),
+        // since the face of a baseboard register stands out from its wall. A center hit keeps the rules below: it
+        // can't tell a low wall vent from a floor register (review C's floor register read 9.4 cm up).
+        if facingWall == nil, candidate.trustedFacing != nil, center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters,
+           let footWall = nearestWall(to: center, facing: normal, within: HVACDetectionConstants.floorRegisterWallDistanceMeters) {
+            return .kept(HVACCandidatePlace(surface: .wall(footWall.wall.id), normal: CodableVector3(footWall.normal), isBehindFurniture: isBehindFurniture))
+        }
         if center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters {
             if let facingWall {
                 return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: CodableVector3(facingWall.normal), isBehindFurniture: isBehindFurniture))
@@ -224,13 +233,13 @@ public struct HVACCandidateRoomRules: Sendable {
     /// `roomSurfaceFacingDegrees`, with the wall's normal turned to the side the candidate was
     /// seen from. A candidate is only ever seen from the room side of a wall, so either side of
     /// the wall's own normal counts.
-    private func nearestWall(to center: SIMD3<Float>, facing normal: SIMD3<Float>) -> (wall: RoomSurface, normal: SIMD3<Float>)? {
+    private func nearestWall(to center: SIMD3<Float>, facing normal: SIMD3<Float>, within reach: Float = HVACDetectionConstants.roomSurfaceDistanceMeters) -> (wall: RoomSurface, normal: SIMD3<Float>)? {
         guard simd_length(normal) > .ulpOfOne else { return nil }
         let unit = simd_normalize(normal)
         var best: (wall: RoomSurface, normal: SIMD3<Float>, distance: Float)?
         for wall in walls {
             let distance = Self.distance(from: center, toRectangle: wall).total
-            guard distance <= HVACDetectionConstants.roomSurfaceDistanceMeters else { continue }
+            guard distance <= reach else { continue }
             let wallNormal = wall.worldNormal
             let cosine = simd_dot(unit, wallNormal)
             guard abs(cosine) >= Self.facingCosine else { continue }
