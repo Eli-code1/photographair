@@ -27,15 +27,10 @@ public enum SyncText {
         case .waitingForWiFi: return "Waiting for Wi-Fi"
         case .held(let hold, let filesLeft):
             switch hold {
-            case .noConnection: return "Waiting for a connection, " + filesLeftText(filesLeft)
-            case .lowBattery: return "Waiting for power, " + filesLeftText(filesLeft)
-            case .lowDataMode: return "Waiting for Low Data Mode to end, " + filesLeftText(filesLeft)
-            case .wiFiOnly: return "Waiting for Wi-Fi"
-            case .cameraScreen: return "Waiting for the camera to close, " + filesLeftText(filesLeft)
-            case .paused: return "Paused"
-            case .noConsent: return notSendingLine
-            case .notSetUp: return "Sync is not set up in this build"
+            case .noConnection, .lowBattery, .lowDataMode, .cameraScreen: return holdLine(hold) + ", " + filesLeftText(filesLeft)
+            case .wiFiOnly, .paused, .noConsent, .notSetUp: return holdLine(hold)
             }
+        case .heldUncounted(let hold): return holdLine(hold)
         case .sending(let filesLeft): return "Sending, " + filesLeftText(filesLeft)
         case .tryingAgain(let filesLeft): return filesLeft == 0 ? stoppedLine : filesLeftText(filesLeft) + ", trying again soon"
         case .everythingSent: return "Everything sent"
@@ -69,6 +64,20 @@ public enum SyncText {
     /// Task 87: the last send was refused by the lab.
     public static let labRefusedLine = "The lab didn't take the last send, so the iPad will try again."
 
+    /// A hold's own line, without a count.
+    static func holdLine(_ hold: SyncHold) -> String {
+        switch hold {
+        case .noConnection: return "Waiting for a connection"
+        case .lowBattery: return "Waiting for power"
+        case .lowDataMode: return "Waiting for Low Data Mode to end"
+        case .wiFiOnly: return "Waiting for Wi-Fi"
+        case .cameraScreen: return "Waiting for the camera to close"
+        case .paused: return "Paused"
+        case .noConsent: return notSendingLine
+        case .notSetUp: return "Sync is not set up in this build"
+        }
+    }
+
     static func filesLeftText(_ count: Int) -> String {
         "\(count) \(count == 1 ? "file" : "files") left"
     }
@@ -81,7 +90,7 @@ public enum SyncText {
         case .paused, .notSending: return .paused
         case .labRefused: return .refused
         case .notSetUp: return .off
-        case .held(let hold, _):
+        case .held(let hold, _), .heldUncounted(let hold):
             switch hold {
             case .noConnection, .lowBattery, .lowDataMode, .wiFiOnly, .cameraScreen: return .waiting
             case .paused, .noConsent: return .paused
@@ -112,6 +121,7 @@ public enum SyncText {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
                .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .tryingAgain(filesLeft: 0), .everythingSent, .labRefused,
+               .heldUncounted(.noConnection), .heldUncounted(.lowBattery), .heldUncounted(.lowDataMode), .heldUncounted(.cameraScreen),
                .picturesWaitForCheck(count: 1), .picturesWaitForCheck(count: 36)].map(statusLine)
     }
 }
