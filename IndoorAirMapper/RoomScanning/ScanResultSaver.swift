@@ -130,7 +130,7 @@ struct ScanResultSaver: Sendable {
     private func saveCapturedRoom(_ room: CapturedRoom, projectID: UUID, roomID: UUID) async throws -> Int {
         let data: Data
         do {
-            data = try JSONEncoder().encode(room)
+            data = try Self.capturedRoomData(room)
         } catch {
             AppLog.scan.error("CapturedRoom could not be encoded: \(String(describing: error), privacy: .public)")
             throw ScanError.roomProcessingFailed(reason: "the scanned room could not be written")
@@ -138,6 +138,20 @@ struct ScanResultSaver: Sendable {
         try await store.saveArtifact(data, kind: .capturedRoom, projectID: projectID, roomID: roomID)
         AppLog.scan.info("Saved captured-room.json, \(data.count, privacy: .public) bytes")
         return data.count
+    }
+
+    /// Audit SCAN-9: one number that isn't finite in RoomPlan's result made the plain encoder throw, and the whole scan
+    /// failed before the converter could leave that element out. Such a room is written with the numbers as text
+    /// ("NaN", "Infinity", "-Infinity"), which a JSONDecoder reads back with the same strategy; every other room as before.
+    static func capturedRoomData(_ room: CapturedRoom) throws -> Data {
+        do {
+            return try JSONEncoder().encode(room)
+        } catch {
+            let encoder = JSONEncoder()
+            encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+            AppLog.record("scan", "captured-room.json has a number that isn't finite; written with it as text")
+            return try encoder.encode(room)
+        }
     }
 
     /// The raw scan is a bonus for later reprocessing (spec §16). A failure is logged and the scan still succeeds.
