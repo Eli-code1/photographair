@@ -221,7 +221,7 @@ Present when recorded: the list `openings`. It is left out when no door or windo
 
 Always present: `id`, `samplerID` (the label a person reads, for example "AE-104"), `position` (`{x, y, z}`), `transform`, `createdAt`, `updatedAt`, `provenance`, `derivedMetrics`.
 
-Present when recorded: `samplerType` (for example "Apollo"), `surfaceNormal` (`{x, y, z}`), `notes`.
+Present when recorded: `samplerType` ("AerosolSense", "Apollo", "OOTA" since task 105, or the type typed under Other), `surfaceNormal` (`{x, y, z}`), `notes`.
 
 The app asks the user to mark the sampler at its air intake. The export names the value by what is known, the marked position. There is no intake height and no cartridge ID in the export.
 
@@ -785,7 +785,7 @@ Airflow and photos are not in the file.
 
 **What is measured and what is an illustration.** Positions and vent sizes are measured. The shapes of samplers and furniture are illustrations, and so are the poles under raised samplers. The file says this in its `doc` text and on the parts themselves.
 
-**Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball.
+**Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball. The OOTA (task 105) is the one exception to "true scale": its size is provisional and its air intake is not confirmed, so its model stands with the middle of its base at the recorded position and its `modelIs` says "illustration, size provisional, shapes simplified, intake not confirmed" (docs/OOTA-SAMPLER.md).
 
 **Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, and every window with its pane filled in a soft blue (`#8DB6DC`, 85 percent opaque): a closed window (or one that doesn't open) with the pane flat in the wall (task b108), an open one with the same pane tilted in at the top by 35 degrees and a partly open one by 12, so an open window still reads as a window and never as a hole in the wall (task b111). A state that is not known is drawn closed. Each one carries its name. Which edge is the hinge and which way a door swings are guesses.
 
