@@ -16,25 +16,28 @@ says what the app does with it now, where the numbers came from, and what still 
 | Export 3D Models With Samplers and Vents | The OOTA model, with `modelIs` "illustration, size provisional, shapes simplified, intake not confirmed". |
 | The lab's term map (`OntologyTerms.json`) | `OOTA` is listed under `samplerModel` with no term (`null`): the lab's ontology has no OOTA yet. |
 
-### The generic rules it follows until the open questions are answered
+### Where it is: the guessed middle of the round opening
 
-Nothing here is specific to the OOTA. It is treated as a type the app has no measurements of:
+Until Ari confirms which opening takes in room air and how the OOTA is supported, the app uses one
+provisional point for it: the middle of the large round opening on the front face, 63 mm above the
+base (half way up the 126 mm body) and 142 mm in front of the back. It is the same point in the drawn
+model (`intakePoint` in `SamplerCatalog+OOTA.swift`) and in placing (`SamplerMount.body`), so:
 
-- Where it is: the stored position is the point that was aimed at or tapped (`SamplerMount.body`: no
-  distance from its base or its back to an intake). The model is drawn with the middle of its base at
-  that point, so its intake point in the catalog is the base center, not a real intake.
+- Aimed at in the live camera: the stored position is the aimed point, and the model is drawn with its
+  opening there. An aim at the opening of an OOTA on a table stands it on the table.
+- Tapped on a table or the floor in Review in 3D: the opening is stored 63 mm above the surface.
+- Tapped on a wall: the opening is stored 142 mm out from the wall, so its back is on the wall.
+- The Intake height row and the list show the opening's height.
+
+This point is a guess, not a measured intake, and no part of the model is marked as the intake. When the
+answers come, change it in those two places (see the table below).
+
+### What stays generic
+
 - Aiming in the live camera: the generic hint, "Aim at the sampler's air intake."
 - Which way it faces: no facing is suggested (`PlacementFacing`, the same answer as Other).
 - Suggest a Spot: no size entry (`SamplerDimensions`), so the generic footprint is used, and it may go on a
   stand, like any type that isn't known to have no mount for one.
-- No part of the model is marked as the intake.
-
-Known side effects of the generic rules, which go away once the intake and support are known:
-
-- A sampler aimed at in the live camera is stored where the aim landed. If that was the round opening,
-  about 6 cm above the table, the model is drawn standing on a short pole with its base there.
-- A sampler placed on a wall in Review in 3D is stored on the wall surface, so its model is drawn with
-  its middle on the wall.
 
 ## The provisional model
 
@@ -75,5 +78,5 @@ Fill these in as data; each answer changes one place in the code, named in the l
 | Whether the lab's ontology should get an OOTA term | not known | `Tools/ontology-terms.py` and `OntologyTerms.json` |
 
 Once the intake and the support are confirmed, set `measurementsAreProvisional` to false, give the
-model its intake part and point, and add the OOTA to `SamplerMount.body`, `SamplerDimensions` and, if
-it has a rule, `PlacementFacing`, each with a test.
+model its intake part and the confirmed point, change the OOTA's numbers in `SamplerMount.body` to match,
+and add it to `SamplerDimensions` and, if it has a rule, `PlacementFacing`, each with a test.

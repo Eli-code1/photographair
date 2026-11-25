@@ -15,9 +15,10 @@ import simd
 //   drawing is 142 mm deep, with a seam line where the halves meet.
 // - Which opening takes in room air, which way it faces when installed, and what supports it are not
 //   known. So the broad face with the round opening is drawn as the front (+Z), it stands on one of its
-//   narrow sides, no part is the intake, and the intake point is the base center: the stored position is
-//   where it stands, as for any type without measurements (`SamplerMount.body`, no facing advice in
-//   `PlacementFacing`, no entry in `SamplerDimensions`).
+//   narrow sides, and no part is marked as the intake. The stored position is, provisionally, the
+//   middle of the round opening on the front face (the likely intake, and where a person aims the
+//   camera), the same point in `SamplerMount.body` (review of task 105). Facing advice and the
+//   guidance's size stay generic: none in `PlacementFacing`, no entry in `SamplerDimensions`.
 extension SamplerCatalog {
     /// The back shell's rim and depth, from the CAD reference edges. Provisional.
     static let ootaBackShellSize = SIMD3<Float>(0.126, 0.126, 0.104)
@@ -96,8 +97,8 @@ extension SamplerCatalog {
             kind: .oota,
             displayName: "OOTA",
             parts: parts,
-            // Not the intake: no intake is confirmed, so the stored position is the base center (see above).
-            intakePoint: .zero,
+            // PROVISIONAL: the middle of the round opening, until Ari confirms which opening takes in room air.
+            intakePoint: SIMD3(0, centerY, front),
             boundingSize: bounds.max - bounds.min,
             aimHint: genericAimHint,
             measurementsAreProvisional: true

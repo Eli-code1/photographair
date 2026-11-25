@@ -91,8 +91,8 @@ public struct SamplerModelDescription: Equatable, Sendable {
     public var isOnTripod: Bool
     /// True while the device's assembled size, which opening takes in room air and how it is supported
     /// are not confirmed (the OOTA, task 105; the open questions are in docs/OOTA-SAMPLER.md). Such a
-    /// model has no intake part and its `intakePoint` is the base center: the stored position is where
-    /// it stands, the rule for a type without measurements (`SamplerMount.body`). The 3D export says so.
+    /// model has no intake part, and its `intakePoint` is a guess (for the OOTA the middle of its round
+    /// opening, the same point as in `SamplerMount.body`). The 3D export says so.
     public var measurementsAreProvisional: Bool
 
     public init(

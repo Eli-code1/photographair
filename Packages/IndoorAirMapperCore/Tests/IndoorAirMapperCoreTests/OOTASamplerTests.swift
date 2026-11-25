@@ -13,9 +13,14 @@ final class OOTASamplerTests: XCTestCase {
         try XCTUnwrap(SamplerCatalog.description(for: .oota))
     }
 
-    private func sampler(_ type: String?, at position: SIMD3<Float>) throws -> SamplerAnnotation {
-        SamplerAnnotation(samplerID: "AE-104", samplerType: type, transform: try SpatialTransform(translation: position), createdAt: date, updatedAt: date, provenance: provenance)
+    private func sampler(_ type: String?, at position: SIMD3<Float>, normal: SIMD3<Float>? = nil) throws -> SamplerAnnotation {
+        SamplerAnnotation(samplerID: "AE-104", samplerType: type, transform: try SpatialTransform(translation: position), surfaceNormal: normal.map(CodableVector3.init),
+                          createdAt: date, updatedAt: date, provenance: provenance)
     }
+
+    /// The provisional reference point: the middle of the round opening, half way up the 126 mm body,
+    /// on the front face.
+    private let openingHeight: Float = 0.063
 
     /// The 8 x 6 x 3 m room with the floor at y = 0 and a table 0.75 m high around (1, 1).
     private func room() throws -> RoomGeometry {
@@ -68,12 +73,19 @@ final class OOTASamplerTests: XCTestCase {
         }
     }
 
-    func testTheModelIsProvisionalWithTheGenericIntakeAndAimHint() throws {
+    func testTheModelIsProvisionalWithTheOpeningAsItsGuessedIntake() throws {
         let model = try oota()
         XCTAssertEqual(model.kind, .oota)
         XCTAssertEqual(model.displayName, "OOTA")
         XCTAssertTrue(model.measurementsAreProvisional)
-        XCTAssertEqual(model.intakePoint, .zero, "no confirmed intake: the stored position is where it stands, as for a type without measurements")
+        // Review of task 105, M1: the stored point is the guessed middle of the round opening, so an aim at
+        // the opening draws the model where the device is. Still provisional, and still no intake part.
+        XCTAssertEqual(model.intakePoint.x, 0, accuracy: 1e-6)
+        XCTAssertEqual(model.intakePoint.y, openingHeight, accuracy: 1e-6)
+        XCTAssertEqual(model.intakePoint.z, SamplerCatalog.ootaProvisionalSize.z / 2, accuracy: 1e-6, "on the front face")
+        let body = try XCTUnwrap(model.parts.first { $0.name == "body" })
+        guard case let .roundedPrism(_, _, _, hole, _) = body.shape else { return XCTFail("the body is a rounded prism") }
+        XCTAssertEqual(body.position.y + hole.y, openingHeight, accuracy: 1e-6, "the middle of the opening")
         XCTAssertFalse(model.parts.contains(where: \.isIntake), "no part is called the intake until Ari confirms which opening takes in room air")
         XCTAssertEqual(model.aimHint, SamplerCatalog.genericAimHint)
         XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: "OOTA"), SamplerCatalog.genericAimHint)
@@ -160,10 +172,19 @@ final class OOTASamplerTests: XCTestCase {
         }
     }
 
-    // MARK: Intake, support and facing: the generic rules
+    // MARK: Intake, support and facing
 
-    func testIntakeSupportAndFacingAreTheGenericOnes() throws {
-        XCTAssertEqual(SamplerMount.body(forSamplerType: "OOTA"), SamplerMount.body(forSamplerType: "SASS 3100"))
+    /// The mount reads the same provisional point as the drawing: the opening 63 mm above the base and
+    /// 142 mm in front of the back. Facing and the guidance's size stay generic.
+    func testTheMountUsesTheOpeningAndFacingStaysGeneric() throws {
+        let body = SamplerMount.body(forSamplerType: "OOTA")
+        XCTAssertEqual(body.intakeAboveBaseMeters, openingHeight, accuracy: 1e-6)
+        XCTAssertEqual(body.intakeInFrontOfBackMeters, 0.142, accuracy: 1e-6)
+        XCTAssertEqual(body.size, SamplerCatalog.ootaProvisionalSize)
+        XCTAssertNil(body.intakeAboveTripodBaseMeters)
+        let model = try oota()
+        XCTAssertEqual(body.intakeInFrontOfCenterMeters, model.intakePoint.z, accuracy: 1e-6, "the mount and the drawing agree")
+        XCTAssertEqual(body.intakeAboveBaseMeters, model.intakePoint.y, accuracy: 1e-6)
         XCTAssertNil(SamplerDimensions.entry(for: "OOTA"))
         XCTAssertEqual(PlacementSamplerFootprint.forKind("OOTA"), PlacementSamplerFootprint.forKind(nil))
         XCTAssertTrue(PlacementGuidance.generalGuidance.canStandOnAStand("OOTA"))
@@ -175,38 +196,62 @@ final class OOTASamplerTests: XCTestCase {
         XCTAssertEqual(advice, other)
     }
 
-    /// Placed by hand on the room model: the tapped point is the stored position, as for a type the app
-    /// has no measurements of, on a table and on a wall alike. It can be raised onto a stand.
-    func testManualPlacementKeepsTheTappedPoint() throws {
+    /// Placed by hand on the room model: on a table the opening is stored 63 mm above the top, on a wall
+    /// 142 mm out from it, so its back is on the wall. It can be raised onto a stand.
+    func testManualPlacementStoresTheOpening() throws {
         let table = RoomModelHit(position: SIMD3(1, 0.75, 1), normal: SIMD3(0, 1, 0), target: .object(category: "table", id: UUID(), face: .top), distance: 2)
         var placement = RoomModelPlacement(hit: table, kind: .sampler(type: "OOTA"), geometry: try room())
-        XCTAssertEqual(placement.position, table.position)
+        XCTAssertEqual(placement.position.y, 0.75 + openingHeight, accuracy: 1e-5)
         XCTAssertEqual(placement.mounting, .standing)
         XCTAssertTrue(placement.canBeRaised)
         placement.nudge(.up, cameraRight: SIMD3(1, 0, 0), geometry: try room())
-        XCTAssertEqual(placement.position.y, 0.76, accuracy: 1e-5)
-        let transform = try placement.transform()
-        XCTAssertEqual(transform.position.y, 0.76, accuracy: 1e-5)
+        XCTAssertEqual(try placement.transform().position.y, 0.76 + openingHeight, accuracy: 1e-5)
 
         let wall = RoomModelHit(position: SIMD3(4, 1.4, 0), normal: SIMD3(-1, 0, 0), target: .surface(kind: .wall, id: UUID()), distance: 2)
         let hung = RoomModelPlacement(hit: wall, kind: .sampler(type: "OOTA"), geometry: try room())
         XCTAssertEqual(hung.mounting, .onBack)
-        XCTAssertEqual(hung.position, wall.position, "no distance from its back to an intake is known")
+        XCTAssertEqual(hung.position.x, 4 - 0.142, accuracy: 1e-5, "its back on the wall")
+        XCTAssertEqual(hung.position.y, 1.4, accuracy: 1e-5)
     }
 
-    func testDrawnStandingWithItsBaseOnTheTableAtTheMarkedPoint() throws {
-        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("OOTA", at: SIMD3(1, 0.75, 1)), geometry: try room()))
+    /// Review of task 105, M1: someone aims the camera at the round opening of an OOTA standing on a
+    /// table. The aim lands 63 mm above the top, on the front face, so the hit faces sideways. It is
+    /// drawn standing on the table, never on a tripod, with the opening's height as its intake height.
+    func testAnAimAtTheOpeningStandsOnTheTable() throws {
+        let annotation = try sampler("OOTA", at: SIMD3(1, 0.75 + openingHeight, 1), normal: SIMD3(0, 0, 1))
+        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: annotation, geometry: try room()))
         XCTAssertEqual(plan.stance, .standingOnSurface)
+        XCTAssertEqual(plan.support?.name.lowercased(), "table")
+        XCTAssertFalse(plan.drawsStand)
         XCTAssertEqual(plan.drawnBaseY, 0.75, accuracy: 1e-5)
-        XCTAssertEqual(plan.raiseMeters, 0, accuracy: 1e-5)
+        XCTAssertEqual(plan.raiseMeters, 0, accuracy: 1e-5, "drawn where it was aimed at")
+        XCTAssertNil(SamplerDrawingPlanner.note(for: plan), "no Marked lower or higher")
+        XCTAssertEqual(try XCTUnwrap(plan.drawnIntakeHeightMeters), 0.75 + openingHeight, accuracy: 1e-5)
         XCTAssertEqual(SamplerCatalog.description(for: plan, samplerType: "OOTA")?.kind, .oota)
+        let english = Locale(identifier: "en_US")
+        let line = ReviewListText.samplerLine(type: "OOTA", plan: plan, heightAboveFloorMeters: nil, locale: english)
+        XCTAssertEqual(line, "OOTA, on the table, \(LocalizedNumberParser.formatMeters(Double(0.75 + openingHeight), locale: english))")
+        let metrics = SamplerMetrics(heightAboveFloorMeters: nil, nearestVentMeters: nil, nearestSupplyMeters: nil, nearestReturnMeters: nil, nearestWallMeters: nil, nearestDoorMeters: nil)
+        let rows = ReviewInspectorFormatter.samplerRows(annotation, metrics: metrics, plan: plan, locale: english)
+        let intakeRow = try XCTUnwrap(rows.first { $0.label == ReviewInspectorFormatter.intakeHeightLabel })
+        XCTAssertEqual(intakeRow.value, LocalizedNumberParser.formatMeters(Double(0.75 + openingHeight), locale: english), "the opening's height, not the table's")
+        XCTAssertEqual(rows.first { $0.label == ReviewInspectorFormatter.standsOnLabel }?.value, "Table")
+    }
+
+    /// In the live camera there is no room model: the model is drawn with its opening exactly on the aimed point.
+    func testTheCameraDrawsTheOpeningOnTheAimedPoint() throws {
+        let aimed = SIMD3<Float>(0.3, 0.813, -0.2)
+        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("OOTA", at: aimed, normal: SIMD3(0, 0, 1)), geometry: nil))
+        XCTAssertEqual(plan.stance, .free)
+        XCTAssertEqual(simd_distance(plan.drawnIntake, aimed), 0, accuracy: 1e-6)
+        XCTAssertEqual(plan.drawnBaseY, aimed.y - openingHeight, accuracy: 1e-6)
     }
 
     // MARK: The 3D export
 
     func testTheExportDrawsTheModelAndSaysItsSizeIsProvisional() throws {
         let geometry = try room()
-        let annotation = try sampler("OOTA", at: SIMD3(1, 0.75, 1))
+        let annotation = try sampler("OOTA", at: SIMD3(1, 0.75 + openingHeight, 1), normal: SIMD3(0, 0, 1))
         var annotations = RoomAnnotations(roomID: UUID())
         annotations.samplers = [annotation]
         let record = RoomRecord(projectID: UUID(), name: "Room 214", createdAt: date, updatedAt: date)
@@ -225,9 +270,11 @@ final class OOTASamplerTests: XCTestCase {
         XCTAssertTrue(modelIs.contains("size provisional"), modelIs)
         XCTAssertTrue(modelIs.contains("intake not confirmed"), modelIs)
         XCTAssertFalse(modelIs.contains("true to scale"), modelIs)
-        // Its base stands on the table, where the review draws it.
+        // Its base stands on the table, where the review draws it: no stand, no pole.
         let base = node.transform * model.transform * SIMD4<Float>(0, 0, 0, 1)
         XCTAssertEqual(base.y, 0.75, accuracy: 1e-5)
+        XCTAssertEqual(node.attributes.first { $0.name == "stance" }?.value, "standingOnSurface")
+        XCTAssertFalse(node.children.contains { $0.name == "Pole" })
         // The Apollo keeps its words.
         var apolloAnnotations = RoomAnnotations(roomID: UUID())
         apolloAnnotations.samplers = [try sampler("Apollo", at: SIMD3(1, 0.82, 1))]
