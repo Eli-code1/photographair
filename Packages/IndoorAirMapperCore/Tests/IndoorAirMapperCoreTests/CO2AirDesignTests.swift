@@ -246,9 +246,24 @@ final class CO2AirDesignTests: XCTestCase {
         XCTAssertEqual(stretches[1].start, at(30))
         XCTAssertEqual(stretches[1].end, at(59))
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2), .init(at: at(30), people: 0)], airChangedAt: times)
-        if let fit = try? CO2AirRules.estimate(session: session(), minutes: built, air: air, volumeCubicMeters: 75) {
-            XCTAssertEqual(fit.airChangesPerHour.count, stretches.count)
-        }
+        // Audit TEST-10: this used to check the fit only when it gave a number, and on this made-up line it never did
+        // (the air changes can't be told apart), so the claim went unchecked. It's refused, said so here...
+        XCTAssertThrowsError(try CO2AirRules.estimate(session: session(), minutes: built, air: air, volumeCubicMeters: 75))
+        // ...and checked on a room the fit can read (75 m3, 3 people for 90 minutes, 1.5 air changes an hour, the room
+        // of CO2AirRulesTests), with marks before the first kept reading and after the last, which both drop.
+        let run = 180
+        let hours = (0..<run).map { Double($0) / 60 }
+        let model = try Caimira.CO2DataModel(volume: 75, occupancy: Caimira.IntPiecewiseConstant(transitionTimes: [0, 1.5, hours[run - 1]], values: [3, 0]),
+                                             ventilationTransitionTimes: [0, hours[run - 1]], times: hours,
+                                             concentrations: hours.map { _ in 0 }, startConcentration: 900)
+        let curve = model.predicted(exhalationRate: 0.6, airChanges: [1.5])
+        let room = minutes(run: run) { Int(curve[$0].rounded()) }
+        let marks = [at(1), at(400)]
+        let roomStretches = CO2AirRules.stretches(minutes: room, airChangedAt: marks)
+        XCTAssertEqual(roomStretches.count, 1)
+        let roomAir = CO2SessionAir(peopleChanges: [.init(at: start, people: 3), .init(at: at(90), people: 0)], airChangedAt: marks)
+        let fit = try CO2AirRules.estimate(session: session(), minutes: room, air: roomAir, volumeCubicMeters: 75)
+        XCTAssertEqual(fit.airChangesPerHour.count, roomStretches.count)
     }
 
     func testAnAnswerLineOfOneStretchHasNoTimes() {
