@@ -73,7 +73,7 @@ The data itself is never made public, never sold, and never given to advertisers
 
 ## Where it's kept and how it's protected
 
-The data is stored for the lab by LabKey, the company that makes the lab's research database (LabKey's enterprise edition), under the lab's agreement with LabKey. The app sends it over an encrypted connection (HTTPS). We use reasonable safeguards to protect it, but no system is perfectly secure.
+The data is stored for the lab by LabKey, the company that makes the lab's research database (LabKey's enterprise edition), under the lab's agreement with LabKey. The app sends it over an encrypted connection (HTTPS). We use reasonable safeguards to protect it, but no system is perfectly secure. Pictures kept on this iPad are also in the iPad's own iCloud or computer backup, if you use one.
 
 ## How long it's kept
 
