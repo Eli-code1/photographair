@@ -449,4 +449,24 @@ final class VentAuditFixTests: XCTestCase {
         let local = box.rotation.inverse.act(sampler)
         XCTAssertFalse(abs(local.x) <= box.size.x / 2 && abs(local.y) <= box.size.y / 2 && abs(local.z) <= box.size.z / 2)
     }
+
+    // MARK: PRES-6. "Straight out" chosen with the camera does not read "Custom" in Review in 3D
+
+    func testStraightOutChosenOnTheCameraIsNotCustomInTheReview() throws {
+        let geometry = try boxRoom()
+        // A grille on the west wall whose placement ray read the louvers 30 degrees down from the wall's facing.
+        let measured = simd_normalize(SIMD3<Float>(cos(Float.pi / 6), -sin(Float.pi / 6), 0))
+        let transform = try SpatialTransform.planeAligned(center: SIMD3(-2, 1.8, 0.4), normal: measured)
+        let camera = VentDirectionForm.newPlacement(transform: transform, normal: measured)
+        let straightOut = VentDirectionMapping.storedValues(for: .straightOut, side: nil, frame: camera.frame)
+        var vent = HVACAnnotation(
+            type: .supply, transform: transform, surfaceNormal: CodableVector3(measured), detectionMethod: .manual, userConfirmed: true,
+            createdAt: AnnotationEditorTestSupport.date, updatedAt: AnnotationEditorTestSupport.date,
+            provenance: AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        )
+        vent.direction = straightOut.direction
+        vent.dischargePattern = straightOut.dischargePattern
+        let review = VentDirectionForm(vent: vent, geometry: geometry)
+        XCTAssertNotEqual(review.selection, .custom, "the person chose a direction the review can show")
+    }
 }
