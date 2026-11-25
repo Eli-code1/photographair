@@ -64,18 +64,41 @@ public struct HVACCandidateTracker: Sendable {
         suppressedSpots.removeAll { other in
             let distance = simd_distance(other.center, candidate.center.simd)
             return distance <= HVACDetectionConstants.liftToleranceMeters || (distance <= reach && spot.isSameThing(as: other))
+                || Self.isPart(other, of: spot)
         }
         return before - suppressedSpots.count
+    }
+
+    /// Review of task 96, L8: a part of a register joined from parts, suppressed when the row was dismissed or saved. The
+    /// same thing allows no side more than 3 times another, so a 17 cm part of a 68 cm register isn't the same thing as
+    /// the row; it is its part when its center lies in the row's plane within half the row's longer side, it faces the
+    /// row's way (within `roomSurfaceFacingDegrees`), and it is no larger than the row.
+    static func isPart(_ other: HVACResolvedSpot, of row: HVACResolvedSpot) -> Bool {
+        guard let width = row.widthMeters, let height = row.heightMeters, let rowNormal = row.normal, simd_length(rowNormal) > .ulpOfOne,
+              let otherNormal = other.normal, simd_length(otherNormal) > .ulpOfOne else { return false }
+        let normal = simd_normalize(rowNormal)
+        guard simd_dot(normal, simd_normalize(otherNormal)) >= cos(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180) else { return false }
+        let tolerance = HVACDetectionConstants.nestingToleranceMeters
+        let longer = max(width, height)
+        if let otherWidth = other.widthMeters, let otherHeight = other.heightMeters, max(otherWidth, otherHeight) > longer + tolerance { return false }
+        let offset = other.center - row.center
+        let along = simd_dot(offset, normal)
+        guard abs(along) <= HVACDetectionConstants.roomSurfaceDistanceMeters else { return false }
+        return simd_length(offset - normal * along) <= longer / 2 + tolerance
     }
 
     /// Review 2, L3: lets go of this spot, not every spot near its center. Review 3, N4: with it go the spots within
     /// `liftToleranceMeters` of it that are the same thing (the tracked candidate's own spot and its folded parts,
     /// suppressed when it was saved), so a deleted vent's place is seen again; another thing there stays away.
+    /// Review of task 96, L8: and the parts of a register joined from parts (`isPart`); `keeping` (the room's other saved
+    /// vents) stay away whatever lies where.
     @discardableResult
-    public mutating func lift(_ spot: HVACResolvedSpot) -> Int {
+    public mutating func lift(_ spot: HVACResolvedSpot, keeping: [HVACResolvedSpot] = []) -> Int {
         let before = suppressedSpots.count
         suppressedSpots.removeAll { other in
-            other == spot || (simd_distance(other.center, spot.center) <= HVACDetectionConstants.liftToleranceMeters && spot.isSameThing(as: other))
+            guard !keeping.contains(other) else { return false }
+            return other == spot || (simd_distance(other.center, spot.center) <= HVACDetectionConstants.liftToleranceMeters && spot.isSameThing(as: other))
+                || Self.isPart(other, of: spot)
         }
         return before - suppressedSpots.count
     }

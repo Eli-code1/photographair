@@ -162,6 +162,20 @@ final class Task96ReviewFixTests: XCTestCase {
         XCTAssertEqual(noRoom.issue(locale: posix), "Check X, Y, and Z: that spot is far from the room.", "without a room model: 50 m from the scan's start")
     }
 
+    // MARK: L8. Bring Back and delete let go of every part of a long register
+
+    func testBringBackAndDeleteLetGoOfEveryPartOfAFourPartRegister() {
+        let union = inCeiling(x: 0.225, width: 0.62, height: 0.07, grille: 0.64, sightings: 50)
+        let parts = (0..<4).map { HVACResolvedSpot(center: SIMD3(Float($0) * 0.15, 2.7, 0), normal: SIMD3(0, -1, 0), widthMeters: 0.17, heightMeters: 0.07) }
+        let wall = HVACResolvedSpot(center: SIMD3(0.1, 2.5, 0), normal: SIMD3(1, 0, 0), widthMeters: 0.4, heightMeters: 0.2)
+        let elsewhere = HVACResolvedSpot(center: SIMD3(1.5, 2.7, 0), normal: SIMD3(0, -1, 0), widthMeters: 0.17, heightMeters: 0.07)
+        let row = HVACResolvedSpot(candidate: union)
+        var dismissed = HVACCandidateTracker(suppressedSpots: [row] + parts + [wall, elsewhere])
+        XCTAssertEqual(dismissed.liftSuppression(of: union), 5, "the row and its four parts, not the wall grille or the register beside it")
+        var deleted = HVACCandidateTracker(suppressedSpots: [row] + parts + [wall, elsewhere])
+        XCTAssertEqual(deleted.lift(row), 5)
+    }
+
     // MARK: L4. A brought-back candidate is outlined on the camera screen, as it is offered
 
     func testABroughtBackCandidateIsOutlinedOnTheCameraScreen() {

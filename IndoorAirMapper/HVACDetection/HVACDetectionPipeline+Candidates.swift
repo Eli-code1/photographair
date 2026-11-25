@@ -350,7 +350,8 @@ extension HVACDetectionPipeline {
             !annotations.hvac.contains { simd_distance($0.transform.position, spot.center) <= HVACConfirmedVentJoin.radiusMeters }
         }
         guard !added.isEmpty || !gone.isEmpty else { return }
-        for spot in gone { roomMemory.tracker.lift(spot) }
+        let staying = roomMemory.ventSpots.filter { spot in !gone.contains(spot) }
+        for spot in gone { roomMemory.tracker.lift(spot, keeping: staying) }
         roomMemory.ventSpots.removeAll { spot in gone.contains(spot) }
         for spot in added { roomMemory.tracker.suppress(spot) }
         roomMemory.ventSpots += added
