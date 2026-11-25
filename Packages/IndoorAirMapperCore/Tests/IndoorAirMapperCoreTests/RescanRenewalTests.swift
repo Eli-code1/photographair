@@ -73,6 +73,44 @@ final class RescanRenewalTests: XCTestCase {
         XCTAssertFalse(ScanRules.canRescanInPlace(annotations: ScanRules.rescanRenewal(of: annotations, scanCompletedAt: scannedAt).remaining))
     }
 
+    // MARK: - Review of task 91, finding 4: only untouched vents are renewed
+
+    func testATappedVentMovedByHandIsNotRenewed() {
+        var moved = vent(tapped: true, createdAfterScan: 5)
+        moved.provenance.placementMethod = .lidarRaycast
+        var annotations = RoomAnnotations(roomID: roomID)
+        annotations.hvac = [moved]
+        let renewal = ScanRules.rescanRenewal(of: annotations, scanCompletedAt: scannedAt)
+        XCTAssertTrue(renewal.vents.isEmpty)
+        XCTAssertFalse(ScanRules.canRescanInPlace(annotations: renewal.remaining))
+        moved.provenance.placementMethod = .manualEntry
+        annotations.hvac = [moved]
+        XCTAssertTrue(ScanRules.rescanRenewal(of: annotations, scanCompletedAt: scannedAt).vents.isEmpty)
+    }
+
+    func testATappedVentWithAMeasurementOrANoteIsNotRenewed() {
+        var withFlow = vent(tapped: true, createdAfterScan: 5)
+        withFlow.measuredFlowCFM = 120
+        var withVelocity = vent(tapped: true, createdAfterScan: 6)
+        withVelocity.measuredVelocityMetersPerSecond = 1.4
+        var withTemperature = vent(tapped: true, createdAfterScan: 7)
+        withTemperature.temperatureCelsius = 18
+        var withPressure = vent(tapped: true, createdAfterScan: 8)
+        withPressure.pressurePascals = 4
+        var withNote = vent(tapped: true, createdAfterScan: 9)
+        withNote.notes = "Behind the bookcase"
+        for worked in [withFlow, withVelocity, withTemperature, withPressure, withNote] {
+            var annotations = RoomAnnotations(roomID: roomID)
+            annotations.hvac = [worked]
+            XCTAssertTrue(ScanRules.rescanRenewal(of: annotations, scanCompletedAt: scannedAt).vents.isEmpty)
+        }
+        var blankNote = vent(tapped: true, createdAfterScan: 10)
+        blankNote.notes = "  "
+        var annotations = RoomAnnotations(roomID: roomID)
+        annotations.hvac = [blankNote]
+        XCTAssertEqual(ScanRules.rescanRenewal(of: annotations, scanCompletedAt: scannedAt).vents.count, 1, "a blank note is no note")
+    }
+
     // MARK: - What the person is told
 
     func testTheGuidanceSaysTheTappedVentsAreRenewed() {

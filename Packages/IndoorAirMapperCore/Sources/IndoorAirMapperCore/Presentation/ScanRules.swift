@@ -34,10 +34,19 @@ public enum ScanRules {
     }
 
     /// A vent counts as tapped during the scan being replaced when it was saved from an outline tapped during a scan
-    /// (`markedDuringScan`) at or after the moment that scan was saved.
+    /// (`markedDuringScan`) at or after the moment that scan was saved. Review finding 4: and only while nobody worked
+    /// on it since: still where the scan put it (`placementMethod` `visionProjection`; a move by hand or a typed
+    /// position changes it), no note, and no measured velocity, flow, temperature or pressure. A vent someone worked on
+    /// is real data, so it sends the room to Scan as New Room like anything else placed.
     public static func rescanRenewal(of annotations: RoomAnnotations, scanCompletedAt: Date?) -> RescanRenewal {
         guard let scanCompletedAt else { return RescanRenewal(vents: [], photos: [], remaining: annotations) }
-        let vents = annotations.hvac.filter { $0.provenance.markedDuringScan == true && $0.createdAt >= scanCompletedAt }
+        let vents = annotations.hvac.filter { vent in
+            vent.provenance.markedDuringScan == true && vent.createdAt >= scanCompletedAt
+                && vent.provenance.placementMethod == .visionProjection
+                && (vent.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && vent.measuredVelocityMetersPerSecond == nil && vent.measuredFlowCFM == nil
+                && vent.temperatureCelsius == nil && vent.pressurePascals == nil
+        }
         let ventIDs = Set(vents.map(\.id))
         let photoIDs = Set(vents.compactMap(\.referencePhotoID))
         var remaining = annotations
