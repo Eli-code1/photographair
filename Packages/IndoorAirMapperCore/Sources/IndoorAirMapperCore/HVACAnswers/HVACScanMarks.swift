@@ -154,13 +154,16 @@ public enum HVACScanMarks {
 
     /// The group "Marked during the scan (N)": the listed rows that were marked, in the order
     /// marked. A mark whose candidate is not listed (saved, rejected, or joined into a neighbour)
-    /// has no row; a row rejected before is not marked again here.
+    /// has no row. A row rejected before is marked all the same (audit VENT-15).
     public static func group(_ list: HVACCandidateList, marks: [HVACScanMark]) -> HVACMarkedGroup {
         let rows = list.likely + list.lessLikely
         var marked: [HVACCandidateRow] = []
         for mark in marks {
-            guard let row = rows.first(where: { $0.id == mark.candidateID && $0.rejectedBefore == nil }),
+            // Audit VENT-15: a tap during the scan is newer than any rejection it meets, so the mark wins and the old
+            // rejection's match is dropped from its row.
+            guard var row = rows.first(where: { $0.id == mark.candidateID }),
                   !marked.contains(where: { $0.id == row.id }) else { continue }
+            row.rejectedBefore = nil
             marked.append(row)
         }
         let markedIDs = Set(marked.map(\.id))

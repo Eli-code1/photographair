@@ -65,13 +65,19 @@ final class HVACScanMarksTests: XCTestCase {
         XCTAssertTrue(HVACScanMarks.group(list, marks: []).marked.isEmpty)
     }
 
-    func testARowRejectedBeforeIsNotInTheGroup() {
+    /// Audit VENT-15 (task 96): a tap during the scan is newer than any rejection it can meet, so the mark wins: the row
+    /// is in the group without its "rejected before", and it is kept as it was (before, it was never kept).
+    func testAMarkWinsOverARowRejectedBefore() {
         let doc = document()
         var annotations = RoomAnnotations(roomID: roomID)
         annotations.rejectedHVACCandidates = [RejectedHVACCandidate(rejecting: doc.candidates[0], scanCompletedAt: nil, at: t0)]
         let list = HVACCandidateListBuilder.build(candidates: doc.candidates, context: RoomSpatialContext(floorY: 0, ceilingY: 3), annotations: annotations)
-        let split = HVACScanMarks.group(list, marks: [HVACScanMark(candidateID: doc.candidates[0].id, markedAt: t0)])
-        XCTAssertTrue(split.marked.isEmpty)
+        XCTAssertNotNil((list.likely + list.lessLikely).first { $0.id == doc.candidates[0].id }?.rejectedBefore, "the old rejection matches")
+        let marks = [HVACScanMark(candidateID: doc.candidates[0].id, markedAt: t0)]
+        let split = HVACScanMarks.group(list, marks: marks)
+        XCTAssertEqual(split.marked.map(\.id), [doc.candidates[0].id])
+        XCTAssertNil(split.marked.first?.rejectedBefore)
+        XCTAssertEqual(HVACScanMarks.keptAsTheyWere(list, marks: marks).map(\.row.id), [doc.candidates[0].id])
     }
 
     func testTheVentSavedFromTheGroupSaysItWasMarkedDuringTheScan() async throws {
