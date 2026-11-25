@@ -217,7 +217,9 @@ public struct HVACCandidateTracker: Sendable {
     }
 
     private static func spot(of candidate: Tracked) -> HVACResolvedSpot {
-        HVACResolvedSpot(center: candidate.meanCenter, normal: candidate.meanNormal, widthMeters: candidate.meanWidth, heightMeters: candidate.meanHeight)
+        // Review 3, N2: a mean of center hits is not a measured facing.
+        HVACResolvedSpot(center: candidate.meanCenter, normal: candidate.meanNormal, widthMeters: candidate.meanWidth, heightMeters: candidate.meanHeight,
+                         facingIsMeasured: candidate.toCandidate().trustedFacing != nil)
     }
 
     private func isFinite(_ observation: HVACWorldObservation) -> Bool {

@@ -17,20 +17,28 @@ public struct HVACResolvedSpot: Equatable, Sendable {
     public var normal: SIMD3<Float>?
     public var widthMeters: Float?
     public var heightMeters: Float?
+    /// Task 87 review 3, N2: false when the spot's own facing is the mean of sightings no plane fit measured (a
+    /// dismissed or rejected candidate seen only on center hits, a record that never said). Such a facing scatters as
+    /// its sightings did, so it is judged with the tracker's wider plane box limit, as an unmeasured sighting is.
+    public var facingIsMeasured: Bool
 
-    public init(center: SIMD3<Float>, normal: SIMD3<Float>? = nil, widthMeters: Float? = nil, heightMeters: Float? = nil) {
+    public init(center: SIMD3<Float>, normal: SIMD3<Float>? = nil, widthMeters: Float? = nil, heightMeters: Float? = nil, facingIsMeasured: Bool = true) {
         self.center = center
+        self.facingIsMeasured = facingIsMeasured
         self.normal = normal.flatMap { simd_length($0) > .ulpOfOne && $0.x.isFinite && $0.y.isFinite && $0.z.isFinite ? simd_normalize($0) : nil }
         self.widthMeters = widthMeters.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.heightMeters = heightMeters.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     }
 
     public init(candidate: HVACCandidate) {
-        self.init(center: candidate.center.simd, normal: candidate.normal.simd, widthMeters: candidate.widthMeters, heightMeters: candidate.heightMeters)
+        self.init(center: candidate.center.simd, normal: candidate.normal.simd, widthMeters: candidate.widthMeters, heightMeters: candidate.heightMeters,
+                  facingIsMeasured: candidate.trustedFacing != nil)
     }
 
+    /// A rejection record doesn't say how its facing was measured, so it is taken as not measured.
     public init(rejected: RejectedHVACCandidate) {
-        self.init(center: rejected.center.simd, normal: rejected.normal?.simd, widthMeters: Float(rejected.widthMeters), heightMeters: Float(rejected.heightMeters))
+        self.init(center: rejected.center.simd, normal: rejected.normal?.simd, widthMeters: Float(rejected.widthMeters), heightMeters: Float(rejected.heightMeters),
+                  facingIsMeasured: false)
     }
 
     /// Its facing is the saved `surfaceNormal`; a vent without one (placed by hand on a plate whose turn says
@@ -45,11 +53,13 @@ public struct HVACResolvedSpot: Equatable, Sendable {
     /// Review 2, M1: `facingIsMeasured` false for a facing no plane fit measured (a vent model box laid on its center
     /// hit, a candidate with no trusted facing). Those scatter, and the tracker joins them up to its plane box limit
     /// (`planeBoxMergeNormalAngleDegrees`, 60), so the same limit judges them here; a measured facing keeps the
-    /// list's 30 degrees.
+    /// list's 30 degrees. Review 3, N2: the wider limit holds when either this spot's facing or the other's was not
+    /// measured.
     public func isSameThing(center other: SIMD3<Float>, normal otherNormal: SIMD3<Float>, widthMeters otherWidth: Float, heightMeters otherHeight: Float,
                             within radius: Float = HVACDetectionConstants.rejectedSuppressionRadiusMeters, facingIsMeasured: Bool = true) -> Bool {
         guard simd_distance(center, other) <= radius else { return false }
-        let facingLimit = facingIsMeasured ? HVACAnswerLearningConstants.roomMemoryFacingDegrees : HVACDetectionConstants.planeBoxMergeNormalAngleDegrees
+        let bothMeasured = facingIsMeasured && self.facingIsMeasured
+        let facingLimit = bothMeasured ? HVACAnswerLearningConstants.roomMemoryFacingDegrees : HVACDetectionConstants.planeBoxMergeNormalAngleDegrees
         if let normal, simd_length(otherNormal) > .ulpOfOne,
            simd_dot(normal, simd_normalize(otherNormal)) < cos(facingLimit * .pi / 180) {
             return false
@@ -66,7 +76,8 @@ public struct HVACResolvedSpot: Equatable, Sendable {
 
     /// Two spots: what is not known of `other` is left out of the test.
     public func isSameThing(as other: HVACResolvedSpot) -> Bool {
-        isSameThing(center: other.center, normal: other.normal ?? .zero, widthMeters: other.widthMeters ?? 0, heightMeters: other.heightMeters ?? 0)
+        isSameThing(center: other.center, normal: other.normal ?? .zero, widthMeters: other.widthMeters ?? 0, heightMeters: other.heightMeters ?? 0,
+                    facingIsMeasured: other.facingIsMeasured)
     }
 
     public func isSameThing(as observation: HVACWorldObservation) -> Bool {

@@ -48,4 +48,49 @@ final class Task87ReviewThreeTests: XCTestCase {
         XCTAssertEqual(row.widthMeters, 0.62, accuracy: 0.005, "the row is the whole register")
         XCTAssertEqual(Set(HVACCandidateSelection.foldedInto(row, among: all, rules: nil).map(\.id)), Set(parts.dropFirst().map(\.id)))
     }
+
+    // MARK: N2. A dealt-with spot whose own facing was never measured
+
+    /// Review C's floor register, all center hits, its mean facing 48 degrees off up.
+    private func centerHitRegister() -> HVACCandidate {
+        let angle: Float = 48 * .pi / 180
+        var candidate = HVACCandidate(
+            center: CodableVector3(x: 1.5, y: 0.02, z: -1.2), normal: CodableVector3(x: sin(angle), y: cos(angle), z: 0),
+            widthMeters: 0.3, heightMeters: 0.2, observationCount: 9, positionSpreadMeters: 0.02,
+            meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.6, firstSeen: 0, lastSeen: 5, status: .stable
+        )
+        candidate.boxSource = .detectorPlane
+        candidate.seenByDetector = 9
+        candidate.centerHitSightings = 9
+        return candidate
+    }
+
+    private func depthBox(at center: SIMD3<Float>, normal: SIMD3<Float> = SIMD3(0, 1, 0), timestamp: TimeInterval) -> HVACWorldObservation {
+        var observation = HVACWorldObservation(
+            center: center, normal: normal, widthMeters: 0.3, heightMeters: 0.2, planeFitErrorMeters: 0.004,
+            visionConfidence: 0.9, timestamp: timestamp, widthDirection: SIMD3(1, 0, 0)
+        )
+        observation.source = .detector
+        observation.boxSource = .detectorPlane
+        observation.facingMeasuredByDepth = true
+        return observation
+    }
+
+    func testADismissedRegisterWithAnUnmeasuredFacingKeepsItsDepthMeasuredSightingsAway() {
+        let dismissed = centerHitRegister()
+        XCTAssertNil(dismissed.trustedFacing, "its facing is the mean of center hits")
+        var tracker = HVACCandidateTracker(suppressedSpots: [HVACResolvedSpot(candidate: dismissed)])
+        for index in 0..<3 {
+            tracker.ingest(depthBox(at: dismissed.center.simd + SIMD3(0.02 * Float(index), 0, 0), timestamp: TimeInterval(index)))
+        }
+        XCTAssertTrue(tracker.candidates.isEmpty, "the same register, measured flat on the floor, stays dismissed")
+    }
+
+    func testASavedVentsMeasuredFacingKeepsTheListsThirtyDegrees() {
+        let spot = HVACResolvedSpot(center: SIMD3(1.5, 0.02, -1.2), normal: SIMD3(0, 1, 0), widthMeters: 0.3, heightMeters: 0.2)
+        XCTAssertTrue(spot.facingIsMeasured)
+        let angle: Float = 48 * .pi / 180
+        let leaning = depthBox(at: SIMD3(1.5, 0.02, -1.2), normal: SIMD3(sin(angle), cos(angle), 0), timestamp: 0)
+        XCTAssertFalse(spot.isSameThing(as: leaning), "both measured, 48 degrees apart: two things")
+    }
 }
