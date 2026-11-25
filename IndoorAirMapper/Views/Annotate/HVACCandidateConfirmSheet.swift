@@ -96,7 +96,7 @@ struct HVACCandidateConfirmSheet: View {
                 }
                 if mayNotBeVent {
                     Section {
-                        Button(VentSuggestionText.rejectCandidate, role: .destructive) { onReject() }
+                        Button(VentSuggestionText.rejectCandidate) { onReject() }
                             .disabled(isSaving)
                             .accessibilityIdentifier("hvacConfirm.rejectButton")
                     }

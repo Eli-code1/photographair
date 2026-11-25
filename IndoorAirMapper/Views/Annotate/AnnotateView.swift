@@ -317,7 +317,7 @@ struct AnnotateScreen: View {
                         }
                     },
                     onReject: {
-                        // Audit ANNO-7: "Reject, This Is Not a Vent" rejects it, as the same button of the list does,
+                        // Audit ANNO-7: "Not a Vent" in the sheet rejects it, as the same button of the list does,
                         // so the outline isn't drawn again and the answer is kept. The mark is taken back once the
                         // sheet has closed (`sheetDismissed`), so the sheet keeps its row while it slides out.
                         Task {

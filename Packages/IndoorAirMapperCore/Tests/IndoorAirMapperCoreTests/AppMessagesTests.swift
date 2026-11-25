@@ -258,7 +258,7 @@ final class AppMessagesTests: XCTestCase {
         XCTAssertEqual(AppMessage.exportUserWentOn.texts.first, ExportCheckNames.alignmentOverridden)
         XCTAssertEqual(AppMessage.settingsCandidateReasons.texts, [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons)
         XCTAssertEqual(AppMessage.settingsCandidateReasons.place, .settings)
-        XCTAssertEqual(AppMessage.captureVentOutline.texts, ["Vent found", "Marked as a vent", "Not a vent"])
+        XCTAssertEqual(AppMessage.captureVentOutline.texts, ["Possible vent", "Marked as a vent", "Not a vent"])
         XCTAssertEqual(AppMessage.captureVentOutline.place, .captureScreen)
     }
 

@@ -622,6 +622,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
                    AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "The room", reason: "the iPad is full")),
                    AnnotateSaveFailure.message(for: PersistenceError.corruptFile(file: "The room")),
                    AnnotateSaveFailure.message(for: PersistenceError.unsupportedSchemaVersion(found: 9, file: "The room"))]
+                // Audit ANNO-12: the photo messages and the aim hints the app wrote itself.
+                + [AnnotateMarkingTexts.noPhotoCameraOff, AnnotateMarkingTexts.photoNotMade, AnnotateMarkingTexts.aimAtFirstPoint,
+                   AnnotateMarkingTexts.aimAtNewPosition, AnnotateMarkingTexts.nothingSavedLine]
+                + HVACType.allCases.map(AnnotateMarkingTexts.aimAtVentCenter)
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,

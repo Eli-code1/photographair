@@ -36,7 +36,7 @@ extension AnnotationEditor {
     public func applyHVACEdit(id: UUID, form: ReviewHVACForm, position: ReviewPositionForm, locale: Locale = .current, now: Date) async throws {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
-            guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else { throw Self.notFound("HVAC feature") }
+            guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else { throw Self.notFound("vent") }
             let original = annotations.hvac[index]
             var updated = form.applied(to: original)
             if let moved = try position.editedTransform(from: original.transform, locale: locale) {
