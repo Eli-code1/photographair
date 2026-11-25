@@ -80,8 +80,16 @@ public enum PicturePrecheckRule {
         return book.verdicts[sha256] != nil && book.textBoxCounts[sha256] != nil
     }
 
-    /// A picture nobody has decided about, with an answer of either check still missing.
+    /// A picture whose decision doesn't stand yet, with an answer of either check still missing. Task 88: a send
+    /// decision the checks haven't confirmed (build 96 wrote them for unchecked pictures) gets its look too, so it goes
+    /// once both find nothing and stays when one finds something.
     public static func needsALook(sha256: String, book: SyncPeopleBook) -> Bool {
-        book.decisions[sha256] == nil && (book.verdicts[sha256] == nil || book.textBoxCounts[sha256] == nil)
+        !book.decisionStands(sha256: sha256) && (book.verdicts[sha256] == nil || book.textBoxCounts[sha256] == nil)
+    }
+
+    /// Task 88 (bughunt-scan-ar.md, bug 3): loading the people model while a camera screen runs can stall the camera
+    /// (the scan's "Processing room scan"), so its load starts only with the camera off.
+    public static func startsThePeopleModelLoad(cameraRuns: Bool) -> Bool {
+        !cameraRuns
     }
 }

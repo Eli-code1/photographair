@@ -109,6 +109,8 @@ final class ExportLeavesOutMarkedPicturesTests: ExportServiceTestCase {
     func testTheExportAndTheSyncReadTheSameMark() {
         var book = SyncPeopleBook()
         book.decisions = ["stays": .stays, "goes": .send]
+        // Task 88: a send goes when the person chose it or both checks found nothing.
+        book.chosenByThePerson = ["goes"]
         XCTAssertTrue(book.keepsOnThisIPad(sha256: "stays"))
         XCTAssertFalse(book.lets(sha256: "stays"))
         XCTAssertFalse(book.keepsOnThisIPad(sha256: "goes"))

@@ -42,6 +42,10 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     public var decisions: [String: PictureDecision] = [:]
     /// How many word boxes the text check counted in each picture. A count only, never the words.
     public var textBoxCounts: [String: Int] = [:]
+    /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures whose decision a person made with their own tap on
+    /// Review Pictures (a tile or the preview's buttons), not a mark the screen put on by itself. Build 96 and before
+    /// didn't keep this, so an older book reads as nobody having tapped anything.
+    public var chosenByThePerson: Set<String> = []
 
     public init() {}
 
@@ -54,12 +58,29 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         verdicts = try container.decodeIfPresent([String: SyncPeopleVerdict].self, forKey: .verdicts) ?? [:]
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
         textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
+        chosenByThePerson = try container.decodeIfPresent(Set<String>.self, forKey: .chosenByThePerson) ?? []
     }
 
     /// The one send decision: a person looked at this picture and left it as "can go". The sync and
     /// the zip of Share pictures for research both ask this.
+    ///
+    /// Task 88 (bughunt-pictures-sync.md, item 1): a send decision is not enough by itself. Build 96 wrote "send" for
+    /// pictures its checks hadn't finished and for ones a check found later, and six that had to stay went to the lab.
+    /// So the picture goes only when both checks found nothing, or when the person tapped this picture and allowed it.
     public func lets(sha256: String) -> Bool {
-        decisions[sha256] == .send
+        guard decisions[sha256] == .send else { return false }
+        return chosenByThePerson.contains(sha256) || checksFoundNothing(sha256: sha256)
+    }
+
+    /// Task 88: both checks answered, and neither found a person or text.
+    public func checksFoundNothing(sha256: String) -> Bool {
+        verdicts[sha256] == .noPeople && textBoxCounts[sha256] == 0
+    }
+
+    /// Task 88: a decision nothing more can change: the picture stays, or it may go (`lets`). A send decision the
+    /// checks haven't confirmed yet still waits for them.
+    public func decisionStands(sha256: String) -> Bool {
+        decisions[sha256] == .stays || lets(sha256: sha256)
     }
 
     /// A person marked this picture to stay here. An export reads this: a picture nobody has decided about
@@ -262,9 +283,15 @@ public enum PictureReview {
             } else {
                 var look = found[sha] ?? PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
                 if look.verdict == nil || look.textBoxes == nil {
+                    let known = look
                     look = await self.look(at: picture, known: look, checker: checker, textChecker: textChecker,
                                            stopOnHold: true)
                     found[sha] = look
+                    // Task 88: kept as it is found, so a Done while the screen still checks sees it.
+                    if look != known {
+                        let answer = look
+                        try? SyncPeopleBook.update(inDirectory: directory) { $0.add(answer, sha256: sha) }
+                    }
                 }
                 mark = look.verdict == .noPeople && look.textBoxes == 0 ? .send : .stays
             }
@@ -388,11 +415,76 @@ public enum PictureReview {
         return result
     }
 
-    /// The person tapped Done: their marks become the decisions.
+    /// Decisions a person made, each one by themselves (the check against the lab's own pictures, older callers).
+    /// Review Pictures' Done records with `record(_ done:directory:)`, which tells a tap from a mark.
     public static func record(_ decisions: [String: PictureDecision], directory: URL) throws {
         try SyncPeopleBook.update(inDirectory: directory) { book in
             book.decisions.merge(decisions) { _, new in new }
+            book.chosenByThePerson.formUnion(decisions.keys)
         }
+    }
+
+    /// Task 88 (bughunt-pictures-sync.md, item 1): what Done records.
+    public struct Done: Equatable, Sendable {
+        public var decisions: [String: PictureDecision]
+        /// The pictures the person tapped themselves.
+        public var chosenByThePerson: Set<String>
+        /// Pictures no check finished for and nobody tapped: they stay undecided and wait.
+        public var leftWaiting: Int
+    }
+
+    /// Done records the person's own taps, and the mark of each finished check from the newest book (an answer that came
+    /// after the screen last drew it counts). A picture without either stays undecided and waits for its checks.
+    public static func done(tiles: [String], shown: [String: PictureDecision], tapped: Set<String>, book: SyncPeopleBook) -> Done {
+        var decisions: [String: PictureDecision] = [:]
+        var chosen: Set<String> = []
+        var waiting = 0
+        for sha in tiles {
+            if tapped.contains(sha) {
+                decisions[sha] = shown[sha] ?? markWithoutAnAnswer
+                chosen.insert(sha)
+            } else if let checked = checkedMark(sha256: sha, book: book) {
+                decisions[sha] = checked
+            } else {
+                waiting += 1
+            }
+        }
+        return Done(decisions: decisions, chosenByThePerson: chosen, leftWaiting: waiting)
+    }
+
+    /// The mark of the picture's finished checks, nil while an answer is missing.
+    static func checkedMark(sha256 sha: String, book: SyncPeopleBook) -> PictureDecision? {
+        if book.verdicts[sha] == .showsPeople || (book.textBoxCounts[sha] ?? 0) > 0 { return .stays }
+        return book.checksFoundNothing(sha256: sha) ? .send : nil
+    }
+
+    public static func record(_ done: Done, directory: URL) throws {
+        guard !done.decisions.isEmpty else { return }
+        try SyncPeopleBook.update(inDirectory: directory) { book in
+            book.decisions.merge(done.decisions) { _, new in new }
+            for sha in done.decisions.keys {
+                if done.chosenByThePerson.contains(sha) { book.chosenByThePerson.insert(sha) } else { book.chosenByThePerson.remove(sha) }
+            }
+        }
+    }
+
+    /// The flight recorder's line at Done: counts only.
+    public static func doneLine(_ done: Done) -> String {
+        let stays = done.decisions.values.filter { $0 == .stays }.count
+        let send = done.decisions.values.filter { $0 == .send }.count
+        return "picture marks saved: stays=\(stays) send=\(send) chosenByThePerson=\(done.chosenByThePerson.count) leftWaiting=\(done.leftWaiting)"
+    }
+
+    /// Task 88: the screen's marks with the answers the checks have found since (the look ahead, or the screen's own
+    /// check): a picture the person tapped keeps their mark, every other picture with an answer shows it, and one
+    /// without an answer keeps what it had (shown as staying).
+    public static func marksWithNewAnswers(_ marks: [String: PictureDecision], tiles: [ReviewPicture], tapped: Set<String>,
+                                           book: SyncPeopleBook) -> [String: PictureDecision] {
+        var result = marks
+        for tile in tiles where !tapped.contains(tile.sha256) {
+            if let checked = checkedMark(sha256: tile.sha256, book: book) { result[tile.sha256] = checked }
+        }
+        return result
     }
 
     /// Where the world's up points in the camera's picture, rounded to a quarter turn.

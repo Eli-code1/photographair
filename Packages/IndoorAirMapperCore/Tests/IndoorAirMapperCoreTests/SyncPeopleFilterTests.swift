@@ -82,14 +82,18 @@ final class SyncPeopleFilterTests: XCTestCase {
         let file = room.appendingPathComponent(SyncPeopleBook.fileName)
         try Data(#"{"schemaVersion":1,"decisions":{"older-yes":"send","keep-here":"stays"}}"#.utf8).write(to: file)
 
+        // Task 88 (bughunt-pictures-sync.md, item 1): an older book can't tell a tap from a default, so an older "send"
+        // waits for the checks (the look ahead gives it one) and goes once both find nothing. A hold carries forward.
         let migrated = SyncPeopleBook.load(fromDirectory: room)
-        XCTAssertTrue(migrated.lets(sha256: "older-yes"))
+        XCTAssertFalse(migrated.lets(sha256: "older-yes"))
+        XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "older-yes", book: migrated))
         XCTAssertTrue(migrated.keepsOnThisIPad(sha256: "keep-here"))
 
         try PictureReview.record(["new-yes": .send], directory: room)
+        try SyncPeopleBook.update(inDirectory: room) { $0.verdicts["older-yes"] = .noPeople; $0.textBoxCounts["older-yes"] = 0 }
         let reviewed = SyncPeopleBook.load(fromDirectory: room)
-        XCTAssertTrue(reviewed.lets(sha256: "older-yes"))
-        XCTAssertTrue(reviewed.lets(sha256: "new-yes"))
+        XCTAssertTrue(reviewed.lets(sha256: "older-yes"), "both checks found nothing")
+        XCTAssertTrue(reviewed.lets(sha256: "new-yes"), "a person's own decision")
         XCTAssertTrue(reviewed.keepsOnThisIPad(sha256: "keep-here"))
     }
 
