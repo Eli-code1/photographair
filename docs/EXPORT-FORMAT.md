@@ -649,6 +649,7 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `wallDirectionsHardlySeenCount` | Ways that walls face that had positions, but too few to be judged. |
 | `uprightFacingsSeen` | Build 78. The ways upright surfaces faced in the check, a wall and the wall opposite being two, whether or not they face a wall of the room model. Missing in older files. |
 | `floorLevelBelowCameraMeters` | Build 78. How far the level taken for the floor lay under the camera, in the middle of its samples. Missing when that isn't known and in older files. |
+| `floorHasALevelUnderIt` | Task 91. True when the floor was the level at the floor of the room model with a level of at least 20 samples under it (steps going down, a sunken area, the reflections in a glossy floor). Missing when there is no such level and in older files. |
 | `floorMovedSinceTheScan` | Never in this file, like the next one. |
 | `floorChangeSinceScanMeters` | Never in this file. It belongs to the position checks that follow a scan, which are not stored: how far the floor lay from where the check of the scan found it. The same holds for the reason `"floorHeightChanged"`. |
 | `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. Never negative. A file of an earlier version can have a negative number here. Read that as "not recorded". |
