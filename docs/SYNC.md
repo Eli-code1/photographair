@@ -379,6 +379,9 @@ co2-sessions.json goes to the lab, and into the export, with every `startClock` 
 the same way as the feature prints): the iPad's start id and its seconds since it started are only for the iPad's own check
 that its clock wasn't moved during a reading. The privacy manifest lets only differences of the boot time leave the iPad,
 and the two values together could recognise it. `clockMovedSeconds`, a difference, goes.
+A sessions file with no mark in it (every one written before task 98, which the lab already holds) goes with its own
+bytes, so its name at the lab stays and it is not sent again (`SyncManifest.sentAsTheyAreWithoutKeptKeys`). The vent
+files above go re-encoded whatever they hold, as they have since build 97.
 
 ## When the iPad sends (`SyncPolicy`)
 

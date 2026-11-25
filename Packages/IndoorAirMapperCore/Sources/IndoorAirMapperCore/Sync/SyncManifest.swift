@@ -208,17 +208,32 @@ public enum SyncManifest {
         CO2SessionsFile.fileName: CO2SessionsFile.keysKeptOnTheIPad,
     ]
 
+    /// Files that go with their own bytes when they hold none of the keys kept back. Every sessions file written before
+    /// task 98 has no mark, and the lab already holds those bytes under their own name, so they are not sent again.
+    /// (The two vent files have gone re-encoded since build 97, so they stay that way: changing them now would send
+    /// every one again.)
+    static let sentAsTheyAreWithoutKeptKeys: Set<String> = [CO2SessionsFile.fileName]
+
     /// The file with every key in `keys` left out, wherever it stands, named by the bytes that go; nil (left out of this
     /// run, as a file that can't be read) when it isn't JSON.
     static func without(_ keys: Set<String>, _ file: SyncFile) -> SyncFile? {
         guard let data = try? Data(contentsOf: file.localURL),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return nil }
+              let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        if sentAsTheyAreWithoutKeptKeys.contains(file.relativePath), !holds(keys, object) { return file }
+        guard let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return nil }
         var upload = file
         upload.setUploadData(stripped)
         let folder = (file.labKeyPath as NSString).deletingLastPathComponent
         upload.labKeyPath = folder + "/" + labFileName(for: file.relativePath, sha256: upload.sha256)
         return upload
+    }
+
+    private static func holds(_ keys: Set<String>, _ value: Any) -> Bool {
+        if let object = value as? [String: Any] {
+            return object.contains { keys.contains($0.key) || holds(keys, $0.value) }
+        }
+        if let array = value as? [Any] { return array.contains { holds(keys, $0) } }
+        return false
     }
 
     private static func dropping(_ keys: Set<String>, _ value: Any) -> Any {

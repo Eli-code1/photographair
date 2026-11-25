@@ -31,6 +31,19 @@ final class CO2ClockMarkStaysTests: ExportServiceTestCase {
         XCTAssertTrue(file.labKeyPath.hasSuffix(SyncManifest.labFileName(for: CO2SessionsFile.fileName, sha256: file.sha256)), "named by what is sent")
     }
 
+    /// A sessions file without a mark (every file written before task 98, and every one the lab already holds) goes with
+    /// its own bytes, so it keeps its name at the lab and is not sent again (found by build 96's room folder).
+    func testASessionsFileWithoutAMarkGoesAsItIs() throws {
+        let room = try SyncTestFixtures.temporaryDirectory("no-clock-mark")
+        var session = markedSession(roomID: SyncTestFixtures.roomID)
+        session.startClock = nil
+        try CO2SessionsFile.save([session], to: room)
+        let onDisk = try Data(contentsOf: room.appendingPathComponent(CO2SessionsFile.fileName))
+        let file = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.relativePath == CO2SessionsFile.fileName })
+        XCTAssertNil(file.uploadData, "nothing to leave out, so the file goes as it is")
+        XCTAssertEqual(file.sha256, SyncManifest.sha256(of: onDisk))
+    }
+
     func testTheExportedSessionsFileHasNoClockMark() async throws {
         let store = makeStore()
         let (project, room) = try await makeSyntheticProject(store)
