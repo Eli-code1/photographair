@@ -84,11 +84,13 @@ struct ReviewInspectorView: View {
     @ViewBuilder
     private var actionButtons: some View {
         Button { isEditing = true } label: { ReviewInspectorActionLabel(title: "Edit", systemImage: "pencil") }
+            .disabled(model.inspectorActionsAreLocked)
             .accessibilityIdentifier("review.inspector.edit")
         Button { model.beginMoveOfSelection() } label: { ReviewInspectorActionLabel(title: "Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") }
-            .disabled(!model.canPlaceOnModel)
+            .disabled(!model.canPlaceOnModel || model.isDeletingSelection)
             .accessibilityIdentifier("review.inspector.move")
         Button(role: .destructive) { isConfirmingDelete = true } label: { ReviewInspectorActionLabel(title: "Delete", systemImage: "trash") }
+            .disabled(model.inspectorActionsAreLocked)
             .accessibilityIdentifier("review.inspector.delete")
     }
 

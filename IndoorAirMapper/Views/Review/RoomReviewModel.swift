@@ -491,14 +491,24 @@ enum ReviewAirflowStatus: Equatable {
         }
     }
 
+    /// Audit REV-10: true while a delete is saved (and the airflow worked out again), so the inspector's buttons are off.
+    var isDeletingSelection = false
+
+    /// Audit REV-10: Edit and Delete are off while a Move or a delete of the selection runs.
+    var inspectorActionsAreLocked: Bool { placementSession != nil || isDeletingSelection }
+
     func deleteSelection() async {
+        guard !isDeletingSelection else { return }
+        isDeletingSelection = true
+        defer { isDeletingSelection = false }
         let deleted: Bool
         switch selection {
         case .sampler(let id):
-            deleted = await performEdit { try await editor.deleteSampler(id: id) }
+            deleted = await performEdit(onSaved: { self.selection = nil }) { try await editor.deleteSampler(id: id) }
         case .hvac(let id):
             let vent = annotations.hvac.first { $0.id == id }
-            deleted = await performEdit(affectsAirflow: true) { try await editor.deleteHVAC(id: id) }
+            // Audit REV-10: the selection goes as soon as the delete is saved, before the airflow is worked out again.
+            deleted = await performEdit(affectsAirflow: true, onSaved: { self.selection = nil }) { try await editor.deleteHVAC(id: id) }
             // Bug hunt 4: a vent the scan found takes its confirmed answer and its answered picture with it. Its spot
             // and the candidates joined with it are free the next time the scan's detection starts.
             if deleted, let vent {
@@ -513,7 +523,7 @@ enum ReviewAirflowStatus: Equatable {
 
     /// Runs one edit, then refreshes from what the editor actually saved. A failed save leaves the
     /// stored annotations unchanged and says so (spec §140).
-    func performEdit(affectsAirflow: Bool = false, _ edit: () async throws -> Void) async -> Bool {
+    func performEdit(affectsAirflow: Bool = false, onSaved: () -> Void = {}, _ edit: () async throws -> Void) async -> Bool {
         var succeeded = true
         do {
             try await edit()
@@ -524,6 +534,7 @@ enum ReviewAirflowStatus: Equatable {
         }
         annotations = await editor.current
         sceneRevision += 1
+        if succeeded { onSaved() }
         if affectsAirflow {
             await airflowInputChanged()
         }
