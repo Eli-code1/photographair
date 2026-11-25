@@ -30,8 +30,11 @@ public enum ScanRules {
         public var placingIsOver: Bool
     }
 
-    public static func completionPosition(frameHeld: Bool, hasGivenUp: Bool) -> CompletionPosition {
-        CompletionPosition(offersCheckPosition: frameHeld || !hasGivenUp, placingIsOver: !frameHeld && hasGivenUp)
+    /// `holdsRoom`: the session still holds this room (`activeRoomID`). When it doesn't, Check Position could only
+    /// answer that the session ended, so placing is over (review of task 95, Low 3).
+    public static func completionPosition(frameHeld: Bool, hasGivenUp: Bool, holdsRoom: Bool) -> CompletionPosition {
+        let offers = frameHeld || (holdsRoom && !hasGivenUp)
+        return CompletionPosition(offersCheckPosition: offers, placingIsOver: !offers)
     }
 
     /// What a new scan in place renews (task 91, audit C2): the vents tapped during the scan being replaced, with their
@@ -154,7 +157,9 @@ public enum ScanRules {
         let source = geometry.source
         let observedDoorState = geometry.agreedDoorState
         // Audit GEOM-3: a door answer an earlier scan filled in (the log's current room-wide entry came from a scan)
-        // follows the newest scan; an answer a person gave stays.
+        // follows the newest scan; an answer a person gave stays. A person who saves the room form with the scan's
+        // answer unchanged logs nothing (`roomWideChanges` logs changes only), so that answer still follows the next
+        // scan: keeping what the scan said isn't taken as an answer of their own (review of task 95, Low 8).
         let doorAnswerCameFromAScan: Bool
         if let logStore = OpeningStateLogStorage.logStore(for: store),
            let log = try? await logStore.loadOpeningStateLog(projectID: projectID, roomID: roomID) {

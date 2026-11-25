@@ -868,7 +868,9 @@ final class ScanFlowModel {
         guard case .complete(var completion) = phase else { return }
         let held = sessionManager.worldFrameState == .held
         // Audit SCAN-5: only a check that gave up ends placing.
-        let position = ScanRules.completionPosition(frameHeld: held, hasGivenUp: sessionManager.hasGivenUpOnFrame)
+        let position = ScanRules.completionPosition(
+            frameHeld: held, hasGivenUp: sessionManager.hasGivenUpOnFrame, holdsRoom: sessionManager.activeRoomID == roomID
+        )
         completion.frameIsLost = !held
         completion.offersTryAgain = position.offersCheckPosition
         completion.warnings.removeAll { Self.frameMessages.contains($0) }
@@ -980,7 +982,9 @@ final class ScanFlowModel {
             frameKept = frameKept && frameKeptAfterRelease
             // Audit SCAN-5: only a check that gave up ends placing; a frame that is only finding its place again
             // (restoring after the frames stalled) still offers Check Position.
-            let position = ScanRules.completionPosition(frameHeld: frameKept, hasGivenUp: sessionManager.hasGivenUpOnFrame)
+            let position = ScanRules.completionPosition(
+                frameHeld: frameKept, hasGivenUp: sessionManager.hasGivenUpOnFrame, holdsRoom: sessionManager.activeRoomID == roomID
+            )
             let canCheckPosition = position.offersCheckPosition
             if position.placingIsOver {
                 // The scan itself is saved. While "Check Position" is offered, the screen has
