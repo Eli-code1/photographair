@@ -56,6 +56,7 @@ struct RootView: View {
             await HVACCandidateSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, environment: environment)
             await CO2SensorSpotSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, store: environment.projectStore)
             await TiltedVentSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, store: environment.projectStore)
+            await WallFootFloorVentSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, store: environment.projectStore)
             #endif
             // Task 33b: answers given before the answers file existed count. Runs once, in the background.
             let store = environment.projectStore

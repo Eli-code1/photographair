@@ -53,6 +53,18 @@ struct ReviewPlacementProbeLayer: View {
                     .allowsHitTesting(false)
                 VStack {
                     Spacer()
+                    // Task 103: close views of the first window and the first floor vent, the same every run, for
+                    // the before and after pictures and the screen tests.
+                    HStack {
+                        Button("Window") { lookAtWindow(fromOutside: false) }
+                            .accessibilityIdentifier("review.debug.lookAtWindow")
+                        Button("Window Outside") { lookAtWindow(fromOutside: true) }
+                            .accessibilityIdentifier("review.debug.lookAtWindowOutside")
+                        Button("Floor Vent") { lookAtFloorVent() }
+                            .accessibilityIdentifier("review.debug.lookAtFloorVent")
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.caption)
                     Button("Look Up From Inside") { lookUpFromInside() }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("review.debug.lookUpFromInside")
@@ -186,6 +198,28 @@ struct ReviewPlacementProbeLayer: View {
         guard let geometry = model.geometry, let low = geometry.boundsMin, let high = geometry.boundsMax, let ceilingY = geometry.ceilingY else { return }
         let center = (low + high) / 2
         model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.15, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
+    }
+
+    /// Task 103: the first window from 40 degrees off square, from the room's side or from outside.
+    private func lookAtWindow(fromOutside: Bool) {
+        guard let geometry = model.geometry, let window = geometry.surfaces.first(where: { $0.kind == .window }) else { return }
+        let azimuth = azimuthIntoRoom(from: window.transform.position, geometry: geometry) + (fromOutside ? .pi : 0) + 40 * .pi / 180
+        model.debugSetCamera(OrbitCamera(target: window.transform.position, distance: 4.2, azimuthRadians: azimuth, elevationRadians: 12 * .pi / 180))
+    }
+
+    /// Task 103: the first vent that faces up out of the floor, from the room's side and above.
+    private func lookAtFloorVent() {
+        guard let geometry = model.geometry, let vent = model.annotations.hvac.first(where: { ($0.surfaceNormal?.y ?? 0) > 0.7 }) else { return }
+        let position = vent.transform.position
+        let azimuth = azimuthIntoRoom(from: position, geometry: geometry) + 30 * .pi / 180
+        model.debugSetCamera(OrbitCamera(target: position, distance: 1.8, azimuthRadians: azimuth, elevationRadians: 40 * .pi / 180))
+    }
+
+    /// The orbit angle that puts the camera on the room's side of `point`: toward the middle of the room.
+    private func azimuthIntoRoom(from point: SIMD3<Float>, geometry: RoomGeometry) -> Float {
+        guard let low = geometry.boundsMin, let high = geometry.boundsMax else { return 0 }
+        let middle = (low + high) / 2
+        return atan2(middle.x - point.x, middle.z - point.z)
     }
 }
 #endif

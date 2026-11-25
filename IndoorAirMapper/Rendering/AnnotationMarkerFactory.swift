@@ -21,7 +21,7 @@ enum AnnotationMarkerFactory {
     static let labelName = "label"
 
     /// Vents with no recorded size are drawn at this placeholder size, with a lighter look.
-    static let placeholderVentSideMeters: Float = 0.4
+    static let placeholderVentSideMeters: Float = VentPlateDrawing.placeholderSideMeters
 
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
@@ -148,16 +148,17 @@ enum AnnotationMarkerFactory {
 
     /// A flat rectangle of the recorded vent size in the local XY plane of the stored transform,
     /// colored by type, with a type label a little way along the normal (local +Z, into the room).
-    /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`).
+    /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`), and task 103:
+    /// wholly in front of that surface and out of any wall it runs into (`VentPlateDrawing`), so a kept vent always shows.
     static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil) -> Entity {
-        let root = placedRoot(name: hvac.id.uuidString, matrix: VentSurfaceSnap.drawnTransform(for: hvac, geometry: roomGeometry).simdMatrix)
-        let recorded = recordedSize(of: hvac)
-        let isSizeRecorded = recorded != nil
-        let (safeWidth, safeHeight) = recorded ?? (placeholderVentSideMeters, placeholderVentSideMeters)
+        let root = placedRoot(name: hvac.id.uuidString, matrix: VentPlateDrawing.transform(for: hvac, geometry: roomGeometry).simdMatrix)
+        let isSizeRecorded = VentPlateDrawing.hasRecordedSize(hvac)
+        let size = VentPlateDrawing.plateSize(of: hvac)
+        let (safeWidth, safeHeight) = (size.x, size.y)
 
         let color = RenderStyle.hvacColor(hvac.type)
         let plate = ModelEntity(
-            mesh: .generateBox(width: safeWidth, height: safeHeight, depth: 0.03),
+            mesh: .generateBox(width: safeWidth, height: safeHeight, depth: size.z),
             materials: [RenderStyle.unlit(color, opacity: isSizeRecorded ? 0.95 : 0.4)]
         )
         plate.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 0))
@@ -271,13 +272,6 @@ enum AnnotationMarkerFactory {
         guard bounds.extents.x.isFinite, bounds.extents.max() > 0 else { return }
         let shape = ShapeResource.generateBox(size: simd_max(bounds.extents, SIMD3<Float>(repeating: 0.05))).offsetBy(translation: bounds.center)
         group.components.set(CollisionComponent(shapes: [shape]))
-    }
-
-    /// Nil when either side is missing or not a drawable length, so the vent gets the placeholder look.
-    private static func recordedSize(of hvac: HVACAnnotation) -> (Float, Float)? {
-        guard let width = hvac.widthMeters.map(Float.init), let height = hvac.heightMeters.map(Float.init),
-              width.isFinite, height.isFinite, width > 0.01, height > 0.01 else { return nil }
-        return (width, height)
     }
 
     private static func placedRoot(name: String, matrix: simd_float4x4) -> Entity {
