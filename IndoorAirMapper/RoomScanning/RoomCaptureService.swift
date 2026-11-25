@@ -199,7 +199,7 @@ final class RoomCaptureService: RoomCapturing {
         }
         // Audit PRES-13: the screen says it in the app's words; Apple's own text goes to the flight recorder.
         if let text = cause.recorderText {
-            AppLog.record("scan", "the room scanner's own words: \(text)")
+            AppLog.record("scan", "room scanner error the app has no words for: \(text)")
         }
         return cause.scanError
     }

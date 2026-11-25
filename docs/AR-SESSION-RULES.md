@@ -166,7 +166,9 @@ and the real floor agree with the saved room model (rule 11).
      up to date at the moment it is read.
 
    The frame becomes `unverified` after: the camera was switched off and on again, the app was
-   in the background or the screen was locked, the session stopped by itself (no frames for
+   inactive (outside a scan every inactive moment counts, a notification or an edge swipe too;
+   during a scan only when the camera stopped meanwhile, task 83, below), the app was in the
+   background or the screen was locked, the session stopped by itself (no frames for
    more than 1 second), ARKit relocalized, tracking was not available, tracking was limited for
    more than 2 seconds in a row, or the camera pose broke between two frames that follow each
    other while the marker stayed in place (`CameraJumpDetector`, limits in
@@ -178,7 +180,8 @@ and the real floor agree with the saved room model (rule 11).
    them with the SAVED room model (`ScanAlignmentGate.verifyFrame`, rule in "What the checks
    cannot see"). The result that was stored
    after the scan is never used for this. After 3 failed attempts placing in AR is over for
-   the room (`hasGivenUpOnFrame`), until it is scanned again.
+   the room on this visit (`hasGivenUpOnFrame`); `endRoom` resets the count, so the next visit
+   (or a new scan) starts afresh.
 
 ## When the camera picture is black
 
@@ -357,8 +360,9 @@ What happens then, in this order:
    the check asks for it, nothing once placing is allowed (`WorldFrameTexts`,
    `ARSessionManager.isConfirmingPosition`). The recorder has "position check sequence" and
    "pose settled" lines.
-4. After 60 s without a match the line becomes "The app could not find this room yet. Keep
-   looking around, or place in the 3D review instead." with "Keep Looking" and "Open Review in 3D".
+4. After 60 s without a match the line becomes "The iPad hasn't found this room yet. Keep
+   looking around, or place in Review in 3D instead." (`RoomFinding.notFoundYet`) with "Keep
+   Looking" and "Open Review in 3D".
    After 180 s in all only "Open Review in 3D" and "Scan Again" are offered.
 5. Closing the screen ends the visit, before the room was found
    (`.annotationClosedBeforeTheRoomWasFound`) and after it (`.annotationClosed`, task 73), like
@@ -505,7 +509,7 @@ Position accuracy
 
 Positions of samplers, vents, measurements, and reference points were determined by LiDAR raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
 
-While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards the app does not move the frame by itself: when the frame is found off by more than 3 cm or 0.5 degrees, placing closes until the position check against the room model passes again. Smaller differences are not acted on. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
+While annotations are placed, the app keeps the coordinate frame on the frame of the scan. When a scan ends, the app sets a marker on the origin of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards, when the marker is found off by more than 3 cm or 0.5 degrees, the app puts the frame back on the marker by itself. Placing closes while it does and opens again after 15 readings in a row within 4 mm and 0.15 degrees, with no new position check against the room model. Smaller differences are not acted on. The app never moves the frame to fit the room model. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
 After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. A position whose ray meets a wall inside a door, a window, or an opening of the room model, or within 10 cm of one, is left out: a door can sit back in its frame, stand open, or be glass. The file counts them per direction (inOpeningCount). A direction of walls may have less than its share when it still has a quarter of its positions on its walls, the walls opposite to it do not fail too, and walls of two directions at least 45 degrees apart have their share: then things stand in front of those walls, and the file marks the direction with isCluttered. A room model that is shifted moves both walls of one axis off, and one that is turned moves all of them. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When that many lie at the floor of the room model, they are the floor, and a level under it (steps going down, a sunken area, the reflections in a glossy floor) is counted in underFloorSampleCount. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. When that check passes and finds the floor between 1 and 10 cm higher or lower than the check of the scan found it, the camera view draws the samplers and vents of the room shifted up or down by that difference for the visit; the stored positions and this export are not changed. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
@@ -514,11 +518,14 @@ verdict "suspect" with userOverride true: the check failed and the user continue
 verdict "insufficientData" with acknowledgedUnchecked true: the check could not be made and the user continued. Whether positions line up with the room model is not known.
 ```
 
-Note (task 72): the second paragraph of this text says the app puts the frame back and corrects it
-again. That correction is switched off (`FrameCorrectionFeature.isOnByDefault` is false, see
-"Putting the frame back" below), so the shipped README of an export describes a step the app does not
-take. Only the marker moves the frame. The text is the code's (a package test compares them), so
-the fix is a code change, not a change here.
+Note (code audit of 2026-11-24, GEOM-9, fixed in task 101): the text used to say "Afterwards the app
+does not move the frame by itself: when the frame is found off by more than 3 cm or 0.5 degrees, placing
+closes until the position check against the room model passes again". That was not what the app does.
+While the frame is held, a marker offset above the trigger puts the origin back on the marker by itself
+(`restoring`, then `setWorldOrigin`), and after 15 stable readings the frame is held again, with no
+position check asked for. The other correction, from the room model, is switched off
+(`FrameCorrectionFeature.isOnByDefault` is false, see "Putting the frame back" below). The text above now
+says so. The error bound in the same paragraph was right and is unchanged.
 
 The limits are in `WorldFrameConstants` (frame monitor) and `ScanAlignmentConstants` (alignment
 check):
@@ -820,7 +827,8 @@ package, `ScanFlowModel.captureWarning(at:)` and `finishHint(at:)`): tracking th
 poor for longer than 1.5 seconds, and after 8 seconds what the samples have not covered yet
 (walls, walls on a second side, the floor). Only a place that is lost is shown in the look of
 a warning during a capture. Every other hint is a plain line. "Finish Room" is disabled while the capture is
-shorter than 12 seconds and while tracking is lost. The completion screen must never be the
+shorter than 12 seconds, and for at most 10 seconds (`ScanCaptureAdvice.longestFinishLockSeconds`) while the iPad
+has lost its place or is still getting ready. The completion screen must never be the
 first place where the user hears about a problem that was visible during the scan.
 
 "Finish Room" is never off for something that was hardly seen. A tap on it asks then, with
@@ -896,7 +904,8 @@ Calm does not mean that a screen says two things. The scan completion screen has
 check mark only for a scan that is fine or has small findings only. A serious finding has a
 neutral sign in grey (an arrow in a circle); a scan that could not be checked has the
 information sign in grey (`ScanCompletionSign`, `ScanCompletionScreen`). Design batch B: every
-saved scan is titled "Room Scanned", with "Looking for vents" while the search runs, the big
+saved scan is titled "Room Scanned" (since task b85 with the vents found listed under it, no "Looking for vents"
+line), the big
 "Place Samplers and Vents" (when going on is the main button) and a plain "Later"; the other
 notices fold under "N notes". The line that invited to place now is gone: the button says it.
 The words "rescan" and "Scan Again" are on a first view only for "must act" and for a serious
@@ -928,10 +937,10 @@ and the diagnostics screen are not affected.
 | Situation | Text |
 |---|---|
 | everything fine | none |
-| moving too fast for more than 1.5 s | "Move the iPad more slowly." |
+| moving too fast for more than 1.5 s | "Move the iPad a bit more slowly." |
 | too little detail in view for more than 1.5 s, during a scan | "Point the iPad at something with more detail, like furniture or a doorway." |
 | too little detail in view while placing (a vent on a plain ceiling) | none: placing is allowed, and the user cannot look elsewhere while aiming |
-| the iPad lost its place for more than 1.5 s | "The iPad lost its place in the room. Point it at a part of the room you already scanned." |
+| the iPad lost its place for more than 1.5 s | "The iPad lost its place in the room. Point it back at a part of the room you've already scanned." |
 | getting ready for more than 3 s | "Getting ready. Move the iPad slowly from side to side." |
 
 ## Files

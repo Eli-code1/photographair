@@ -150,7 +150,7 @@ struct PhotoForm: View {
                                 .scaledToFit()
                                 .frame(maxWidth: .infinity, maxHeight: 360)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .accessibilityLabel("The picture")
+                                .accessibilityLabel(PhotoFormText.pictureLabel)
                                 .accessibilityIdentifier("annotate.photo.picture")
                         }
                     }

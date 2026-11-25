@@ -182,6 +182,13 @@ public enum CO2AirRules {
         case airChangesNotPinned
         /// Audit SENS-4: the sensor logged less often than every minute, and the method reads a reading a minute.
         case sensorInterval
+        /// Audit SENS-8: the iPad's clock was moved during the reading, so its minutes can't be lined up with the start.
+        case clockChanged
+    }
+
+    /// Audit SENS-8: first, since nothing the person can do afterwards puts it right.
+    static func clockRefusal(_ clockMovedSeconds: Double?) -> Refusal? {
+        abs(clockMovedSeconds ?? 0) > CO2ClockCheck.allowedSeconds ? .clockChanged : nil
     }
 
     /// Audit SENS-4: the interval the fresh air method is made for. An unknown interval counts as this one, as
@@ -225,7 +232,8 @@ public enum CO2AirRules {
     /// The CO2 fit over the kept minutes, starting from the first kept reading.
     public static func estimate(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir,
                                 volumeCubicMeters: Double?) throws -> CO2SessionAir.Estimate {
-        if let refusal = roomRefusal(volumeCubicMeters) ?? intervalRefusal(minutes: minutes, recorded: session.sensorIntervalSeconds) { throw refusal }
+        if let refusal = clockRefusal(session.clockMovedSeconds) ?? roomRefusal(volumeCubicMeters)
+            ?? intervalRefusal(minutes: minutes, recorded: session.sensorIntervalSeconds) { throw refusal }
         guard let volumeCubicMeters else { throw Refusal.noRoomSize }
         let kept = keptReadings(minutes)
         guard let first = kept.first, let last = kept.last else { throw Refusal.tooFewReadings }
@@ -331,8 +339,9 @@ public enum CO2AirRules {
     // MARK: The guards, one place for the fit, the form and the running page
 
     /// Why a finished reading can't give the fresh air, whoever was in the room. Nil when it's worth asking.
-    public static func whyNot(minutes: [CO2SessionMinute], volumeCubicMeters: Double?, sensorIntervalSeconds: Int? = nil) -> Refusal? {
-        roomRefusal(volumeCubicMeters) ?? intervalRefusal(minutes: minutes, recorded: sensorIntervalSeconds) ?? readingRefusal(keptReadings(minutes))
+    public static func whyNot(minutes: [CO2SessionMinute], volumeCubicMeters: Double?, sensorIntervalSeconds: Int? = nil, clockMovedSeconds: Double? = nil) -> Refusal? {
+        clockRefusal(clockMovedSeconds) ?? roomRefusal(volumeCubicMeters) ?? intervalRefusal(minutes: minutes, recorded: sensorIntervalSeconds)
+            ?? readingRefusal(keptReadings(minutes))
     }
 
     /// What the readings alone say, with no change of air marked: the fit has only their start and their end.

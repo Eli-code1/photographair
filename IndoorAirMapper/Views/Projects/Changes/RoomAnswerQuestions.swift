@@ -38,7 +38,7 @@ struct RoomAnswerQuestions: ViewModifier {
                 Text(pending.question.message)
             }
             .alert(model?.errorTitle ?? AlertTitles.changeNotSaved, isPresented: Binding(get: { model?.errorMessage != nil }, set: { if !$0 { model?.errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button(RoomChangesText.okButton, role: .cancel) {}
             } message: {
                 Text(model?.errorMessage ?? "")
             }

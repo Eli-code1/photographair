@@ -15,7 +15,7 @@ enum WallFootFloorVentSeeder {
     static func seedIfRequested(arguments: [String], store: any ProjectStoring) async {
         guard arguments.contains(launchArgument) else { return }
         do {
-            guard let project = try await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName })?.project,
+            guard let project = try? await store.loadProject(id: DemoClassroom.projectID),
                   let room = try await store.roomSummaries(projectID: project.id).first?.room else {
                 AppLog.record("hvac", "wall foot floor vent not seeded: no demo room")
                 return

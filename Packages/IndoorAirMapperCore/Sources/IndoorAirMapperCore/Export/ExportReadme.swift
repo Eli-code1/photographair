@@ -82,11 +82,12 @@ enum ExportReadme {
                                   the date, the room, the type given, and what the app knew about the
                                   thing (surface, height above the floor, size, grille pattern,
                                   number of sightings, position spread, plane fit, the shape
-                                  the app saw it as (rectangle, or the label of the trained vent
-                                  detector: square, round, slot, floor, wall, or fan), source,
+                                  the app saw it as (rectangle; in answers from before
+                                  build 93 also the label of the six-shape vent model:
+                                  square, round, slot, floor, wall, or fan), source,
                                   rectangle or detector, the search that saw it first,
                                   seenByDetector, how many sightings were boxes of the
-                                  detector, detectorConfidence, its best confidence, 0 to 1,
+                                  detector, detectorConfidence, its best confidence, 0.5 to 1,
                                   boxSource, where the corners of the detector's boxes came
                                   from (rectangle, a rectangle found inside the box, or
                                   detectorPlane, the box laid on the surface at its center),

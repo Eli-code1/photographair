@@ -6,7 +6,7 @@ This is a checklist to run on the real iPad, in a real room. Nothing here can be
 
 - [ ] The iPad is charged (at least 50 percent recommended; a scan and annotation session can take a while).
 - [ ] The iPad has enough free storage. Room scans, photos, and USDZ 3D models take real space; a few hundred MB free is a reasonable minimum for one room.
-- [ ] Open **Settings > System Status** in the app and confirm every row is green (LiDAR, camera, scene reconstruction, storage available, current project writable). If anything is not green, fix it before continuing; the row itself tells you what is wrong and, where possible, gives you an "Open Settings" button.
+- [ ] Open **Settings > Diagnostics > System Status** in the app (Diagnostics is the last row of Settings) and confirm every row is green (LiDAR, camera, scene reconstruction, storage available, current project writable). If anything is not green, fix it before continuing; the row itself tells you what is wrong and, where possible, gives you an "Open Settings" button.
 - [ ] The developer profile is trusted: **Settings > General > VPN & Device Management** on the iPad shows your Apple ID or team as trusted. If the app will not open at all, this is the most likely reason (see the README's Troubleshooting section).
 
 ## Device smoke test (spec §102)
@@ -57,7 +57,7 @@ If this fails: note exactly which step failed and screenshot the screen (see "Ho
 
 ## "Does sampler placement work?" checklist (spec §131)
 
-- [ ] Placement mode (Annotate in AR) opens
+- [ ] The camera screen (**Place Samplers and Vents** on the room, titled "Place with the Camera") opens
 - [ ] Tapping on a real surface successfully raycasts (finds a 3D point)
 - [ ] A marker appears at that point
 - [ ] The marker stays spatially stable as you walk around
@@ -69,14 +69,14 @@ If this fails: note exactly which step failed and screenshot the screen (see "Ho
 
 - [ ] A manual supply vent can be added
 - [ ] A manual return vent can be added
-- [ ] The automatic detector visibly receives camera frames while you point at a real vent (for example, a "looking" or "detecting" indicator changes)
+- [ ] The automatic detector works while you point at a real vent during a scan: a thin outline appears over it after a few sightings (there is no "looking" indicator)
 - [ ] Candidates appear after viewing a real vent from a few different angles
 - [ ] A false-positive candidate (a light fixture, ceiling tile, picture frame, or window mistaken for a vent) can be rejected
 - [ ] A real candidate can be confirmed
 - [ ] You can answer the type question when confirming ("Does air come out of it, or go in?": Air comes out, Air goes in, Not sure, with the suggested one already chosen), and "More" offers supply, return, exhaust, and not sure
-- [ ] During a scan, a likely vent gets a thin outline over the camera picture; a tap inside keeps it and shows a small chooser near it (Air comes out, Air goes in, Not sure, and an X) while the scan keeps running; a tile stores the answer (the vent is then listed first under "Marked during the scan" after the scan, with that answer already set), and the X on the outline dismisses it
-- [ ] A room that is not scanned yet shows one big Scan Room button, and no Review in 3D and no HVAC Candidates
-- [ ] After closing the app and coming back to a scanned room, "Annotate in AR" asks you to look around, finds the room, and a point placed there lies where the same point placed after the scan lies (the self test `comeBack` measures this)
+- [ ] During a scan, a likely vent gets a thin outline over the camera picture; a tap inside keeps it and shows a small chooser near it (Air comes out, Air goes in, Not sure, and an X) while the scan keeps running; a tile stores the answer (the vent is then saved with that answer as the scan ends, with no row of its own on the scan-finished screen; with no answer it is saved as Not sure and its question waits in its edit sheet in Review in 3D), and the X on the outline dismisses it
+- [ ] A room that is not scanned yet shows one big Scan Room button, and no Review in 3D and no Possible Vents
+- [ ] After closing the app and coming back to a scanned room, Place Samplers and Vents asks you to look around, finds the room, and a point placed there lies where the same point placed after the scan lies (the self test `comeBack` measures this)
 - [ ] Two candidates that are really the same vent seen from different angles get merged into one, not saved twice
 - [ ] A saved HVAC feature survives an app restart
 
@@ -107,7 +107,7 @@ With a project that has a room, a sampler, and an HVAC feature: export it, save 
 ## Acceptance tests A to E and I (spec §160 to §164, §168)
 
 - [ ] **Test A, launch:** clean build, install on the LiDAR iPad, launch, Projects screen appears, no crash.
-- [ ] **Test B, room scan:** create a project named "Test", start a room scan, walk around an ordinary room, finish, confirm the room processes and a 3D model appears, then save.
+- [ ] **Test B, room scan:** create a project named "Test", start a room scan, walk around an ordinary room, finish, confirm the room processes and a 3D model appears (it is saved by itself, there is no save step).
 - [ ] **Test C, persistence:** scan a room, save, force-quit the app (swipe it away in the App Switcher, do not just background it), relaunch, open the project, open the room. The room and its model should still be there.
 - [ ] **Test D, sampler:** with a physical sampler sitting on a table, enter sampler placement mode, place it as TEST-001, walk around the room, confirm the marker stays correctly positioned the whole time, save, then force-quit and reopen the project. TEST-001 should still be correctly aligned in the model.
 - [ ] **Test E, manual HVAC:** add a manual supply vent and a manual return vent, save, review the model, restart the app, and confirm both features are still there.
@@ -148,7 +148,7 @@ If anything above fails, or behaves unexpectedly, please include:
 
 - **The exported ZIP file**, if you got far enough to export (even a failed or incomplete one, if the app allowed you to save it).
 - **A screenshot of Settings > Diagnostics** from right after the problem happened. It shows the AR position state, RoomPlan state, HVAC candidate count, last save and export status, and other live details that are otherwise gone the moment you leave the screen.
-- **A screenshot of Settings > System Status.**
+- **A screenshot of Settings > Diagnostics > System Status.**
 - **The exact text of any error message or alert** the app showed (a screenshot is fine, or copy it out if you can).
 - Roughly what you were doing right before it happened (which step in this checklist, what room, how big it was, and anything unusual about the room, like lots of glass or very low light).
 
@@ -157,6 +157,25 @@ If anything above fails, or behaves unexpectedly, please include:
 - [ ] Place a vent with the camera: the form shows the three tiles, Size as a value with Change, Direction as one row (for air that comes out), and Notes, all without scrolling in portrait. After Looks right the size is the outline's; Change opens the sliders on it, and a moved slider saves the new size.
 - [ ] Measure by corners is under Change and still sets the size.
 - [ ] 3D review: Add > Vent offers Air comes out, Air goes in, Not sure; the form has the tiles and More (Exhaust under More).
-- [ ] 3D review: the title is the room's name and Back leads to the room. The Room tab is one list (size, floor area, volume, doors and windows, objects). Sampler rows read like "AerosolSense, on the table, 1.12 m"; vent rows like "On the ceiling, 30 × 30 cm"; Supply to return is in the Vents tab.
+- [ ] 3D review: the title is the room's name and Back leads to the room. The Room tab is one list (size, floor area, volume, then doors and windows; no list of objects). Sampler rows read like "AerosolSense, on the table, 1.12 m"; vent rows like "On the ceiling, 30 × 30 cm"; Supply to return is in the Vents tab.
 - [ ] Airflow tab: one switch "Show airflow", Less / Normal / More; the Show menu has no airflow switch; Settings has no streamlines switch.
 - [ ] A room with reference points from an older build still draws them, and they are in the export.
+
+## Review Pictures (pictures upload to LabKey only after a person's look)
+- [ ] After a scan with Save scan pictures on, the room shows "Review pictures before uploading to LabKey" (or "before sharing" with uploads off) while pictures wait.
+- [ ] Review Pictures opens with its marks on; a picture with a person, a badge, papers or a screen in it is marked "Stays on this iPad". The iPad checks every waiting picture; any it didn't finish stays, with the line saying so.
+- [ ] A tap changes a mark, the larger preview has Keep on This iPad and Allow Upload to LabKey, and Done saves the marks. A picture marked to stay never shows up at the lab or in an export.
+- [ ] Leave the room and come back: the marks are as you left them, and the card goes once nothing waits.
+
+## The CO2 sensor (Aranet4)
+- [ ] With the sensor near the iPad, the room's CO2 page finds it; Start asks where the sensor sits, then the reading runs and the chart fills minute by minute.
+- [ ] Leave the app for a while and come back: the reading still runs, and the minutes from while you were away come in by themselves.
+- [ ] Stop reads the sensor's log with a line and a percent, and the past reading shows its minutes and chart. The "Outdoor air" caption doesn't sit on the curve.
+- [ ] Time a long reading's save on the iPad (audit CO2UI-6): with a reading that has run for about 3.5 days on the CO2 page, the app writes the whole readings file again once a minute (task 92 kept that, so a cut-short write never loses rows). Scroll the chart and tap around the page across a minute change, and time any pause with a stopwatch. Write the time down; a pause you can feel is worth reporting.
+
+## Sending to the lab
+- [ ] Settings, Sync shows the status line ("Everything sent", "Sending, N files left", "Waiting for Wi-Fi" and so on) and the last sent time.
+- [ ] With Send to the lab on and Wi-Fi, a new room's files go within a few minutes; pictures go only after Review Pictures, and only those allowed.
+- [ ] Pause sync stops new uploads from starting; Send to the lab off stops everything.
+- [ ] Check at LabKey (or ask the lab) that the room, its CO2 readings and the allowed pictures arrived, and nothing marked to stay did.
+

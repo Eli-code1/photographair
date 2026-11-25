@@ -56,8 +56,9 @@ struct NeedsLiDARView: View {
         do {
             let store = environment.projectStore
             try await DemoSeeder.seed(into: store)
-            guard let demo = try await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName }) else { return }
-            router.path = [.project(demo.project.id)]
+            // Audit GEOM-4: the demo by its fixed id, whatever its name.
+            let demo = try await store.loadProject(id: DemoClassroom.projectID)
+            router.path = [.project(demo.id)]
             showsDemo = true
         } catch {
             AppLog.app.error("Demo project could not be opened: \(error.localizedDescription, privacy: .public)")

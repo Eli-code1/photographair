@@ -67,4 +67,18 @@ public enum RoomScreenText {
     /// Task b110: the one line under Scan Room until the room has a scan.
     public static let scanFirstLine = "Scan the room first. Everything else builds on it."
     // Task 103 (the owner): no History row or page; the changes stay in the export and go to the lab.
+
+    /// Audit CO2UI-17: the form's headers and the occupancy row, which were typed in the view.
+    public static let roomHeader = "Room"
+    public static let conditionsHeader = "Conditions"
+    public static let occupancyHeader = "Occupancy"
+    public static let occupancyLabel = "People usually in the room"
+    /// The example in the empty occupancy field.
+    public static let occupancyPlaceholder = "10"
+    public static let notesHeader = "Notes"
+    public static let okButton = "OK"
+
+    public static var allTexts: [String] {
+        [nameLabel, numberLabel, scanFirstLine, roomHeader, conditionsHeader, occupancyHeader, occupancyLabel, notesHeader, okButton]
+    }
 }

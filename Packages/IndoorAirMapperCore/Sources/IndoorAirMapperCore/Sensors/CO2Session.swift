@@ -61,6 +61,12 @@ public struct CO2Session: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Build 84: true when the reading stopped by itself at its last safe date (`CO2SensorLimitStop`), when the
     /// sensor's log was full. Absent for a reading the person stopped, and in older files.
     public var stoppedBySensorLimit: Bool?
+    /// Audit SENS-8: the iPad's steady clock at the start (`CO2ClockMark`); absent in older files and when the system
+    /// didn't say.
+    public var startClock: CO2ClockMark?
+    /// Audit SENS-8: how far the iPad's clock was moved while the reading's minutes came in, in seconds (negative: set
+    /// back), when more than a minute. Absent when no move was seen.
+    public var clockMovedSeconds: Double?
 
     public init(id: UUID = UUID(), roomID: UUID, sensorID: String, purpose: CO2SessionPurpose, startedAt: Date, placement: CO2SensorPlacement, notes: String, sensorIntervalSeconds: Int? = nil) {
         self.id = id
@@ -367,6 +373,20 @@ public enum CO2SessionsFile {
 
     public static func data(_ sessions: [CO2Session]) throws -> Data {
         try JSONCoding.encoder().encode(CO2SessionsDocument(sessions: sessions.sorted { $0.startedAt < $1.startedAt }))
+    }
+
+    /// Review of task 98, must fix: the keys that stay on the iPad. `startClock` (the iPad's boot id and its seconds since
+    /// it started) is only for the iPad's own clock check; the privacy manifest lets only differences of the boot time
+    /// leave it, so the file sent to the lab and the export's copy leave it out. `clockMovedSeconds`, a difference, goes.
+    public static let keysKeptOnTheIPad: Set<String> = ["startClock"]
+
+    /// The file as it leaves the iPad (the export): every session without its steady clock mark.
+    public static func dataToSend(_ sessions: [CO2Session]) throws -> Data {
+        try data(sessions.map { session in
+            var sent = session
+            sent.startClock = nil
+            return sent
+        })
     }
 
     public static func save(_ sessions: [CO2Session], to directory: URL) throws {

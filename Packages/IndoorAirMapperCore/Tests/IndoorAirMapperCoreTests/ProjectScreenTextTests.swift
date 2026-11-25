@@ -22,6 +22,18 @@ final class ProjectScreenTextTests: XCTestCase {
         XCTAssertEqual(ProjectScreenText.newRoomPlaceholder, "Room 214")
     }
 
+    /// Review of task 101 (minor 5): the projects list's last typed words, the same words, now in the table.
+    func testTheProjectsListWords() {
+        XCTAssertEqual(ProjectScreenText.swipeDelete, "Delete")
+        XCTAssertEqual(ProjectScreenText.newProject, "New Project")
+        XCTAssertEqual(ProjectScreenText.settings, "Settings")
+        XCTAssertEqual(ProjectScreenText.cancel, "Cancel")
+        XCTAssertEqual(ProjectScreenText.ok, "OK")
+        for text in [ProjectScreenText.swipeDelete, ProjectScreenText.newProject, ProjectScreenText.settings, ProjectScreenText.cancel, ProjectScreenText.ok] {
+            XCTAssertTrue(ProjectScreenText.allTexts.contains(text), text)
+        }
+    }
+
     func testAnIPadWithoutTheScannerGetsOneQuietLine() throws {
         let notice = try XCTUnwrap(DeviceSupportNotice.notice(scannerAvailable: false))
         XCTAssertEqual(notice.quietLine, "This iPad can't scan rooms, but you can still review rooms in 3D and export.")

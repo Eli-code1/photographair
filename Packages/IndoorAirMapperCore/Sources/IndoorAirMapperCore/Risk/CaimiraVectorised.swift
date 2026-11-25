@@ -6,8 +6,8 @@ import Foundation
 /// (caimira.calculator.models, version 4.19.0, Apache 2.0). Every type here names the CAiMIRA class it
 /// mirrors, so a reader can hold the Python and the Swift side by side. Checked case by case against the real
 /// package by the fixtures in Tests/Fixtures/caimira (see docs/CAIMIRA.md). Part 1 (task 84a): the long-range
-/// concentration, the dose and the probability of infection, with the Monte Carlo sampling. Part 2 owes the
-/// short-range jet and the CO2 fitting.
+/// concentration, the dose and the probability of infection, with the Monte Carlo sampling. The CO2 fitting is in
+/// CaimiraCO2Fit.swift; the short-range jet is not ported.
 public enum Caimira {}
 
 extension Caimira {

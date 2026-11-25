@@ -76,7 +76,7 @@ struct WhatsNewView: View {
 }
 
 /// Task 69: the release notes, read from Resources/ReleaseNotes.json (the controller adds an
-/// entry per build). Only the What's new card reads them since design batch E.
+/// entry per build). The What's new card reads them, and since task 78 the Release notes page of Settings, About.
 enum ReleaseNotesFile {
     static func load() -> ReleaseNotes? {
         Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json")

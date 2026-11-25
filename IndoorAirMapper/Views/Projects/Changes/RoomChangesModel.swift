@@ -52,7 +52,7 @@ import IndoorAirMapperCore
         } catch {
             AppLog.persistence.error("Change not added: \(error.localizedDescription, privacy: .public)")
             errorTitle = AlertTitles.changeNotSaved
-            errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the list is still as it was)."
+            errorMessage = RoomChangesText.notSaved
         }
     }
 }

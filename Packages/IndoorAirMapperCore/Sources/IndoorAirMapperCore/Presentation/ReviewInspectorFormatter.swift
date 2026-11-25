@@ -14,10 +14,10 @@ public struct ReviewInspectorRow: Equatable, Sendable, Identifiable {
 }
 
 /// Text for the 3D review inspector and room summary (spec §55, §56). A missing value is always
-/// shown as words ("Not known", "Not recorded"), never as 0, so an unknown is never mistaken
-/// for a measurement.
+/// shown as words ("Unknown", "Not recorded"), never as 0, so an unknown is never mistaken
+/// for a measurement. Audit PRES-13: "Unknown", not "Not available" (the voice rule).
 public enum ReviewInspectorFormatter {
-    public static let notKnown = "Not known"
+    public static let unknown = "Unknown"
     public static let notRecorded = "Not recorded"
 
     public static func positionLines(_ position: SIMD3<Float>, locale: Locale = .current) -> [String] {
@@ -31,7 +31,7 @@ public enum ReviewInspectorFormatter {
     }
 
     public static func distance(_ meters: Double?, locale: Locale = .current) -> String {
-        guard let meters else { return notKnown }
+        guard let meters else { return unknown }
         return LocalizedNumberParser.formatMeters(meters, locale: locale)
     }
 
@@ -146,8 +146,8 @@ public enum ReviewInspectorFormatter {
             ReviewInspectorRow(label: "Width", value: distance(dimensions.widthMeters, locale: locale)),
             ReviewInspectorRow(label: "Length", value: distance(dimensions.lengthMeters, locale: locale)),
             ReviewInspectorRow(label: "Height", value: distance(dimensions.heightMeters, locale: locale)),
-            ReviewInspectorRow(label: "Floor area", value: dimensions.floorAreaSquareMeters.map { "\(number($0, locale: locale)) m²\(approximate)" } ?? notKnown),
-            ReviewInspectorRow(label: "Volume", value: dimensions.volumeCubicMeters.map { "\(number($0, locale: locale)) m³\(approximate)" } ?? notKnown),
+            ReviewInspectorRow(label: "Floor area", value: dimensions.floorAreaSquareMeters.map { "\(number($0, locale: locale)) m²\(approximate)" } ?? unknown),
+            ReviewInspectorRow(label: "Volume", value: dimensions.volumeCubicMeters.map { "\(number($0, locale: locale)) m³\(approximate)" } ?? unknown),
         ]
     }
 
