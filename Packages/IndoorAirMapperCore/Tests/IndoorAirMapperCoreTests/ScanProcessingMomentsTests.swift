@@ -22,4 +22,21 @@ final class ScanProcessingMomentsTests: XCTestCase {
             .process
         )
     }
+
+    // MARK: - Bug 4: the samples of the capture are the evidence of the scan
+
+    func testTheCheckOfTheScanUsesTheCaptureWhenThePlaceWasLostOnlyAfterFinish() {
+        XCTAssertEqual(ScanRules.samplesForTheCheckOfTheScan(frameKeptAfterProcessing: true, frameHeldThroughTheCapture: true), .captureAndNow)
+        XCTAssertEqual(ScanRules.samplesForTheCheckOfTheScan(frameKeptAfterProcessing: true, frameHeldThroughTheCapture: false), .captureAndNow)
+        XCTAssertEqual(ScanRules.samplesForTheCheckOfTheScan(frameKeptAfterProcessing: false, frameHeldThroughTheCapture: true), .captureOnly)
+        XCTAssertEqual(ScanRules.samplesForTheCheckOfTheScan(frameKeptAfterProcessing: false, frameHeldThroughTheCapture: false), .notChecked)
+    }
+
+    func testTheDelayedCheckLooksForSeveralSeconds() {
+        // It used to judge one camera frame by the rule of a scan: one wall direction, or a cluttered corner
+        // called serious from a single look.
+        XCTAssertGreaterThanOrEqual(ScanRules.delayedCheckSeconds, FrameVerificationRules.minimumSeconds)
+        XCTAssertLessThanOrEqual(ScanRules.delayedCheckSeconds, FrameVerificationRules.timeLimitSeconds)
+        XCTAssertGreaterThanOrEqual(ScanRules.delayedCheckSeconds / FrameVerificationRules.secondsBetweenSamples, 4)
+    }
 }

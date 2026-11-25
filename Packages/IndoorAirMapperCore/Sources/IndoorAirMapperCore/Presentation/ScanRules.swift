@@ -162,6 +162,31 @@ public enum ScanRules {
         sessionHoldsThisRoom && scanGenerationAtStart == scanGenerationNow
     }
 
+    /// What the check after the scan is made from (task 91).
+    public enum CheckOfTheScanSamples: Equatable, Sendable {
+        /// The samples of the capture and those of the moment after processing, as always.
+        case captureAndNow
+        /// The place was held all through the capture and lost only after Finish (the camera stalled during
+        /// processing, for example). The samples of the capture were taken in the frame of the capture, with the
+        /// room model of the same session, so they are the evidence the check needs. What the camera sees now is
+        /// left out: it may be in another frame.
+        case captureOnly
+        /// The place was not held through the capture either: the check waits until the position is confirmed.
+        case notChecked
+    }
+
+    /// Before task 91 a scan whose place was lost only after Finish threw away every sample of its capture
+    /// ("The scan couldn't be checked: the iPad lost its place in the room at the end.").
+    public static func samplesForTheCheckOfTheScan(frameKeptAfterProcessing: Bool, frameHeldThroughTheCapture: Bool) -> CheckOfTheScanSamples {
+        if frameKeptAfterProcessing { return .captureAndNow }
+        return frameHeldThroughTheCapture ? .captureOnly : .notChecked
+    }
+
+    /// The check of a scan that runs later (`prepareForPlacement`) samples for this long, at the pace of a position
+    /// check, in place of one camera frame (task 91): one frame sees one wall direction, or calls a cluttered
+    /// corner serious from a single look.
+    public static let delayedCheckSeconds: TimeInterval = 3
+
     /// The document after a check that ran later than the scan. A check that still could not
     /// decide changes nothing: it stays due, and what the user already chose stays.
     public static func documentAfterDelayedCheck(

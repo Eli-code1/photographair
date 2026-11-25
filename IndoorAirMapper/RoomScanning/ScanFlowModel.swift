@@ -110,6 +110,10 @@ final class ScanFlowModel {
     /// Task 64: the running or last capture had room data (`ScanRules.captureHasRoomData`).
     /// From that moment the previous scan of the room is gone.
     @ObservationIgnored private(set) var captureHadRoomData = false
+    /// Task 91: the frame of the session when the place was first held during the capture, and whether it changed
+    /// or was lost afterwards (`watchFrameDuringCapture`).
+    @ObservationIgnored private var captureFrameStamp: FrameStamp?
+    @ObservationIgnored private var captureFrameWasDisturbed = false
     /// Task 64: what the end of a scan that saved nothing did with the room, for the self test.
     @ObservationIgnored private(set) var lastUnsavedScanOutcome: ScanRules.UnsavedScanRoom?
     /// Task b119: a copy of the room's scan from before this capture, taken when the capture had room
@@ -339,6 +343,8 @@ final class ScanFlowModel {
         hasRecordedEndOfCapture = false
         samplesDuringCapture = []
         captureHadRoomData = false
+        captureFrameStamp = nil
+        captureFrameWasDisturbed = false
         lastUnsavedScanOutcome = nil
         heldScan = nil
         earlierScanWasKept = false
@@ -416,6 +422,7 @@ final class ScanFlowModel {
             }
             let now = ProcessInfo.processInfo.systemUptime
             if collector.isDue(at: now) {
+                watchFrameDuringCapture()
                 collector.add(gate.liveSamples().samples, at: now)
                 samplesDuringCapture = collector.samples
                 let coverage = ScanCoverage.of(collector.samples)
@@ -586,6 +593,7 @@ final class ScanFlowModel {
     func finish(ignoringMinimumDuration: Bool = false) {
         guard phase == .capturing else { return }
         guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
+        watchFrameDuringCapture()
         recordEndOfCapture()
         phase = .processing
         // Task 91: the vent search rests until the completion screen shows, so nothing of it runs on the Neural
@@ -595,6 +603,25 @@ final class ScanFlowModel {
         // when the configuration changes afterwards.
         sessionManager.markScanFrame()
         captureService?.finishCapture()
+    }
+
+    /// Task 91: whether the place was held all through the capture, under one frame. The samples of such a capture
+    /// are the evidence of the check after the scan even when the place is lost after Finish.
+    private func watchFrameDuringCapture() {
+        guard !captureFrameWasDisturbed else { return }
+        let held = sessionManager.isFrameVerified(for: roomID)
+        if let stamp = captureFrameStamp {
+            if !held || sessionManager.frameStamp != stamp {
+                captureFrameWasDisturbed = true
+                AppLog.record("scan", "the place was not held all through the capture \(sessionManager.sessionDescription)")
+            }
+        } else if held {
+            captureFrameStamp = sessionManager.frameStamp
+        }
+    }
+
+    private var frameHeldThroughTheCapture: Bool {
+        captureFrameStamp != nil && !captureFrameWasDisturbed
     }
 
     /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was,
@@ -794,6 +821,7 @@ final class ScanFlowModel {
             // RoomPlan ended the capture by itself, for example because the scanned area got too
             // large. "Finish Room" was never tapped, so the frame of the scan is marked here.
             // Saving takes long enough for ARKit to take the marker in before the configuration changes.
+            watchFrameDuringCapture()
             sessionManager.markScanFrame()
             recordEndOfCapture()
             hvacPipeline.pauseForProcessing()
@@ -948,14 +976,24 @@ final class ScanFlowModel {
         guard summary.geometry.source == .roomPlan else {
             return .notChecked(roomID: roomID, at: now, reason: .simulatedCapture)
         }
-        guard frameKept else {
+        let samples: [ScanAlignmentSample]
+        var nowHadDepth = false
+        switch ScanRules.samplesForTheCheckOfTheScan(frameKeptAfterProcessing: frameKept, frameHeldThroughTheCapture: frameHeldThroughTheCapture) {
+        case .notChecked:
             return .notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
+        case .captureOnly:
+            // Task 91: the place was held all through the capture and lost only after Finish. The samples of the
+            // capture were taken in its frame, with the room model of the same session: they are the evidence.
+            samples = collector.samples
+            AppLog.record("scan", "scan alignment from the capture only, the place was lost after Finish samples=\(samples.count)")
+        case .captureAndNow:
+            let afterSwitch = gate.liveSamples()
+            lastSamplesAfterSwitch = afterSwitch
+            nowHadDepth = afterSwitch.hadDepth
+            samples = collector.samples + afterSwitch.samples
         }
-        let afterSwitch = gate.liveSamples()
-        lastSamplesAfterSwitch = afterSwitch
-        let samples = collector.samples + afterSwitch.samples
         var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: summary.geometry)
-        if result.depthSampleCount == 0, !afterSwitch.hadDepth {
+        if result.depthSampleCount == 0, !nowHadDepth {
             result.reason = .noDepthData
         }
         #if DEBUG

@@ -233,8 +233,9 @@ struct ScanAlignmentGate {
         )
 
         if preparation == .runCheck, stillValid(), let pending = document,
-           let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID), stillValid() {
-            let result = ScanAlignmentCheck.evaluate(samples: liveSamples().samples, geometry: geometry)
+           let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID), stillValid(),
+           let samples = await samplesForTheDelayedCheck(while: stillValid), stillValid() {
+            let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
             let checked = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: Date())
             AppLog.scan.info("Scan alignment checked later: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree")
             if checked != pending {
@@ -251,5 +252,24 @@ struct ScanAlignmentGate {
             sessionManager.setPlacementBlock(message: message)
         }
         return message
+    }
+
+    /// Task 91: the samples of the delayed check of a scan, taken for `ScanRules.delayedCheckSeconds` at the pace of a
+    /// position check, in place of one camera frame. Nil when the frame changed meanwhile or the room went: the check
+    /// stays due.
+    private func samplesForTheDelayedCheck(while stillValid: () -> Bool) async -> [ScanAlignmentSample]? {
+        let stamp = sessionManager.frameStamp
+        let started = ProcessInfo.processInfo.systemUptime
+        var samples: [ScanAlignmentSample] = []
+        while stillValid(), sessionManager.frameStamp == stamp, sessionManager.worldFrameState == .held, !Task.isCancelled {
+            samples += liveSamples().samples
+            if ProcessInfo.processInfo.systemUptime - started >= ScanRules.delayedCheckSeconds {
+                AppLog.record("scan", "scan alignment checked later from \(samples.count) samples")
+                return samples
+            }
+            try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
+        }
+        AppLog.record("scan", "scan alignment not checked later, the frame changed while it looked")
+        return nil
     }
 }
