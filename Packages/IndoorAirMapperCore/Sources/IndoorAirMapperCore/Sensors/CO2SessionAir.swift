@@ -488,8 +488,9 @@ public enum CO2AirRules {
         return Caimira.PowellMinimizer.minimize(misfit, start: [fit.exhalationRate] + others, xtol: 1e-3).value
     }
 
-    /// CAiMIRA's Monte Carlo: one infected person and the others in the room for the whole time, seated,
-    /// talking a third of it, no masks, the fitted air, the original virus's distributions. `presence` (task 97, Eli's
+    /// CAiMIRA's Monte Carlo: one infected person and the others in the room for each visit on the form (one stretch
+    /// when `presence` is nil), seated, talking a third of it, no masks, the fitted air, the original virus's
+    /// distributions. `presence` (task 97, Eli's
     /// choice "Separate visits"): the hours everyone was in the room, each visit its own (start, end) in hours, in
     /// order and apart, as CAiMIRA's `SpecificInterval` takes them, so the air clears between visits; nil is one
     /// stretch from 0 to `hours`. The air (`ventilationTimes`) must cover them.
