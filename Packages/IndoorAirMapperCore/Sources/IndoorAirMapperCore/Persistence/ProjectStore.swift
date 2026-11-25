@@ -37,12 +37,18 @@ public actor ProjectStore: ProjectStoring {
     // MARK: Projects
 
     public func listProjects() async throws -> [ProjectSummary] {
+        try await projectListing().projects
+    }
+
+    /// Audit STORE-7: a project whose file can't be read is left out and counted, so the list can say so.
+    public func projectListing() async throws -> ProjectListing {
         try prepare()
         var summaries: [ProjectSummary] = []
+        var unreadable = 0
         for id in try disk.projectIDsOnDisk() {
             do {
                 let project = try readProject(id)
-                let rooms = roomSummaries(for: project)
+                let rooms = roomListing(for: project).rooms
                 summaries.append(ProjectSummary(
                     project: project,
                     roomCount: rooms.count,
@@ -50,14 +56,16 @@ public actor ProjectStore: ProjectStoring {
                     hvacCount: rooms.reduce(0) { $0 + $1.hvacCount }
                 ))
             } catch {
+                unreadable += 1
                 AppLog.persistence.error("Skipped project \(id.uuidString, privacy: .public) while listing: \(String(describing: error), privacy: .public)")
             }
         }
-        return summaries.sorted { lhs, rhs in
+        let sorted = summaries.sorted { lhs, rhs in
             if lhs.project.updatedAt != rhs.project.updatedAt { return lhs.project.updatedAt > rhs.project.updatedAt }
             if lhs.project.createdAt != rhs.project.createdAt { return lhs.project.createdAt > rhs.project.createdAt }
             return lhs.id.uuidString < rhs.id.uuidString
         }
+        return ProjectListing(projects: sorted, unreadable: unreadable)
     }
 
     public func createProject(_ draft: ProjectDraft) async throws -> Project {
@@ -112,8 +120,12 @@ public actor ProjectStore: ProjectStoring {
     }
 
     public func roomSummaries(projectID: UUID) async throws -> [RoomSummary] {
+        try await roomListing(projectID: projectID).rooms
+    }
+
+    public func roomListing(projectID: UUID) async throws -> RoomListing {
         try prepare()
-        return roomSummaries(for: try readProject(projectID))
+        return roomListing(for: try readProject(projectID))
     }
 
     public func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord {
@@ -258,12 +270,15 @@ public actor ProjectStore: ProjectStoring {
 
     /// A damaged room.json hides only that room. Damaged annotations still list the room, with zero
     /// counts, so the user can open it and see the error for that file.
-    private func roomSummaries(for project: Project) -> [RoomSummary] {
-        project.roomIDs.compactMap { roomID in
+    /// Audit STORE-7: the rooms left out are counted, so the project screen can say so.
+    private func roomListing(for project: Project) -> RoomListing {
+        var unreadable = 0
+        let rooms: [RoomSummary] = project.roomIDs.compactMap { roomID in
             let room: RoomRecord
             do {
                 room = try readRoom(projectID: project.id, roomID: roomID)
             } catch {
+                unreadable += 1
                 AppLog.persistence.error("Skipped room \(roomID.uuidString, privacy: .public) while listing: \(String(describing: error), privacy: .public)")
                 return nil
             }
@@ -280,6 +295,7 @@ public actor ProjectStore: ProjectStoring {
                 photoCount: annotations?.photos.count ?? 0
             )
         }
+        return RoomListing(rooms: rooms, unreadable: unreadable)
     }
 
     func previousManifest(_ projectID: UUID) -> ProjectManifest? {

@@ -5,6 +5,8 @@ import IndoorAirMapperCore
 struct ProjectsListView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var summaries: [ProjectSummary] = []
+    /// Audit STORE-7: projects left out of the list because their file couldn't be read.
+    @State private var unreadable = 0
     @State private var hasLoaded = false
     @State private var isShowingNewProject = false
     @State private var pendingDeletion: ProjectSummary?
@@ -37,11 +39,18 @@ struct ProjectsListView: View {
                     }
                 }
             } footer: {
-                // A3: one quiet line under the list on an iPad without the scanner.
-                if hasLoaded, !summaries.isEmpty, let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
-                    NoScannerNoticeView(notice: notice)
-                        .padding(.top, 8)
+                VStack(alignment: .leading, spacing: 8) {
+                    // Audit STORE-7: a project that couldn't be read is said, not quietly gone.
+                    if hasLoaded, !summaries.isEmpty, let line = ProjectScreenText.unreadableProjectsLine(count: unreadable) {
+                        Text(line)
+                            .accessibilityIdentifier("projects.unreadable")
+                    }
+                    // A3: one quiet line under the list on an iPad without the scanner.
+                    if hasLoaded, !summaries.isEmpty, let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
+                        NoScannerNoticeView(notice: notice)
+                    }
                 }
+                .padding(.top, 8)
             }
         }
         .accessibilityIdentifier("projects.list")
@@ -53,6 +62,10 @@ struct ProjectsListView: View {
                     // A9: the privacy sentence is in Settings, About. A3: the quiet line here too.
                     VStack(spacing: 12) {
                         Text(ProjectScreenText.noProjectsLine)
+                        if let line = ProjectScreenText.unreadableProjectsLine(count: unreadable) {
+                            Text(line)
+                                .accessibilityIdentifier("projects.unreadable")
+                        }
                         if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
                             // Task b80 (item 10): centered, as everything else in the empty state is.
                             NoScannerNoticeView(notice: notice, alignment: .center)
@@ -157,7 +170,9 @@ struct ProjectsListView: View {
 
     private func load() async {
         do {
-            summaries = try await environment.projectStore.listProjects()
+            let listing = try await environment.projectStore.projectListing()
+            summaries = listing.projects
+            unreadable = listing.unreadable
         } catch {
             errorTitle = AlertTitles.projectsNotLoaded
             errorMessage = error.localizedDescription

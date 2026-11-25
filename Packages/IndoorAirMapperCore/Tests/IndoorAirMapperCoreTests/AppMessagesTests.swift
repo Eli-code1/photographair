@@ -168,6 +168,8 @@ final class AppMessagesTests: XCTestCase {
         .annotateNothingToMeasureInAim: .shouldKnow,
         // Build 79: the projects screen's storage line, calm.
         .projectsStorageNotOpened: .shouldKnow,
+        // Audit STORE-7: a list left out a project or room it couldn't read.
+        .listsLeaveOutUnreadable: .shouldKnow,
         // Task b85a: a room recorded while sending was off stays on the iPad.
         .roomNotSentQuestion: .shouldKnow,
         .roomAnswerNotSaved: .shouldKnow,

@@ -73,6 +73,7 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
     }
 
     public func listProjects() async throws -> [ProjectSummary] { try await inner.listProjects() }
+    public func projectListing() async throws -> ProjectListing { try await inner.projectListing() }
     public func createProject(_ draft: ProjectDraft) async throws -> Project {
         let off = isOff
         let project = try await inner.createProject(draft)
@@ -94,6 +95,7 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         return changed(room)
     }
     public func roomSummaries(projectID: UUID) async throws -> [RoomSummary] { try await inner.roomSummaries(projectID: projectID) }
+    public func roomListing(projectID: UUID) async throws -> RoomListing { try await inner.roomListing(projectID: projectID) }
     public func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord { try await inner.loadRoom(projectID: projectID, roomID: roomID) }
     public func saveRoom(_ room: RoomRecord) async throws { try await roomWrite(room.projectID, room.id) { try await inner.saveRoom(room) } }
     public func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {

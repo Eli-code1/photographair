@@ -33,6 +33,23 @@ public enum ProjectScreenText {
     /// Polish pass 2026-11-16: two sentences in place of the colon.
     public static let storageNotOpened = "Free up storage space on the iPad, then restart the app. The app couldn't open its storage, so what you make now won't be kept."
 
+    /// Audit STORE-7: a project or room whose file couldn't be read is left out of its list; one calm line under the
+    /// list says so (`AppMessage.listsLeaveOutUnreadable`, should know). Nil when nothing was left out.
+    public static func unreadableProjectsLine(count: Int) -> String? {
+        unreadableLine(count: count, one: "project", many: "projects")
+    }
+
+    public static func unreadableRoomsLine(count: Int) -> String? {
+        unreadableLine(count: count, one: "room", many: "rooms")
+    }
+
+    private static func unreadableLine(count: Int, one: String, many: String) -> String? {
+        guard count > 0 else { return nil }
+        return count == 1
+            ? "1 \(one) couldn't be opened, so it isn't listed here. Its files are still on the iPad."
+            : "\(count) \(many) couldn't be opened, so they aren't listed here. Their files are still on the iPad."
+    }
+
     /// Polish pass 2026-11-16: the question before a project is deleted, from the package like every other text.
     /// "Pictures", the app's one word for them (it said "photos").
     public static func deleteQuestion(projectName: String?) -> String {

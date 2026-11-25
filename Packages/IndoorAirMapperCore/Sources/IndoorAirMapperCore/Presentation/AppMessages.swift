@@ -141,6 +141,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
     // Build 79: the projects screen's line when the project storage can't be opened.
     case projectsStorageNotOpened
+    /// Audit STORE-7: a list left out a project or room whose file couldn't be read.
+    case listsLeaveOutUnreadable
     // Task b86a: a room recorded while Send to the lab was off asks once whether to send it.
     case roomNotSentQuestion
     // Task b86a, fix round 1: the room's answer couldn't be saved; nothing went.
@@ -270,7 +272,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2BarelyMoved, .roomCO2StopEarly:
             return .shouldKnow
         // Build 79: a calm line, not a red bar.
-        case .projectsStorageNotOpened:
+        case .projectsStorageNotOpened, .listsLeaveOutUnreadable:
             return .shouldKnow
         // Task b86a: a choice the person would want to make, calm, never a warning.
         case .roomNotSentQuestion, .roomAnswerNotSaved:
@@ -396,7 +398,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .alertTitles:
             return .firstScreen
-        case .projectsStorageNotOpened:
+        case .projectsStorageNotOpened, .listsLeaveOutUnreadable:
             return .firstScreen
         case .roomNotSentQuestion, .roomAnswerNotSaved:
             return .roomScreen
@@ -663,6 +665,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return AlertTitles.all
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
+        case .listsLeaveOutUnreadable:
+            return [1, 2].flatMap { [ProjectScreenText.unreadableProjectsLine(count: $0), ProjectScreenText.unreadableRoomsLine(count: $0)] }.compactMap { $0 }
         case .roomNotSentQuestion:
             return [SyncText.roomNotSentQuestion, SyncText.roomChangesNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
         case .roomAnswerNotSaved:
