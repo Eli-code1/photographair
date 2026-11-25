@@ -433,4 +433,20 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertEqual(row.widthMeters, 0.32, accuracy: 0.005, "the row is the whole register")
         XCTAssertEqual(HVACCandidateSelection.foldedInto(row, among: [left, right, elsewhere]).map(\.id), [right.id])
     }
+
+    // MARK: PIPE-5. A measurement's tap target is a thin box along its line
+
+    func testAMeasurementsTapTargetIsAThinBoxAlongItsLine() {
+        let a = SIMD3<Float>(1, 0.8, 1), b = SIMD3<Float>(3, 2.6, 4)
+        let box = MeasurementTapTarget.box(from: a, to: b)
+        XCTAssertEqual(box.size.y, simd_distance(a, b), accuracy: 1e-4, "as long as the measurement")
+        XCTAssertEqual(box.size.x, MeasurementTapTarget.thicknessMeters, accuracy: 1e-6)
+        XCTAssertEqual(box.size.z, MeasurementTapTarget.thicknessMeters, accuracy: 1e-6)
+        let along = box.rotation.act(SIMD3<Float>(0, 1, 0))
+        XCTAssertGreaterThan(abs(simd_dot(along, simd_normalize(b - a))), 0.9999, "turned onto the line")
+        // A sampler in the middle of the old axis-aligned box, off the line, is not inside the new one.
+        let sampler = SIMD3<Float>(2.5, 1.0, 1.5) - (a + b) / 2
+        let local = box.rotation.inverse.act(sampler)
+        XCTAssertFalse(abs(local.x) <= box.size.x / 2 && abs(local.y) <= box.size.y / 2 && abs(local.z) <= box.size.z / 2)
+    }
 }

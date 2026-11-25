@@ -206,8 +206,11 @@ enum AnnotationMarkerFactory {
         head.addChild(label)
         makeGroupTappable(head)
 
-        let span = simd_abs(pointB - pointA)
-        makeTappable(root, rig: nil, size: simd_max(span, SIMD3<Float>(repeating: 0.08)), center: .zero)
+        // Audit PIPE-5: a thin box along the line, so it doesn't swallow taps on what lies around it.
+        let box = MeasurementTapTarget.box(from: pointA, to: pointB)
+        let shape = ShapeResource.generateBox(size: box.size).offsetBy(rotation: box.rotation, translation: .zero)
+        root.components.set(CollisionComponent(shapes: [shape]))
+        root.components.set(InputTargetComponent())
         return root
     }
 
