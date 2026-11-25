@@ -19,6 +19,16 @@ final class CO2CatchUpGapTests: XCTestCase {
         XCTAssertTrue(CO2CatchUp.hasGap(minutes: minutes(pattern)))
     }
 
+    /// Audit CO2UI-10: a sensor that logs every 5 minutes leaves 4 of every 5 minutes empty, and the page downloaded
+    /// the whole log every 5 minutes to fill gaps it can't fill. The gap scales with the sensor's interval.
+    func testTheEmptyMinutesOfASlowerSensorAreNotAGap() {
+        let everyFifth = (0..<40).map { $0 < 5 || $0 % 5 == 0 }
+        XCTAssertFalse(CO2CatchUp.hasGap(minutes: minutes(everyFifth), sensorIntervalSeconds: 300))
+        XCTAssertTrue(CO2CatchUp.hasGap(minutes: minutes(everyFifth), sensorIntervalSeconds: 60))
+        let longGap = Array(repeating: true, count: 6) + Array(repeating: false, count: 20) + Array(repeating: true, count: 8)
+        XCTAssertTrue(CO2CatchUp.hasGap(minutes: minutes(longGap), sensorIntervalSeconds: 300), "a real gap is still one")
+    }
+
     func testAShortGapIsNotOne() {
         let pattern = Array(repeating: true, count: 6) + Array(repeating: false, count: 3) + Array(repeating: true, count: 8)
         XCTAssertFalse(CO2CatchUp.hasGap(minutes: minutes(pattern)))

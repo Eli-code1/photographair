@@ -413,7 +413,7 @@ import Observation
     private func lookForGapOnThePage() {
         guard pageShows, !catchUpWanted, let session = running,
               CO2CatchUp.mayLookForGap(lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now()),
-              CO2CatchUp.hasGap(minutes: minutes(of: session)) else { return }
+              CO2CatchUp.hasGap(minutes: minutes(of: session), sensorIntervalSeconds: session.sensorIntervalSeconds) else { return }
         AppLog.record("sensor", "co2 session has a gap, catching up id=\(session.id.uuidString)")
         catchUpWanted = true
     }

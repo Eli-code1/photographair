@@ -91,12 +91,15 @@ public enum CO2CatchUp {
         return now.timeIntervalSince(lastTry) >= waitSeconds(lastTryGotNothing: lastTryGotNothing)
     }
 
-    /// A run of more than `gapMinutes` minutes with no reading, past the settle and before the newest few.
-    public static func hasGap(minutes: [CO2SessionMinute]) -> Bool {
+    /// A run of more than `gapMinutes` minutes with no reading, past the settle and before the newest few. Audit
+    /// CO2UI-10: as many intervals for a sensor that logs less often (an unknown interval counts as a minute), so
+    /// its empty minutes between readings don't start a download every few minutes.
+    public static func hasGap(minutes: [CO2SessionMinute], sensorIntervalSeconds: Int? = nil) -> Bool {
+        let intervals = max(1, (sensorIntervalSeconds ?? CO2SessionRules.expectedIntervalSeconds) / CO2SessionRules.expectedIntervalSeconds)
         var run = 0
-        for minute in minutes.dropLast(recentMinutesLeftAlone) where minute.index >= CO2SessionRules.settleMinutes {
+        for minute in minutes.dropLast(recentMinutesLeftAlone * intervals) where minute.index >= CO2SessionRules.settleMinutes {
             run = minute.reading == nil ? run + 1 : 0
-            if run > gapMinutes { return true }
+            if run > gapMinutes * intervals { return true }
         }
         return false
     }
