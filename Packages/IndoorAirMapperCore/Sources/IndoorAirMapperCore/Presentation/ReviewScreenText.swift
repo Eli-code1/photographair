@@ -32,5 +32,11 @@ public enum PhotoFormText {
     /// Only when the photo is saved without where the camera stood.
     public static let poseNotSaved = "The camera position isn't saved with this picture because the iPad wasn't sure where it was in the room."
 
-    public static var allTexts: [String] { [poseNotSaved] }
+    /// Review of task 98, minor 6: the camera screen's two messages when no picture could be saved, and VoiceOver's name
+    /// for the picture on the photo form, in the app's one word for it (they said "photo" and were typed in the view).
+    public static let noPictureTaken = "The camera isn't running, so no picture was taken. Wait until the camera view appears and try again."
+    public static let pictureNotEncoded = "The iPad couldn't turn the camera's view into a picture, so nothing was saved. The room is still saved. Try again."
+    public static let pictureLabel = "The picture"
+
+    public static var allTexts: [String] { [poseNotSaved, noPictureTaken, pictureNotEncoded, pictureLabel] }
 }

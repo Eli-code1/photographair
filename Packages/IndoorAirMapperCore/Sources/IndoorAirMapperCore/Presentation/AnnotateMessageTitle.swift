@@ -6,7 +6,7 @@ public enum AnnotateMessageTitle {
     public static let ventMoved = "Vent Moved"
     public static let couldNotRead = "Couldn't Read"
     public static let notSaved = "Not Saved"
-    public static let noPhoto = "No Photo Taken"
+    public static let noPhoto = "No Picture Taken"
 }
 
 /// The camera screen's message with its title. Review of task 95, Low 4: the title is chosen where the message is set,
