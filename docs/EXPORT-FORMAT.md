@@ -475,6 +475,8 @@ The columns are those of `co2-readings.csv`: every `source` is `history` and eve
 
 It reaches the lab with the room's files, under `sensor/` (docs/SYNC.md), and is in the export as it is on the iPad. A file that exists but can't be read fails the room's export.
 
+The setup runs as soon as a sensor is chosen on the start sheet (or the sheet chooses the last one by itself), not at Start: that is the owner's choice (2026-11-25, audit CO2UI-5), so the sensor is ready by the time the person taps Start. Since task 92, finished readings of other rooms still waiting for the sensor's log get their minutes from the same download first.
+
 ### `co2-sessions.json`
 
 A file that can't be read is moved aside on the iPad as `co2-sessions-unreadable-<UTC time>.json` before anything can be written over it, so its readings can still be recovered by hand. It stays in the room's folder on the iPad and isn't part of this export's format.
