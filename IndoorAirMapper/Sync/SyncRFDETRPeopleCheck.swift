@@ -88,14 +88,32 @@ final class PersonDetectorModel: @unchecked Sendable {
         onFinish: { result, milliseconds in
             switch result {
             case .success:
-                AppLog.record("sync", "people check model loaded ms=\(Int(milliseconds.rounded())) inBackground=true")
+                AppLog.record("sync", "people check model loaded ms=\(Int(milliseconds.rounded())) inBackground=true units=gpu")
             case .failure(let error):
                 AppLog.record("sync", "people check model unavailable: \(String(describing: error).prefix(160))")
             }
+            // Task 88: the places that open Review Pictures look again (`PicturePrecheck.peopleModelSettled`).
+            Task { @MainActor in PersonDetectorModel.whenSettled?() }
         }
     )
 
+    /// Task 88: called on the main thread once the load has finished or failed.
+    @MainActor static var whenSettled: (() -> Void)?
+
     func prepare() { loader.start() }
+
+    /// True once the load was tried and failed. Never waits.
+    var isUnavailable: Bool { loader.isFailed }
+
+    /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
+    /// The look ahead waits here before its first picture, so a slow first load after an install never makes a
+    /// picture count as one no check could read.
+    func waitUntilSettled() async {
+        loader.start()
+        while loader.value == nil, !loader.isFailed, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
 
     /// The loaded model, waiting off the main thread for the background load. Throws when it can't load.
     func waitUntilLoaded() async throws -> Loaded {
@@ -109,11 +127,27 @@ final class PersonDetectorModel: @unchecked Sendable {
         }
     }
 
+    /// Task 88: the graphics chip, not the Neural Engine. Measured on the Mac (buildq 8yeov72af, fresh copies of the
+    /// model each time): the first load with the Neural Engine took 46 to 51 seconds alone and 110 to 127 seconds while
+    /// the vent model loaded too (the iPad after an install: 90 seconds); on the graphics chip 1 to 8 seconds, while the
+    /// vent model beside it took 55 and 76 seconds (45 and 57 beside the people model on the Neural Engine, 45 alone). A prediction takes 27 to 34 ms against 17, so a
+    /// picture's four looks cost about a tenth of a second more. Loading one after the other gained nothing: the people
+    /// model was ready after 98 seconds behind the vent model. On the 4,768 public test photos of task 84 (buildq 8yewoxes8) the app's
+    /// own check gave the same answer on 4,763: 980 of the 1,000 people photos caught (981 on the Neural Engine), 81 of
+    /// 2,294 home pictures held (82); the five that changed scored within 0.02 of the 0.5 cutoff, two each way.
+    static let computeUnits: MLComputeUnits = .cpuAndGPU
+
+    private static var configuration: MLModelConfiguration {
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = computeUnits
+        return configuration
+    }
+
     private static func loadFromBundle() throws -> Loaded {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mlmodelc") else {
             throw Unavailable(description: "not in the app")
         }
-        let model = try MLModel(contentsOf: url, configuration: MLModelConfiguration())
+        let model = try MLModel(contentsOf: url, configuration: configuration)
         let description = model.modelDescription
         guard let input = description.inputDescriptionsByName.keys.first,
               let scores = description.outputDescriptionsByName.first(where: { ($0.value.multiArrayConstraint?.shape.last?.intValue ?? 0) > 4 })?.key else {
