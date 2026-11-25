@@ -266,6 +266,10 @@ struct SyncDeviceFacts: Sendable {
             consentRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("consent-record-" + UUID().uuidString, isDirectory: true)
             ontologyRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ontology-record-" + UUID().uuidString, isDirectory: true)
         }
+        // Task 88 (code audit SYNC-5): a test store never reaches the real lab, also in a build with the real key.
+        if !SyncDebugRule.usesTheKey(liveStore: keepsSettings, uiTestStub: configuration != nil, labCheck: arguments.contains(syncCheckArgument)) {
+            key = ""
+        }
         if arguments.contains(syncCheckArgument) {
             // The check against the lab: the demo project in a store of its own, a device id of its
             // own, settings and records that last for this launch only.
