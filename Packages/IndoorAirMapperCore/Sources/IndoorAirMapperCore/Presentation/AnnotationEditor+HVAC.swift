@@ -174,6 +174,11 @@ extension AnnotationEditor {
             // hits ignored. Fix round 2 (review finding 2): only when that is the facing being saved, so a candidate whose
             // normal is the mean of every sighting never gets a tilt from it.
             placed.plateTiltDegrees = candidate.facesItsTrustedFacing ? await measuredTilt(of: placed) : nil
+            // Bug hunt 6: a flat vent is saved where Review in 3D draws it, on its surface, so the airflow, the export
+            // and the lab get that place (a floor register measured 7.6 cm up was saved floating). A tilted one keeps
+            // the place the scan measured (b115), and one moved into the room (b85) keeps its few millimeters in front
+            // of the surface.
+            if placed.plateTiltDegrees == nil, move == nil { placed = await onItsSurface(placed) }
             annotations.hvac.append(placed)
             if let photo { annotations.photos.append(photo) }
             do {
