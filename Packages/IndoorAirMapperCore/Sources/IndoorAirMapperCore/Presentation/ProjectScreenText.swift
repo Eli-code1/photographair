@@ -58,8 +58,18 @@ public enum ProjectScreenText {
     public static let deleteButton = "Delete Project"
     public static let deleteMessage = "This removes the project, its rooms, and their pictures from this iPad. You can't undo it."
 
+    /// Review of task 101 (minor 5): the projects list's last typed words, unchanged. The swipe button on a project's
+    /// row, the New Project button (toolbar and empty list), the Settings button, and the buttons that close the delete
+    /// question and an error.
+    public static let swipeDelete = "Delete"
+    public static let newProject = "New Project"
+    public static let settings = "Settings"
+    public static let cancel = "Cancel"
+    public static let ok = "OK"
+
     public static var allTexts: [String] {
         [roomsHeader, addRoom, export, newRoomPlaceholder, noRoomsYet, noProjectsTitle, noProjectsLine,
-         deleteQuestion(projectName: "Demo Classroom"), deleteButton, deleteMessage]
+         deleteQuestion(projectName: "Demo Classroom"), deleteButton, deleteMessage,
+         swipeDelete, newProject, settings, cancel, ok]
     }
 }

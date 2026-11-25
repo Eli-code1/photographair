@@ -34,7 +34,7 @@ struct ProjectsListView: View {
                     }
                     .accessibilityIdentifier("projects.card.\(summary.project.name)")
                     .swipeActions {
-                        Button("Delete", systemImage: "trash") { pendingDeletion = summary }
+                        Button(ProjectScreenText.swipeDelete, systemImage: "trash") { pendingDeletion = summary }
                             .tint(.red)
                     }
                 }
@@ -78,7 +78,7 @@ struct ProjectsListView: View {
                         }
                     }
                 } actions: {
-                    Button("New Project", systemImage: "plus") { isShowingNewProject = true }
+                    Button(ProjectScreenText.newProject, systemImage: "plus") { isShowingNewProject = true }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .accessibilityIdentifier("projects.emptyState.newProjectButton")
@@ -89,7 +89,7 @@ struct ProjectsListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: AppRoute.settings) {
-                    Label("Settings", systemImage: "gearshape")
+                    Label(ProjectScreenText.settings, systemImage: "gearshape")
                 }
                 .accessibilityIdentifier("projects.settingsButton")
             }
@@ -99,7 +99,7 @@ struct ProjectsListView: View {
                 Button { isShowingNewProject = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus")
-                        Text("New Project")
+                        Text(ProjectScreenText.newProject)
                     }
                 }
                 .accessibilityIdentifier("projects.newProjectButton")
@@ -123,12 +123,12 @@ struct ProjectsListView: View {
             Button(ProjectScreenText.deleteButton, role: .destructive) {
                 Task { await delete(summary) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(ProjectScreenText.cancel, role: .cancel) {}
         } message: { _ in
             Text(ProjectScreenText.deleteMessage)
         }
         .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(ProjectScreenText.ok, role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
         }
