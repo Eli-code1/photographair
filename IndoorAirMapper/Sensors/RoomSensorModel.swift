@@ -561,7 +561,7 @@ import Observation
         let (result, answers) = await Task.detached(priority: .userInitiated) {
             (Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) },
              CO2AirExchange.withRisk(CO2AirExchange.answers(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: placement),
-                                     air: air, volumeCubicMeters: volume, hours: CO2AirExchange.exposureHours(air: air, minutes: minutes) ?? CO2AirExchange.readingHours(minutes)))
+                                     air: air, volumeCubicMeters: volume, minutes: minutes))
         }.value
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         let before = sessions[index].air

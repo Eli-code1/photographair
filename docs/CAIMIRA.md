@@ -174,7 +174,19 @@ b85j. The owner (2026-11-06): with no rate from the new method the page and the 
 fit's number, which stays in the export and Diagnostics. The infection estimate in the beta section is CAiMIRA's
 Monte Carlo with the new rate, only when the incoming air is outdoor-like, since CAiMIRA takes the incoming air as
 free of virus ("use the new rate if they are used in the same way"); with house air there is no estimate on the
-screen, and the export says why. The CERN line goes only with the beta section. A reading worked out before then
+screen, and the export says why. The time in the room comes from the form (`CO2AirExchange.visits`): each visit, from
+a row with people to the row where the count drops to 0, is its own (start, end) in CAiMIRA's `SpecificInterval` for
+both the infected person and the others, and the air runs at the one rate from the first arrival to the end of the
+last visit, gaps included (task 97, Eli's choice "Separate visits"). CAiMIRA itself integrates the dose over every
+presence interval and lets the concentration fall while nobody is in (`population_state_change_times`,
+`_long_range_normed_exposure_between_bounds`; checked against its source). `CaimiraFixtureTests` already compares the
+port's dose, probability and concentration with CAiMIRA 4.19.0's own output for fixtures with several presence
+intervals, some different for the infected person and the others (`classroom-ach-1.json` (8, 10) and (10.5, 12),
+`lab-mechanical-flow.json`, `form-baseline.json`, and `owner-room-0N.json` with the infected person at (9, 12) and
+(13, 17) against the others at (8.5, 12.5) and (13.5, 17.5)); `CaimiraModelPiecesTests` has CAiMIRA's own two-visit
+concentration cases. One visit is exactly the single stretch from 0 used before. With no visit during the readings
+(nobody named, or the people left before the readings began) there is no estimate, and the export says nobody was in
+the room (`riskLeftOut` `nobodyInTheRoom`). `riskHours` in the export is the visits' sum. The CERN line goes only with the beta section. A reading worked out before then
 (fix round 2) shows no CAiMIRA number, doubt or estimate either: it asks to be worked out again, and its saved fit
 stays in the export.
 

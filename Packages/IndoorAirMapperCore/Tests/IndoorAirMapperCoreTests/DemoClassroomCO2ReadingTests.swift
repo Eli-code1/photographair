@@ -123,13 +123,18 @@ final class DemoClassroomCO2ReadingTests: XCTestCase {
         // The room's own size from its walls (144 cubic metres, as a Float sum gives it), as the CO2 page reads it.
         let volume = try XCTUnwrap(DemoClassroom.make(now: now).geometry.dimensions?.volumeCubicMeters)
         let answers = CO2AirExchange.withRisk(CO2AirExchange.answers(session: session, minutes: minutes, air: form, volumeCubicMeters: volume, placement: nil),
-                                              air: form, volumeCubicMeters: volume,
-                                              hours: CO2AirExchange.exposureHours(air: form, minutes: minutes) ?? CO2AirExchange.readingHours(minutes))
+                                              air: form, volumeCubicMeters: volume, minutes: minutes)
         XCTAssertEqual(air.exchange, answers.firm)
         // Review 2, S2: the hours the class was in the room, as Work Out counts them, not the whole reading.
         let hours = try XCTUnwrap(air.exchange?.riskHours)
         XCTAssertEqual(hours, try XCTUnwrap(CO2AirExchange.exposureHours(air: form, minutes: minutes)), accuracy: 1e-9)
         XCTAssertLessThanOrEqual(hours, Double(DemoClassroom.samplePeopleLeaveMinute) / 60)
+        // Task 97: the class is one visit, so its estimate is the one stretch it was before separate visits.
+        XCTAssertEqual(CO2AirExchange.visits(air: form, minutes: minutes).count, 1)
+        let rate = try XCTUnwrap(air.exchange?.ratePerHour)
+        let oneStretch = try CO2AirRules.infectionRisk(volume: volume, ventilationTimes: [0, hours], airChanges: [rate], hours: hours,
+                                                       exposed: DemoClassroom.samplePeople - 1)
+        XCTAssertEqual(air.exchange?.infectionRiskPercent, oneStretch)
         XCTAssertEqual(air.riseAnswer, answers.rise)
         // CERN's fit for comparison, saved as Work Out saves it.
         XCTAssertTrue(air.estimate != nil || air.refusal != nil)
