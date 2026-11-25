@@ -416,8 +416,9 @@ public enum ScanRules {
         return wasSaved ? nil : choiceNotSavedMessage
     }
 
-    public static let modelFileMissingNote = "This room's 3D model file is missing, and Export needs it. "
-        + "Scan the room again as a new room to create it."
+    /// Audit STORE-2: Export Project goes without the model since task 92, so the line says what's left out.
+    public static let modelFileMissingNote = "Scan the room again as a new room if you need its 3D model file: "
+        + "this room has none, and Export leaves it out until then."
 
     /// True for a room that was scanned with RoomPlan but has no room.usdz, for example because
     /// the app was closed while the file was being written.
