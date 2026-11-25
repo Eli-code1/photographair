@@ -42,9 +42,6 @@ final class PictureCheckSelfTestUITests: XCTestCase {
     }
 
     func testTheRealPeopleCheckHoldsAPictureWithAPerson() throws {
-        guard fixture("person.jpg") != nil else {
-            throw XCTSkip("person.jpg waits for a public domain photo Eli approves (task 94 report)")
-        }
         let found = try lines(for: ["person.jpg"])
         XCTAssertTrue(found["person.jpg"]?.hasPrefix("person.jpg: people=held") == true, found["person.jpg"] ?? "none")
     }
