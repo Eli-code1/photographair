@@ -21,9 +21,10 @@ final class PeopleModelWaitTests: XCTestCase {
         }
         XCTAssertEqual(clock.countedSeconds, 22, accuracy: 0.01)
         XCTAssertFalse(clock.isPastTheLongestWait, "the scan doesn't count")
+        clock.tick(now: now + 98, cameraRuns: false)
+        XCTAssertEqual(clock.countedSeconds, 120, accuracy: 0.01)
+        XCTAssertFalse(clock.isPastTheLongestWait, "120 s counted is the limit itself")
         clock.tick(now: now + 99, cameraRuns: false)
-        XCTAssertFalse(clock.isPastTheLongestWait, "121 s counted is the limit, not 120")
-        clock.tick(now: now + 100, cameraRuns: false)
         XCTAssertTrue(clock.isPastTheLongestWait)
     }
 
