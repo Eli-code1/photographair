@@ -78,11 +78,12 @@ public enum PicturePrecheckRule {
     /// attention), never in Low Power Mode, and never while the iPad is hot. Check Pictures still looks at whatever
     /// the look ahead didn't get to, as it always has.
     ///
-    /// Task 88: while someone waits at Review Pictures, only a camera screen holds the look. The screen itself always
+    /// Task 88: while someone waits at Review Pictures, only a camera screen and a critical iPad (review G) hold the look. The screen itself always
     /// looked in Low Power Mode and on a warm iPad, and the person is waiting for exactly this.
     public static func mayLook(cameraRuns: Bool, lowPowerMode: Bool, heat: Heat, someoneWaits: Bool = false) -> Bool {
         guard !cameraRuns else { return false }
-        if someoneWaits { return true }
+        // Review G: a critical iPad stops it even while someone waits.
+        if someoneWaits { return heat != .critical }
         guard !lowPowerMode else { return false }
         switch heat {
         case .nominal, .fair: return true

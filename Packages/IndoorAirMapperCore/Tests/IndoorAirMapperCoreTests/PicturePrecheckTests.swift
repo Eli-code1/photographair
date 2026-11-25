@@ -68,7 +68,8 @@ final class PicturePrecheckTests: XCTestCase {
     func testWhileSomeoneWaitsOnlyTheCameraHoldsTheLook() {
         XCTAssertTrue(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .nominal, someoneWaits: true))
         XCTAssertTrue(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: false, heat: .serious, someoneWaits: true))
-        XCTAssertTrue(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .critical, someoneWaits: true))
+        // Review G: a critical iPad still stops it, someone waiting or not.
+        XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .critical, someoneWaits: true))
         XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: true, lowPowerMode: false, heat: .nominal, someoneWaits: true), "never while a camera screen shows")
         XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .nominal, someoneWaits: false))
     }
