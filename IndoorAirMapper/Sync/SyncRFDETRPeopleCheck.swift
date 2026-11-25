@@ -103,6 +103,30 @@ final class PersonDetectorModel: @unchecked Sendable {
 
     func prepare() { loader.start() }
 
+    /// Task 102: told when a camera screen opens and closes (`RootView`). A load, and its practice prediction, waits here
+    /// while one shows: on Eli's iPad (build 97) the load started at launch and its practice ran during the scan.
+    static let cameraGate = CameraOffGate()
+
+    /// Task 102: a failed load is tried again when the camera stops, when a pass starts and when someone opens Review
+    /// Pictures (`PicturePrecheckRule.triesThePeopleModelAgain`), three loads in all, never with a camera screen showing.
+    func tryAgain(at moment: PicturePrecheckRule.PeopleModelMoment, cameraRuns: Bool) {
+        guard PicturePrecheckRule.triesThePeopleModelAgain(at: moment, failed: loader.isFailed, attempts: loader.attempts, cameraRuns: cameraRuns),
+              loader.tryAgain(upTo: PicturePrecheckRule.peopleModelLoadAttempts) else { return }
+        waitedTooLong.withLock { $0 = false }
+        AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts) of \(PicturePrecheckRule.peopleModelLoadAttempts)")
+    }
+
+    /// Task 102: the model is loaded.
+    var isLoaded: Bool { loader.value != nil }
+
+    /// Task 102: a load runs now.
+    var isLoading: Bool { loader.isLoading }
+
+    /// Task 102: the iPad gave up on the model for this launch (its last allowed load failed).
+    var gaveUp: Bool {
+        PicturePrecheckRule.peopleModelGaveUp(loaded: loader.value != nil, failed: loader.isFailed, attempts: loader.attempts)
+    }
+
     /// True once the load was tried and failed, or (review A) a pass waited the longest wait without it loading. A
     /// load that ends later counts again. Never waits.
     var isUnavailable: Bool {
@@ -167,6 +191,7 @@ final class PersonDetectorModel: @unchecked Sendable {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mlmodelc") else {
             throw Unavailable(description: "not in the app")
         }
+        waitForTheCamera(before: "the load")
         let model = try MLModel(contentsOf: url, configuration: configuration)
         let description = model.modelDescription
         guard let input = description.inputDescriptionsByName.keys.first,
@@ -178,6 +203,7 @@ final class PersonDetectorModel: @unchecked Sendable {
         // uninitialized; the client must initialize it."), and on Eli's iPad (build 97) the practice on that leftover
         // memory gave no usable answer, so the model counted as failed for the whole launch.
         let practice = try RFDETRPracticeInput.make()
+        waitForTheCamera(before: "the practice prediction")
         let answer = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
         // A model whose practice answer isn't usable must not judge pictures (review of 2026-11-24).
         guard let logits = answer.featureValue(for: scores)?.multiArrayValue else {
@@ -187,6 +213,13 @@ final class PersonDetectorModel: @unchecked Sendable {
             throw Unavailable(description: "the practice prediction gave no usable answer: \(reason)")
         }
         return Loaded(model: model, input: input, scores: scores)
+    }
+
+    /// Task 102: holds this background load while a camera screen shows.
+    private static func waitForTheCamera(before step: String) {
+        guard cameraGate.cameraRuns else { return }
+        AppLog.record("sync", "people check model waits for the camera to stop before \(step)")
+        cameraGate.waitUntilTheCameraIsOff()
     }
 }
 

@@ -110,4 +110,25 @@ public enum PicturePrecheckRule {
     public static func startsThePeopleModelLoad(cameraRuns: Bool) -> Bool {
         !cameraRuns
     }
+
+    /// Task 102. Build 97 on Eli's iPad: the people model's load failed once and that was final for the launch, so every
+    /// picture became "couldn't check". A failed load is tried again at these moments.
+    public enum PeopleModelMoment: String, CaseIterable, Sendable {
+        case cameraStopped, passStarts, reviewPicturesOpened
+    }
+
+    /// Task 102: the people model's loads in one launch, the first included, so a load that can never work doesn't loop.
+    public static let peopleModelLoadAttempts = 3
+
+    /// Task 102: a failed load is tried again at `moment`, with no camera screen showing, while fewer than
+    /// `peopleModelLoadAttempts` loads were started.
+    public static func triesThePeopleModelAgain(at moment: PeopleModelMoment, failed: Bool, attempts: Int, cameraRuns: Bool) -> Bool {
+        failed && !cameraRuns && attempts < peopleModelLoadAttempts
+    }
+
+    /// Task 102: the iPad gave up on the people model for this launch: its last allowed load failed. Only then do the
+    /// places say the pictures couldn't be checked; while it loads or will be tried again, they're being checked.
+    public static func peopleModelGaveUp(loaded: Bool, failed: Bool, attempts: Int) -> Bool {
+        !loaded && failed && attempts >= peopleModelLoadAttempts
+    }
 }

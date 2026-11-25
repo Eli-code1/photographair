@@ -36,9 +36,13 @@ struct RootView: View {
         // Task b110: the scan and placing save their pictures while the camera runs; once it stops, the iPad looks at
         // them in the background, so Check Pictures opens with the marks on.
         .onChange(of: environment.arSessionManager.activeRoomID) { _, active in
+            // Task 102: a people model load that runs now holds its next step until the camera stops.
+            PersonDetectorModel.cameraGate.setCameraRuns(active != nil)
             if active == nil {
                 // Task 88 (bughunt-scan-ar.md, bug 3): the people model's load waits for the camera to stop.
                 if PicturePrecheckRule.startsThePeopleModelLoad(cameraRuns: false) { PersonDetectorModel.shared.prepare() }
+                // Task 102: a load that failed is tried again now.
+                PersonDetectorModel.shared.tryAgain(at: .cameraStopped, cameraRuns: false)
                 environment.picturePrecheck.nudge(.cameraStopped)
             }
         }

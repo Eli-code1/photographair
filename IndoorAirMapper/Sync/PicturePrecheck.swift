@@ -45,9 +45,11 @@ import IndoorAirMapperCore
     }
 
     /// Task 88: the people model finished loading (or couldn't load), so the places that open Review Pictures look again.
+    /// Task 102: only a load that worked starts a pass; a failed one is tried again at a later moment (the camera
+    /// stopping, a pass, Review Pictures opening), so the three loads don't all go at once.
     func peopleModelSettled() {
         revision += 1
-        nudge(.peopleModelLoaded)
+        if PersonDetectorModel.shared.isLoaded { nudge(.peopleModelLoaded) }
     }
 
     /// Task 88: the people model could not load at all, so pictures without an answer stay on the iPad. Not in the UI
@@ -79,6 +81,8 @@ import IndoorAirMapperCore
     }
 
     private func startAPass(after moment: PicturePrecheckRule.Moment) {
+        // Task 102: a people model load that failed is tried again as a pass starts.
+        PersonDetectorModel.shared.tryAgain(at: .passStarts, cameraRuns: cameraRuns())
         passRuns = true
         lastStart = Date()
         momentsDuringThePass = []

@@ -7,7 +7,8 @@ import Foundation
 ///
 /// The lock guards only the state, never the load, so `value`, `isFailed` and `loadMilliseconds` return at once.
 /// Until the load finishes `value` is nil, and the caller goes on without it (the rectangle search alone proposes
-/// candidates). A failed load is recorded once and never retried in this launch.
+/// candidates). A failed load is recorded once, and `start` never loads again. Task 102: its owner may try again with
+/// `tryAgain(upTo:)`, a set number of attempts in all, so it never loops.
 public final class BackgroundLoad<Value>: @unchecked Sendable {
     private enum State {
         case notStarted
@@ -18,10 +19,12 @@ public final class BackgroundLoad<Value>: @unchecked Sendable {
 
     private let lock = NSLock()
     private var state = State.notStarted
+    private var startedAttempts = 0
     private let load: @Sendable () throws -> Value
     private let onFinish: @Sendable (Result<Value, any Error>, Double) -> Void
 
-    /// `onFinish` runs once, on the loading queue, with the outcome and how long the load took.
+    /// `onFinish` runs once for each load (task 102: a load tried again finishes again), on the loading queue, with the
+    /// outcome and how long the load took.
     public init(
         load: @escaping @Sendable () throws -> Value,
         onFinish: @escaping @Sendable (Result<Value, any Error>, Double) -> Void = { _, _ in }
@@ -38,7 +41,43 @@ public final class BackgroundLoad<Value>: @unchecked Sendable {
             return
         }
         state = .loading
+        startedAttempts += 1
         lock.unlock()
+        run(on: queue)
+    }
+
+    /// Task 102: loads again after a failed load, while fewer than `maximumAttempts` loads were started. False (and
+    /// nothing happens) before a start, while it loads, once loaded, and at the limit. Never waits.
+    @discardableResult
+    public func tryAgain(upTo maximumAttempts: Int, queue: DispatchQueue = .global(qos: .utility)) -> Bool {
+        lock.lock()
+        guard case .failed = state, startedAttempts < maximumAttempts else {
+            lock.unlock()
+            return false
+        }
+        state = .loading
+        startedAttempts += 1
+        lock.unlock()
+        run(on: queue)
+        return true
+    }
+
+    /// Task 102: how many loads were started.
+    public var attempts: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return startedAttempts
+    }
+
+    /// Task 102: true while a load runs.
+    public var isLoading: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if case .loading = state { return true }
+        return false
+    }
+
+    private func run(on queue: DispatchQueue) {
         queue.async { [self] in
             let started = DispatchTime.now().uptimeNanoseconds
             let result = Result { try load() }
