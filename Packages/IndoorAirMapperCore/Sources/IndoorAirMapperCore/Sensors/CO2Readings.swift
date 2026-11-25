@@ -192,18 +192,30 @@ public enum CO2ReadingsFile {
     /// lose everything after the cut.
     @discardableResult
     public static func append(_ new: [CO2Reading], to directory: URL) throws -> Int {
-        let existing = try load(from: directory)
-        let added = additions(to: existing, adding: new)
-        guard !added.isEmpty || !FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return 0 }
-        try FileStore().writeAtomically(data: Data(csv(existing + added).utf8), to: directory.appendingPathComponent(fileName))
-        return added.count
+        try appending(new, to: directory).added
     }
 
-    static func timeText(_ date: Date) -> String {
+    /// Audit CO2UI-6: `append` that also hands back every reading the file now holds, so the caller doesn't read
+    /// the file again.
+    public static func appending(_ new: [CO2Reading], to directory: URL) throws -> (added: Int, all: [CO2Reading]) {
+        let existing = try load(from: directory)
+        let added = additions(to: existing, adding: new)
+        guard !added.isEmpty || !FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return (0, existing) }
+        try FileStore().writeAtomically(data: Data(csv(existing + added).utf8), to: directory.appendingPathComponent(fileName))
+        return (added.count, existing + added)
+    }
+
+    /// Audit CO2UI-6: one formatter for every line (one per line cost thousands a minute). ISO8601DateFormatter is
+    /// safe to share between threads.
+    nonisolated(unsafe) private static let timeFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         formatter.timeZone = TimeZone(identifier: "UTC")
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    static func timeText(_ date: Date) -> String {
+        timeFormatter.string(from: date)
     }
 
     private static func number(_ value: Double?, decimals: Int) -> String {
@@ -253,10 +265,15 @@ enum CSVFields {
         return fields
     }
 
-    static func date(_ text: String) -> Date? {
+    /// Audit CO2UI-6: shared, as `CO2ReadingsFile.timeText`'s.
+    nonisolated(unsafe) private static let dateFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: text)
+        return formatter
+    }()
+
+    static func date(_ text: String) -> Date? {
+        dateFormatter.date(from: text)
     }
 
     static func double(_ text: String) -> Double? {

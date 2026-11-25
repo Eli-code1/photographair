@@ -76,6 +76,24 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(try CO2ReadingsFile.append([], to: try directory("empty")), 0, "nothing to add makes no file")
     }
 
+    /// Audit CO2UI-6: one announced reading a minute read the whole file three times on the main thread. The append
+    /// hands back what the file now holds, so the screen doesn't read it again.
+    func testAppendingHandsBackWhatTheFileHolds() throws {
+        let folder = try directory("appending")
+        let first = try CO2ReadingsFile.appending([Self.reading(0), Self.reading(60)], to: folder)
+        XCTAssertEqual(first.added, 2)
+        XCTAssertEqual(first.all, try CO2ReadingsFile.load(from: folder))
+        let second = try CO2ReadingsFile.appending([Self.reading(60), Self.reading(120, co2: nil, source: .history)], to: folder)
+        XCTAssertEqual(second.added, 1)
+        XCTAssertEqual(second.all, try CO2ReadingsFile.load(from: folder))
+        XCTAssertEqual(second.all.count, 3)
+    }
+
+    func testTimesWriteAndReadBackTheSameWithTheSharedFormatter() {
+        let readings = (0..<200).map { Self.reading(Double($0) * 61) }
+        XCTAssertEqual(CO2ReadingsFile.parse(CO2ReadingsFile.csv(readings)), readings)
+    }
+
     func testTheSameSecondOfAnotherSensorIsAnotherReading() {
         let added = CO2ReadingsFile.additions(to: [Self.reading(0)], adding: [Self.reading(0, sensor: "Aranet4 2"), Self.reading(0, co2: 700)])
         XCTAssertEqual(added.map(\.sensorID), ["Aranet4 2"])

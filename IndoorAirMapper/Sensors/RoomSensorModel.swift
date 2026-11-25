@@ -834,8 +834,12 @@ import Observation
     private func append(_ new: [CO2Reading]) throws -> Int {
         var added = 0
         if let directory {
-            added = try CO2ReadingsFile.append(new, to: directory)
-            readings = try CO2ReadingsFile.load(from: directory)
+            // Audit CO2UI-6: nothing new for what this screen holds (the file only grows) touches no file, and an
+            // append hands back the file's readings instead of a second read.
+            guard !CO2ReadingsFile.additions(to: readings, adding: new).isEmpty else { return 0 }
+            let result = try CO2ReadingsFile.appending(new, to: directory)
+            added = result.added
+            readings = result.all
         } else {
             let additions = CO2ReadingsFile.additions(to: readings, adding: new)
             added = additions.count
