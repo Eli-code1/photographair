@@ -114,6 +114,8 @@ struct SyncDeviceFacts: Sendable {
     var deviceID: String { device.deviceID }
     @ObservationIgnored private let conditions: SyncConditionsSource
     @ObservationIgnored private var deviceRowSentAt: Date?
+    /// Task 94 (code audit SYNC-14): the iPad ID the Devices row was sent for.
+    @ObservationIgnored private var deviceRowSentFor: String?
     @ObservationIgnored private var filesLeft = 0
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var runAgain = false
@@ -212,6 +214,7 @@ struct SyncDeviceFacts: Sendable {
         paused = saved.paused
         lastSentAt = saved.lastSentAt
         deviceRowSentAt = saved.deviceRowSentAt
+        deviceRowSentFor = saved.deviceRowSentFor
         workLeft = saved.workLeft
         consent = saved.consent
         offState = saved.offState
@@ -657,7 +660,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func persist() {
-        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft, consent: consent, offState: offState))
+        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, deviceRowSentFor: deviceRowSentFor, workLeft: workLeft, consent: consent, offState: offState))
     }
 
     func run(reason: String, force: Bool = false) {
@@ -1079,12 +1082,14 @@ struct SyncDeviceFacts: Sendable {
         record.recordRows(of: .projectVersions, sourceHash: hash)
     }
 
-    /// The Devices row, once per iPad: appended on the first run with a key. A duplicate is done.
+    /// The Devices row, once per iPad: appended on the first run with a key. A duplicate is done. Task 94 (code audit
+    /// SYNC-14): once per iPad ID, so a backup restored onto another iPad sends a row for its new ID.
     private func ensureDeviceRow(_ client: LabKeyClient) async throws {
-        guard deviceRowSentAt == nil else { return }
+        guard SyncRows.devicesRowDue(sentFor: deviceRowSentFor, deviceID: device.deviceID) else { return }
         let row = SyncRows.deviceRow(deviceID: device.deviceID, name: device.name, model: device.model, appBuild: device.appBuild, enrolledOn: Date())
         guard try await insert(client, .devices, [row]) else { return }
         deviceRowSentAt = Date()
+        deviceRowSentFor = device.deviceID
         persist()
         AppLog.record("sync", "device row appended")
     }
