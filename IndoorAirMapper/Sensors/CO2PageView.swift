@@ -412,21 +412,24 @@ struct CO2AirSection: View {
 
     /// Audit SENS-2: the answer asks whether more people were in the room.
     private var asksAboutPeople: Bool {
-        session.air?.exchange?.reasons.contains(.morePeopleLikely) == true
+        session.air?.asksAboutPeople == true
     }
 
     var body: some View {
         answerSection
             // Audit SENS-2: when the page asks about people, a new count works the answer out again, once the person
-            // has stopped tapping for a moment (each Work Out reads the whole log).
+            // has stopped tapping for a moment (each Work Out reads the whole log). Review 2, M3: only a count that
+            // differs from the saved one, so opening the page (the saved count loading into the form) starts nothing.
             .onChange(of: form.peopleAtStart) { _, _ in
-                guard asksAboutPeople, formIsLoaded else { return }
                 peopleRework?.cancel()
+                guard formIsLoaded, form.reworksForPeople(saved: session.air) else { return }
+                let sessionID = session.id
+                let startedAt = session.startedAt
                 peopleRework = Task {
                     try? await Task.sleep(for: .seconds(1.5))
-                    guard !Task.isCancelled else { return }
-                    let air = form.air(startedAt: session.startedAt)
-                    await model.workOutAir(of: session.id, air: air)
+                    guard !Task.isCancelled,
+                          form.reworksForPeople(saved: model.sessions.first(where: { $0.id == sessionID })?.air) else { return }
+                    await model.workOutAir(of: sessionID, air: form.air(startedAt: startedAt))
                 }
             }
         if session.logReadAt != nil, whyNot == nil {

@@ -144,6 +144,53 @@ final class CO2MorePeopleQuestionTests: XCTestCase {
         XCTAssertFalse(result.reasons.contains(.morePeopleLikely), "\(result.reasons)")
     }
 
+    // MARK: Review 2, M3: opening a reading's page never works it out again by itself
+
+    private func savedAnswer(named: Int) -> CO2SessionAir {
+        let readings = visit(people: 20, occupiedMinutes: 50, volume: 200, ach: 3)
+        var air = form(named: named, leftAt: 50)
+        air.exchange = CO2AirExchange.result(session: session(), minutes: minutes(readings), air: air, volumeCubicMeters: 200, placement: nil)
+        return air
+    }
+
+    func testOpeningAReadingThatAsksWithThreeNamedWorksNothingOut() {
+        let saved = savedAnswer(named: 3)
+        XCTAssertTrue(saved.asksAboutPeople, "\(saved.exchange?.reasons ?? [])")
+        let opened = CO2AirForm(saved: saved, prefilledAirChanges: [])
+        XCTAssertEqual(opened.peopleAtStart, 3)
+        XCTAssertFalse(opened.reworksForPeople(saved: saved), "the form as loaded is the saved count")
+        var changed = opened
+        changed.peopleAtStart = 20
+        XCTAssertTrue(changed.reworksForPeople(saved: saved), "a new count works it out again")
+        changed.peopleAtStart = 3
+        XCTAssertFalse(changed.reworksForPeople(saved: saved), "a tap back to the saved count does nothing")
+    }
+
+    func testOnlyAnAnswerThatAsksWorksOutAgainByItself() {
+        let saved = savedAnswer(named: 20)
+        XCTAssertFalse(saved.asksAboutPeople)
+        var changed = CO2AirForm(saved: saved, prefilledAirChanges: [])
+        changed.peopleAtStart = 25
+        XCTAssertFalse(changed.reworksForPeople(saved: saved), "that waits for Work Out, as before")
+        XCTAssertFalse(CO2AirForm().reworksForPeople(saved: nil))
+    }
+
+    /// The fall's question still asks above a rough answer the person used (`fallAnswer`).
+    func testAUsedRoughAnswerStillAsksFromItsFall() throws {
+        var saved = savedAnswer(named: 1)
+        let fall = try XCTUnwrap(saved.exchange)
+        var rise = AirExchangeResult.nothing(reason: .fromARise, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 0)
+        rise.quality = .rough
+        rise.ratePerHour = 2.5
+        rise.rateRange = 2...3
+        rise.method = .riseAfterPeopleCame
+        saved.exchange = rise
+        saved.fallAnswer = fall
+        saved.roughAnswerUsed = true
+        XCTAssertTrue(saved.usesRoughAnswer)
+        XCTAssertTrue(saved.asksAboutPeople)
+    }
+
     func testTheQuestionIsACalmMessageWithAKind() {
         XCTAssertEqual(AppMessage.roomCO2MorePeople.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.roomCO2MorePeople.texts, [AirExchangeText.morePeopleLine])

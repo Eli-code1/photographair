@@ -70,6 +70,14 @@ public struct CO2AirForm: Equatable, Sendable {
         restoreFallRow()
     }
 
+    /// Audit SENS-2: under the people question a new count works the answer out again by itself. Review 2, M3: only a
+    /// count that differs from the saved one (the same default `init(saved:)` uses), so opening a reading's page, which
+    /// loads the saved count into the form, never starts it, and nor does a tap back to the saved count.
+    public func reworksForPeople(saved: CO2SessionAir?) -> Bool {
+        guard let saved, saved.asksAboutPeople else { return false }
+        return peopleAtStart != (saved.peopleChanges.first?.people ?? 1)
+    }
+
     /// Nothing has gone through Work out yet, whether or not a question was answered: the form starts new.
     public static func needsPrefill(saved: CO2SessionAir?) -> Bool {
         saved?.peopleChanges.isEmpty ?? true
