@@ -278,8 +278,9 @@ public enum PicturesForResearch {
     }
 
     /// Review of task 101 (must fix 1): a file goes into the zip as it may leave the iPad, by the sync's own rule
-    /// (`SyncManifest.leavingBytes`): no feature prints, no camera time since the iPad started. False when it can't be
-    /// read, so it stays out, as the sync leaves it out.
+    /// (`SyncManifest.leavingBytes`): no feature prints, and no camera time since the iPad started in scan picture
+    /// sidecars. Vent candidates carried in an hvac-candidates.json written before task b98 keep their old seen times,
+    /// as the sync sends them (docs/SYNC.md). False when it can't be read, so it stays out, as the sync leaves it out.
     private static func stageLeaving(_ source: URL, relativePath: String, to output: URL) throws -> Bool {
         switch SyncManifest.leavingBytes(ofFileAt: source, relativePath: relativePath) {
         case .asItIs:

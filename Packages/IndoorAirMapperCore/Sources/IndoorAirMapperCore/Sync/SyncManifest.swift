@@ -228,8 +228,12 @@ public enum SyncManifest {
     /// Review of task 101 (must fix 1): the one rule for what leaves the iPad of a file, for the lab and for Share Pictures
     /// for Research alike, so the two can't drift. A file of `keysKeptOnTheIPad` goes without those keys; an answered
     /// vent picture's sidecar without its feature print; a scan picture's sidecar goes as today's version, which has no
-    /// `frameTimestamp` (the camera's time since the iPad started, in sidecars written before task b98). `relativePath`
-    /// is the path in the room folder.
+    /// `frameTimestamp` (the camera's time since the iPad started, in sidecars written before task b98).
+    /// Review 2 of task 101 (minor 1): one old time still goes. Vent candidates carried in an hvac-candidates.json
+    /// written before task b98 keep `firstSeen` and `lastSeen` as the iPad saved them then (seconds since it started).
+    /// Taking them out would change every candidates file's bytes, and with them its name at the lab, so the lab would
+    /// get every file again; newer files count those times from a moment of each launch. `relativePath` is the path in
+    /// the room folder.
     static func leavingBytes(ofFileAt url: URL, relativePath: String) -> LeavingBytes {
         let name = (relativePath as NSString).lastPathComponent
         if let keys = keysKeptOnTheIPad[name], !relativePath.contains("/") {

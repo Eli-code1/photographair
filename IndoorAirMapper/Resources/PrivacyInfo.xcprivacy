@@ -175,7 +175,9 @@
 			     say the seconds since the launch and the scan picture sidecars the seconds since the
 			     scan started (task b98). A CO2 reading keeps a steady clock mark (the start id and the
 			     seconds since the iPad started) to notice its clock being moved; the mark stays on the
-			     iPad, and only the seconds the clock moved leave it (review of task 98). -->
+			     iPad, and only the seconds the clock moved leave it (review of task 98). Vent candidates
+			     saved before task b98 keep the seconds since the iPad started when they were seen; those
+			     old files go as they are (docs/SYNC.md, review 2 of task 101). -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>

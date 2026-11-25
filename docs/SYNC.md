@@ -393,6 +393,14 @@ Share Pictures for Research (Settings > Diagnostics) puts each file into its zip
 sidecar as today's version, without the `frameTimestamp` that sidecars from before task b98 hold (the camera's time since
 the iPad started). A sidecar that can't be read stays out with its picture, as the sync leaves it out.
 
+One old time still leaves the iPad, by the sync and in the zip alike (review 2 of task 101). Vent candidates in an
+hvac-candidates.json written before task b98 keep `firstSeen` and `lastSeen` as the iPad saved them then: seconds since
+the iPad started, and a candidate carried from such a file into a newer one keeps them. Newer candidates count those
+times from a moment of each launch. They stay because the lab names a room file by the hash of the bytes that go
+(above): taking them out would change the bytes of every candidates file that has a candidate set aside, so the lab would
+get each of those files again under a new name, and nothing in the file tells an old time from a new one. Nothing reads
+them off the iPad.
+
 ## When the iPad sends (`SyncPolicy`)
 
 | Rule | What it means |
