@@ -3,10 +3,13 @@ import simd
 
 /// Builds the answer entries (Task 33) from what the screens have when the user answers.
 public enum HVACAnswerEntryBuilder {
-    public static func confirmed(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
-        HVACAnswerEntry(
+    /// Bug hunt 10: `duringScan` for a vent kept from a mark answered in the chooser during the scan.
+    public static func confirmed(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date, duringScan: Bool = false) -> HVACAnswerEntry {
+        var facts = facts(of: candidate, surface: score.surfaceContext, context: context)
+        facts.answeredDuringScan = duringScan
+        return HVACAnswerEntry(
             date: date, projectID: projectID, roomID: roomID, outcome: .confirmed, assignedType: type,
-            facts: facts(of: candidate, surface: score.surfaceContext, context: context), candidateID: candidate.id
+            facts: facts, candidateID: candidate.id
         )
     }
 
