@@ -213,8 +213,9 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// Whether the check of a scan saw a level under the floor it found (task 91).
     static func floorOfTheScanHasALevelUnderIt(_ scan: ScanAlignmentResult?) -> Bool {
         guard let scan, floorOfTheScan(scan) != nil else { return false }
-        return scan.underFloorSampleCount >= ScanAlignmentConstants.minimumFloorSampleCount
-            || ScanAlignmentCheck.floorWasTakenFromALevelUnderIt(scan)
+        // Review finding 6: from the check's own word, not from `underFloorSampleCount`, which also counts stray points
+        // under a large floor.
+        return scan.floorHasALevelUnderIt == true || ScanAlignmentCheck.floorWasTakenFromALevelUnderIt(scan)
     }
 
     /// How far the floor of a position check may lie from the floor of the scan.
@@ -514,6 +515,11 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     /// Build 78. Of a position check: the floor is further from there than the limit, whatever the
     /// reason says, since walls that disagree come first in the reason. Nil in older files.
     public var floorMovedSinceTheScan: Bool?
+    /// Task 91 (review finding 6): true when the floor was the level at the floor of the room model, with a level of
+    /// at least `minimumFloorSampleCount` samples under it (steps going down, a sunken area, the reflections in a
+    /// glossy floor). A position check then takes the level at the floor of the scan whenever it was seen. Nil in
+    /// older files and when there is no such level.
+    public var floorHasALevelUnderIt: Bool?
     /// Build 78. How far the level taken for the floor lies under the camera, in the middle of its
     /// samples. A frame that moved takes the camera with it, so this says where the person really
     /// is. Nil when that isn't known.
@@ -616,7 +622,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
         case floorWasJudged, floorFoundMeters, underFloorSampleCount
         case floorLowestMeters, floorHighestMeters, samplesAtModelFloorCount
-        case floorMovedSinceTheScan, floorLevelBelowCameraMeters, uprightFacingsSeen
+        case floorMovedSinceTheScan, floorLevelBelowCameraMeters, uprightFacingsSeen, floorHasALevelUnderIt
         case wallDirectionsHardlySeenCount, findingKind, floorChangeSinceScanMeters
         case depthSampleCount, anchorSampleCount, furnitureSampleCount, facingNoWallCount, ruleVersion
         case directions
@@ -644,6 +650,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         floorMovedSinceTheScan = try container.decodeIfPresent(Bool.self, forKey: .floorMovedSinceTheScan)
         floorLevelBelowCameraMeters = try container.decodeIfPresent(Double.self, forKey: .floorLevelBelowCameraMeters)
         uprightFacingsSeen = try container.decodeIfPresent(Int.self, forKey: .uprightFacingsSeen)
+        floorHasALevelUnderIt = try container.decodeIfPresent(Bool.self, forKey: .floorHasALevelUnderIt)
         reason = try container.decodeIfPresent(ScanAlignmentReason.self, forKey: .reason)
         wallDirectionCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionCount) ?? 0
         depthSampleCount = try container.decodeIfPresent(Int.self, forKey: .depthSampleCount) ?? 0
@@ -1079,6 +1086,9 @@ public enum ScanAlignmentCheck {
         result.floorMovedSinceTheScan = rule.floorOfTheScanMeters == nil ? nil : floor.outcome == .changedSinceTheScan
         result.floorLevelBelowCameraMeters = floorLevelBelowCamera(of: floor.level, among: upFacing)
         result.uprightFacingsSeen = walls.uprightFacings
+        // Task 91, review finding 6: said only when the expected level was taken over a level of its own under it.
+        result.floorHasALevelUnderIt = floor.level.isAtExpectedLevel
+            && floor.level.underCount >= ScanAlignmentConstants.minimumFloorSampleCount ? true : nil
         // The walls were judged by `rule` just now, so that is what counts here, not what
         // the numbers would be worth by the rule for a scan.
         result.findingKind = ScanFindings.kind(of: ScanFindings.today(of: result, wallsPass: walls.verdict == .aligned))
@@ -1258,8 +1268,10 @@ public enum ScanAlignmentCheck {
     /// were taken for the floor. Today the floor is the one at the floor of the room model.
     public static func floorWasTakenFromALevelUnderIt(_ result: ScanAlignmentResult) -> Bool {
         guard floorCountsToday(result), let found = result.floorFoundMeters, found.isFinite else { return false }
+        // Review finding 6: and more samples at the floor of the room model than on the level that was taken.
         return found < -ScanAlignmentConstants.floorToleranceMeters
             && result.samplesAtModelFloorCount >= ScanAlignmentConstants.minimumFloorSampleCount
+            && result.samplesAtModelFloorCount >= result.floorSampleCount
     }
 
     /// Whether the floor of a stored result does not agree with the floor of the room model, by
@@ -1507,6 +1519,8 @@ public enum ScanAlignmentCheck {
         var underCount = 0
         /// True when it has enough samples to be a floor, and little enough lies under it.
         var isSeen = false
+        /// Task 91: true when it is the level at the expected height, taken over a lower level.
+        var isAtExpectedLevel = false
 
         var sampleCount: Int { heights.count }
 
@@ -1542,8 +1556,11 @@ public enum ScanAlignmentCheck {
         let band = ScanAlignmentConstants.floorBandMeters
         guard let expected, expected.isFinite, let found = lowest.height, found < expected - band else { return lowest }
         let atExpected = heights.filter { abs($0 - expected) <= band }
-        guard atExpected.count >= ScanAlignmentConstants.minimumFloorSampleCount else { return lowest }
-        return FloorLevel(heights: atExpected, underCount: heights.filter { $0 < expected - band }.count, isSeen: true)
+        let under = heights.filter { $0 < expected - band }.count
+        // Review finding 6: and at least as many as lie under it. A small level at the expected height over a much
+        // larger floor (a seat after a frame that dropped, a room model whose floor is too high) is not the floor.
+        guard atExpected.count >= ScanAlignmentConstants.minimumFloorSampleCount, atExpected.count >= under else { return lowest }
+        return FloorLevel(heights: atExpected, underCount: under, isSeen: true, isAtExpectedLevel: true)
     }
 
     /// The lowest band of `floorBandMeters` with enough samples. `heights` is sorted.

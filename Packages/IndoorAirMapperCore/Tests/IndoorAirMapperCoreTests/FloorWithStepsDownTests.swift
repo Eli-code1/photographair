@@ -158,4 +158,38 @@ final class FloorWithStepsDownTests: XCTestCase {
         XCTAssertFalse(ScanAlignmentCheck.floorWasTakenFromALevelUnderIt(stored))
         XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: stored).floorOfTheScanMeters ?? 0, -0.423, accuracy: 0.001)
     }
+    // MARK: - Review of task 91, finding 6: the level at the floor needs as many samples as what lies under it
+
+    func testASmallLevelAtTheModelFloorOverAMuchLargerRealFloorIsNotTheFloor() {
+        // A room model whose floor is too high by the height of something flat: 25 samples on it, 300 on the real floor.
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: walls(model) + level(25, at: 0.0, model) + level(300, at: -0.45, model), geometry: model)
+        XCTAssertEqual(result.floorFoundMeters ?? 0, -0.45, accuracy: 0.03)
+        XCTAssertEqual(result.reason, .floorHeightDoesNotMatch)
+    }
+
+    func testAPositionCheckAfterAPlainScanWithScatteredNoiseUnderItsFloorKeepsTheLowestLevel() {
+        // 30 stray points under a floor of 300 is an ordinary scan: no level under the floor, so a frame that dropped by
+        // a seat's height can't find the seat at the floor of the scan.
+        let model = classroom()
+        let noise = (0..<30).map { index -> ScanAlignmentSample in
+            ScanAlignmentSample(position: SIMD3(Float(index) * 0.05 - 0.7, (model.floorY ?? 0) - 0.15 - Float(index) * 0.02, 0.4), normal: up, source: .depth, viewpoint: viewpoint)
+        }
+        let scan = ScanAlignmentCheck.evaluate(samples: walls(model) + level(300, at: 0.01, model) + noise, geometry: model)
+        XCTAssertFalse(ScanAlignmentRule.forThePositionCheck(after: scan).floorOfTheScanHasALevelUnderIt)
+        XCTAssertNotEqual(scan.floorHasALevelUnderIt, true)
+    }
+
+    func testAStoredFloorFromALevelUnderItCountsOnlyWhenTheModelFloorHadMoreSamples() {
+        var stored = scanWithStepsDown()
+        stored.floorFoundMeters = -0.423
+        stored.floorOffsetMeters = 0.423
+        stored.floorSampleCount = 400
+        stored.samplesAtModelFloorCount = 25
+        XCTAssertFalse(ScanAlignmentCheck.floorWasTakenFromALevelUnderIt(stored))
+    }
+
+    func testTheScanSaysWhenItsFloorHasALevelUnderIt() {
+        XCTAssertEqual(scanWithStepsDown().floorHasALevelUnderIt, true)
+    }
 }
