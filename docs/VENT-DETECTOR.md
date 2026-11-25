@@ -140,6 +140,16 @@ Task 87 (the owner's corner register of build 96, a vent model box laid flat on 
 
 Unchanged: a candidate whose facing is not trusted, or one within 15 degrees of straight up, is a floor register lying flat, as before; one in the middle of the floor lies flat on it; a vent saved before this task, and any vent without a tilt, is drawn exactly as before. Nothing rewrites a saved vent.
 
+## The vent bug hunt of build 96 (bughunt-vents.md, on the task 87 branch)
+
+- A vent low in a wall whose facing was measured (four corners, or the depth of task 87) is kept on that wall's foot out to task 65's 20 cm and 25 cm; a center hit keeps task 65's floor register rule (the controller's ruling: review C's real floor register read 9.4 cm up from its center hit, so a center hit can't tell the two apart).
+- The tracker says which candidate a sighting joined, and its picture goes to that candidate; each frame pictures the vent model's boxes first, then the rectangle search's.
+- A rejected, dismissed or saved spot keeps away only a sighting of the same thing: within 35 cm as before, facing within the list's 30 degrees, no side more than 3 times another (`HVACResolvedSpot`). The list's join with saved vents and its "near a saved vent" use the same test. Two identical grilles side by side within 35 cm still count as one thing (task 65's slider register was seen again 28 cm from its own vent).
+- Deleting a vent the scan found in Review in 3D takes its confirmed answer and answered picture out, and the candidates joined with it are listed again the next time detection starts.
+- A vent model box laid on a plane takes its sides from where the rays through the middles of its edges meet that plane, so floor and ceiling vents seen at a slant keep their size front to back; a view more than 75 degrees from the plane's facing is refused.
+- A flat vent is saved where Review in 3D draws it (on its surface); a tilted one keeps its measured place (b115), and one moved into the room keeps b85's few millimeters.
+- A vent saved from a candidate records `detectedBy` (the search, the box source, the candidate) in its provenance; hvac-candidates.json lists each picture once; a refresh of the scan-finished list never puts back a row just answered, and a candidate already saved is not saved again; a chooser answer kept from a mark says `answeredDuringScan`.
+
 ## Scan pictures for the dataset
 
 Settings, Research pictures, "Save scan pictures" (on by default, as the scan outlines and the detector are). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
