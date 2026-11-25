@@ -318,6 +318,8 @@ final class AnnotateModel {
     @ObservationIgnored private var sensorZonesTask: Task<Void, Never>?
     @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
     @ObservationIgnored private var aimWatch = AimWatch()
+    /// Task 104: the aim marker's line changes only after the aim held its new state for about half a second.
+    @ObservationIgnored private var aimSteadiness = SteadyShown<MonitorAim>.aimMarker()
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
     @ObservationIgnored private var automaticCheck: Task<Void, Never>?
     @ObservationIgnored private var lastCheckEndedAt: TimeInterval?
@@ -613,6 +615,8 @@ final class AnnotateModel {
             #endif
             aim = sensorZones.aim(at: point)
         }
+        // Task 104: a new line shows once the aim has stayed in it for half a second (`SteadyShown`).
+        aim = aimSteadiness.observe(aim, at: ProcessInfo.processInfo.systemUptime)
         guard !(aim?.showsTheSame(as: sensorAim) ?? (sensorAim == nil)) else { return }
         if aim?.line != sensorAim?.line {
             let facts = aim.map { aim in "line=\"" + aim.line + "\" nearZone=\(aim.nearestZoneID != nil)" } ?? "none"
