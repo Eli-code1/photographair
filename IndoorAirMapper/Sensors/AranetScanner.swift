@@ -248,7 +248,8 @@ final class AranetHistoryDownload: NSObject {
     }
 
     /// The log over a connection already made. `wholeOnly`: a download with anything missing is
-    /// refused, because the sensor's copy is about to be rearranged.
+    /// refused, because the sensor's copy is about to be rearranged. Otherwise a download short on
+    /// CO2 is refused (`AranetHistory.canBeKept`).
     private func downloadLog(wholeOnly: Bool) async throws -> [CO2Reading] {
         onProgress?(.starting)
         defer { onProgress?(nil) }
@@ -270,8 +271,9 @@ final class AranetHistoryDownload: NSObject {
             report(history, always: true)
             AppLog.record("sensor", "history parameter=\(parameter) received=\(history.received(parameter)) of \(total)")
         }
-        if wholeOnly, !history.isWhole {
-            AppLog.record("sensor", "history not whole sensor=\(sensorID) total=\(total)")
+        // A download short on CO2 isn't kept, so the reading keeps waiting and the iPad asks again (audit H5).
+        guard history.canBeKept(wholeOnly: wholeOnly) else {
+            AppLog.record("sensor", "history not whole sensor=\(sensorID) total=\(total) co2=\(history.received(.co2)) wholeOnly=\(wholeOnly)")
             throw CO2SensorError.noLog
         }
         return history.entries(now: ageReadAt).map { CO2Reading($0, sensorID: sensorID) }

@@ -87,4 +87,31 @@ final class AranetHistoryTests: XCTestCase {
         XCTAssertEqual(history.entries(now: Date()).map(\.co2PPM), [700])
         XCTAssertEqual(AranetHistory(totalReadings: 0, intervalSeconds: 60, ageSeconds: 0).entries(now: Date()), [])
     }
+
+    /// Audit H5: a download whose CO2 came back short is not kept, so the reading keeps waiting for its log and the
+    /// iPad asks the sensor again. A short temperature, humidity or pressure still keeps the CO2.
+    func testADownloadShortOnCO2IsNotKept() {
+        var history = AranetHistory(totalReadings: 3, intervalSeconds: 60, ageSeconds: 0)
+        history.add(AranetHistoryChunk(parameter: .co2, intervalSeconds: 60, totalReadings: 3, ageSeconds: 0, start: 1, values: [600, 610]))
+        for parameter in [AranetHistoryParameter.temperature, .humidity, .pressure] {
+            history.add(AranetHistoryChunk(parameter: parameter, intervalSeconds: 60, totalReadings: 3, ageSeconds: 0, start: 1, values: [400, 40, 10000]))
+        }
+        XCTAssertFalse(history.canBeKept(wholeOnly: false))
+        XCTAssertFalse(history.canBeKept(wholeOnly: true))
+        history.add(AranetHistoryChunk(parameter: .co2, intervalSeconds: 60, totalReadings: 3, ageSeconds: 0, start: 3, values: [620]))
+        XCTAssertTrue(history.canBeKept(wholeOnly: false))
+        XCTAssertTrue(history.canBeKept(wholeOnly: true))
+    }
+
+    func testADownloadShortOnlyOnTheOtherValuesKeepsItsCO2() {
+        var history = AranetHistory(totalReadings: 2, intervalSeconds: 60, ageSeconds: 0)
+        history.add(AranetHistoryChunk(parameter: .co2, intervalSeconds: 60, totalReadings: 2, ageSeconds: 0, start: 1, values: [600, 610]))
+        history.add(AranetHistoryChunk(parameter: .temperature, intervalSeconds: 60, totalReadings: 2, ageSeconds: 0, start: 1, values: [400]))
+        XCTAssertTrue(history.canBeKept(wholeOnly: false))
+        XCTAssertFalse(history.canBeKept(wholeOnly: true), "setup still asks for the whole log")
+    }
+
+    func testAnEmptyLogCanBeKept() {
+        XCTAssertTrue(AranetHistory(totalReadings: 0, intervalSeconds: 60, ageSeconds: 0).canBeKept(wholeOnly: false))
+    }
 }

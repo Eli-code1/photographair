@@ -20,15 +20,21 @@ extension CO2ReadingsJoin {
     /// The readings of a download that aren't already held. The times of a log are worked out from
     /// the iPad's clock at each download, so the same reading can come back some seconds off, and
     /// the file's check by the exact second wouldn't see it. Readings seen in passing don't count
-    /// here: `joined` already lets the log's reading win over those.
+    /// here: `joined` already lets the log's reading win over those. Audit H5: a held reading of the log
+    /// without CO2 keeps out only another without CO2, so a later download fills in the CO2 (and `joined`
+    /// then lets the one with CO2 win).
     public static func notYetHeld(_ new: [CO2Reading], existing: [CO2Reading]) -> [CO2Reading] {
         var heldTimes: [String: [TimeInterval]] = [:]
+        var heldWithCO2: [String: [TimeInterval]] = [:]
         for reading in existing where reading.source == .history {
             heldTimes[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970)
+            if reading.co2PPM != nil { heldWithCO2[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970) }
         }
         for sensor in heldTimes.keys { heldTimes[sensor]?.sort() }
+        for sensor in heldWithCO2.keys { heldWithCO2[sensor]?.sort() }
         return new.filter { reading in
-            guard let times = heldTimes[reading.sensorID] else { return true }
+            let held = reading.co2PPM == nil ? heldTimes : heldWithCO2
+            guard let times = held[reading.sensorID] else { return true }
             return !hasTime(near: reading.time.timeIntervalSince1970, in: times)
         }
     }

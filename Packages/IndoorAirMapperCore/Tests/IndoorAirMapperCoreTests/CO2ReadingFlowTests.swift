@@ -118,6 +118,39 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(CO2ReadingsJoin.notYetHeld(second, existing: held).map(\.time), [start.addingTimeInterval(123)])
     }
 
+    /// Audit H5: a held reading of the log without CO2 (a download of build 96 that came back short) doesn't keep
+    /// out the same minute with its CO2 from a later download.
+    func testAHeldReadingWithoutCO2DoesNotKeepOutOneWithIt() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        XCTAssertEqual(CO2ReadingsJoin.notYetHeld([reading(atSecond: 3)], existing: [empty]).count, 1)
+        var alsoEmpty = reading(atSecond: 3)
+        alsoEmpty.co2PPM = nil
+        XCTAssertEqual(CO2ReadingsJoin.notYetHeld([alsoEmpty], existing: [empty]).count, 0, "a second empty one is not written again")
+    }
+
+    func testTheLogsReadingWithCO2WinsOverTheSameOneWithout() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        let full = reading(atSecond: 3)
+        let joined = CO2ReadingsJoin.joined([empty, full, reading(atSecond: 60)])
+        XCTAssertEqual(joined.map(\.time), [start.addingTimeInterval(3), start.addingTimeInterval(60)])
+        XCTAssertEqual(joined.map(\.co2PPM), [700, 700])
+    }
+
+    func testAReadingWithoutCO2StaysWhenNothingBetterIsHeld() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        XCTAssertEqual(CO2ReadingsJoin.joined([empty]).count, 1)
+    }
+
+    func testTheMinuteTakesTheReadingWithCO2() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        let minutes = CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(60), sensorID: sensor, readings: [empty, reading(atSecond: 3)])
+        XCTAssertEqual(minutes.first?.reading?.co2PPM, 700)
+    }
+
     func testAReadingSeenInPassingDoesNotKeepOutTheLogsReading() {
         let held = [reading(atSecond: 2, live: true)]
         XCTAssertEqual(CO2ReadingsJoin.notYetHeld([reading(atSecond: 0)], existing: held).count, 1)

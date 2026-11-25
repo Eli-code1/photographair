@@ -272,10 +272,14 @@ public enum CO2ReadingsJoin {
     public static let sameMeasurementSeconds: TimeInterval = 30
 
     /// The series, oldest first: every reading of the log, and the readings seen in passing that
-    /// no reading of the log is within 30 seconds of.
+    /// no reading of the log is within 30 seconds of. Audit H5: a reading of the log without CO2
+    /// gives way to the same reading of a later download with its CO2.
     public static func joined(_ readings: [CO2Reading]) -> [CO2Reading] {
         let sorted = readings.sorted { $0.time < $1.time }
-        let history = sorted.filter { $0.source == .history }
+        let allHistory = sorted.filter { $0.source == .history }
+        let history = allHistory.filter { reading in
+            reading.co2PPM != nil || !allHistory.contains { $0.co2PPM != nil && $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
+        }
         let live = sorted.filter { $0.source == .live }
         let kept = live.filter { reading in
             !history.contains { $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
