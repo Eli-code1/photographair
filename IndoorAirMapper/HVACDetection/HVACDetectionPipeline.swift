@@ -219,9 +219,8 @@ final class HVACDetectionPipeline {
             // its next save still find them when the person comes back to it in this session.
             if let previous = currentRoom, previous.roomID != room.roomID, memory[previous.roomID] != nil {
                 let written = writtenThumbnailInfos.filter { thumbnailLedger.isWritten($0.key) }.values.map(withLook)
-                memory[previous.roomID]?.carriedThumbnails = HVACCandidateThumbnailInfo.carrying(
-                    memory[previous.roomID]?.carriedThumbnails ?? [], written: Array(written)
-                )
+                let carried = memory[previous.roomID]?.carriedThumbnails ?? []
+                memory[previous.roomID]?.carriedThumbnails = HVACCandidateThumbnailInfo.carrying(carried, written: Array(written))
             }
             crops.removeAll()
             thumbnails.removeAll()
