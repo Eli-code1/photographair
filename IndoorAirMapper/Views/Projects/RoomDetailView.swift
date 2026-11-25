@@ -252,7 +252,7 @@ struct RoomDetailView: View {
             if let questionDetail { Text(questionDetail) }
         }
         .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(RoomScreenText.okButton, role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
         }
@@ -683,7 +683,7 @@ private struct RoomMetadataFields: View {
                 }
             }
         } header: {
-            Text("Room")
+            Text(RoomScreenText.roomHeader)
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if issues.contains(.nameRequired) {
@@ -702,7 +702,7 @@ private struct RoomMetadataFields: View {
             statePicker(RoomMetadataForm.hvacQuestion, identifier: "room.hvacQuestion", selection: $values.hvacOperatingState, options: RoomMetadataForm.hvacChoices, title: RoomMetadataForm.title(for:))
         } header: {
             // Design batch B (E14): no footer; "Not sure" covers what the iPad cannot tell.
-            Text("Conditions")
+            Text(RoomScreenText.conditionsHeader)
         }
 
         Section {
@@ -712,9 +712,9 @@ private struct RoomMetadataFields: View {
             HStack(spacing: 12) {
                 // The owner, 2026-11-18: "average occupants or something more tangible ... there's usually like 10
                 // people in the room". The saved field stays approximateOccupancy.
-                Text("People usually in the room")
+                Text(RoomScreenText.occupancyLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                TextField("People usually in the room", text: $values.occupancyText, prompt: Text("10"))
+                TextField(RoomScreenText.occupancyLabel, text: $values.occupancyText, prompt: Text(RoomScreenText.occupancyPlaceholder))
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 80)
@@ -722,15 +722,15 @@ private struct RoomMetadataFields: View {
             // Build 82 (the owner): the Activity field is out for now, since it confused more than it helped. A
             // room that has one keeps it: it stays in the record and the export.
         } header: {
-            Text("Occupancy")
+            Text(RoomScreenText.occupancyHeader)
         } footer: {
             if issues.contains(.occupancyNotAWholeNumber) {
                 Text(RoomMetadataForm.message(for: .occupancyNotAWholeNumber)).foregroundStyle(.red)
             }
         }
 
-        Section("Notes") {
-            TextField("Notes", text: $values.notes, axis: .vertical)
+        Section(RoomScreenText.notesHeader) {
+            TextField(RoomScreenText.notesHeader, text: $values.notes, axis: .vertical)
                 .lineLimit(3...8)
         }
     }

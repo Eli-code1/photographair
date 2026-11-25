@@ -20,30 +20,30 @@ struct AddOpeningChangeSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("What changed", selection: $targetID) {
+                    Picker(RoomChangesText.whatChangedLabel, selection: $targetID) {
                         ForEach(model.targets) { Text($0.name).tag($0.id) }
                     }
                     .accessibilityIdentifier("changes.add.target")
                     if let option {
-                        Picker("New state", selection: $value) {
+                        Picker(RoomChangesText.newStateLabel, selection: $value) {
                             ForEach(option.choices, id: \.self) { Text(OpeningChangeForm.title(forValue: $0, target: option.target)).tag($0) }
                         }
                         .accessibilityIdentifier("changes.add.value")
                     }
-                    DatePicker("When", selection: $occurredAt, in: ...Date())
+                    DatePicker(RoomChangesText.whenLabel, selection: $occurredAt, in: ...Date())
                         .accessibilityIdentifier("changes.add.time")
                 }
-                Section("Note") {
-                    TextField("Optional", text: $note, axis: .vertical)
+                Section(RoomChangesText.noteHeader) {
+                    TextField(RoomChangesText.optionalPlaceholder, text: $note, axis: .vertical)
                         .lineLimit(1...4)
                 }
             }
-            .navigationTitle("Add a Change")
+            .navigationTitle(RoomChangesText.addChangeTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(RoomChangesText.cancelButton) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(RoomChangesText.saveButton) {
                         guard let option else { return }
                         isSaving = true
                         Task {
@@ -99,21 +99,21 @@ struct OpeningChangeEntrySheet: View {
                     .plainLine()
                 }
                 Section {
-                    TextField("Note", text: $note, axis: .vertical)
+                    TextField(RoomChangesText.notePlaceholder, text: $note, axis: .vertical)
                         .lineLimit(1...4)
                         .accessibilityIdentifier("changes.entry.note")
-                    Button("Add Note") { save { await model.addNote(to: entry, text: note) } }
+                    Button(RoomChangesText.addNoteButton) { save { await model.addNote(to: entry, text: note) } }
                         .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
                 } header: {
-                    Text("Add a note")
+                    Text(RoomChangesText.addNoteSection)
                 }
                 if entry.kind != .note {
                     Section {
-                        Picker("It was really", selection: $correctedValue) {
+                        Picker(RoomChangesText.reallyWasLabel, selection: $correctedValue) {
                             ForEach(OpeningChangeForm.choices(for: entry), id: \.self) { Text(OpeningChangeForm.title(forValue: $0, target: entry.target)).tag($0) }
                         }
-                        TextField("Why (optional)", text: $correctionNote)
-                        Button("Save Correction") { save { await model.correct(entry, to: correctedValue, note: correctionNote) } }
+                        TextField(RoomChangesText.whyPlaceholder, text: $correctionNote)
+                        Button(RoomChangesText.saveCorrectionButton) { save { await model.correct(entry, to: correctedValue, note: correctionNote) } }
                             .disabled(correctedValue.isEmpty || correctedValue == entry.newValue || isSaving)
                             .accessibilityIdentifier("changes.entry.correct")
                     } header: {
@@ -123,10 +123,10 @@ struct OpeningChangeEntrySheet: View {
                     }
                 }
             }
-            .navigationTitle("Change")
+            .navigationTitle(RoomChangesText.entryTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(RoomChangesText.closeButton) { dismiss() } }
             }
             .onAppear { correctedValue = entry.newValue ?? "" }
         }

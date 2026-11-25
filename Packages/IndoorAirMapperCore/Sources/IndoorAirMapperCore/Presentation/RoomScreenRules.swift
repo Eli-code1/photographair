@@ -80,4 +80,19 @@ public enum RoomScreenText {
         default: return "\(count) changes"
         }
     }
+
+    /// Audit CO2UI-17: the form's headers and the occupancy row, which were typed in the view.
+    public static let roomHeader = "Room"
+    public static let conditionsHeader = "Conditions"
+    public static let occupancyHeader = "Occupancy"
+    public static let occupancyLabel = "People usually in the room"
+    /// The example in the empty occupancy field.
+    public static let occupancyPlaceholder = "10"
+    public static let notesHeader = "Notes"
+    public static let okButton = "OK"
+
+    public static var allTexts: [String] {
+        [nameLabel, numberLabel, scanFirstLine, historyTitle, historyValue(count: 0), historyValue(count: 3), historyFooter,
+         roomHeader, conditionsHeader, occupancyHeader, occupancyLabel, notesHeader, okButton]
+    }
 }

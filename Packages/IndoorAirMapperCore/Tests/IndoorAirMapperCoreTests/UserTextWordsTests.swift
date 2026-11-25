@@ -482,6 +482,10 @@ final class AllScreenTextListsTests: XCTestCase {
         ("SettingsText", SettingsText.allTexts),
         ("ExportChoiceText", ExportChoiceText.allTexts),
         ("VentMoveText", VentMoveText.allTexts),
+        // Audit CO2UI-17: the words that were typed in the views.
+        ("NewProjectText", NewProjectText.allTexts),
+        ("RoomModelExportText", RoomModelExportText.allTexts),
+        ("RoomScreenText", RoomScreenText.allTexts),
     ]
 
     /// Whole words, so "framed" or "coordinates" count too, and "HVAC features" stays allowed as the scanner allows it.

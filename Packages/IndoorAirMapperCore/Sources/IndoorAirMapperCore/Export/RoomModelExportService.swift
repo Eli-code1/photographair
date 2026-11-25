@@ -62,25 +62,6 @@ public protocol RoomModelExporting: Sendable {
     func exportModels(projectID: UUID) async throws -> RoomModelExportResult
 }
 
-/// Text of the "Export 3D Models Only" screen.
-public enum RoomModelExportText {
-    public static let buttonTitle = "Export 3D Models Only"
-    public static let explanation = "One .usdz file per room with the shape of the room only, "
-        + "without samplers, vents, photos, notes, or data files."
-
-    public static let annotatedButtonTitle = "Export 3D Models With Samplers and Vents"
-    public static let annotatedExplanation = "One .usdz file per room with the room and its samplers, vents, "
-        + "reference points, and measurements at their recorded positions; "
-        + "the shapes of samplers and furniture are illustrations."
-
-    /// "2 room models. No model yet: Hallway, Office"
-    public static func summary(fileCount: Int, roomsWithoutModel: [String]) -> String {
-        let count = ProjectCardFormatter.counted(fileCount, "room model", "room models")
-        guard !roomsWithoutModel.isEmpty else { return count }
-        return "\(count). No model yet: \(roomsWithoutModel.joined(separator: ", "))"
-    }
-}
-
 /// Copies the room models of a project out as plain .usdz files (the file RoomPlan wrote for
 /// each scan, byte for byte). Nothing else is written: no ZIP, no JSON, no photos.
 public struct RoomModelExportService: RoomModelExporting {

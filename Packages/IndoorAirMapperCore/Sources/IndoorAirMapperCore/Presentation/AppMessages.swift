@@ -439,7 +439,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     public var texts: [String] {
         switch self {
         // Audit CO2UI-17: the History page's errors and its correction footer.
-        case .roomChangesNotSaved: return RoomChangesText.allTexts
+        case .roomChangesNotSaved: return RoomChangesText.errorTexts
         // Audit PRES-12.
         case .roomFormIssues:
             return [RoomMetadataIssue.nameRequired, .occupancyNotAWholeNumber].map(RoomMetadataForm.message(for:)) + [RoomResemblance.nameNotUsableMessage]
@@ -634,6 +634,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0),
                     RoomCardFormatter.rowLine(scanStatus: .complete, samplerCount: 2, ventCount: 3), RoomCardFormatter.rowLine(scanStatus: .notScanned, samplerCount: 0, ventCount: 0)]
                 + ProjectScreenText.allTexts
+                // Audit CO2UI-17: the New Project form.
+                + NewProjectText.allTexts
         case .roomWords:
             return RoomFirstButton.allCases.map(RoomFirstButtonRule.title(of:)) + [RoomFirstButtonRule.candidatesTitle]
                 // Task b102, fix round: the room form's door, window and heating choices.
@@ -679,15 +681,16 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
         case .roomScreenLines:
-            return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.scanFirstLine, RoomScreenText.historyTitle,
-                    RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3), RoomScreenText.historyFooter]
+            // Audit CO2UI-17: the form's headers and the History page's labels too.
+            return RoomScreenText.allTexts + RoomChangesText.pageTexts
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
         case .scanPrivacyNote:
             return [ScanPrivacyNote.text]
         // Design E.
         case .exportChoices:
-            return ExportChoiceText.allTexts
+            // Audit CO2UI-17: with the 3D model export screens' words.
+            return ExportChoiceText.allTexts + RoomModelExportText.allTexts
         case .alertTitles:
             return AlertTitles.all
         case .projectsStorageNotOpened:

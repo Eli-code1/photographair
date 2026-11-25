@@ -9,5 +9,34 @@ public enum RoomChangesText {
     public static let correctSection = "Correct this entry"
     public static let correctFooter = "The wrong entry stays in the list, marked as corrected. The correction is a new entry at the same time."
 
-    public static var allTexts: [String] { [notLoaded, notSaved, correctSection, correctFooter] }
+    /// The Add a Change sheet.
+    public static let addChangeTitle = "Add a Change"
+    public static let whatChangedLabel = "What changed"
+    public static let newStateLabel = "New state"
+    public static let whenLabel = "When"
+    public static let noteHeader = "Note"
+    public static let optionalPlaceholder = "Optional"
+    public static let cancelButton = "Cancel"
+    public static let saveButton = "Save"
+    /// One entry's sheet.
+    public static let entryTitle = "Change"
+    public static let closeButton = "Close"
+    public static let notePlaceholder = "Note"
+    public static let addNoteButton = "Add Note"
+    public static let addNoteSection = "Add a note"
+    public static let reallyWasLabel = "It was really"
+    public static let whyPlaceholder = "Why (optional)"
+    public static let saveCorrectionButton = "Save Correction"
+    public static let okButton = "OK"
+
+    /// The two errors (`AppMessage.roomChangesNotSaved`, should know).
+    public static var errorTexts: [String] { [notLoaded, notSaved] }
+    /// The page's labels, headers and buttons (`AppMessage.roomScreenLines`, information).
+    public static var pageTexts: [String] {
+        [correctSection, correctFooter, addChangeTitle, whatChangedLabel, newStateLabel, whenLabel, noteHeader, optionalPlaceholder,
+         cancelButton, saveButton, entryTitle, closeButton, addNoteButton, addNoteSection, reallyWasLabel, whyPlaceholder,
+         saveCorrectionButton, okButton]
+    }
+
+    public static var allTexts: [String] { errorTexts + pageTexts }
 }

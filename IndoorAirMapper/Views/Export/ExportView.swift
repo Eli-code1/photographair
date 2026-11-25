@@ -29,7 +29,7 @@ struct ExportView: View {
         .navigationTitle(ExportChoiceText.screenTitle)
         // Design E (review D, N1): the alert's title says what failed.
         .alert(AlertTitles.projectNotLoaded, isPresented: Binding(get: { loadErrorMessage != nil }, set: { if !$0 { loadErrorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(ExportChoiceText.okButton, role: .cancel) {}
         } message: {
             Text(loadErrorMessage ?? "")
         }
@@ -44,7 +44,7 @@ struct ExportView: View {
                 Task { await viewModel.startExport() }
             }
         case .exporting:
-            ProgressView("Exporting…")
+            ProgressView(ExportChoiceText.exporting)
                 .accessibilityIdentifier("export.progress")
         case .succeeded(let result):
             ExportResultView(result: result, archiveSizeBytes: viewModel.archiveSizeBytes)
