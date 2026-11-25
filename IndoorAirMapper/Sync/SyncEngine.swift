@@ -649,8 +649,11 @@ struct SyncDeviceFacts: Sendable {
         SyncPolicy.hold(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular))
     }
 
+    /// Review I: with the camera too, so "Waiting for the camera to close" shows while a camera screen holds the files.
     private func refreshStatus() {
-        status = SyncStatus(hold: currentHold(), filesLeft: filesLeft, isSending: isRunning, failedBefore: failures > 0, lastRefused: lastRefused)
+        let hold = SyncPolicy.holdDuringARun(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular),
+                                                               cameraRuns: cameraRuns())
+        status = SyncStatus(hold: hold, filesLeft: filesLeft, isSending: isRunning, failedBefore: failures > 0, lastRefused: lastRefused)
     }
 
     private func persist() {
