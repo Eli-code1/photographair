@@ -120,13 +120,18 @@ struct IndoorAirMapperApp: App {
 
     /// Audit STORE-10: an export cut short and finished exports older than a day, cleaned at launch, not only by the
     /// next export. Off the main thread: a staging copy can be the size of the whole project.
-    static func removeExportLeftovers() {
+    /// Review of task 93, F1: once per process, and only staging folders made before this moment.
+    @MainActor private static var exportSweep = ExportLeftovers.OncePerProcess()
+
+    @MainActor static func removeExportLeftovers() {
+        guard exportSweep.claim() else { return }
+        let launchedAt = Date()
         Task.detached(priority: .background) {
             let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
             ExportLeftovers.sweep(temporaryDirectory: FileManager.default.temporaryDirectory,
                                   outputDirectories: [caches.appendingPathComponent("Exports", isDirectory: true),
                                                       caches.appendingPathComponent("ModelExports", isDirectory: true)],
-                                  now: Date())
+                                  now: Date(), launchedAt: launchedAt)
         }
     }
 
