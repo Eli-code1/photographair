@@ -33,6 +33,12 @@ extension AnnotationEditor {
                 throw Self.notFound("HVAC feature")
             }
             var hvac = annotations.hvac[index]
+            // Audit REV-6: on another surface a chosen direction turns with the vent, as it was to its old surface.
+            if let old = VentDirectionFrame.unit(hvac.surfaceNormal?.simd), let new = VentDirectionFrame.unit(surfaceNormal),
+               simd_dot(old, new) < cos(VentRelocation.maximumNormalChangeDegrees * .pi / 180),
+               let direction = VentDirectionFrame.unit(hvac.direction?.simd) {
+                hvac.direction = CodableVector3(simd_quatf(from: old, to: new).act(direction))
+            }
             hvac.transform = transform
             hvac.surfaceNormal = surfaceNormal.map(CodableVector3.init)
             // Task b111: moved by hand, so its facing is no longer the scan's measurement.
