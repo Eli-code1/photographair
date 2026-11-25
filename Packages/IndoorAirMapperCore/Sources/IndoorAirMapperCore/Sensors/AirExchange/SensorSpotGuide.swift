@@ -580,3 +580,32 @@ private struct MinimumQueue {
         return top
     }
 }
+
+/// Review S2 of task 104: when the guide looks for the way again. A search runs away from the main thread, one at a
+/// time. With a way, again once the person is `pathRemakeOffMeters` off it, at most once in `pathRemakeSeconds`. With
+/// no way found (a spot boxed in, gaps in the scan), not again from the same place: only once the person has moved
+/// `pathRemakeOffMeters` from where it was last tried. A new spot or room gets a new search from the start.
+public struct SensorSpotWaySearch: Equatable, Sendable {
+    public private(set) var isSearching = false
+    private var triedFrom: SIMD3<Float>?
+    private var triedAt: TimeInterval = -.infinity
+
+    public init() {}
+
+    public func shouldSearch(person: SIMD3<Float>, way: SensorSpotWay?, now: TimeInterval) -> Bool {
+        guard !isSearching, SpatialMath.isFinite(person), now - triedAt >= CO2GuideConstants.pathRemakeSeconds - 1e-9 else { return false }
+        if let way { return way.progress(of: person).offMeters > CO2GuideConstants.pathRemakeOffMeters }
+        guard let triedFrom else { return true }
+        return simd_distance(SIMD2(person.x, person.z), SIMD2(triedFrom.x, triedFrom.z)) > CO2GuideConstants.pathRemakeOffMeters
+    }
+
+    public mutating func started(from person: SIMD3<Float>, at now: TimeInterval) {
+        isSearching = true
+        triedFrom = person
+        triedAt = now
+    }
+
+    public mutating func ended() {
+        isSearching = false
+    }
+}
