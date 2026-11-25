@@ -151,7 +151,7 @@ Settings, Research pictures, "Save scan pictures" (on by default, as the scan ou
 
 Space: about 0.6 MB per picture (synthetic pictures at that size and quality: 0.44 to 1.0 MB), so about 90 MB for 150 pictures, up to about 150 MB. A scan of 5 minutes reaches the 150.
 
-The room screen says "N scan pictures saved for the dataset." when the folder exists. The export does not include the pictures and its README does not name them: they are the owner's raw pictures of the rooms. The controller pulls them from the iPad with the room's files, as the device data pulls are done today. Deleting the room deletes them.
+The pictures stay on the iPad until their room (or project) is deleted, also after the lab has them: the owner's choice (2026-11-25, audit STORE-3). The room screen says "N scan pictures saved for the dataset." when the folder exists. The export does not include the pictures and its README does not name them: they are the owner's raw pictures of the rooms. The controller pulls them from the iPad with the room's files, as the device data pulls are done today. Deleting the room deletes them.
 
 ## How to measure on real frames
 
