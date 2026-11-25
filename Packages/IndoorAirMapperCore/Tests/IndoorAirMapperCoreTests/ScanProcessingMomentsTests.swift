@@ -39,4 +39,17 @@ final class ScanProcessingMomentsTests: XCTestCase {
         XCTAssertLessThanOrEqual(ScanRules.delayedCheckSeconds, FrameVerificationRules.timeLimitSeconds)
         XCTAssertGreaterThanOrEqual(ScanRules.delayedCheckSeconds / FrameVerificationRules.secondsBetweenSamples, 4)
     }
+
+    // MARK: - Bug 5: a short moment the app is inactive
+
+    func testAFrameTakenWhileTheAppWasInactiveShowsTheCameraKeptRunning() {
+        // The poll ran every 0.5 s during a capture, so a moment under about 0.7 s had no poll inside it. Now the
+        // newest frame is read once more when the app is active again.
+        let inactiveSince: TimeInterval = 100
+        XCTAssertTrue(CameraLiveness.framesKeptComing(newestFrameTimestamp: 100.45, inactiveSince: inactiveSince, now: 100.5))
+        XCTAssertFalse(CameraLiveness.framesKeptComing(newestFrameTimestamp: 100.1, inactiveSince: inactiveSince, now: 100.5), "just after it went inactive")
+        XCTAssertFalse(CameraLiveness.framesKeptComing(newestFrameTimestamp: 99.9, inactiveSince: inactiveSince, now: 100.5), "from before")
+        XCTAssertFalse(CameraLiveness.framesKeptComing(newestFrameTimestamp: nil, inactiveSince: inactiveSince, now: 100.5))
+        XCTAssertFalse(CameraLiveness.framesKeptComing(newestFrameTimestamp: 101.5, inactiveSince: inactiveSince, now: 100.5), "ahead of the clock")
+    }
 }

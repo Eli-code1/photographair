@@ -61,4 +61,17 @@ public enum CameraLiveness {
     public static func inactiveMomentInterrupts(isCapturing: Bool, framesKeptComing: Bool) -> Bool {
         !(isCapturing && framesKeptComing)
     }
+
+    /// A frame taken this long after the app went inactive shows the camera kept running. A frame from just after
+    /// can still be one the camera took before it stopped.
+    public static let inactiveMarginSeconds: TimeInterval = 0.2
+
+    /// Whether the newest frame was taken while the app was inactive, and so the camera kept running. Asked by the
+    /// poll while the app is inactive, and once more when it is active again (task 91): during a capture the poll
+    /// runs every 0.5 s, so a moment under about 0.7 s had no poll inside it and counted as an interruption. A frame
+    /// that seems to lie in the future says nothing.
+    public static func framesKeptComing(newestFrameTimestamp: TimeInterval?, inactiveSince: TimeInterval, now: TimeInterval) -> Bool {
+        guard let timestamp = newestFrameTimestamp, timestamp.isFinite, inactiveSince.isFinite, now.isFinite else { return false }
+        return timestamp > inactiveSince + inactiveMarginSeconds && timestamp <= now + largestSecondsAheadOfTheClock
+    }
 }
