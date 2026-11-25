@@ -70,6 +70,14 @@ public enum ImageCornerConversion {
     /// `boxSource` `rectangle`. Otherwise the box as it is, with `boxSource` `detectorPlane`: it is
     /// then laid on the plane of its center (`HVACDetectorBoxPlacement`). Only rectangles of the
     /// rectangle search count.
+    /// Audit PIPE-8: the rectangles and the boxes of one picture, each thing once. A box that takes a rectangle's corners
+    /// (`tightened`) stands for that rectangle, which is left out, so one picture adds one sighting, not two.
+    public static func joined(boxes: [HVACImageCandidate], rectangles: [HVACImageCandidate]) -> [HVACImageCandidate] {
+        let tightenedBoxes = boxes.map { tightened($0, by: rectangles) }
+        let taken = tightenedBoxes.filter { $0.boxSource == .rectangle }.map { corners(of: $0) }
+        return rectangles.filter { !taken.contains(corners(of: $0)) } + tightenedBoxes
+    }
+
     public static func tightened(_ box: HVACImageCandidate, by rectangles: [HVACImageCandidate]) -> HVACImageCandidate {
         var result = box
         result.boxSource = .detectorPlane

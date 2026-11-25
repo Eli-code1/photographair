@@ -152,3 +152,25 @@ final class FloorRegisterRoomRuleTests: XCTestCase {
         XCTAssertEqual(rules.verdict(for: register(at: SIMD3(1, 0.01, 0), grille: nil)), .setAside(.onFurniture), "a plain rectangle there is the table's")
     }
 }
+
+/// Audit PIPE-8 (task 96): one picture of one vent is one sighting.
+final class BoxAndRectangleOnceTests: XCTestCase {
+    private func quad(_ minX: CGFloat, _ minY: CGFloat, _ maxX: CGFloat, _ maxY: CGFloat) -> HVACImageCandidate {
+        HVACImageCandidate(
+            topLeft: CGPoint(x: minX, y: minY), topRight: CGPoint(x: maxX, y: minY),
+            bottomRight: CGPoint(x: maxX, y: maxY), bottomLeft: CGPoint(x: minX, y: maxY), visionConfidence: 0.8
+        )
+    }
+
+    func testABoxThatTakesARectanglesCornersReplacesThatRectangle() {
+        var box = quad(0.40, 0.40, 0.60, 0.60)
+        box.source = .detector
+        let inside = quad(0.42, 0.42, 0.58, 0.58)
+        let elsewhere = quad(0.05, 0.05, 0.15, 0.12)
+        let joined = ImageCornerConversion.joined(boxes: [box], rectangles: [inside, elsewhere])
+        XCTAssertEqual(joined.count, 2, "the rectangle inside the box is not a second sighting")
+        XCTAssertEqual(joined.filter { $0.source == .detector }.count, 1)
+        XCTAssertEqual(joined.first { $0.source == .detector }?.topLeft, inside.topLeft, "the box has the rectangle's corners")
+        XCTAssertTrue(joined.contains(elsewhere))
+    }
+}
