@@ -53,6 +53,14 @@ public struct HVACCandidateTracker: Sendable {
         return before - suppressedSpots.count
     }
 
+    /// Review 2, L3: lets go of exactly this spot (as suppressed), not every spot near its center.
+    @discardableResult
+    public mutating func lift(_ spot: HVACResolvedSpot) -> Int {
+        let before = suppressedSpots.count
+        suppressedSpots.removeAll { $0 == spot }
+        return before - suppressedSpots.count
+    }
+
     /// Bug hunt 2: returns the id of the candidate the sighting joined or started, so its picture goes to that
     /// candidate (not to the nearest one); nil when the sighting was dropped.
     @discardableResult

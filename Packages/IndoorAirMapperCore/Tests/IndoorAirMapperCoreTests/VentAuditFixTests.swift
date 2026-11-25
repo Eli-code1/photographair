@@ -469,4 +469,51 @@ final class VentAuditFixTests: XCTestCase {
         let review = VentDirectionForm(vent: vent, geometry: geometry)
         XCTAssertNotEqual(review.selection, .custom, "the person chose a direction the review can show")
     }
+
+    // MARK: Review 2, M1. A saved vent's own scattered center hits stay away
+
+    private func reviewCRegister() -> HVACCandidate {
+        var made = HVACCandidate(
+            center: CodableVector3(x: 0.55, y: 0.094, z: -1.45), normal: CodableVector3(simd_normalize(SIMD3<Float>(0.05, 0.674, 0.737))),
+            widthMeters: 0.37, heightMeters: 0.24, observationCount: 21, positionSpreadMeters: 0.05,
+            meanPlaneFitErrorMeters: 0.002, meanGrilleScore: 0.66, firstSeen: 0, lastSeen: 5, status: .stable
+        )
+        made.source = .detector
+        made.boxSource = .detectorPlane
+        made.seenByDetector = 21
+        made.centerHitSightings = 21
+        return made
+    }
+
+    func testASavedFloorRegistersOwnCenterHitsAreKeptAway() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        try await store.saveGeometry(try boxRoom(), projectID: projectID, roomID: roomID)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let register = reviewCRegister()
+        let kept = try XCTUnwrap(HVACCandidateSelection.select([register], geometry: try boxRoom()).kept.first)
+        XCTAssertEqual(kept.normal.simd, SIMD3(0, 1, 0), "laid on the floor by task 65's rule")
+        _ = try await editor.confirmCandidate(kept, score: HVACCandidateScore(total: 80, level: .high, surfaceContext: .floor), type: .supply, now: AnnotationEditorTestSupport.date)
+        let saved = await editor.current.hvac
+        var tracker = HVACCandidateTracker(rejected: [], suppressedSpots: saved.map(HVACResolvedSpot.init(vent:)))
+        for index in 0..<3 {
+            var hit = HVACWorldObservation(
+                center: SIMD3(0.55, 0.094, -1.45 + Float(index) * 0.01), normal: register.normal.simd, widthMeters: 0.37, heightMeters: 0.24,
+                planeFitErrorMeters: 0, visionConfidence: 0.8, timestamp: TimeInterval(index), widthDirection: SIMD3(1, 0, 0)
+            )
+            hit.source = .detector
+            hit.boxSource = .detectorPlane
+            XCTAssertNil(tracker.ingest(hit), "its center hit \(index), 48 degrees from the saved facing")
+        }
+        // A candidate the list joined with it stays joined while it is saved.
+        var joined = register
+        joined.status = .seenNotShown
+        joined.setAsideReason = .joinedWithConfirmedVent
+        XCTAssertEqual(HVACConfirmedVentJoin.releasing([joined], vents: saved).released, [])
+        // A join written by build 96 (by place only, any facing) stays joined too.
+        var older = joined
+        older.normal = CodableVector3(x: 0, y: 0, z: 1)
+        XCTAssertEqual(HVACConfirmedVentJoin.releasing([older], vents: saved).released, [])
+        XCTAssertEqual(HVACConfirmedVentJoin.releasing([older], vents: []).released.count, 1, "released once its vent is gone")
+    }
 }

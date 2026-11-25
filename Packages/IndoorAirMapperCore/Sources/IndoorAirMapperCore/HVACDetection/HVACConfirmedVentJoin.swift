@@ -35,12 +35,14 @@ public enum HVACConfirmedVentJoin {
     /// thing as any saved vent (that vent was deleted) are listed again, as stable candidates without a reason; every
     /// other unshown candidate stays as it is.
     public static func releasing(_ unshown: [HVACCandidate], vents: [HVACAnnotation]) -> (released: [HVACCandidate], stillUnshown: [HVACCandidate]) {
-        let spots = vents.map(HVACResolvedSpot.init(vent:))
+        // Review 2, M1: released only when no saved vent is left near it by place, the way it was joined in build 96
+        // and before, so a still saved vent never lets its joins go whatever their facings read.
+        let places = vents.map(\.transform.position)
         var released: [HVACCandidate] = []
         var stillUnshown: [HVACCandidate] = []
         for candidate in unshown {
             guard candidate.setAsideReason == .joinedWithConfirmedVent,
-                  !spots.contains(where: { $0.isSameThing(as: candidate, within: radiusMeters) }) else {
+                  !places.contains(where: { simd_distance($0, candidate.center.simd) <= radiusMeters }) else {
                 stillUnshown.append(candidate)
                 continue
             }
