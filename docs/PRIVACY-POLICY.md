@@ -2,7 +2,7 @@
 
 Policy version 4.
 
-Takes effect 24 November 2026.
+Takes effect 25 November 2026.
 
 ## The short version
 
