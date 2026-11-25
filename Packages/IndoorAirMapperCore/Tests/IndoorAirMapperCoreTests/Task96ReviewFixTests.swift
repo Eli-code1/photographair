@@ -86,6 +86,29 @@ final class Task96ReviewFixTests: XCTestCase {
         XCTAssertEqual(HVACCandidateOffer.offered([rectangleOnly], marked: []).map(\.id), [], "nor offers it after the scan")
     }
 
+    // MARK: L5. A raw facing of center hits keeps the old wall-like limit in the score
+
+    func testAFloorRegistersRawFacingIsNotScoredAsALowWall() {
+        let rise: Float = 0.45
+        var register = HVACCandidate(
+            center: CodableVector3(x: 1, y: 0.03, z: 1), normal: CodableVector3(x: (1 - rise * rise).squareRoot(), y: rise, z: 0),
+            widthMeters: 0.3, heightMeters: 0.12, observationCount: 10, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.004,
+            meanGrilleScore: 0.6, firstSeen: 0, lastSeen: 9, status: .stable
+        )
+        register.boxSource = .detectorPlane
+        register.seenByDetector = 10
+        register.centerHitSightings = 10
+        XCTAssertNil(register.trustedFacing)
+        let context = RoomSpatialContext(floorY: 0, ceilingY: 2.5)
+        XCTAssertNotEqual(HVACCandidateScorer().score(register, context: context).surfaceContext, .lowerWall, "its facing was never measured")
+        var measured = register
+        measured.centerHitSightings = 0
+        measured.normal = CodableVector3(x: cos(20 * .pi / 180), y: sin(20 * .pi / 180), z: 0)
+        measured.center = CodableVector3(x: 1, y: 0.5, z: 1)
+        XCTAssertNotNil(measured.trustedFacing)
+        XCTAssertEqual(HVACCandidateScorer().score(measured, context: context).surfaceContext, .lowerWall, "a measured lean of 20 degrees is a wall's")
+    }
+
     // MARK: L4. A brought-back candidate is outlined on the camera screen, as it is offered
 
     func testABroughtBackCandidateIsOutlinedOnTheCameraScreen() {
