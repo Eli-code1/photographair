@@ -74,6 +74,18 @@ final class RaycastService: Raycasting, CandidateRaycasting {
 
     func raycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError> {
         raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isPlacementAllowed(tracking: $0) }
+            .flatMap(inTheScan)
+    }
+
+    /// Audit ANNO-2: on a visit where the floor reads higher or lower than at the scan (`TrueFloorShift`), the session
+    /// reads every position off by that much. A position for placing is taken back into the scan's numbers here, the
+    /// one place every placing raycast passes, so it is stored where the scan's positions are, and the shifted drawing
+    /// puts it where the person aimed. The vent search's candidate raycasts are left as they are.
+    private func inTheScan(_ hit: RaycastHit) -> Result<RaycastHit, PlacementError> {
+        let shift = sessionManager.trueFloorShiftMeters
+        guard shift != 0 else { return .success(hit) }
+        guard let transform = try? TrueFloorShift.inTheScan(hit.transform, shiftMeters: shift) else { return .failure(.invalidTransform) }
+        return .success(RaycastHit(transform: transform, position: transform.position, normal: hit.normal, trackingQuality: hit.trackingQuality))
     }
 
     func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<CandidateHit, PlacementError> {
@@ -118,7 +130,7 @@ final class RaycastService: Raycasting, CandidateRaycasting {
         guard let nearest = sessionManager.session.raycast(query).first else {
             return .failure(.raycastMissed)
         }
-        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality)
+        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality).flatMap(inTheScan)
     }
 
     func hasSurfaceInAim() -> Bool {
