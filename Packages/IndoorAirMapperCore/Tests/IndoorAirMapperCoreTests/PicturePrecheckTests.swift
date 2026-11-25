@@ -369,7 +369,9 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertNil(SyncPeopleBook.load(fromDirectory: directory).verdicts[hash("wall", in: directory)])
         let people = CountingPeople()
         let second = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText(), skipping: first.failed) { true }
-        XCTAssertEqual(Set(people.looks), ["wall.jpg", "person.jpg", "sign.jpg"], "looked at again once the model is there")
+        // The wall and its copy are the same bytes, so either one is looked at, once.
+        XCTAssertEqual(people.looks.count, 3, "\(people.looks)")
+        XCTAssertTrue(Set(people.looks).isSuperset(of: ["person.jpg", "sign.jpg"]), "looked at again once the model is there: \(people.looks)")
         XCTAssertTrue(second.waitingForTheModel.isEmpty)
         XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: hash("wall", in: directory), book: SyncPeopleBook.load(fromDirectory: directory)))
     }
