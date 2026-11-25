@@ -142,7 +142,7 @@ final class RoomSensorModelTests: AppModelTestCase {
 
         await CO2SensorSpotSeeder.seedIfRequested(arguments: [CO2SensorSpotSeeder.launchArgument, HVACCandidateDebugStore.temporaryStoreArgument],
                                                   store: environment.projectStore)
-        XCTAssertEqual(try CO2SessionsFile.load(from: file.deletingLastPathComponent()).count, 5, "a test store gets the made-up readings")
+        XCTAssertEqual(try CO2SessionsFile.load(from: file.deletingLastPathComponent()).count, 6, "a test store gets the made-up readings")
     }
 
     func testOnlyTheTwoTestStoresTakeMadeUpReadings() {

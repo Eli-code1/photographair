@@ -4,9 +4,9 @@ import IndoorAirMapperCore
 
 /// `-seedCO2SensorSpots` (debug builds): made-up readings in the demo classroom for the UI tests of the review: a
 /// running reading's sensor by the window end of the room, two past readings at one spot on the table, one past
-/// reading by the door side, one not placed, and, in a store without files, one whose position isn't finite. So three
-/// markers. Task 99 (audit TEST-2): on a store on disk they go into the room's co2-sessions.json, without the one that
-/// isn't finite (the file can't hold it, so on an iPad such a reading can't come back from disk either).
+/// reading by the door side, one not placed, and one whose position isn't finite (which the placement makes "not
+/// placed", review of task 99). So three markers. Task 99 (audit TEST-2): on a test store on disk they go into the
+/// room's co2-sessions.json.
 @MainActor
 enum CO2SensorSpotSeeder {
     static let launchArgument = "-seedCO2SensorSpots"
@@ -26,8 +26,7 @@ enum CO2SensorSpotSeeder {
                     AppLog.record("sensor", "made-up CO2 readings not seeded: not a test store")
                     return
                 }
-                let storable = made.filter { $0.placement.position.map { [$0.x, $0.y, $0.z].allSatisfy(\.isFinite) } ?? true }
-                try CO2SessionsFile.save(storable, to: directory)
+                try CO2SessionsFile.save(made, to: directory)
             } else {
                 RoomSensorModel.debugKeep(sessions: made, roomID: room.id)
             }
