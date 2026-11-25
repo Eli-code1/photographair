@@ -43,6 +43,11 @@ public protocol ProjectStoring: Sendable {
     /// Throws `roomNotFound` for a room that is gone, and never makes one. A change can't move the room to another
     /// ID or project. Returns the record before and after; nothing is written when the change changed nothing.
     func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate
+    /// Task 90, review item 3: a change that is the iPad's own bookkeeping, not something the person recorded (the
+    /// room's place name from Apple Maps). One step like `updateRoom`, but room.json keeps its modification date, and
+    /// a store that marks writes while sending is off (`ForwardingProjectStore`) doesn't mark it, so a room that
+    /// already went to the lab never looks recorded while sending was off.
+    func updateRoomBookkeeping(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate
     func deleteRoom(projectID: UUID, roomID: UUID) async throws
 
     /// Returns empty annotations if the file does not exist yet.
@@ -122,6 +127,11 @@ public enum SetAsideScanFiles {
 
 public extension ProjectStoring {
     func projectDirectoryURL(projectID: UUID) async -> URL? { nil }
+
+    /// A store without files has no dates to keep.
+    func updateRoomBookkeeping(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        try await updateRoom(projectID: projectID, roomID: roomID, change)
+    }
 
     func loadArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> Data? {
         guard let url = await artifactURL(kind, projectID: projectID, roomID: roomID) else { return nil }

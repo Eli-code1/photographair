@@ -46,9 +46,16 @@ final class SyncConsentTests: XCTestCase {
     /// Task b109: version 3 adds the iPad's location for each room scanned. The policy promises "the app asks you again
     /// before it sends anything new", so a yes to version 2 asks again, once, and nothing goes until the answer.
     func testAnAnswerToVersionTwoAsksAgainForTheLocation() {
-        XCTAssertEqual(ConsentRule.currentPolicyVersion, 3)
         XCTAssertTrue(ConsentRule.needsAsking(record(.agreed, version: 2), hasKey: true))
         XCTAssertFalse(ConsentRule.allowsSending(record(.agreed, version: 2)))
+    }
+
+    /// Task 90: version 4 says each room's location goes to Apple Maps once for its street and town, so a yes to
+    /// version 3 asks again, once, and nothing goes to the lab until the answer.
+    func testAnAnswerToVersionThreeAsksAgainForApplesLookup() {
+        XCTAssertEqual(ConsentRule.currentPolicyVersion, 4)
+        XCTAssertTrue(ConsentRule.needsAsking(record(.agreed, version: 3), hasKey: true))
+        XCTAssertFalse(ConsentRule.allowsSending(record(.agreed, version: 3)))
     }
 
     func testABuildThatCannotSendDoesNotAsk() {

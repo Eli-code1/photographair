@@ -482,7 +482,10 @@ Task b109: the room's location (where the iPad was when the room's last scan sta
 them when the app started sending them; LabKey leaves out a column the list lacks (as this document says of
 `roomFolder` above), so the rows go in without them until the owner adds them to RoomVersions: latitude (double),
 longitude (double), locationAccuracyMeters (double), locationApproximate (boolean), locationTakenAt (dateTime), all
-allowing blanks. A room without a location sends none of the five.
+allowing blanks. A room without a location sends none of the five. Task 90: room.json's `location` also holds
+`placeName` once Apple Maps gave the room's street and town (`RoomPlaceNamer`); it adds no column to RoomVersions.
+The name is the iPad's own bookkeeping (`updateRoomBookkeeping`): room.json keeps its date and nothing is marked
+while sending is off, so a room that already went never looks recorded in the off time.
 
 Task 87: a list that refuses its rows does not stop the run. The refusal is written in the flight recorder
 (`list refused list=Pictures status=400 message=<the start of what the server said>`), the other lists and the files

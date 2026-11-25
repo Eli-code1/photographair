@@ -65,7 +65,7 @@ struct RoomDetailView: View {
     /// Task b85a, b86a: what the marks of the off time say about this room, read from its folder when the
     /// screen loads and when `offMarksRevision` changes (a walk, an answer), not on every redraw (review note 7).
     @State private var offFacts = OffFacts()
-    /// Task b109: where the iPad was when the room's last scan started, shown as one label and value row.
+    /// Task b109: where the iPad was when the room's last scan started; task 90: shown by its street and town only.
     @State private var location: RoomLocation?
     /// Task b116: the iPad's answer about location, read again whenever the app becomes active.
     @State private var locationPermission: LocationPermission = .notDetermined
@@ -583,6 +583,7 @@ struct RoomDetailView: View {
                 values = loaded
             }
             location = room.location
+            nameThePlaceIfNeeded(room.location)
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
             let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID)
@@ -603,6 +604,17 @@ struct RoomDetailView: View {
         } catch {
             errorTitle = AlertTitles.roomNotLoaded
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Task 90: a room with a location and no street and town yet asks Apple Maps once, while the screen shows.
+    private func nameThePlaceIfNeeded(_ saved: RoomLocation?) {
+        guard RoomPlaceName.needsLookup(saved) else { return }
+        let store = environment.projectStore
+        Task {
+            if let named = await RoomPlaceNamer.shared.nameIfNeeded(store: store, projectID: projectID, roomID: roomID, location: saved) {
+                location = named
+            }
         }
     }
 
@@ -654,9 +666,10 @@ private struct RoomMetadataFields: View {
                     .multilineTextAlignment(.trailing)
                     .accessibilityIdentifier("room.roomNumberField")
             }
-            // Task b109: saved on its own when a scan starts, so it's shown, never edited. No row without one.
-            if let location {
-                LabeledContent(RoomLocationText.label, value: RoomLocationText.value(location))
+            // Task b109: saved on its own when a scan starts, so it's shown, never edited. Task 90: the row shows
+            // the street and town from Apple Maps; no name (offline, or Apple had none), no row.
+            if let place = RoomLocationText.value(location) {
+                LabeledContent(RoomLocationText.label, value: place)
                     .accessibilityIdentifier("room.location")
             } else if offersTurnOnLocation {
                 // Task b116 (the owner: "Turn on location should be added."): a small action in the tint, like Scan
