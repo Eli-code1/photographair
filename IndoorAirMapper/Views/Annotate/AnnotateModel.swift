@@ -1215,7 +1215,12 @@ final class AnnotateModel {
         confirmationTask?.cancel()
         confirmationTask = Task { [weak self] in
             // UI tests only: the 2 s line can be gone before a test's query starts on a slow simulator.
+            // Audit APP-5: the slow confirmation of the UI tests is read in debug builds only.
+            #if DEBUG
             let seconds = ProcessInfo.processInfo.arguments.contains("-uiTestingSlowConfirmation") ? 6 : AnnotateSaveFeedback.displaySeconds
+            #else
+            let seconds = AnnotateSaveFeedback.displaySeconds
+            #endif
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.savedConfirmation = nil

@@ -227,9 +227,12 @@ final class ScanFlowModel {
         if isLiDARSupported {
             return RoomCaptureService(sessionManager: sessionManager)
         }
+        // Audit APP-5: the stand-in scan is for debug builds only.
+        #if DEBUG
         if launchArguments.contains(MockRoomCaptureService.launchArgument) {
             return MockRoomCaptureService()
         }
+        #endif
         return nil
     }
 

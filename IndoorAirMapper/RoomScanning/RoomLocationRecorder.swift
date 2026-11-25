@@ -36,7 +36,8 @@ final class RoomLocationRecorder: NSObject {
         assert(RoomLocationSwitch.unattendedArguments.contains(DeviceSelfTest.launchArgument), "the self test must not ask")
         assert(RoomLocationSwitch.unattendedArguments.contains(IPadDriveScenario.launchArgument), "the iPad drive must not ask")
         #else
-        mode = RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: false)
+        // Audit APP-5: a release build reads no launch argument here; the location follows the person's answer only.
+        mode = .live
         #endif
         super.init()
     }
