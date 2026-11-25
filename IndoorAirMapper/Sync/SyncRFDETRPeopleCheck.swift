@@ -173,14 +173,18 @@ final class PersonDetectorModel: @unchecked Sendable {
               let scores = description.outputDescriptionsByName.first(where: { ($0.value.multiArrayConstraint?.shape.last?.intValue ?? 0) > 4 })?.key else {
             throw Unavailable(description: "unexpected inputs or outputs")
         }
-        // One practice prediction here, so the slow first one never lands in a check (task 81).
-        let side = NSNumber(value: RFDETRVentModel.inputSide)
-        let practice = try MLMultiArray(shape: [1, 3, side, side], dataType: .float32)
+        // One practice prediction here, so the slow first one never lands in a check (task 81). Task 102: on a plain mid
+        // grey picture. Core ML leaves a new MLMultiArray's memory as it was ("The contents of the object are left
+        // uninitialized; the client must initialize it."), and on Eli's iPad (build 97) the practice on that leftover
+        // memory gave no usable answer, so the model counted as failed for the whole launch.
+        let practice = try RFDETRPracticeInput.make()
         let answer = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
         // A model whose practice answer isn't usable must not judge pictures (review of 2026-11-24).
-        guard let logits = answer.featureValue(for: scores)?.multiArrayValue,
-              PicturePersonRule.bestPersonConfidence(personLogits: SyncRFDETRPeopleCheck.personLogits(of: logits)) != nil else {
-            throw Unavailable(description: "the practice prediction gave no usable answer")
+        guard let logits = answer.featureValue(for: scores)?.multiArrayValue else {
+            throw Unavailable(description: "the practice prediction gave no person scores")
+        }
+        if let reason = PicturePersonRule.unusableAnswer(personLogits: SyncRFDETRPeopleCheck.personLogits(of: logits)) {
+            throw Unavailable(description: "the practice prediction gave no usable answer: \(reason)")
         }
         return Loaded(model: model, input: input, scores: scores)
     }
