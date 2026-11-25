@@ -69,6 +69,8 @@ public enum HVACAnswerEntryBuilder {
         // Task 41: the nearest candidate need not be the vent (a part, a tile), so its print is no reference.
         var nearestFacts = facts(of: nearest, surface: score.surfaceContext, context: context)
         nearestFacts.featurePrint = nil
+        // Audit VENT-9: the room rules' own reason, when they had set it aside.
+        nearestFacts.setAsideReason = nearest.status == .seenNotShown ? nearest.setAsideReason : nil
         return HVACAnswerEntry(
             date: date, projectID: projectID, roomID: roomID, outcome: .addedByHand, assignedType: vent.type,
             facts: nearestFacts, candidateID: nearest.id,
@@ -104,6 +106,14 @@ public enum HVACAnswerEntryBuilder {
     /// small, scored low or unsteady. Anything else was offered.
     static func reason(for candidate: HVACCandidate, score: HVACCandidateScore, annotations: RoomAnnotations, roomScanCompletedAt: Date?) -> HVACAnswerHiddenReason {
         if HVACRoomMemory.rejection(near: candidate, in: annotations, roomScanCompletedAt: roomScanCompletedAt) != nil { return .rejectedBefore }
+        // Audit VENT-9: a candidate the room rules set aside was never offered.
+        if candidate.status == .seenNotShown, let setAside = candidate.setAsideReason {
+            switch setAside {
+            case .tooSmall: return .tooSmall
+            case .notSeenEnough: return .tooFewSightings
+            default: return .scoredLow
+            }
+        }
         if candidate.status != .stable { return .tooFewSightings }
         if min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.obviouslyTooSmallSideMeters { return .tooSmall }
         if score.level == .low || candidate.positionSpreadMeters > HVACDetectionConstants.maximumPositionSpreadMeters { return .scoredLow }

@@ -328,4 +328,51 @@ final class VentAuditFixTests: XCTestCase {
             XCTAssertNil(text.range(of: "detector|model|score", options: [.regularExpression, .caseInsensitive]), text)
         }
     }
+
+    // MARK: VENT-9. A vent placed by hand where the rules had hidden a candidate does not say "it was offered"
+
+    func testAHandPlacedVentWhereTheRulesHidACandidateSaysWhy() throws {
+        var hidden = inCeiling(x: 0, width: 0.6, height: 0.6, grille: 0.7, sightings: 20)
+        hidden.status = .seenNotShown
+        hidden.setAsideReason = .onFurniture
+        let vent = HVACAnnotation(
+            type: .supply, transform: try SpatialTransform(translation: SIMD3(0.02, 2.7, 0)), detectionMethod: .manual, userConfirmed: true,
+            createdAt: AnnotationEditorTestSupport.date, updatedAt: AnnotationEditorTestSupport.date,
+            provenance: AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        )
+        let entry = HVACAnswerEntryBuilder.addedByHand(
+            vent, candidates: [hidden], annotations: RoomAnnotations(roomID: UUID()), context: RoomSpatialContext(floorY: 0, ceilingY: 2.7),
+            projectID: UUID(), roomID: UUID(), date: AnnotationEditorTestSupport.date
+        )
+        XCTAssertNotEqual(entry.hiddenReason, .wasOffered, "the rules had hidden it")
+        XCTAssertEqual(entry.facts.setAsideReason, .onFurniture, "the rules' own reason is kept for the lab")
+        let decoded = try JSONCoding.decoder().decode(HVACAnswerEntry.self, from: JSONCoding.encoder().encode(entry))
+        XCTAssertEqual(decoded.facts.setAsideReason, .onFurniture)
+    }
+
+    // MARK: REV-6. A vent moved to another surface turns its direction with it
+
+    func testAVentMovedToAnotherSurfaceTurnsItsDirectionWithIt() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let down = SIMD3<Float>(0, -1, 0)
+        let saved = try await editor.addManualHVAC(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(0, 2.5, 0), normal: down), surfaceNormal: down,
+            widthMeters: 0.3, heightMeters: 0.3, trackingQuality: .normal, now: AnnotationEditorTestSupport.date
+        )
+        var withDirection = saved
+        withDirection.direction = CodableVector3(x: 0, y: -1, z: 0)
+        try await editor.updateHVAC(withDirection, now: AnnotationEditorTestSupport.date)
+        // Moved onto the west wall, facing into the room.
+        let wall = SIMD3<Float>(1, 0, 0)
+        let relocation = try XCTUnwrap(VentRelocation.relocate(withDirection, to: SIMD3(-2, 1.2, 0), normal: wall))
+        XCTAssertTrue(relocation.clearsSize)
+        try await editor.relocateHVAC(id: saved.id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal, trackingQuality: .normal, clearsSize: relocation.clearsSize, now: AnnotationEditorTestSupport.date, placementMethod: .roomModelTap)
+        let after = await editor.current.hvac
+        let moved = try XCTUnwrap(after.first)
+        XCTAssertNil(moved.widthMeters, "measured again on the new surface")
+        let direction = try XCTUnwrap(moved.direction?.simd)
+        XCTAssertGreaterThan(simd_dot(simd_normalize(direction), wall), 0.999, "straight out of the wall, as it was straight out of the ceiling")
+    }
 }

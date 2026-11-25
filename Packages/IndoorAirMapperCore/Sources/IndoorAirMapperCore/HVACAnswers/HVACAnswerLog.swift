@@ -73,6 +73,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 58: true for a candidate the user dismissed with the X on its outline during the scan.
     /// False when absent, so older files read as before.
     public var answeredDuringScan: Bool = false
+    /// Audit VENT-9: why the room rules had set the candidate aside, for a vent placed by hand where they had.
+    /// Nil otherwise, and in older entries.
+    public var setAsideReason: HVACCandidateSetAsideReason?
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -97,7 +100,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case surfaceContext, heightAboveFloorMeters, widthMeters, heightMeters, grilleScore, observationCount
         case positionSpreadMeters, planeFitErrorMeters, colorfulness, hasFrame, visionLabels, featurePrint, ventLook, shape
-        case source, seenByDetector, detectorConfidence, boxSource, answeredDuringScan
+        case source, seenByDetector, detectorConfidence, boxSource, answeredDuringScan, setAsideReason
     }
 
     public init(from decoder: Decoder) throws {
@@ -121,6 +124,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
         detectorConfidence = try container.decodeIfPresent(Double.self, forKey: .detectorConfidence)
         boxSource = try container.decodeIfPresent(HVACBoxSource.self, forKey: .boxSource)
         answeredDuringScan = try container.decodeIfPresent(Bool.self, forKey: .answeredDuringScan) ?? false
+        setAsideReason = try container.decodeIfPresent(HVACCandidateSetAsideReason.self, forKey: .setAsideReason)
     }
 
     /// Nil when neither side is known.
