@@ -140,6 +140,9 @@ public enum HVACDetectionConstants {
     /// and says so instead of silently skipping every later frame as busy. Measured detections
     /// take about 13 ms on an iPad Pro (2nd generation).
     public static let detectionTimeoutSeconds: TimeInterval = 5
+    /// Audit PIPE-3: a picture's boxes are placed only within this many seconds of the picture (`HVACPipelinePolicy.isResultTooOld`).
+    /// A plain limit, about 30 pictures: a detection takes tens of milliseconds.
+    public static let maximumResultAgeSeconds: TimeInterval = 1
     public static let highConfidenceMinimumScore = 70
     public static let mediumConfidenceMinimumScore = 45
     /// How many of a candidate's most recent observation centers `positionSpreadMeters` is

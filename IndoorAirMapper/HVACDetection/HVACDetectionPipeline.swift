@@ -471,11 +471,14 @@ final class HVACDetectionPipeline {
             stats.resultsDroppedAfterDetection += 1
             return
         }
+        // Audit PIPE-3: the corners are cast along the analyzed picture's own rays (`castAlong`), and a picture the
+        // iPad took more than a second ago is not placed at all.
+        if HVACPipelinePolicy.isResultTooOld(frameUptime: timestamp + Self.clockOrigin, now: ProcessInfo.processInfo.systemUptime) {
+            stats.resultsDroppedAfterDetection += 1
+            return
+        }
         let raycastStart = ContinuousClock.now
         for rectangle in result.rectangles {
-            // The raycasts use the newest frame, not the analyzed one, which is a few tens of
-            // milliseconds older. Slow hand movement shifts the hits by a few centimeters, well
-            // inside the tracker's merge distance.
             guard let observation = observe(rectangle.candidate, camera: camera, depth: depth, cameraPosition: cameraPosition, floorShift: floorShift, timestamp: timestamp) else { continue }
             // Task 57: a window or door frame by its size takes no tracker slot.
             // Task 59: the boxes of the detector too.
@@ -523,8 +526,8 @@ final class HVACDetectionPipeline {
         }
         var hits: [SIMD3<Float>] = []
         for corner in ImageCornerConversion.corners(of: candidate) {
-            guard case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: corner) else { return nil }
-            hits.append(TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift))
+            guard let hit = castAlong(corner, camera: camera, floorShift: floorShift) else { return nil }
+            hits.append(hit.position)
         }
         stats.rectanglesWithFourCornerHits += 1
         var observation = WorldRectangleEstimator.estimate(
@@ -556,11 +559,20 @@ final class HVACDetectionPipeline {
             return observation
         }
         guard let center = ImageCornerConversion.center(of: candidate),
-              case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: center) else { return nil }
+              let hit = castAlong(center, camera: camera, floorShift: floorShift) else { return nil }
         return HVACDetectorBoxPlacement.observation(
-            ofBox: candidate, centerHit: TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift), surfaceNormal: hit.normal,
-            camera: camera, timestamp: timestamp
+            ofBox: candidate, centerHit: hit.position, surfaceNormal: hit.normal, camera: camera, timestamp: timestamp
         )
+    }
+
+    /// Audit PIPE-3: a point of the analyzed picture cast along that picture's own ray, not from the newest pose. The
+    /// camera is in the scan's numbers (task 95's review, Low 2), so the ray goes back into the session's numbers for
+    /// the raycast and the hit comes back into the scan's.
+    private func castAlong(_ point: CGPoint, camera: CapturedCamera, floorShift: Double) -> (position: SIMD3<Float>, normal: SIMD3<Float>?)? {
+        guard let ray = camera.ray(throughNormalizedImagePoint: SIMD2(Float(point.x), Float(point.y))) else { return nil }
+        let sessionOrigin = ray.origin + SIMD3(0, Float(floorShift.isFinite ? floorShift : 0), 0)
+        guard case .success(let hit) = raycaster.candidateRaycast(origin: sessionOrigin, direction: ray.direction) else { return nil }
+        return (TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift), hit.normal)
     }
 
     /// Corner mapping proof: the image center of the rectangle, mapped the same way as the corners,
