@@ -38,6 +38,21 @@ final class ShortInactiveMomentTests: XCTestCase {
         XCTAssertEqual(verdict, .watchUntil(100.5 + CameraLiveness.watchAfterComingBackSeconds))
     }
 
+    /// Review 2 of task 100, finding A: the return's read is the watch's first look, so a frame already older than the
+    /// stall limit there is a stall. About 0.6 s inactive, the camera stopped 0.25 s in: the frame is 0.38 s old at the
+    /// return, from after the margin, and a restarted camera could deliver a fresh one before a late first look.
+    func testAFrameAlreadyStalledAtTheReturnIsAnInterruption() {
+        XCTAssertEqual(
+            CameraLiveness.verdictWhenActiveAgain(framesSeenWhileInactive: false, newestFrameTimestamp: 100.25, inactiveSince: inactiveSince, now: 100.63),
+            .interrupted
+        )
+        // Just under the stall limit it is still watched.
+        XCTAssertEqual(
+            CameraLiveness.verdictWhenActiveAgain(framesSeenWhileInactive: false, newestFrameTimestamp: 100.40, inactiveSince: inactiveSince, now: 100.63),
+            .watchUntil(100.63 + CameraLiveness.watchAfterComingBackSeconds)
+        )
+    }
+
     func testNoFrameOrAFrameAheadOfTheClockIsAnInterruption() {
         XCTAssertEqual(
             CameraLiveness.verdictWhenActiveAgain(framesSeenWhileInactive: false, newestFrameTimestamp: nil, inactiveSince: inactiveSince, now: 100.1),

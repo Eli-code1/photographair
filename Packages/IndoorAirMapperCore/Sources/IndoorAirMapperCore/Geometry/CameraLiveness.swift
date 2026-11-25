@@ -109,6 +109,9 @@ public enum CameraLiveness {
         if framesSeenWhileInactive { return .keptRunning }
         guard let timestamp = newestFrameTimestamp, timestamp.isFinite, inactiveSince.isFinite, now.isFinite else { return .interrupted }
         let age = now - timestamp
+        // Review 2 of task 100, finding A: the return's read is the watch's first look, so a frame already older than
+        // the stall limit is a stall now, before a restarted camera could deliver a fresh one to a late first look.
+        if age > stallAfterComingBackSeconds { return .interrupted }
         let isYoung = age <= runningFrameAgeSeconds && age >= -largestSecondsAheadOfTheClock
         if isYoung || framesKeptComing(newestFrameTimestamp: timestamp, inactiveSince: inactiveSince, now: now) {
             return .watchUntil(now + watchAfterComingBackSeconds)
