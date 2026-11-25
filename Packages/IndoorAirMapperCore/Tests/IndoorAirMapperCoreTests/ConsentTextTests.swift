@@ -204,6 +204,9 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(text.contains("whether it was approximate, when, and the street and town Apple Maps gives for it."), "a row of what we collect")
         XCTAssertTrue(text.contains("- Apple, which gets each room's location once to give its street and town."), "who can see it")
         XCTAssertFalse(text.contains("sends it to no one else"))
+        // Review of task 90, item 1: a no still sends each room's location to Apple Maps, so "nothing" is to the lab.
+        XCTAssertFalse(text.contains("If you don't agree, nothing is sent."), "untrue now")
+        XCTAssertTrue(text.contains("- If you don't agree, nothing is sent to the lab. A no is never sent either."))
         XCTAssertFalse(text.contains("Apple Maps Server"), "no server names")
     }
 

@@ -29,7 +29,7 @@ Scan only rooms you're allowed to scan, and tell the people in the room before y
 The first time the app opens, it asks whether to send what you record to the lab. Until you agree, nothing goes to the lab.
 
 - If you agree, the app sends on its own, including what's already on the iPad. It also sends a small record of your answer (the policy's version, the date, the iPad ID and the app's version), so we can show who agreed and when.
-- If you don't agree, nothing is sent. A no is never sent either.
+- If you don't agree, nothing is sent to the lab. A no is never sent either.
 - You can turn sending off or on at any time in Settings, under Sync. What you record while sending is off stays on the iPad unless you choose to send it.
 - If this policy changes, the app asks again and sends nothing new until you answer.
 
