@@ -259,3 +259,42 @@ final class SamplerTypeSpellingTests: XCTestCase {
         XCTAssertNil(SamplerMount.body(forSamplerType: "Other").size)
     }
 }
+
+/// Audit PRES-10 (task 96): typed positions.
+final class TypedPositionAuditTests: XCTestCase {
+    private let posix = Locale(identifier: "en_US_POSIX")
+
+    func testAPositionFarOutsideAnyRoomIsRefused() {
+        var form = ReviewPositionForm(position: SIMD3(1.25, 0.8, 2), locale: posix)
+        form.xText = "125"
+        XCTAssertNotNil(form.issue(locale: posix), "125 typed for 1.25")
+        form.xText = "-12.5"
+        XCTAssertNil(form.issue(locale: posix), "a big room is fine")
+    }
+
+    func testAnUntouchedFormHasNoIssue() {
+        var form = ReviewPositionForm(position: SIMD3(1.25, 0.8, 2), locale: posix)
+        form.xText = "１.２５"
+        let untouched = ReviewPositionForm(position: SIMD3(1.25, 0.8, 2), locale: posix)
+        XCTAssertNil(untouched.issue(locale: Locale(identifier: "ar_EG")), "Save stays on when the hidden fields weren't edited")
+        XCTAssertNotNil(form.issue(locale: posix))
+    }
+
+    func testAnEditedPositionThatCantBeUsedIsAnErrorNotASilentSave() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        let sampler = try await editor.addSampler(
+            values: SamplerFormValues(samplerID: "S-1", samplerType: "Apollo"), transform: try AnnotationEditorTestSupport.transform(x: 1),
+            surfaceNormal: nil, provenance: AnnotationEditorTestSupport.manualProvenance, now: AnnotationEditorTestSupport.date
+        )
+        let values = ReviewSamplerForm.values(from: sampler, locale: posix)
+        var position = ReviewPositionForm(position: sampler.transform.position, locale: posix)
+        position.xText = "1e39"
+        do {
+            try await editor.applySamplerEdit(id: sampler.id, values: values, originalValues: values, position: position, locale: posix, now: AnnotationEditorTestSupport.date)
+            XCTFail("a number too large for a position must not close the sheet as if saved")
+        } catch {}
+    }
+}

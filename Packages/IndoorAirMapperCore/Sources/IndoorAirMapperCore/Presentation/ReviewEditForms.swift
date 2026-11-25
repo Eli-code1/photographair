@@ -24,14 +24,30 @@ public struct ReviewPositionForm: Equatable, Sendable {
         [xText, yText, zText] != originalTexts
     }
 
+    /// Audit PRES-10: no room reaches this far from where its scan started, so a coordinate farther is a typing slip
+    /// ("125" for "1.25").
+    public static let maximumCoordinateMeters: Double = 50
+
     public func parsedPosition(locale: Locale = .current) -> SIMD3<Float>? {
         let values = [xText, yText, zText].compactMap { LocalizedNumberParser.parseMeters($0, locale: locale) }
-        guard values.count == 3 else { return nil }
+        guard values.count == 3, values.allSatisfy({ abs($0) <= Self.maximumCoordinateMeters }) else { return nil }
         return SIMD3<Float>(Float(values[0]), Float(values[1]), Float(values[2]))
     }
 
+    /// Audit PRES-10: only an edited position can have an issue, so Save stays on when the fields are hidden or untouched.
     public func issue(locale: Locale = .current) -> String? {
-        parsedPosition(locale: locale) == nil ? Self.issueMessage : nil
+        guard isEdited else { return nil }
+        return parsedPosition(locale: locale) == nil ? Self.issueMessage : nil
+    }
+
+    /// Audit PRES-10: nil when nothing was edited; an edited position that can't be used throws, so the save says so
+    /// instead of closing as if it had saved.
+    public func editedTransform(from original: SpatialTransform, locale: Locale = .current) throws -> SpatialTransform? {
+        guard isEdited else { return nil }
+        guard let moved = movedTransform(from: original, locale: locale) else {
+            throw PersistenceError.invalidData(reason: Self.issueMessage)
+        }
+        return moved
     }
 
     /// The original transform with only its position replaced, or nil when nothing was edited or
