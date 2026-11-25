@@ -358,9 +358,15 @@ final class ScanFindingsTests: XCTestCase {
         let model = classroom()
         let samples = walls(model) + level(97, at: -0.357, model) + level(300, at: 0, model) + level(80, at: 0.74, model)
         let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: model)
-        XCTAssertEqual(result.floorFoundMeters ?? 0, -0.349, accuracy: 0.01)
-        XCTAssertEqual(result.floorLowestMeters ?? 0, -0.357, accuracy: 0.001)
-        XCTAssertEqual(result.floorHighestMeters ?? 0, -0.341, accuracy: 0.001)
+        // Changed with task 91. Before, the 97 samples at -0.357 m were the lowest level with
+        // 20 samples and so the floor (found -0.349, lowest -0.357, highest -0.341), although
+        // 300 lay at the floor of the room model. Steps going down and the reflections of a
+        // glossy floor lie lower and are real, so now the level at the floor of the room model
+        // is the floor whenever it has 20 samples, and the lower level is counted under it.
+        XCTAssertEqual(result.floorFoundMeters ?? 1, 0.008, accuracy: 0.01)
+        XCTAssertEqual(result.floorLowestMeters ?? 1, 0, accuracy: 0.001)
+        XCTAssertEqual(result.floorHighestMeters ?? 1, 0.016, accuracy: 0.001)
+        XCTAssertEqual(result.underFloorSampleCount, 97)
         XCTAssertEqual(result.samplesAtModelFloorCount, 300)
         XCTAssertEqual(
             ScanAlignmentCheck.upFacingHeights(of: samples, geometry: model),
