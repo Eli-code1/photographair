@@ -1,0 +1,19 @@
+{
+  "entries" : [
+    {
+      "assignedType" : "supply",
+      "date" : "2026-11-18T11:06:40Z",
+      "facts" : {
+        "answeredDuringScan" : false,
+        "heightMeters" : 0.6,
+        "surfaceContext" : "ceiling",
+        "widthMeters" : 0.6
+      },
+      "id" : "12356DED-05AA-4BE2-8B95-304D8CA4EF1B",
+      "outcome" : "confirmed",
+      "projectID" : "B3D13A10-0000-4000-8000-000000000001",
+      "roomID" : "B3D13A10-0000-4000-8000-000000000002"
+    }
+  ],
+  "schemaVersion" : 3
+}

@@ -2,7 +2,7 @@ import XCTest
 
 /// The raw pictures for the App Store product page (2026-11-16), taken on the demo project with made-up
 /// readings, so no one's real rooms show. It runs only when STORE_SCREENSHOT_DIR is set (TEST_RUNNER_ in
-/// front of it on the command line); the full suite skips it. The store is in memory, so nothing is sent.
+/// front of it on the command line); the full suite skips it. The store is a temporary one with no key, so nothing is sent.
 @MainActor
 final class StoreScreenshotsUITests: XCTestCase {
     override func setUp() {
@@ -38,7 +38,7 @@ final class StoreScreenshotsUITests: XCTestCase {
             throw XCTSkip("The store pictures are taken only when STORE_SCREENSHOT_DIR is set.")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + extra
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + extra
         app.launch()
         XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitUntilExists(timeout: 20))
         return app

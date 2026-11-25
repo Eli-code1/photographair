@@ -66,7 +66,7 @@ public protocol RoomModelExporting: Sendable {
 public enum RoomModelExportText {
     public static let buttonTitle = "Export 3D Models Only"
     public static let explanation = "One .usdz file per room with the shape of the room only, "
-        + "without samplers, vents, photos, notes, or data files."
+        + "without samplers, vents, pictures, notes, or data files."
 
     public static let annotatedButtonTitle = "Export 3D Models With Samplers and Vents"
     public static let annotatedExplanation = "One .usdz file per room with the room and its samplers, vents, "

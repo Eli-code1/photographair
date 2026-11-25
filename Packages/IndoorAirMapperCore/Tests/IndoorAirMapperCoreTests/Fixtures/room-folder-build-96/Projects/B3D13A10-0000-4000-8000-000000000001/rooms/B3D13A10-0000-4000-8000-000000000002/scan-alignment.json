@@ -1,0 +1,28 @@
+{
+  "acknowledgedUnchecked" : false,
+  "checkedAt" : "2026-11-18T11:06:40Z",
+  "result" : {
+    "agreeingCount" : 21,
+    "anchorSampleCount" : 0,
+    "depthSampleCount" : 0,
+    "directions" : [
+
+    ],
+    "facingNoWallCount" : 0,
+    "floorSampleCount" : 0,
+    "floorWasJudged" : false,
+    "furnitureSampleCount" : 0,
+    "ignoredSampleCount" : 25,
+    "medianDistanceMeters" : 0.04,
+    "ruleVersion" : 1,
+    "sampleCount" : 60,
+    "samplesAtModelFloorCount" : 0,
+    "underFloorSampleCount" : 0,
+    "verdict" : "aligned",
+    "wallDirectionCount" : 0,
+    "wallDirectionsHardlySeenCount" : 0
+  },
+  "roomID" : "B3D13A10-0000-4000-8000-000000000002",
+  "schemaVersion" : 1,
+  "userOverride" : false
+}

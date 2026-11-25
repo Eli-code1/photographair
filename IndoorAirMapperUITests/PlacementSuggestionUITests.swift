@@ -15,7 +15,7 @@ final class PlacementSuggestionUITests: XCTestCase {
 
     func testPlacementTestScreenRunsOnTheDemoRoom() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingShowsDeveloper"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-uiTestingShowsDeveloper"]
         app.launch()
         XCTAssertTrue(element("projects.settingsButton", in: app).waitUntilExists(timeout: 10))
         element("projects.settingsButton", in: app).tap()

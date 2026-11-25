@@ -27,8 +27,18 @@ public enum ScanFailureCause: Equatable, Sendable {
             return .roomProcessingFailed(reason: "not enough of the room was scanned")
         case .internalError:
             return .roomProcessingFailed(reason: "the room scanner reported an internal error")
-        case .other(let text):
-            return .roomProcessingFailed(reason: text)
+        case .other:
+            // Audit PRES-13: Apple's own words could say anything ("tracking" too), so the screen has the app's.
+            return .roomProcessingFailed(reason: Self.unknownReason)
         }
+    }
+
+    /// The app's words for an error it has no words for.
+    public static let unknownReason = "the room scanner stopped"
+
+    /// Apple's own text of an error the app has no words for, for the flight recorder only. Nil for the others.
+    public var recorderText: String? {
+        if case .other(let text) = self { return text }
+        return nil
     }
 }

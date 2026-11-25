@@ -85,9 +85,13 @@ struct SettingsView: View {
                         Text(SyncUITestStub.summary)
                             .font(.caption2)
                             .accessibilityIdentifier("settings.syncStubSends")
-                        Text(SyncUITestStub.requestSummary)
+                        // Task 99 (audit TEST-6): every request by method, and the rows by list.
+                        Text(SyncUITestStub.requestsSummary)
                             .font(.caption2)
                             .accessibilityIdentifier("settings.syncStubRequests")
+                        Text(SyncUITestStub.listsSummary)
+                            .font(.caption2)
+                            .accessibilityIdentifier("settings.syncStubLists")
                     }
                     #endif
                     if sync.consentAllowsSending {

@@ -6,7 +6,7 @@ public enum AnnotateMessageTitle {
     public static let ventMoved = "Vent Moved"
     public static let couldNotRead = "Couldn't Read"
     public static let notSaved = "Not Saved"
-    public static let noPhoto = "No Photo Taken"
+    public static let noPhoto = "No Picture Taken"
 }
 
 /// The camera screen's message with its title. Review of task 95, Low 4: the title is chosen where the message is set,
@@ -37,7 +37,7 @@ public enum AnnotateSaveFailure {
         if let persistence = error as? PersistenceError, let text = persistence.errorDescription {
             switch persistence {
             // Without the file's name, which is a word of the machinery ("annotations.json").
-            case .invalidData:
+            case .invalidData, .itemGone:
                 return text
             case .writeFailed(_, let reason):
                 return lead + " (" + reason + "): the room is still saved as it was. Check that the iPad has free storage, then try again."

@@ -101,7 +101,12 @@ public enum SyncStatus: Equatable, Sendable {
     /// The person chose not to send (or hasn't answered the current policy).
     case notSending
     case held(SyncHold, filesLeft: Int)
+    /// Review of task 99: held before this launch counted the files, or after a run that stopped: the hold's own
+    /// line, without a count ("Waiting for a connection").
+    case heldUncounted(SyncHold)
     case sending(filesLeft: Int)
+    /// Second review of task 99 (M4): sending, or about to, before this run has counted the files: "Sending", no count.
+    case sendingUncounted
     case tryingAgain(filesLeft: Int)
     case everythingSent
     /// Task 87: the lab refused the last send (a list, a file, the key). It tries again.
@@ -112,17 +117,32 @@ public enum SyncStatus: Equatable, Sendable {
 
     /// `lastRefused`: the last run ended with a refusal of the lab. It wins over "Everything sent"
     /// and "trying again soon", never over a hold that names what the person can change.
-    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool, lastRefused: Bool = false) {
-        let nothingLeft: SyncStatus = lastRefused ? .labRefused : .everythingSent
+    ///
+    /// `counted`: this launch has counted the files (`SyncPlan.make` ran). Until then 0 files left means nothing.
+    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool, lastRefused: Bool = false, counted: Bool = true) {
+        // Task 99 (audit TEST-6): a run that stopped before it counted the files (the key refused at the first request,
+        // no connection) leaves 0 files left, and that never reads as "Everything sent".
+        let nothingLeft: SyncStatus = lastRefused ? .labRefused : failedBefore ? .tryingAgain(filesLeft: 0) : .everythingSent
+        // Review of task 99: under a hold, with nothing counted or after a run that stopped, the hold's own line comes
+        // first (it names what the person can change), without a count.
+        let notKnown = !lastRefused && (failedBefore || !counted)
         switch hold {
         case .notSetUp: self = .notSetUp
         case .noConsent: self = .notSending
         case .paused: self = .paused
-        case .wiFiOnly: self = filesLeft == 0 ? nothingLeft : .waitingForWiFi
-        case .some(let reason): self = filesLeft == 0 ? nothingLeft : .held(reason, filesLeft: filesLeft)
+        case .wiFiOnly: self = filesLeft == 0 && !notKnown ? nothingLeft : .waitingForWiFi
+        case .some(let reason): self = filesLeft > 0 ? .held(reason, filesLeft: filesLeft) : notKnown ? .heldUncounted(reason) : nothingLeft
         case nil:
-            if isSending { self = .sending(filesLeft: filesLeft) } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = .everythingSent } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
+            // Second review of task 99 (M4): not counted yet, so no count and never "Everything sent" (a save waits a few
+            // seconds for its run); a run that stopped or was refused keeps its own line.
+            if isSending { self = counted ? .sending(filesLeft: filesLeft) : .sendingUncounted } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = !counted && !failedBefore ? .sendingUncounted : nothingLeft } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
         }
+    }
+
+    /// Review of task 99: the saved work left at launch says the last run stopped (or was held) before it finished.
+    /// Only until this launch has counted the files: from then on, this launch knows.
+    public static func lastRunStopped(savedAtLaunch: SyncWorkLeft, counted: Bool) -> Bool {
+        !counted && !savedAtLaunch.isEmpty
     }
 
     /// Task b114: never "Everything sent" while pictures wait for a check (`PictureCheckReminder.total`). Every other

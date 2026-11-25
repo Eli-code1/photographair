@@ -45,8 +45,8 @@ final class AnnotateTextsAuditTests: XCTestCase {
 
     /// Review of task 100, item 5: the owner asked for fewer colons; two short sentences read better here.
     func testThePhotoMessagesHaveNoColon() {
-        XCTAssertEqual(AnnotateMarkingTexts.noPhotoCameraOff, "The camera isn't running, so no photo was taken. Wait until the camera view shows, then try again.")
-        XCTAssertEqual(AnnotateMarkingTexts.photoNotMade, "The iPad couldn't make the photo, so nothing was saved. The room is still saved, so try again.")
+        XCTAssertEqual(AnnotateMarkingTexts.noPhotoCameraOff, "The camera isn't running, so no picture was taken. Wait until the camera view shows, then try again.")
+        XCTAssertEqual(AnnotateMarkingTexts.photoNotMade, "The iPad couldn't make the picture, so nothing was saved. The room is still saved, so try again.")
     }
 
     /// The camera screen's photo messages and aim hints are written in the package, so the word tests read them.

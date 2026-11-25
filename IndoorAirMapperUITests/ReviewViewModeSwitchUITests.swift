@@ -22,7 +22,7 @@ final class ReviewViewModeSwitchUITests: XCTestCase {
 
     func testThreeDAfterTopSwitchesBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         element("projects.card.Demo Classroom", in: app).tap()
         let room = element("project.viewRoom.Classroom 101", in: app)

@@ -57,7 +57,7 @@ final class ScanVentDismissUITests: XCTestCase {
 
     func testTheListFoldsWhatWasDismissedAndBringBackOffersItAgain() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedDismissedCandidate"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-seedDismissedCandidate"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 15))

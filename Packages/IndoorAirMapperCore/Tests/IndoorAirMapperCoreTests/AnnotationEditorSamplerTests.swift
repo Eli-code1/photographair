@@ -146,7 +146,7 @@ class AnnotationEditorSamplerTests: AnnotationEditorStoreTestCase {
         XCTAssertEqual(moved.updatedAt, movedAt)
     }
 
-    func testDeletingUnknownSamplerIDThrowsInvalidDataAndChangesNothing() async throws {
+    func testDeletingUnknownSamplerIDSaysItIsGoneAndChangesNothing() async throws {
         let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
@@ -157,7 +157,7 @@ class AnnotationEditorSamplerTests: AnnotationEditorStoreTestCase {
             try await editor.deleteSampler(id: UUID())
             XCTFail("expected an error")
         } catch {
-            guard case .invalidData = error as? PersistenceError else {
+            guard case .itemGone = error as? PersistenceError else {
                 return XCTFail("got \(error)")
             }
         }

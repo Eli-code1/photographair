@@ -21,8 +21,9 @@ final class ScanFailureCauseTests: XCTestCase {
         }
     }
 
-    func testAnUnknownErrorKeepsItsOwnText() {
-        XCTAssertEqual(ScanFailureCause.other("The operation couldn’t be completed.").scanError, .roomProcessingFailed(reason: "The operation couldn’t be completed."))
+    /// Audit PRES-13: Apple's own text stays out of the screen (it goes to the flight recorder).
+    func testAnUnknownErrorIsSaidInTheAppsWords() {
+        XCTAssertEqual(ScanFailureCause.other("The operation couldn’t be completed.").scanError, .roomProcessingFailed(reason: "the room scanner stopped"))
     }
 
     func testTheWholeMessageSaysTheReasonThatTheProjectIsSavedAndWhatToDo() throws {

@@ -1,0 +1,181 @@
+{
+  "schemaVersion" : 1,
+  "sessions" : [
+    {
+      "air" : {
+        "airChangedAt" : [
+
+        ],
+        "airChangedSources" : [
+
+        ],
+        "airCleanerRunning" : false,
+        "estimate" : {
+          "airChangesPerHour" : [
+            2.0481469244986363
+          ],
+          "exhalationRate" : 0.4305407410352151,
+          "exposedPeople" : 19,
+          "fitsTheReadings" : true,
+          "infectionRiskPercent" : 0.5943089606401191,
+          "litersPerSecond" : [
+            81.9258834908292
+          ],
+          "modelVersion" : "CAiMIRA 4.19.0",
+          "readingsUsed" : 120,
+          "rootMeanSquarePPM" : 2.8078289519050417,
+          "volumeCubicMeters" : 144.0000114440918
+        },
+        "exchange" : {
+          "backgroundPPM" : 430.35085963451394,
+          "fit" : {
+            "backgroundBounds" : [
+              380,
+              494.4474202389755
+            ],
+            "backgroundOnBound" : false,
+            "backgroundPPM" : 430.35085963451394,
+            "points" : 14,
+            "rSquared" : 0.9999969409909507,
+            "rangeIsOpen" : false,
+            "ratePerHour" : 1.9997088510794858,
+            "rateRange" : [
+              1.9935047916106938,
+              2.0059322184295785
+            ],
+            "residualCorrelation" : 0,
+            "rootMeanSquarePPM" : 0.23911207035280987,
+            "startExcessPPM" : 506.03762439241734
+          },
+          "incomingAir" : "outdoorLike",
+          "infectionRiskPercent" : 0.6004044457123263,
+          "meanNoisePPM" : 1.0095802578863864,
+          "method" : "fallAfterEveryoneLeft",
+          "minuteCarry" : 0.9,
+          "minuteNoisePPM" : 3.1450695413615257,
+          "monitorNearPeople" : false,
+          "peopleDuringFall" : 0,
+          "quality" : "good",
+          "ratePerHour" : 1.9997088510794858,
+          "rateRange" : [
+            1.9935047916106938,
+            2.0059322184295785
+          ],
+          "reasons" : [
+
+          ],
+          "setAsides" : [
+
+          ],
+          "settleSkipMinutes" : 15.00218393482899,
+          "stretch" : {
+            "duration" : 4080,
+            "start" : "2026-11-18T08:57:00Z"
+          },
+          "timeConstantsCovered" : 2.266336697890084,
+          "volumeCubicMeters" : 144.0000114440918,
+          "wholeReadingFit" : {
+            "backgroundOnBound" : false,
+            "backgroundPPM" : 429.66402319379824,
+            "breathingOnBound" : false,
+            "litersPerSecond" : 79.74019800160882,
+            "perPersonLitersPerSecond" : 0.004997005870495166,
+            "perPersonRange" : [
+              0.0032,
+              0.0053
+            ],
+            "points" : 24,
+            "rSquared" : 0.9999983490025907,
+            "rangeIsOpen" : false,
+            "ratePerHour" : 1.9935047916106938,
+            "rateRange" : [
+              1.9935047916106938,
+              1.9935047916106938
+            ],
+            "rootMeanSquarePPM" : 0.3453776455789812,
+            "startPPM" : 621.2433011763957,
+            "stretch" : {
+              "duration" : 7140,
+              "start" : "2026-11-18T08:06:00Z"
+            }
+          }
+        },
+        "peopleChanges" : [
+          {
+            "at" : "2026-11-18T08:01:00Z",
+            "people" : 20
+          },
+          {
+            "at" : "2026-11-18T08:41:00Z",
+            "people" : 0,
+            "timeSource" : "typed"
+          }
+        ],
+        "riseAnswer" : {
+          "incomingAir" : "unclear",
+          "method" : "riseAfterPeopleCame",
+          "monitorNearPeople" : false,
+          "peopleDuringFall" : 0,
+          "quality" : "none",
+          "reasons" : [
+            "noSettledRise"
+          ],
+          "riskLeftOut" : "noRate",
+          "setAsides" : [
+
+          ],
+          "settleSkipMinutes" : 0,
+          "volumeCubicMeters" : 144.0000114440918,
+          "wholeReadingFit" : {
+            "backgroundOnBound" : false,
+            "backgroundPPM" : 429.66402319379824,
+            "breathingOnBound" : false,
+            "litersPerSecond" : 79.74019800160882,
+            "perPersonLitersPerSecond" : 0.004997005870495166,
+            "perPersonRange" : [
+              0.0032,
+              0.0053
+            ],
+            "points" : 24,
+            "rSquared" : 0.9999983490025907,
+            "rangeIsOpen" : false,
+            "ratePerHour" : 1.9935047916106938,
+            "rateRange" : [
+              1.9935047916106938,
+              1.9935047916106938
+            ],
+            "rootMeanSquarePPM" : 0.3453776455789812,
+            "startPPM" : 621.2433011763957,
+            "stretch" : {
+              "duration" : 7140,
+              "start" : "2026-11-18T08:06:00Z"
+            }
+          }
+        },
+        "roughAnswerUsed" : false
+      },
+      "id" : "B3D13A10-0000-4000-8000-000000000050",
+      "logReadAt" : "2026-11-18T10:06:00Z",
+      "notes" : "A sample reading with made-up numbers, to show what a finished reading looks like.",
+      "placement" : {
+        "heightMeters" : 1.1
+      },
+      "purpose" : "spot-reading",
+      "quality" : {
+        "breath" : 0,
+        "flagged" : 0,
+        "gap" : 0,
+        "kept" : 120,
+        "minutesRun" : 125,
+        "moved" : 0,
+        "settling" : 5,
+        "stuck" : 0
+      },
+      "roomID" : "B3D13A10-0000-4000-8000-000000000002",
+      "sensorID" : "Sample sensor",
+      "sensorIntervalSeconds" : 60,
+      "startedAt" : "2026-11-18T08:01:00Z",
+      "stoppedAt" : "2026-11-18T10:06:00Z"
+    }
+  ]
+}

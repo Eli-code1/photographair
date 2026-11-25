@@ -3,7 +3,7 @@ import XCTest
 /// A paced walk for the owner's demo video (2026-11-10): open a room, check its pictures, keep one on the
 /// iPad, and finish. It runs only when DEMO_VIDEO_MARKS is set (TEST_RUNNER_ in front of it on the command
 /// line), and writes the time of each step there so the video's captions line up. The pictures are the
-/// made-up ones of `-seedPictureReview`, and the store is in memory, so nothing is sent anywhere.
+/// made-up ones of `-seedPictureReview`, and the store is a temporary one with no key, so nothing is sent anywhere.
 @MainActor
 final class DemoVideoUITests: XCTestCase {
     private var marks: [[String: Any]] = []
@@ -30,7 +30,7 @@ final class DemoVideoUITests: XCTestCase {
             throw XCTSkip("The demo walk runs only for the demo video (DEMO_VIDEO_MARKS).")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedPictureReview", "-seedPictureReviewGroups"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedPictureReview", "-seedPictureReviewGroups"]
         app.launch()
 
         let card = element("projects.card.Demo Classroom", in: app)

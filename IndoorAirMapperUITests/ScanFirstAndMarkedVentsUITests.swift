@@ -25,7 +25,7 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
 
     private func openProject(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + arguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + arguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 15))

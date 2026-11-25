@@ -34,7 +34,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
     /// Demo room, Add, Air Sampler, Apollo, Suggest a Spot.
     private func openSuggestions() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

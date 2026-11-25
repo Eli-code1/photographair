@@ -10,6 +10,10 @@ import IndoorAirMapperCore
     private let monitor = NWPathMonitor()
     private var path: NWPath?
     var onChange: (() -> Void)?
+    #if DEBUG
+    /// Second review of task 99 (app unit tests): no link at all, as at a site with no connection.
+    var forcesNoConnection = false
+    #endif
 
     init() {
         UIDevice.current.isBatteryMonitoringEnabled = true
@@ -38,6 +42,12 @@ import IndoorAirMapperCore
         )
         // Task 88 (code audit SYNC-7): a phone's hotspot is Wi-Fi to the iPad and expensive to iOS.
         conditions.expensive = path?.isExpensive == true
+        #if DEBUG
+        if forcesNoConnection {
+            conditions.onWiFi = false
+            conditions.onCellular = false
+        }
+        #endif
         return conditions
     }
 }

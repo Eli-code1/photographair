@@ -292,6 +292,27 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertTrue(text.contains("\"heightMeters\" : 1.1"), text)
     }
 
+    /// Review of task 99: a camera placement that isn't a number (NaN, infinite) is "not placed" where it is made, so
+    /// the sessions file can always be saved (the encoder refuses NaN, and one such session would stop every later save).
+    func testAPlacementThatIsNotANumberIsNotPlacedAndTheFileSaves() throws {
+        let notANumber = CO2SensorPlacement(position: CodableVector3(x: .nan, y: 1, z: 0), heightMeters: 1.1)
+        XCTAssertFalse(notANumber.isPlaced)
+        XCTAssertEqual(notANumber.heightMeters, 1.1, "the height typed stays")
+        XCTAssertFalse(CO2SensorPlacement(position: CodableVector3(x: 0, y: .infinity, z: 0), heightMeters: nil).isPlaced)
+        XCTAssertNil(CO2SensorPlacement(position: nil, heightMeters: .nan).heightMeters)
+        XCTAssertTrue(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: nil).isPlaced)
+
+        let session = CO2Session(roomID: UUID(), sensorID: "Aranet4 1A2B3", purpose: .spotReading, startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                                 placement: notANumber, notes: "")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("co2-sessions-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try CO2SessionsFile.save([session], to: folder)
+        let loaded = try XCTUnwrap(try CO2SessionsFile.load(from: folder).first)
+        XCTAssertFalse(loaded.placement.isPlaced, "it reads back not placed")
+        XCTAssertEqual(loaded.placement.heightMeters, 1.1)
+    }
+
     func testAFutureSessionsFileIsHeldInPlace() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("co2-sessions-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

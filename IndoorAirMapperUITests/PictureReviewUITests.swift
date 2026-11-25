@@ -161,7 +161,7 @@ final class PictureReviewUITests: XCTestCase {
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))
         XCTAssertEqual(element("pictureReview.group.vent", in: app).label, "Vent pictures")
-        XCTAssertEqual(element("pictureReview.group.photo", in: app).label, "Your photos")
+        XCTAssertEqual(element("pictureReview.group.photo", in: app).label, "Your pictures")
         XCTAssertEqual(element("pictureReview.group.scan", in: app).label, "Scan pictures")
         let tiles = app.buttons.matching(identifier: "pictureReview.tile")
         XCTAssertEqual(tiles.count, 5)

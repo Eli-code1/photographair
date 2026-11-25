@@ -60,6 +60,72 @@ final class SettingsUITests: XCTestCase {
         attachScreenshot("storage-warning-banner", of: app)
     }
 
+    /// Task 99 (audit TEST-6): a key the lab refuses (401) and no connection stop the run at its first request,
+    /// before the files are counted. The status line says what happened, never "Everything sent": the lab refused the
+    /// key, or the send didn't finish.
+    func testAKeyTheLabRefusesSaysTheLabDidNotTakeIt() {
+        assertARunThatStopsSaysSo(answer: "401", line: "The lab didn't take the last send, so the iPad will try again.")
+    }
+
+    /// Review of task 99: a key that may not add, as the lab answers it. The token is handed out (whoami 200), and every
+    /// row, file and look is refused with 403, so nothing is marked sent and the run stops.
+    func testAKeyTheLabForbidsSaysTheLabDidNotTakeIt() {
+        let requests = assertARunThatStopsSaysSo(answer: "403", line: "The lab didn't take the last send, so the iPad will try again.")
+        XCTAssertTrue(requests.contains("GET="), "the token was asked for: \(requests)")
+        XCTAssertTrue(requests.contains("POST="), "the run got past the token: \(requests)")
+    }
+
+    /// The token itself refused with 403: the run stops at its first request.
+    func testATokenTheLabForbidsSaysTheLabDidNotTakeIt() {
+        let requests = assertARunThatStopsSaysSo(answer: "403-all", line: "The lab didn't take the last send, so the iPad will try again.")
+        XCTAssertFalse(requests.contains("POST="), "nothing after the token: \(requests)")
+    }
+
+    /// Second review of task 99 (M3): a Submitter key, the likely case on the real lab. Rows and new files go; the
+    /// project's file, which the lab already holds, gets 403 for its PUT and 403 for the look, so it stays pending and
+    /// the screen never says "Everything sent".
+    func testAFileTheLabHoldsStaysPendingForAKeyThatMayOnlyAdd() {
+        let app = launch(extraArguments: ["-seedDemoProject", "-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabAnswers", "submitter", "-uiTestingStubShowsSends"])
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
+        let expected = "The lab didn't take the last send, so the iPad will try again."
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", expected), on: status, timeout: 30), status.label)
+        // Drawn fresh: the room went, the project's file didn't, and the look was asked.
+        app.navigationBars.buttons.firstMatch.tap()
+        element("projects.settingsButton", in: app).tap()
+        let requests = element("settings.syncStubRequests", in: app)
+        app.scrollGently(to: requests, in: app)
+        XCTAssertTrue(requests.waitUntilExists(timeout: 5))
+        XCTAssertTrue(requests.label.contains("PROPFIND="), requests.label)
+        let sends = element("settings.syncStubSends", in: app).label
+        XCTAssertTrue(sends.hasPrefix("rooms=1 projects=0"), sends)
+        XCTAssertNotEqual(status.label, "Everything sent")
+    }
+
+    func testNoConnectionSaysTheSendDidNotFinish() {
+        assertARunThatStopsSaysSo(answer: "offline", line: "The last send didn't finish, so the iPad will try again.")
+    }
+
+    @discardableResult
+    private func assertARunThatStopsSaysSo(answer: String, line expected: String, file: StaticString = #filePath, line: UInt = #line) -> String {
+        let app = launch(extraArguments: ["-seedDemoProject", "-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabAnswers", answer, "-uiTestingStubShowsSends"])
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitUntilExists(timeout: 5), file: file, line: line)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", expected), on: status, timeout: 20),
+                      "\(answer): \(status.label)", file: file, line: line)
+        // Drawn fresh: the stub was asked, and nothing was put or appended.
+        app.navigationBars.buttons.firstMatch.tap()
+        element("projects.settingsButton", in: app).tap()
+        let requests = element("settings.syncStubRequests", in: app)
+        app.scrollGently(to: requests, in: app)
+        XCTAssertTrue(requests.waitUntilExists(timeout: 5), file: file, line: line)
+        XCTAssertFalse(requests.label.hasPrefix("requests=0"), "\(answer): the run asked the lab", file: file, line: line)
+        XCTAssertEqual(element("settings.syncStubSends", in: app).label, "rooms=0 projects=0 roomRows=0", answer, file: file, line: line)
+        return requests.label
+    }
+
     /// Task 81: with a key (a fake one, every request answered by a stub inside the app) the section
     /// has the status line with the last sent line under it, and the two switches off. No Sync now
     /// (the owner, 2026-10-27). Audit TEST-11: with the demo room to send, so "Everything sent" follows a real send,
