@@ -23,7 +23,8 @@ final class SyncUITestStub: URLProtocol {
     nonisolated(unsafe) private static var methods: [String] = []
     nonisolated(unsafe) private static var rowLists: [String] = []
 
-    /// "requests=3 GET=1 POST=1 PUT=1": every request the stub was sent, by method ("requests=0" when none).
+    /// "requests=3 GET=1 POST=1 PUT=1": every request the stub was sent, by method ("requests=0" when none, so "sends
+    /// nothing" reads as nothing at all, audit TEST-11).
     static var requestsSummary: String {
         let sent = lock.withLock { methods }
         let counts = Dictionary(sent.map { ($0, 1) }, uniquingKeysWith: +)

@@ -4,14 +4,10 @@ import IndoorAirMapperCore
 @testable import IndoorAirMapper
 
 /// Audit TEST-4: the path from a real scan to the saved room model had no test (the simulator scans with a stand-in
-/// that hands over a finished room model). `captured-room-l-shaped.json` is a made-up L-shaped room in RoomPlan's own
+/// that hands over a finished room model). `CapturedRoomLShapedFixture` is a made-up L-shaped room in RoomPlan's own
 /// file format (six walls, a door that stands open, a window, an opening, a floor, a table and a storage unit), read
 /// back here with RoomPlan's decoder and converted as a real scan is.
 final class CapturedRoomFixtureTests: XCTestCase {
-    private var fixtureURL: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("captured-room-l-shaped.json")
-    }
-
     private func room(_ data: Data, decoder: JSONDecoder = JSONDecoder()) throws -> CapturedRoom {
         do {
             return try decoder.decode(CapturedRoom.self, from: data)
@@ -22,7 +18,7 @@ final class CapturedRoomFixtureTests: XCTestCase {
     }
 
     func testTheLShapedRoomConvertsToTheRoomModel() throws {
-        let room = try room(try Data(contentsOf: fixtureURL))
+        let room = try room(CapturedRoomLShapedFixture.data)
         let geometry = RoomGeometryConverter.convert(room, capturedAt: Date(timeIntervalSince1970: 1_800_000_000))
 
         let kinds = Dictionary(grouping: geometry.surfaces, by: \.kind).mapValues(\.count)
@@ -52,7 +48,7 @@ final class CapturedRoomFixtureTests: XCTestCase {
     /// captured-room.json, before the converter could leave that element out.
     func testARoomWithANumberThatIsNotFiniteIsStillWrittenAndTheElementLeftOut() throws {
         // The storage unit's height becomes "NaN", as a JSON reader with the matching strategy reads it.
-        var file = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as? [String: Any])
+        var file = try XCTUnwrap(try JSONSerialization.jsonObject(with: CapturedRoomLShapedFixture.data) as? [String: Any])
         var objects = try XCTUnwrap(file["objects"] as? [[String: Any]])
         objects[1]["dimensions"] = [0.6, "NaN", 1.0] as [Any]
         file["objects"] = objects

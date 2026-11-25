@@ -11,6 +11,8 @@ struct HVACAnswersView: View {
     /// Audit REV-11: a Forget that wasn't saved stays said after the list is read again.
     @State private var forgetFailed = false
     @State private var isAskingToForget = false
+    /// Audit TEST-11, UI tests only: what the answers file holds ("rejected=1 takenBack=1").
+    @State private var debugFileLine = ""
 
     var body: some View {
         Form {
@@ -91,6 +93,16 @@ struct HVACAnswersView: View {
         }
         .navigationTitle(HVACAnswerText.settingsTitle)
         .navigationBarTitleDisplayMode(.inline)
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            Color.clear
+                .frame(width: 4, height: 4)
+                .accessibilityElement()
+                .accessibilityLabel("answers file")
+                .accessibilityValue(debugFileLine)
+                .accessibilityIdentifier("hvacAnswers.debug.file")
+        }
+        #endif
         .confirmationDialog(HVACAnswerText.forgetQuestion, isPresented: $isAskingToForget, titleVisibility: .visible) {
             Button(HVACAnswerText.forgetConfirm, role: .destructive) {
                 Task { await forget() }
@@ -111,7 +123,11 @@ struct HVACAnswersView: View {
             return
         }
         do {
-            summary = HVACAnswerSummary(log: try await logStore.loadHVACAnswerLog())
+            let log = try await logStore.loadHVACAnswerLog()
+            summary = HVACAnswerSummary(log: log)
+            #if DEBUG
+            debugFileLine = "rejected=\(log.entries.filter { $0.outcome == .rejected }.count) takenBack=\(log.takenBackCount)"
+            #endif
             loadFailed = false
         } catch {
             AppLog.hvac.error("hvac-answers.json could not be read for Settings: \(String(describing: error), privacy: .public)")

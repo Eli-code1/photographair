@@ -3,12 +3,12 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// The edit sheet's save, shared by the 3D review and the live AR screen.
-final class AnnotationEditorEditFormTests: XCTestCase {
+class AnnotationEditorEditFormTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
     private let posix = Locale(identifier: "en_US_POSIX")
 
-    private func makeEditor() async throws -> (AnnotationEditor, InMemoryProjectStore, UUID, UUID) {
-        let store = InMemoryProjectStore()
+    private func makeEditor() async throws -> (AnnotationEditor, any ProjectStoring, UUID, UUID) {
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -81,7 +81,7 @@ final class AnnotationEditorEditFormTests: XCTestCase {
     }
 
     func testSamplerEditWithDetailsAndPositionIsOneSave() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let sampler = try await addSampler(editor)
@@ -99,7 +99,7 @@ final class AnnotationEditorEditFormTests: XCTestCase {
     }
 
     func testFailedEditSaveChangesNeitherDetailsNorPosition() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
@@ -125,4 +125,9 @@ final class AnnotationEditorEditFormTests: XCTestCase {
             XCTFail("expected an error")
         } catch {}
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorEditFormTestsOnDisk: AnnotationEditorEditFormTests {
+    override var usesDiskStore: Bool { true }
 }

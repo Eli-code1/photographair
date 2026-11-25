@@ -904,10 +904,10 @@ final class AnnotateModel {
         switch mode {
         case .idle: return nil
         case .placingSampler: return samplerAimHint(forSamplerType: lastSamplerType)
-        case .placingHVAC(let type): return "Aim at the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent"
+        case .placingHVAC(let type): return AnnotateMarkingTexts.aimAtVentCenter(type)
         case .measuringVentSize(let corners): return VentCorners.hints[corners.nextIndex ?? 0]
-        case .measuring: return measurement.distanceText ?? "Aim at the first point"
-        case .moving: return "Aim at the new position"
+        case .measuring: return measurement.distanceText ?? AnnotateMarkingTexts.aimAtFirstPoint
+        case .moving: return AnnotateMarkingTexts.aimAtNewPosition
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
         case .placingCO2Sensor: return CO2SessionText.aimHint
@@ -1171,7 +1171,7 @@ final class AnnotateModel {
         guard isRoomActive else { return PendingPositionRule.message(for: .otherRoom) }
         if let refusal = frameSource.mayStore(positionTakenAt: token, roomID: roomID) { return refusal }
         guard frameSource.isPlacementAllowed(for: roomID) else {
-            return (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) + "\n\nNothing was saved."
+            return (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) + "\n\n" + AnnotateMarkingTexts.nothingSavedLine
         }
         return nil
     }
@@ -1214,8 +1214,10 @@ final class AnnotateModel {
         UIAccessibility.post(notification: .announcement, argument: text)
         confirmationTask?.cancel()
         confirmationTask = Task { [weak self] in
-            // UI tests only: the 2 s line can be gone before a test's query starts on a slow simulator.
-            let seconds = ProcessInfo.processInfo.arguments.contains("-uiTestingSlowConfirmation") ? 6 : AnnotateSaveFeedback.displaySeconds
+            // UI tests only: the 2 s line can be gone before a test's query starts on a slow simulator. A TestFlight
+            // build never reads the argument (audit APP-5).
+            let slow = AppBuild.isDebug && ProcessInfo.processInfo.arguments.contains("-uiTestingSlowConfirmation")
+            let seconds = slow ? 6 : AnnotateSaveFeedback.displaySeconds
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.savedConfirmation = nil

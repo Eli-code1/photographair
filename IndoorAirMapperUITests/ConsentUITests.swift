@@ -135,10 +135,10 @@ final class ConsentUITests: XCTestCase {
         let moved = expectation(for: NSPredicate(format: "label BEGINSWITH 'Last sent'"), evaluatedWith: element("settings.syncLastSent", in: app))
         moved.isInverted = true
         wait(for: [moved], timeout: 8)
-        // Task 99 (audit TEST-6): read from what the lab's stub received, not only from the app's own label.
+        // Audit TEST-11: and nothing reached the lab (its stand-in counts every request), not only the app's own label.
         app.navigationBars.buttons.firstMatch.tap()
         openSettings(in: app)
-        XCTAssertEqual(label(of: "settings.syncStubRequests", in: app), "requests=0", "not one request reached the lab")
+        XCTAssertEqual(label(of: "settings.syncStubRequests", in: app), "requests=0", "declined: not one request to the lab")
 
         let toggle = element("settings.syncConsent", in: app)
         app.scrollGently(to: toggle, in: app)

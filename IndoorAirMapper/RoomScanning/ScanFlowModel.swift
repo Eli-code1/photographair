@@ -227,9 +227,12 @@ final class ScanFlowModel {
         if isLiDARSupported {
             return RoomCaptureService(sessionManager: sessionManager)
         }
+        // Audit APP-5: the stand-in capture is for the simulator's tests; a TestFlight build never reads the argument.
+        #if DEBUG
         if launchArguments.contains(MockRoomCaptureService.launchArgument) {
             return MockRoomCaptureService()
         }
+        #endif
         return nil
     }
 
@@ -654,6 +657,9 @@ final class ScanFlowModel {
     func finish(ignoringMinimumDuration: Bool = false) {
         guard phase == .capturing else { return }
         guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
+        // Review 2 of task 100, finding B: the watch after a short inactive moment gets its last look before RoomPlan
+        // stops, and before the place of the capture is noted, so what it finds is part of that.
+        sessionManager.endInactiveMomentWatch()
         watchFrameDuringCapture()
         recordEndOfCapture()
         phase = .processing
@@ -898,6 +904,8 @@ final class ScanFlowModel {
             // RoomPlan ended the capture by itself, for example because the scanned area got too
             // large. "Finish Room" was never tapped, so the frame of the scan is marked here.
             // Saving takes long enough for ARKit to take the marker in before the configuration changes.
+            // Review 2 of task 100, finding B: the capture ended here, so the watch after a short inactive moment ends too.
+            sessionManager.endInactiveMomentWatch()
             watchFrameDuringCapture()
             sessionManager.markScanFrame()
             recordEndOfCapture()

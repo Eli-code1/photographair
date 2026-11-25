@@ -271,25 +271,32 @@ final class RoomLocationSaveRaceTests: XCTestCase {
 /// tests, the iPad drive and the device self test.
 final class RoomLocationSwitchTests: XCTestCase {
     func testAnOrdinaryLaunchAsksAndListens() {
-        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["IndoorAirMapper"], allowsSimulated: true), .live)
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["IndoorAirMapper"], isDebugBuild: true), .live)
     }
 
     func testTheIPadDriveAndTheDeviceSelfTestAreOff() {
-        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", IPadDriveScenario.launchArgument, "ar"], allowsSimulated: true), .off)
-        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", "-deviceSelfTest", "walk"], allowsSimulated: true), .off)
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", IPadDriveScenario.launchArgument, "ar"], isDebugBuild: true), .off)
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", "-deviceSelfTest", "walk"], isDebugBuild: true), .off)
         XCTAssertTrue(RoomLocationSwitch.unattendedArguments.contains("-deviceSelfTest"), "DeviceSelfTest.launchArgument in the app")
     }
 
     func testUITestLaunchesAndTheOffSwitchAreOff() {
         for argument in ["-uiTestingInMemoryStore", "-uiTestingTemporaryDiskStore", "-roomLocationOff"] {
-            XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", argument], allowsSimulated: true), .off, argument)
+            XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", argument], isDebugBuild: true), .off, argument)
+        }
+    }
+
+    /// Audit APP-5: a TestFlight build reads no launch argument, so it always takes the room's location from iPadOS.
+    func testAReleaseBuildReadsNoLaunchArgument() {
+        for argument in [RoomLocationSwitch.offArgument] + RoomLocationSwitch.unattendedArguments {
+            XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", argument], isDebugBuild: false), .live, argument)
         }
     }
 
     func testASimulatedPlaceOnlyInBuildsThatAllowIt() {
         let arguments = ["app", "-uiTestingInMemoryStore", "-uiTestingRoomLocation", "43.0731,-89.4012"]
-        XCTAssertEqual(RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: true), .simulated(latitude: 43.0731, longitude: -89.4012))
-        XCTAssertEqual(RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: false), .off, "a release build has no simulated place")
-        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", "-uiTestingRoomLocation", "nowhere"], allowsSimulated: true), .live)
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: arguments, isDebugBuild: true), .simulated(latitude: 43.0731, longitude: -89.4012))
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: arguments, isDebugBuild: false), .live, "a release build has no simulated place")
+        XCTAssertEqual(RoomLocationSwitch.mode(arguments: ["app", "-uiTestingRoomLocation", "nowhere"], isDebugBuild: true), .live)
     }
 }

@@ -29,6 +29,9 @@ private struct RoomLocationHarnessView: View {
     /// The room the scan flow shows; the cover takes it as its item, so it never shows before the room is there.
     @State private var scanned: RoomRecord?
     @State private var scanClosed = false
+    /// Audit TEST-11: whether the store holds a location for the room, read again every half second, so a test sees a
+    /// save that lands after the room screen loaded.
+    @State private var storedLocation = "none"
 
     var body: some View {
         NavigationStack {
@@ -36,6 +39,22 @@ private struct RoomLocationHarnessView: View {
                 RoomDetailView(projectID: room.projectID, roomID: room.id)
             } else {
                 ProgressView()
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            Color.clear
+                .frame(width: 4, height: 4)
+                .accessibilityElement()
+                .accessibilityLabel("stored location")
+                .accessibilityValue(storedLocation)
+                .accessibilityIdentifier("roomLocationHarness.storedLocation")
+        }
+        .task(id: room?.id) {
+            guard let room else { return }
+            while !Task.isCancelled {
+                let saved = try? await environment.projectStore.loadRoom(projectID: room.projectID, roomID: room.id)
+                storedLocation = saved?.location == nil ? "none" : "saved"
+                try? await Task.sleep(for: .milliseconds(500))
             }
         }
         .fullScreenCover(item: $scanned, onDismiss: { scanClosed = true }) { room in

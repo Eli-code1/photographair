@@ -40,8 +40,9 @@ public struct VentHighlight: Equatable, Sendable {
 public enum VentHighlightPlanner {
     public static let maximumShown = 6
     public static let markedLabel = "Marked as a vent"
-    /// The outline's own label for VoiceOver (task 37).
-    public static let possibleLabel = "Vent found"
+    /// The outline's own label for VoiceOver (task 37). Audit ANNO-12: the list's name, the owner's word since task b107
+    /// ("found" read as certain, and "possible" alone on one outline would read as a level of that one).
+    public static let possibleLabel = "One of the " + HVACCandidateText.title
     /// Task 58: the X on an outline during the scan, for VoiceOver.
     public static let dismissLabel = "Not a vent"
 

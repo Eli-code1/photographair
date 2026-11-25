@@ -250,9 +250,16 @@ final class FrameCorrectionCheckTests: XCTestCase {
 extension FrameCorrectionCheckTests {
     func testPuttingTheFrameBackIsSwitchedOff() {
         XCTAssertFalse(FrameCorrectionFeature.isOnByDefault)
-        XCTAssertFalse(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper"]))
-        XCTAssertFalse(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper", "-deviceSelfTest", "reopenWalk"]))
-        XCTAssertTrue(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper", "-deviceSelfTest", "reopenWalk", "-putFrameBack"]))
+        XCTAssertFalse(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper"], isDebugBuild: true))
+        XCTAssertFalse(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper", "-deviceSelfTest", "reopenWalk"], isDebugBuild: true))
+        XCTAssertTrue(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper", "-deviceSelfTest", "reopenWalk", "-putFrameBack"], isDebugBuild: true))
+    }
+
+    /// Audit APP-5: a TestFlight build never reads the launch argument, so a developer launch can't switch on a correction
+    /// that has never run on a device.
+    func testAReleaseBuildIgnoresTheLaunchArgument() {
+        XCTAssertFalse(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper", "-putFrameBack"], isDebugBuild: false))
+        XCTAssertEqual(FrameCorrectionFeature.isEnabled(arguments: ["IndoorAirMapper"], isDebugBuild: false), FrameCorrectionFeature.isOnByDefault)
     }
 
     func testWhileItIsOffNoCorrectionIsEverTried() {

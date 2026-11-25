@@ -171,10 +171,12 @@ public enum PlaceNameSwitch {
     /// Debug builds only: `-uiTestingPlaceName "Main St, Madison"` names every looked-up room that, without Apple.
     public static let fixedArgument = "-uiTestingPlaceName"
 
-    /// Off for every launch that takes no real location (`RoomLocationSwitch`: the UI tests' stores, the iPad drive,
-    /// the device self test, `-roomLocationOff`), so those never reach Apple.
-    public static func mode(arguments: [String], allowsFixed: Bool) -> PlaceNameMode {
-        if allowsFixed, let index = arguments.firstIndex(of: fixedArgument), arguments.indices.contains(index + 1),
+    /// Debug builds: off for every launch that takes no real location (`RoomLocationSwitch`: the UI tests' stores, the
+    /// iPad drive, the device self test, `-roomLocationOff`), so those never reach Apple, or a fixed name. A release
+    /// build reads no launch argument, as `RoomLocationSwitch` (review of task 100, item 6).
+    public static func mode(arguments: [String], isDebugBuild: Bool) -> PlaceNameMode {
+        guard isDebugBuild else { return .live }
+        if let index = arguments.firstIndex(of: fixedArgument), arguments.indices.contains(index + 1),
            let name = RoomPlaceName.clean(arguments[index + 1]) {
             return .fixed(name)
         }

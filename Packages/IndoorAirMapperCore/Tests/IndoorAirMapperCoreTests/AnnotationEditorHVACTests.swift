@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-final class AnnotationEditorHVACTests: XCTestCase {
+class AnnotationEditorHVACTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     private func makeCandidate(center: SIMD3<Float> = SIMD3<Float>(1, 2, 3), normal: SIMD3<Float> = SIMD3<Float>(0, 1, 0)) -> HVACCandidate {
@@ -25,7 +25,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testAddManualHVACSetsManualDetectionAndProvenance() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -53,7 +53,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testConfirmCandidateSetsVisionDetectionScoreAndDimensions() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -78,7 +78,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
         // The Room geometry convention (spec: a rectangle lies in the local XY plane of its
         // transform, normal = local Z) must hold for a vision-confirmed HVAC feature too, or a
         // renderer drawing width/height from this transform would draw the vent flat and wrong.
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -97,7 +97,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testConfirmCandidateWithNonFiniteCenterThrowsInvalidDataAndSavesNothing() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -123,7 +123,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testRejectCandidateAppendsToRejectedHVACCandidatesAndPersists() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -143,7 +143,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testMoveHVACReplacesPlacementMethodAndTrackingQuality() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -160,7 +160,7 @@ final class AnnotationEditorHVACTests: XCTestCase {
     }
 
     func testDeleteHVACRemovesIt() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -171,4 +171,9 @@ final class AnnotationEditorHVACTests: XCTestCase {
         let current = await editor.current
         XCTAssertTrue(current.hvac.isEmpty)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorHVACTestsOnDisk: AnnotationEditorHVACTests {
+    override var usesDiskStore: Bool { true }
 }

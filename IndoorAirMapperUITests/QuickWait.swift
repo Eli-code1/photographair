@@ -73,3 +73,33 @@ enum QuickWait {
         }
     }
 }
+
+/// Audit TEST-11: waits that replace fixed sleeps after turning the iPad or moving the 3D view.
+extension QuickWait {
+    /// The element's frame is the same on two looks in a row, so an animation that moves it has ended.
+    @MainActor
+    static func untilSteady(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        var last: CGRect?
+        return until(timeout: timeout) {
+            guard element.exists else {
+                last = nil
+                return false
+            }
+            let frame = element.frame
+            defer { last = frame }
+            return frame == last
+        }
+    }
+
+    /// After `XCUIDevice.shared.orientation` was set: the app's window has the new shape, and `steady` (the window when
+    /// none is given) stands still.
+    @MainActor
+    static func untilTurned(_ app: XCUIApplication, landscape: Bool, steady: XCUIElement? = nil, timeout: TimeInterval = 10) -> Bool {
+        let window = app.windows.firstMatch
+        let turned = until(timeout: timeout) {
+            let frame = window.frame
+            return landscape ? frame.width > frame.height : frame.height > frame.width
+        }
+        return turned && untilSteady(steady ?? window, timeout: timeout)
+    }
+}

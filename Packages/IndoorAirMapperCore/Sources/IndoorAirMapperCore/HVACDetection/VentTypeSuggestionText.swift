@@ -9,8 +9,9 @@ public enum VentSuggestionText {
     public static let settingsFooter = "Suggestions are made on this iPad. Room pictures upload to LabKey only after you approve them."
     public static let statusRowTitle = "Vent type suggestions"
     public static let mayNotBeVent = "This may not be a vent."
-    /// Offered inside the confirm sheet next to Save when the suggestion says it may not be a vent.
-    public static let rejectCandidate = "Reject, This Is Not a Vent"
+    /// Offered inside the confirm sheet next to Save when the suggestion says it may not be a vent. Audit ANNO-12: the
+    /// same name as the answer in the lists, one name for one answer.
+    public static let rejectCandidate = HVACCandidateText.notAVentButton
     public static let loading = "Working out a suggestion..."
     public static let noReasonGiven = "No reason was given."
     public static let diagnosticsTitle = "Vent suggestion test"

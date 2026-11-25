@@ -1,11 +1,11 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-final class AnnotationEditorUpdateTests: XCTestCase {
+class AnnotationEditorUpdateTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     func testUpdateSamplerStoresBlankOptionalFieldsAsNil() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -32,7 +32,7 @@ final class AnnotationEditorUpdateTests: XCTestCase {
     }
 
     func testUpdateSamplerDoesNotFlagItsOwnUnchangedIDAsDuplicate() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -48,7 +48,7 @@ final class AnnotationEditorUpdateTests: XCTestCase {
     }
 
     func testUpdateHVACReplacesFieldsButKeepsCreatedAt() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -69,4 +69,9 @@ final class AnnotationEditorUpdateTests: XCTestCase {
         XCTAssertEqual(stored.createdAt, Support.date)
         XCTAssertEqual(stored.updatedAt, Support.date.addingTimeInterval(10))
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorUpdateTestsOnDisk: AnnotationEditorUpdateTests {
+    override var usesDiskStore: Bool { true }
 }

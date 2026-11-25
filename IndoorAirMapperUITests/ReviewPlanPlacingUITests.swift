@@ -71,6 +71,33 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         return text.label
     }
 
+    /// The elevation from the scene's camera description ("az=.. el=.. ..."): Top looks straight down.
+    private func elevation(in app: XCUIApplication) -> Double {
+        let value = (element("review.scene", in: app).value as? String) ?? ""
+        guard let range = value.range(of: #"el=(-?\d+\.\d+)"#, options: .regularExpression) else { return .nan }
+        return Double(value[range].dropFirst(3)) ?? .nan
+    }
+
+    /// Audit TEST-11: Top or 3D was tapped; waits for the camera to get there instead of a fixed second.
+    private func waitForView(top: Bool, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let arrived = QuickWait.until(timeout: 5) { top ? elevation(in: app) > 89 : elevation(in: app) < 80 }
+        XCTAssertTrue(arrived, "\(top ? "Top" : "3D"): elevation \(elevation(in: app))", file: file, line: line)
+        // And the camera stands still (its description the same on two looks in a row).
+        let scene = element("review.scene", in: app)
+        var last: String?
+        let still = QuickWait.until(timeout: 5) {
+            let now = scene.value as? String
+            defer { last = now }
+            return now != nil && now == last
+        }
+        XCTAssertTrue(still, "the camera stopped moving", file: file, line: line)
+    }
+
+    /// Audit TEST-11: the iPad was turned; waits for the screen to have turned and the 3D view to stand still.
+    private func waitForTurn(landscape: Bool, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(QuickWait.untilTurned(app, landscape: landscape, steady: element("review.scene", in: app)), "turned", file: file, line: line)
+    }
+
     private func capture(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -87,7 +114,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
     func testAVentGoesOnTheCeilingFromTopWithOneTap() {
         let app = openDemoReview()
         element("review.view.top", in: app).tap()
-        sleep(1)
+        waitForView(top: true, in: app)
         addVent("Air goes in", in: app)
         // From Top a vent starts on the ceiling.
         XCTAssertTrue(app.buttons["Ceiling"].isSelected, "Ceiling is chosen at the start in Top")
@@ -98,13 +125,13 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         capture("t45-top-vent-on-ceiling-portrait")
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
+        waitForTurn(landscape: true, in: app)
         XCTAssertEqual(description(in: app), "On the ceiling, 3.00 m above the floor")
         capture("t45-top-vent-on-ceiling-landscape")
 
         // In 3D the ceiling stays drawn, see-through, while it is the target.
         element("review.view.3d", in: app).tap()
-        sleep(1)
+        waitForView(top: false, in: app)
         capture("t45-3d-ceiling-see-through-landscape")
 
         element("review.place.confirm", in: app).tap()
@@ -117,7 +144,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
     func testATapOutsideTheWallsIsRefusedWithOnePlainLine() {
         let app = openDemoReview()
         element("review.view.top", in: app).tap()
-        sleep(1)
+        waitForView(top: true, in: app)
         addVent("Air comes out", in: app)
         // The top left corner of the view is outside the walls of the framed room.
         element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.2)).tap()
@@ -141,11 +168,14 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         capture("t45-drag-before-portrait")
 
         probe("ghostBase", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: target)
-        sleep(1)
+        // Audit TEST-11: waits for the ghost to arrive under the finger instead of a fixed second.
+        let ghostBase = probe("ghostBase", in: app)
+        func distanceToTarget() -> CGFloat {
+            let ghost = ghostBase.frame
+            return hypot(ghost.midX - targetPoint.x, ghost.midY - targetPoint.y)
+        }
+        XCTAssertTrue(QuickWait.until(timeout: 5) { distanceToTarget() < 30 }, "the ghost is under the finger where it was let go: \(distanceToTarget()) points away")
         XCTAssertEqual(scene.value as? String, cameraBefore, "the view does not orbit while the ghost is dragged")
-        let ghost = probe("ghostBase", in: app).frame
-        let ghostPoint = CGPoint(x: ghost.midX, y: ghost.midY)
-        XCTAssertLessThan(hypot(ghostPoint.x - targetPoint.x, ghostPoint.y - targetPoint.y), 30, "the ghost is under the finger where it was let go")
         XCTAssertTrue(element("review.place.confirm", in: app).isEnabled, "letting go does not save: Place Here does")
         XCTAssertTrue(element("review.place.banner", in: app).exists)
         capture("t45-drag-after-portrait")
@@ -154,8 +184,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         // holds Reset, 3D and Top, so the move starts higher there.
         let row: CGFloat = scene.frame.width < 600 ? 0.6 : 0.85
         scene.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: row)).press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: row)))
-        sleep(1)
-        XCTAssertNotEqual(scene.value as? String, cameraBefore)
+        XCTAssertTrue(QuickWait.until(timeout: 5) { scene.value as? String != cameraBefore }, "the view turned")
     }
 
     // MARK: 4: turning
@@ -179,7 +208,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         // A picture only, nothing is checked on its side: taken when REVIEW_SCREENSHOT_DIR is set.
         if ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] != nil {
             XCUIDevice.shared.orientation = .landscapeLeft
-            sleep(2)
+            waitForTurn(landscape: true, in: app)
             capture("t45-dial-top-landscape")
         }
     }
@@ -195,8 +224,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         let facingBefore = dial.value as? String
         let scene = element("review.scene", in: app)
         scene.rotate(.pi / 2, withVelocity: 1)
-        sleep(1)
-        XCTAssertNotEqual(dial.value as? String, facingBefore, "the facing follows the fingers")
+        XCTAssertTrue(QuickWait.until(timeout: 5) { dial.value as? String != facingBefore }, "the facing follows the fingers")
         capture("t45-two-finger-turn-portrait")
     }
 
@@ -216,14 +244,14 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         XCTAssertTrue(chairs.waitUntilExists(timeout: 5))
         chairs.tap()
         // The menu closes on a choice; the scene now has no chairs and the table as it was.
-        sleep(1)
-        XCTAssertEqual(look.value as? String, "chair hidden 8, storage normal 1, table normal 1")
+        let chairsHidden = NSPredicate(format: "value == %@", "chair hidden 8, storage normal 1, table normal 1")
+        XCTAssertTrue(QuickWait.until(chairsHidden, on: look, timeout: 5), (look.value as? String) ?? "no look")
         capture("t45-chairs-off-portrait")
 
         // A picture only, nothing is checked on its side: taken when REVIEW_SCREENSHOT_DIR is set.
         if ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] != nil {
             XCUIDevice.shared.orientation = .landscapeLeft
-            sleep(2)
+            waitForTurn(landscape: true, in: app)
             capture("t45-chairs-off-landscape")
         }
     }
@@ -234,9 +262,9 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         let furniture = app.switches["Furniture"].firstMatch.exists ? app.switches["Furniture"].firstMatch : app.buttons["Furniture"].firstMatch
         XCTAssertTrue(furniture.waitUntilExists(timeout: 5))
         furniture.tap()
-        sleep(1)
         // AE-104 of the demo stands on the table top.
-        XCTAssertEqual(element("review.debug.furnitureLook", in: app).value as? String, "storage hidden 1, table faint 1")
+        let look = element("review.debug.furnitureLook", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == %@", "storage hidden 1, table faint 1"), on: look, timeout: 5), (look.value as? String) ?? "no look")
         capture("t45-furniture-off-table-faint-portrait")
     }
 }

@@ -3,7 +3,8 @@ import XCTest
 /// Task 53: the annotation screen while the app finds a room again with the map saved with its
 /// scan. The simulator has no ARKit that can do that, so the DEBUG form harness plays the
 /// search (`-annotateFormHarness`: "Come Back", "+60 s", "Found"). What ARKit does on the iPad
-/// is the device self test `comeBack`.
+/// is the device self test `comeBack`. Audit TEST-11: so every test here checks what the screen does with the
+/// stand-in's answers, and its name says so; none of them shows that a room is found.
 @MainActor
 final class RoomFindingUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -42,7 +43,7 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertEqual(readout()[key], value, key, file: file, line: line)
     }
 
-    func testTheSearchSaysOneCalmLineThenAsksThenOffersOnlyTheWaysOut() {
+    func testWhileTheStandInSearchesTheScreenSaysOneCalmLineThenAsksThenOffersOnlyTheWaysOut() {
         element("harness.comeBack").tap()
         waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
         XCTAssertTrue(element("annotate.findingRoomProgress").exists)
@@ -70,7 +71,7 @@ final class RoomFindingUITests: XCTestCase {
         waitForReadout("events", "openReview")
     }
 
-    func testWhenTheRoomIsFoundPlacingOpensAndTheSamplerSaysItWasPlacedAfterComingBack() {
+    func testWhenTheStandInFindsTheRoomPlacingOpensAndTheSamplerSaysItWasPlacedAfterComingBack() {
         element("harness.comeBack").tap()
         waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
         element("harness.roomFound").tap()
@@ -108,7 +109,7 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertTrue(element("annotate.savedMapScan").exists)
     }
 
-    func testClosingTheScreenBeforeTheRoomWasFoundEndsTheVisit() {
+    func testClosingTheScreenBeforeTheStandInFoundTheRoomEndsTheVisit() {
         element("harness.comeBack").tap()
         waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
         element("annotate.done").tap()
