@@ -2,7 +2,8 @@
 // Debug builds only. The `ar` scenario of the iPad's drive: real ARKit through the real
 // `ARSessionManager` (docs/AR-SESSION-RULES.md), with an iPad nobody moves. The world map goes through
 // the real save and the real come back, and the placement point through the real CO2 placement screen.
-// Camera pictures stay in the app's temporary folder.
+// The `ar` scenario's own camera pictures stay in the app's temporary folder; the screen drive's shots of camera
+// screens (`IPadDriveScreens.cameraShot`, with the live camera in them) go to Documents/ipad-drive-shots.
 
 import ARKit
 import CoreImage
@@ -366,7 +367,8 @@ extension IPadDrive {
         return String(format: "(%.3f,%.3f,%.3f)", vector.x, vector.y, vector.z)
     }
 
-    /// A camera picture in the app's temporary folder, never in Documents, at most three in a run.
+    /// A camera picture of this scenario in the app's temporary folder, at most three in a run. (The screen drive's
+    /// camera screen shots are another thing: they go to Documents/ipad-drive-shots.)
     func saveCameraPicture(_ tag: String) {
         guard cameraPicturesSaved < Self.maximumCameraPictures, let frame = manager.currentFrameWhileRunning else { return }
         let image = CIImage(cvPixelBuffer: frame.capturedImage)

@@ -12,8 +12,8 @@ What it is not:
 
 ## 2. What you need
 
-- **An iPad with a LiDAR scanner.** LiDAR is a small laser sensor on the back camera bump that measures depth. Development and device testing used an iPad Pro 11-inch (2nd generation). If you are not sure whether a different iPad model has LiDAR, check Apple's specifications page for that model before relying on it; the app itself will refuse to scan and tell you plainly if the iPad it is running on does not have one (see Troubleshooting).
-- **iPhones work too** (in portrait): scanning a room needs LiDAR, so that is an iPhone Pro model; any other iPhone model reviews rooms in 3D, exports, reads the CO2 sensor and syncs.
+- **An iPad with a LiDAR scanner.** LiDAR is a small laser sensor on the back camera bump that measures depth. Development and device testing used an iPad Pro 11-inch (2nd generation). If you are not sure whether a different iPad model has LiDAR, check Apple's specifications page for that model before relying on it; on an iPad without one the app opens to a screen that says it needs LiDAR (see Troubleshooting).
+- **iPhones work too** (in portrait): scanning a room needs LiDAR, so that is an iPhone Pro model. Any other iPhone opens to the same "PhotographAir Needs LiDAR" screen as an iPad without LiDAR, whose way in is **Look at the Demo Room**.
 - **iPadOS 18 or later** on that iPad. (The iPad used during development runs iPadOS 26.)
 - **A Mac with Xcode 27.1** to build and install the app (Xcode 26.6 stopped working with macOS 27.2).
 - **XcodeGen**, only if you need to regenerate the Xcode project file (for example after editing `project.yml`). Most of the time you will not need this: `IndoorAirMapper.xcodeproj` is already checked into the repository.
@@ -32,9 +32,9 @@ These steps assume a fresh clone of this repository and a Mac with Xcode 27.1 in
 
 ### Signing
 
-The team ID and bundle ID (the app's unique identifier) live in `Config/Signing.xcconfig`. By default this file signs the app with the a free personal team free personal account, using the bundle ID `edu.wisc.pathology.IndoorAirMapper.dev`. This keeps the real production bundle ID (`edu.wisc.pathology.IndoorAirMapper`, without `.dev`) from ever being claimed by a personal account by accident.
+The team ID and bundle ID (the app's unique identifier) live in `Config/Signing.xcconfig`. Since 2026-10-15 this file signs the development build with the a second developer team team, using the bundle ID `edu.wisc.pathology.IndoorAirMapper.dev`, so it sits next to PhotographAir (`edu.wisc.pathology.IndoorAirMapper`, without `.dev`) on the same iPad. Before that it used the a free personal team free personal account.
 
-To switch to another Apple developer team (for example a "a second developer team" organization account):
+To switch to another Apple developer team (for example your own personal team):
 
 1. In Xcode, go to Settings > Accounts and add that team's Apple ID.
 2. Open `Config/Signing.xcconfig` and replace `DEVELOPMENT_TEAM` with that team's 10-character ID.
@@ -126,11 +126,11 @@ This Mac builds one heavy job at a time, so these commands go through the build 
 These are honest, as-of-now limitations, not a wish list:
 
 - **Everything that needs a person holding the iPad is unverified in this repository's automated tests.** RoomPlan scanning, AR raycast placement, live Vision-based HVAC detection, and the Share Sheet were only tested with the iPad standing still or by a person during development; see `docs/DEVICE-TEST-CHECKLIST.md` for what still needs a real run in a real room.
-- **Automatic HVAC detection makes suggestions, not decisions.** Apple's rectangle search and a vent detector trained on synthetic pictures propose candidates, and the app scores them on their place, size, grille and sightings. The detector has not been measured on real camera pictures of other buildings. Expect lights, ceiling tiles, and picture frames to be suggested now and then. Always confirm or reject candidates by eye, and use manual HVAC placement when detection is not helpful. See `docs/VENT-DETECTOR.md`.
+- **Automatic HVAC detection makes suggestions, not decisions.** Apple's rectangle search and a vent detector (RF-DETR Nano since build 93, one class, trained on labelled public photos checked by eye) propose candidates, and the app scores them on their place, size, grille and sightings; since build 96 the scan outlines only what the vent model saw at least twice. Expect lights, ceiling tiles, and picture frames to be suggested now and then. Always confirm or reject candidates by eye, and use manual HVAC placement when detection is not helpful. See `docs/VENT-DETECTOR.md`.
 - **Airflow is a qualitative picture, not a simulation.** Air leaves each supply as a fan of short lines, and a return draws from about one grille width. The picture never draws a path from a supply to a return, and it says nothing about speed. When fewer than a third of the places in a room can be estimated, it says so in one line. Treat any airflow visualization as a rough, illustrative guess.
 - **Floor area for rooms that are not simple rectangles is an estimate**, based on the room's bounding box rather than its true footprint.
 - **Position accuracy has a known error while annotating.** Positions can drift slightly relative to the original scan, and the app does not correct the frame by itself. The app checks the iPad's place against the saved room model before anything is placed, and closes placing for the room after three failed checks. `docs/AR-SESSION-RULES.md` is the source of truth for the numbers.
-- **Coming back to a room depends on ARKit finding it again.** Every scan saves ARKit's map of the room. On a later visit (also after a restart) "Annotate in AR" starts from that map and asks you to look around slowly. Whether ARKit finds the room, and how long it takes, can only be shown on a real iPad. A room scanned before the map was saved cannot come back; you can still edit annotations and type new X/Y/Z positions in the 3D review screen.
+- **Coming back to a room depends on ARKit finding it again.** Every scan saves ARKit's map of the room. On a later visit (also after a restart) the camera screen ("Place with the Camera") starts from that map and asks you to look around slowly. Whether ARKit finds the room, and how long it takes, can only be shown on a real iPad. A room scanned before the map was saved cannot come back; you can still edit annotations and type new X/Y/Z positions in the 3D review screen.
 - **`captured-room-data.json` (RoomPlan's raw capture data) is not saved.** On the iPad used for development, Apple's own encoder failed to save this optional file ("Invalid data"). The app logs this and continues; nothing else is affected, since this file is optional supporting data, not the room model itself.
 - **Free personal team builds expire after 7 days** (see the Signing section above).
 
@@ -139,9 +139,9 @@ These are honest, as-of-now limitations, not a wish list:
 | Problem | Likely cause | What to do |
 |---|---|---|
 | The app will not open after installing, or stops opening after about a week | The developer profile is not trusted yet, or a free personal team build has expired (7 days) | Go to Settings > General > VPN & Device Management on the iPad and trust the profile. If a week has passed, reinstall from Xcode. |
-| The app shows "Indoor Air Mapper requires a LiDAR-equipped iPad for spatial room scanning." | The iPad (or Simulator) does not have a LiDAR scanner | Use a LiDAR-equipped iPad. There is no degraded mode; scanning genuinely needs the LiDAR sensor. |
+| The app opens to "PhotographAir Needs LiDAR" | The iPad or iPhone does not have a LiDAR scanner | Use an iPad Pro or an iPhone Pro model. Look at the Demo Room shows the app's screens on the demo room; scanning genuinely needs the LiDAR sensor. |
 | The app asks for camera access, or scanning fails because access was denied | Camera permission was denied | Go to Settings > Indoor Air Mapper on the iPad and allow camera access, then try again. Your project is not lost. |
 | "The room model may not line up with the camera view" | The scan alignment check found that raycast samples do not agree with the finished room model closely enough (this can happen especially on short scans) | Scan the room again, moving slowly for at least 15 seconds. You can also choose to continue anyway, but positions may then be wrong. |
 | Export fails with an error message | A file could not be written, encoded, or the finished ZIP failed validation | The error message tells you which file or step failed. Your project itself is unaffected and still saved; try exporting again, and check the iPad has free storage space. |
 | A storage line appears | The app's on-disk storage could not be opened (for example the iPad is almost out of space) | Anything made while this line shows isn't kept. Free up storage space on the iPad and restart the app. |
-| The "Scan Room" button is disabled | You are running the app in the iOS Simulator, or on a non-LiDAR iPad | This is expected: the Simulator has no LiDAR hardware, so scanning cannot work there. Use a real LiDAR iPad for anything involving scanning, and use the Simulator only for navigation, forms, export, and Settings. |
+| The "Scan Room" button is disabled | You are running the app in the iOS Simulator | This is expected: the Simulator has no LiDAR hardware, so scanning cannot work there (a device without LiDAR opens to the needs LiDAR screen instead). Use a real LiDAR iPad for anything involving scanning, and use the Simulator only for navigation, forms, export, and Settings. |

@@ -13,5 +13,6 @@ APP_BUNDLE_IDENTIFIER = edu.wisc.pathology.IndoorAirMapper.dev
 CODE_SIGN_STYLE = Automatic
 
 // The app needs ARKit. The App Store then offers it only to iPads that have it. An iPad without a
-// LiDAR scanner can still install it: the app says on the scan screen that it cannot scan there.
+// LiDAR scanner can still install it: since build 84 it opens to a screen that says it needs LiDAR,
+// with Look at the Demo Room as the way in.
 INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit
