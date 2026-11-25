@@ -57,6 +57,8 @@ enum PlacementGuidanceText {
     }
 
     static let lowerThanBreathingHeight = "Lower than breathing height. A tripod or a higher table would be better."
+    static let noPrincipleFits = "No principle fits fully here."
+    static let bestInThisRoom = "The spot that meets the guidance best in this room."
 
     static func sentence(
         checks: [PlacementPrincipleCheck], bestAvailable: Bool, lowIntake: Bool = false,
@@ -84,7 +86,7 @@ enum PlacementGuidanceText {
         let lead = furniture.map { ["On the \($0)", "intake \(meters(intakeMeters)) m above the floor"] } ?? []
         let phrases = lead + strongest
         if phrases.isEmpty {
-            parts.append(bestAvailable ? "No principle fits fully here." : "The spot that meets the guidance best in this room.")
+            parts.append(bestAvailable ? noPrincipleFits : bestInThisRoom)
         } else {
             let joined = phrases.joined(separator: ", ")
             parts.append(joined.prefix(1).uppercased() + joined.dropFirst() + ".")
@@ -122,6 +124,31 @@ enum PlacementGuidanceText {
         }
         guard !relaxed.isEmpty else { return found }
         return found + " No spot met every rule, so the rule for \(list(relaxed.map(shortName))) was relaxed."
+    }
+
+    /// Review 2 of task 101 (minor 4): every line the advisor can put under Suggested Spots on Review
+    /// (`AppMessage.reviewPlacementSummary`): the fixed ones, why nothing fits for every rule with and without a tripod,
+    /// and the counts with each relaxed rule.
+    static var everySummary: [String] {
+        let g = PlacementGuidance.generalGuidance
+        var texts = [scanFirst, noSpotFits, noFurnitureWithoutStand, noSpotAfterRelaxing, PlacementSuggestionRequest.noSpotWithoutTripod]
+        for rule in PlacementPrinciple.allCases {
+            for stand in [true, false] {
+                for sampler in [nil, "AE-104"] as [String?] {
+                    texts.append(nothingSuggested(rule: rule, what: stand ? "spot" : "table or shelf top", samplerID: sampler, standAvailable: stand, g))
+                }
+            }
+        }
+        texts += (1...4).map { summary(count: $0, relaxed: []) }
+        texts += PlacementPrinciple.allCases.map { summary(count: 1, relaxed: [$0]) }
+        texts.append(summary(count: 3, relaxed: [.supplyStream, .doorsAndWindows, .wallsAndCorners]))
+        return texts
+    }
+
+    /// The notes and fixed sentences of a suggested spot (`AppMessage.reviewPlacementSpotNotes`).
+    static var everySpotNote: [String] {
+        [noTripodNeeded, onTheFloorBelowBreathingHeight(intakeMeters: 0.4), lowerThanBreathingHeight,
+         noPrincipleFits, bestInThisRoom]
     }
 
     private static func list(_ items: [String]) -> String {

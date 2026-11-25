@@ -173,6 +173,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomFormIssues, annotateFormIssues, reviewPositionIssues
     // Task 99 (audit PRES-12): the scan-finished screen's line of what the scan found.
     case scanFound
+    // Review 2 of task 101 (minor 4): the placement advisor's line under Suggested Spots on Review, and the notes and
+    // fixed sentences of a suggested spot.
+    case reviewPlacementSummary, reviewPlacementSpotNotes
 
     public var kind: MessageKind {
         switch self {
@@ -221,6 +224,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomFormIssues, .annotateFormIssues, .reviewPositionIssues:
             return .mustAct
         case .scanFound:
+            return .information
+        // Review 2 of task 101 (minor 4): what the search for spots found, or why it found none, under the list as a
+        // plain line; the person decides what to do with it.
+        case .reviewPlacementSummary, .reviewPlacementSpotNotes:
             return .information
         // Build 78.
         case .scanMapNeedsALook, .annotateNothingToMeasureInAim:
@@ -350,6 +357,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .review
         case .scanFound:
             return .scanCompletion
+        case .reviewPlacementSummary, .reviewPlacementSpotNotes:
+            return .review
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
              .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints:
@@ -709,6 +718,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanFound:
             return [ScanFoundLine.text(walls: 4, doors: 0, openings: 0, windows: 0), ScanFoundLine.text(walls: 1, doors: 1, openings: 0, windows: 0),
                    ScanFoundLine.text(walls: 4, doors: 1, openings: 1, windows: 2), ScanFoundLine.text(walls: 6, doors: 2, openings: 2, windows: 1)].compactMap { $0 }
+        // Review 2 of task 101 (minor 4).
+        case .reviewPlacementSummary: return PlacementGuidanceText.everySummary
+        case .reviewPlacementSpotNotes: return PlacementGuidanceText.everySpotNote
         case .roomScreenLines:
             // Audit CO2UI-17: the form's headers and the History page's labels too.
             return RoomScreenText.allTexts + RoomChangesText.pageTexts
