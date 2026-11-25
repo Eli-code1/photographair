@@ -161,7 +161,7 @@ struct PictureReviewView: View {
     private func load() async {
         guard !hasListedPictures else { return }
         // Task 102: a people model load that failed is tried again as someone opens Review Pictures.
-        PersonDetectorModel.shared.tryAgain(at: .reviewPicturesOpened, cameraRuns: false)
+        PersonDetectorModel.shared.tryAgain(at: .reviewPicturesOpened, cameraRuns: environment.arSessionManager.activeRoomID != nil)
         let directory = directory
         let hashes = environment.picturesWaiting.hashes
         let listing = Task.detached(priority: .userInitiated) {
