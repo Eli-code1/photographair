@@ -7,6 +7,9 @@ import IndoorAirMapperCore
 struct RoomReviewView: View {
     let projectID: UUID
     let roomID: UUID
+    /// Task 103: opened by Add a Vent on Possible Vents, so the screen starts placing a vent (its air question is in
+    /// the form after Place Here, as for Add > Vent > Not Sure).
+    let startsAddingVent: Bool
 
     @Environment(AppEnvironment.self) private var environment
     @State private var model: RoomReviewModel?
@@ -14,9 +17,10 @@ struct RoomReviewView: View {
     /// Build 79: the room's CO2 readings, for the fresh air on the Airflow tab.
     @State private var sensors: RoomSensorModel?
 
-    init(projectID: UUID, roomID: UUID) {
+    init(projectID: UUID, roomID: UUID, startsAddingVent: Bool = false) {
         self.projectID = projectID
         self.roomID = roomID
+        self.startsAddingVent = startsAddingVent
     }
 
     var body: some View {
@@ -56,6 +60,11 @@ struct RoomReviewView: View {
             reviewModel.answerRecorder = recorder
             model = reviewModel
             await reviewModel.load()
+            if startsAddingVent, reviewModel.canPlaceOnModel {
+                segment = .hvac
+                reviewModel.beginPlacement(.hvac(VentAirAnswerRule.typeBeforeAiming(.cannotTell)))
+                AppLog.record("hvac", "review opened to add a vent from possible vents room=\(roomID.uuidString)")
+            }
             sensors = await roomSensors()
         }
     }

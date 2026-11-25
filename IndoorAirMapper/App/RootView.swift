@@ -87,6 +87,8 @@ struct RootView: View {
             RoomDetailView(projectID: projectID, roomID: roomID)
         case .review(let projectID, let roomID):
             RoomReviewView(projectID: projectID, roomID: roomID)
+        case .reviewAddingVent(let projectID, let roomID):
+            RoomReviewView(projectID: projectID, roomID: roomID, startsAddingVent: true)
         case .hvacCandidates(let projectID, let roomID):
             HVACCandidateReviewView(projectID: projectID, roomID: roomID)
         case .export(let projectID):

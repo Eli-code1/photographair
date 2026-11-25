@@ -666,9 +666,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
                     HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,
                     HVACCandidateText.roomViewTitle, HVACCandidateText.noRoomModel, HVACCandidateText.candidateTitle(2),
-                    HVACCandidateText.manualNoteTitle, HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
+                    HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
                     HVACCandidateText.addFeature, HVACCandidateText.addMissedFeature,
-                    HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), HVACCandidateText.manualPlacementNote(sessionHoldsRoom: false),
                     AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
                 + HVACCandidateText.typeChoices.map(\.title)
                 // Task 99 (audit PRES-12): the question about what the app saw where a vent is placed.

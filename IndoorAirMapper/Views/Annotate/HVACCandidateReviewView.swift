@@ -5,9 +5,11 @@ import UIKit
 /// Review of the HVAC candidates found automatically (spec §34 to §36, §139).
 ///
 /// Advisory only: every candidate needs a person to confirm it, and adding a feature by hand is
-/// always offered. The screen never places anything in AR itself. "Add HVAC Feature" and "Add
-/// Missed HVAC Feature" call `onAddManually`, which the presenting screen supplies (AnnotateView
-/// starts its manual placement). Without one, the screen says where manual placement lives.
+/// always offered. The screen never places anything in AR itself. "Add a Vent" (in the list and in the empty state)
+/// calls `onAddManually` when the presenting screen supplies one (AnnotateView starts its manual placement in the
+/// camera view). Task 103 (the owner: "the add a vent button in the possible vents screen should redirect to the review
+/// in 3D page"): without one (Possible Vents opened from the room screen) it opens Review in 3D for the room, already
+/// placing a vent. Until build 97 it only showed the "Add a Vent by Hand" message, which read as an error.
 struct HVACCandidateReviewView: View {
     let projectID: UUID
     let roomID: UUID
@@ -18,6 +20,8 @@ struct HVACCandidateReviewView: View {
     private let confirmGate: CandidateConfirmGate?
 
     @Environment(AppEnvironment.self) private var environment
+    // Optional: the camera screen shows this one in its own sheet, which always passes `onAddManually`.
+    @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.dismiss) private var dismiss
     @State private var model: HVACCandidateReviewModel?
     @State private var confirmTarget: HVACCandidateConfirmTarget?
@@ -25,7 +29,6 @@ struct HVACCandidateReviewView: View {
     @State private var roomTarget: HVACCandidateRoomTarget?
     @State private var showsLessLikely = false
     @State private var showsDismissed = false
-    @State private var showsManualNote = false
 
     init(projectID: UUID, roomID: UUID) {
         self.init(projectID: projectID, roomID: roomID, editor: nil, onAddManually: nil)
@@ -92,11 +95,6 @@ struct HVACCandidateReviewView: View {
             }
             .fullScreenCover(item: closingClearsTheError($roomTarget), onDismiss: { model?.errorMessage = nil }) { target in
                 HVACCandidateRoomView(target: target)
-            }
-            .alert(HVACCandidateText.manualNoteTitle, isPresented: $showsManualNote) {
-                Button("OK") { dismiss() }
-            } message: {
-                Text(HVACCandidateText.manualPlacementNote(sessionHoldsRoom: environment.arSessionManager.activeRoomID == roomID))
             }
             .alert(HVACCandidateText.errorTitle, isPresented: errorBinding) {
                 Button("OK") { model?.errorMessage = nil }
@@ -281,8 +279,19 @@ struct HVACCandidateReviewView: View {
     private func addManually() {
         if let onAddManually {
             onAddManually()
+            return
+        }
+        // Possible Vents is on the main stack, over the room screen: it gives way to Review in 3D, so Back from there
+        // leads to the room screen.
+        let route = AppRoute.reviewAddingVent(projectID: projectID, roomID: roomID)
+        guard let router else {
+            AppLog.record("hvac", "add a vent from possible vents found no screen stack room=\(roomID.uuidString)")
+            return
+        }
+        if router.path.last == .hvacCandidates(projectID: projectID, roomID: roomID) {
+            router.path[router.path.count - 1] = route
         } else {
-            showsManualNote = true
+            router.path.append(route)
         }
     }
 
