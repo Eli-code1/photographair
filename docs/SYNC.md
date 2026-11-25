@@ -218,7 +218,8 @@ Vision (`SyncVisionPeopleCheck`: faces, bodies, hands and person segmentation), 
 Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): on the iPad
 only, and since task 88 (code audit H3) the same four looks as the people check (`PictureLooks`: as it is, a quarter both
 ways, upside down; until then three, so text in an upside down scan picture was missed). A zero count from the three looks
-is dropped for a picture still waiting (`textCheckLooks` in `people-check.json`), so it is read again. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
+is dropped for a picture still waiting and for an older "send" (review C; `textCheckLooks` in `people-check.json`), so
+it is read again before it goes. A "stays" keeps its count. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
 that can't run means the picture stays. The screen asks the person to look for papers, screens, whiteboards, badges and
 anything else with someone's information, and doesn't say why a picture was marked. The words are never stored, logged,
 sent or exported: `people-check.json` keeps a count of word boxes per picture (`textBoxCounts`), and no more. A picture

@@ -22,7 +22,11 @@ final class PictureLooksTests: XCTestCase {
         """#.utf8)
         let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: older)
         XCTAssertNil(book.textBoxCounts["waits"], "read again with the four looks")
-        XCTAssertEqual(book.textBoxCounts["decided"], 0, "a decided picture keeps its answer")
+        // Review C: an older "send" kept by its checks loses its three-look zero too, so it goes only after a four-look read.
+        XCTAssertNil(book.textBoxCounts["decided"], "read again with the four looks before it goes")
+        XCTAssertEqual(book.decisions["decided"], .send, "it doesn't come back to Review Pictures")
+        XCTAssertFalse(book.lets(sha256: "decided"), "not before the upside down look")
+        XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "decided", book: book))
         XCTAssertEqual(book.textBoxCounts["sign"], 2, "text found stays found")
         XCTAssertEqual(book.textCheckLooks, PictureLooks.quarterTurns.count)
         XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "waits", book: book))
@@ -33,5 +37,12 @@ final class PictureLooksTests: XCTestCase {
         fresh.textBoxCounts["new"] = 0
         let read = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: JSONCoding.encoder().encode(fresh))
         XCTAssertEqual(read.textBoxCounts["new"], 0, "a count from the four looks is kept")
+    }
+
+    /// Review C: a "stays" keeps its count; it never goes anyway.
+    func testAStayKeepsItsCount() throws {
+        let older = Data(#"{"schemaVersion":2,"verdicts":{"kept":"noPeople"},"decisions":{"kept":"stays"},"textBoxCounts":{"kept":0}}"#.utf8)
+        let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: older)
+        XCTAssertEqual(book.textBoxCounts["kept"], 0)
     }
 }

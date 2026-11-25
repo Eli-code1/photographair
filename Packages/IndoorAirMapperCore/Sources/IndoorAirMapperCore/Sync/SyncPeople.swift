@@ -75,7 +75,8 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         }
         let looks = try container.decodeIfPresent(Int.self, forKey: .textCheckLooks) ?? 3
         if looks < PictureLooks.quarterTurns.count {
-            textBoxCounts = textBoxCounts.filter { sha, count in count > 0 || decisions[sha] != nil }
+            // Review C: an older "send" too, so it goes only after the four-look read (a "stays" never goes anyway).
+            textBoxCounts = textBoxCounts.filter { sha, count in count > 0 || decisions[sha] == .stays }
         }
         textCheckLooks = PictureLooks.quarterTurns.count
     }
