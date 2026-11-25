@@ -81,6 +81,13 @@ public enum CO2CatchUp {
         return .read
     }
 
+    /// Audit CO2UI-10: a finished reading whose minutes a read didn't find stays waiting, and the whole log came down
+    /// every 5 minutes while its sensor was heard. Each read that leaves it waiting doubles the wait, to 6 hours at most.
+    public static let longestWaitForWaitingLog: TimeInterval = 6 * 3600
+    public static func waitForWaitingLog(readsThatLeftItWaiting reads: Int) -> TimeInterval {
+        min(minimumSecondsBetweenTries * pow(2, Double(min(max(reads, 0), 16))), longestWaitForWaitingLog)
+    }
+
     public static func waitSeconds(lastTryGotNothing: Bool) -> TimeInterval {
         lastTryGotNothing ? secondsBeforeAnotherTryAfterNothing : minimumSecondsBetweenTries
     }

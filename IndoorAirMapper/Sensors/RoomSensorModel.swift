@@ -56,6 +56,8 @@ import Observation
     /// What the sensors said after setup: an advertisement may still carry the old interval.
     @ObservationIgnored private var preparedIntervals: [String: Int] = [:]
     /// Audit CO2UI-13: the interval a sensor gave over the connection, kept even when its setup wasn't done.
+    /// Audit CO2UI-10: per finished reading, the reads by itself that left it waiting, for its back-off.
+    @ObservationIgnored private var readsThatLeftItWaiting: [UUID: Int] = [:]
     @ObservationIgnored private(set) var reportedIntervals: [String: Int] = [:]
     /// Audit CO2UI-13: failed setups per sensor, for the sheet's line.
     private(set) var failedSetups: [String: Int] = [:]
@@ -405,12 +407,21 @@ import Observation
     /// The sensor of a finished reading whose log hasn't come in was heard: read it, nothing to tap.
     private func readWaitingLogIfDue(_ sensor: CO2SensorInRange) {
         guard let waiting = CO2CatchUp.waitingForLog(sessions, sensorID: sensor.id) else { return }
+        // Audit CO2UI-10: reads that left this reading waiting back off.
+        if let reads = readsThatLeftItWaiting[waiting.id], reads > 0, let last = lastLogTry,
+           CO2Clock.now().timeIntervalSince(last) < CO2CatchUp.waitForWaitingLog(readsThatLeftItWaiting: reads) { return }
         let step = CO2CatchUp.step(sensorHeard: true, isBusy: logConnectionIsBusy, cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now())
         guard step == .read else { return }
         AppLog.record("sensor", "co2 session log read by itself id=\(waiting.id.uuidString) sensor=\(sensor.id)")
         waitingLogTask = Task { [weak self] in
             await self?.readLog(of: waiting.id)
-            self?.waitingLogTask = nil
+            guard let self else { return }
+            if self.sessions.first(where: { $0.id == waiting.id })?.isWaitingForLog == true {
+                self.readsThatLeftItWaiting[waiting.id, default: 0] += 1
+            } else {
+                self.readsThatLeftItWaiting[waiting.id] = nil
+            }
+            self.waitingLogTask = nil
         }
     }
 

@@ -67,4 +67,13 @@ final class CO2CatchUpGapTests: XCTestCase {
         let why = CO2CatchUp.whyNothing(logCount: 120, insideCount: 0, newest: start.addingTimeInterval(-60), startedAt: start)
         XCTAssertEqual(why, "the log's newest reading is 60 s before the reading began")
     }
+
+    /// Audit CO2UI-10, its second case: a finished reading whose minutes the log doesn't hold downloaded the whole log
+    /// every 5 minutes while the sensor was heard. Each read that leaves it waiting doubles the wait, to 6 hours at most.
+    func testReadsThatLeaveAReadingWaitingBackOff() {
+        XCTAssertEqual(CO2CatchUp.waitForWaitingLog(readsThatLeftItWaiting: 0), 300)
+        XCTAssertEqual(CO2CatchUp.waitForWaitingLog(readsThatLeftItWaiting: 1), 600)
+        XCTAssertEqual(CO2CatchUp.waitForWaitingLog(readsThatLeftItWaiting: 3), 2_400)
+        XCTAssertEqual(CO2CatchUp.waitForWaitingLog(readsThatLeftItWaiting: 20), 6 * 3600)
+    }
 }
