@@ -24,7 +24,9 @@ public enum PlacementSuggestionAcceptance {
     ) -> AnnotationProvenance {
         guard let suggestion, let result, SpatialMath.isFinite(position),
               simd_distance(position, suggestion.intakePosition.simd) <= maximumAdjustmentMeters else { return otherwise }
-        var accepted = PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result)
+        // Audit REV-15: placed as it really was (a tap on the room model), with the suggestion's record added; not "typed in".
+        var accepted = otherwise
+        accepted.suggestion = PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result).suggestion
         if let suggested = suggestion.facingYawRadians, let placed = placedYawRadians, placed.isFinite {
             accepted.facing = abs(PlacementFacing.normalized(placed - suggested)) <= facingToleranceRadians ? .suggested : .suggestedThenTurnedByUser
         } else {

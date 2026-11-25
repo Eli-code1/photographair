@@ -30,7 +30,12 @@ final class PlacementSuggestionAcceptanceTests: XCTestCase {
 
     func testPlacedWhereSuggestedKeepsTheSuggestion() throws {
         let (result, suggestion) = try demo()
-        XCTAssertEqual(try provenance(movedBy: .zero), PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result))
+        // Audit REV-15: placed by a tap on the room model, as it was, with the suggestion's record added (before task 96
+        // it was saved as typed in, `manualEntry`).
+        var expected = tapped
+        expected.suggestion = PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result).suggestion
+        XCTAssertEqual(try provenance(movedBy: .zero), expected)
+        XCTAssertEqual(try provenance(movedBy: .zero).placementMethod, .roomModelTap)
         XCTAssertEqual(try provenance(movedBy: .zero).suggestion?.suggestedByAppConfirmedByUser, true)
     }
 
