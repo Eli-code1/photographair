@@ -12,6 +12,7 @@ public struct HVACCandidateTracker: Sendable {
     /// cos(mergeNormalAngleDegrees), computed once so merging a normal never needs a runtime
     /// trig call on the hot path. Derived from the constant (not hardcoded) so the two can never drift apart.
     private static let mergeNormalCosineThreshold: Float = cos(HVACDetectionConstants.mergeNormalAngleDegrees * .pi / 180)
+    private static let planeBoxMergeNormalCosineThreshold: Float = cos(HVACDetectionConstants.planeBoxMergeNormalAngleDegrees * .pi / 180)
 
     private var tracked: [Tracked] = []
     /// Resolved spots: rejected candidates and HVAC features that already exist (confirmed or
@@ -135,7 +136,9 @@ public struct HVACCandidateTracker: Sendable {
         let lengthProduct = simd_length(observation.normal) * simd_length(candidate.meanNormal)
         guard lengthProduct > .ulpOfOne else { return false }
         let cosine = simd_dot(observation.normal, candidate.meanNormal) / lengthProduct
-        guard cosine >= Self.mergeNormalCosineThreshold else { return false }
+        // Task 87, review M1: a box of the vent model on a plane joins one that was, further apart.
+        let bothOnAPlane = observation.boxSource == .detectorPlane && candidate.planeBoxSightings > 0
+        guard cosine >= (bothOnAPlane ? Self.planeBoxMergeNormalCosineThreshold : Self.mergeNormalCosineThreshold) else { return false }
 
         let own = candidate.inOwnOrientation(observation)
         if sidesMatch(width: own.width, height: own.height, candidate) {

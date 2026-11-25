@@ -8,6 +8,10 @@ public enum HVACDetectionConstants {
     public static let minimumStableObservations = 4
     public static let mergeDistanceMeters: Float = 0.20
     public static let mergeNormalAngleDegrees: Float = 25
+    /// Task 87, review M1: two boxes of the vent model laid on a plane (`HVACBoxSource.detectorPlane`) join up to this
+    /// far apart: one frame's box can lie on the plane its depth showed (a slanted face) and the next on its center
+    /// hit (the floor's or the wall's plane), up to 50 degrees from it. A wall against the floor (90) stays apart.
+    public static let planeBoxMergeNormalAngleDegrees: Float = 60
     /// Sides may differ by at most this factor before two observations are treated as different vents.
     public static let mergeSizeRatioLimit: Float = 2.0
     /// Above this spread, a candidate is still moving too much between observations to call stable (spec §32).

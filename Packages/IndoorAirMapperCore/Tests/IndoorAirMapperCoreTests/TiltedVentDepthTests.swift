@@ -68,10 +68,14 @@ final class TiltedVentDepthTests: XCTestCase {
     private var westWall: Element { .plane(point: SIMD3(wallX, 0, 0), normal: SIMD3(1, 0, 0)) }
     private var floor: Element { .plane(point: .zero, normal: SIMD3(0, 1, 0)) }
 
-    private func camera(at eye: SIMD3<Float>, lookingAt target: SIMD3<Float>) -> CapturedCamera {
+    /// Review L1: `rollDegrees` turns the camera about its view, 90 for the iPad held upright (the sensor's right then
+    /// points down).
+    private func camera(at eye: SIMD3<Float>, lookingAt target: SIMD3<Float>, rollDegrees: Float = 0) -> CapturedCamera {
         let forward = simd_normalize(target - eye)
-        let right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
-        let up = simd_cross(right, forward)
+        var right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
+        var up = simd_cross(right, forward)
+        let roll = rollDegrees * .pi / 180
+        (right, up) = (cos(roll) * right - sin(roll) * up, sin(roll) * right + cos(roll) * up)
         let toWorld = simd_float4x4(columns: (SIMD4(right, 0), SIMD4(up, 0), SIMD4(-forward, 0), SIMD4(eye, 1)))
         let intrinsics = simd_float3x3(columns: (SIMD3(1593, 0, 0), SIMD3(0, 1593, 0), SIMD3(955, 720, 1)))
         return CapturedCamera(cameraToWorld: toWorld, intrinsics: intrinsics, imageResolution: SIMD2(1920, 1440))
@@ -159,9 +163,11 @@ final class TiltedVentDepthTests: XCTestCase {
         Quad(center: SIMD3(wallX + 0.002, y, 0.6), widthAxis: SIMD3(0, 0, -1), heightAxis: SIMD3(0, 1, 0), width: size.x, height: size.y)
     }
 
-    /// Where a person stands to look at the vent: about 1.5 to 2 m away, the iPad at 1.3 m.
+    /// Where a person stands to look at the vent from in front of it: about 1.5 to 2 m away, the iPad at 1.1 to 1.5 m.
+    /// (A thin vent seen turned in the picture is refused, see `testAThinVentSeenTurnedInThePictureIsRefused`.)
     private func eyes(around target: SIMD3<Float>) -> [SIMD3<Float>] {
-        [-0.45, -0.2, 0, 0.2, 0.45].map { SIMD3<Float>(-0.5, 1.3, target.z + $0) }
+        [SIMD3<Float>(-0.5, 1.3, 0), SIMD3(-0.7, 1.1, 0.05), SIMD3(-0.4, 1.5, -0.05), SIMD3(-0.6, 1.2, 0.08), SIMD3(-0.6, 1.4, -0.08)]
+            .map { $0 + SIMD3(0, 0, target.z) }
     }
 
     // MARK: - The least squares plane
@@ -271,6 +277,71 @@ final class TiltedVentDepthTests: XCTestCase {
         XCTAssertNil(HVACDetectorBoxDepth.plane(ofBox: try detectorBox(around: small, seenBy: camera), depth: tiny, camera: camera), "too few depth pixels")
     }
 
+    /// Review L1: the iPad held upright, its camera turned a quarter about its view, measures the same facing.
+    func testTheFacingIsTheSameWithTheIPadHeldUpright() throws {
+        let face = kickBoxFace()
+        let eye = SIMD3<Float>(-0.5, 1.3, 0.5)
+        for roll: Float in [90, -90] {
+            let camera = camera(at: eye, lookingAt: face.center, rollDegrees: roll)
+            let picture = try depth(of: [westWall, floor, .quad(face)], seenBy: camera)
+            let plane = try XCTUnwrap(HVACDetectorBoxDepth.plane(ofBox: try detectorBox(around: face, seenBy: camera), depth: picture, camera: camera), "rolled \(roll)")
+            XCTAssertLessThan(degrees(between: plane.normal, slanted(40)), 1, "rolled \(roll)")
+        }
+    }
+
+    /// Review L2: a depth map of another shape than the camera picture does not show the same view, so it is not read.
+    func testADepthMapOfAnotherShapeIsNotRead() throws {
+        let face = kickBoxFace()
+        let camera = camera(at: SIMD3(-0.5, 1.3, 0.5), lookingAt: face.center)
+        let box = try detectorBox(around: face, seenBy: camera)
+        let picture = try depth(of: [westWall, floor, .quad(face)], seenBy: camera)
+        XCTAssertNotNil(HVACDetectorBoxDepth.plane(ofBox: box, depth: picture, camera: camera))
+        // The same values read as 16 by 9 (a 1920 by 1080 picture would be 256 by 144).
+        let rows = 144
+        let wide = try XCTUnwrap(DepthImage(width: 256, height: rows, depthMeters: Array(picture.depthMeters.prefix(256 * rows)), confidence: Array(picture.confidence.prefix(256 * rows))))
+        XCTAssertNil(HVACDetectorBoxDepth.plane(ofBox: box, depth: wide, camera: camera))
+    }
+
+    /// Review S1's ring has a price: the corners of the upright box around a long thin vent turned in the picture fall
+    /// off it, so that frame gives no depth facing and the box goes on its center hit. Frames from in front give it.
+    func testAThinVentSeenTurnedInThePictureIsRefused() throws {
+        let face = kickBoxFace()
+        let elements: [Element] = [westWall, floor, .quad(face)]
+        let turned = camera(at: SIMD3(-0.5, 1.3, face.center.z - 0.45), lookingAt: face.center)
+        XCTAssertNil(HVACDetectorBoxDepth.plane(ofBox: try detectorBox(around: face, seenBy: turned), depth: try depth(of: elements, seenBy: turned), camera: turned))
+        let inFront = camera(at: SIMD3(-0.5, 1.3, face.center.z), lookingAt: face.center)
+        XCTAssertNotNil(HVACDetectorBoxDepth.plane(ofBox: try detectorBox(around: face, seenBy: inFront), depth: try depth(of: elements, seenBy: inFront), camera: inFront))
+    }
+
+    // MARK: Review S1: a rounded wall foot in the depth is not a slanted face
+
+    /// The iPad's depth map is filled in from sparse LiDAR points, so the corner of a wall and the floor comes out
+    /// rounded. Drawn here as a 45 degree bevel of `size` up the wall and out over the floor, in front of whatever is
+    /// at the wall foot.
+    private func bevel(size: Float, z: Float) -> Quad {
+        Quad(center: SIMD3(wallX + size / 2, size / 2, z), widthAxis: SIMD3(0, 0, -1), heightAxis: simd_normalize(SIMD3(-1, 1, 0)), width: 1.2, height: size * Float(2).squareRoot())
+    }
+
+    func testAFlushFloorRegisterAtTheWallWithARoundedWallFootGetsNoFacing() throws {
+        let register = Quad(center: SIMD3(wallX + 0.10, 0.002, -0.3), widthAxis: SIMD3(0, 0, 1), heightAxis: SIMD3(1, 0, 0), width: 0.30, height: 0.20)
+        let rounded = bevel(size: 0.12, z: -0.3)
+        for eye in [SIMD3<Float>(-0.6, 1.4, -0.3), SIMD3(-0.6, 1.4, 0.1), SIMD3(-0.7, 1.3, -0.7)] {
+            let camera = camera(at: eye, lookingAt: register.center)
+            let picture = try depth(of: [westWall, floor, .quad(register), .quad(rounded)], seenBy: camera)
+            XCTAssertNil(HVACDetectorBoxDepth.plane(ofBox: try detectorBox(around: register, seenBy: camera), depth: picture, camera: camera), "from \(eye)")
+        }
+    }
+
+    func testALowWallReturnWithARoundedWallFootGetsNoFacing() throws {
+        let grille = Quad(center: SIMD3(wallX + 0.002, 0.10, 0.6), widthAxis: SIMD3(0, 0, -1), heightAxis: SIMD3(0, 1, 0), width: 0.30, height: 0.20)
+        let rounded = bevel(size: 0.14, z: 0.6)
+        for eye in [SIMD3<Float>(-0.5, 1.3, 0.6), SIMD3(-0.5, 1.3, 0.2), SIMD3(-0.8, 0.9, 1.0)] {
+            let camera = camera(at: eye, lookingAt: grille.center)
+            let picture = try depth(of: [westWall, floor, .quad(grille), .quad(rounded)], seenBy: camera)
+            XCTAssertNil(HVACDetectorBoxDepth.plane(ofBox: try detectorBox(around: grille, seenBy: camera), depth: picture, camera: camera), "from \(eye)")
+        }
+    }
+
     func testADepthImageOfTheWrongSizeIsRefused() {
         XCTAssertNil(DepthImage(width: 4, height: 3, depthMeters: [Float](repeating: 1, count: 11), confidence: [UInt8](repeating: 2, count: 12)))
         XCTAssertNil(DepthImage(width: 0, height: 3, depthMeters: [], confidence: []))
@@ -302,7 +373,7 @@ final class TiltedVentDepthTests: XCTestCase {
 
     /// The sightings of one vent from the cameras around it: on the depth plane when the fit passes, else on the
     /// center hit (the made-up raycast reads the louvers, 55 degrees up), as the app does.
-    private func sightings(of quad: Quad, in elements: [Element], margin: CGFloat = 0.1, depthFrom eyes: [SIMD3<Float>], centerHitsFrom hitEyes: [SIMD3<Float>] = []) throws -> [HVACWorldObservation] {
+    private func sightings(of quad: Quad, in elements: [Element], margin: CGFloat = 0.1, depthFrom eyes: [SIMD3<Float>], centerHitsFrom hitEyes: [SIMD3<Float>] = [], hitNormal: SIMD3<Float>? = nil) throws -> [HVACWorldObservation] {
         var made: [HVACWorldObservation] = []
         for (index, eye) in eyes.enumerated() {
             let camera = camera(at: eye, lookingAt: quad.center)
@@ -313,7 +384,7 @@ final class TiltedVentDepthTests: XCTestCase {
         for (index, eye) in hitEyes.enumerated() {
             let camera = camera(at: eye, lookingAt: quad.center)
             let box = try detectorBox(around: quad, seenBy: camera, margin: margin)
-            made.append(try XCTUnwrap(HVACDetectorBoxPlacement.observation(ofBox: box, centerHit: quad.center, surfaceNormal: slanted(55), camera: camera, timestamp: TimeInterval(eyes.count + index))))
+            made.append(try XCTUnwrap(HVACDetectorBoxPlacement.observation(ofBox: box, centerHit: quad.center, surfaceNormal: hitNormal ?? slanted(55), camera: camera, timestamp: TimeInterval(eyes.count + index))))
         }
         return made
     }
@@ -449,6 +520,56 @@ final class TiltedVentDepthTests: XCTestCase {
             XCTAssertEqual(pose.surface, .wall, "\(y) m up")
             XCTAssertLessThan(degrees(between: pose.plateNormal, intoRoom), 1, "\(y) m up")
         }
+    }
+
+    /// Review M1: on a real grille some frames pass the depth's checks and some fall back to the center hit, which in
+    /// the owner's scan landed on the floor's plane (straight up) or could land on the wall's. Both kinds of box are one
+    /// vent: one candidate, saved slanted.
+    func testDepthFitsAndCenterHitsOnTheFloorOrWallAreOneVentSavedSlanted() async throws {
+        let face = cornerRegisterFace()
+        let elements: [Element] = [westWall, floor, .quad(face)]
+        let around = eyes(around: face.center)
+        let hitEyes = [SIMD3<Float>(-0.4, 1.2, -0.5), SIMD3(-0.6, 1.4, -0.2), SIMD3(-0.5, 1.3, -0.8)]
+        for hitNormal in [up, intoRoom] {
+            let fits = try sightings(of: face, in: elements, margin: 0.15, depthFrom: around)
+            let hits = try sightings(of: face, in: elements, margin: 0.15, depthFrom: [], centerHitsFrom: hitEyes, hitNormal: hitNormal)
+            // As the frames come: a fit, a hit, a fit, a hit, a fit, a hit, then two fits.
+            let mixed = [fits[0], hits[0], fits[1], hits[1], fits[2], hits[2], fits[3], fits[4]]
+            let seen = try candidate(from: mixed)
+            XCTAssertEqual(seen.observationCount, 8, "hits read \(hitNormal)")
+            XCTAssertEqual(seen.depthPlaneSightings, 5)
+            XCTAssertLessThan(degrees(between: try XCTUnwrap(seen.cornerFacing?.simd), slanted(40)), 1, "the depth fits' facing")
+            let place = try place(of: seen)
+            XCTAssertEqual(place.surface, .wall(try westWallSurface(try room()).id), "hits read \(hitNormal)")
+            let vent = try await saved(seen)
+            XCTAssertEqual(vent.plateTiltDegrees, 40, "hits read \(hitNormal)")
+        }
+    }
+
+    /// Review M1: the wider join is for two boxes of the vent model laid on a plane, and not past 60 degrees: a wall
+    /// grille and a floor register side by side at the wall foot stay two vents, as a rectangle and a box 30 degrees
+    /// apart do.
+    func testAWallGrilleAndAFloorRegisterSideBySideStayTwo() throws {
+        func box(_ normal: SIMD3<Float>, at center: SIMD3<Float>, source: HVACCandidateSource, boxSource: HVACBoxSource?, time: TimeInterval) -> HVACWorldObservation {
+            var made = HVACWorldObservation(center: center, normal: normal, widthMeters: 0.30, heightMeters: 0.12, planeFitErrorMeters: 0, visionConfidence: 0.8, timestamp: time, widthDirection: SIMD3(0, 0, 1))
+            made.source = source
+            made.boxSource = boxSource
+            return made
+        }
+        var tracker = HVACCandidateTracker()
+        tracker.ingest(box(intoRoom, at: SIMD3(wallX + 0.01, 0.10, 0.4), source: .detector, boxSource: .detectorPlane, time: 0))
+        tracker.ingest(box(up, at: SIMD3(wallX + 0.10, 0.01, 0.4), source: .detector, boxSource: .detectorPlane, time: 1))
+        XCTAssertEqual(tracker.candidates.count, 2, "90 degrees apart")
+
+        var mixed = HVACCandidateTracker()
+        mixed.ingest(box(slanted(40), at: SIMD3(-1.84, 0.09, 0.4), source: .rectangle, boxSource: nil, time: 0))
+        mixed.ingest(box(slanted(70), at: SIMD3(-1.84, 0.09, 0.4), source: .detector, boxSource: .detectorPlane, time: 1))
+        XCTAssertEqual(mixed.candidates.count, 2, "a rectangle keeps the 25 degrees")
+
+        var boxes = HVACCandidateTracker()
+        boxes.ingest(box(slanted(40), at: SIMD3(-1.84, 0.09, 0.4), source: .detector, boxSource: .detectorPlane, time: 0))
+        boxes.ingest(box(slanted(85), at: SIMD3(-1.84, 0.09, 0.4), source: .detector, boxSource: .detectorPlane, time: 1))
+        XCTAssertEqual(boxes.candidates.count, 1, "two boxes on a plane, 45 degrees apart")
     }
 
     /// Fewer than b115's 3 measured sightings, with center hits: flat on the floor, as before.

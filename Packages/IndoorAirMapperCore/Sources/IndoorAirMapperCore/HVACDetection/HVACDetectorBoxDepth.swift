@@ -26,14 +26,23 @@ public struct HVACBoxDepthPlane: Equatable, Sendable {
 /// | Flat: the points lie on the plane | their distances' root mean square at most `maximumResidualMeters` (1 cm, the depth's noise) |
 /// | One face: the top and the bottom half, and the left and the right half, read the same facing | each within b111's 15 degrees (`meaningfulLeanDegrees`) of the whole |
 /// | Seen, not edge on | within `DepthSampling.steepestViewAngleDegrees` (75) of facing the camera |
+/// | The face fills the box (review S1) | a ring of 24 points at `ringShare` (0.6) of the box: at least `ringAgreeingShare` (3 in 4) of those with depth within `ringToleranceMeters` (2 cm) of the plane, and at least half of the ring with depth. The review asked for about 0.7; at 0.7 the ring of a box 10 percent wider than a 0.25 by 0.10 m face fell off it from straight in front. A long thin vent turned in the picture still fails it, and that frame falls back to its center hit |
+/// | The depth map shows the camera picture's view (review L2) | the same shape, within 1 percent |
 ///
-/// So clutter in front of the grille (it stands off the face) and a box on the bare corner of a wall and the floor (its
-/// halves read the wall and the floor) give no facing, and the box is placed on its center hit as before.
+/// So clutter in front of the grille (it stands off the face), a box on the bare corner of a wall and the floor (its
+/// halves read the wall and the floor), and a flush register or a low grille where the depth map rounds the corner of
+/// the wall and the floor into a bevel (its middle reads the bevel, its ring the floor or the wall beyond it) give no
+/// facing, and the box is placed on its center hit as before. A real slanted face fills its box nearly to the edges.
 public enum HVACDetectorBoxDepth {
     public static let innerShare: Float = 1.0 / 3
     public static let gridSide = 7
     public static let minimumPoints = 16
     public static let maximumResidualMeters: Float = 0.01
+    public static let ringShare: Float = 0.6
+    public static let ringToleranceMeters: Float = 0.02
+    public static let ringAgreeingShare: Float = 0.75
+    /// The depth map and the camera picture must have the same shape within this share.
+    public static let maximumAspectDifference: Float = 0.01
 
     private struct Sample {
         var row: Int
@@ -43,7 +52,11 @@ public enum HVACDetectorBoxDepth {
 
     /// Nil when a check fails (see the type), the camera is not usable, or the box has no size.
     public static func plane(ofBox box: HVACImageCandidate, depth: DepthImage, camera: CapturedCamera) -> HVACBoxDepthPlane? {
-        let samples = samples(ofBox: box, depth: depth, camera: camera)
+        guard camera.imageResolution.x > 0, camera.imageResolution.y > 0 else { return nil }
+        let imageAspect = camera.imageResolution.x / camera.imageResolution.y
+        let depthAspect = Float(depth.width) / Float(depth.height)
+        guard abs(depthAspect / imageAspect - 1) <= maximumAspectDifference else { return nil }
+        let samples = samples(ofBox: box, depth: depth, camera: camera, share: innerShare, onlyTheRing: false)
         guard samples.count >= minimumPoints else { return nil }
         let middle = gridSide / 2
         let quarters = [(true, true), (true, false), (false, true), (false, false)]
@@ -59,6 +72,12 @@ public enum HVACDetectorBoxDepth {
                   abs(simd_dot(fit.normal, whole.normal)) >= sameFacing else { return nil }
         }
 
+        // Review S1: the face fills the box, so a ring near its edges lies on the plane too.
+        let ring = Self.samples(ofBox: box, depth: depth, camera: camera, share: ringShare, onlyTheRing: true)
+        let ringPoints = 4 * (gridSide - 1)
+        let onThePlane = ring.filter { abs(simd_dot($0.point - whole.centroid, whole.normal)) <= ringToleranceMeters }.count
+        guard 2 * ring.count >= ringPoints, Float(onThePlane) >= ringAgreeingShare * Float(ring.count) else { return nil }
+
         let toCamera = camera.position - whole.centroid
         guard simd_length(toCamera) > .ulpOfOne else { return nil }
         let normal = simd_dot(whole.normal, toCamera) >= 0 ? whole.normal : -whole.normal
@@ -66,22 +85,25 @@ public enum HVACDetectorBoxDepth {
         return HVACBoxDepthPlane(point: whole.centroid, normal: normal, rmsResidualMeters: whole.rmsResidualMeters, pointCount: whole.pointCount)
     }
 
-    /// The points of the grid in the middle of the box, each depth pixel once, with depth of high confidence in range.
-    private static func samples(ofBox box: HVACImageCandidate, depth: DepthImage, camera: CapturedCamera) -> [Sample] {
+    /// The points of the grid over the middle `share` of the box (only its outer rows and columns for the ring), each
+    /// depth pixel once, with depth of high confidence in range.
+    private static func samples(ofBox box: HVACImageCandidate, depth: DepthImage, camera: CapturedCamera, share: Float, onlyTheRing: Bool) -> [Sample] {
         let extent = ImageCornerConversion.boundingBox(of: box).map { Float($0) }
         guard extent.count == 4, extent.allSatisfy(\.isFinite), extent[2] > 0, extent[3] > 0,
               camera.imageResolution.x > 0, camera.imageResolution.y > 0 else { return [] }
         let intrinsics = DepthSampling.scaledIntrinsics(
             camera.intrinsics, imageSize: camera.imageResolution, depthSize: SIMD2(Float(depth.width), Float(depth.height))
         )
-        let left = extent[0] + extent[2] * (1 - innerShare) / 2
-        let top = extent[1] + extent[3] * (1 - innerShare) / 2
-        let width = extent[2] * innerShare
-        let height = extent[3] * innerShare
+        let left = extent[0] + extent[2] * (1 - share) / 2
+        let top = extent[1] + extent[3] * (1 - share) / 2
+        let width = extent[2] * share
+        let height = extent[3] * share
         var seen = Set<Int>()
         var samples: [Sample] = []
         for row in 0..<gridSide {
             for column in 0..<gridSide {
+                let isOnTheRing = row == 0 || row == gridSide - 1 || column == 0 || column == gridSide - 1
+                if onlyTheRing, !isOnTheRing { continue }
                 let u = left + width * Float(column) / Float(gridSide - 1)
                 let v = top + height * Float(row) / Float(gridSide - 1)
                 let x = Int((u * Float(depth.width)).rounded())
