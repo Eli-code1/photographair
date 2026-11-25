@@ -47,8 +47,12 @@ public enum VentHighlightPlanner {
 
     /// Audit PIPE-7: the candidates the camera screen may outline, by the scan's rule of build 96 (task 85): what the vent
     /// model saw at least twice (or, in an older file, what looks like a vent), and every candidate that was tapped.
-    public static func outlinable(_ candidates: [HVACCandidate], marked: [UUID]) -> [HVACCandidate] {
-        candidates.filter { marked.contains($0.id) || HVACLikelyCandidateRule.looksLikeEnough($0) }
+    /// Review of task 96, L4: and every candidate brought back (`broughtBack` on it, or `broughtBack` handed in), as the
+    /// list offers it (`HVACCandidateOffer`).
+    public static func outlinable(_ candidates: [HVACCandidate], marked: [UUID], broughtBack: Set<UUID> = []) -> [HVACCandidate] {
+        candidates.filter {
+            marked.contains($0.id) || broughtBack.contains($0.id) || $0.broughtBack == true || HVACLikelyCandidateRule.looksLikeEnough($0)
+        }
     }
 
     public static func highlights(candidates: [HVACCandidate], camera: ViewCamera, marked: [UUID]) -> [VentHighlight] {

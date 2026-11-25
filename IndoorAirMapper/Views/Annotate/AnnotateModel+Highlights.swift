@@ -30,8 +30,10 @@ extension AnnotateModel {
         guard showsHighlights, let camera = viewCameraInTheScan else { return [] }
         // Task 66: an outline tapped during the scan is drawn as marked here too.
         let marked = markedCandidateIDs + scanMarkIDs
-        // Audit PIPE-7: the scan's rule of build 96 for every outline.
-        return VentHighlightPlanner.highlights(candidates: VentHighlightPlanner.outlinable(highlightableCandidates, marked: marked), camera: camera, marked: marked)
+        // Audit PIPE-7: the scan's rule of build 96 for every outline; review of task 96, L4: what was brought back too.
+        let broughtBack = environment.hvacPipeline.broughtBackOnDisk[roomID] ?? []
+        let outlinable = VentHighlightPlanner.outlinable(highlightableCandidates, marked: marked, broughtBack: broughtBack)
+        return VentHighlightPlanner.highlights(candidates: outlinable, camera: camera, marked: marked)
     }
 
     /// Task 66: the marks stored during the scan whose vents are not saved yet.

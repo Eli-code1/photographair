@@ -85,4 +85,24 @@ final class Task96ReviewFixTests: XCTestCase {
         XCTAssertFalse(HVACLikelyCandidateRule.looksLikeEnough(rectangleOnly), "Apple's rectangle search finds nothing by itself")
         XCTAssertEqual(HVACCandidateOffer.offered([rectangleOnly], marked: []).map(\.id), [], "nor offers it after the scan")
     }
+
+    // MARK: L4. A brought-back candidate is outlined on the camera screen, as it is offered
+
+    func testABroughtBackCandidateIsOutlinedOnTheCameraScreen() {
+        func rectangleOnly() -> HVACCandidate {
+            HVACCandidate(
+                center: CodableVector3(x: 0, y: 1.5, z: -2), normal: CodableVector3(x: 0, y: 0, z: 1), widthMeters: 0.5, heightMeters: 0.3,
+                observationCount: 20, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.004, meanGrilleScore: 0.6,
+                firstSeen: 0, lastSeen: 9, status: .stable
+            )
+        }
+        let poster = rectangleOnly()
+        var flagged = rectangleOnly()
+        flagged.broughtBack = true
+        let broughtBackHere = rectangleOnly()
+        let outlined = VentHighlightPlanner.outlinable([poster, flagged, broughtBackHere], marked: [], broughtBack: [broughtBackHere.id]).map(\.id)
+        XCTAssertEqual(outlined, [flagged.id, broughtBackHere.id])
+        XCTAssertEqual(outlined, HVACCandidateOffer.offered([poster, flagged, broughtBackHere], marked: [], broughtBack: [broughtBackHere.id]).map(\.id),
+                       "the camera screen outlines what the list offers")
+    }
 }
