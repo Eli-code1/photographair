@@ -131,7 +131,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertFalse(text.contains("[OWNER:"), "no open line left")
         for fact in [
-            "Takes effect 24 November 2026.",
+            "Takes effect 25 November 2026.",
             "aerosolsenseprivacy@gmail.com",
             "PhotographAir support",
             "never sold, and never given to advertisers or data brokers",
