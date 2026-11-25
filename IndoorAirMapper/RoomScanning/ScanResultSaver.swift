@@ -186,6 +186,11 @@ struct ScanResultSaver: Sendable {
         let update = try await ScanRules.completeScan(store: store, projectID: projectID, roomID: roomID, geometry: geometry, location: location, at: completedAt)
         if let location {
             AppLog.record("location", "saved with the room, approximate=\(location.isApproximate)")
+            // Task 90: the street and town for the room screen, from Apple Maps, without waiting for it.
+            let store = store
+            Task { @MainActor in
+                _ = await RoomPlaceNamer.shared.nameIfNeeded(store: store, projectID: projectID, roomID: roomID, location: update.after.location)
+            }
         }
         await OpeningScanRecorder.record(store: store, projectID: projectID, geometry: geometry, previous: update.before, updated: update.after, at: completedAt)
         return update.after

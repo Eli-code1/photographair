@@ -1,0 +1,88 @@
+import CoreLocation
+import Foundation
+import IndoorAirMapperCore
+import MapKit
+
+/// Task 90 (the owner, 2026-11-24: "Use Apple's lookup", "if offline just show nothing for location"): asks Apple Maps
+/// once for the street and town of a room's saved location and saves the name next to it (`RoomPlaceName`). It runs
+/// after a scan saves its location and when a room's screen opens with a location but no name. Only the location goes
+/// to Apple. It never blocks a screen, never retries on its own (`PlaceNameAttempts`), never runs for a room without
+/// a location, and never runs in a launch that takes no real location (`PlaceNameSwitch`).
+@MainActor
+final class RoomPlaceNamer {
+    static let shared = RoomPlaceNamer(arguments: ProcessInfo.processInfo.arguments)
+
+    private let mode: PlaceNameMode
+    private var attempts = PlaceNameAttempts()
+    /// The lookup running for a room, so a second caller (the room screen after the scan's save) waits for it.
+    private var running: [UUID: Task<RoomLocation?, Never>] = [:]
+
+    private init(arguments: [String]) {
+        #if DEBUG
+        mode = PlaceNameSwitch.mode(arguments: arguments, allowsFixed: true)
+        #else
+        mode = PlaceNameSwitch.mode(arguments: arguments, allowsFixed: false)
+        #endif
+    }
+
+    /// The room's location with its new name, or nil when nothing changed (no lookup due, no name, offline).
+    func nameIfNeeded(store: any ProjectStoring, projectID: UUID, roomID: UUID, location: RoomLocation?) async -> RoomLocation? {
+        guard mode != .off, let location, RoomPlaceName.needsLookup(location) else { return nil }
+        if let task = running[roomID] { return await task.value }
+        guard attempts.mayStart(roomID: roomID, location: location) else { return nil }
+        let task = Task { [mode] () -> RoomLocation? in
+            let (name, outcome) = await Self.lookUp(location, mode: mode)
+            var saved: RoomLocation?
+            if let name {
+                do {
+                    saved = try await RoomPlaceName.save(name, lookedUpFor: location, store: store, projectID: projectID, roomID: roomID)
+                } catch {
+                    AppLog.record("location", "place name not saved: \(error.localizedDescription)")
+                }
+            }
+            // Only the outcome goes in the log, never the place.
+            AppLog.record("location", "place name lookup: \(outcome)")
+            self.attempts.finished(roomID: roomID, location: location, outcome: outcome)
+            self.running[roomID] = nil
+            return saved
+        }
+        running[roomID] = task
+        return await task.value
+    }
+
+    private static func lookUp(_ location: RoomLocation, mode: PlaceNameMode) async -> (String?, PlaceNameAttempts.Outcome) {
+        switch mode {
+        case .off:
+            return (nil, .noName)
+        case .fixed(let name):
+            return (name, .named)
+        case .live:
+            let place = CLLocation(latitude: location.latitude, longitude: location.longitude)
+            do {
+                let parts: PlaceNameParts?
+                if #available(iOS 26, *) {
+                    guard let request = MKReverseGeocodingRequest(location: place) else { return (nil, .noName) }
+                    let item = try await request.mapItems.first
+                    parts = item.map { PlaceNameParts(town: $0.addressRepresentations?.cityName, shortAddress: $0.address?.shortAddress) }
+                } else {
+                    let placemark = try await CLGeocoder().reverseGeocodeLocation(place).first
+                    parts = placemark.map { PlaceNameParts(number: $0.subThoroughfare, street: $0.thoroughfare, town: $0.locality) }
+                }
+                guard let parts, let name = RoomPlaceName.text(from: parts) else { return (nil, .noName) }
+                return (name, .named)
+            } catch {
+                return (nil, isOffline(error) ? .offline : .noName)
+            }
+        }
+    }
+
+    /// Nothing reached Apple, or Apple asked to wait: the next time the room's screen opens may ask again.
+    private static func isOffline(_ error: any Error) -> Bool {
+        if let error = error as? CLError, error.code == .network { return true }
+        if let error = error as? MKError, [.serverFailure, .loadingThrottled].contains(error.code) { return true }
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain { return true }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSURLErrorDomain { return true }
+        return false
+    }
+}
