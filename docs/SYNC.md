@@ -241,10 +241,22 @@ its look. It writes only what the checks found (`verdicts`, `textBoxCounts`), ne
 picture go: every picture still waits for a person's look and Done. Review Pictures still looks at any picture the look
 ahead didn't get to, as before. The screen, Done and the look ahead each change `people-check.json` one at a time
 (`SyncPeopleBook.update`), so none drops what another wrote, and the checks' answers never replace a book that can't be
-read just now.
+read (Done's own way with such a book is below).
 
 The verdicts of the check and the person's decisions are kept by the picture's SHA-256 in `people-check.json` in the room
-folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
+folder, which never goes to the lab. A changed picture waits for a look again.
+
+Task 94 (code audit SYNC-10): the book says which people check gave its answers (`peopleCheckModel`: 1 Apple's Vision
+until build 95, 2 RF-DETR from build 96). A book without the number reads as 1, and its "no people" and "shows people"
+answers are dropped for a picture still waiting and for a "send" nobody tapped, so today's check looks at them again. A
+"stays" and a person's own tap keep their answers.
+
+Task 94 (SYNC-17, and the review's finding 1): a book Done can't decode (damaged, or written by a newer build) no longer
+locks the room's review. Done copies it aside as `people-check.unreadable-<time>.json` (never sent, never read again) and
+starts a new book with every "stays" of the old one and its tap, read by its keys or, when the file is damaged, by each
+`"<hash>": "stays"` still in it. A "send" in the old book is decided again. A book whose file can't be read just now (the
+file itself, not its contents) is never set aside: Done says the marks couldn't be saved, as before. A "stays" is never
+undone by a mark: only the person's own tap on that picture at Done changes it. Pictures sent before 2026-10-27 are already
 on the lab; the app can't delete them there.
 
 Nothing nags on a timer. The person taps nothing special: the iPad sends on its own when it can.
@@ -436,6 +448,11 @@ hash, so the two sit together. Rows that carry a filePath (Pictures, AppLogs) ca
 with its sidecar. Out: `sync-record.json`, half written files, hidden files, the candidate thumbnails and the training
 folder (the research export carries those). A file that cannot be read is tried again next run.
 
+Task 94 (SYNC-16): the plan keeps each file's hash by its path, size and change date for the launch
+(`PictureHashCache`, `SyncManifest.files(..., hashes:)`), so a run with nothing new hashes nothing again. The staged copy
+before each PUT is still hashed again and must match the planned hash, so a file changed since the plan is never sent
+under its old hash (at worst it waits for the next launch).
+
 Batches: at most 200 files or 500 MB (`SyncPolicy.batches`). A file bigger than that goes alone, whole; there are no
 parts, since the server cannot be asked what it holds. The engine PUTs the files of a batch one by one, appends the rows
 after the files, and appends one Uploads row per batch.
@@ -462,7 +479,7 @@ frame of the scan.
 | SamplerVersions | when annotations.json changed, one per sampler | samplerID, roomID, label, type, x, y, z, sentAt |
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
 | Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |
-| Devices (key deviceID) | once, on the first run with a key | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
+| Devices (key deviceID) | once per iPad ID (task 94, SYNC-14: `SyncRows.devicesRowDue`, `sync.deviceRowSentFor`), so a backup restored onto another iPad sends a row for it; kept only after the lab took it | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
 | AppLogs | task 87: one per log file, or piece of the live one, sent | deviceID, file (its name on the iPad), filePath (its name on the server), startedAt, bytes (how much of the file the lab holds after this send), warnings (lines with WARNING, error or failed, any case), appBuild (from the file's launch line, else this build), sentAt |
 | CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the readings looked at: the file is append only). Task 89: only readings of a guided session are rows; readings outside a session (and the "before guided sessions" rows of build 72) are passed over | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), session (text, the session's id in co2-sessions.json), sentAt |
 
