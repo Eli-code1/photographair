@@ -512,13 +512,18 @@ struct CO2AirSection: View {
                     .accessibilityIdentifier("co2.air.cleanerLine")
                     .plainLine()
             }
-            if model.roomVolumeIsRough {
-                Text(CO2SessionText.roughRoomSizeLine)
-                    .detailLine()
-                    .accessibilityIdentifier("co2.air.roughRoomSize")
-                    .plainLine()
-            }
+            roughRoomSizeLine
             staleLine
+        }
+    }
+
+    /// Audit H6: the scan gave only a rough room size. Review of task 92, L3: beside every answer that uses the size.
+    @ViewBuilder private var roughRoomSizeLine: some View {
+        if model.roomVolumeIsRough {
+            Text(CO2SessionText.roughRoomSizeLine)
+                .detailLine()
+                .accessibilityIdentifier("co2.air.roughRoomSize")
+                .plainLine()
         }
     }
 
@@ -562,6 +567,7 @@ struct CO2AirSection: View {
                         .plainLine()
                 }
             }
+            roughRoomSizeLine
             staleLine
         }
     }
@@ -786,6 +792,11 @@ struct CO2AirSection: View {
                             .accessibilityIdentifier("co2.air.risk")
                         ForEach(CO2SessionText.betaLines, id: \.self) { line in
                             Text(line)
+                                .font(.footnote)
+                                .frame(maxWidth: 720, alignment: .leading)
+                        }
+                        if model.roomVolumeIsRough {
+                            Text(CO2SessionText.roughRoomSizeLine)
                                 .font(.footnote)
                                 .frame(maxWidth: 720, alignment: .leading)
                         }
