@@ -137,6 +137,31 @@ final class Task96ReviewFixTests: XCTestCase {
         XCTAssertEqual(simd_length(try XCTUnwrap(provenance.suggestion?.offsetFromSuggestedSpot).simd), 0, accuracy: 1e-5)
     }
 
+    // MARK: L10. A typed position is judged against the room, with a line that says so
+
+    func testATypedPositionIsJudgedAgainstTheRoom() throws {
+        let posix = Locale(identifier: "en_US_POSIX")
+        let room = try AirflowTestRooms.standardRoom()
+        let far = try XCTUnwrap(room.boundsMax).x + 60
+        var form = ReviewPositionForm(position: SIMD3(1.25, 0.8, 2), locale: posix, room: room)
+        form.xText = String(try XCTUnwrap(room.boundsMax).x + 2)
+        XCTAssertNil(form.issue(locale: posix), "2 m past a wall, through a door")
+        form.xText = String(try XCTUnwrap(room.boundsMax).x + 12.5)
+        XCTAssertEqual(form.issue(locale: posix), "Check X, Y, and Z: that spot is far from the room.")
+        XCTAssertNil(form.parsedPosition(locale: posix))
+        form.xText = "abc"
+        XCTAssertEqual(form.issue(locale: posix), "Enter X, Y, and Z as numbers in meters.")
+
+        let hall = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 3, length: 120, height: 3), objects: [],
+                                capturedAt: Date(timeIntervalSince1970: 0))
+        var inTheHall = ReviewPositionForm(position: SIMD3(0, 0.8, 0), locale: posix, room: hall)
+        inTheHall.zText = "-55"
+        XCTAssertNil(inTheHall.issue(locale: posix), "a long hall keeps its far end, beyond 50 m")
+        var noRoom = ReviewPositionForm(position: SIMD3(1.25, 0.8, 2), locale: posix)
+        noRoom.xText = String(far)
+        XCTAssertEqual(noRoom.issue(locale: posix), "Check X, Y, and Z: that spot is far from the room.", "without a room model: 50 m from the scan's start")
+    }
+
     // MARK: L4. A brought-back candidate is outlined on the camera screen, as it is offered
 
     func testABroughtBackCandidateIsOutlinedOnTheCameraScreen() {

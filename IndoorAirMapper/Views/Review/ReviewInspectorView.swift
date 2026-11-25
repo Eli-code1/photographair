@@ -61,6 +61,7 @@ struct ReviewInspectorView: View {
                 SamplerEditSheet(
                     sampler: sampler,
                     otherSamplerIDs: model.annotations.samplers.filter { $0.id != sampler.id }.map(\.samplerID),
+                    roomGeometry: model.geometry,
                     takeError: { model.takeErrorMessage() }
                 ) { values, originalValues, position in
                     await model.saveSampler(id: sampler.id, values: values, originalValues: originalValues, position: position)

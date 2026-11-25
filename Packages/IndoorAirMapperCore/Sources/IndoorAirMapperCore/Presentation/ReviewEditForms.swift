@@ -9,35 +9,63 @@ public struct ReviewPositionForm: Equatable, Sendable {
     public var yText: String
     public var zText: String
     private let originalTexts: [String]
+    /// Review of task 96, L10: the box of the room model's surfaces, when there is one.
+    private let roomMin: SIMD3<Float>?
+    private let roomMax: SIMD3<Float>?
 
     public static let issueMessage = "Enter X, Y, and Z as numbers in meters."
+    /// Review of task 96, L10: a number that is fine as a number but puts the thing far from the room ("125" for "1.25").
+    public static let farFromTheRoomMessage = "Check X, Y, and Z: that spot is far from the room."
 
-    public init(position: SIMD3<Float>, locale: Locale = .current) {
+    /// `room` judges a typed position by the room model's surfaces (`farFromTheRoomMeters` around their box); without
+    /// one, by `maximumCoordinateMeters` from where the scan started.
+    public init(position: SIMD3<Float>, locale: Locale = .current, room: RoomGeometry? = nil) {
         let texts = [position.x, position.y, position.z].map { ReviewNumberText.editable(Double($0), locale: locale) }
         xText = texts[0]
         yText = texts[1]
         zText = texts[2]
         originalTexts = texts
+        roomMin = room?.boundsMin
+        roomMax = room?.boundsMax
     }
 
     public var isEdited: Bool {
         [xText, yText, zText] != originalTexts
     }
 
-    /// Audit PRES-10: no room reaches this far from where its scan started, so a coordinate farther is a typing slip
+    /// Audit PRES-10: without a room model, a coordinate farther than this from where the scan started is a typing slip
     /// ("125" for "1.25").
     public static let maximumCoordinateMeters: Double = 50
+    /// Review of task 96, L10: with a room model, a position farther than this outside the box of its surfaces (a hall
+    /// or a gym scanned from one end included) is a typing slip; a spot just past a wall or through a door is not.
+    public static let farFromTheRoomMeters: Float = 3
+
+    /// The typed numbers as a position, whatever room they fall in. Nil when one isn't a number.
+    private func typedPosition(locale: Locale) -> SIMD3<Float>? {
+        let values = [xText, yText, zText].compactMap { LocalizedNumberParser.parseMeters($0, locale: locale) }
+        guard values.count == 3, values.allSatisfy({ $0.isFinite && abs($0) <= Double(Float.greatestFiniteMagnitude) }) else { return nil }
+        let position = SIMD3<Float>(Float(values[0]), Float(values[1]), Float(values[2]))
+        return SpatialMath.isFinite(position) ? position : nil
+    }
+
+    private func isFarFromTheRoom(_ position: SIMD3<Float>) -> Bool {
+        if let roomMin, let roomMax {
+            let outside = simd_max(simd_max(roomMin - position, position - roomMax), .zero)
+            return simd_length(outside) > Self.farFromTheRoomMeters
+        }
+        return [position.x, position.y, position.z].contains { abs(Double($0)) > Self.maximumCoordinateMeters }
+    }
 
     public func parsedPosition(locale: Locale = .current) -> SIMD3<Float>? {
-        let values = [xText, yText, zText].compactMap { LocalizedNumberParser.parseMeters($0, locale: locale) }
-        guard values.count == 3, values.allSatisfy({ abs($0) <= Self.maximumCoordinateMeters }) else { return nil }
-        return SIMD3<Float>(Float(values[0]), Float(values[1]), Float(values[2]))
+        guard let position = typedPosition(locale: locale), !isFarFromTheRoom(position) else { return nil }
+        return position
     }
 
     /// Audit PRES-10: only an edited position can have an issue, so Save stays on when the fields are hidden or untouched.
     public func issue(locale: Locale = .current) -> String? {
         guard isEdited else { return nil }
-        return parsedPosition(locale: locale) == nil ? Self.issueMessage : nil
+        guard let position = typedPosition(locale: locale) else { return Self.issueMessage }
+        return isFarFromTheRoom(position) ? Self.farFromTheRoomMessage : nil
     }
 
     /// Audit PRES-10: nil when nothing was edited; an edited position that can't be used throws, so the save says so
@@ -45,7 +73,7 @@ public struct ReviewPositionForm: Equatable, Sendable {
     public func editedTransform(from original: SpatialTransform, locale: Locale = .current) throws -> SpatialTransform? {
         guard isEdited else { return nil }
         guard let moved = movedTransform(from: original, locale: locale) else {
-            throw PersistenceError.invalidData(reason: Self.issueMessage)
+            throw PersistenceError.invalidData(reason: issue(locale: locale) ?? Self.issueMessage)
         }
         return moved
     }

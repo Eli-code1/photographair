@@ -19,7 +19,8 @@ struct SamplerEditSheet: View {
     @State private var isSaving = false
     private let originalValues: SamplerFormValues
 
-    init(sampler: SamplerAnnotation, otherSamplerIDs: [String], takeError: @escaping () -> String? = { nil }, onSave: @escaping Save) {
+    /// `roomGeometry` judges a typed position against the room (review of task 96, L10). Nil where no room model is at hand.
+    init(sampler: SamplerAnnotation, otherSamplerIDs: [String], roomGeometry: RoomGeometry? = nil, takeError: @escaping () -> String? = { nil }, onSave: @escaping Save) {
         self.sampler = sampler
         self.otherSamplerIDs = otherSamplerIDs
         self.takeError = takeError
@@ -27,7 +28,7 @@ struct SamplerEditSheet: View {
         let initial = ReviewSamplerForm.values(from: sampler)
         originalValues = initial
         _values = State(initialValue: initial)
-        _position = State(initialValue: ReviewPositionForm(position: sampler.transform.position))
+        _position = State(initialValue: ReviewPositionForm(position: sampler.transform.position, room: roomGeometry))
     }
 
     private var issues: [SamplerFormIssue] {
@@ -166,7 +167,7 @@ struct HVACEditSheet: View {
         let form = ReviewHVACForm(hvac: hvac, geometry: roomGeometry)
         landmarks = VentDialLandmarks.landmarks(ventPosition: hvac.transform.position, frame: form.direction.frame, geometry: roomGeometry)
         _form = State(initialValue: form)
-        _position = State(initialValue: ReviewPositionForm(position: hvac.transform.position))
+        _position = State(initialValue: ReviewPositionForm(position: hvac.transform.position, room: roomGeometry))
         likely = VentAirAnswerRule.likely(position: hvac.transform.position, normal: hvac.surfaceNormal?.simd, floorY: roomGeometry?.spatialContext.floorY)
     }
 
