@@ -156,10 +156,14 @@ struct ProjectPackager: Sendable {
         var storeHasModel = false
         for kind in Self.copiedArtifacts {
             guard let source = await store.artifactURL(kind, projectID: projectID, roomID: room.id) else { continue }
-            if kind == .usdz { storeHasModel = true }
             guard let data = readPlainly(source) else {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(kind.fileName, privacy: .public) could not be read")
                 throw ExportError.failedToExportRoom(roomName: room.name)
+            }
+            if kind == .usdz {
+                // Review of task 92, L5: an empty model is left out like a missing one.
+                guard !data.isEmpty else { continue }
+                storeHasModel = true
             }
             try write(data, to: directory.appendingPathComponent(kind.fileName))
             if kind == .scanAlignment {

@@ -94,6 +94,22 @@ final class ExportServiceTests: ExportServiceTestCase {
         XCTAssertEqual(rooms.first?["geometrySource"] as? String, "roomPlan")
     }
 
+    /// Review of task 92, L5: an empty model file still blocked every export.
+    func testAnEmptyModelFileIsLeftOutLikeAMissingOne() async throws {
+        let store = makeStore()
+        var (project, room) = try await makeProjectAndRoom(store)
+        room.geometrySource = .roomPlan
+        try await store.saveRoom(room)
+        try await store.saveArtifact(Data(), kind: .usdz, projectID: project.id, roomID: room.id)
+        project = try await store.loadProject(id: project.id)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed)
+        let rooms = try XCTUnwrap(try jsonObject(result, "manifest.json")["rooms"] as? [[String: Any]])
+        XCTAssertEqual(rooms.first?["hasUSDZ"] as? Bool, false)
+    }
+
     /// Review of task 92, L4: the export's README says why room.usdz can be missing.
     func testTheReadmeSaysAModelThatCouldNotBeMadeIsMissingToo() {
         let words = ExportReadme.text(projectName: "P", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0)).components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
