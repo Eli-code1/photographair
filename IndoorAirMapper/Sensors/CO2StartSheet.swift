@@ -93,6 +93,12 @@ struct CO2StartSheet: View {
                         .accessibilityIdentifier("co2.start.height")
                 } header: {
                     Text(CO2SessionText.heightHeader)
+                } footer: {
+                    if let issue = heightField.issue {
+                        Text(issue)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("co2.start.heightIssue")
+                    }
                 }
                 Section(CO2SessionText.notesHeader) {
                     TextField(CO2SessionText.notes, text: $notes, axis: .vertical)

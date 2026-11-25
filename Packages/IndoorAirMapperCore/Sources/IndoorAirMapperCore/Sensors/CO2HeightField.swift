@@ -19,6 +19,11 @@ public struct CO2HeightField: Equatable, Sendable {
         Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { $0 >= 0 && $0 < 10 ? ($0 == 0 ? 0 : $0) : nil }
     }
 
+    /// Audit CO2UI-14: the line under the box when it holds text that is no height, so it isn't dropped without a word.
+    public var issue: String? {
+        text.trimmingCharacters(in: .whitespaces).isEmpty || meters != nil ? nil : CO2SessionText.heightNotRead
+    }
+
     /// The person changed the box. The same text handed back is no change; an empty box is no longer typed.
     public mutating func edited(to new: String) {
         guard new != text else { return }
