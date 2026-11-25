@@ -13,6 +13,11 @@ import XCTest
 /// export writes it with and lists every stored field of it (with `Mirror`, which lists a nil optional too, and the
 /// fields of internal types inside, such as the provenance): each must be a key of the file or be named in
 /// `notWritten` with its reason. A new field fails there even when it is empty.
+/// Review 2 of task 101 (should fix 2): each field is named by the type that holds it (`AnnotationProvenance.confidence`)
+/// and counts as written only at the key paths where the file holds that type (`samplers[].provenance.confidence`), so a
+/// new field fails whatever it is called, even when another type in the file has a key of that name. A nil optional of
+/// a type with fields, an empty array of one, or an enum without its payload would hide that type's fields, so the demo
+/// fills every one (`leftEmpty` names those it can't, with the reason).
 final class ExportKeySetTests: ExportServiceTestCase {
     static let room = "rooms/classroom-101/"
 
@@ -79,6 +84,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         }
         // Each file read back into the type the export writes it with.
         let written: [String: (keys: Set<String>, value: Any)] = [
+            "manifest.json": (Self.manifest, try read(ExportManifest.self, "manifest.json")),
             "project.json": (Self.project, try read(ExportProjectDocument.self, "project.json")),
             "hvac-answers.json": (Self.hvacAnswers, try read(ExportHVACAnswersDocument.self, "hvac-answers.json")),
             "room.json": (Self.roomFile, try read(ExportRoomDocument.self, Self.room + "room.json")),
@@ -92,14 +98,19 @@ final class ExportKeySetTests: ExportServiceTestCase {
             "world-map.json": (Self.worldMapRecord, try read(WorldMapRecord.self, Self.room + "world-map.json")),
         ]
         XCTAssertEqual(Set(Self.notWritten.keys).subtracting(written.keys), [])
+        XCTAssertEqual(Set(Self.leftEmpty.keys).subtracting(written.keys), [])
         for (file, pinned) in written.sorted(by: { $0.key < $1.key }) {
-            let fields = Self.fieldNames(of: pinned.value)
-            let keys = Set(pinned.keys.map(Self.leafName))
+            var walk = FieldWalk()
+            walk.visit(pinned.value, at: "")
             let named = Self.notWritten[file] ?? []
-            let neither = fields.subtracting(keys).subtracting(named).sorted()
-            XCTAssertEqual(neither, [], "\(file): a stored field that is neither in the file nor in `notWritten`; fill it in the demo and pin it, or name it there. All: \(fields.sorted())")
-            XCTAssertEqual(named.subtracting(fields).sorted(), [], "\(file): `notWritten` names fields that are gone")
-            XCTAssertEqual(named.intersection(keys).sorted(), [], "\(file): `notWritten` names fields that are written")
+            let neither = walk.fields.filter { $0.value.isDisjoint(with: pinned.keys) && !named.contains($0.key) }
+                .map { "\($0.key) at \($0.value.sorted().joined(separator: ", "))" }.sorted()
+            XCTAssertEqual(neither, [], "\(file): a stored field that is not in the file where its type is, nor in `notWritten`; fill it in the demo and pin its key, or name it there")
+            XCTAssertEqual(named.subtracting(walk.fields.keys).sorted(), [], "\(file): `notWritten` names fields that are gone")
+            XCTAssertEqual(named.filter { !(walk.fields[$0] ?? []).isDisjoint(with: pinned.keys) }.sorted(), [], "\(file): `notWritten` names fields that are written")
+            let empty = Self.leftEmpty[file] ?? []
+            XCTAssertEqual(walk.unopened.subtracting(empty).sorted(), [], "\(file): nil or empty in the demo, so the fields of its type aren't checked; fill it in the demo")
+            XCTAssertEqual(empty.subtracting(walk.unopened).sorted(), [], "\(file): `leftEmpty` names places the demo fills now")
         }
     }
 
@@ -181,34 +192,99 @@ final class ExportKeySetTests: ExportServiceTestCase {
         return []
     }
 
-    /// Every stored field name of a value and of the values in it, read with `Mirror`: a nil optional is listed by its
-    /// name (what is inside it is not opened), an array by what its items hold. Plain values (numbers, text, dates, ids,
-    /// enums, SIMD values) are not opened.
-    static func fieldNames(of value: Any) -> Set<String> {
-        if value is Date || value is UUID || value is URL || value is Data || value is String || value is Decimal { return [] }
-        let typeName = String(describing: type(of: value))
-        if typeName.hasPrefix("SIMD") || typeName.hasPrefix("simd_") || typeName.hasPrefix("ClosedRange") { return [] }
-        let mirror = Mirror(reflecting: value)
-        switch mirror.displayStyle {
-        case .optional:
-            return mirror.children.first.map { fieldNames(of: $0.value) } ?? []
-        case .collection, .set:
-            return mirror.children.reduce(into: Set<String>()) { $0.formUnion(fieldNames(of: $1.value)) }
-        case .dictionary:
-            return mirror.children.reduce(into: Set<String>()) { names, pair in
-                if let value = Mirror(reflecting: pair.value).children.dropFirst().first?.value { names.formUnion(fieldNames(of: value)) }
+    /// Every stored field of a value and of the values in it, read with `Mirror`, each named by the type that holds it
+    /// (`AnnotationProvenance.confidence`) with the key paths where it sits (`samplers[].provenance.confidence`, an
+    /// array's items under "[]", an enum's payload under its case). A nil optional is listed at its path. Plain values
+    /// (numbers, text, dates, ids, enums without a payload, SIMD values) are not opened. A type with fields that is only
+    /// ever nil or in empty arrays is never opened, so its fields would go unseen: it is listed in `unopened`.
+    struct FieldWalk {
+        var fields: [String: Set<String>] = [:]
+        private var opened: Set<String> = []
+        private var empty: [String: Set<String>] = [:]
+
+        /// "AnnotationProvenance at samplers[].provenance" for each type with fields that the walk never opened.
+        var unopened: Set<String> {
+            Set(empty.filter { !opened.contains($0.key) }.map { "\($0.key) at \($0.value.sorted().joined(separator: ", "))" })
+        }
+
+        /// The type's name without its module: "AnnotationProvenance", "CO2Session.Quality", "DateInterval".
+        static func name(of type: Any.Type) -> String {
+            let full = String(reflecting: type)
+            guard let dot = full.firstIndex(of: "."), !full[..<dot].contains("<") else { return full }
+            return String(full[full.index(after: dot)...])
+        }
+
+        static func isPlain(_ type: Any.Type) -> Bool {
+            if type is any RawRepresentable.Type || type is Bool.Type || type is any BinaryInteger.Type || type is any BinaryFloatingPoint.Type
+                || type is Date.Type || type is UUID.Type || type is URL.Type || type is Data.Type || type is String.Type || type is Decimal.Type {
+                return true
             }
-        case .struct, .class:
-            var names: Set<String> = []
-            for child in mirror.children {
-                guard var label = child.label, !label.hasPrefix("$") else { continue }
-                if label.hasPrefix("_") { label.removeFirst() }
-                names.insert(label)
-                names.formUnion(fieldNames(of: child.value))
+            if let optional = type as? any OptionalProbe.Type { return isPlain(optional.wrappedType) }
+            if let items = type as? any SequenceProbe.Type { return isPlain(items.elementType) }
+            let name = String(describing: type)
+            return name.hasPrefix("SIMD") || name.hasPrefix("simd_") || name.hasPrefix("ClosedRange") || name.hasPrefix("Range<")
+        }
+
+        /// The type a nil optional or an empty array would hold, through optionals and arrays.
+        private static func innermost(_ type: Any.Type) -> Any.Type {
+            if let optional = type as? any OptionalProbe.Type { return innermost(optional.wrappedType) }
+            if let items = type as? any SequenceProbe.Type { return innermost(items.elementType) }
+            return type
+        }
+
+        private mutating func noteEmpty(_ type: Any.Type, at path: String) {
+            let inner = Self.innermost(type)
+            guard !Self.isPlain(inner) else { return }
+            empty[Self.name(of: inner), default: []].insert(path)
+        }
+
+        mutating func visit(_ value: Any, at path: String) {
+            let type = Swift.type(of: value)
+            if Self.isPlain(type) { return }
+            let mirror = Mirror(reflecting: value)
+            switch mirror.displayStyle {
+            case .optional:
+                if let wrapped = mirror.children.first {
+                    visit(wrapped.value, at: path)
+                } else {
+                    noteEmpty(type, at: path)
+                }
+            case .collection, .set:
+                if mirror.children.isEmpty { noteEmpty(type, at: path + "[]") }
+                for child in mirror.children { visit(child.value, at: path + "[]") }
+            case .dictionary:
+                if mirror.children.isEmpty { noteEmpty(type, at: path + ".*") }
+                for pair in mirror.children {
+                    let parts = Array(Mirror(reflecting: pair.value).children)
+                    guard parts.count == 2 else { continue }
+                    visit(parts[1].value, at: Self.join(path, String(describing: parts[0].value)))
+                }
+            case .enum:
+                opened.insert(Self.name(of: type))
+                guard let payload = mirror.children.first, let label = payload.label else { return }
+                visit(payload.value, at: Self.join(path, label))
+            case .tuple:
+                for (index, child) in mirror.children.enumerated() {
+                    let label = child.label.map { $0.hasPrefix(".") ? "_\(index)" : $0 } ?? "_\(index)"
+                    visit(child.value, at: Self.join(path, label))
+                }
+            case .struct, .class:
+                let owner = Self.name(of: type)
+                opened.insert(owner)
+                for child in mirror.children {
+                    guard var label = child.label, !label.hasPrefix("$") else { continue }
+                    if label.hasPrefix("_") { label.removeFirst() }
+                    let childPath = Self.join(path, label)
+                    fields[owner + "." + label, default: []].insert(childPath)
+                    visit(child.value, at: childPath)
+                }
+            default:
+                return
             }
-            return names
-        default:
-            return []
+        }
+
+        private static func join(_ path: String, _ key: String) -> String {
+            path.isEmpty ? key : path + "." + key
         }
     }
 
@@ -229,9 +305,10 @@ final class ExportKeySetTests: ExportServiceTestCase {
         sampler.provenance.facing = .suggested
         sampler.provenance.placedAfterRelocalization = true
         sampler.notes = "By the window"
+        sampler.surfaceNormal = CodableVector3(x: 0, y: 1, z: 0)
         annotations.samplers[0] = sampler
         annotations.referencePoints = [ReferencePointAnnotation(label: "Door corner", transform: try SpatialTransform(translation: SIMD3(4.5, 0, 2.05)),
-                                                                createdAt: now, provenance: sampler.provenance)]
+                                                                notes: "Left of the door", createdAt: now, provenance: sampler.provenance)]
         annotations.measurements = [MeasurementAnnotation(label: "Sampler to supply", pointA: CodableVector3(x: -2, y: 0.95, z: 0),
                                                           pointB: CodableVector3(x: -2.5, y: 3, z: -1.5), createdAt: now, provenance: sampler.provenance)]
         let door = try DemoClassroom.fixedUUID(DemoClassroom.FixedID.door)
@@ -244,7 +321,12 @@ final class ExportKeySetTests: ExportServiceTestCase {
         vent.plateTiltDegrees = 20
         vent.provenance.detectedBy = VentDetectionRecord(source: .detector, boxSource: .detectorPlane, candidateID: UUID())
         vent.provenance.markedDuringScan = true
+        vent.notes = "Above the door"
         annotations.hvac[0] = vent
+        // A photo of the room, so annotations.json has one.
+        let photoPath = try await store.savePhoto(Data([0xFF, 0xD8, 0xFF, 0xD9]), fileExtension: "jpg", projectID: projectID, roomID: roomID)
+        annotations.photos = [PhotoAnnotation(roomID: roomID, relativePath: photoPath, category: .roomOverview, note: "From the door", capturedAt: now,
+                                              cameraTransform: try SpatialTransform(translation: SIMD3(1, 1.5, 2)))]
         try await store.saveAnnotations(annotations, projectID: projectID)
 
         _ = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
@@ -291,6 +373,10 @@ final class ExportKeySetTests: ExportServiceTestCase {
         session.air?.refusal = "Demo reason"
         session.air?.estimate?.levelsOffAtPPM = 650
         session.air?.exchange?.incomingAirSpanPPM = 420...480
+        session.air?.exchange?.placement = MonitorPlacementCheck(heightAboveFloorMeters: 1, nearestSeatOrBedMeters: 0.8, nearestWindowOrDoorMeters: 2,
+                                                                 nearestSupplyVentMeters: 2.5, verdict: .advice([.fartherFromSeatOrBed]),
+                                                                 monitorNearPeople: true)
+        session.air?.exchange?.setAsides = [AirExchangeSetAside(start: now, end: now.addingTimeInterval(120), reason: .breathNearMonitor)]
         let exchange = session.air?.exchange
         session.air?.fallAnswer = exchange
         try CO2SessionsFile.save([session], to: directory)
@@ -344,7 +430,14 @@ final class ExportKeySetTests: ExportServiceTestCase {
         try await store.saveArtifact(Data([9]), kind: .worldMap, projectID: projectID, roomID: roomID)
         try await store.saveArtifact(try JSONCoding.encoder().encode(worldMap), kind: .worldMapRecord, projectID: projectID, roomID: roomID)
 
-        let result = try await makeService(store).exportProject(id: projectID)
+        // Review 2 of task 101 (should fix 2): a room the project lists whose room.json can't be read, so manifest.json
+        // has a skipped room, and the lab's term map, so it names the map.
+        let skipped = try await store.createRoom(projectID: projectID, name: "Room 215")
+        let skippedDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: skipped.id)
+        try Data("{".utf8).write(to: try XCTUnwrap(skippedDirectory).appendingPathComponent("room.json"))
+        var service = ExportService(store: store, outputDirectory: outputDirectory, appVersion: "1.0-test", ontologyTerms: try OntologyTermsTests.shippedData)
+        service.stagingRoot = stagingRoot
+        let result = try await service.exportProject(id: projectID)
         XCTAssertTrue(result.report.passed, "\(result.report.checks.filter { !$0.passed })")
         return result
     }
@@ -370,13 +463,13 @@ final class ExportKeySetTests: ExportServiceTestCase {
     // MARK: - The lists
 
     static let manifest: Set<String> = [
-        "appVersion", "coordinateUnits", "exportedAt", "projectID", "projectName", "rooms",
+        "appVersion", "coordinateUnits", "exportedAt", "ontologyTerms", "ontologyVersion", "projectID", "projectName", "rooms",
         "rooms[].alignmentAcknowledgedUnchecked", "rooms[].alignmentCurrentRuleVersion", "rooms[].alignmentFindingKind",
         "rooms[].alignmentRuleVersion", "rooms[].alignmentUserOverride", "rooms[].alignmentVerdict",
         "rooms[].alignmentVerdictByCurrentRule", "rooms[].files", "rooms[].files[].bytes", "rooms[].files[].path",
         "rooms[].folder", "rooms[].geometrySource", "rooms[].hasUSDZ", "rooms[].hvacCount", "rooms[].photoCount",
         "rooms[].roomID", "rooms[].roomName", "rooms[].samplerCount", "rooms[].worldMapBytes", "rooms[].worldMapStatus",
-        "schemaVersion", "skippedRooms"
+        "schemaVersion", "skippedRooms", "skippedRooms[].reason", "skippedRooms[].roomID"
     ]
     static let project: Set<String> = [
         "createdAt", "date", "id", "investigator", "name", "notes", "rooms", "rooms[].folder", "rooms[].id",
@@ -406,25 +499,25 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "coordinateSystem", "coordinateUnits", "hvac", "hvac[].airAnswer", "hvac[].areaSquareMeters",
         "hvac[].blowsBothWays", "hvac[].createdAt", "hvac[].detectionConfidence", "hvac[].detectionMethod",
         "hvac[].direction", "hvac[].direction.x", "hvac[].direction.y", "hvac[].direction.z", "hvac[].dischargePattern",
-        "hvac[].heightMeters", "hvac[].id", "hvac[].plateTiltDegrees", "hvac[].position", "hvac[].position.x",
-        "hvac[].position.y", "hvac[].position.z", "hvac[].provenance", "hvac[].provenance.classificationMethod",
-        "hvac[].provenance.detectedBy", "hvac[].provenance.detectedBy.boxSource",
-        "hvac[].provenance.detectedBy.candidateID", "hvac[].provenance.detectedBy.source",
-        "hvac[].provenance.detectionMethod", "hvac[].provenance.estimated", "hvac[].provenance.markedDuringScan",
-        "hvac[].provenance.placementMethod", "hvac[].provenance.trackingQualityAtPlacement",
-        "hvac[].referencePhotoPath", "hvac[].surfaceNormal", "hvac[].surfaceNormal.x", "hvac[].surfaceNormal.y",
-        "hvac[].surfaceNormal.z", "hvac[].transform", "hvac[].type", "hvac[].typeSuggestion",
-        "hvac[].typeSuggestion.acceptedByUser", "hvac[].typeSuggestion.confidence", "hvac[].typeSuggestion.likelihood",
-        "hvac[].typeSuggestion.source", "hvac[].typeSuggestion.suggestedAt", "hvac[].typeSuggestion.suggestedType",
-        "hvac[].updatedAt", "hvac[].userConfirmed", "hvac[].widthMeters", "measurements", "measurements[].createdAt",
-        "measurements[].distanceMeters", "measurements[].id", "measurements[].label", "measurements[].pointA",
-        "measurements[].pointA.x", "measurements[].pointA.y", "measurements[].pointA.z", "measurements[].pointB",
-        "measurements[].pointB.x", "measurements[].pointB.y", "measurements[].pointB.z", "measurements[].provenance",
-        "measurements[].provenance.classificationMethod", "measurements[].provenance.detectionMethod",
-        "measurements[].provenance.estimated", "measurements[].provenance.facing",
-        "measurements[].provenance.placedAfterRelocalization", "measurements[].provenance.placementMethod",
-        "measurements[].provenance.suggestion", "measurements[].provenance.suggestion.guidanceName",
-        "measurements[].provenance.suggestion.guidanceVersion",
+        "hvac[].heightMeters", "hvac[].id", "hvac[].notes", "hvac[].plateTiltDegrees", "hvac[].position",
+        "hvac[].position.x", "hvac[].position.y", "hvac[].position.z", "hvac[].provenance",
+        "hvac[].provenance.classificationMethod", "hvac[].provenance.detectedBy",
+        "hvac[].provenance.detectedBy.boxSource", "hvac[].provenance.detectedBy.candidateID",
+        "hvac[].provenance.detectedBy.source", "hvac[].provenance.detectionMethod", "hvac[].provenance.estimated",
+        "hvac[].provenance.markedDuringScan", "hvac[].provenance.placementMethod",
+        "hvac[].provenance.trackingQualityAtPlacement", "hvac[].referencePhotoPath", "hvac[].surfaceNormal",
+        "hvac[].surfaceNormal.x", "hvac[].surfaceNormal.y", "hvac[].surfaceNormal.z", "hvac[].transform", "hvac[].type",
+        "hvac[].typeSuggestion", "hvac[].typeSuggestion.acceptedByUser", "hvac[].typeSuggestion.confidence",
+        "hvac[].typeSuggestion.likelihood", "hvac[].typeSuggestion.source", "hvac[].typeSuggestion.suggestedAt",
+        "hvac[].typeSuggestion.suggestedType", "hvac[].updatedAt", "hvac[].userConfirmed", "hvac[].widthMeters",
+        "measurements", "measurements[].createdAt", "measurements[].distanceMeters", "measurements[].id",
+        "measurements[].label", "measurements[].pointA", "measurements[].pointA.x", "measurements[].pointA.y",
+        "measurements[].pointA.z", "measurements[].pointB", "measurements[].pointB.x", "measurements[].pointB.y",
+        "measurements[].pointB.z", "measurements[].provenance", "measurements[].provenance.classificationMethod",
+        "measurements[].provenance.detectionMethod", "measurements[].provenance.estimated",
+        "measurements[].provenance.facing", "measurements[].provenance.placedAfterRelocalization",
+        "measurements[].provenance.placementMethod", "measurements[].provenance.suggestion",
+        "measurements[].provenance.suggestion.guidanceName", "measurements[].provenance.suggestion.guidanceVersion",
         "measurements[].provenance.suggestion.offsetFromSuggestedSpot",
         "measurements[].provenance.suggestion.offsetFromSuggestedSpot.x",
         "measurements[].provenance.suggestion.offsetFromSuggestedSpot.y",
@@ -432,14 +525,15 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "measurements[].provenance.suggestion.relaxedPrinciples",
         "measurements[].provenance.suggestion.suggestedByAppConfirmedByUser",
         "measurements[].provenance.trackingQualityAtPlacement", "openings", "openings[].hingeFlipped",
-        "openings[].name", "openings[].surfaceID", "openings[].swingFlipped", "photos", "referencePoints",
-        "referencePoints[].createdAt", "referencePoints[].id", "referencePoints[].label", "referencePoints[].position",
-        "referencePoints[].position.x", "referencePoints[].position.y", "referencePoints[].position.z",
-        "referencePoints[].provenance", "referencePoints[].provenance.classificationMethod",
-        "referencePoints[].provenance.detectionMethod", "referencePoints[].provenance.estimated",
-        "referencePoints[].provenance.facing", "referencePoints[].provenance.placedAfterRelocalization",
-        "referencePoints[].provenance.placementMethod", "referencePoints[].provenance.suggestion",
-        "referencePoints[].provenance.suggestion.guidanceName",
+        "openings[].name", "openings[].surfaceID", "openings[].swingFlipped", "photos", "photos[].cameraTransform",
+        "photos[].capturedAt", "photos[].category", "photos[].id", "photos[].note", "photos[].path", "referencePoints",
+        "referencePoints[].createdAt", "referencePoints[].id", "referencePoints[].label", "referencePoints[].notes",
+        "referencePoints[].position", "referencePoints[].position.x", "referencePoints[].position.y",
+        "referencePoints[].position.z", "referencePoints[].provenance",
+        "referencePoints[].provenance.classificationMethod", "referencePoints[].provenance.detectionMethod",
+        "referencePoints[].provenance.estimated", "referencePoints[].provenance.facing",
+        "referencePoints[].provenance.placedAfterRelocalization", "referencePoints[].provenance.placementMethod",
+        "referencePoints[].provenance.suggestion", "referencePoints[].provenance.suggestion.guidanceName",
         "referencePoints[].provenance.suggestion.guidanceVersion",
         "referencePoints[].provenance.suggestion.offsetFromSuggestedSpot",
         "referencePoints[].provenance.suggestion.offsetFromSuggestedSpot.x",
@@ -465,7 +559,8 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "samplers[].provenance.suggestion.relaxedPrinciples",
         "samplers[].provenance.suggestion.suggestedByAppConfirmedByUser",
         "samplers[].provenance.trackingQualityAtPlacement", "samplers[].samplerID", "samplers[].samplerType",
-        "samplers[].transform", "samplers[].updatedAt", "schemaVersion"
+        "samplers[].surfaceNormal", "samplers[].surfaceNormal.x", "samplers[].surfaceNormal.y",
+        "samplers[].surfaceNormal.z", "samplers[].transform", "samplers[].updatedAt", "schemaVersion"
     ]
     static let airflow: Set<String> = [
         "coordinateUnits", "estimate", "estimate.arrows", "estimate.arrows[].direction",
@@ -525,13 +620,21 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "sessions[].air.exchange.infectionRiskPercent", "sessions[].air.exchange.meanNoisePPM",
         "sessions[].air.exchange.method", "sessions[].air.exchange.minuteCarry",
         "sessions[].air.exchange.minuteNoisePPM", "sessions[].air.exchange.monitorNearPeople",
-        "sessions[].air.exchange.peopleDuringFall", "sessions[].air.exchange.quality",
-        "sessions[].air.exchange.ratePerHour", "sessions[].air.exchange.rateRange", "sessions[].air.exchange.reasons",
-        "sessions[].air.exchange.riskHours", "sessions[].air.exchange.setAsides",
-        "sessions[].air.exchange.settleSkipMinutes", "sessions[].air.exchange.stretch",
-        "sessions[].air.exchange.stretch.duration", "sessions[].air.exchange.stretch.start",
-        "sessions[].air.exchange.timeConstantsCovered", "sessions[].air.exchange.volumeCubicMeters",
-        "sessions[].air.exchange.wholeReadingFit", "sessions[].air.exchange.wholeReadingFit.backgroundOnBound",
+        "sessions[].air.exchange.peopleDuringFall", "sessions[].air.exchange.placement",
+        "sessions[].air.exchange.placement.heightAboveFloorMeters",
+        "sessions[].air.exchange.placement.monitorNearPeople",
+        "sessions[].air.exchange.placement.nearestSeatOrBedMeters",
+        "sessions[].air.exchange.placement.nearestSupplyVentMeters",
+        "sessions[].air.exchange.placement.nearestWindowOrDoorMeters", "sessions[].air.exchange.placement.verdict",
+        "sessions[].air.exchange.placement.verdict.advice", "sessions[].air.exchange.placement.verdict.advice._0",
+        "sessions[].air.exchange.quality", "sessions[].air.exchange.ratePerHour", "sessions[].air.exchange.rateRange",
+        "sessions[].air.exchange.reasons", "sessions[].air.exchange.riskHours", "sessions[].air.exchange.setAsides",
+        "sessions[].air.exchange.setAsides[].end", "sessions[].air.exchange.setAsides[].reason",
+        "sessions[].air.exchange.setAsides[].start", "sessions[].air.exchange.settleSkipMinutes",
+        "sessions[].air.exchange.stretch", "sessions[].air.exchange.stretch.duration",
+        "sessions[].air.exchange.stretch.start", "sessions[].air.exchange.timeConstantsCovered",
+        "sessions[].air.exchange.volumeCubicMeters", "sessions[].air.exchange.wholeReadingFit",
+        "sessions[].air.exchange.wholeReadingFit.backgroundOnBound",
         "sessions[].air.exchange.wholeReadingFit.backgroundPPM",
         "sessions[].air.exchange.wholeReadingFit.breathingOnBound",
         "sessions[].air.exchange.wholeReadingFit.litersPerSecond",
@@ -553,13 +656,21 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "sessions[].air.fallAnswer.meanNoisePPM", "sessions[].air.fallAnswer.method",
         "sessions[].air.fallAnswer.minuteCarry", "sessions[].air.fallAnswer.minuteNoisePPM",
         "sessions[].air.fallAnswer.monitorNearPeople", "sessions[].air.fallAnswer.peopleDuringFall",
+        "sessions[].air.fallAnswer.placement", "sessions[].air.fallAnswer.placement.heightAboveFloorMeters",
+        "sessions[].air.fallAnswer.placement.monitorNearPeople",
+        "sessions[].air.fallAnswer.placement.nearestSeatOrBedMeters",
+        "sessions[].air.fallAnswer.placement.nearestSupplyVentMeters",
+        "sessions[].air.fallAnswer.placement.nearestWindowOrDoorMeters", "sessions[].air.fallAnswer.placement.verdict",
+        "sessions[].air.fallAnswer.placement.verdict.advice", "sessions[].air.fallAnswer.placement.verdict.advice._0",
         "sessions[].air.fallAnswer.quality", "sessions[].air.fallAnswer.ratePerHour",
         "sessions[].air.fallAnswer.rateRange", "sessions[].air.fallAnswer.reasons",
         "sessions[].air.fallAnswer.riskHours", "sessions[].air.fallAnswer.setAsides",
-        "sessions[].air.fallAnswer.settleSkipMinutes", "sessions[].air.fallAnswer.stretch",
-        "sessions[].air.fallAnswer.stretch.duration", "sessions[].air.fallAnswer.stretch.start",
-        "sessions[].air.fallAnswer.timeConstantsCovered", "sessions[].air.fallAnswer.volumeCubicMeters",
-        "sessions[].air.fallAnswer.wholeReadingFit", "sessions[].air.fallAnswer.wholeReadingFit.backgroundOnBound",
+        "sessions[].air.fallAnswer.setAsides[].end", "sessions[].air.fallAnswer.setAsides[].reason",
+        "sessions[].air.fallAnswer.setAsides[].start", "sessions[].air.fallAnswer.settleSkipMinutes",
+        "sessions[].air.fallAnswer.stretch", "sessions[].air.fallAnswer.stretch.duration",
+        "sessions[].air.fallAnswer.stretch.start", "sessions[].air.fallAnswer.timeConstantsCovered",
+        "sessions[].air.fallAnswer.volumeCubicMeters", "sessions[].air.fallAnswer.wholeReadingFit",
+        "sessions[].air.fallAnswer.wholeReadingFit.backgroundOnBound",
         "sessions[].air.fallAnswer.wholeReadingFit.backgroundPPM",
         "sessions[].air.fallAnswer.wholeReadingFit.breathingOnBound",
         "sessions[].air.fallAnswer.wholeReadingFit.litersPerSecond",
@@ -631,15 +742,23 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "secondsToGetTheMap", "session"
     ]
 
-    /// Stored fields that are not keys of their file, with the reason.
+    /// Stored fields that are not keys of their file where their type is, named by their type, with the reason.
     static let notWritten: [String: Set<String>] = [
         // Review of task 98: the steady clock mark stays on the iPad. A stretch (`DateInterval`) is written as its start
         // and its duration.
-        "co2-sessions.json": ["startClock", "end"],
+        "co2-sessions.json": ["CO2Session.startClock", "DateInterval.end"],
         // Task 88: Vision's numbers of candidate pictures stay on the iPad (`ExportHVACAnswers`).
-        "hvac-answers.json": ["featurePrint"],
+        "hvac-answers.json": ["HVACAnswerFacts.featurePrint"],
         // Position checks after the scan are not stored, so the check of the scan never has these (EXPORT-FORMAT.md).
-        "scan-alignment.json": ["floorChangeSinceScanMeters", "floorMovedSinceTheScan"],
+        "scan-alignment.json": ["ScanAlignmentResult.floorChangeSinceScanMeters", "ScanAlignmentResult.floorMovedSinceTheScan"],
+    ]
+
+    /// Types with fields the demo's file never holds, as the walk lists them, with the reason.
+    static let leftEmpty: [String: Set<String>] = [
+        // The steady clock mark stays on the iPad, so the file read back never has one (`notWritten`).
+        "co2-sessions.json": ["CO2ClockMark at sessions[].startClock"],
+        // Vision's numbers of candidate pictures stay on the iPad, so the file read back never has one (`notWritten`).
+        "hvac-answers.json": ["HVACFeaturePrint at entries[].facts.featurePrint"],
     ]
 
     static let samplersColumns: [String] = [
@@ -656,4 +775,30 @@ final class ExportKeySetTests: ExportServiceTestCase {
     static let co2ReadingsColumns: [String] = [
         "time", "co2_ppm", "temperature_c", "humidity_percent", "pressure_hpa", "sensor_id", "source", "session"
     ]
+}
+
+/// The type inside an optional, so a nil one can be told apart from a plain value.
+protocol OptionalProbe {
+    static var wrappedType: Any.Type { get }
+}
+
+extension Optional: OptionalProbe {
+    static var wrappedType: Any.Type { Wrapped.self }
+}
+
+/// The type of an array's items, so an empty one can be told apart from a list of plain values.
+protocol SequenceProbe {
+    static var elementType: Any.Type { get }
+}
+
+extension Array: SequenceProbe {
+    static var elementType: Any.Type { Element.self }
+}
+
+extension Set: SequenceProbe {
+    static var elementType: Any.Type { Element.self }
+}
+
+extension Dictionary: SequenceProbe {
+    static var elementType: Any.Type { Value.self }
 }
