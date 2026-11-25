@@ -47,6 +47,22 @@ public enum CO2RunningReadings {
         return found
     }
 
+    /// Audit CO2UI-9: the finished readings of this sensor in other rooms of every project whose minutes haven't come
+    /// off the sensor yet. A setup that rewrites the sensor's log hands them their minutes from its download first.
+    public static func waitingForLog(sensorID: String, exceptRoom roomID: UUID, store: any ProjectStoring, kept: [UUID: [CO2Session]] = [:]) async -> [CO2RunningReading] {
+        guard let projects = try? await store.listProjects() else { return [] }
+        var found: [CO2RunningReading] = []
+        for project in projects {
+            for summary in await rooms(of: project.id, store: store) where summary.id != roomID {
+                let sessions = await sessions(ofRoom: summary.id, projectID: project.id, store: store, kept: kept)
+                found += AranetSetup.sessionsWaitingForLog(sessions, sensorID: sensorID).filter(\.isWaitingForLog).map {
+                    CO2RunningReading(projectID: project.id, roomID: summary.id, roomName: summary.room.name, session: $0)
+                }
+            }
+        }
+        return found
+    }
+
     /// The running readings of one project, for its list of rooms.
     public static func ofProject(_ projectID: UUID, store: any ProjectStoring, kept: [UUID: [CO2Session]] = [:]) async -> [CO2RunningReading] {
         var found: [CO2RunningReading] = []

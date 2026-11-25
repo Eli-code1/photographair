@@ -778,6 +778,19 @@ import Observation
             AppLog.record("sensor", "log before setup saved file=\(url.lastPathComponent) room=\(roomID.uuidString)")
             onChange()
         }
+        try keepWaiting(log, sensorID: sensorID)
+        // Audit CO2UI-9: finished readings of other rooms still waiting for this sensor's log get their minutes
+        // from the same download, since the setup rewrites the log on the sensor.
+        for other in await CO2RunningReadings.waitingForLog(sensorID: sensorID, exceptRoom: roomID, store: store, kept: Self.keptSessions) {
+            let room = RoomSensorModel(projectID: other.projectID, roomID: other.roomID, store: store, scanner: scanner, reminders: reminders, listens: false, onChange: onChange)
+            await room.load()
+            try room.keepWaiting(log, sensorID: sensorID)
+            AppLog.record("sensor", "log before setup kept for another room id=\(other.id.uuidString) room=\(other.roomID.uuidString)")
+        }
+    }
+
+    /// The minutes of a download for this room's finished readings of the sensor still waiting for their log.
+    func keepWaiting(_ log: [CO2Reading], sensorID: String) throws {
         for session in AranetSetup.sessionsWaitingForLog(sessions, sensorID: sensorID) {
             try keep(log, for: session)
         }
