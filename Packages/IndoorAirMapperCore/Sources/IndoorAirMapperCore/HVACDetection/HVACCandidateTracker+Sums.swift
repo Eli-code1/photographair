@@ -150,6 +150,9 @@ extension HVACCandidateTracker {
         var cornerNormalSum = SIMD3<Float>.zero
         var cornerSightings = 0
         var depthPlaneSightings = 0
+        /// Audit VENT-3: true while every size in the sums came from a vent model box laid on a plane (a loose box
+        /// around the vent). The first sighting with corners starts the sizes again; after it, loose boxes add none.
+        var sizesFromLooseBoxesOnly = false
 
         /// A plane fit through four corners: a rectangle of the rectangle search, or a detector box that took one's
         /// corners. A detector box with no word on its corners is not.
@@ -313,11 +316,25 @@ extension HVACCandidateTracker {
             bestDetectorConfidence = nil
             countSourceAndShape(of: observation)
             countCorners(of: observation)
+            sizesFromLooseBoxesOnly = observation.boxSource == .detectorPlane
         }
 
         mutating func absorb(_ observation: HVACWorldObservation) {
+            // Audit VENT-3: a loose box neither sets the size nor the turn of a vent measured at its corners.
+            let isLooseBox = observation.boxSource == .detectorPlane
+            if !isLooseBox, sizesFromLooseBoxesOnly {
+                widthSum = 0
+                heightSum = 0
+                sizeCount = 0
+                sizeGroups = []
+                widthDirectionSum = .zero
+                sizesFromLooseBoxesOnly = false
+            }
+            let countsForSize = !(isLooseBox && !sizesFromLooseBoxesOnly)
             let own = inOwnOrientation(observation)
-            if let direction = own.direction {
+            if !countsForSize {
+                // The rest of the sighting counts below; its sides and turn don't.
+            } else if let direction = own.direction {
                 if !hasDirection {
                     // The sides so far came without a direction. They may be the other way around.
                     widthSum = 0

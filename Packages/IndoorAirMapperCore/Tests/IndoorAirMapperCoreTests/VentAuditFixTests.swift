@@ -215,4 +215,39 @@ final class VentAuditFixTests: XCTestCase {
             XCTAssertGreaterThan(simd_dot(pose.normal, partitionNormal), cos(Float.pi / 180), "the partition, \(surfaces.first?.id == partition.id ? "first" : "last") in the file")
         }
     }
+
+    // MARK: VENT-3. A vent model's loose boxes don't set the size and turn of a vent measured at its corners
+
+    private func wallSighting(width: Float, height: Float, turnDegrees: Float, box: Bool, at time: TimeInterval) -> HVACWorldObservation {
+        let turn = turnDegrees * Float.pi / 180
+        var made = HVACWorldObservation(
+            center: SIMD3(0, 1.2, -1.5), normal: SIMD3(0, 0, 1), widthMeters: width, heightMeters: height, planeFitErrorMeters: 0.002,
+            visionConfidence: box ? 0.8 : 1, timestamp: time, widthDirection: SIMD3(cos(turn), sin(turn), 0)
+        )
+        if box {
+            made.source = .detector
+            made.boxSource = .detectorPlane
+        }
+        return made
+    }
+
+    func testLooseBoxesDoNotSetTheSizeOrTurnOfAVentMeasuredAtItsCorners() throws {
+        // A 0.60 by 0.30 m grille measured at its corners, and the vent model's boxes of it with the iPad turned 30
+        // degrees: 0.67 by 0.56 m, turned.
+        for boxesFirst in [false, true] {
+            var tracker = HVACCandidateTracker()
+            let corners = (0..<5).map { wallSighting(width: 0.60, height: 0.30, turnDegrees: 0, box: false, at: TimeInterval($0)) }
+            let boxes = (0..<5).map { wallSighting(width: 0.67, height: 0.56, turnDegrees: 30, box: true, at: TimeInterval(10 + $0)) }
+            (boxesFirst ? boxes + corners : corners + boxes).forEach { tracker.ingest($0) }
+            XCTAssertEqual(tracker.candidates.count, 1, "boxes first: \(boxesFirst)")
+            let vent = try XCTUnwrap(tracker.candidates.first)
+            XCTAssertEqual(vent.widthMeters, 0.60, accuracy: 0.01, "boxes first: \(boxesFirst)")
+            XCTAssertEqual(vent.heightMeters, 0.30, accuracy: 0.01, "boxes first: \(boxesFirst)")
+            XCTAssertEqual(abs(try XCTUnwrap(vent.widthDirection).x), 1, accuracy: 0.01, "not turned: boxes first \(boxesFirst)")
+        }
+        // Seen only by the vent model, its boxes still give it a size.
+        var boxesOnly = HVACCandidateTracker()
+        (0..<5).forEach { boxesOnly.ingest(wallSighting(width: 0.67, height: 0.56, turnDegrees: 30, box: true, at: TimeInterval($0))) }
+        XCTAssertEqual(try XCTUnwrap(boxesOnly.candidates.first).widthMeters, 0.67, accuracy: 0.01)
+    }
 }
