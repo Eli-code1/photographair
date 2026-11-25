@@ -51,8 +51,8 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     /// read again with all four.
     public var textCheckLooks = PictureLooks.quarterTurns.count
     /// Task 94 (code audit SYNC-10): which people check gave the answers in `verdicts`: 1 Apple's Vision requests (until
-    /// build 95), 2 RF-DETR (build 96 on). A book of build 96 or before says nothing and reads as 1 (build 96's own
-    /// RF-DETR answers among them are read again once); build 97 wrote `textCheckLooks` and reads as 2.
+    /// build 95), 2 RF-DETR (build 96 on). A book that says nothing reads as 1, so its answers are read again once:
+    /// build 96's own RF-DETR answers among them, and a dev copy's of build-2 from before this number.
     public static let currentPeopleCheckModel = 2
     public var peopleCheckModel = Self.currentPeopleCheckModel
 
@@ -78,8 +78,7 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
                 decisions[sha] = nil
             }
         }
-        let model = try container.decodeIfPresent(Int.self, forKey: .peopleCheckModel)
-            ?? (container.contains(.textCheckLooks) ? Self.currentPeopleCheckModel : 1)
+        let model = try container.decodeIfPresent(Int.self, forKey: .peopleCheckModel) ?? 1
         if model < Self.currentPeopleCheckModel {
             // Task 94 (code audit SYNC-10): an older check's answer is read again by today's for a picture still waiting
             // and for a "send" nobody tapped; a "stays", or the person's own tap, keeps it.

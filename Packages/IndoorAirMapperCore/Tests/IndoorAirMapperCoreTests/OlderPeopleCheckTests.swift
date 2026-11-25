@@ -31,10 +31,19 @@ final class OlderPeopleCheckTests: XCTestCase {
         XCTAssertTrue(book.lets(sha256: "a"), "the person's own tap decides")
     }
 
-    /// Build 97 wrote `textCheckLooks` with RF-DETR's answers, so its people answers are today's.
-    func testABookOfBuild97KeepsItsPeopleAnswers() throws {
-        let build97 = Data(#"{"schemaVersion":2,"verdicts":{"waits":"noPeople"},"decisions":{},"chosenByThePerson":[],"textBoxCounts":{"waits":0},"textCheckLooks":4}"#.utf8)
-        let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: build97)
+    /// Review finding 2: only a book that says `peopleCheckModel` holds today's people answers. One with `textCheckLooks`
+    /// and no model number came from a dev copy of build-2 between tasks 88 and 94, which may have kept build 95's
+    /// answers, so it is read again too.
+    func testABookWithoutTheModelNumberIsAskedAgainEvenWithTextCheckLooks() throws {
+        let devCopy = Data(#"{"schemaVersion":2,"verdicts":{"waits":"noPeople"},"decisions":{},"chosenByThePerson":[],"textBoxCounts":{"waits":0},"textCheckLooks":4}"#.utf8)
+        let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: devCopy)
+        XCTAssertNil(book.verdicts["waits"])
+        XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "waits", book: book))
+    }
+
+    func testABookWithTodaysModelNumberKeepsItsPeopleAnswers() throws {
+        let today = Data(#"{"schemaVersion":2,"verdicts":{"waits":"noPeople"},"decisions":{},"chosenByThePerson":[],"textBoxCounts":{"waits":0},"textCheckLooks":4,"peopleCheckModel":2}"#.utf8)
+        let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: today)
         XCTAssertEqual(book.verdicts["waits"], .noPeople)
         let again = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: JSONCoding.encoder().encode(book))
         XCTAssertEqual(again, book)
