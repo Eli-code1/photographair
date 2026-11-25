@@ -16,7 +16,7 @@ final class SyncTempFolderTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        _ = SyncTestFolders.shared
+        SyncTestFolders.shared.observe()
     }
 
     func testAFolderGoesAtTheEndOfItsTest() throws {

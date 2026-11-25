@@ -93,17 +93,27 @@ enum SyncTestFixtures {
 }
 
 /// Task 94 (code audit TEST-13): follows which test runs, so each temporary folder of the sync tests is removed when its
-/// test ends. A folder made outside a test goes when the test bundle ends.
+/// test ends. XCTest lets an observer be added only on the main thread, so it is added the first time a folder is made
+/// there; a folder made before that, or with no test running, goes when the test process ends.
 final class SyncTestFolders: NSObject, XCTestObservation, @unchecked Sendable {
-    static let shared: SyncTestFolders = {
-        let folders = SyncTestFolders()
-        XCTestObservationCenter.shared.addTestObserver(folders)
-        return folders
-    }()
+    static let shared = SyncTestFolders()
 
     private let lock = NSLock()
+    private var observing = false
     private var running: [XCTestCase] = []
     private var leftOver: [URL] = []
+
+    private override init() {
+        super.init()
+        atexit { SyncTestFolders.shared.removeLeftOver() }
+    }
+
+    /// Adds the observer, once, when called on the main thread.
+    func observe() {
+        guard Thread.isMainThread, lock.withLock({ !observing }) else { return }
+        lock.withLock { observing = true }
+        XCTestObservationCenter.shared.addTestObserver(self)
+    }
 
     func testCaseWillStart(_ testCase: XCTestCase) {
         lock.withLock { running.append(testCase) }
@@ -114,10 +124,19 @@ final class SyncTestFolders: NSObject, XCTestObservation, @unchecked Sendable {
     }
 
     func testBundleDidFinish(_ testBundle: Bundle) {
-        for url in lock.withLock({ leftOver }) { try? FileManager.default.removeItem(at: url) }
+        removeLeftOver()
+    }
+
+    func removeLeftOver() {
+        let urls = lock.withLock { () -> [URL] in
+            defer { leftOver.removeAll() }
+            return leftOver
+        }
+        for url in urls { try? FileManager.default.removeItem(at: url) }
     }
 
     func removeAtTheEndOfTheTest(_ url: URL) {
+        observe()
         if let test = lock.withLock({ running.last }) {
             test.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         } else {
@@ -125,4 +144,3 @@ final class SyncTestFolders: NSObject, XCTestObservation, @unchecked Sendable {
         }
     }
 }
-
