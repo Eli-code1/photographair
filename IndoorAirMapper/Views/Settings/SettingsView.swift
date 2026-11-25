@@ -101,7 +101,7 @@ struct SettingsView: View {
                             .accessibilityIdentifier("settings.syncPause")
                     }
                 } footer: {
-                    Text(sync.consentAllowsSending ? SyncText.footer : ConsentText.settingsOffFooter(device: ConsentText.deviceWord(model: UIDevice.current.model)))
+                    Text(sync.consentAllowsSending ? SyncText.footer : ConsentText.settingsOffFooter)
                         .accessibilityIdentifier("settings.syncFooter")
                 }
             }

@@ -37,29 +37,13 @@ public enum ConsentText {
     /// Polish pass 2026-11-16: four plain sentences, same facts (it read "stays here, also after you turn it on").
     public static let settingsOffFooter = "Nothing goes to the lab from this iPad. What you record while this is off stays here even after you turn it on, unless you send a room from its screen. If you turn it on, the other rooms on this iPad start uploading to LabKey. Their pictures upload after you approve them. What the lab already has stays there."
 
-    /// Audit PRES-13: the rows on the device the app runs on. They state facts about it ("this iPad's name, model and
-    /// ID"), so on an iPhone they say iPhone. `rows` and `settingsOffFooter` are the iPad's.
-    public static func rows(device: String) -> [Row] {
-        rows.map { Row(title: $0.title.replacingOccurrences(of: "iPad", with: device), text: $0.text.replacingOccurrences(of: "iPad", with: device)) }
-    }
-
-    public static func settingsOffFooter(device: String) -> String {
-        settingsOffFooter.replacingOccurrences(of: "iPad", with: device)
-    }
-
-    /// "iPhone" on an iPhone (`UIDevice.current.model`), the app's one name, "iPad", everywhere else.
-    public static func deviceWord(model: String) -> String {
-        model.hasPrefix("iPhone") ? "iPhone" : "iPad"
-    }
-
     /// Every text of the screen, for the table of `AppMessage`.
     public static var allTexts: [String] {
         [title, intro, agreeButton, declineButton, policyLink, policyDone, policyUnreadable] + rows.flatMap { [$0.title, $0.text] }
-            + rows(device: "iPhone").flatMap { [$0.title, $0.text] }
     }
 
     public static var settingsTexts: [String] {
-        [policyRow, settingsSwitch, settingsOffFooter, settingsOffFooter(device: "iPhone")]
+        [policyRow, settingsSwitch, settingsOffFooter]
     }
 }
 

@@ -1,6 +1,5 @@
 import IndoorAirMapperCore
 import SwiftUI
-import UIKit
 
 /// The first-launch ask. Shown instead of the app until the person answers the current version of
 /// the policy (`ConsentRule`); nothing goes to the lab before that. The two answers are the same
@@ -19,7 +18,7 @@ struct ConsentView: View {
                     Text(ConsentText.intro)
                         .font(.body)
                         .foregroundStyle(.secondary)
-                    ForEach(Array(ConsentText.rows(device: ConsentText.deviceWord(model: UIDevice.current.model)).enumerated()), id: \.offset) { index, row in
+                    ForEach(Array(ConsentText.rows.enumerated()), id: \.offset) { index, row in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(row.title).font(.headline)
                             Text(row.text).font(.body).foregroundStyle(.secondary)
