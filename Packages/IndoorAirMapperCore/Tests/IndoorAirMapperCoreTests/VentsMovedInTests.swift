@@ -264,7 +264,9 @@ final class VentsMovedInTests: XCTestCase {
             widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date
         )
         try await editor.relocateHVAC(id: saved.id, to: try Support.transform(x: 1, y: 3.2, z: 1), surfaceNormal: SIMD3(0, -1, 0), trackingQuality: .normal, now: Support.date, placementMethod: .roomModelTap)
-        try await editor.relocateHVAC(id: saved.id, to: try Support.transform(x: 1, y: 3.3, z: 1), surfaceNormal: SIMD3(0, -1, 0), trackingQuality: .normal, now: Support.date)
+        // Audit VENT-6: a few centimeters over the wall tops (a camera reading more than 10 cm above them is a higher
+        // ceiling and stays where the camera measured it).
+        try await editor.relocateHVAC(id: saved.id, to: try Support.transform(x: 1, y: 3.08, z: 1), surfaceNormal: SIMD3(0, -1, 0), trackingQuality: .normal, now: Support.date)
         let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).hvac
         XCTAssertEqual(stored.first?.transform.position.y ?? 0, 3 - standoff, accuracy: 1e-4)
         let log = try await records(store, projectID, roomID)

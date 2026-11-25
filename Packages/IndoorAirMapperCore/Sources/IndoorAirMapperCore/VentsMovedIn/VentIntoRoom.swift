@@ -93,7 +93,15 @@ public enum VentIntoRoom {
     static func move(_ vent: HVACAnnotation, model: VentRoomModel) -> VentIntoRoomMove? {
         let from = vent.transform.position
         guard SpatialMath.isFinite(from) else { return nil }
-        let judged = model.judge(from)
+        var judged = model.judge(from)
+        // Audit VENT-6: RoomPlan has no ceiling, and the walls' tops only bound it from below. A vent the camera
+        // measured more than `roomSurfaceDistanceMeters` above them hangs under a higher ceiling (a vault, a tray, an
+        // attic), so it is not moved down. One a few centimeters over them is on the room's own ceiling, as before.
+        let measuredByCamera = vent.provenance.placementMethod == .visionProjection || vent.provenance.placementMethod == .lidarRaycast
+        if measuredByCamera, judged.sides.contains(.aboveCeiling), let ceiling = model.ceilingY(at: from),
+           from.y - ceiling > HVACDetectionConstants.roomSurfaceDistanceMeters {
+            judged.sides.removeAll { $0 == .aboveCeiling }
+        }
         let facing = VentDirectionFrame(vent: vent).surface
         func notMoved(_ outcome: VentMoveOutcome, surface: VentMountSurface) -> VentIntoRoomMove {
             VentIntoRoomMove(vent: vent, from: from, to: from, surface: surface, outside: judged.sides, surfaceDistanceMeters: 0, turned: false, outcome: outcome)

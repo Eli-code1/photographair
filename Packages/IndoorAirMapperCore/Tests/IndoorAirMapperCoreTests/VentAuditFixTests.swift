@@ -280,4 +280,28 @@ final class VentAuditFixTests: XCTestCase {
         guard case .kept(let place) = rules.verdict(for: ceilingVent(at: 2.8, 0)) else { return XCTFail("kept") }
         XCTAssertEqual(place.surface, .ceiling)
     }
+
+    // MARK: VENT-6. A vent the camera measured under a ceiling higher than the walls stays where it was measured
+
+    private func ceilingVentAnnotation(y: Float, placement: PlacementMethod) throws -> HVACAnnotation {
+        HVACAnnotation(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(0.5, y, 0.2), normal: SIMD3(0, -1, 0)), widthMeters: 0.6, heightMeters: 0.6,
+            surfaceNormal: CodableVector3(x: 0, y: -1, z: 0), detectionMethod: .visionAutomatic, userConfirmed: true,
+            createdAt: AnnotationEditorTestSupport.date, updatedAt: AnnotationEditorTestSupport.date,
+            provenance: AnnotationProvenance(placementMethod: placement, classificationMethod: .userConfirmed, detectionMethod: .visionRectangle, estimated: true)
+        )
+    }
+
+    func testAVentTheCameraMeasuredUnderAHigherCeilingIsNotMovedDown() throws {
+        let geometry = try boxRoom()
+        // A vaulted ceiling: the diffuser measured 0.5 m above the 2.5 m wall tops.
+        XCTAssertNil(VentIntoRoom.move(try ceilingVentAnnotation(y: 3.0, placement: .visionProjection), geometry: geometry), "measured by the camera")
+        XCTAssertNil(VentIntoRoom.move(try ceilingVentAnnotation(y: 3.0, placement: .lidarRaycast), geometry: geometry))
+        // A few centimeters over the wall tops is the room's own ceiling: moved in, as task b85 does.
+        let justOver = try XCTUnwrap(VentIntoRoom.move(try ceilingVentAnnotation(y: 2.55, placement: .visionProjection), geometry: geometry))
+        XCTAssertTrue(justOver.isMoved)
+        // Tapped on the room model above the walls: moved in, as before.
+        let tapped = try XCTUnwrap(VentIntoRoom.move(try ceilingVentAnnotation(y: 3.0, placement: .roomModelTap), geometry: geometry))
+        XCTAssertTrue(tapped.isMoved)
+    }
 }
