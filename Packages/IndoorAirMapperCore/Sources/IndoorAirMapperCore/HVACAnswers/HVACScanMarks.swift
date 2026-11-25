@@ -258,6 +258,13 @@ public enum HVACScanMarkFiles {
         return document.marks(of: roomID)
     }
 
+    /// Audit VENT-17: nil only when there is no file; a file that exists and can't be read (damaged, or of a newer build)
+    /// throws, so nothing writes a new list over the marks in it.
+    public static func load(store: any ProjectStoring, projectID: UUID, roomID: UUID) async throws -> [HVACScanMark]? {
+        guard let url = await store.artifactURL(.scanMarks, projectID: projectID, roomID: roomID) else { return nil }
+        return try HVACScanMarksDocument.decode(from: Data(contentsOf: url)).marks(of: roomID)
+    }
+
     public static func write(_ marks: [HVACScanMark], store: any ProjectStoring, projectID: UUID, roomID: UUID) async throws {
         let data = try JSONCoding.encoder().encode(HVACScanMarksDocument(roomID: roomID, marks: marks))
         try await store.saveArtifact(data, kind: .scanMarks, projectID: projectID, roomID: roomID)
@@ -270,7 +277,7 @@ public enum HVACScanMarkFiles {
         if let readBack {
             current = readBack
         } else {
-            current = await read(store: store, projectID: projectID, roomID: roomID) ?? []
+            current = try await load(store: store, projectID: projectID, roomID: roomID) ?? []
         }
         let marks = HVACScanMarks.toggled(current, candidateID, at: date)
         try await write(marks, store: store, projectID: projectID, roomID: roomID)
