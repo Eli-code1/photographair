@@ -110,7 +110,9 @@ final class HVACDetectorBoxPlacementTests: XCTestCase {
         // Before: the four corners raycast on their own reach the wall, and the box is far too large.
         let before = try cornerRaycast(box, camera: camera, planes: planes)
         XCTAssertTrue(before.hits.contains { $0.z < -2.49 }, "a corner of the old way landed on the wall")
-        XCTAssertGreaterThan(before.observation.widthMeters * before.observation.heightMeters, 2 * area)
+        // Bug hunt 5: the sides are now measured on the floor, not foreshortened, so the upright box around the
+        // register turned 20 degrees in the picture is 1.6 times its area, less than the old way's still.
+        XCTAssertGreaterThan(before.observation.widthMeters * before.observation.heightMeters, area)
     }
 
     // MARK: - A high wall grille
@@ -131,7 +133,9 @@ final class HVACDetectorBoxPlacementTests: XCTestCase {
         XCTAssertGreaterThan(placed.observation.normal.z, 0.999, "the wall's normal")
         for corner in placed.corners {
             XCTAssertEqual(corner.z, -2, accuracy: 1e-4, "every corner on the wall")
-            XCTAssertLessThan(corner.y, 2.45 + 1e-4)
+            // Bug hunt 5: measured on the wall, the upright box around the grille turned 25 degrees in the picture
+            // reaches a few centimeters past the ceiling's line, on the wall's plane (no corner on the ceiling).
+            XCTAssertLessThan(corner.y, 2.45 + 0.05)
         }
         XCTAssertLessThan(simd_distance(placed.observation.center, center), 0.05)
         let longer = max(placed.observation.widthMeters, placed.observation.heightMeters)
