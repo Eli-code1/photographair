@@ -64,22 +64,33 @@ final class SettingsUITests: XCTestCase {
     /// has the status line with the last sent line under it, and the two switches off. No Sync now
     /// (the owner, 2026-10-27). The store is a temporary one on disk with no projects, so everything is sent once the
     /// device row is in.
-    /// Task 99 (audit TEST-6): a key the lab refuses (401, 403) and no connection stop the run at its first request,
+    /// Task 99 (audit TEST-6): a key the lab refuses (401) and no connection stop the run at its first request,
     /// before the files are counted. The status line says what happened, never "Everything sent": the lab refused the
     /// key, or the send didn't finish.
     func testAKeyTheLabRefusesSaysTheLabDidNotTakeIt() {
         assertARunThatStopsSaysSo(answer: "401", line: "The lab didn't take the last send, so the iPad will try again.")
     }
 
+    /// Review of task 99: a key that may not add, as the lab answers it. The token is handed out (whoami 200), and every
+    /// row, file and look is refused with 403, so nothing is marked sent and the run stops.
     func testAKeyTheLabForbidsSaysTheLabDidNotTakeIt() {
-        assertARunThatStopsSaysSo(answer: "403", line: "The lab didn't take the last send, so the iPad will try again.")
+        let requests = assertARunThatStopsSaysSo(answer: "403", line: "The lab didn't take the last send, so the iPad will try again.")
+        XCTAssertTrue(requests.contains("GET="), "the token was asked for: \(requests)")
+        XCTAssertTrue(requests.contains("POST="), "the run got past the token: \(requests)")
+    }
+
+    /// The token itself refused with 403: the run stops at its first request.
+    func testATokenTheLabForbidsSaysTheLabDidNotTakeIt() {
+        let requests = assertARunThatStopsSaysSo(answer: "403-all", line: "The lab didn't take the last send, so the iPad will try again.")
+        XCTAssertFalse(requests.contains("POST="), "nothing after the token: \(requests)")
     }
 
     func testNoConnectionSaysTheSendDidNotFinish() {
         assertARunThatStopsSaysSo(answer: "offline", line: "The last send didn't finish, so the iPad will try again.")
     }
 
-    private func assertARunThatStopsSaysSo(answer: String, line expected: String, file: StaticString = #filePath, line: UInt = #line) {
+    @discardableResult
+    private func assertARunThatStopsSaysSo(answer: String, line expected: String, file: StaticString = #filePath, line: UInt = #line) -> String {
         let app = launch(extraArguments: ["-seedDemoProject", "-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabAnswers", answer, "-uiTestingStubShowsSends"])
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
@@ -94,6 +105,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(requests.waitUntilExists(timeout: 5), file: file, line: line)
         XCTAssertFalse(requests.label.hasPrefix("requests=0"), "\(answer): the run asked the lab", file: file, line: line)
         XCTAssertEqual(element("settings.syncStubSends", in: app).label, "rooms=0 projects=0 roomRows=0", answer, file: file, line: line)
+        return requests.label
     }
 
     func testSyncWithAKeyShowsTheStatusAndTheRows() {

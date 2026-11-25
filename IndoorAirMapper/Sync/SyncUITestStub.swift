@@ -4,9 +4,11 @@ import Foundation
 /// UI tests only (`-uiTestingLabKeyKey <key>`): answers every request like a LabKey that accepted
 /// it, so the Settings section can be shown with a key and nothing reaches the network.
 /// With `-uiTestingLabRefusesRows` every list refuses its rows (task 87), so the status line can
-/// be seen saying so. Task 99 (audit TEST-6): with `-uiTestingLabAnswers 401` (or `403`) every request is
-/// refused as a key the lab doesn't accept, with `-uiTestingLabAnswers offline` no request gets an answer;
-/// a look (PROPFIND) finds only what was put before; and every request is counted by method and list.
+/// be seen saying so. Task 99 (audit TEST-6): with `-uiTestingLabAnswers 401` every request is refused as a key the
+/// lab doesn't accept; with `403` the token (whoami) is handed out as LabKey does for any signed in key, and every
+/// PUT, POST and look (PROPFIND) is refused, as for a key that may not add (docs/SYNC.md); with `403-all` the token is
+/// refused too; with `offline` no request gets an answer. A look finds only what was put before, and every request is
+/// counted by method and list.
 final class SyncUITestStub: URLProtocol {
     static let refusesRowsArgument = "-uiTestingLabRefusesRows"
     /// Task b85a: Settings shows what the stub was sent (`summary`), for the UI test of a room that stays.
@@ -34,14 +36,17 @@ final class SyncUITestStub: URLProtocol {
         return counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: " ")
     }
 
-    /// What `-uiTestingLabAnswers` asks for: a status for every request, or no answer at all.
-    private enum Forced { case status(Int), offline }
+    /// What `-uiTestingLabAnswers` asks for: a status for every request (or every one but the token), or no answer at all.
+    private enum Forced { case status(Int, tokenToo: Bool), offline }
     private static var forced: Forced? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: answersArgument), arguments.indices.contains(index + 1) else { return nil }
-        let value = arguments[index + 1]
-        if value == "offline" { return .offline }
-        return Int(value).map(Forced.status)
+        switch arguments[index + 1] {
+        case "offline": return .offline
+        case "403": return .status(403, tokenToo: false)
+        case "403-all": return .status(403, tokenToo: true)
+        case let value: return Int(value).map { .status($0, tokenToo: true) }
+        }
     }
     /// Task 94 (code audit TEST-6): the rooms named in the rows the stub was sent, so "nothing of the room reached the
     /// lab" sees rows too, not only files.
@@ -69,13 +74,13 @@ final class SyncUITestStub: URLProtocol {
         case .offline:
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
-        case .status(let status):
+        case .status(let status, let tokenToo) where tokenToo || request.url?.path.hasSuffix("whoami.api") != true:
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data("{}".utf8))
             client?.urlProtocolDidFinishLoading(self)
             return
-        case nil:
+        case .status, nil:
             break
         }
         if method == "PUT", let path = request.url?.path {
