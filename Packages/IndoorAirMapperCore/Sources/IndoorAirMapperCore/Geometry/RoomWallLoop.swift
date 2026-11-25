@@ -4,6 +4,11 @@ import simd
 /// Audit H6: the room's walls joined end to end into one closed loop seen from above, and the floor area and
 /// height they give. RoomPlan keeps one floor rectangle, which for an L shaped or turned room holds floor outside
 /// the walls, so the volume follows the walls when they close.
+///
+/// Review of task 92, L2: `VentRoomModel.isClosed` (VentsMovedIn) has its own, stricter rule (15 cm, every wall end
+/// meets exactly one other) because it moves vents onto walls and must not guess. Here a looser join (30 cm, nearest
+/// end, corners where the wall lines cross) is enough: a wrong join can only make the area rough, never move anything,
+/// and a loop that doesn't close, crosses itself or is far smaller than the floor falls back to the floor's rectangle.
 struct RoomWallLoop: Equatable, Sendable {
     /// Two wall ends this close (seen from above) are one corner: RoomPlan's walls meet only roughly.
     static let joinMeters: Float = 0.3
