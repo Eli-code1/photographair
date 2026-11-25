@@ -114,6 +114,15 @@ public struct MonitorAim: Equatable, Sendable {
     /// The short line under the marker, and its VoiceOver label.
     public var line: String
 
+    /// Task 104: the guide's simulator harness makes up aims for its phases.
+    public init(look: Look, check: MonitorPlacementCheck, nearestZoneID: UUID?, symbol: String, line: String) {
+        self.look = look
+        self.check = check
+        self.nearestZoneID = nearestZoneID
+        self.symbol = symbol
+        self.line = line
+    }
+
     /// Green with a checkmark: a good spot, or the best spot in the room.
     public var isGood: Bool {
         switch look {
