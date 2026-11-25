@@ -8,7 +8,7 @@ final class AnnotateMessageTitleTests: XCTestCase {
         XCTAssertEqual(AnnotateAlert.ventMoved(VentRelocation.movedToDifferentSurfaceMessage).title, "Vent Moved")
         XCTAssertEqual(AnnotateAlert.couldNotRead(AppWords.placedNotReadable("the file is damaged")).title, "Couldn't Read")
         XCTAssertEqual(AnnotateAlert.notSaved(AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "annotations.json", reason: "the disk is full"))).title, "Not Saved")
-        XCTAssertEqual(AnnotateAlert.noPhoto("The camera isn't running, so no photo was taken.").title, "No Photo Taken")
+        XCTAssertEqual(AnnotateAlert.noPhoto("The camera isn't running, so no picture was taken.").title, "No Picture Taken")
         XCTAssertEqual(AnnotateAlert.notPlaced(AnnotateMarkingTexts.cannotPlaceNowMessage).title, AppWords.notPlacedTitle)
     }
 

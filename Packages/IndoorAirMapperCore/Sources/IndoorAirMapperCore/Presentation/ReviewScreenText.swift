@@ -30,7 +30,7 @@ public enum ReviewScreenText {
 /// Task b106: the camera screen's photo form.
 public enum PhotoFormText {
     /// Only when the photo is saved without where the camera stood.
-    public static let poseNotSaved = "The camera position isn't saved with this photo because the iPad wasn't sure where it was in the room."
+    public static let poseNotSaved = "The camera position isn't saved with this picture because the iPad wasn't sure where it was in the room."
 
     public static var allTexts: [String] { [poseNotSaved] }
 }

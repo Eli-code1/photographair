@@ -17,8 +17,8 @@ enum PhotoEncoder {
         static let jpeg: Float = 0.85
     }
 
-    static let noFrameMessage = "The camera is not running, so no photo was taken. Wait until the camera view appears and try again."
-    static let encodingFailedMessage = "The photo could not be encoded, so nothing was saved. The room is still saved. Try again."
+    static let noFrameMessage = "The camera is not running, so no picture was taken. Wait until the camera view appears and try again."
+    static let encodingFailedMessage = "The picture could not be encoded, so nothing was saved. The room is still saved. Try again."
 
     /// The pixel buffer from `ARFrame.capturedImage`, taken out of the frame so the frame itself
     /// is released at once. ARKit never writes to a delivered buffer again and this value is

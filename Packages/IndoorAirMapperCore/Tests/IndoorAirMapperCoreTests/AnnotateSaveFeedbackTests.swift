@@ -12,14 +12,14 @@ final class AnnotateSaveFeedbackTests: XCTestCase {
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .hvac(.unknown)), "Saved: vent")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .measurement(meters: 0.6124)), "Saved: measurement 0.612 m")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .referencePoint(label: "Door frame")), "Saved: reference point Door frame")
-        XCTAssertEqual(AnnotateSaveFeedback.text(for: .photo), "Saved: photo")
+        XCTAssertEqual(AnnotateSaveFeedback.text(for: .photo), "Saved: picture")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .changes(name: "sampler AE-104")), "Saved: changes to sampler AE-104")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .deletion(name: "supply vent")), "Deleted: supply vent")
     }
 
     func testCountsUseSingularAndPlural() {
         var annotations = RoomAnnotations(roomID: UUID())
-        XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "0 samplers, 0 vents, 0 photos")
+        XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "0 samplers, 0 vents, 0 pictures")
         let date = Date(timeIntervalSince1970: 0)
         let provenance = AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
         let sampler = SamplerAnnotation(samplerID: "S", transform: .identity, createdAt: date, updatedAt: date, provenance: provenance)
@@ -28,11 +28,11 @@ final class AnnotateSaveFeedbackTests: XCTestCase {
         annotations.samplers = [sampler, sampler]
         annotations.hvac = [vent, vent, vent]
         annotations.photos = [photo]
-        XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "2 samplers, 3 vents, 1 photo")
+        XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "2 samplers, 3 vents, 1 picture")
         annotations.samplers = [sampler]
         annotations.hvac = [vent]
         annotations.measurements = [MeasurementAnnotation(pointA: CodableVector3(x: 0, y: 0, z: 0), pointB: CodableVector3(x: 1, y: 0, z: 0), createdAt: date, provenance: provenance)]
-        XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "1 sampler, 1 vent, 1 photo, 1 measurement")
+        XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "1 sampler, 1 vent, 1 picture, 1 measurement")
     }
 
     /// Design D (review D, G3): no standing "saved automatically" line; the green line after each save says it.

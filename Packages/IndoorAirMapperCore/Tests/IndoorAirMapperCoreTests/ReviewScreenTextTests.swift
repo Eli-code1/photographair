@@ -10,7 +10,7 @@ final class ReviewScreenTextTests: XCTestCase {
         XCTAssertEqual(ReviewScreenText.pictureNotLoaded, "The picture couldn't be loaded.")
         XCTAssertEqual(ReviewScreenText.doorGuessNote, "The scan doesn't show which side the hinges are on or which way the door swings, so the drawing guesses. These buttons change the guess.")
         XCTAssertEqual(ReviewScreenText.placedOnTheModelNote, "Placed on the room model, which gives the height.")
-        XCTAssertEqual(PhotoFormText.poseNotSaved, "The camera position isn't saved with this photo because the iPad wasn't sure where it was in the room.")
+        XCTAssertEqual(PhotoFormText.poseNotSaved, "The camera position isn't saved with this picture because the iPad wasn't sure where it was in the room.")
     }
 
     func testNoTextHasAColonADashOrAStiffNot() {

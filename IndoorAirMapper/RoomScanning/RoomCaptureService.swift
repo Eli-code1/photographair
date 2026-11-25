@@ -186,16 +186,22 @@ final class RoomCaptureService: RoomCapturing {
     /// Turns RoomPlan's errors into the app's scan errors. The words for the user are in the
     /// package (`ScanFailureCause`). Here every error of RoomPlan is only given its cause.
     static func scanError(from error: any Error) -> ScanError {
-        if let captureError = error as? RoomCaptureSession.CaptureError {
-            return cause(of: captureError).scanError
-        }
-        if let buildError = error as? RoomBuilder.BuildError {
-            return cause(of: buildError).scanError
-        }
         if let scanError = error as? ScanError {
             return scanError
         }
-        return ScanFailureCause.other(error.localizedDescription).scanError
+        let cause: ScanFailureCause
+        if let captureError = error as? RoomCaptureSession.CaptureError {
+            cause = Self.cause(of: captureError)
+        } else if let buildError = error as? RoomBuilder.BuildError {
+            cause = Self.cause(of: buildError)
+        } else {
+            cause = .other(error.localizedDescription)
+        }
+        // Audit PRES-13: the screen says it in the app's words; Apple's own text goes to the flight recorder.
+        if let text = cause.recorderText {
+            AppLog.record("scan", "the room scanner's own words: \(text)")
+        }
+        return cause.scanError
     }
 
     static func cause(of error: RoomCaptureSession.CaptureError) -> ScanFailureCause {

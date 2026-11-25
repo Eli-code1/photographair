@@ -293,7 +293,7 @@ final class AnnotateFormsUITests: XCTestCase {
         waitForSheetGone("annotate.hvac.save")
         open("harness.photoForm", field: "annotate.photo.note")
         element("annotate.photo.save").tap()
-        assertSavedConfirmation("Saved: photo")
+        assertSavedConfirmation("Saved: picture")
         waitForSheetGone("annotate.photo.save")
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type("UI-002", into: "annotate.sampler.samplerID")

@@ -9,7 +9,7 @@ public struct PictureReviewGroup: Equatable, Sendable, Identifiable {
         public var title: String {
             switch self {
             case .vent: return "Vent pictures"
-            case .photo: return "Your photos"
+            case .photo: return "Your pictures"
             case .scan: return "Scan pictures"
             }
         }

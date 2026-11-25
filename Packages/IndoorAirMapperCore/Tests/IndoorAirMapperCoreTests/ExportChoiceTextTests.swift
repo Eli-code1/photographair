@@ -17,8 +17,8 @@ final class ExportChoiceTextTests: XCTestCase {
 
     func testTheSummaryNamesTheProject() {
         let counts = ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0)
-        XCTAssertEqual(ExportChoiceText.summary(projectName: "Demo Classroom", counts: counts), "Demo Classroom: 1 room, 2 samplers, 3 vents, 0 photos")
-        XCTAssertEqual(ExportChoiceText.summary(projectName: nil, counts: counts), "1 room, 2 samplers, 3 vents, 0 photos")
+        XCTAssertEqual(ExportChoiceText.summary(projectName: "Demo Classroom", counts: counts), "Demo Classroom: 1 room, 2 samplers, 3 vents, 0 pictures")
+        XCTAssertEqual(ExportChoiceText.summary(projectName: nil, counts: counts), "1 room, 2 samplers, 3 vents, 0 pictures")
     }
 
     func testAPassedExportSaysChecked() {
