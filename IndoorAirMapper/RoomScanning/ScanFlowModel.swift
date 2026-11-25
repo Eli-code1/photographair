@@ -731,7 +731,11 @@ final class ScanFlowModel {
     func scanAgain() {
         guard case .complete = phase else { return }
         cancelPositionCheck()
-        hvacPipeline.stop()
+        // Task 91: the camera stops before the new capture, as when the annotation screen is closed with Scan Again.
+        // Build 91 (2026-11-23 01:46): a Scan Again on a camera that still ran failed after 5 s with "lost its place"
+        // while tracking was normal; the next try, on a stopped camera, worked. The new scan resets the session and
+        // starts the camera afresh; the scan before is held and comes back if the new one saves nothing.
+        releaseSession()
         captureService = makeCaptureService()
         lastSummary = nil
         positionCheckStartedByItself = false
