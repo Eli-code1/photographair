@@ -128,4 +128,21 @@ final class BackgroundLoadTests: XCTestCase {
         }
         wait(for: [done], timeout: 10)
     }
+
+    /// Review should-fix 3: a failed load's count can start again, so later moments may try again.
+    func testAFailedLoadsCountCanStartAgain() {
+        let calls = Counter()
+        let settled = Counter()
+        let load = BackgroundLoad<Int>(load: { calls.add(); throw Broken() }, onFinish: { _, _ in settled.add() })
+        XCTAssertFalse(load.resetAttempts(), "nothing failed yet")
+        load.start()
+        waitUntil { settled.value == 1 }
+        XCTAssertFalse(load.tryAgain(upTo: 1))
+        XCTAssertTrue(load.resetAttempts())
+        XCTAssertEqual(load.attempts, 0)
+        XCTAssertTrue(load.isFailed, "still failed until it loads")
+        XCTAssertTrue(load.tryAgain(upTo: 1))
+        waitUntil { settled.value == 2 }
+        XCTAssertEqual(calls.value, 2)
+    }
 }

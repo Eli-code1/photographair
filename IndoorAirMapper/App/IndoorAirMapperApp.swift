@@ -74,7 +74,10 @@ struct IndoorAirMapperApp: App {
             .preferredColorScheme(Self.uiTestColorScheme)
         }
         .onChange(of: scenePhase) { _, phase in
+            // Review should-fix 3: how long the app was away decides whether a failed people model gets fresh loads.
+            if phase == .background { PersonDetectorModel.shared.leftTheFront() }
             guard phase == .active else { return }
+            PersonDetectorModel.shared.cameBackToTheFront()
             holder.buildIfReady(protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable)
             guard let environment = holder.environment else { return }
             Self.keepScreenAwake()

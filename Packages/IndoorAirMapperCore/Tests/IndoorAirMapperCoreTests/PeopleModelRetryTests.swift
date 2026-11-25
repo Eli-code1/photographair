@@ -19,19 +19,36 @@ final class PeopleModelRetryTests: XCTestCase {
     }
 
     func testItNeverLoopsAndNeverRunsBesideTheCamera() {
-        XCTAssertFalse(Rule.triesThePeopleModelAgain(at: .passStarts, failed: true, attempts: 3, cameraRuns: false), "three attempts in all")
+        XCTAssertFalse(Rule.triesThePeopleModelAgain(at: .passStarts, failed: true, attempts: 3, cameraRuns: false), "three loads by themselves")
+        XCTAssertFalse(Rule.triesThePeopleModelAgain(at: .cameraStopped, failed: true, attempts: 3, cameraRuns: false))
         XCTAssertFalse(Rule.triesThePeopleModelAgain(at: .reviewPicturesOpened, failed: true, attempts: 1, cameraRuns: true))
         XCTAssertFalse(Rule.triesThePeopleModelAgain(at: .cameraStopped, failed: false, attempts: 1, cameraRuns: false), "only a failed load")
     }
 
-    /// The places say "couldn't check" for a missing model only once the iPad gave up for this launch, never while it
-    /// still loads or will try again.
-    func testThePeopleModelCountsAsUnavailableOnlyOnceTheIPadGaveUp() {
-        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: false, failed: false, attempts: 1), "still loading")
-        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: false, failed: true, attempts: 1), "it will try again")
-        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: false, failed: true, attempts: 2))
-        XCTAssertTrue(Rule.peopleModelGaveUp(loaded: false, failed: true, attempts: 3))
-        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: true, failed: false, attempts: 3), "a late load counts")
+    /// Review should-fix 3: the three loads by themselves can all go in the minute after a scan, so opening Review
+    /// Pictures always gets its own try (a person's tap each time, so it can't loop).
+    func testOpeningReviewPicturesAlwaysGetsItsOwnTry() {
+        XCTAssertTrue(Rule.triesThePeopleModelAgain(at: .reviewPicturesOpened, failed: true, attempts: 3, cameraRuns: false))
+        XCTAssertTrue(Rule.triesThePeopleModelAgain(at: .reviewPicturesOpened, failed: true, attempts: 9, cameraRuns: false))
+    }
+
+    /// The places say "couldn't check" for a missing model only once Review Pictures' own try failed, never while it
+    /// still loads, will be tried again, or before anyone opened Review Pictures.
+    func testThePeopleModelCountsAsUnavailableOnlyAfterReviewPicturesOwnTryFailed() {
+        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: false, failed: false, triedFromReviewPictures: true), "loading")
+        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: false, failed: true, triedFromReviewPictures: false),
+                       "every load by itself failed, but nobody opened Review Pictures yet")
+        XCTAssertTrue(Rule.peopleModelGaveUp(loaded: false, failed: true, triedFromReviewPictures: true))
+        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: true, failed: false, triedFromReviewPictures: true), "a late load counts")
+    }
+
+    /// Review should-fix 3: the count starts again when the app comes back to the front after 5 minutes or more away, so
+    /// one bad minute doesn't last the days the iPad keeps the app alive.
+    func testAFreshRoundOfLoadsAfterFiveMinutesAway() {
+        XCTAssertEqual(Rule.freshLoadsAfterSecondsAway, 300)
+        XCTAssertFalse(Rule.startsAFreshRoundOfLoads(secondsAway: 299))
+        XCTAssertTrue(Rule.startsAFreshRoundOfLoads(secondsAway: 300))
+        XCTAssertFalse(Rule.startsAFreshRoundOfLoads(secondsAway: nil), "never went away")
     }
 
     // MARK: The camera gate

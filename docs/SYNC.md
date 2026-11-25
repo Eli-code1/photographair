@@ -324,10 +324,10 @@ failed load was final for the launch, and every picture of every pass counted as
 | What | How |
 |---|---|
 | The practice prediction of both models runs on a plain mid grey picture | `RFDETRVentModel.fillPracticeInput`, the same fill a real picture gets; an unusable answer says why in numbers ("4 of 300 person scores were not finite (4 not a number, 0 infinite)", `PicturePersonRule.unusableAnswer`) |
-| A failed load is tried again | when the camera stops, when a pass starts and when Review Pictures opens, three loads in all (`PicturePrecheckRule.triesThePeopleModelAgain`, `BackgroundLoad.tryAgain`) |
+| A failed load is tried again | when the camera stops and when a pass starts, three loads by themselves, and every time Review Pictures opens, which always gets its own try (`PicturePrecheckRule.triesThePeopleModelAgain`, `BackgroundLoad.tryAgain`). Back at the front after 5 minutes or more away, the count starts again (`startsAFreshRoundOfLoads`, `BackgroundLoad.resetAttempts`), so one bad minute doesn't last the days the iPad keeps the app alive |
 | No load or practice beside the camera | the load and its practice hold while a camera screen shows (`CameraOffGate`, told by `RootView`) |
 | A check that waits for the model is not a picture no check could read | the people check throws `PeopleCheckNotReady`; the look ahead keeps no answer and looks again (`LookAheadResult.waitingForTheModel`), and only a file that can't be read counts in `failed` |
-| The places say "couldn't check" for the model only once the iPad gave up | `PicturePrecheckRule.peopleModelGaveUp`: the third load failed. While it loads or will be tried again, they say "Checking", and the 120 seconds a pass waits for the model no longer make anything "couldn't check" |
+| The places say "couldn't check" for the model only once the iPad gave up | `PicturePrecheckRule.peopleModelGaveUp`: Review Pictures' own try failed too, so never before anyone opened Review Pictures. While it loads or will be tried again, they say "Checking", and the 120 seconds a pass waits for the model no longer make anything "couldn't check" |
 | The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer as staying on this iPad, with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer |
 
 The checks start as early as they can (`PicturePrecheck`):

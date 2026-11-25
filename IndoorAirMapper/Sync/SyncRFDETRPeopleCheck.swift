@@ -113,12 +113,39 @@ final class PersonDetectorModel: @unchecked Sendable {
     static let cameraGate = CameraOffGate()
 
     /// Task 102: a failed load is tried again when the camera stops, when a pass starts and when someone opens Review
-    /// Pictures (`PicturePrecheckRule.triesThePeopleModelAgain`), three loads in all, never with a camera screen showing.
+    /// Pictures (`PicturePrecheckRule.triesThePeopleModelAgain`), three loads by themselves, never with a camera screen
+    /// showing.
+    /// Review should-fix 3: opening Review Pictures always gets its own try (`.reviewPicturesOpened` has no count), and
+    /// the places say "couldn't check" for the model only after that try failed (`triedFromReviewPictures`).
     func tryAgain(at moment: PicturePrecheckRule.PeopleModelMoment, cameraRuns: Bool) {
+        let fromReviewPictures = moment == .reviewPicturesOpened
+        // Review Pictures opened while the model loads: that load is its try.
+        if fromReviewPictures, loader.value == nil { triedFromReviewPictures.withLock { $0 = true } }
         guard PicturePrecheckRule.triesThePeopleModelAgain(at: moment, failed: loader.isFailed, attempts: loader.attempts, cameraRuns: cameraRuns),
-              loader.tryAgain(upTo: PicturePrecheckRule.peopleModelLoadAttempts) else { return }
+              loader.tryAgain(upTo: fromReviewPictures ? Int.max : PicturePrecheckRule.peopleModelLoadAttempts) else { return }
         waitedTooLong.withLock { $0 = false }
-        AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts) of \(PicturePrecheckRule.peopleModelLoadAttempts)")
+        AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts)")
+    }
+
+    /// Review should-fix 3: Review Pictures opened and the model wasn't there, so its try was made.
+    private let triedFromReviewPictures = OSAllocatedUnfairLock(initialState: false)
+    /// Review should-fix 3: when the app last left the front.
+    private let leftTheFrontAt = OSAllocatedUnfairLock<Date?>(initialState: nil)
+
+    func leftTheFront() {
+        leftTheFrontAt.withLock { $0 = Date() }
+    }
+
+    /// Review should-fix 3: back at the front after `PicturePrecheckRule.freshLoadsAfterSecondsAway` or more, a failed
+    /// model gets a fresh round of loads (the pass this coming back starts tries the first).
+    func cameBackToTheFront() {
+        let away = leftTheFrontAt.withLock { at -> Double? in
+            defer { at = nil }
+            return at.map { Date().timeIntervalSince($0) }
+        }
+        guard PicturePrecheckRule.startsAFreshRoundOfLoads(secondsAway: away), loader.resetAttempts() else { return }
+        triedFromReviewPictures.withLock { $0 = false }
+        AppLog.record("sync", "people check model gets a fresh round of loads after \(Int(away ?? 0)) s away")
     }
 
     /// Task 102: the model is loaded.
@@ -127,9 +154,10 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// Task 102: a load runs now.
     var isLoading: Bool { loader.isLoading }
 
-    /// Task 102: the iPad gave up on the model for this launch (its last allowed load failed).
+    /// Task 102: the iPad gave up on the model: Review Pictures' own try failed too (review should-fix 3).
     var gaveUp: Bool {
-        PicturePrecheckRule.peopleModelGaveUp(loaded: loader.value != nil, failed: loader.isFailed, attempts: loader.attempts)
+        PicturePrecheckRule.peopleModelGaveUp(loaded: loader.value != nil, failed: loader.isFailed,
+                                              triedFromReviewPictures: triedFromReviewPictures.withLock { $0 })
     }
 
     /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded, so the

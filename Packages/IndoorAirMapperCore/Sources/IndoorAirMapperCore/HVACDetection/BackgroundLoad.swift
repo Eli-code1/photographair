@@ -62,6 +62,17 @@ public final class BackgroundLoad<Value>: @unchecked Sendable {
         return true
     }
 
+    /// Review should-fix 3: after a failed load, the count of loads starts again (it stays failed until a load works).
+    /// False, and nothing changes, unless it failed.
+    @discardableResult
+    public func resetAttempts() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard case .failed = state else { return false }
+        startedAttempts = 0
+        return true
+    }
+
     /// Task 102: how many loads were started.
     public var attempts: Int {
         lock.lock()

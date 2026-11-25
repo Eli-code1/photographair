@@ -125,15 +125,29 @@ public enum PicturePrecheckRule {
     public static let peopleModelLoadAttempts = 3
 
     /// Task 102: a failed load is tried again at `moment`, with no camera screen showing, while fewer than
-    /// `peopleModelLoadAttempts` loads were started.
+    /// `peopleModelLoadAttempts` loads were started. Review should-fix 3: opening Review Pictures always gets its own try
+    /// (a person's tap each time, so it can't loop), since the three loads by themselves can all go in the minute after a
+    /// scan.
     public static func triesThePeopleModelAgain(at moment: PeopleModelMoment, failed: Bool, attempts: Int, cameraRuns: Bool) -> Bool {
-        failed && !cameraRuns && attempts < peopleModelLoadAttempts
+        guard failed, !cameraRuns else { return false }
+        return moment == .reviewPicturesOpened || attempts < peopleModelLoadAttempts
     }
 
-    /// Task 102: the iPad gave up on the people model for this launch: its last allowed load failed. Only then do the
-    /// places say the pictures couldn't be checked; while it loads or will be tried again, they're being checked.
-    public static func peopleModelGaveUp(loaded: Bool, failed: Bool, attempts: Int) -> Bool {
-        !loaded && failed && attempts >= peopleModelLoadAttempts
+    /// Task 102: the iPad gave up on the people model: Review Pictures' own try failed too. Only then do the places say
+    /// the pictures couldn't be checked; before anyone opened Review Pictures, or while the model loads or will be tried
+    /// again, they're being checked (review should-fix 3).
+    public static func peopleModelGaveUp(loaded: Bool, failed: Bool, triedFromReviewPictures: Bool) -> Bool {
+        !loaded && failed && triedFromReviewPictures
+    }
+
+    /// Review should-fix 3: the iPad keeps the app alive for days, so a failed model's count starts again when the app
+    /// comes back to the front after this long away.
+    public static let freshLoadsAfterSecondsAway: Double = 300
+
+    /// Review should-fix 3: nil when the app never left the front.
+    public static func startsAFreshRoundOfLoads(secondsAway: Double?) -> Bool {
+        guard let secondsAway else { return false }
+        return secondsAway >= freshLoadsAfterSecondsAway
     }
 }
 
