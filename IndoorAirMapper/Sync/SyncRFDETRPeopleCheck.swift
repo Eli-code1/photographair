@@ -94,7 +94,7 @@ final class PersonDetectorModel: @unchecked Sendable {
             case .success:
                 AppLog.record("sync", "people check model loaded ms=\(Int(milliseconds.rounded())) inBackground=true units=gpu")
                 // Review must-fix 1: a long wait before is over.
-                PersonDetectorModel.shared.waitedTooLong.withLock { $0 = false }
+                PersonDetectorModel.waitedTooLong.withLock { $0 = false }
             case .failure(let error):
                 AppLog.record("sync", "people check model unavailable: \(String(describing: error).prefix(160))")
             }
@@ -125,7 +125,7 @@ final class PersonDetectorModel: @unchecked Sendable {
         if fromReviewPictures, loader.value == nil { triedFromReviewPictures.withLock { $0 = true } }
         guard PicturePrecheckRule.triesThePeopleModelAgain(at: moment, failed: loader.isFailed, attempts: loader.attempts, cameraRuns: cameraRuns),
               loader.tryAgain(upTo: fromReviewPictures ? Int.max : PicturePrecheckRule.peopleModelLoadAttempts) else { return }
-        waitedTooLong.withLock { $0 = false }
+        Self.waitedTooLong.withLock { $0 = false }
         AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts)")
         // Review minor 3: the places count again, so a card that showed nothing says "Checking" now.
         Task { @MainActor in PersonDetectorModel.whenSettled?() }
@@ -171,11 +171,12 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// checks answer at once that the model isn't ready (task 102: never "couldn't check"; the pictures wait for the
     /// next pass, which starts when the model is there). Cleared when a load is tried again.
     /// Review must-fix 1: also cleared when the load works and when the camera stops (`cameraStopped`).
-    fileprivate let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
+    /// Static, so the load's finish (in `loader`'s own initializer) can clear it; there is one model.
+    fileprivate static let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
 
     /// Review must-fix 1: a camera screen closed, so the look ahead's checks wait for the model again.
     func cameraStopped() {
-        waitedTooLong.withLock { $0 = false }
+        Self.waitedTooLong.withLock { $0 = false }
     }
 
     /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
@@ -193,7 +194,7 @@ final class PersonDetectorModel: @unchecked Sendable {
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
             clock.tick(now: Date(), cameraRuns: Self.cameraGate.cameraRuns)
             if clock.isPastTheLongestWait {
-                waitedTooLong.withLock { $0 = true }
+                Self.waitedTooLong.withLock { $0 = true }
                 AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: the pictures wait for their check until it loads")
                 return
             }
@@ -212,7 +213,7 @@ final class PersonDetectorModel: @unchecked Sendable {
             if loader.isFailed { throw PeopleCheckNotReady() }
             // Review A: a pass already waited the longest wait: the look ahead answers at once that the check can't run.
             // Review must-fix 1: never Review Pictures' own check.
-            if PicturePrecheckRule.answersAtOnceThatTheModelIsMissing(waitedTooLong: waitedTooLong.withLock({ $0 }), forReviewPictures: forReviewPictures) {
+            if PicturePrecheckRule.answersAtOnceThatTheModelIsMissing(waitedTooLong: Self.waitedTooLong.withLock({ $0 }), forReviewPictures: forReviewPictures) {
                 throw PeopleCheckNotReady()
             }
             clock.tick(now: Date(), cameraRuns: Self.cameraGate.cameraRuns)
