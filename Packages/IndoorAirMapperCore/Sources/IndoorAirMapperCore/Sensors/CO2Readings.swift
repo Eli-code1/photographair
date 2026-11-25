@@ -93,7 +93,8 @@ public struct CO2ReadingKey: Hashable, Sendable {
 }
 
 /// Task 82: the per room file `co2-readings.csv`. Append only: a reading, once in the file, stays;
-/// a reading with the sensor and the second of one already there is not written again. Rows are
+/// a reading with the sensor and the second of one already there is not written again, except one with CO2 over one
+/// without (review of task 92, M3). Rows are
 /// in the order they were added, so a reader who wants time order sorts by the first column.
 ///
 /// Columns: time (ISO 8601, UTC, whole seconds), co2_ppm (whole number), temperature_c (two
@@ -168,11 +169,17 @@ public enum CO2ReadingsFile {
 
     /// The readings of `new` that `existing` does not have, by sensor and second, in their order,
     /// without repeats among themselves. This is what an append writes.
+    /// Review of task 92, M3: a row without CO2 doesn't keep out a row with CO2 of the same sensor and second (a
+    /// download that came back short in build 96, then a whole one); `CO2ReadingsJoin.joined` keeps the one with CO2.
     public static func additions(to existing: [CO2Reading], adding new: [CO2Reading]) -> [CO2Reading] {
         var seen = Set(existing.map(\.key))
+        var seenWithCO2 = Set(existing.filter { $0.co2PPM != nil }.map(\.key))
         var result: [CO2Reading] = []
-        for reading in new where !seen.contains(reading.key) {
+        for reading in new {
+            let held = reading.co2PPM == nil ? seen.contains(reading.key) : seenWithCO2.contains(reading.key)
+            guard !held else { continue }
             seen.insert(reading.key)
+            if reading.co2PPM != nil { seenWithCO2.insert(reading.key) }
             result.append(reading)
         }
         return result

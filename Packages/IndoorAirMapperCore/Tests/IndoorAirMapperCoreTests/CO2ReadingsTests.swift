@@ -89,6 +89,20 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(second.all.count, 3)
     }
 
+    /// Review of task 92, M3: log times of two downloads land on the same second about half the time, and the file's
+    /// check by sensor and second kept the row with CO2 out behind the empty one.
+    func testARowWithoutCO2DoesNotKeepOutTheSameSecondWithCO2() throws {
+        let empty = Self.reading(0, co2: nil, source: .history)
+        let full = Self.reading(0, co2: 700, source: .history)
+        XCTAssertEqual(CO2ReadingsFile.additions(to: [empty], adding: [full]), [full])
+        XCTAssertEqual(CO2ReadingsFile.additions(to: [full], adding: [empty]), [], "an empty one never joins a full one")
+        XCTAssertEqual(CO2ReadingsFile.additions(to: [empty], adding: [Self.reading(0, co2: nil, source: .history)]), [])
+        let folder = try directory("same-second")
+        try CO2ReadingsFile.append([empty], to: folder)
+        XCTAssertEqual(try CO2ReadingsFile.append([full], to: folder), 1)
+        XCTAssertEqual(CO2ReadingsJoin.joined(try CO2ReadingsFile.load(from: folder)).map(\.co2PPM), [700])
+    }
+
     func testTimesWriteAndReadBackTheSameWithTheSharedFormatter() {
         let readings = (0..<200).map { Self.reading(Double($0) * 61) }
         XCTAssertEqual(CO2ReadingsFile.parse(CO2ReadingsFile.csv(readings)), readings)
