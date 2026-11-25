@@ -61,7 +61,7 @@ enum OpeningStateExport {
                 log = try await logStore.loadOpeningStateLog(projectID: projectID, roomID: room.id)
             } catch {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public): opening-states.json could not be read")
-                throw ExportError.failedToExportRoom(roomName: room.name)
+                throw ExportError.roomFileUnreadable(roomName: room.name, file: OpeningStateLog.fileName)
             }
         }
         let json: Data

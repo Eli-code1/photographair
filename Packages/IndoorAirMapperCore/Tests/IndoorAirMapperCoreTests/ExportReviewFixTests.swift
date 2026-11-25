@@ -121,9 +121,10 @@ final class ExportReviewFixTests: ExportServiceTestCase {
 
         do {
             _ = try await makeService(store).exportProject(id: project.id)
-            XCTFail("expected failedToExportRoom")
+            XCTFail("expected roomFileUnreadable")
         } catch {
-            XCTAssertEqual(error as? ExportError, .failedToExportRoom(roomName: "Room 214"))
+            // Audit STORE-5: the error names the file, not "the room model".
+            XCTAssertEqual(error as? ExportError, .roomFileUnreadable(roomName: "Room 214", file: "training/"))
         }
         XCTAssertEqual(try zipFilesInOutput(), [])
     }

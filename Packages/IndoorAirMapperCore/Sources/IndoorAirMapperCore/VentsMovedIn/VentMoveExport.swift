@@ -12,7 +12,7 @@ enum VentMoveExport {
                 log = try await logStore.loadVentMoveLog(projectID: projectID, roomID: room.id)
             } catch {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(VentMoveLog.fileName, privacy: .public) could not be read")
-                throw ExportError.failedToExportRoom(roomName: room.name)
+                throw ExportError.roomFileUnreadable(roomName: room.name, file: VentMoveLog.fileName)
             }
         }
         do {
