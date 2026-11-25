@@ -36,6 +36,7 @@ struct IndoorAirMapperApp: App {
                     // Task b110: pictures from before this launch get their look ahead of Check Pictures.
                     environment.picturePrecheck.nudge(.appOpened)
                     stopCO2ReadingsPastTheirLimit(when: "launch")
+                    removeExportLeftovers()
                     // Task 81: the vent model loads in the background from launch (18 s the first time on an M1
                     // iPad Pro), so it is ready, or nearly, when a scan starts; nothing waits for it.
                     if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
@@ -53,6 +54,18 @@ struct IndoorAirMapperApp: App {
                 environment.picturePrecheck.nudge(.appCameBack)
                 stopCO2ReadingsPastTheirLimit(when: "the app came to the front")
             }
+        }
+    }
+
+    /// Audit STORE-10: an export cut short and finished exports older than a day, cleaned at launch, not only by the
+    /// next export. Off the main thread: a staging copy can be the size of the whole project.
+    private func removeExportLeftovers() {
+        Task.detached(priority: .background) {
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+            ExportLeftovers.sweep(temporaryDirectory: FileManager.default.temporaryDirectory,
+                                  outputDirectories: [caches.appendingPathComponent("Exports", isDirectory: true),
+                                                      caches.appendingPathComponent("ModelExports", isDirectory: true)],
+                                  now: Date())
         }
     }
 
