@@ -133,12 +133,49 @@ final class PictureDoneTests: XCTestCase {
             $0.verdicts["tapped"] = .showsPeople
         }
         let tiles = ["late", "clean", "tapped", "slow"].map { ReviewPicture(relativePath: $0, url: URL(fileURLWithPath: "/" + $0), sha256: $0, kind: .photo, turnDegrees: 0) }
-        let marks = PictureReview.marksWithNewAnswers(["late": .send, "tapped": .send], tiles: tiles, tapped: ["tapped"], book: book)
+        var grid = PictureReview.GridMarks(marks: ["late": .send, "tapped": .send])
+        grid.tapped = ["tapped"]
+        let marks = PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book).marks
         XCTAssertEqual(marks["late"], .stays)
         XCTAssertEqual(marks["clean"], .send)
         XCTAssertEqual(marks["tapped"], .send, "the person's tap stays")
         XCTAssertNil(marks["slow"], "still no answer: the screen shows it as staying")
         XCTAssertEqual(PictureReview.markWithoutAnAnswer, .stays)
+    }
+
+    /// Review E: a tap to send made before the picture's answer came. When the answer then says "stays" (a person or text),
+    /// the grid shows the lock again and forgets that tap once, so the person sees the check's mark before Done and taps
+    /// again if they still want it to go. A tap made with the answer already in view decides, whatever comes later.
+    func testALateHoldShowsOnATileTappedBeforeItsAnswer() {
+        let tile = ReviewPicture(relativePath: "arm", url: URL(fileURLWithPath: "/arm"), sha256: "arm", kind: .photo, turnDegrees: 0)
+        var grid = PictureReview.GridMarks(marks: ["arm": .stays])
+        grid.tap("arm", to: .send, book: SyncPeopleBook())
+        XCTAssertEqual(grid.marks["arm"], .send)
+        let held = book { $0.verdicts["arm"] = .showsPeople }
+        grid = PictureReview.marksWithNewAnswers(grid, tiles: [tile], book: held)
+        XCTAssertEqual(grid.marks["arm"], .stays, "the lock shows again")
+        XCTAssertFalse(grid.tapped.contains("arm"), "the tap made before the answer is forgotten once")
+
+        grid.tap("arm", to: .send, book: held)
+        grid = PictureReview.marksWithNewAnswers(grid, tiles: [tile], book: held)
+        XCTAssertEqual(grid.marks["arm"], .send, "a tap made with the mark in view decides")
+        XCTAssertTrue(grid.tapped.contains("arm"))
+    }
+
+    func testATapToKeepIsNeverUndoneByALateAnswer() {
+        let tile = ReviewPicture(relativePath: "wall", url: URL(fileURLWithPath: "/wall"), sha256: "wall", kind: .photo, turnDegrees: 0)
+        var grid = PictureReview.GridMarks(marks: [:])
+        grid.tap("wall", to: .stays, book: SyncPeopleBook())
+        grid = PictureReview.marksWithNewAnswers(grid, tiles: [tile], book: book { $0.verdicts["wall"] = .noPeople; $0.textBoxCounts["wall"] = 0 })
+        XCTAssertEqual(grid.marks["wall"], .stays)
+        XCTAssertTrue(grid.tapped.contains("wall"))
+    }
+
+    /// Review F: the decisions a person made one by one are recorded under a name that says so.
+    func testRecordingDecisionsAsTappedSaysSo() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("as-tapped")
+        try PictureReview.recordAsTapped(["a": .send], directory: directory)
+        XCTAssertEqual(SyncPeopleBook.load(fromDirectory: directory).chosenByThePerson, ["a"])
     }
 
     /// The screen's own check writes each answer as it finds it, so a Done while it still checks sees every answer found.

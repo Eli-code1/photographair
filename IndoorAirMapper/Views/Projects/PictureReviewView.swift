@@ -27,6 +27,8 @@ struct PictureReviewView: View {
     /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Only
     /// these, and the marks of finished checks, become decisions at Done.
     @State private var tapped: Set<String> = []
+    /// Review E: tapped before their checks answered, so a hold that comes later shows on the grid before Done.
+    @State private var tappedBeforeAnAnswer: Set<String> = []
 
     private var groups: [PictureReviewGroup] { PictureReview.groups(of: pictures) }
     /// What the screen shows: the same bytes are one tile, with one mark.
@@ -75,10 +77,7 @@ struct PictureReviewView: View {
                                             picture: picture,
                                             stays: stays,
                                             label: PictureReviewText.tileLabel(stays: stays, sendingToLab: sendingToLab),
-                                            toggle: {
-                                                marks[picture.sha256] = stays ? .send : .stays
-                                                tapped.insert(picture.sha256)
-                                            },
+                                            toggle: { tap(picture.sha256, to: stays ? .send : .stays) },
                                             open: { preview = picture }
                                         )
                                     }
@@ -124,8 +123,7 @@ struct PictureReviewView: View {
             .onDisappear { checking?.cancel() }
             .sheet(item: $preview) { picture in
                 PictureReviewPreview(picture: picture, sendingToLab: sendingToLab) { decision in
-                    marks[picture.sha256] = decision
-                    tapped.insert(picture.sha256)
+                    tap(picture.sha256, to: decision)
                     preview = nil
                 }
             }
@@ -170,8 +168,9 @@ struct PictureReviewView: View {
                 for: tiles, directory: directory, checker: peopleCheck, textChecker: textCheck, skipping: couldNotCheck
             ) { sha, decision in
                 await MainActor.run {
-                    // Task 88: after the 5 seconds too; a picture the person tapped keeps their mark.
-                    if !tapped.contains(sha) { marks[sha] = decision }
+                    // Task 88: after the 5 seconds too; a picture the person tapped keeps their mark, unless (review E)
+                    // they tapped it before this answer and the answer holds it: then the grid shows the lock again.
+                    if !tapped.contains(sha) { marks[sha] = decision } else { takeNewAnswers() }
                     return true
                 }
             }
@@ -196,11 +195,32 @@ struct PictureReviewView: View {
         return SyncVisionTextCheck()
     }
 
-    /// Task 88 (bughunt-pictures-sync.md, item 1): the newest answers of the checks, for the pictures nobody tapped.
+    /// Task 88 (bughunt-pictures-sync.md, item 1): the newest answers of the checks, for the pictures nobody tapped, and
+    /// (review E) a hold for a picture tapped before its answer.
     private func takeNewAnswers() {
-        let directory = directory
         let book = SyncPeopleBook.load(fromDirectory: directory)
-        marks = PictureReview.marksWithNewAnswers(marks, tiles: tiles, tapped: tapped, book: book)
+        apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book))
+    }
+
+    /// The person's tap on a tile or in the preview: it decides (review E: remembered as made before an answer when the
+    /// picture has none yet).
+    private func tap(_ sha: String, to decision: PictureDecision) {
+        var next = grid
+        next.tap(sha, to: decision, book: SyncPeopleBook.load(fromDirectory: directory))
+        apply(next)
+    }
+
+    private var grid: PictureReview.GridMarks {
+        var grid = PictureReview.GridMarks(marks: marks)
+        grid.tapped = tapped
+        grid.tappedBeforeAnAnswer = tappedBeforeAnAnswer
+        return grid
+    }
+
+    private func apply(_ grid: PictureReview.GridMarks) {
+        marks = grid.marks
+        tapped = grid.tapped
+        tappedBeforeAnAnswer = grid.tappedBeforeAnAnswer
     }
 
     /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps and the marks of finished checks,

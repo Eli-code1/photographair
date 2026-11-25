@@ -499,14 +499,46 @@ public enum PictureReview {
         return "picture marks saved: stays=\(stays) send=\(send) chosenByThePerson=\(done.chosenByThePerson.count) leftWaiting=\(done.leftWaiting)"
     }
 
+    /// Task 88: the grid's marks and the person's taps. Review E: a tap made while its picture had no answer yet is
+    /// remembered apart, so a hold that comes later shows on the grid before Done.
+    public struct GridMarks: Equatable, Sendable {
+        public var marks: [String: PictureDecision]
+        /// The pictures the person tapped (a tile or the preview's buttons).
+        public var tapped: Set<String> = []
+        /// Of those, the ones tapped before their checks had answered.
+        public var tappedBeforeAnAnswer: Set<String> = []
+
+        public init(marks: [String: PictureDecision]) {
+            self.marks = marks
+        }
+
+        /// The person's tap: it decides, and it's remembered as made before an answer when the book has none yet.
+        public mutating func tap(_ sha: String, to decision: PictureDecision, book: SyncPeopleBook) {
+            marks[sha] = decision
+            tapped.insert(sha)
+            if checkedMark(sha256: sha, book: book) == nil { tappedBeforeAnAnswer.insert(sha) } else { tappedBeforeAnAnswer.remove(sha) }
+        }
+    }
+
     /// Task 88: the screen's marks with the answers the checks have found since (the look ahead, or the screen's own
     /// check): a picture the person tapped keeps their mark, every other picture with an answer shows it, and one
-    /// without an answer keeps what it had (shown as staying).
-    public static func marksWithNewAnswers(_ marks: [String: PictureDecision], tiles: [ReviewPicture], tapped: Set<String>,
-                                           book: SyncPeopleBook) -> [String: PictureDecision] {
-        var result = marks
-        for tile in tiles where !tapped.contains(tile.sha256) {
-            if let checked = checkedMark(sha256: tile.sha256, book: book) { result[tile.sha256] = checked }
+    /// without an answer keeps what it had (shown as staying). Review E: a picture tapped to "send" before its answer,
+    /// whose answer then holds it (a person or text), shows the lock again and that tap is forgotten once, so the person
+    /// sees the check's mark before Done; a tap after that decides.
+    public static func marksWithNewAnswers(_ grid: GridMarks, tiles: [ReviewPicture], book: SyncPeopleBook) -> GridMarks {
+        var result = grid
+        for tile in tiles {
+            let sha = tile.sha256
+            guard let checked = checkedMark(sha256: sha, book: book) else { continue }
+            if result.tappedBeforeAnAnswer.contains(sha) {
+                result.tappedBeforeAnAnswer.remove(sha)
+                if checked == .stays, result.marks[sha] == .send {
+                    result.marks[sha] = .stays
+                    result.tapped.remove(sha)
+                }
+                continue
+            }
+            if !result.tapped.contains(sha) { result.marks[sha] = checked }
         }
         return result
     }
