@@ -174,7 +174,14 @@ b85j. The owner (2026-11-06): with no rate from the new method the page and the 
 fit's number, which stays in the export and Diagnostics. The infection estimate in the beta section is CAiMIRA's
 Monte Carlo with the new rate, only when the incoming air is outdoor-like, since CAiMIRA takes the incoming air as
 free of virus ("use the new rate if they are used in the same way"); with house air there is no estimate on the
-screen, and the export says why. The CERN line goes only with the beta section. A reading worked out before then
+screen, and the export says why. The time in the room comes from the form (`CO2AirExchange.visits`): each visit, from
+a row with people to the row where the count drops to 0, is its own (start, end) in CAiMIRA's `SpecificInterval` for
+both the infected person and the others, and the air runs at the one rate from the first arrival to the end of the
+last visit, gaps included (task 97, Eli's choice "Separate visits"). CAiMIRA itself integrates the dose over every
+presence interval and lets the concentration fall while nobody is in (`population_state_change_times`,
+`_long_range_normed_exposure_between_bounds`; checked against its source, and the port already passes CAiMIRA's own
+two-visit cases in `CaimiraModelPiecesTests`). One visit is exactly the single stretch from 0 used before. With no
+visit on the form, the whole reading counts. `riskHours` in the export is the visits' sum. The CERN line goes only with the beta section. A reading worked out before then
 (fix round 2) shows no CAiMIRA number, doubt or estimate either: it asks to be worked out again, and its saved fit
 stays in the export.
 
