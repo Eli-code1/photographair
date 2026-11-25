@@ -325,6 +325,9 @@ final class AnnotateModel {
     private(set) var co2Guide: CO2GuideModel?
     /// Task 104: the aim's verdict before it is steadied, for the guide's own half-second rest (`CO2GuidePhase`).
     @ObservationIgnored private var rawSensorAim: MonitorAim?
+    /// Review m9 of task 104: the top of the CO2 sensor's hint panel in the window's points, measured by the panel, so
+    /// the guide's edge arrow stays above it at any text size.
+    @ObservationIgnored var co2PanelTopPoints: Float?
     /// Task 104: Place Here was tapped; the white ghost shows for half a second before the screen closes.
     @ObservationIgnored private var co2PlacedTask: Task<Void, Never>?
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
@@ -647,6 +650,11 @@ final class AnnotateModel {
         if let origin = co2Guide.wantsLiveTop(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
             co2Guide.liveTop(hit)
         }
+        // Review M1: the floor under the iPad, so the chevrons lie on the real floor, not the room model's.
+        if let origin = co2Guide.wantsLiveFloor(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            co2Guide.liveFloor(hit)
+        }
+        co2Guide.panelTopPoints = co2PanelTopPoints
         co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
     }
 
@@ -670,9 +678,10 @@ final class AnnotateModel {
         roomGeometry = geometry
         markerRevision += 1
         let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
+        let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
         sensorZones = zones
         co2Guide?.cancel()
-        co2Guide = CO2GuideModel(zones: zones, geometry: geometry)
+        co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor)
     }
     #endif
 
@@ -684,8 +693,13 @@ final class AnnotateModel {
         let vents = annotations.hvac
         let room = roomID.uuidString
         let started = ProcessInfo.processInfo.systemUptime
+        // Review M1: the floor the scan's check found, for the chevrons (`GuideFloor`).
+        let gate = gate
+        let projectID = projectID
+        let roomID = roomID
         sensorZonesTask = Task { [weak self] in
             let zones = await Self.makeSensorZones(geometry: geometry, vents: vents)
+            let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
             let seconds = String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started)
             guard let self, !Task.isCancelled, self.mode == .placingCO2Sensor else {
                 AppLog.record("sensor", "co2 sensor zones room=\(room) dropped after \(seconds) s: placing ended first")
@@ -693,7 +707,7 @@ final class AnnotateModel {
             }
             self.sensorZonesTask = nil
             self.sensorZones = zones
-            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry)
+            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor)
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
         }
     }

@@ -24,19 +24,31 @@ final class CO2GuideModel {
     let targets: [MonitorPlacementTarget]
     private(set) var targetIndex = 0
     private(set) var stage: CO2GuidePhase.Stage = .far
+    /// Review M2 and S1: which spot, and when the person's choice moves it (`CO2GuideTargeting` in the package).
+    @ObservationIgnored private var targeting: CO2GuideTargeting
     /// Rounded to whole points and a few degrees, so the screen redraws only when the arrow really moves.
     private(set) var arrow: EdgePointer.Pointer?
     /// The ghost turned white: the sensor was placed.
     private(set) var isPlaced = false
 
-    @ObservationIgnored private var phase = CO2GuidePhase()
     @ObservationIgnored private let geometry: RoomGeometry?
     @ObservationIgnored private var guide: SensorSpotGuide?
     @ObservationIgnored private var guideTask: Task<Void, Never>?
     @ObservationIgnored private(set) var way: SensorSpotWay?
-    /// Goes up each time the way is made again, so the renderer rebuilds the strip.
+    /// Goes up each time the way is made again or the floor under it is read anew, so the renderer rebuilds the strip.
     @ObservationIgnored private(set) var wayRevision = 0
-    @ObservationIgnored private var wayTriedAt: TimeInterval = -.infinity
+    /// Review S2: the way is looked for away from the main thread, and a known no-way not again from the same place.
+    @ObservationIgnored private var waySearch = SensorSpotWaySearch()
+    @ObservationIgnored private var wayTask: Task<Void, Never>?
+    @ObservationIgnored private var hasLoggedNoWay = false
+    /// Review M1: the real floor the strip lies on (`GuideFloor`), from the scan's check and a live reading straight
+    /// down while the person walks, in the scan's numbers. Nil until the floor plan is made.
+    @ObservationIgnored private(set) var stripFloorY: Float?
+    @ObservationIgnored private let scanFloor: ScanAlignmentResult?
+    @ObservationIgnored private var liveFloorY: Float?
+    @ObservationIgnored private var liveFloorReadAt: TimeInterval = -.infinity
+    /// Review m9: the top of the hint panel in the window's points, so the edge arrow stays above it at any text size.
+    @ObservationIgnored var panelTopPoints: Float?
     /// How far along the way the person is.
     @ObservationIgnored private(set) var progressMeters: Float = 0
     /// Seen from above, from the person to the spot.
@@ -46,6 +58,9 @@ final class CO2GuideModel {
     @ObservationIgnored private var liveTopY: Float?
     @ObservationIgnored private var liveTopReadAt: TimeInterval = -.infinity
     @ObservationIgnored private var spokenSide: EdgePointer.Side?
+    /// Review S3: the side waiting to be spoken while the pacing holds it back, the newest one.
+    @ObservationIgnored private var waitingSide: EdgePointer.Side?
+    @ObservationIgnored private var sideTask: Task<Void, Never>?
     /// Where the person stood at the last look, for Another Spot.
     @ObservationIgnored private var lastPerson: SIMD3<Float>?
     @ObservationIgnored private var sidePacing = SpokenLinePacing()
@@ -54,39 +69,52 @@ final class CO2GuideModel {
     @ObservationIgnored var debugPerson: SIMD3<Float>?
     #endif
 
-    init(zones: MonitorPlacementZones, geometry: RoomGeometry?) {
+    init(zones: MonitorPlacementZones, geometry: RoomGeometry?, scanFloor: ScanAlignmentResult? = nil) {
         spots = zones.spots
         targets = MonitorPlacementTarget.targets(of: zones.spots)
+        targeting = CO2GuideTargeting(targets: targets)
         self.geometry = geometry
+        self.scanFloor = scanFloor
         AppLog.record("sensor", "co2 guide targets=\(targets.count) first=\(targets.first.map(Self.facts) ?? "none")")
         PlacementFeel.shared.recordOnce()
         makeGuide()
     }
 
     var target: MonitorPlacementTarget? { targets.indices.contains(targetIndex) ? targets[targetIndex] : nil }
+    /// Review S4: a room with no spot to lead to says to set the sensor on a table or shelf.
     var hint: String { CO2GuidePhase.hint(for: stage, target: target) }
     var hintKind: MessageKind { CO2GuidePhase.message(for: stage, target: target).kind }
-    /// Another Spot shows only with two spots or more.
-    var showsAnotherSpot: Bool { targets.count > 1 && !isPlaced }
-    /// Up close the aim marker judges the aim; far away the person follows the arrows.
-    var judgesTheAim: Bool { phase.judgesTheAim }
+    /// Another Spot shows only when it would go to another spot (review m4).
+    var showsAnotherSpot: Bool { targeting.canGoToAnotherSpot && !isPlaced }
+    /// Up close to any spot the aim marker judges the aim; far away the person follows the arrows. Always in a room
+    /// with no spot to lead to.
+    var judgesTheAim: Bool { targeting.judgesTheAim }
+    /// Review S8: the spot on the real top (the live surface under it once read), where the ring and the pin stand.
+    var spotOnTheTop: SIMD3<Float>? { target.map(spotOnTheLiveTop) }
 
     func cancel() {
         guideTask?.cancel()
         guideTask = nil
+        wayTask?.cancel()
+        wayTask = nil
+        sideTask?.cancel()
+        sideTask = nil
     }
 
     // MARK: - The spot
 
     /// "Another Spot": the path, pin and ring go to the next spot (`CO2GuideConstants.anotherSpotOrder`).
     func anotherSpot() {
-        let next = MonitorPlacementTarget.next(after: targetIndex, in: targets, person: lastPerson)
-        setTarget(next, reason: "anotherSpot")
+        // Review M2: the aim still resting on the old spot's green doesn't take it straight back.
+        guard targeting.anotherSpot(person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        targetChanged(reason: CO2GuideTargeting.Reason.anotherSpot.rawValue)
     }
 
-    private func setTarget(_ index: Int, reason: String) {
+    private func targetChanged(reason: String) {
+        let index = targeting.index
         guard index != targetIndex, targets.indices.contains(index) else { return }
         targetIndex = index
+        stage = targeting.stage
         liveTopY = nil
         liveTopReadAt = -.infinity
         AppLog.record("sensor", "co2 guide target \(index + 1) of \(targets.count) reason=\(reason) " + Self.facts(targets[index]))
@@ -96,10 +124,13 @@ final class CO2GuideModel {
     /// The floor plan of the room for this spot, away from the main thread.
     private func makeGuide() {
         guideTask?.cancel()
+        wayTask?.cancel()
+        wayTask = nil
         guide = nil
         way = nil
         wayRevision += 1
-        wayTriedAt = -.infinity
+        waySearch = SensorSpotWaySearch()
+        hasLoggedNoWay = false
         guard let target else { return }
         let geometry = geometry
         guideTask = Task { [weak self] in
@@ -109,6 +140,7 @@ final class CO2GuideModel {
             guard let self, !Task.isCancelled else { return }
             self.guide = made
             self.guideTask = nil
+            self.updateStripFloor()
             if made == nil { AppLog.record("sensor", "co2 guide no floor plan: the arrow and the pin lead in a straight line") }
         }
     }
@@ -118,93 +150,149 @@ final class CO2GuideModel {
     /// `camera` is in the scan's numbers (the true floor shift taken off). `aim` is the marker's verdict on the
     /// middle of the screen, not yet steadied; `aimedHit` is the same raycast with its surface.
     func update(camera: ViewCamera, aim: MonitorAim?, aimedHit: RaycastHit?, now: TimeInterval, reduceMotion: Bool) {
-        guard let target, !isPlaced else { return }
+        guard target != nil, !isPlaced else { return }
         var person = camera.position
         #if DEBUG
         if let debugPerson { person = debugPerson }
         #endif
         lastPerson = person
-        let distance = simd_distance(SIMD2(person.x, person.z), SIMD2(target.position.x, target.position.z))
-        distanceMeters = distance
         let before = stage
-        let newStage = phase.update(distanceMeters: distance, aim: CO2GuideAimState(aim), now: now)
+        // The guide follows the person's choice: a rest on another spot's green makes it the target (M2, S1).
+        let aimedPatch = aimedHit.flatMap { hit in spots.patches.firstIndex { $0.rectangles.contains { $0.contains(hit.position) } } }
+        if let reason = targeting.update(person: person, aim: CO2GuideAimState(aim), aimedPatch: aimedPatch, now: now) {
+            targetChanged(reason: reason.rawValue)
+        }
+        let distance = targeting.distance(from: person) ?? .infinity
+        distanceMeters = distance
+        let newStage = targeting.stage
         if newStage != before {
             stage = newStage
             AppLog.record("sensor", "co2 guide phase \(before.rawValue) to \(newStage.rawValue) distance=\(String(format: "%.2f", distance))")
             if newStage == .onGreen { PlacementFeel.shared.light() }
-        }
-        // The guide follows the person's choice: a rest on another green patch makes it the target.
-        if newStage == .onGreen, let point = aimedHit?.position,
-           let patch = spots.patches.firstIndex(where: { $0.rectangles.contains { $0.contains(point) } }),
-           patch != target.patchIndex, let index = targets.firstIndex(where: { $0.patchIndex == patch }) {
-            setTarget(index, reason: "aimRested")
         }
         updateWay(person: person, now: now)
         updateArrow(camera: camera, person: person)
         updateGhost(aimedHit: aimedHit, person: person)
     }
 
-    /// The way again once the person strays 0.5 m from it, at most once a second.
+    /// The way again once the person strays 0.5 m from it, at most once a second, away from the main thread (review
+    /// S2). With no way found, not again until the person has moved 0.5 m (`SensorSpotWaySearch`).
     private func updateWay(person: SIMD3<Float>, now: TimeInterval) {
         guard let guide else { return }
-        if let way {
-            let progress = way.progress(of: person)
-            progressMeters = progress.meters
-            guard progress.offMeters > CO2GuideConstants.pathRemakeOffMeters else { return }
+        if let way { progressMeters = way.progress(of: person).meters }
+        guard waySearch.shouldSearch(person: person, way: way, now: now) else { return }
+        waySearch.started(from: person, at: now)
+        wayTask = Task { [weak self] in
+            let made = await Task.detached(priority: .userInitiated) { guide.way(from: person) }.value
+            guard let self, !Task.isCancelled else { return }
+            self.wayTask = nil
+            self.waySearch.ended()
+            let hadOne = self.way != nil
+            self.way = made
+            self.wayRevision += 1
+            self.progressMeters = made.map { $0.progress(of: self.lastPerson ?? person).meters } ?? 0
+            if let made {
+                self.hasLoggedNoWay = false
+                AppLog.record("sensor", "co2 guide path made length=\(String(format: "%.2f", made.lengthMeters)) corners=\(max(made.points.count - 2, 0)) fromADoor=\(made.startsAtADoor)")
+            } else if hadOne || !self.hasLoggedNoWay {
+                self.hasLoggedNoWay = true
+                AppLog.record("sensor", "co2 guide path none: the arrow and the pin lead in a straight line")
+            }
         }
-        guard now - wayTriedAt >= CO2GuideConstants.pathRemakeSeconds else { return }
-        wayTriedAt = now
-        let made = guide.way(from: person)
-        let hadOne = way != nil
-        way = made
+    }
+
+    // MARK: - The real floor (review M1)
+
+    /// A reading straight down from the iPad, at most once a second while the strip is drawn. In the scan's numbers.
+    func wantsLiveFloor(now: TimeInterval) -> SIMD3<Float>? {
+        guard guide != nil, way != nil, !isPlaced, let lastPerson, now - liveFloorReadAt >= 1 else { return nil }
+        liveFloorReadAt = now
+        return lastPerson
+    }
+
+    func liveFloor(_ hit: RaycastHit?) {
+        guard let hit, let normal = hit.normal, normal.y > 0.9 else { return }
+        liveFloorY = hit.position.y
+        updateStripFloor()
+    }
+
+    /// The strip is drawn again only when its floor moves by a centimetre or more.
+    private func updateStripFloor() {
+        guard let guide else { return }
+        let floor = GuideFloor.y(modelFloorY: guide.floorY, scan: scanFloor, liveFloorY: liveFloorY)
+        guard stripFloorY.map({ abs($0 - floor) >= 0.01 }) ?? true else { return }
+        AppLog.record("sensor", "co2 guide floor dy=\(String(format: "%.3f", floor - guide.floorY)) live=\(liveFloorY.map { abs($0 - floor) < 1e-6 } ?? false)")
+        stripFloorY = floor
         wayRevision += 1
-        progressMeters = made.map { $0.progress(of: person).meters } ?? 0
-        if let made {
-            AppLog.record("sensor", "co2 guide path made length=\(String(format: "%.2f", made.lengthMeters)) corners=\(max(made.points.count - 2, 0)) fromADoor=\(made.startsAtADoor)")
-        } else if hadOne || wayRevision <= 2 {
-            AppLog.record("sensor", "co2 guide path none: the arrow and the pin lead in a straight line")
-        }
     }
 
     private func updateArrow(camera: ViewCamera, person: SIMD3<Float>) {
         guard let target else { return }
         let aimAt = guide?.arrowTarget(from: person, way: way) ?? target.position
-        let pointer = EdgePointer.pointer(camera: camera, target: aimAt, bottomInset: CO2GuideConstants.panelClearancePoints).map { pointer in
+        // Review m8 and m9: below Done at the top, above the panel at the bottom at any text size.
+        var bottom = CO2GuideConstants.panelClearancePoints
+        if let panelTopPoints, panelTopPoints.isFinite, panelTopPoints > 0 {
+            bottom = max(bottom, camera.viewportSize.y - panelTopPoints + CO2GuideConstants.arrowDiameterPoints / 2 + 12)
+        }
+        let pointer = EdgePointer.pointer(camera: camera, target: aimAt, bottomInset: bottom,
+                                          topInset: CO2GuideConstants.topClearancePoints).map { pointer in
             EdgePointer.Pointer(position: pointer.position.rounded(.toNearestOrEven),
                                 angle: (pointer.angle / 0.05).rounded() * 0.05, side: pointer.side)
         }
         if pointer != arrow { arrow = pointer }
-        if let side = pointer?.side, side != spokenSide { announce(side) }
-        if pointer == nil { spokenSide = nil }
+        if let side = pointer?.side {
+            if side != spokenSide, side != waitingSide { announce(side) }
+        } else {
+            spokenSide = nil
+            waitingSide = nil
+            sideTask?.cancel()
+            sideTask = nil
+        }
     }
 
-    /// VoiceOver says the side when it changes, paced as the aim line is.
+    /// VoiceOver says the side when it changes, paced as the aim line is. Review S3: a side the pacing holds back
+    /// waits and is spoken then, the newest one, and counts as said only once it was.
     private func announce(_ side: EdgePointer.Side) {
-        spokenSide = side
-        guard UIAccessibility.isVoiceOverRunning else { return }
+        sideTask?.cancel()
+        sideTask = nil
+        waitingSide = nil
+        guard UIAccessibility.isVoiceOverRunning else {
+            spokenSide = side
+            return
+        }
         let line = CO2GuideText.direction(side)
-        let now = ProcessInfo.processInfo.systemUptime
-        guard let wait = sidePacing.wait(before: line, at: now), wait == 0 else { return }
-        sidePacing.spoke(line, at: now)
-        UIAccessibility.post(notification: .announcement, argument: line)
+        guard let wait = sidePacing.wait(before: line, at: ProcessInfo.processInfo.systemUptime) else {
+            spokenSide = side
+            return
+        }
+        waitingSide = side
+        sideTask = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard let self, !Task.isCancelled, self.arrow?.side == side else { return }
+            self.sidePacing.spoke(line, at: ProcessInfo.processInfo.systemUptime)
+            self.spokenSide = side
+            self.waitingSide = nil
+            self.sideTask = nil
+            UIAccessibility.post(notification: .announcement, argument: line)
+        }
     }
 
+    /// Review S6: up close the ghost stands where the aim meets a level surface from the first look, which is where
+    /// Place Here puts the sensor (the same raycast at the middle of the screen); green only when all of it is on
+    /// green. While the aim meets no level surface it stands on the spot to show where to go.
     private func updateGhost(aimedHit: RaycastHit?, person: SIMD3<Float>) {
         guard let target else { ghost = nil; return }
-        switch stage {
-        case .far:
+        let levelHit = aimedHit.flatMap { hit in (hit.normal?.y ?? 0) > 0.9 ? hit : nil }
+        switch SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil) {
+        case .none:
             ghost = nil
-        case .close:
+        case .atTheAim:
+            guard let hit = levelHit else { return }
+            let fits = SensorGhost.fits(at: hit.position, alongX: target.alongX, in: spots)
+                || (target.isMarkedSpot && spots.fallback?.contains(hit.position) == true)
+            ghost = Ghost(position: hit.position, facing: Self.facing(from: hit.position, to: person), look: fits ? .green : .grey)
+        case .atTheSpot:
             ghost = Ghost(position: spotOnTheLiveTop(target), facing: Self.facing(from: target.position, to: person), look: .green)
-        case .onGreen, .offGreen:
-            // The ghost follows the aim, snapped flat onto the live surface; green only when all of it is on green.
-            if let hit = aimedHit, let normal = hit.normal, normal.y > 0.9 {
-                let fits = SensorGhost.fits(at: hit.position, alongX: target.alongX, in: spots)
-                    || (target.isMarkedSpot && spots.fallback?.contains(hit.position) == true)
-                ghost = Ghost(position: hit.position, facing: Self.facing(from: hit.position, to: person), look: fits ? .green : .grey)
-            } else {
-                ghost = Ghost(position: spotOnTheLiveTop(target), facing: Self.facing(from: target.position, to: person), look: .green)
-            }
         }
     }
 
@@ -214,10 +302,11 @@ final class CO2GuideModel {
         return position
     }
 
-    /// The ghost stands on the real table, not on the scan's box: the live surface under the spot, from the
-    /// session's raycast straight down (`Raycasting.raycast(origin:direction:)`), at most once a second up close.
+    /// The ghost, the ring and the pin stand on the real table, not on the scan's box: the live surface under the
+    /// spot, from the session's raycast straight down (`Raycasting.raycast(origin:direction:)`), at most once a
+    /// second (review S8: far away too, for the pin; up close it is read again as the person comes near).
     func wantsLiveTop(now: TimeInterval) -> SIMD3<Float>? {
-        guard stage != .far, let target, now - liveTopReadAt >= 1 else { return nil }
+        guard !isPlaced, let target, now - liveTopReadAt >= 1 else { return nil }
         liveTopReadAt = now
         return target.position + SIMD3(0, 0.3, 0)
     }
@@ -238,6 +327,8 @@ final class CO2GuideModel {
         guard !isPlaced else { return }
         isPlaced = true
         arrow = nil
+        sideTask?.cancel()
+        sideTask = nil
         ghost = Ghost(position: position, facing: ghost?.facing ?? SIMD3(0, 0, 1), look: .placed)
         PlacementFeel.shared.success()
         AppLog.record("sensor", "co2 guide placed stage=\(stage.rawValue) target=\(targetIndex + 1) of \(targets.count)")

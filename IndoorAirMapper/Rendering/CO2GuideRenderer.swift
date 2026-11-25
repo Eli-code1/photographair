@@ -30,6 +30,10 @@ final class CO2GuideRenderer {
     private var ghost: Entity?
     private var ghostBox: ModelEntity?
     private var ghostLook: CO2GuideModel.Ghost.Look?
+    /// Review m2: the Reduce Transparency boost the ghost, the ring and the pin were made with.
+    private var madeWithExtra: Float?
+    /// Review m1: the strip's entity and material are kept for the visit; only its mesh is replaced as the person walks.
+    private var stripShown = false
     private var drawnRevision = -1
     private var drawnStart: Float = -1
     private var lastStripAt: TimeInterval = -.infinity
@@ -45,8 +49,20 @@ final class CO2GuideRenderer {
         }
         root.isEnabled = true
         let extra = reduceTransparency ? CO2GuideConstants.reduceTransparencyBoost : 0
+        if madeWithExtra != extra {
+            // Review m2: Reduce Transparency reaches the first ghost, the ring and the pin too, also when it changes.
+            madeWithExtra = extra
+            pin?.removeFromParent()
+            pin = nil
+            pinDot = nil
+            ring?.removeFromParent()
+            ring = nil
+            ghostLook = nil
+        }
         let stage = guide.stage
         let isClose = stage != .far
+        // Review S8: the ring and the pin stand on the real top, as the ghost does.
+        let spot = guide.spotOnTheTop ?? target.position
 
         // The strip, rebuilt when the way changes or the person has walked on along it.
         let start = guide.progressMeters + GuideRibbon.startAheadMeters
@@ -54,27 +70,27 @@ final class CO2GuideRenderer {
             drawnRevision = guide.wayRevision
             drawnStart = start
             lastStripAt = now
-            rebuildStrip(guide.way, from: start, under: root)
+            rebuildStrip(guide.way, from: start, floorY: guide.stripFloorY, under: root)
         }
         if let chevrons {
-            chevrons.isEnabled = !guide.isPlaced
+            chevrons.isEnabled = stripShown && !guide.isPlaced
             chevrons.components.set(OpacityComponent(opacity: min(1, (isClose ? 0.25 : 0.9) + extra)))
             moveChevrons(chevrons, offset: reduceMotion ? 0 : GuideRibbon.textureOffset(atSeconds: now - (startedAt ?? now)))
         }
 
         // The pin, far away only.
-        let pin = ensurePin(under: root)
+        let pin = ensurePin(under: root, extra: extra)
         pin.isEnabled = !isClose && !guide.isPlaced
-        pin.position = target.position
+        pin.position = spot
         if let pinDot {
             let glow: Float = reduceMotion ? 1 : 0.7 + 0.3 * (0.5 + 0.5 * Float(sin(2 * Double.pi * (now - (startedAt ?? now)) / 2)))
             pinDot.components.set(OpacityComponent(opacity: glow))
         }
 
         // The ring up close, closing as the person comes nearer.
-        let ring = ensureRing(under: root)
+        let ring = ensureRing(under: root, extra: extra)
         ring.isEnabled = isClose && !guide.isPlaced
-        ring.position = target.position + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
+        ring.position = spot + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
         let diameter = GuideRing.diameter(distanceMeters: guide.distanceMeters ?? CO2GuideConstants.ringFarMeters)
         ring.scale = SIMD3(diameter, 1, diameter)
 
@@ -104,6 +120,8 @@ final class CO2GuideRenderer {
         ghost = nil
         ghostBox = nil
         ghostLook = nil
+        madeWithExtra = nil
+        stripShown = false
         drawnRevision = -1
         drawnStart = -1
         startedAt = nil
@@ -119,18 +137,33 @@ final class CO2GuideRenderer {
         parent.addChild(made)
         root = made
         chevrons = nil
+        stripShown = false
         pin = nil
+        pinDot = nil
         ring = nil
         ghost = nil
+        ghostBox = nil
+        ghostLook = nil
         drawnRevision = -1
         return made
     }
 
-    private func rebuildStrip(_ way: SensorSpotWay?, from start: Float, under root: Entity) {
+    /// Review M1: on the real floor (`GuideFloor`), not the room model's. Review m1: the one entity and its material are
+    /// kept; walking only replaces the mesh.
+    private func rebuildStrip(_ way: SensorSpotWay?, from start: Float, floorY: Float?, under root: Entity) {
+        guard let way, let drawing = GuideRibbon.drawing(along: way.points, fromMeters: start, floorY: floorY),
+              let mesh = Self.mesh(for: drawing) else {
+            stripShown = false
+            chevrons?.isEnabled = false
+            return
+        }
+        stripShown = true
+        if let chevrons, chevrons.parent === root {
+            chevrons.model?.mesh = mesh
+            return
+        }
         chevrons?.removeFromParent()
-        chevrons = nil
-        guard let way, let drawing = GuideRibbon.drawing(along: way.points, fromMeters: start), let mesh = Self.mesh(for: drawing),
-              let texture = Self.chevronTexture else { return }
+        guard let texture = Self.chevronTexture else { return }
         let entity = ModelEntity(mesh: mesh, materials: [Self.chevronMaterial(texture)])
         entity.name = Self.chevronsName
         root.addChild(entity)
@@ -150,17 +183,17 @@ final class CO2GuideRenderer {
         if changed { entity.model = model }
     }
 
-    private func ensurePin(under root: Entity) -> Entity {
+    private func ensurePin(under root: Entity, extra: Float) -> Entity {
         if let pin { return pin }
         let made = Entity()
         made.name = Self.pinName
         let height = CO2GuideConstants.pinHeightMeters
         // The line fades toward its top: two pieces, the upper one fainter.
         let lower = ModelEntity(mesh: .generateCylinder(height: height * 0.6, radius: CO2GuideConstants.pinLineMeters / 2),
-                                materials: [RenderStyle.unlit(RenderStyle.sensorSpotOutline, opacity: 0.85)])
+                                materials: [RenderStyle.unlit(RenderStyle.sensorSpotOutline, opacity: min(1, 0.85 + extra))])
         lower.position = SIMD3(0, height * 0.3, 0)
         let upper = ModelEntity(mesh: .generateCylinder(height: height * 0.4, radius: CO2GuideConstants.pinLineMeters / 2),
-                                materials: [RenderStyle.unlit(RenderStyle.sensorSpotOutline, opacity: 0.4)])
+                                materials: [RenderStyle.unlit(RenderStyle.sensorSpotOutline, opacity: min(1, 0.4 + extra))])
         upper.position = SIMD3(0, height * 0.8, 0)
         let dot = ModelEntity(mesh: .generateSphere(radius: CO2GuideConstants.pinDotMeters / 2),
                               materials: [RenderStyle.unlit(RenderStyle.sensorSpot, opacity: 0.95)])
@@ -175,7 +208,7 @@ final class CO2GuideRenderer {
         return made
     }
 
-    private func ensureRing(under root: Entity) -> ModelEntity {
+    private func ensureRing(under root: Entity, extra: Float) -> ModelEntity {
         if let ring { return ring }
         var material = UnlitMaterial()
         if let texture = Self.ringTexture {
@@ -183,7 +216,7 @@ final class CO2GuideRenderer {
         } else {
             material.color = .init(tint: RenderStyle.sensorSpotOutline)
         }
-        material.blending = .transparent(opacity: .init(floatLiteral: 0.9))
+        material.blending = .transparent(opacity: .init(floatLiteral: min(1, 0.9 + extra)))
         let made = ModelEntity(mesh: .generatePlane(width: 1, depth: 1), materials: [material])
         made.name = Self.ringName
         root.addChild(made)
@@ -215,7 +248,8 @@ final class CO2GuideRenderer {
         root.addChild(made)
         ghost = made
         ghostBox = box
-        ghostLook = .green
+        // Review m2: nil, so the first look sets its material with the Reduce Transparency boost.
+        ghostLook = nil
         return made
     }
 
