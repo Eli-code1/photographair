@@ -74,4 +74,53 @@ public enum CameraLiveness {
         guard let timestamp = newestFrameTimestamp, timestamp.isFinite, inactiveSince.isFinite, now.isFinite else { return false }
         return timestamp > inactiveSince + inactiveMarginSeconds && timestamp <= now + largestSecondsAheadOfTheClock
     }
+
+    // MARK: - Audit SCAN-3, the rest (task 100): moments shorter than the margin
+
+    /// The newest frame of a running camera is about 0.05 s old (measured on an iPad Pro with iPadOS 26.5). A newest
+    /// frame at most this old when the app is active again was taken by a camera that ran a moment ago.
+    public static let runningFrameAgeSeconds: TimeInterval = 0.1
+    /// A newest frame older than this during the watch after the return means the frames stopped. Well above a running
+    /// camera's 0.05 s, and well below the 0.42 s a session took to deliver its first frame after a run
+    /// (`WorldFrameConstants.cameraJumpQuietSecondsAfterRun`): a camera that stopped while the app was inactive can't
+    /// deliver a new frame before its stall shows, so no frame from after a possible change of the world's origin is
+    /// taken as one of the same capture.
+    public static let stallAfterComingBackSeconds: TimeInterval = 0.25
+    /// How long the frames are watched after the return.
+    public static let watchAfterComingBackSeconds: TimeInterval = 1.0
+
+    public enum InactiveMomentVerdict: Equatable, Sendable {
+        /// The camera kept running: the moment is no interruption.
+        case keptRunning
+        case interrupted
+        /// The frames are watched until this time (system uptime): a stall before it is an interruption, none is
+        /// `keptRunning`. Until then nothing changes.
+        case watchUntil(TimeInterval)
+    }
+
+    /// When the app is active again after a moment it was inactive during a scan. A frame seen by the poll while the
+    /// app was inactive (`framesKeptComing`) decides at once, as since task 83. Without one, a frame from after the
+    /// margin (task 91's read at the return), or a newest frame as young as a running camera's (a moment shorter than
+    /// the margin), may be from a camera that kept running, or from one that stopped late in the moment: the frames
+    /// are watched (`verdictWhileWatching`). Otherwise the frames stopped while the app was inactive.
+    public static func verdictWhenActiveAgain(
+        framesSeenWhileInactive: Bool, newestFrameTimestamp: TimeInterval?, inactiveSince: TimeInterval, now: TimeInterval
+    ) -> InactiveMomentVerdict {
+        if framesSeenWhileInactive { return .keptRunning }
+        guard let timestamp = newestFrameTimestamp, timestamp.isFinite, inactiveSince.isFinite, now.isFinite else { return .interrupted }
+        let age = now - timestamp
+        let isYoung = age <= runningFrameAgeSeconds && age >= -largestSecondsAheadOfTheClock
+        if isYoung || framesKeptComing(newestFrameTimestamp: timestamp, inactiveSince: inactiveSince, now: now) {
+            return .watchUntil(now + watchAfterComingBackSeconds)
+        }
+        return .interrupted
+    }
+
+    /// One read of the newest frame during the watch. Nil while it goes on.
+    public static func verdictWhileWatching(newestFrameTimestamp: TimeInterval?, now: TimeInterval, until: TimeInterval) -> InactiveMomentVerdict? {
+        guard let timestamp = newestFrameTimestamp, timestamp.isFinite, now.isFinite, until.isFinite else { return .interrupted }
+        let age = now - timestamp
+        if age > stallAfterComingBackSeconds || age < -largestSecondsAheadOfTheClock { return .interrupted }
+        return now >= until ? .keptRunning : nil
+    }
 }

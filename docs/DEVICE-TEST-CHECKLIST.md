@@ -52,6 +52,7 @@ If this fails: note exactly which step failed and screenshot the screen (see "Ho
 - [ ] A finished room model (`CapturedRoom`) is generated
 - [ ] The room is stored (visible in the room list afterward)
 - [ ] The room review screen opens and shows the model
+- [ ] During a scan, touch the bottom edge for a moment (or pull Notification Center a centimeter and let go): outlines keep coming, and the scan-finished screen doesn't ask for Check Position. Settings > Diagnostics' recording says either "the frames kept coming after the app became active" or, when the camera really stopped, "the frames stopped after the app became active" (task 100, audit SCAN-3)
 
 ## "Does sampler placement work?" checklist (spec §131)
 
