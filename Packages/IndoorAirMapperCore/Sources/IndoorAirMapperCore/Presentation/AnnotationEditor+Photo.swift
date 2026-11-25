@@ -38,9 +38,9 @@ extension AnnotationEditor {
         }
     }
 
-    /// Deletes the file before removing the annotation, so a failed file delete leaves the
-    /// annotation pointing at a file that still exists rather than at nothing, and the error
-    /// surfaces to the caller instead of being silently absorbed.
+    /// Audit STORE-9: removes the annotation first, then the file. A failed save leaves both as they were and the
+    /// error surfaces; a file delete that fails after it leaves only a file nothing lists, which is harmless (its
+    /// number is never used again). The other order left a record without its file, which fails every export.
     public func deletePhoto(id: UUID) async throws {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
@@ -48,9 +48,13 @@ extension AnnotationEditor {
                 throw Self.notFound("photo")
             }
             let relativePath = annotations.photos[index].relativePath
-            try await store.deletePhoto(relativePath: relativePath, projectID: projectID, roomID: roomID)
             annotations.photos.remove(at: index)
             try await persist(annotations)
+            do {
+                try await store.deletePhoto(relativePath: relativePath, projectID: projectID, roomID: roomID)
+            } catch {
+                AppLog.record("annotations", "photo file left over after its record was deleted path=\(relativePath): \(error.localizedDescription)")
+            }
         }
     }
 }
