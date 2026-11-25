@@ -56,11 +56,26 @@ struct ExportView: View {
         }
     }
 
-    /// Audit TEST-11, UI tests only: what the archive holds (read back from the ZIP: one annotations.json per room) and
-    /// how many exports the screen started. Nothing in a TestFlight build.
+    #if DEBUG
+    /// Review of task 100, item 7: the read outs below show only for the UI tests that ask for them, so a Debug copy on
+    /// the iPad doesn't open the archive on every redraw.
+    static let readoutsArgument = "-uiTestingExportReadout"
+    #endif
+
+    /// Audit TEST-11, UI tests only (`-uiTestingExportReadout`): what the archive holds (read back from the ZIP: one
+    /// annotations.json per room) and how many exports the screen started. Nothing in a TestFlight build.
     @ViewBuilder
     private func debugReadouts(result: ExportResult, viewModel: ExportViewModel) -> some View {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(Self.readoutsArgument) {
+            readouts(result: result, viewModel: viewModel)
+        }
+        #endif
+    }
+
+    #if DEBUG
+    @ViewBuilder
+    private func readouts(result: ExportResult, viewModel: ExportViewModel) -> some View {
         let entries = (try? ZipArchiveReader(url: result.archiveURL).entries) ?? []
         let roomFiles = entries.filter { ($0.path as NSString).lastPathComponent == "annotations.json" }.count
         VStack {
@@ -77,8 +92,8 @@ struct ExportView: View {
                 .accessibilityValue("runs=\(viewModel.debugExportsStarted)")
                 .accessibilityIdentifier("export.debug.runs")
         }
-        #endif
     }
+    #endif
 
     private func setUp() async {
         guard viewModel == nil else { return }
