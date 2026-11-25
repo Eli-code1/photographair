@@ -46,6 +46,10 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     /// Review Pictures (a tile or the preview's buttons), not a mark the screen put on by itself. Build 96 and before
     /// didn't keep this, so an older book reads as nobody having tapped anything.
     public var chosenByThePerson: Set<String> = []
+    /// Task 88 (code audit H3, SYNC-10): how many looks the text check made for the counts in `textBoxCounts`. A book
+    /// from before (three looks) reads as 3; a zero count from then is dropped for a picture still waiting, so it is
+    /// read again with all four.
+    public var textCheckLooks = PictureLooks.quarterTurns.count
 
     public init() {}
 
@@ -59,6 +63,11 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
         textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
         chosenByThePerson = try container.decodeIfPresent(Set<String>.self, forKey: .chosenByThePerson) ?? []
+        let looks = try container.decodeIfPresent(Int.self, forKey: .textCheckLooks) ?? 3
+        if looks < PictureLooks.quarterTurns.count {
+            textBoxCounts = textBoxCounts.filter { sha, count in count > 0 || decisions[sha] != nil }
+        }
+        textCheckLooks = PictureLooks.quarterTurns.count
     }
 
     /// The one send decision: a person looked at this picture and left it as "can go". The sync and

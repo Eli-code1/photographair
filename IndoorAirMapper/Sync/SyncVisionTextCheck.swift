@@ -4,8 +4,8 @@ import Vision
 import IndoorAirMapperCore
 
 /// The owner, 2026-10-31: private information in pictures, not only people. Apple's Vision, on the
-/// iPad, reads the picture as it is and turned a quarter both ways, the same three looks as
-/// `SyncVisionPeopleCheck`, because a scan picture is the camera's own landscape image. Nothing
+/// iPad, reads the picture as it is, turned a quarter both ways and upside down (task 88: the same four looks as the
+/// people check, `PictureLooks`), because a scan picture is the camera's own landscape image. Nothing
 /// leaves the iPad. The words go no further than this function: each one is reduced to a count of
 /// letters and digits right here (`PictureTextBox`), and only the count of word boxes comes back.
 /// Please never store, log, send or export the words.
@@ -39,7 +39,8 @@ struct SyncVisionTextCheck: SyncTextChecking {
             throw CocoaError(.fileReadCorruptFile)
         }
         var looks: [[PictureTextBox]] = []
-        for orientation in SyncVisionPeopleCheck.orientations {
+        // Task 88 (code audit H3): the same four looks as the people check, upside down included.
+        for orientation in PictureLooks.orientations {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false

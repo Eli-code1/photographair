@@ -215,8 +215,10 @@ mirror, feet at the edge or a poster of a person) and 1 of 172 of the owner's ro
 Vision (`SyncVisionPeopleCheck`: faces, bodies, hands and person segmentation), which caught 955 of the 1,000 and held back
 291 home pictures and 34 of the owner's, none with a person: its person segmentation marked plain walls as people.
 
-Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): the same three
-looks, on the iPad only. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
+Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): on the iPad
+only, and since task 88 (code audit H3) the same four looks as the people check (`PictureLooks`: as it is, a quarter both
+ways, upside down; until then three, so text in an upside down scan picture was missed). A zero count from the three looks
+is dropped for a picture still waiting (`textCheckLooks` in `people-check.json`), so it is read again. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
 that can't run means the picture stays. The screen asks the person to look for papers, screens, whiteboards, badges and
 anything else with someone's information, and doesn't say why a picture was marked. The words are never stored, logged,
 sent or exported: `people-check.json` keeps a count of word boxes per picture (`textBoxCounts`), and no more. A picture
