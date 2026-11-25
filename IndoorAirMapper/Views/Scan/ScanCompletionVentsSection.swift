@@ -36,6 +36,8 @@ struct ScanCompletionVentsSection: View {
             content
         }
             .task(id: "\(reloadKey) \(isCheckingPosition) \(isActive)") {
+                // Review 3, N6: a refresh wanted while an answer saved runs only while this screen may refresh.
+                model?.refreshAllowed = isActive && !isCheckingPosition
                 guard isActive, !isCheckingPosition else { return }
                 if let model {
                     await model.load()
@@ -45,6 +47,7 @@ struct ScanCompletionVentsSection: View {
                     await newModel.load()
                 }
             }
+            .onDisappear { model?.refreshAllowed = false }
             // The search runs until the room is left: each new candidate is offered as it arrives.
             .onChange(of: environment.hvacPipeline.stableCandidates) { _, _ in
                 guard isActive, !isCheckingPosition, let model else { return }

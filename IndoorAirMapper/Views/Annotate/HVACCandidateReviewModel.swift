@@ -28,8 +28,13 @@ final class HVACCandidateReviewModel {
     /// Review 2, M3: a refresh was dropped while an answer was saved; it runs once when the answer is done.
     @ObservationIgnored private var refreshWanted = false
 
+    /// Review 3, N6: false while the screen that shows this list is closed or the position check runs (the view sets it
+    /// from its own gates). A wanted refresh then waits, still wanted, for the screen's next load or refresh, so a
+    /// refresh never keeps marked vents behind the screen's back. True by default, for screens without such gates.
+    @ObservationIgnored var refreshAllowed = true
+
     private func refreshIfWanted() {
-        guard refreshWanted else { return }
+        guard refreshWanted, refreshAllowed else { return }
         refreshWanted = false
         Task { await refreshCandidates() }
     }
