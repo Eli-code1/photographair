@@ -174,21 +174,3 @@ final class BoxAndRectangleOnceTests: XCTestCase {
         XCTAssertTrue(joined.contains(elsewhere))
     }
 }
-
-/// Audit PIPE-9 (task 96): a vent model that didn't load doesn't leave the scan without outlines.
-final class VentModelFailedOutlineTests: XCTestCase {
-    override func tearDown() {
-        HVACVentModelAvailability.hasFailedToLoad = false
-        super.tearDown()
-    }
-
-    func testWhenTheVentModelFailedToLoadTheRectangleSearchOutlinesAsBeforeBuild96() {
-        let rectangleOnly = HVACCandidate(
-            center: CodableVector3(x: 0, y: 2.7, z: 0), normal: CodableVector3(x: 0, y: -1, z: 0), widthMeters: 0.6, heightMeters: 0.6,
-            observationCount: 14, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.004, meanGrilleScore: 0.6, firstSeen: 0, lastSeen: 9, status: .stable
-        )
-        XCTAssertFalse(HVACLikelyCandidateRule.looksLikeEnough(rectangleOnly), "with the model: build 96's rule")
-        HVACVentModelAvailability.hasFailedToLoad = true
-        XCTAssertTrue(HVACLikelyCandidateRule.looksLikeEnough(rectangleOnly), "without it: the rectangle search alone, as before")
-    }
-}

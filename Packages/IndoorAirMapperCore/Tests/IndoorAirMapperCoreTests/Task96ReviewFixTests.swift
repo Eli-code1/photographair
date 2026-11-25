@@ -64,4 +64,25 @@ final class Task96ReviewFixTests: XCTestCase {
         XCTAssertEqual(HVACCandidateSelection.foldedInto(row, among: [right], rules: nil).map(\.id), [],
                        "a list without the row can't say what was folded into it")
     }
+
+    // MARK: M2. A vent model that failed to load outlines nothing new, and the scan's line says so
+
+    func testTheScansLineSaysWhenTheVentModelIsUnavailable() {
+        var rectangles = HVACSourceStats()
+        rectangles.addFrame(found: 3, droppedOnOpenings: 0, milliseconds: 20)
+        XCTAssertEqual(
+            HVACSourceStats.scanLine(rectangles: rectangles, detector: HVACSourceStats(), modelLoadMilliseconds: nil, modelUnavailable: true),
+            "vent detector scan frames=0 found=0 dropped=0 ingested=0 ms mean=none max=none modelLoadMs=none ventModel=unavailable; "
+                + "rectangles frames=1 found=3 dropped=0"
+        )
+    }
+
+    func testARectangleOnlyCandidateIsNeverOutlinedOrOffered() {
+        let rectangleOnly = HVACCandidate(
+            center: CodableVector3(x: 0, y: 2.7, z: 0), normal: CodableVector3(x: 0, y: -1, z: 0), widthMeters: 0.6, heightMeters: 0.6,
+            observationCount: 14, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.004, meanGrilleScore: 0.6, firstSeen: 0, lastSeen: 9, status: .stable
+        )
+        XCTAssertFalse(HVACLikelyCandidateRule.looksLikeEnough(rectangleOnly), "Apple's rectangle search finds nothing by itself")
+        XCTAssertEqual(HVACCandidateOffer.offered([rectangleOnly], marked: []).map(\.id), [], "nor offers it after the scan")
+    }
 }

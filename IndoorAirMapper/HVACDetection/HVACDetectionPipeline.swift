@@ -196,7 +196,8 @@ final class HVACDetectionPipeline {
         if stats.detectorSource.frames > 0 || featureFlags().ventDetector {
             AppLog.record("hvac", HVACSourceStats.scanLine(
                 rectangles: stats.rectangleSource, detector: stats.detectorSource,
-                modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds
+                modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds,
+                modelUnavailable: VentDetectorModel.shared.isUnavailable
             ))
         }
         // Task 83: what happened to every frame the vent search read, so a stalled search shows in the recorder.
