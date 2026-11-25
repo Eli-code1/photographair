@@ -250,4 +250,34 @@ final class VentAuditFixTests: XCTestCase {
         (0..<5).forEach { boxesOnly.ingest(wallSighting(width: 0.67, height: 0.56, turnDegrees: 30, box: true, at: TimeInterval($0))) }
         XCTAssertEqual(try XCTUnwrap(boxesOnly.candidates.first).widthMeters, 0.67, accuracy: 0.01)
     }
+
+    // MARK: VENT-4. Floor and ceiling vents must lie inside the walls
+
+    private func ceilingVent(at x: Float, _ z: Float, y: Float = 2.5) -> HVACCandidate {
+        HVACCandidate(
+            center: CodableVector3(x: x, y: y, z: z), normal: CodableVector3(x: 0, y: -1, z: 0),
+            widthMeters: 0.6, heightMeters: 0.6, observationCount: 12, positionSpreadMeters: 0.02,
+            meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.7, firstSeen: 0, lastSeen: 5, status: .stable
+        )
+    }
+
+    func testADiffuserSeenThroughADoorIsNotThisRoomsCeilingVent() throws {
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try boxRoom()))
+        guard case .kept(let inside) = rules.verdict(for: ceilingVent(at: 1, 0)) else { return XCTFail("kept") }
+        XCTAssertEqual(inside.surface, .ceiling)
+        // In the corridor, 0.8 m past the east wall, at this room's ceiling height.
+        XCTAssertEqual(rules.verdict(for: ceilingVent(at: 2.8, 0)), .setAside(.notOnARoomSurface))
+        var register = ceilingVent(at: 2.6, 0.5, y: 0.01)
+        register.normal = CodableVector3(x: 0, y: 1, z: 0)
+        XCTAssertEqual(rules.verdict(for: register), .setAside(.notOnARoomSurface), "a floor register outside the walls")
+    }
+
+    /// When the walls of the scan don't close (a wall missing), inside and outside can't be told: kept as before.
+    func testWithAnOpenOutlineTheCeilingRuleIsAsBefore() throws {
+        var surfaces = try AirflowTestRooms.boxSurfaces(width: 4, length: 3, height: 2.5)
+        surfaces.removeAll { $0.kind == .wall && abs($0.transform.position.x - 2) < 0.01 }
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: RoomGeometry(source: .fixture, surfaces: surfaces, capturedAt: AirflowTestRooms.date)))
+        guard case .kept(let place) = rules.verdict(for: ceilingVent(at: 2.8, 0)) else { return XCTFail("kept") }
+        XCTAssertEqual(place.surface, .ceiling)
+    }
 }

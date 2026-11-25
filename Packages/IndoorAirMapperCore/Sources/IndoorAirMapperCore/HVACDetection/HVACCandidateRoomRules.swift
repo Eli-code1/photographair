@@ -86,6 +86,9 @@ public struct HVACCandidateRoomRules: Sendable {
     private let walls: [RoomSurface]
     private let openings: [RoomSurface]
     private let furniture: [RoomObject]
+    /// Audit VENT-4: the walls seen from above, to tell a floor or ceiling vent inside them from one seen through a
+    /// door (only when they close into one outline, as task b85 judges vents outside the room).
+    private let plan: VentWallPlan
     private static let facingCosine = cos(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)
 
     public init?(geometry: RoomGeometry?) {
@@ -98,6 +101,12 @@ public struct HVACCandidateRoomRules: Sendable {
         self.walls = walls
         openings = geometry.surfaces.filter { [.door, .window, .opening].contains($0.kind) }
         furniture = geometry.objects.filter { !HVACDetectionConstants.categoriesThatAreNotFurniture.contains($0.category) }
+        plan = VentWallPlan(walls: walls)
+    }
+
+    /// Audit VENT-4: clearly outside a closed outline of walls, seen from above.
+    private func isOutsideTheWalls(_ center: SIMD3<Float>) -> Bool {
+        plan.isClosed && plan.isClearlyOutside(SIMD2(center.x, center.z))
     }
 
     /// Section 2 of Task 36: smaller is out, with or without a room model.
@@ -147,7 +156,7 @@ public struct HVACCandidateRoomRules: Sendable {
             return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: corner, isBehindFurniture: isBehindFurniture))
         }
         // Task 65: a floor register at the foot of a wall keeps the floor's direction.
-        if isFloorRegisterAtAWallFoot(center: center, normal: normal) {
+        if isFloorRegisterAtAWallFoot(center: center, normal: normal), !isOutsideTheWalls(center) {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
         }
         let facingWall = nearestWall(to: center, facing: normal)
@@ -164,11 +173,13 @@ public struct HVACCandidateRoomRules: Sendable {
             if let facingWall {
                 return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: CodableVector3(facingWall.normal), isBehindFurniture: isBehindFurniture))
             }
+            if isOutsideTheWalls(center) { return .setAside(.notOnARoomSurface) }
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0), isBehindFurniture: isBehindFurniture))
         }
 
         let isAtCeiling = abs(ceilingY - center.y) <= HVACDetectionConstants.roomSurfaceDistanceMeters
         if isAtCeiling, simd_length(normal) > .ulpOfOne, -simd_normalize(normal).y >= Self.facingCosine {
+            if isOutsideTheWalls(center) { return .setAside(.notOnARoomSurface) }
             return .kept(HVACCandidatePlace(surface: .ceiling, normal: facing, isBehindFurniture: isBehindFurniture))
         }
         if let facingWall {
