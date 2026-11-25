@@ -394,6 +394,9 @@ enum ReviewAirflowStatus: Equatable {
 
     // MARK: End of task 27 airflow detail
 
+    /// The number of the newest airflow request (`recomputeAirflow`).
+    @ObservationIgnored private var airflowRequest = 0
+
     private func applyAirflowEnabled(_ enabled: Bool, settings: AirflowSettings) async {
         var updated = settings
         updated.isEnabled = enabled
@@ -402,6 +405,10 @@ enum ReviewAirflowStatus: Equatable {
         if enabled {
             await recomputeAirflow()
         } else {
+            // A run still under way is not kept: the switch is off. The estimate it was to replace may be of vents
+            // that changed since, so it goes too (audit PLACE-6).
+            if airflowStatus == .computing { airflowDocument.estimate = nil }
+            airflowRequest += 1
             airflowStatus = .off
             sceneRevision += 1
             await saveAirflowDocument()
@@ -409,6 +416,11 @@ enum ReviewAirflowStatus: Equatable {
     }
 
     private func recomputeAirflow() async {
+        // Audit PLACE-7, REV-3: every request has a number, and only the newest one's result is kept. A change made
+        // while one is worked out starts a newer one (`airflowInputChanged`), so the picture and airflow.json always
+        // end with the vents, doors and detail as they are now, whichever run finishes last.
+        airflowRequest += 1
+        let request = airflowRequest
         airflowStatus = .computing
         let input = AirflowInput(
             geometry: openings.currentGeometry(geometry),
@@ -416,7 +428,9 @@ enum ReviewAirflowStatus: Equatable {
             settings: airflowDocument.settings,
             includeStreamlines: ReviewAirflowPolicy.includesStreamlines(airflowDocument.settings)
         )
-        switch await AirflowEstimationRunner.estimate(input, using: estimator) {
+        let outcome = await AirflowEstimationRunner.estimate(input, using: estimator)
+        guard request == airflowRequest else { return }
+        switch outcome {
         case .success(let estimate):
             airflowDocument.estimate = estimate
             airflowStatus = airflowDocument.settings.isEnabled ? .shown : .off
@@ -451,7 +465,7 @@ enum ReviewAirflowStatus: Equatable {
     /// memory and in airflow.json, so neither the picture nor an export keeps arrows of vents or doors that changed
     /// (audit PLACE-6, REV-2).
     private func airflowInputChanged() async {
-        if airflowStatus == .shown || airflowStatus == .failed {
+        if airflowStatus == .shown || airflowStatus == .failed || airflowStatus == .computing {
             await recomputeAirflow()
         } else if airflowDocument.estimate != nil {
             airflowDocument.estimate = nil
