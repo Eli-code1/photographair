@@ -609,6 +609,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + HVACType.allCases.map(AnnotateSaveFeedback.ventName)
                 // Task b106: the photo form's line and the delete question's message.
                 + PhotoFormText.allTexts + [ReviewScreenText.deleteMessage]
+                // Audit ANNO-8: the titles of the camera screen's message, and what a failed save says.
+                + [AnnotateMessageTitle.ventMoved, AnnotateMessageTitle.couldNotRead, AnnotateMessageTitle.notSaved, AnnotateMessageTitle.noPhoto,
+                   AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "annotations.json", reason: "the disk is full"))]
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,

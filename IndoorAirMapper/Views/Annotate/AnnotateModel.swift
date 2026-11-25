@@ -1170,7 +1170,8 @@ final class AnnotateModel {
             succeeded = false
             AppLog.persistence.error("Annotation save failed: \(error.localizedDescription, privacy: .public)")
             savedConfirmation = nil
-            let text = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."
+            // Audit ANNO-8: a store's own error already says "try again"; it isn't said twice.
+            let text = AnnotateSaveFailure.message(for: error)
             // Build 78: an alert of this screen can't appear over a form, so the Save would look
             // like it did nothing. The form says it.
             if sheet != nil {
