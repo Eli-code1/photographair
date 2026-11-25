@@ -198,4 +198,21 @@ final class VentAuditFixTests: XCTestCase {
         let photos = await editor.current.photos
         XCTAssertEqual(photos.map(\.id), [try XCTUnwrap(kept.referencePhotoID)], "only the deleted vent's picture goes")
     }
+
+    // MARK: GEOM-6. A vent near two surfaces lies on the one nearer in angle, whatever their order in the file
+
+    func testAVentNearTwoWallsLiesOnTheOneNearerInAngleInEitherOrder() throws {
+        // A partition turned 30 degrees from the west wall (x = -2), next to it; the vent faces 25 degrees from the
+        // west wall's facing, so 5 degrees from the partition's.
+        let partition = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(-1.95, 1.25, 0), width: 1, height: 2.5, yaw: .pi / 3)
+        let partitionNormal = SIMD3<Float>(cos(Float.pi / 6), 0, sin(Float.pi / 6))
+        let facing = SIMD3<Float>(cos(25 * Float.pi / 180), 0, sin(25 * Float.pi / 180))
+        let transform = try SpatialTransform.planeAligned(center: SIMD3(-1.92, 1.2, 0), normal: facing)
+        let box = try AirflowTestRooms.boxSurfaces(width: 4, length: 3, height: 2.5)
+        for surfaces in [box + [partition], [partition] + box] {
+            let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, capturedAt: AirflowTestRooms.date)
+            let pose = try XCTUnwrap(VentSurfaceSnap.pose(transform: transform, measuredNormal: facing, geometry: geometry))
+            XCTAssertGreaterThan(simd_dot(pose.normal, partitionNormal), cos(Float.pi / 180), "the partition, \(surfaces.first?.id == partition.id ? "first" : "last") in the file")
+        }
+    }
 }

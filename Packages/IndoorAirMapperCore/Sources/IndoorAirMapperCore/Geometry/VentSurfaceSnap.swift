@@ -64,7 +64,9 @@ public enum VentSurfaceSnap {
             let plane = Plane(point: wall.surface.transform.position, normal: wall.normal, surface: .wall) { _ in true }
             best = (plane, simd_dot(wall.normal, measured))
         }
-        for plane in planes(in: geometry) where best == nil {
+        // Audit GEOM-6: every surface is looked at, so the one nearer in angle wins whatever the order of the file
+        // (`for ... where best == nil` stopped at the first one that fit).
+        for plane in best == nil ? planes(in: geometry) : [] {
             // The side of the surface the vent faces: a RoomPlan wall normal may point either way.
             let normal = simd_dot(plane.normal, measured) >= 0 ? plane.normal : -plane.normal
             let alignment = simd_dot(normal, measured)
