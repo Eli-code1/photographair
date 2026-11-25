@@ -160,6 +160,17 @@ public enum VentSurfaceSnap {
         pose(for: vent, geometry: geometry)?.transform ?? vent.transform
     }
 
+    /// Review S7 of task 104: the pose a vent is drawn with in the camera. Turned as on its surface (flat, or with its
+    /// saved tilt), as Review in 3D draws it, but at its saved place: that place came from the camera on the real
+    /// grille, and the room model's surface can lie several centimetres from the real one. So the camera never moves
+    /// a vent onto the model's wall, away from where its picture put it. Its own pose when it lies on no surface.
+    public static func cameraTransform(for vent: HVACAnnotation, geometry: RoomGeometry?) -> SpatialTransform {
+        guard let pose = pose(for: vent, geometry: geometry) else { return vent.transform }
+        var matrix = pose.transform.simdMatrix
+        matrix.columns.3 = vent.transform.simdMatrix.columns.3
+        return (try? SpatialTransform(validating: matrix)) ?? vent.transform
+    }
+
     /// The inspector's note, only when the drawn pose differs from the stored one. A tilted plate is drawn as the
     /// scan measured it, so it has none (task b111).
     public static func note(for vent: HVACAnnotation, geometry: RoomGeometry?) -> String? {

@@ -155,8 +155,12 @@ enum AnnotationMarkerFactory {
     /// `drawnOverRealThings`: while the camera hides what real walls and furniture cover (occlusion, on while the
     /// CO2 sensor is placed), the plate is drawn over them like its label, so the label never floats alone away
     /// from a vent hidden behind a toilet or under the floor's mesh.
-    static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry?, drawnOverRealThings: Bool = false) -> Entity {
-        let root = placedRoot(name: hvac.id.uuidString, matrix: VentSurfaceSnap.drawnTransform(for: hvac, geometry: roomGeometry).simdMatrix)
+    /// Review S7: `inTheCamera` draws the vent at its saved place, turned as on its surface
+    /// (`VentSurfaceSnap.cameraTransform`): the saved place came from the camera on the real grille, and the model's
+    /// wall can lie several centimetres from the real one. Review in 3D draws the model, so it lays the vent on it.
+    static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry?, drawnOverRealThings: Bool = false, inTheCamera: Bool = false) -> Entity {
+        let pose = inTheCamera ? VentSurfaceSnap.cameraTransform(for: hvac, geometry: roomGeometry) : VentSurfaceSnap.drawnTransform(for: hvac, geometry: roomGeometry)
+        let root = placedRoot(name: hvac.id.uuidString, matrix: pose.simdMatrix)
         let recorded = recordedSize(of: hvac)
         let isSizeRecorded = recorded != nil
         let (safeWidth, safeHeight) = recorded ?? (placeholderVentSideMeters, placeholderVentSideMeters)

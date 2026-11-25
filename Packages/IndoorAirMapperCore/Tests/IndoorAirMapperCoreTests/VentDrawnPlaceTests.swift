@@ -59,6 +59,24 @@ final class VentDrawnPlaceTests: XCTestCase {
         XCTAssertEqual(VentSurfaceSnap.drawnTransform(for: wallReturn, geometry: nil), wallReturn.transform, "no room model: where saved")
     }
 
+    /// Review S7: the camera draws over the real room, and a vent's saved place came from the camera on the real
+    /// grille, while the model's wall may lie several centimetres from the real one. So the camera keeps the saved
+    /// place and takes only the turn of the surface: the plate lies flat, square to the wall, where it was saved.
+    func testInTheCameraAReturnKeepsItsSavedPlaceAndLiesSquareToItsWall() throws {
+        let geometry = try room()
+        let lean: Float = 7 * .pi / 180
+        let saved = SIMD3<Float>(-1.905, 1.0, -1.0)
+        let wallReturn = try vent(.returnAir, at: saved, normal: SIMD3(cos(lean), -sin(lean), 0))
+        let camera = VentSurfaceSnap.cameraTransform(for: wallReturn, geometry: geometry)
+        XCTAssertEqual(simd_distance(camera.position, saved), 0, accuracy: 1e-4, "where its picture put it, not on the model's wall")
+        let review = VentSurfaceSnap.drawnTransform(for: wallReturn, geometry: geometry).simdMatrix
+        let matrix = camera.simdMatrix
+        for column in 0..<3 {
+            XCTAssertEqual(simd_distance(matrix[column], review[column]), 0, accuracy: 1e-4, "turned as Review in 3D turns it, flat to the wall")
+        }
+        XCTAssertEqual(VentSurfaceSnap.cameraTransform(for: wallReturn, geometry: nil), wallReturn.transform, "no room model: as saved")
+    }
+
     func testAFloorRegisterAndACeilingReturnAreDrawnOnTheirSurfaces() throws {
         let geometry = try room()
         // Against the wall at x = 2, set into the floor, as the scan saves a floor register (on the floor).
