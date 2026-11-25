@@ -93,7 +93,7 @@ import Observation
     @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
     /// Audit CO2UI-15: a finished reading's "why no air exchange", worked out once per readings count and room size
     /// (the page asked for every past reading on every redraw, four times a second during a log read).
-    @ObservationIgnored private var finishedWhyNot: [UUID: (readings: Int, volume: Double?, refusal: CO2AirRules.Refusal?)] = [:]
+    @ObservationIgnored private var finishedWhyNot: [UUID: (readings: Int, volume: Double?, clockMoved: Double?, refusal: CO2AirRules.Refusal?)] = [:]
     /// False for the short-lived model that stops a reading of another room: the radio and its
     /// announcements stay with the room on screen.
     @ObservationIgnored private let listens: Bool
@@ -567,6 +567,19 @@ import Observation
     /// Saves who was in the room and works out the fresh air, away from the main thread.
     func workOutAir(of sessionID: UUID, air: CO2SessionAir) async {
         guard workingOutAirOf == nil, let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        // Review of task 98: a reading whose clock was moved gives no answer at all; the refusal is saved and nothing is
+        // worked out from its misplaced minutes.
+        if session.clockWasMoved, let index = sessions.firstIndex(where: { $0.id == sessionID }) {
+            // `answers` gives the clock's own "no answer" at once, so the saved answer is cleared the way Work Out clears it.
+            let none = CO2AirExchange.answers(session: session, minutes: [], air: air, volumeCubicMeters: nil, placement: nil)
+            var refused = CO2SessionAir.workedOut(air, answers: none, before: sessions[index].air)
+            refused.estimate = nil
+            refused.refusal = CO2AirRules.Refusal.clockChanged.rawValue
+            sessions[index].air = refused
+            saveSessions()
+            AppLog.record("sensor", "co2 air refused id=\(sessionID.uuidString): clockChanged")
+            return
+        }
         workingOutAirOf = sessionID
         defer { workingOutAirOf = nil }
         await refreshRoomVolume()
@@ -700,10 +713,12 @@ import Observation
     /// Why this reading can't give the fresh air, whoever was in the room. The fit's own guards.
     func whyNoAir(of session: CO2Session) -> CO2AirRules.Refusal? {
         let held = readings.count
-        if session.stoppedAt != nil, let kept = finishedWhyNot[session.id], kept.readings == held, kept.volume == roomVolume { return kept.refusal }
+        // Review of task 98: a clock move noted after the answer was kept (a log download that added no rows) asks again.
+        if session.stoppedAt != nil, let kept = finishedWhyNot[session.id], kept.readings == held, kept.volume == roomVolume,
+           kept.clockMoved == session.clockMovedSeconds { return kept.refusal }
         let refusal = CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume, sensorIntervalSeconds: session.sensorIntervalSeconds,
                                          clockMovedSeconds: session.clockMovedSeconds)
-        if session.stoppedAt != nil { finishedWhyNot[session.id] = (held, roomVolume, refusal) }
+        if session.stoppedAt != nil { finishedWhyNot[session.id] = (held, roomVolume, session.clockMovedSeconds, refusal) }
         return refusal
     }
 
