@@ -21,6 +21,12 @@ enum CO2Clock {
         return launch.addingTimeInterval(real.timeIntervalSince(launch) * fastFactor)
     }
 
+    /// Audit SENS-8: the iPad's steady clock, to notice a change of the wall clock during a reading. None with the fast
+    /// clock of the UI tests, whose page time runs ahead of the steady clock on purpose.
+    static func steadyMark() -> CO2ClockMark? {
+        isFast ? nil : CO2ClockMark.current()
+    }
+
     /// How long to wait for `seconds` of the page's time.
     static func realSeconds(_ seconds: TimeInterval) -> TimeInterval {
         isFast ? seconds / fastFactor : seconds

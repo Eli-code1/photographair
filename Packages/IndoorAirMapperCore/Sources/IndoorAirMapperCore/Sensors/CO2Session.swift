@@ -59,6 +59,12 @@ public struct CO2Session: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Build 84: true when the reading stopped by itself at its last safe date (`CO2SensorLimitStop`), when the
     /// sensor's log was full. Absent for a reading the person stopped, and in older files.
     public var stoppedBySensorLimit: Bool?
+    /// Audit SENS-8: the iPad's steady clock at the start (`CO2ClockMark`); absent in older files and when the system
+    /// didn't say.
+    public var startClock: CO2ClockMark?
+    /// Audit SENS-8: how far the iPad's clock was moved while the reading's minutes came in, in seconds (negative: set
+    /// back), when more than a minute. Absent when no move was seen.
+    public var clockMovedSeconds: Double?
 
     public init(id: UUID = UUID(), roomID: UUID, sensorID: String, purpose: CO2SessionPurpose, startedAt: Date, placement: CO2SensorPlacement, notes: String, sensorIntervalSeconds: Int? = nil) {
         self.id = id
