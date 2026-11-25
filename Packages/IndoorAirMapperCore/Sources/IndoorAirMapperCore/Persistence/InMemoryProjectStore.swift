@@ -26,6 +26,16 @@ public actor InMemoryProjectStore: ProjectStoring {
         var openingStateLog: OpeningStateLog?
         /// Task b85: vent-moves.json.
         var ventMoveLog: VentMoveLog?
+        /// Task 91: the scan set aside while a new capture runs.
+        var setAside: SetAside?
+    }
+
+    private struct SetAside {
+        var record: Data
+        var geometry: RoomGeometry?
+        var artifacts: [RoomArtifact: Data] = [:]
+        var candidateThumbnails: [UUID: Data]?
+        var photos: [String: Data] = [:]
     }
 
     private let now: @Sendable () -> Date
@@ -273,6 +283,49 @@ public actor InMemoryProjectStore: ProjectStoring {
 
     public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? {
         nil
+    }
+
+    // MARK: Task 91, the scan set aside
+
+    public func setAsideScan(photos: [String], record: Data, projectID: UUID, roomID: UUID) async throws {
+        var state = try existingRoom(projectID: projectID, roomID: roomID)
+        guard state.setAside == nil else {
+            throw PersistenceError.writeFailed(file: SetAsideScanFiles.folder, reason: "a scan is already set aside")
+        }
+        var aside = SetAside(record: record, geometry: state.geometry)
+        state.geometry = nil
+        for kind in SetAsideScanFiles.artifacts {
+            aside.artifacts[kind] = state.artifacts[kind]
+            state.artifacts[kind] = nil
+        }
+        aside.candidateThumbnails = state.candidateThumbnails.isEmpty ? nil : state.candidateThumbnails
+        state.candidateThumbnails = [:]
+        for path in photos {
+            aside.photos[path] = state.photos[path]
+            state.photos[path] = nil
+        }
+        state.setAside = aside
+        rooms[roomID] = state
+    }
+
+    public func setAsideScanRecord(projectID: UUID, roomID: UUID) async -> Data? {
+        try? existingRoom(projectID: projectID, roomID: roomID).setAside?.record
+    }
+
+    public func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try updateRoom(projectID: projectID, roomID: roomID) { state in
+            guard var aside = state.setAside else { return }
+            if let geometry = aside.geometry { state.geometry = geometry }
+            for (kind, data) in aside.artifacts { state.artifacts[kind] = data }
+            if let thumbnails = aside.candidateThumbnails { state.candidateThumbnails = thumbnails }
+            for (path, data) in aside.photos { state.photos[path] = data }
+            aside = SetAside(record: aside.record)
+            state.setAside = aside
+        }
+    }
+
+    public func dropSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try updateRoom(projectID: projectID, roomID: roomID) { $0.setAside = nil }
     }
 
     // MARK: Helpers

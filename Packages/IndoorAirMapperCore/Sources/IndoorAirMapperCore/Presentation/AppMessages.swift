@@ -48,6 +48,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanChoiceNotSaved, scanResultMissing, scanSeriousFinding, scanNotChecked, scanSmallFinding
     case scanPositionNotConfirmed, scanCheckingPosition, scanPlacingIsOver, scanNothingFound, scanModelFileNotCreated
     case scanOtherRoomQuestion, scanAgainReplaces, scanReplacesTheScanBefore, scanOfARoomWithAnnotations, scanFailed, scanEarlierScanKept
+    /// Task 91: before a new scan that renews the vents tapped in the scan it replaces; after it, that they were.
+    case scanVentsRenewed, scanVentsWereRenewed
 
     case roomSessionActive, roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
 
@@ -174,7 +176,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Going on is fine, and the user would want to know.
         case .captureFinishQuestion, .scanPrivacyNote,
              .scanSeriousFinding, .scanNotChecked, .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore,
-             .scanOfARoomWithAnnotations,
+             .scanOfARoomWithAnnotations, .scanVentsRenewed,
              .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .annotateUncertainPosition,
              .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventsMarkedWaiting,
@@ -191,7 +193,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
-             .statusCameraNotAskedYet, .settingsAcknowledgements, .scanEarlierScanKept:
+             .statusCameraNotAskedYet, .settingsAcknowledgements, .scanEarlierScanKept, .scanVentsWereRenewed:
             return .information
         // Design E (review D, A3): nothing to do now, so a quiet line, not a warning.
         case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo:
@@ -303,7 +305,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
              .scanPositionNotConfirmed, .scanCheckingPosition, .scanPlacingIsOver, .scanNothingFound, .scanModelFileNotCreated,
              .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed,
-             .scanEarlierScanKept:
+             .scanEarlierScanKept, .scanVentsRenewed, .scanVentsWereRenewed:
             return .scanCompletion
         case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .roomTwoSamplersOneID:
@@ -438,6 +440,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanReplacesTheScanBefore: return [ScanRules.replacesScanNote]
         case .scanOfARoomWithAnnotations: return [ScanRules.rescanBlockedMessage]
         case .scanEarlierScanKept: return [ScanRules.earlierScanKeptNote]
+        case .scanVentsRenewed: return [ScanRules.ventsRenewedNote(count: 1), ScanRules.ventsRenewedNote(count: 2)]
+        case .scanVentsWereRenewed: return [1, 2].compactMap(ScanRules.ventsRenewedLine(count:))
         case .scanFailed:
             return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
                 .compactMap(\.errorDescription)

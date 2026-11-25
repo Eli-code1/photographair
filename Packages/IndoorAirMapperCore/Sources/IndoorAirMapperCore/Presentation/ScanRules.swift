@@ -21,6 +21,37 @@ public enum ScanRules {
             && annotations.photos.isEmpty
     }
 
+    /// What a new scan in place renews (task 91, audit C2): the vents tapped during the scan being replaced, with their
+    /// pictures. Since build 96 a tapped vent is saved the moment the scan-finished screen loads, in the coordinates of
+    /// that scan. Eli: "redo vents but make sure the user knows that they've been renewed". Ask `canRescanInPlace` of
+    /// `remaining`: a vent placed by hand, one saved from a list (the Vent button, Review in 3D), one tapped in an
+    /// earlier scan, or anything else placed still sends the room to Scan as New Room.
+    public struct RescanRenewal: Equatable, Sendable {
+        public var vents: [HVACAnnotation]
+        public var photos: [PhotoAnnotation]
+        /// The annotations without them.
+        public var remaining: RoomAnnotations
+    }
+
+    /// A vent counts as tapped during the scan being replaced when it was saved from an outline tapped during a scan
+    /// (`markedDuringScan`) at or after the moment that scan was saved.
+    public static func rescanRenewal(of annotations: RoomAnnotations, scanCompletedAt: Date?) -> RescanRenewal {
+        guard let scanCompletedAt else { return RescanRenewal(vents: [], photos: [], remaining: annotations) }
+        let vents = annotations.hvac.filter { $0.provenance.markedDuringScan == true && $0.createdAt >= scanCompletedAt }
+        let ventIDs = Set(vents.map(\.id))
+        let photoIDs = Set(vents.compactMap(\.referencePhotoID))
+        var remaining = annotations
+        remaining.hvac.removeAll { ventIDs.contains($0.id) }
+        remaining.photos.removeAll { photoIDs.contains($0.id) }
+        return RescanRenewal(vents: vents, photos: annotations.photos.filter { photoIDs.contains($0.id) }, remaining: remaining)
+    }
+
+    /// Task 91 (audit H1): RoomPlan hands over an empty room, without an error, when it saw too little. Such a result is
+    /// a capture that saved nothing: the scan before comes back.
+    public static func foundNoRoom(_ geometry: RoomGeometry) -> Bool {
+        !geometry.surfaces.contains { $0.kind == .wall || $0.kind == .floor }
+    }
+
     /// Name of the room that is created instead of scanning an annotated room again:
     /// "Room 214 (rescan)", then "Room 214 (rescan 2)", and so on. A name that already ends in a
     /// rescan suffix continues its own series instead of getting a second suffix, and a name
@@ -294,6 +325,29 @@ public enum ScanRules {
     /// Shown before a scan of a room that already has one.
     public static let replacesScanNote = "This room already has a scan, and the new one takes its place once it's "
         + "saved (cancel the new scan and the earlier one comes back)."
+
+    /// Task 91: the note before a scan: that it takes the place of the room's scan, and that the vents tapped in that
+    /// scan are renewed with it.
+    public static func guidanceNote(replacesExistingScan: Bool, ventsRenewed: Int) -> String? {
+        guard replacesExistingScan else { return nil }
+        guard ventsRenewed > 0 else { return replacesScanNote }
+        return replacesScanNote + "\n\n" + ventsRenewedNote(count: ventsRenewed)
+    }
+
+    /// Task 91 (audit C2): said before the new scan, when it renews vents that were tapped in the scan it replaces.
+    public static func ventsRenewedNote(count: Int) -> String {
+        count == 1
+            ? "Tap the vent again when the new scan outlines it: the vent you tapped is renewed with the scan (cancel it and it comes back)."
+            : "Tap the vents again when the new scan outlines them: the \(count) vents you tapped are renewed with the scan (cancel it and they come back)."
+    }
+
+    /// Task 91 (audit C2): on the scan-finished screen of the new scan. Nil when nothing was renewed.
+    public static func ventsRenewedLine(count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count == 1
+            ? "The vent you tapped in the earlier scan was renewed with this one, so only what you tapped this time is saved."
+            : "The \(count) vents you tapped in the earlier scan were renewed with this one, so only what you tapped this time is saved."
+    }
 
     /// Task b119: under the message of a new scan that failed or was cancelled, when the room got its scan back.
     public static let earlierScanKeptNote = "Your earlier scan of this room is kept."

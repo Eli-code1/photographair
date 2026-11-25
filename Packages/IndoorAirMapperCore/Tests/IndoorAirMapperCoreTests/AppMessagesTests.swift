@@ -193,6 +193,9 @@ final class AppMessagesTests: XCTestCase {
         .projectPicturesWait: .shouldKnow,
         // Task 89: the line while the camera starts.
         .captureCameraStarting: .information,
+        // Task 91: before a new scan, the vents tapped in the scan it replaces are renewed; after it, that they were.
+        .scanVentsRenewed: .shouldKnow,
+        .scanVentsWereRenewed: .information,
     ]
 
     func testEveryMessageHasItsKind() {

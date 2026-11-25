@@ -1,88 +1,151 @@
 import Foundation
 
-/// Task b119: the scan of a room that a new capture replaces, held in memory until the new scan is
-/// saved. The copy lives as long as the app does (review finding 3): holding the files on disk, so a
-/// copy survives the app being closed during the capture, is a follow-up.
+/// Task b119: the scan of a room that a new capture replaces is kept until the new scan is saved.
 ///
 /// Found in Eli's basement on build 91 (2026-11-22): a 113 second scan was saved, Scan Again
 /// removed it two seconds into the next capture, that capture failed five seconds later, and the
-/// room was left with no scan. Now the files go as before (nothing of a new scan is saved next to
-/// files of the previous one), but a copy of them is held, and a capture that saves nothing puts
-/// the scan before it back.
-public struct HeldScan: Equatable, Sendable {
+/// room was left with no scan. Nothing of a new scan is saved next to files of the previous one, so
+/// the scan before goes when the capture has room data, and a capture that saves nothing puts it back.
+///
+/// Task 91 (audit H1): until then the copy lived in memory. The app ending during the capture lost it, a put back on a
+/// full iPad could stop half way after the copy was already dropped, and a room that could not be read looked like a
+/// room without a scan, whose scan then went with no copy. Now the scan is set aside on disk by renaming its files into
+/// a hidden folder of the room (`ProjectStoring.setAsideScan`), which needs no memory and no extra space, dropped only
+/// once the new scan is saved, and put back on cancel, on failure, and at the next launch (`settleAtLaunch`).
+///
+/// Task 91 (audit C2): since build 96 a vent tapped during the scan is saved at once, in the coordinates of that scan.
+/// Eli: "redo vents but make sure the user knows that they've been renewed". The vents tapped during the scan being
+/// replaced (`ScanRules.rescanRenewal`) and their pictures are set aside with it, and come back with it.
+public struct SetAsideScan: Codable, Equatable, Sendable {
+    public var setAsideAt: Date
     public var scanStatus: ScanStatus
     public var geometrySource: GeometrySource?
     public var scanCompletedAt: Date?
-    public var geometry: RoomGeometry?
-    public var artifacts: [RoomArtifact: Data]
-    public var thumbnails: [UUID: Data]
+    /// The vents tapped during the scan being replaced, taken out of annotations.json.
+    public var vents: [HVACAnnotation]
+    /// Their pictures.
+    public var photos: [PhotoAnnotation]
 
-    /// For the recorder: what the copy holds in memory.
-    public var byteCount: Int {
-        artifacts.values.reduce(0) { $0 + $1.count } + thumbnails.values.reduce(0) { $0 + $1.count }
+    public init(
+        setAsideAt: Date, scanStatus: ScanStatus, geometrySource: GeometrySource?, scanCompletedAt: Date?,
+        vents: [HVACAnnotation], photos: [PhotoAnnotation]
+    ) {
+        self.setAsideAt = setAsideAt
+        self.scanStatus = scanStatus
+        self.geometrySource = geometrySource
+        self.scanCompletedAt = scanCompletedAt
+        self.vents = vents
+        self.photos = photos
     }
 }
 
 public enum PreviousScanHold {
     /// Every file a scan writes in its own coordinate frame, the scan marks with them.
-    public static let artifacts: [RoomArtifact] = [
-        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord, .scanMarks
-    ]
+    public static let artifacts = SetAsideScanFiles.artifacts
 
-    /// A copy of the room's scan, nil when the room has none.
-    public static func hold(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> HeldScan? {
-        guard let room = try? await store.loadRoom(projectID: projectID, roomID: roomID) else { return nil }
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+    /// Sets the room's scan aside, with the vents tapped during it. Nil when the room has no scan. Throws when the room
+    /// or its annotations can't be read, or the files can't be moved: then the capture must not remove anything.
+    /// A scan that is still set aside (a put back that failed earlier) is put back first.
+    public static func setAside(store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date) async throws -> SetAsideScan? {
+        if await record(store: store, projectID: projectID, roomID: roomID) != nil {
+            _ = try await putBack(store: store, projectID: projectID, roomID: roomID, at: date)
+            try await store.dropSetAsideScan(projectID: projectID, roomID: roomID)
+        }
+        let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        let geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
         guard room.scanStatus != .notScanned || geometry != nil else { return nil }
-        var files: [RoomArtifact: Data] = [:]
-        for kind in artifacts {
-            if let data = await store.loadArtifact(kind, projectID: projectID, roomID: roomID) {
-                files[kind] = data
-            }
-        }
-        var thumbnails: [UUID: Data] = [:]
-        for id in candidateIDs(in: files[.hvacCandidates]) {
-            if let data = await store.loadCandidateThumbnail(candidateID: id, projectID: projectID, roomID: roomID) {
-                thumbnails[id] = data
-            }
-        }
-        return HeldScan(
-            scanStatus: room.scanStatus, geometrySource: room.geometrySource, scanCompletedAt: room.scanCompletedAt,
-            geometry: geometry, artifacts: files, thumbnails: thumbnails
+        let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+        let renewal = ScanRules.rescanRenewal(of: annotations, scanCompletedAt: room.scanCompletedAt)
+        let setAside = SetAsideScan(
+            setAsideAt: date, scanStatus: room.scanStatus, geometrySource: room.geometrySource, scanCompletedAt: room.scanCompletedAt,
+            vents: renewal.vents, photos: renewal.photos
         )
+        try await store.setAsideScan(
+            photos: renewal.photos.map(\.relativePath), record: JSONCoding.encoder().encode(setAside), projectID: projectID, roomID: roomID
+        )
+        if !renewal.vents.isEmpty {
+            try await store.saveAnnotations(renewal.remaining, projectID: projectID)
+        }
+        return setAside
     }
 
-    /// Puts the held scan back. Whatever the capture that saved nothing wrote goes first; what the
-    /// user entered on the room in the meantime (its name, its notes) stays.
-    public static func restore(_ held: HeldScan, store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date) async throws {
+    /// The scan set aside for the room, nil when none is.
+    public static func record(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> SetAsideScan? {
+        guard let data = await store.setAsideScanRecord(projectID: projectID, roomID: roomID) else { return nil }
+        return try? JSONCoding.decoder().decode(SetAsideScan.self, from: data)
+    }
+
+    /// Puts the set-aside scan back, with its vents. Whatever the capture that saved nothing wrote goes first; what the
+    /// user entered on the room in the meantime (its name, its notes) stays. Nil when nothing was set aside. Can be
+    /// called again after it stopped half way: every step is done only once.
+    @discardableResult
+    public static func putBack(store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date) async throws -> SetAsideScan? {
+        guard let held = await record(store: store, projectID: projectID, roomID: roomID) else { return nil }
+        try await store.deleteGeometry(projectID: projectID, roomID: roomID)
         for kind in artifacts {
-            if let data = held.artifacts[kind] {
-                try await store.saveArtifact(data, kind: kind, projectID: projectID, roomID: roomID)
-            } else {
-                try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
-            }
+            try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
         }
-        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: Set(held.thumbnails.keys))
-        for (id, data) in held.thumbnails {
-            try await store.saveCandidateThumbnail(data, candidateID: id, projectID: projectID, roomID: roomID)
+        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
+        try await store.putBackSetAsideScan(projectID: projectID, roomID: roomID)
+        if !held.vents.isEmpty || !held.photos.isEmpty {
+            var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+            let vents = Set(annotations.hvac.map(\.id)), photos = Set(annotations.photos.map(\.id))
+            annotations.hvac += held.vents.filter { !vents.contains($0.id) }
+            annotations.photos += held.photos.filter { !photos.contains($0.id) }
+            try await store.saveAnnotations(annotations, projectID: projectID)
         }
-        if let geometry = held.geometry {
-            try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
-        } else {
-            try await store.deleteGeometry(projectID: projectID, roomID: roomID)
-        }
-        // The record last: until here the room says "not scanned", as it did during the capture.
+        // The record of the room: until here it says "not scanned", as it did during the capture.
         _ = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
             room.scanStatus = held.scanStatus
             room.geometrySource = held.geometrySource
             room.scanCompletedAt = held.scanCompletedAt
             room.updatedAt = date
         }
+        try await store.dropSetAsideScan(projectID: projectID, roomID: roomID)
+        return held
     }
 
-    private static func candidateIDs(in data: Data?) -> Set<UUID> {
-        guard let data, let document = try? HVACCandidatesDocument.decode(from: data) else { return [] }
-        let all = document.candidates + document.unshownCandidates + document.dismissedDuringScan
-        return Set(all.map(\.id)).union(document.thumbnails.map(\.candidateID))
+    /// The new scan is saved: the scan before and the vents tapped in it go for good.
+    public static func drop(store: any ProjectStoring, projectID: UUID, roomID: UUID) async throws {
+        try await store.dropSetAsideScan(projectID: projectID, roomID: roomID)
+    }
+
+    public enum LaunchStep: Equatable, Sendable {
+        case putBack, drop
+    }
+
+    /// At a launch a scan still set aside belongs to a capture that ended with the app. When the room has a scan saved
+    /// after the setting aside, the new scan was saved and only the drop was missing.
+    public static func atLaunch(room: RoomRecord, record: SetAsideScan) -> LaunchStep {
+        guard room.scanStatus == .complete, let saved = room.scanCompletedAt, saved > record.setAsideAt else { return .putBack }
+        return .drop
+    }
+
+    /// Settles every scan still set aside, at launch, before any scan can start. Returns the rooms it settled. A room
+    /// that can't be settled now keeps its set-aside scan for the next try.
+    public static func settleAtLaunch(store: any ProjectStoring, at date: Date) async -> [UUID] {
+        var settled: [UUID] = []
+        guard let projects = try? await store.listProjects() else { return settled }
+        for project in projects {
+            guard let rooms = try? await store.roomSummaries(projectID: project.project.id) else { continue }
+            for summary in rooms {
+                let room = summary.room
+                guard let held = await record(store: store, projectID: room.projectID, roomID: room.id) else { continue }
+                do {
+                    switch atLaunch(room: room, record: held) {
+                    case .putBack:
+                        try await putBack(store: store, projectID: room.projectID, roomID: room.id, at: date)
+                        AppLog.record("scan", "at launch the earlier scan of a room is back room=\(room.id.uuidString.prefix(8)) vents=\(held.vents.count)")
+                    case .drop:
+                        try await drop(store: store, projectID: room.projectID, roomID: room.id)
+                        AppLog.record("scan", "at launch the scan before a saved scan is dropped room=\(room.id.uuidString.prefix(8))")
+                    }
+                    settled.append(room.id)
+                } catch {
+                    AppLog.record("scan", "at launch a scan set aside could not be settled: \(String(describing: error).prefix(200))")
+                }
+            }
+        }
+        return settled
     }
 }
