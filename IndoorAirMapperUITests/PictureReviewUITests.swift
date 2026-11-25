@@ -115,9 +115,9 @@ final class PictureReviewUITests: XCTestCase {
     /// Task 88 (bughunt-pictures-sync.md, item 1; build 96 sent six pictures that had to stay): when Review Pictures opens
     /// before a check is done, the picture it hasn't finished shows as staying after the 5 seconds, never as allowed, and
     /// Done leaves it undecided, so it still waits. Here the button doesn't wait (`-seedPictureReviewOpensAtOnce`), and
-    /// the made-up check takes 30 seconds on the wall picture.
+    /// the made-up check never finishes the wall picture while the test looks (`-seedPictureReviewStuckCheck`).
     func testAPictureTheCheckHasntFinishedStaysAndStillWaitsAfterDone() {
-        let app = openRoom(extra: ["-seedPictureReviewSlowCheck", "-seedPictureReviewOpensAtOnce"])
+        let app = openRoom(extra: ["-seedPictureReviewStuckCheck", "-seedPictureReviewOpensAtOnce"])
         let check = element("room.checkPictures", in: app)
         XCTAssertTrue(PictureCheckWait.untilReady(check, timeout: 10))
         check.tap()
