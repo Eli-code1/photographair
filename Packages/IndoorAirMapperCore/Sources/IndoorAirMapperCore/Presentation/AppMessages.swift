@@ -611,7 +611,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + PhotoFormText.allTexts + [ReviewScreenText.deleteMessage]
                 // Audit ANNO-8: the titles of the camera screen's message, and what a failed save says.
                 + [AnnotateMessageTitle.ventMoved, AnnotateMessageTitle.couldNotRead, AnnotateMessageTitle.notSaved, AnnotateMessageTitle.noPhoto,
-                   AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "The room", reason: "the iPad is full"))]
+                   AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "The room", reason: "the iPad is full")),
+                   AnnotateSaveFailure.message(for: PersistenceError.corruptFile(file: "The room")),
+                   AnnotateSaveFailure.message(for: PersistenceError.unsupportedSchemaVersion(found: 9, file: "The room"))]
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,

@@ -258,7 +258,7 @@ struct AnnotateScreen: View {
             Button("Cancel", role: .cancel) {}
         }
         // Audit ANNO-8: the title fits the message (a move that was saved isn't "Not Placed").
-        .alert(AnnotateMessageTitle.title(for: model.message ?? ""), isPresented: isShowingMessage) {
+        .alert(model.alert?.title ?? AppWords.notPlacedTitle, isPresented: isShowingMessage) {
             Button("OK") { model.message = nil }
         } message: {
             Text(model.message ?? "")

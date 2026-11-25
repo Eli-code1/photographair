@@ -227,7 +227,13 @@ final class AnnotateModel {
 
     var mode: Mode = .idle
     var sheet: Sheet?
-    var message: String?
+    /// The screen's message with its title, chosen where it is set (review of task 95, Low 4).
+    var alert: AnnotateAlert?
+    /// The message's text. Setting a text shows it under "Not Placed"; a message with another title sets `alert`.
+    var message: String? {
+        get { alert?.text }
+        set { alert = newValue.map(AnnotateAlert.notPlaced) }
+    }
     var selectedID: UUID?
     var isChoosingHVACType = false
     @ObservationIgnored private var startsManualHVACAfterSheet = false
@@ -419,7 +425,7 @@ final class AnnotateModel {
             }
             await refreshScanMarks()
         } catch {
-            message = AppWords.placedNotReadable(error.localizedDescription)
+            alert = .couldNotRead(AppWords.placedNotReadable(error.localizedDescription))
         }
         AppLog.record("annotate", "prepare roomActive=\(isRoomActive) comesBack=\(comesBack) \(sessionManager.sessionDescription)")
         startRefreshing()
@@ -1066,7 +1072,7 @@ final class AnnotateModel {
     func capturePhoto() {
         // The image and its pose come from ONE frame.
         guard let capture = frameSource.captureFrame(for: roomID) else {
-            message = PhotoEncoder.noFrameMessage
+            alert = .noPhoto(PhotoEncoder.noFrameMessage)
             return
         }
         let token = frameSource.positionToken(for: roomID)
@@ -1077,7 +1083,7 @@ final class AnnotateModel {
             let encoded = await PhotoEncoder.encode(source)
             isSaving = false
             guard let encoded else {
-                message = PhotoEncoder.encodingFailedMessage
+                alert = .noPhoto(PhotoEncoder.encodingFailedMessage)
                 return
             }
             presentPhoto(encoded, pose: pose, token: token)
@@ -1179,7 +1185,7 @@ final class AnnotateModel {
             if sheet != nil {
                 formRefusal = text
             } else {
-                message = text
+                alert = .notSaved(text)
             }
         }
         environment.diagnostics.recordSave(succeeded: succeeded, what: what)

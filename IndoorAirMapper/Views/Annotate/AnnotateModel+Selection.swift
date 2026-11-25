@@ -121,7 +121,7 @@ extension AnnotateModel {
                 )
             }
             if saved, relocation.clearsSize {
-                message = VentRelocation.movedToDifferentSurfaceMessage
+                alert = .ventMoved(VentRelocation.movedToDifferentSurfaceMessage)
             }
         }
         selectedID = id
