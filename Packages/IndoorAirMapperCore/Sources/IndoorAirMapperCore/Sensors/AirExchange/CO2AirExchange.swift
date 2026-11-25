@@ -70,7 +70,7 @@ public enum CO2AirExchange {
         // (`CO2FallFinder.comeBack`), so someone who came back and let the reading run on still gets the answer the
         // running page promised. A later people row keeps its own time.
         let peopleTimes = occupancy.map(\.from)
-        var falls: [AirExchangeResult] = []
+        var falls: [(result: AirExchangeResult, from: Date, until: Date?)] = []
         for index in edges.indices.dropLast() {
             let from: Date = edges[index], to: Date = edges[index + 1]
             guard to > from else { continue }
@@ -81,7 +81,7 @@ public enum CO2AirExchange {
             if !peopleTimes.contains(where: { $0 > from }), let back = CO2FallFinder.comeBack(after: from, minutes: minutes, room: room) {
                 until = min(until ?? back, back)
             }
-            falls.append(AirExchangeMethod.estimate(readings: all, emptyFrom: from, emptyUntil: until, room: room, peopleDuringFall: now))
+            falls.append((AirExchangeMethod.estimate(readings: all, emptyFrom: from, emptyUntil: until, room: room, peopleDuringFall: now), from, until))
         }
         // Good before rough before none; then a room left empty before one where someone stayed; then the longer.
         func rank(_ result: AirExchangeResult) -> (Int, Int, TimeInterval) {
@@ -93,7 +93,8 @@ public enum CO2AirExchange {
             }
             return (order, -result.peopleDuringFall, result.stretch?.duration ?? 0)
         }
-        let bestFall = falls.max { rank($0) < rank($1) }
+        let best = falls.max { rank($0.result) < rank($1.result) }
+        let bestFall = best?.result
 
         var withPeople: AirExchangeResult?
         // `crossCheck` false skips it (the build-up study: it never changes the answer, and it is the slow part).
@@ -116,6 +117,13 @@ public enum CO2AirExchange {
         var chosen: AirExchangeResult = bestFall ?? AirExchangeResult.nothing(
             reason: .noFallReadings, setAsides: withPeople?.setAsides ?? AirExchangeScreening.setAsides(all, room: room),
             monitorNearPeople: room.monitorNearPeople, settleSkipMinutes: AirExchangeMethod.settleSkipMinutes)
+        // Audit SENS-2, the owner's choice "Ask about people": the chosen fall gave no answer because a rise far too big
+        // for the people named was set aside as breath. The page asks whether more people were there; nothing is
+        // guessed. Review 2, M1: only here, for the finished reading's chosen fall, never in the method on one fall,
+        // which the running look also reads.
+        if best != nil, !chosen.hasRate, AirExchangeScreening.morePeopleLikely(all, room: room, setAsides: chosen.setAsides) {
+            chosen.reasons.insert(.morePeopleLikely, at: 0)
+        }
         // Fix round 1 (the review's I4): the rise needs people in the room. With nobody named on the form it isn't read.
         var rise: AirExchangeResult?
         if buildUp, riseBesideAFall || !chosen.hasRate, named > 0 {

@@ -29,15 +29,64 @@ final class CO2MorePeopleQuestionTests: XCTestCase {
         XCTAssertTrue(AirExchangeScreening.morePeopleLikely(ten, room: room(150, named: 1)))
     }
 
-    func testTheAnswerAsksInsteadOfGivingNothing() {
+    // MARK: The finished reading's answer
+
+    private let sensor = "Aranet4 12345"
+
+    /// The visit's readings as a reading's minutes, the reading started 40 minutes before the people came and `run`
+    /// minutes long.
+    private func minutes(_ readings: [AirExchangeReading], run: Int = 300) -> [CO2SessionMinute] {
+        let start = t0.addingTimeInterval(-40 * 60)
+        let made = readings.filter { $0.time < start.addingTimeInterval(Double(run) * 60) }.map { reading in
+            CO2Reading(time: reading.time, co2PPM: reading.ppm.map { Int($0) }, temperatureCelsius: 21 + Double(Int(reading.time.timeIntervalSince(start) / 60) % 2) * 0.1,
+                       humidityPercent: 40, pressureHPa: 1000, sensorID: sensor, source: .history)
+        }
+        return CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(Double(run) * 60), sensorID: sensor, readings: made)
+    }
+
+    private func session(run: Int = 300) -> CO2Session {
+        let start = t0.addingTimeInterval(-40 * 60)
+        var made = CO2Session(roomID: UUID(), sensorID: sensor, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: nil),
+                              notes: "", sensorIntervalSeconds: 60)
+        made.stoppedAt = start.addingTimeInterval(Double(run) * 60)
+        made.logReadAt = made.stoppedAt
+        return made
+    }
+
+    /// The form: `named` at the start of the reading, nobody from `leftAt` minutes after the people came.
+    private func form(named: Int, leftAt: Int) -> CO2SessionAir {
+        CO2SessionAir(peopleChanges: [.init(at: t0.addingTimeInterval(-40 * 60), people: named), .init(at: t0.addingTimeInterval(Double(leftAt) * 60), people: 0)])
+    }
+
+    func testTheAnswerAsksInsteadOfGivingNothing() throws {
         let readings = visit(people: 20, occupiedMinutes: 50, volume: 200, ach: 3)
-        let emptied = t0.addingTimeInterval(50 * 60)
-        let asked = AirExchangeMethod.estimate(readings: readings, emptyFrom: emptied, emptyUntil: nil, room: room(200, named: 1))
+        let asked = CO2AirExchange.result(session: session(), minutes: minutes(readings), air: form(named: 1, leftAt: 50), volumeCubicMeters: 200, placement: nil)
         XCTAssertFalse(asked.hasRate, "nothing is guessed")
         XCTAssertEqual(asked.reasons.first, .morePeopleLikely)
         XCTAssertEqual(AirExchangeText.whyNoRate(asked), AirExchangeText.morePeopleLine)
-        let answered = AirExchangeMethod.estimate(readings: readings, emptyFrom: emptied, emptyUntil: nil, room: room(200, named: 20))
+        let answered = CO2AirExchange.result(session: session(), minutes: minutes(readings), air: form(named: 20, leftAt: 50), volumeCubicMeters: 200, placement: nil)
         XCTAssertEqual(try XCTUnwrap(answered.ratePerHour), 3.07, accuracy: 0.05)
+        XCTAssertFalse(answered.reasons.contains(.morePeopleLikely))
+    }
+
+    /// Review 2, M1: the question is the finished reading's, for its chosen fall. The method on one fall never asks,
+    /// so the running look (which reads each fall with one person) keeps the look it gave before.
+    func testTheMethodOnOneFallNeverAsks() {
+        let readings = visit(people: 20, occupiedMinutes: 50, volume: 200, ach: 3)
+        let one = AirExchangeMethod.estimate(readings: readings, emptyFrom: t0.addingTimeInterval(50 * 60), emptyUntil: nil, room: room(200, named: 1))
+        XCTAssertFalse(one.hasRate)
+        XCTAssertFalse(one.reasons.contains(.morePeopleLikely), "\(one.reasons)")
+    }
+
+    /// Review 2, M1: a class of 15 in a room at 3 air changes, the reading still running 75 minutes after they left.
+    /// CO2 is visibly falling, so the running page says the fall is under way, never that CO2 hasn't fallen in an
+    /// empty room yet.
+    func testARunningReadingAfterAClassLeftStillSaysTheFallIsUnderWay() {
+        let readings = visit(people: 15, occupiedMinutes: 50, volume: 200, ach: 3)
+        let running = minutes(readings, run: 40 + 50 + 75)
+        let assessment = CO2ReadingCoach.assess(minutes: running, volumeCubicMeters: 200)
+        XCTAssertEqual(assessment.look, .fallUnderWay, "\(String(describing: assessment.reason))")
+        XCTAssertNotEqual(assessment.reason, .morePeopleLikely)
     }
 
     /// A real plume near the sensor (up 15 ppm a minute for 9 minutes, back down over 20) is breath, not people.

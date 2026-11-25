@@ -269,20 +269,6 @@ public enum AirExchangeMethod {
                                 peopleDuringFall: Int = 0, settleSkipMinutes chosenSkip: Double? = nil,
                                 loggingIntervalSeconds: Double = 60, widensForCorrelation: Bool = true,
                                 screened: [AirExchangeSetAside]? = nil) -> AirExchangeResult {
-        var result = fallEstimate(readings: readings, emptyFrom: emptyFrom, emptyUntil: emptyUntil, room: room, peopleDuringFall: peopleDuringFall,
-                                  settleSkipMinutes: chosenSkip, loggingIntervalSeconds: loggingIntervalSeconds,
-                                  widensForCorrelation: widensForCorrelation, screened: screened)
-        // Audit SENS-2, the owner's choice "Ask about people": no answer because a rise far too big for the people
-        // named was set aside as breath. The page asks whether more people were there; nothing is guessed.
-        guard !result.hasRate, AirExchangeScreening.morePeopleLikely(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds,
-                                                                     setAsides: result.setAsides) else { return result }
-        result.reasons.insert(.morePeopleLikely, at: 0)
-        return result
-    }
-
-    static func fallEstimate(readings: [AirExchangeReading], emptyFrom: Date, emptyUntil: Date?, room: AirExchangeScreening.Room,
-                             peopleDuringFall: Int, settleSkipMinutes chosenSkip: Double?, loggingIntervalSeconds: Double,
-                             widensForCorrelation: Bool, screened: [AirExchangeSetAside]?) -> AirExchangeResult {
         // `screened`: the set-asides of these same readings and room, worked out once by a caller that reads several
         // falls of one log (b87 fix round 1, S2: the running look). The same as screening here.
         let setAsides = screened ?? AirExchangeScreening.setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)
