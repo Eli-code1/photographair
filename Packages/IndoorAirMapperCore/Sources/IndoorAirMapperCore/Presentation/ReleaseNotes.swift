@@ -95,7 +95,8 @@ public struct ReleaseNotes: Sendable {
     }
 }
 
-/// The What's new card. Design E (review D, B4, L10): the Release Notes page and its link are cut.
+/// The What's new card. Design E (review D, B4, L10) cut the Release Notes page and its link; task 78 brought the page
+/// back as a row in Settings, About.
 public enum ReleaseNotesText {
     public static let whatsNewTitle = "What's New in PhotographAir"
     public static let continueButton = "Continue"

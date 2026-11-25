@@ -19,12 +19,17 @@ import IndoorAirMapperCore
     private var passQueued = false
     private var started = false
 
-    init(environment: AppEnvironment, defaults: UserDefaults = .standard) {
+    /// Audit PRES-8: read at launch, before the app's stores save anything. Only the first pass of a build uses it.
+    private let appHoldsChoices: Bool
+
+    init(environment: AppEnvironment, appHoldsChoices: Bool, defaults: UserDefaults = .standard) {
         self.environment = environment
+        self.appHoldsChoices = appHoldsChoices
         self.defaults = defaults
     }
 
-    /// The first pass of this build writes the app's values out and changes nothing in the app.
+    /// The first pass of this build writes the app's values out and changes nothing in the app, unless this is a new
+    /// install whose Settings app page was changed before the first launch (audit PRES-8).
     func start() {
         guard !started else { return }
         started = true
@@ -66,7 +71,10 @@ import IndoorAirMapperCore
             if let value = defaults.object(forKey: item.key) as? Bool { mirror[item.key] = value }
         }
         let lastWritten = defaults.dictionary(forKey: SettingsAppMirror.lastWrittenKey) as? [String: Bool]
-        let outcome = SettingsAppMirror.reconcile(app: app, mirror: mirror, lastWritten: lastWritten)
+        let outcome = SettingsAppMirror.reconcile(app: app, mirror: mirror, lastWritten: lastWritten, appHoldsChoices: appHoldsChoices)
+        if lastWritten == nil {
+            AppLog.record("settings", "first pass of this build appHoldsChoices=\(appHoldsChoices) settingsAppKeys=\(mirror.count)")
+        }
 
         if outcome.appChanged {
             let changed = SettingsAppMirror.Switch.allCases.filter { app[$0] != outcome.app[$0] }

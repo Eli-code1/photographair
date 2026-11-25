@@ -39,6 +39,19 @@ final class ScanAccuracyNotesTests: XCTestCase {
         XCTAssertTrue(text.contains("acknowledgedUnchecked"))
     }
 
+    /// Audit GEOM-9: while the frame is held, an offset above the trigger is put back on the marker by the app itself,
+    /// and the frame counts as held again after the stable readings, with no position check. Only the correction from
+    /// the room model is switched off.
+    func testTheSectionSaysTheAppPutsTheFrameBackOnTheMarkerByItself() {
+        let text = ScanAccuracyNotes.exportReadmeSection()
+        XCTAssertFalse(text.contains("does not move the frame by itself"), text)
+        XCTAssertFalse(text.contains("placing closes until the position check against the room model passes again"), text)
+        XCTAssertTrue(text.contains("When a scan ends, the app sets a marker on the origin of the scan."), text)
+        XCTAssertTrue(text.contains("the app puts the frame back on the marker by itself"), text)
+        XCTAssertTrue(text.contains("\(WorldFrameConstants.requiredStableReadings) readings in a row"), text)
+        XCTAssertTrue(text.contains("The app never moves the frame to fit the room model."), text)
+    }
+
     func testTheSectionUsesADotAsDecimalSeparatorAndNoLongDashes() {
         let text = ScanAccuracyNotes.exportReadmeSection()
         XCTAssertFalse(text.contains("\u{2014}"))

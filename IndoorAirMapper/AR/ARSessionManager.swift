@@ -33,7 +33,7 @@ final class ARSessionManager {
     @ObservationIgnored private(set) var scanGeneration = 0
     private(set) var worldFrameState: WorldFrameState = .notEstablished
     /// True when the position of the iPad in the room could not be confirmed in several
-    /// attempts. Placing in AR is over for this room then. Only a new scan starts afresh.
+    /// attempts. Placing in AR is over for this room on this visit then; `endRoom` starts afresh.
     private(set) var hasGivenUpOnFrame = false
     /// True while an attempt to confirm the position runs (`ScanAlignmentGate.verifyFrame`).
     private(set) var isVerifyingFrame = false

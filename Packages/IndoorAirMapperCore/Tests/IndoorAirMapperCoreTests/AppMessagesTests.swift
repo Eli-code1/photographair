@@ -166,6 +166,14 @@ final class AppMessagesTests: XCTestCase {
         .annotateNothingToMeasureInAim: .shouldKnow,
         // Build 79: the projects screen's storage line, calm.
         .projectsStorageNotOpened: .shouldKnow,
+        // Audit STORE-7: a list left out a project or room it couldn't read.
+        .listsLeaveOutUnreadable: .shouldKnow,
+        // Audit CO2UI-17.
+        .roomChangesNotSaved: .shouldKnow,
+        // Audit PRES-12: texts that had no case.
+        .reviewTapMissed: .shouldKnow,
+        .reviewPlacingHints: .information,
+        .reviewSeenCandidate: .information,
         // Task b85a: a room recorded while sending was off stays on the iPad.
         .roomNotSentQuestion: .shouldKnow,
         .roomAnswerNotSaved: .shouldKnow,
@@ -205,6 +213,9 @@ final class AppMessagesTests: XCTestCase {
         .annotateFormIssues: .mustAct,
         .reviewPositionIssues: .mustAct,
         .scanFound: .information,
+        // Review 2 of task 101 (minor 4): the advisor's lines under Suggested Spots and the notes of a spot, plain facts.
+        .reviewPlacementSummary: .information,
+        .reviewPlacementSpotNotes: .information,
     ]
 
     func testEveryMessageHasItsKind() {

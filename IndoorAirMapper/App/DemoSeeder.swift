@@ -4,11 +4,19 @@ import IndoorAirMapperCore
 /// Used by the `-seedDemoProject` launch argument and the Settings "Load Demo Project" button.
 enum DemoSeeder {
     /// Safe to call twice: the demo uses fixed ids, so installing it again would overwrite a demo
-    /// project the researcher may have edited. If one is already there, it is left alone.
+    /// project the researcher may have edited. If one is already there, it is left alone. Audit GEOM-4: found by its
+    /// fixed id, not its name. Audit APP-15: an install cut short is finished (`DemoClassroom.installIfNeeded`).
     static func seed(into store: any ProjectStoring) async throws {
-        let existing = try await store.listProjects()
-        guard !existing.contains(where: { $0.project.name == DemoClassroom.projectName }) else { return }
-        let bundle = try await DemoClassroom.install(into: store)
+        let bundle: DemoProjectBundle
+        switch try await DemoClassroom.installIfNeeded(into: store) {
+        case .alreadyThere:
+            return
+        case .installed(let installed):
+            bundle = installed
+        case .repaired(let repaired):
+            AppLog.record("app", "demo project finished after an install that was cut short")
+            bundle = repaired
+        }
         await addCO2Reading(to: bundle, store: store)
     }
 

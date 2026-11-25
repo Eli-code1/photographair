@@ -47,6 +47,9 @@ final class CaimiraCO2FitTests: XCTestCase {
     func testTheCurveMatchesCAiMIRA() throws {
         for f in try fixtures() {
             let curve = try model(f).predicted(exhalationRate: f.truth.exhalationRate, airChanges: f.truth.airChanges)
+            // Audit TEST-10: `zip` stops at the shorter list, so the lengths are checked first (an empty curve passed).
+            XCTAssertEqual(curve.count, f.truth.clean.count, f.name)
+            XCTAssertFalse(curve.isEmpty, f.name)
             for (ours, theirs) in zip(curve, f.truth.clean) {
                 XCTAssertEqual(ours, theirs, accuracy: abs(theirs) * 1e-9, f.name)
             }
@@ -62,6 +65,8 @@ final class CaimiraCO2FitTests: XCTestCase {
             for (ours, theirs) in zip(fit.airChanges, f.fit.airChanges) {
                 XCTAssertEqual(ours, theirs, accuracy: theirs * 0.01, f.name)
             }
+            XCTAssertFalse(fit.airChanges.isEmpty, f.name)
+            XCTAssertEqual(fit.litersPerSecond.count, f.fit.litersPerSecond.count, f.name)
             for (ours, theirs) in zip(fit.litersPerSecond, f.fit.litersPerSecond) {
                 XCTAssertEqual(ours, theirs, accuracy: theirs * 0.01, f.name)
             }

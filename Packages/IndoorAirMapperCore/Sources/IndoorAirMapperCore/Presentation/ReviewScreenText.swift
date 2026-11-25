@@ -32,5 +32,9 @@ public enum PhotoFormText {
     /// Only when the photo is saved without where the camera stood.
     public static let poseNotSaved = "The camera position isn't saved with this picture because the iPad wasn't sure where it was in the room."
 
-    public static var allTexts: [String] { [poseNotSaved] }
+    /// Review of task 98, minor 6: VoiceOver's name for the picture on the photo form, in the app's one word for it (it
+    /// said "photo" and was typed in the view). The camera screen's two messages are `AnnotateMarkingTexts`.
+    public static let pictureLabel = "The picture"
+
+    public static var allTexts: [String] { [poseNotSaved, pictureLabel] }
 }

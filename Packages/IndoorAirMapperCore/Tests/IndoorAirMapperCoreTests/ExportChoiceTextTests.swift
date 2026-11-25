@@ -32,6 +32,6 @@ final class ExportChoiceTextTests: XCTestCase {
 
     func testTheTableReadsTheExportChoices() {
         XCTAssertEqual(AppMessage.exportChoices.place, .export)
-        XCTAssertEqual(AppMessage.exportChoices.texts, ExportChoiceText.allTexts)
+        XCTAssertEqual(AppMessage.exportChoices.texts, ExportChoiceText.allTexts + RoomModelExportText.allTexts)
     }
 }
