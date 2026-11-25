@@ -45,4 +45,42 @@ final class VentAuditFixTests: XCTestCase {
         let again = HVACCandidateSelection.select(contents.shown, rules: nil)
         XCTAssertEqual(try XCTUnwrap(again.kept.first).widthMeters, 0.32, accuracy: 0.005)
     }
+
+    // MARK: H12. A sampler on a seat or a mattress is drawn where it stands
+
+    private func furnished() throws -> RoomGeometry {
+        func object(_ category: String, at position: SIMD3<Float>, size: SIMD3<Float>) throws -> RoomObject {
+            RoomObject(category: category, transform: try SpatialTransform(translation: position), dimensions: CodableVector3(size))
+        }
+        var geometry = DemoClassroom.make(now: Date(timeIntervalSince1970: 0)).geometry
+        geometry.objects += [
+            try object("bed", at: SIMD3(2.5, 0.5, 0), size: SIMD3(1.6, 1.0, 2.0)),
+            try object("sofa", at: SIMD3(-2.5, 0.425, -1.5), size: SIMD3(2.0, 0.85, 0.9)),
+        ]
+        return geometry
+    }
+
+    private func sampler(_ type: String, intakeAbove top: Float, at x: Float, _ z: Float) throws -> SamplerAnnotation {
+        let description = try XCTUnwrap(SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: type), onTripod: false))
+        let date = Date(timeIntervalSince1970: 0)
+        return SamplerAnnotation(
+            samplerID: "S-1", samplerType: type, transform: try SpatialTransform(translation: SIMD3(x, top + description.intakePoint.y, z)),
+            createdAt: date, updatedAt: date,
+            provenance: AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        )
+    }
+
+    func testASamplerOnASofaSeatOrAMattressStandsOnIt() throws {
+        let geometry = try furnished()
+        // On the sofa's cushions (0.425 m), in front of its back (0.85 m).
+        let onSeat = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("AerosolSense", intakeAbove: 0.425, at: -2.9, -1.3), geometry: geometry))
+        XCTAssertEqual(onSeat.stance, .standingOnSurface)
+        XCTAssertEqual(try XCTUnwrap(onSeat.support).topY, 0.425, accuracy: 0.01, "the seat, not the top of the sofa's box")
+        XCTAssertEqual(onSeat.drawnBaseY, 0.425, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(onSeat.drawnIntakeHeightMeters), try XCTUnwrap(onSeat.markedHeightMeters), accuracy: 0.01, "the height the inspector shows is the saved one")
+        // On the mattress (0.5 m), in front of the headboard (1.0 m): standing on the bed, not on a tripod.
+        let onBed = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("Apollo", intakeAbove: 0.5, at: 2.5, 0.3), geometry: geometry))
+        XCTAssertEqual(onBed.stance, .standingOnSurface)
+        XCTAssertEqual(try XCTUnwrap(onBed.support).topY, 0.5, accuracy: 0.01)
+    }
 }

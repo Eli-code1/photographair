@@ -60,7 +60,7 @@ struct ReviewSamplerListPanel: View {
                         // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
                         OpensRowLabel(title: sampler.samplerID, detail: ReviewListText.samplerLine(
                             type: sampler.samplerType,
-                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
+                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry, tops: model.drawnTops),
                             heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
                         ))
                     }

@@ -100,13 +100,13 @@ struct ReviewInspectorView: View {
 
     /// Said once, quietly, when the model is drawn standing on a surface away from where it was marked.
     private var drawingNote: String? {
-        guard let sampler = model.selectedSampler, let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry) else { return nil }
+        guard let sampler = model.selectedSampler, let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry, tops: model.drawnTops) else { return nil }
         return SamplerDrawingPlanner.note(for: plan)
     }
 
     private var firstRows: [ReviewInspectorRow] {
         if let sampler = model.selectedSampler {
-            return ReviewInspectorFormatter.samplerFirstRows(sampler, metrics: model.metrics(for: sampler), plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry))
+            return ReviewInspectorFormatter.samplerFirstRows(sampler, metrics: model.metrics(for: sampler), plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry, tops: model.drawnTops))
         }
         if let hvac = model.selectedHVAC {
             return ReviewInspectorFormatter.hvacFirstRows(hvac)
@@ -116,7 +116,7 @@ struct ReviewInspectorView: View {
 
     private var detailRows: [ReviewInspectorRow] {
         if let sampler = model.selectedSampler {
-            return ReviewInspectorFormatter.samplerDetailRows(sampler, metrics: model.metrics(for: sampler), plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry))
+            return ReviewInspectorFormatter.samplerDetailRows(sampler, metrics: model.metrics(for: sampler), plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry, tops: model.drawnTops))
         }
         if let hvac = model.selectedHVAC {
             return ReviewInspectorFormatter.hvacDetailRows(hvac)
