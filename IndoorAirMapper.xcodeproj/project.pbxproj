@@ -127,6 +127,7 @@
 			buildConfigurationList = 70A465FE7F23A00CD09FFD34 /* Build configuration list for PBXNativeTarget "IndoorAirMapperUITests" */;
 			buildPhases = (
 				70E60D342F3932415C1CD5AC /* Sources */,
+				B1C2D3E4F5A60718293A4B5D /* Resources */,
 			);
 			buildRules = (
 			);
@@ -188,6 +189,13 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		A1B2C3D4E5F60718293A4B5C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1C2D3E4F5A60718293A4B5D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
