@@ -138,20 +138,23 @@ final class PersonDetectorModel: @unchecked Sendable {
 
     /// Review should-fix 3: Review Pictures opened and the model wasn't there, so its try was made.
     private let triedFromReviewPictures = OSAllocatedUnfairLock(initialState: false)
-    /// Review should-fix 3: when the app last left the front.
-    private let leftTheFrontAt = OSAllocatedUnfairLock<Date?>(initialState: nil)
+    /// Review should-fix 3: when the app last left the front. Second review minor 2: and how long it was away in all, so
+    /// the wait for the model leaves that time out.
+    private let awayTime = OSAllocatedUnfairLock(initialState: AwayTime())
 
     func leftTheFront() {
-        leftTheFrontAt.withLock { $0 = Date() }
+        awayTime.withLock { $0.left(at: Date()) }
+    }
+
+    /// Second review minor 2: every second the app was in the background so far.
+    private func awaySeconds(at now: Date) -> Double {
+        awayTime.withLock { $0.seconds(at: now) }
     }
 
     /// Review should-fix 3: back at the front after `PicturePrecheckRule.freshLoadsAfterSecondsAway` or more, a failed
     /// model gets a fresh round of loads (the pass this coming back starts tries the first).
     func cameBackToTheFront() {
-        let away = leftTheFrontAt.withLock { at -> Double? in
-            defer { at = nil }
-            return at.map { Date().timeIntervalSince($0) }
-        }
+        let away = awayTime.withLock { $0.cameBack(at: Date()) }
         guard PicturePrecheckRule.startsAFreshRoundOfLoads(secondsAway: away), loader.resetAttempts() else { return }
         triedFromReviewPictures.withLock { $0 = false }
         AppLog.record("sync", "people check model gets a fresh round of loads after \(Int(away ?? 0)) s away")
@@ -193,11 +196,12 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the checks
     /// answer at once that the model isn't ready (`PeopleCheckNotReady`). Task 102: the pictures are still being checked,
     /// never "couldn't check"; the places say so, and the next pass looks once the model is there.
-    /// Review must-fix 1: the time a camera screen shows doesn't count (`ModelWaitClock`): the load holds then.
+    /// Review must-fix 1: the time a camera screen shows doesn't count (`ModelWaitClock`): the load holds then. Second
+    /// review minor 2: nor the time in the background.
     func waitUntilSettled() async {
-        var clock = ModelWaitClock(start: Date())
+        var clock = newWaitClock()
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
-            clock.tick(now: Date(), cameraRuns: Self.cameraGate.cameraRuns)
+            tick(&clock)
             if clock.isPastTheLongestWait {
                 Self.waitedTooLong.withLock { $0 = true }
                 AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: the pictures wait for their check until it loads")
@@ -212,7 +216,7 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// check could read: it keeps no answer and is looked at again.
     func waitUntilLoaded(forReviewPictures: Bool = false) async throws -> Loaded {
         loader.start()
-        var clock = ModelWaitClock(start: Date())
+        var clock = newWaitClock()
         while true {
             if let loaded = loader.value { return loaded }
             if loader.isFailed { throw PeopleCheckNotReady() }
@@ -221,10 +225,21 @@ final class PersonDetectorModel: @unchecked Sendable {
             if PicturePrecheckRule.answersAtOnceThatTheModelIsMissing(waitedTooLong: Self.waitedTooLong.withLock({ $0 }), forReviewPictures: forReviewPictures) {
                 throw PeopleCheckNotReady()
             }
-            clock.tick(now: Date(), cameraRuns: Self.cameraGate.cameraRuns)
+            tick(&clock)
             if clock.isPastTheLongestWait { throw PeopleCheckNotReady() }
             try await Task.sleep(for: .milliseconds(200))
         }
+    }
+
+    /// Second review minor 2: a wait starts now.
+    private func newWaitClock() -> ModelWaitClock {
+        let now = Date()
+        return ModelWaitClock(start: now, awaySeconds: awaySeconds(at: now))
+    }
+
+    private func tick(_ clock: inout ModelWaitClock) {
+        let now = Date()
+        clock.tick(now: now, cameraRuns: Self.cameraGate.cameraRuns, awaySeconds: awaySeconds(at: now))
     }
 
     /// Task 88: the graphics chip, not the Neural Engine. Measured on the Mac (buildq 8yeov72af, fresh copies of the

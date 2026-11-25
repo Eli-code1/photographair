@@ -339,7 +339,8 @@ The checks start as early as they can (`PicturePrecheck`):
 - A pass waits for the model up to 120 seconds before the first room that has a picture to check (since task 94;
   before, before its first picture), so a room with nothing to check isn't held behind it. The wait doesn't count the
   time a camera screen shows (`ModelWaitClock`, review of task 102: a scan of a few minutes used up the wait while the
-  practice held at the camera gate). After it the pass's people checks answer at once that the model isn't ready, and
+  practice held at the camera gate), nor the time the app spends in the background (`AwayTime`, second review of
+  task 102). After it the pass's people checks answer at once that the model isn't ready, and
   those pictures are looked at again by the next pass, never counted as ones no check could read. The shortcut ends when
   the camera stops or the model loads, and Review Pictures' own check never takes it (`answersAtOnceThatTheModelIsMissing`):
   it waits for the model, and its 5 seconds free the grid. A pass that ends with such pictures after the model arrived

@@ -58,4 +58,41 @@ final class PeopleModelWaitTests: XCTestCase {
         XCTAssertFalse(PictureReview.showsUnfinishedNotice(timeIsUp: true, checkEnded: true, withoutAnAnswer: 0))
         XCTAssertFalse(PictureReview.showsUnfinishedNotice(timeIsUp: false, checkEnded: false, withoutAnAnswer: 0))
     }
+
+    /// Second review minor 2: the time the app spends in the background doesn't count either, since the load is held
+    /// then. First launch after an install (the load takes 90 s or more), the iPad locked after 20 s for 3 minutes: on
+    /// the return the pass's first tick sees the whole gap, and only the 20 s may count.
+    func testTimeInTheBackgroundNeverCountsAsWaiting() {
+        var away = AwayTime()
+        var clock = ModelWaitClock(start: start, awaySeconds: away.seconds(at: start))
+        clock.tick(now: start + 20, cameraRuns: false, awaySeconds: away.seconds(at: start + 20))
+        away.left(at: start + 20)
+        // Suspended: no tick for 3 minutes; the first one after coming back sees the whole gap.
+        XCTAssertEqual(away.cameBack(at: start + 200) ?? 0, 180, accuracy: 0.01)
+        clock.tick(now: start + 200.25, cameraRuns: false, awaySeconds: away.seconds(at: start + 200.25))
+        XCTAssertEqual(clock.countedSeconds, 20.25, accuracy: 0.01, "the 3 minutes away don't count")
+        XCTAssertFalse(clock.isPastTheLongestWait)
+    }
+
+    /// A tick while the app is still away counts only the time before it left.
+    func testATickWhileAwayCountsOnlyTheTimeBeforeLeaving() {
+        var away = AwayTime()
+        var clock = ModelWaitClock(start: start, awaySeconds: away.seconds(at: start))
+        away.left(at: start + 10)
+        clock.tick(now: start + 70, cameraRuns: false, awaySeconds: away.seconds(at: start + 70))
+        XCTAssertEqual(clock.countedSeconds, 10, accuracy: 0.01)
+        XCTAssertEqual(away.cameBack(at: start + 100) ?? 0, 90, accuracy: 0.01)
+        clock.tick(now: start + 105, cameraRuns: false, awaySeconds: away.seconds(at: start + 105))
+        XCTAssertEqual(clock.countedSeconds, 15, accuracy: 0.01)
+        XCTAssertNil(away.cameBack(at: start + 106), "it wasn't away")
+    }
+
+    /// Going to the back twice before coming back keeps the first time it left.
+    func testTheAwayTimeStartsWhenTheAppFirstLeaves() {
+        var away = AwayTime()
+        away.left(at: start + 10)
+        away.left(at: start + 50)
+        XCTAssertEqual(away.cameBack(at: start + 60) ?? 0, 50, accuracy: 0.01)
+        XCTAssertEqual(away.seconds(at: start + 90), 50, accuracy: 0.01)
+    }
 }

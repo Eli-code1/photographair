@@ -170,21 +170,60 @@ public enum PicturePrecheckRule {
 /// Task 102, review must-fix 1: how long a pass has waited for the people model, without the time a camera screen showed.
 /// The model's practice holds while the camera runs (`CameraOffGate`), so a scan of a few minutes must not use up the
 /// longest wait: in Eli's build 97 flow it did, and Review Pictures then said "didn't finish checking" the moment it opened.
+/// Second review minor 2: nor the time the app spent in the background (`AwayTime`), when the load is held too.
 public struct ModelWaitClock: Sendable {
     public private(set) var countedSeconds: Double = 0
     private var last: Date
+    private var lastAwaySeconds: Double
 
-    public init(start: Date) {
+    /// `awaySeconds`: `AwayTime.seconds(at:)` now.
+    public init(start: Date, awaySeconds: Double = 0) {
         last = start
+        lastAwaySeconds = awaySeconds
     }
 
-    /// The time since the last tick counts unless a camera screen shows now.
-    public mutating func tick(now: Date, cameraRuns: Bool) {
-        if !cameraRuns { countedSeconds += max(0, now.timeIntervalSince(last)) }
-        last = now
+    /// The time since the last tick counts unless a camera screen shows now, less the time the app was away meanwhile.
+    public mutating func tick(now: Date, cameraRuns: Bool, awaySeconds: Double? = nil) {
+        let away = awaySeconds ?? lastAwaySeconds
+        defer {
+            last = now
+            lastAwaySeconds = away
+        }
+        guard !cameraRuns else { return }
+        countedSeconds += max(0, now.timeIntervalSince(last) - max(0, away - lastAwaySeconds))
     }
 
     public var isPastTheLongestWait: Bool {
         countedSeconds > PicturePrecheckRule.longestModelWaitSeconds
+    }
+}
+
+/// Second review minor 2: how long the app has been in the background in all, the stretch going on now included. The
+/// wait loops are held while the app is away, so the first look after coming back sees the whole gap; this is the part
+/// of it that mustn't count.
+public struct AwayTime: Sendable {
+    private var finishedSeconds: Double = 0
+    private var leftAt: Date?
+
+    public init() {}
+
+    /// The app went to the background. A second call before coming back keeps the first time.
+    public mutating func left(at date: Date) {
+        if leftAt == nil { leftAt = date }
+    }
+
+    /// Back at the front: how long this stretch away lasted, nil when the app wasn't away.
+    @discardableResult
+    public mutating func cameBack(at date: Date) -> Double? {
+        guard let leftAt else { return nil }
+        let stretch = max(0, date.timeIntervalSince(leftAt))
+        finishedSeconds += stretch
+        self.leftAt = nil
+        return stretch
+    }
+
+    /// Every second away so far, at `now`.
+    public func seconds(at now: Date) -> Double {
+        finishedSeconds + (leftAt.map { max(0, now.timeIntervalSince($0)) } ?? 0)
     }
 }
