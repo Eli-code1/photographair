@@ -624,13 +624,18 @@ struct SyncDeviceFacts: Sendable {
     private static func syncNowIgnores(_ hold: SyncHold) -> Bool {
         switch hold {
         case .wiFiOnly, .lowBattery, .lowDataMode: return true
-        case .notSetUp, .noConsent, .paused, .noConnection: return false
+        case .notSetUp, .noConsent, .paused, .noConnection, .cameraScreen: return false
         }
     }
 
     /// The hold that stops a send now. The check against the lab is never held.
+    /// Task 88 (code audit SYNC-6): asked before each batch and each file, so a camera screen that opens during a run
+    /// holds it there (`SyncPolicy.holdDuringARun`); the run then looks again after the camera, as a new run does.
     private func holdNow(force: Bool) -> SyncHold? {
-        guard !checkMode, let hold = currentHold(), !(force && Self.syncNowIgnores(hold)) else { return nil }
+        guard !checkMode,
+              let hold = SyncPolicy.holdDuringARun(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular),
+                                                   cameraRuns: cameraRuns()),
+              !(force && Self.syncNowIgnores(hold)) else { return nil }
         return hold
     }
 
@@ -763,6 +768,9 @@ struct SyncDeviceFacts: Sendable {
         } else if runAgain {
             runAgain = false
             run(reason: "changes during the run")
+        } else if heldUp, cameraRuns() {
+            // Task 88 (code audit SYNC-6): held by a camera screen: look again once it has closed.
+            run(reason: "held by the camera screen")
         }
     }
 

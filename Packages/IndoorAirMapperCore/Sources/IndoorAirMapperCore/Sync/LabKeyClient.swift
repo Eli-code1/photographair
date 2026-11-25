@@ -357,6 +357,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         var prepared = request
         prepared.allowsCellularAccess = cellular
         prepared.allowsConstrainedNetworkAccess = constrained
+        // Task 88 (code audit SYNC-7): a phone's hotspot only with Use Cellular on (or Sync Now).
+        prepared.allowsExpensiveNetworkAccess = SyncPolicy.allowsExpensiveNetworkAccess(cellularAllowed: cellular)
         return prepared
     }
 

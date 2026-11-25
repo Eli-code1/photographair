@@ -31,6 +31,7 @@ public enum SyncText {
             case .lowBattery: return "Waiting for power, " + filesLeftText(filesLeft)
             case .lowDataMode: return "Waiting for Low Data Mode to end, " + filesLeftText(filesLeft)
             case .wiFiOnly: return "Waiting for Wi-Fi"
+            case .cameraScreen: return "Waiting for the camera to close, " + filesLeftText(filesLeft)
             case .paused: return "Paused"
             case .noConsent: return notSendingLine
             case .notSetUp: return "Sync is not set up in this build"
@@ -79,7 +80,7 @@ public enum SyncText {
         case .notSetUp: return .off
         case .held(let hold, _):
             switch hold {
-            case .noConnection, .lowBattery, .lowDataMode, .wiFiOnly: return .waiting
+            case .noConnection, .lowBattery, .lowDataMode, .wiFiOnly, .cameraScreen: return .waiting
             case .paused, .noConsent: return .paused
             case .notSetUp: return .off
             }
@@ -107,7 +108,7 @@ public enum SyncText {
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
-               .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused,
+               .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused,
                .picturesWaitForCheck(count: 1), .picturesWaitForCheck(count: 36)].map(statusLine)
     }
 }
