@@ -361,8 +361,9 @@ final class HVACCandidateReviewModel {
     }
 
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
+        // Task 89: Apple's rectangle search alone offers nothing; what the vent model saw and what was tapped are listed.
         HVACCandidateListBuilder.build(
-            candidates: candidates, context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
+            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs), context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates,
             marked: markedIDs
         ).keepingRejectedInPlace(rejectedInPlace)
