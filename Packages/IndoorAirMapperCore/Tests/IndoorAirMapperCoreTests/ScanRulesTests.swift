@@ -92,7 +92,8 @@ final class ScanRulesTests: XCTestCase {
     func testModelFileNoteText() {
         XCTAssertEqual(
             ScanRules.modelFileMissingNote,
-            "This room's 3D model file is missing, and Export needs it. Scan the room again as a new room to create it."
+            // Audit STORE-2 (rest): the export goes without the model since task 92, so the line no longer says it needs it.
+            "Scan the room again as a new room if you need its 3D model file: this room has none, and Export leaves it out until then."
         )
     }
 

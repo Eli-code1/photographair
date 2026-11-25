@@ -113,6 +113,29 @@ final class DemoClassroomCO2ReadingTests: XCTestCase {
         XCTAssertNil(form.fallToAsk(CO2ReadingCoach.fallToAsk(minutes: minutes, volumeCubicMeters: 144)))
     }
 
+    /// Review of task 98: the clock rule guards the answer the page shows too, not only the CAiMIRA fit. The demo's
+    /// reading gives a rate; the same reading with the iPad's clock moved gives none, and says why.
+    func testAMovedClockGivesNoShownAnswer() throws {
+        let reading = try sample()
+        var session = reading.session
+        let air = try XCTUnwrap(session.air)
+        let minutes = CO2SessionRules.minutes(start: session.startedAt, stop: try XCTUnwrap(session.stoppedAt), sensorID: session.sensorID, readings: reading.readings)
+        let form = CO2SessionAir(peopleChanges: air.peopleChanges, airChangedAt: air.airChangedAt, airChangedSources: air.airChangedSources,
+                                 airCleanerRunning: air.airCleanerRunning)
+        let volume = try XCTUnwrap(DemoClassroom.make(now: now).geometry.dimensions?.volumeCubicMeters)
+        XCTAssertTrue(CO2AirExchange.answers(session: session, minutes: minutes, air: form, volumeCubicMeters: volume, placement: nil).firm.hasRate)
+        session.clockMovedSeconds = -3_600
+        let answers = CO2AirExchange.answers(session: session, minutes: minutes, air: form, volumeCubicMeters: volume, placement: nil)
+        XCTAssertFalse(answers.firm.hasRate)
+        XCTAssertNil(answers.firm.ratePerHour)
+        XCTAssertNil(answers.rise, "no rough answer either")
+        XCTAssertEqual(answers.firm.reasons, [.clockChanged])
+        XCTAssertEqual(AirExchangeText.whyNoRate(answers.firm), AirExchangeText.clockChangedLine)
+        // A move under a minute is no move.
+        session.clockMovedSeconds = 30
+        XCTAssertTrue(CO2AirExchange.answers(session: session, minutes: minutes, air: form, volumeCubicMeters: volume, placement: nil).firm.hasRate)
+    }
+
     func testTheAnswerIsWhatWorkOutGivesForTheseReadings() throws {
         let reading = try sample()
         let session = reading.session

@@ -237,6 +237,8 @@ final class RoomModelExportServiceTests: ProjectStoreTestCase {
             XCTAssertFalse(text.contains("\u{2014}"))
         }
         XCTAssertTrue(RoomModelExportText.explanation.contains("shape of the room only"))
+        // Pictures are called pictures, as everywhere else in the app.
+        XCTAssertEqual(RoomModelExportText.explanation, "One .usdz file per room with the shape of the room only, without samplers, vents, pictures, notes, or data files.")
         XCTAssertTrue(RoomModelExportText.annotatedExplanation.contains("samplers, vents"))
         XCTAssertTrue(RoomModelExportText.annotatedExplanation.contains("shapes of samplers and furniture are illustrations"))
     }

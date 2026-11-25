@@ -12,8 +12,8 @@ enum ModelExportKind {
 
     var title: String {
         switch self {
-        case .roomOnly: return "3D Models"
-        case .withAnnotations: return "3D Models With Samplers"
+        case .roomOnly: return RoomModelExportText.roomOnlyTitle
+        case .withAnnotations: return RoomModelExportText.annotatedTitle
         }
     }
 
@@ -56,7 +56,7 @@ struct ModelExportView: View {
     private func phaseView(_ viewModel: ModelExportViewModel) -> some View {
         switch viewModel.phase {
         case .working:
-            ProgressView("Getting the 3D models ready")
+            ProgressView(RoomModelExportText.preparing)
                 .accessibilityIdentifier("modelExport.progress")
         case .done(let result):
             ModelExportResultView(result: result, explanation: kind.explanation)
@@ -76,7 +76,7 @@ struct ModelExportView: View {
                     .plainLine()
                 }
                 Section {
-                    Button("Try Again", systemImage: "arrow.clockwise") {
+                    Button(RoomModelExportText.tryAgain, systemImage: "arrow.clockwise") {
                         Task { await viewModel.run() }
                     }
                     .accessibilityIdentifier("modelExport.retryButton")
@@ -117,7 +117,7 @@ private struct ModelExportResultView: View {
         List {
             Section {
                 ShareLink(items: result.files.map(\.url)) {
-                    Label(result.files.count == 1 ? "Share 3D Model" : "Share All 3D Models", systemImage: "square.and.arrow.up")
+                    Label(RoomModelExportText.shareButton(fileCount: result.files.count), systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -130,13 +130,13 @@ private struct ModelExportResultView: View {
                     .accessibilityIdentifier("modelExport.explanation")
             }
 
-            Section("Files") {
+            Section(RoomModelExportText.filesHeader) {
                 ForEach(result.files) { file in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(file.fileName)
                                 .font(.headline)
-                            Text("\(file.roomName), \(ExportSummaryFormatter.fileSize(file.bytes))")
+                            Text(RoomModelExportText.fileLine(roomName: file.roomName, size: ExportSummaryFormatter.fileSize(file.bytes)))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -144,7 +144,7 @@ private struct ModelExportResultView: View {
                         ShareLink(item: file.url) {
                             Image(systemName: "square.and.arrow.up")
                         }
-                        .accessibilityLabel("Share \(file.fileName)")
+                        .accessibilityLabel(RoomModelExportText.shareFileLabel(fileName: file.fileName))
                         .accessibilityIdentifier("modelExport.share.\(file.fileName)")
                     }
                     .accessibilityElement(children: .contain)
@@ -153,7 +153,7 @@ private struct ModelExportResultView: View {
             }
 
             if !result.roomsWithoutModel.isEmpty {
-                Section("No 3D model yet") {
+                Section(RoomModelExportText.noModelHeader) {
                     ForEach(Array(result.roomsWithoutModel.enumerated()), id: \.offset) { _, name in
                         Text(name)
                             .plainLine()

@@ -111,6 +111,35 @@ final class SyncManifestTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), legacy)
     }
 
+    /// Review 2 of task 101 (should fix 1): an answered vent picture's sidecar holds the candidate's feature print in its
+    /// facts. It goes without it, under the same name as before (its picture's name and hash), so nothing is sent again.
+    func testAnAnsweredPictureSidecarGoesWithoutItsFeaturePrintUnderTheSameName() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("answered-print"))
+        let before = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .answeredPictureSidecar })
+        XCTAssertEqual(before.sha256, try SyncManifest.sha256(ofFileAt: before.localURL), "a sidecar without a print goes as it is")
+
+        var entry = SyncTestFixtures.answeredSidecar()
+        entry.facts.featurePrint = HVACFeaturePrint(revision: 1, values: [0.25, 0.5])
+        entry.facts.widthMeters = 0.6
+        let source = before.localURL
+        let withPrint = try JSONCoding.encoder().encode(entry)
+        try withPrint.write(to: source)
+        XCTAssertTrue(String(decoding: withPrint, as: UTF8.self).contains("featurePrint"))
+
+        let picture = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .answeredPicture })
+        try PictureReview.recordAsTapped([picture.sha256: .send], directory: room)
+        let checked = SyncPeopleFilter.apply(SyncTestFixtures.roomFiles(in: room), directory: room)
+        let sidecar = try XCTUnwrap(checked.manifest.first { $0.kind == .answeredPictureSidecar })
+        XCTAssertEqual(sidecar.labKeyPath, before.labKeyPath, "named by its picture's hash, so the lab name stays")
+        let staged = room.appendingPathComponent(".staged-answered")
+        try sidecar.stageUpload(at: staged)
+        let sent = String(decoding: try Data(contentsOf: staged), as: UTF8.self)
+        XCTAssertFalse(sent.contains("featurePrint"), sent)
+        XCTAssertTrue(sent.contains("surfaceContext") && sent.contains("widthMeters"), "the rest of the facts go")
+        XCTAssertEqual(try SyncManifest.sha256(ofFileAt: staged), sidecar.sha256)
+        XCTAssertEqual(try Data(contentsOf: source), withPrint, "the iPad's own file keeps it")
+    }
+
     func testFileReplacedAfterPlanningCannotBeStagedUnderItsOldHash() throws {
         let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("changed-file"))
         let planned = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .photo })

@@ -245,7 +245,7 @@ private struct ReviewPositionSection: View {
         } else {
             // Build 79: a read-only value beside the editable ones, so a white row without a chevron.
             Section {
-                LabeledContent("Position", value: position.parsedPosition().map { ReviewInspectorFormatter.position($0) } ?? ReviewInspectorFormatter.notKnown)
+                LabeledContent("Position", value: position.parsedPosition().map { ReviewInspectorFormatter.position($0) } ?? ReviewInspectorFormatter.unknown)
                     .accessibilityIdentifier("review.edit.position")
             } footer: {
                 Text(TypedPositionRepair.movesOnTheModel)

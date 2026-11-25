@@ -218,6 +218,8 @@ enum LaunchArgument {
     }
 
     static func live() -> AppEnvironment {
+        // Audit PRES-8: before anything below saves a switch, whether the app's stores hold any (an update) or none (a new install).
+        let appHoldsChoices = SettingsAppMirror.appHoldsChoices(storedKeys: UserDefaults.standard.dictionaryRepresentation().keys)
         let storage = FeatureFlagStorage()
         // Exactly one ProjectStore may exist per root directory: a second instance would
         // clean up the first one's temporary files while it is still writing.
@@ -241,7 +243,7 @@ enum LaunchArgument {
             keepsSyncSettings: true
         )
         environment.featureFlagStorage = storage
-        environment.settingsAppMirror = SettingsAppMirrorLink(environment: environment)
+        environment.settingsAppMirror = SettingsAppMirrorLink(environment: environment, appHoldsChoices: appHoldsChoices)
         return environment
     }
 

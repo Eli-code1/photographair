@@ -13,8 +13,8 @@ final class TextRuleSlipsTests: XCTestCase {
         }
     }
 
-    func testAMissingValueIsNotKnown() {
-        XCTAssertEqual(ReviewInspectorFormatter.distance(nil), "Not known")
+    func testAMissingValueIsUnknown() {
+        XCTAssertEqual(ReviewInspectorFormatter.distance(nil), "Unknown")
         for text in AppMessage.allCases.flatMap(\.texts) {
             XCTAssertFalse(text.localizedCaseInsensitiveContains("not available"), text)
         }

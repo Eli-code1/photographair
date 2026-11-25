@@ -43,7 +43,7 @@ Three places read differently from the Python, on purpose:
 
 | Where | CAiMIRA | The port |
 |---|---|---|
-| The concentration recursion | `method_cache` per instance, computed on demand | the value at every state change is computed once when the model is built; the same recursion, the same numbers |
+| The concentration recursion | `method_cache` per instance, computed on demand | the value at every state change is computed once, at the first question, and kept; the same recursion, the same numbers |
 | `InfectedPopulation` and `EmittingPopulation` | two subclasses | one struct with an `Emission` (a way of breathing, or a known rate per person) |
 | `ExposureModel` with a `MultipleExpiration` | fails (its check reads `expiration.diameter`, which a blend has not got) | the check reads `particle.diameter`, so a blend is accepted; the fixtures' deterministic twins of blended cases still use one preset, so they match CAiMIRA |
 

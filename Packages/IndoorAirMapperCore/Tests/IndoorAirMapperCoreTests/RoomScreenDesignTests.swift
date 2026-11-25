@@ -35,6 +35,11 @@ final class RoomScreenDesignTests: XCTestCase {
         XCTAssertEqual(RoomScreenText.historyValue(count: 3), "3 changes")
     }
 
+    func testTheSessionLinesInPlainWords() {
+        // Audit PRES-12: the two notes no screen showed since task 73 are gone with their messages.
+        XCTAssertEqual(SessionLifetimeRules.sessionEndedNote, "Use Review in 3D to add or move things. To place with the camera again, scan it as a new room.")
+    }
+
     func testLeavingTheRoomStillEndsTheSession() {
         // E5: no button ends the session by hand; leaving does it (task 10's rule, unchanged).
         XCTAssertEqual(SessionLifetimeRules.decision(for: .roomScreenDisappeared(roomIsStillOnNavigationPath: false), sessionHoldsThisRoom: true), .end)
@@ -44,7 +49,9 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheLinesAreInTheTable() {
         XCTAssertEqual(AppMessage.roomScreenLines.kind, .information)
         XCTAssertEqual(AppMessage.roomScreenLines.place, .roomScreen)
-        XCTAssertEqual(AppMessage.roomScreenLines.texts, ["Name", "Number", RoomScreenText.scanFirstLine, "History", "No changes", "3 changes", RoomScreenText.historyFooter])
+        XCTAssertEqual(Array(AppMessage.roomScreenLines.texts.prefix(7)), ["Name", "Number", RoomScreenText.scanFirstLine, "History", "No changes", "3 changes", RoomScreenText.historyFooter])
+        // Audit CO2UI-17: then the form's headers and the History page's labels.
+        XCTAssertEqual(AppMessage.roomScreenLines.texts, RoomScreenText.allTexts + RoomChangesText.pageTexts)
         // Polish pass 2026-11-16: the History page's footer says what a person can do, with contractions or none needed.
         XCTAssertEqual(RoomScreenText.historyFooter, "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it.")
         XCTAssertFalse(RoomScreenText.historyFooter.contains("cannot"))

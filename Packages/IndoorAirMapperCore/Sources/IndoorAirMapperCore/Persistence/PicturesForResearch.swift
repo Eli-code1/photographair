@@ -259,9 +259,14 @@ public enum PicturesForResearch {
                 for index in annotations.hvac.indices {
                     annotations.hvac[index].referencePhotoID = nil
                 }
-                try JSONCoding.encoder().encode(annotations).write(to: output)
-            } else {
-                try fileManager.copyItem(at: source, to: output)
+                // Review 2 of task 101 (minor 3): then through the same rule as every other file, so a key the sync ever
+                // keeps back from annotations.json stays out of the zip too.
+                let trimmed = output.appendingPathExtension("trimmed")
+                try JSONCoding.encoder().encode(annotations).write(to: trimmed)
+                defer { try? fileManager.removeItem(at: trimmed) }
+                guard try stageLeaving(trimmed, relativePath: name, to: output) else { continue }
+            } else if !(try stageLeaving(source, relativePath: name, to: output)) {
+                continue
             }
             metadataCount += 1
         }
@@ -270,6 +275,22 @@ public enum PicturesForResearch {
         let answered = try stagePictures(in: HVACAnsweredPictures.folderName, from: room.directory, into: target, book: book)
         return .init(id: room.id, name: room.name, pictureCount: pictures, answeredPictureCount: answered,
                      fileCount: metadataCount + 2 * (pictures + answered))
+    }
+
+    /// Review of task 101 (must fix 1): a file goes into the zip as it may leave the iPad, by the sync's own rule
+    /// (`SyncManifest.leavingBytes`): no feature prints, and no camera time since the iPad started in scan picture
+    /// sidecars. Vent candidates carried in an hvac-candidates.json written before task b98 keep their old seen times,
+    /// as the sync sends them (docs/SYNC.md). False when it can't be read, so it stays out, as the sync leaves it out.
+    private static func stageLeaving(_ source: URL, relativePath: String, to output: URL) throws -> Bool {
+        switch SyncManifest.leavingBytes(ofFileAt: source, relativePath: relativePath) {
+        case .asItIs:
+            try FileManager.default.copyItem(at: source, to: output)
+        case .bytes(let data):
+            try data.write(to: output, options: .withoutOverwriting)
+        case .unreadable:
+            return false
+        }
+        return true
     }
 
     /// Check the private copy, so a picture replaced while packing cannot inherit the old approval.
@@ -291,10 +312,10 @@ public enum PicturesForResearch {
             }
             let sidecar = String(picture.dropLast(4)) + ".json"
             let stagedSidecar = targetFolder.appendingPathComponent(sidecar)
-            try fileManager.copyItem(at: sourceFolder.appendingPathComponent(sidecar), to: stagedSidecar)
-            guard isRegularFile(stagedSidecar) else {
+            let wrote = try stageLeaving(sourceFolder.appendingPathComponent(sidecar), relativePath: folder + "/" + sidecar, to: stagedSidecar)
+            guard wrote, isRegularFile(stagedSidecar) else {
                 try fileManager.removeItem(at: staged)
-                try fileManager.removeItem(at: stagedSidecar)
+                if fileManager.fileExists(atPath: stagedSidecar.path) { try fileManager.removeItem(at: stagedSidecar) }
                 continue
             }
             count += 1

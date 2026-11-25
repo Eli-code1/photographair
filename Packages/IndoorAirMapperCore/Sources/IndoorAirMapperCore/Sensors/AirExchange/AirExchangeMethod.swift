@@ -62,6 +62,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         /// Audit SENS-2: a rise far too big for the people named, held for tens of minutes, was set aside as breath:
         /// more people were likely there. The page asks; nothing is guessed.
         case morePeopleLikely
+        /// Review of task 98: the iPad's clock was moved while the reading's minutes came in (`CO2Session.clockWasMoved`),
+        /// so its minutes can't be lined up with its start. No rate, no rough answer.
+        case clockChanged
         /// A file from a later build said something this build doesn't know: not worth losing the file for.
         case unknown
 

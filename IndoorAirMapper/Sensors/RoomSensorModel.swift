@@ -93,7 +93,7 @@ import Observation
     @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
     /// Audit CO2UI-15: a finished reading's "why no air exchange", worked out once per readings count and room size
     /// (the page asked for every past reading on every redraw, four times a second during a log read).
-    @ObservationIgnored private var finishedWhyNot: [UUID: (readings: Int, volume: Double?, refusal: CO2AirRules.Refusal?)] = [:]
+    @ObservationIgnored private var finishedWhyNot: [UUID: (readings: Int, volume: Double?, clockMoved: Double?, refusal: CO2AirRules.Refusal?)] = [:]
     /// False for the short-lived model that stops a reading of another room: the radio and its
     /// announcements stay with the room on screen.
     @ObservationIgnored private let listens: Bool
@@ -134,6 +134,15 @@ import Observation
         guard let added = sample.adding(to: kept.sessions, readings: kept.readings) else { return }
         memory[sample.session.roomID] = Memory(chosen: kept.chosen, readings: added.readings, sessions: added.sessions)
     }
+
+    /// Review of task 98, minor 4: a UI test switches the page's own gap check off, so only coming back to the front
+    /// can read the log and the test proves that path. Debug builds only.
+    static let gapCheckOffArgument = "-uiTestingNoGapCheck"
+    #if DEBUG
+    static let gapCheckOff = ProcessInfo.processInfo.arguments.contains(gapCheckOffArgument)
+    #else
+    static let gapCheckOff = false
+    #endif
 
     #if DEBUG
     /// UI tests: readings a store without files already has when the app opens.
@@ -246,11 +255,13 @@ import Observation
             return
         }
         let now = CO2Clock.now()
-        let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: preparedIntervals[sensor.id] ?? reportedIntervals[sensor.id] ?? sensor.intervalSeconds)
+        var session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: preparedIntervals[sensor.id] ?? reportedIntervals[sensor.id] ?? sensor.intervalSeconds)
+        // Audit SENS-8: the steady clock beside the start, to notice the iPad's clock being changed during the reading.
+        session.startClock = CO2Clock.steadyMark()
         sessions.append(session)
         saveSessions()
         choose(sensor, at: now)
-        AppLog.record("sensor", "co2 session starts id=\(session.id.uuidString) sensor=\(sensor.id) room=\(roomID.uuidString) placed=\(placement.isPlaced) height=\(placement.heightMeters.map { String($0) } ?? "none") interval=\(sensor.intervalSeconds.map(String.init) ?? "unknown")")
+        AppLog.record("sensor", "co2 session starts id=\(session.id.uuidString) sensor=\(sensor.id) room=\(roomID.uuidString) placed=\(placement.isPlaced) steadyClock=\(session.startClock != nil) height=\(placement.heightMeters.map { String($0) } ?? "none") interval=\(sensor.intervalSeconds.map(String.init) ?? "unknown")")
         lastLiveTime = nil
         noteAdvertisement(sensor)
         updateScanning()
@@ -268,6 +279,7 @@ import Observation
         guard let session = running, let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         let now = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
         sessions[index].stoppedAt = now
+        noteClock(of: index, when: "stop")
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
         AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
@@ -354,12 +366,25 @@ import Observation
         let outcome = CO2LogRead.outcome(session: session, log: log)
         let added = try append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == session.id }))
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        // Audit SENS-8: before the log counts as read, while a moved clock still matters.
+        noteClock(of: index, when: "log download")
         sessions[index] = CO2LogRead.kept(sessions[index], log: log, readAt: Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down)))
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
         if !sessions[index].isWaitingForLog { removeReminder(for: session) }
         let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
         AppLog.record("sensor", "co2 session log download id=\(session.id.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) read=\(outcome.marksRead) agedOffBefore=\(outcome.agedOffBefore.map { ISO8601DateFormatter().string(from: $0) } ?? "none") quality=\(line)")
+    }
+
+    /// Audit SENS-8: compares the iPad's clock with its steady clock since the reading's start, and keeps a move of
+    /// more than a minute on the reading. True when the reading changed (the caller saves it).
+    @discardableResult
+    private func noteClock(of index: Int, when: String) -> Bool {
+        let before = sessions[index].clockMovedSeconds
+        sessions[index] = sessions[index].notingClock(at: CO2Clock.now(), mark: CO2Clock.steadyMark())
+        guard let moved = sessions[index].clockMovedSeconds, moved != before else { return false }
+        AppLog.record("sensor", "co2 session clock moved id=\(sessions[index].id.uuidString) seconds=\(Int(moved)) when=\(when)")
+        return true
     }
 
     // MARK: One sensor, one running reading
@@ -440,7 +465,7 @@ import Observation
     /// sensor's log by itself: no button for something automatic. The look is made only when another try
     /// would be allowed, so a long reading's minutes aren't worked out at every announcement.
     private func lookForGapOnThePage() {
-        guard pageShows, !catchUpWanted, let session = running,
+        guard !Self.gapCheckOff, pageShows, !catchUpWanted, let session = running,
               CO2CatchUp.mayLookForGap(lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now()),
               CO2CatchUp.hasGap(minutes: minutes(of: session), sensorIntervalSeconds: session.sensorIntervalSeconds) else { return }
         AppLog.record("sensor", "co2 session has a gap, catching up id=\(session.id.uuidString)")
@@ -482,6 +507,7 @@ import Observation
         guard let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
         let inside = session.readingsSoFar(fromLog: log)
         let added = try append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == sessionID }))
+        if let index = sessions.firstIndex(where: { $0.id == sessionID }), noteClock(of: index, when: "catch up") { saveSessions() }
         AppLog.record("sensor", "co2 session caught up id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added)")
         if let why = CO2CatchUp.whyNothing(logCount: log.count, insideCount: inside.count, newest: log.map(\.time).max(), startedAt: session.startedAt) {
             AppLog.record("sensor", "co2 session catch up read nothing id=\(sessionID.uuidString): \(why)")
@@ -559,6 +585,19 @@ import Observation
     /// Saves who was in the room and works out the fresh air, away from the main thread.
     func workOutAir(of sessionID: UUID, air: CO2SessionAir) async {
         guard workingOutAirOf == nil, let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        // Review of task 98: a reading whose clock was moved gives no answer at all; the refusal is saved and nothing is
+        // worked out from its misplaced minutes.
+        if session.clockWasMoved, let index = sessions.firstIndex(where: { $0.id == sessionID }) {
+            // `answers` gives the clock's own "no answer" at once, so the saved answer is cleared the way Work Out clears it.
+            let none = CO2AirExchange.answers(session: session, minutes: [], air: air, volumeCubicMeters: nil, placement: nil)
+            var refused = CO2SessionAir.workedOut(air, answers: none, before: sessions[index].air)
+            refused.estimate = nil
+            refused.refusal = CO2AirRules.Refusal.clockChanged.rawValue
+            sessions[index].air = refused
+            saveSessions()
+            AppLog.record("sensor", "co2 air refused id=\(sessionID.uuidString): clockChanged")
+            return
+        }
         workingOutAirOf = sessionID
         defer { workingOutAirOf = nil }
         await refreshRoomVolume()
@@ -692,9 +731,12 @@ import Observation
     /// Why this reading can't give the fresh air, whoever was in the room. The fit's own guards.
     func whyNoAir(of session: CO2Session) -> CO2AirRules.Refusal? {
         let held = readings.count
-        if session.stoppedAt != nil, let kept = finishedWhyNot[session.id], kept.readings == held, kept.volume == roomVolume { return kept.refusal }
-        let refusal = CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume, sensorIntervalSeconds: session.sensorIntervalSeconds)
-        if session.stoppedAt != nil { finishedWhyNot[session.id] = (held, roomVolume, refusal) }
+        // Review of task 98: a clock move noted after the answer was kept (a log download that added no rows) asks again.
+        if session.stoppedAt != nil, let kept = finishedWhyNot[session.id], kept.readings == held, kept.volume == roomVolume,
+           kept.clockMoved == session.clockMovedSeconds { return kept.refusal }
+        let refusal = CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume, sensorIntervalSeconds: session.sensorIntervalSeconds,
+                                         clockMovedSeconds: session.clockMovedSeconds)
+        if session.stoppedAt != nil { finishedWhyNot[session.id] = (held, roomVolume, session.clockMovedSeconds, refusal) }
         return refusal
     }
 

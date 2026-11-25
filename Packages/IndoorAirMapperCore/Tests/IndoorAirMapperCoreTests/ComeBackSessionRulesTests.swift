@@ -47,4 +47,11 @@ final class ComeBackSessionRulesTests: XCTestCase {
         XCTAssertFalse(RoomActionsPolicy.showsAnnotateInAR(activeRoomID: nil, roomID: room, canComeBack: false))
         XCTAssertTrue(RoomActionsPolicy.showsAnnotateInAR(activeRoomID: room, roomID: room, canComeBack: false))
     }
+
+    func testTheNoteIsPlain() {
+        // Audit PRES-12: the come back note left with its message (not shown since task 73); the note that stays.
+        for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "\u{2014}"] {
+            XCTAssertFalse(SessionLifetimeRules.sessionEndedNote.lowercased().contains(word), word)
+        }
+    }
 }

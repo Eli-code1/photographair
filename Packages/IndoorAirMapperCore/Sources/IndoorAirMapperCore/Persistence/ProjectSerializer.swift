@@ -81,6 +81,13 @@ struct ProjectSerializer: Sendable {
         (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
+    /// True when the project's folder has a room folder in its `rooms` folder (hidden files aside).
+    func holdsRooms(_ projectID: UUID) -> Bool {
+        let rooms = projectDirectory(projectID).appendingPathComponent("rooms", isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: rooms.path)) ?? []
+        return names.contains { !$0.hasPrefix(".") }
+    }
+
     func readIfPresent<T: Decodable>(_ type: T.Type, from url: URL) throws -> T? {
         guard isRegularFile(url) else { return nil }
         return try fileStore.read(type, from: url)

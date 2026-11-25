@@ -5,6 +5,8 @@ import IndoorAirMapperCore
 struct ProjectsListView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var summaries: [ProjectSummary] = []
+    /// Audit STORE-7: projects left out of the list because their file couldn't be read.
+    @State private var unreadable = 0
     @State private var hasLoaded = false
     @State private var isShowingNewProject = false
     @State private var pendingDeletion: ProjectSummary?
@@ -32,15 +34,28 @@ struct ProjectsListView: View {
                     }
                     .accessibilityIdentifier("projects.card.\(summary.project.name)")
                     .swipeActions {
-                        Button("Delete", systemImage: "trash") { pendingDeletion = summary }
+                        Button(ProjectScreenText.swipeDelete, systemImage: "trash") { pendingDeletion = summary }
                             .tint(.red)
                     }
                 }
             } footer: {
-                // A3: one quiet line under the list on an iPad without the scanner.
-                if hasLoaded, !summaries.isEmpty, let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
-                    NoScannerNoticeView(notice: notice)
-                        .padding(.top, 8)
+                // Review of task 98: the footer is there only when it has a line, so a LiDAR iPad with every project
+                // readable gets no gap under the list, as before.
+                let unreadableLine = ProjectScreenText.unreadableProjectsLine(count: unreadable)
+                let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported)
+                if hasLoaded, !summaries.isEmpty, unreadableLine != nil || notice != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        // Audit STORE-7: a project that couldn't be read is said, not quietly gone.
+                        if let unreadableLine {
+                            Text(unreadableLine)
+                                .accessibilityIdentifier("projects.unreadable")
+                        }
+                        // A3: one quiet line under the list on an iPad without the scanner.
+                        if let notice {
+                            NoScannerNoticeView(notice: notice)
+                        }
+                    }
+                    .padding(.top, 8)
                 }
             }
         }
@@ -53,13 +68,17 @@ struct ProjectsListView: View {
                     // A9: the privacy sentence is in Settings, About. A3: the quiet line here too.
                     VStack(spacing: 12) {
                         Text(ProjectScreenText.noProjectsLine)
+                        if let line = ProjectScreenText.unreadableProjectsLine(count: unreadable) {
+                            Text(line)
+                                .accessibilityIdentifier("projects.unreadable")
+                        }
                         if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
                             // Task b80 (item 10): centered, as everything else in the empty state is.
                             NoScannerNoticeView(notice: notice, alignment: .center)
                         }
                     }
                 } actions: {
-                    Button("New Project", systemImage: "plus") { isShowingNewProject = true }
+                    Button(ProjectScreenText.newProject, systemImage: "plus") { isShowingNewProject = true }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .accessibilityIdentifier("projects.emptyState.newProjectButton")
@@ -70,7 +89,7 @@ struct ProjectsListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: AppRoute.settings) {
-                    Label("Settings", systemImage: "gearshape")
+                    Label(ProjectScreenText.settings, systemImage: "gearshape")
                 }
                 .accessibilityIdentifier("projects.settingsButton")
             }
@@ -80,7 +99,7 @@ struct ProjectsListView: View {
                 Button { isShowingNewProject = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus")
-                        Text("New Project")
+                        Text(ProjectScreenText.newProject)
                     }
                 }
                 .accessibilityIdentifier("projects.newProjectButton")
@@ -104,12 +123,12 @@ struct ProjectsListView: View {
             Button(ProjectScreenText.deleteButton, role: .destructive) {
                 Task { await delete(summary) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(ProjectScreenText.cancel, role: .cancel) {}
         } message: { _ in
             Text(ProjectScreenText.deleteMessage)
         }
         .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(ProjectScreenText.ok, role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
         }
@@ -157,7 +176,9 @@ struct ProjectsListView: View {
 
     private func load() async {
         do {
-            summaries = try await environment.projectStore.listProjects()
+            let listing = try await environment.projectStore.projectListing()
+            summaries = listing.projects
+            unreadable = listing.unreadable
         } catch {
             errorTitle = AlertTitles.projectsNotLoaded
             errorMessage = error.localizedDescription
