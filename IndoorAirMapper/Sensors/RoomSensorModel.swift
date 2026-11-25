@@ -135,6 +135,15 @@ import Observation
         memory[sample.session.roomID] = Memory(chosen: kept.chosen, readings: added.readings, sessions: added.sessions)
     }
 
+    /// Review of task 98, minor 4: a UI test switches the page's own gap check off, so only coming back to the front
+    /// can read the log and the test proves that path. Debug builds only.
+    static let gapCheckOffArgument = "-uiTestingNoGapCheck"
+    #if DEBUG
+    static let gapCheckOff = ProcessInfo.processInfo.arguments.contains(gapCheckOffArgument)
+    #else
+    static let gapCheckOff = false
+    #endif
+
     #if DEBUG
     /// UI tests: readings a store without files already has when the app opens.
     static func debugKeep(sessions: [CO2Session], roomID: UUID) {
@@ -447,7 +456,7 @@ import Observation
     /// sensor's log by itself: no button for something automatic. The look is made only when another try
     /// would be allowed, so a long reading's minutes aren't worked out at every announcement.
     private func lookForGapOnThePage() {
-        guard pageShows, !catchUpWanted, let session = running,
+        guard !Self.gapCheckOff, pageShows, !catchUpWanted, let session = running,
               CO2CatchUp.mayLookForGap(lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now()),
               CO2CatchUp.hasGap(minutes: minutes(of: session), sensorIntervalSeconds: session.sensorIntervalSeconds) else { return }
         AppLog.record("sensor", "co2 session has a gap, catching up id=\(session.id.uuidString)")

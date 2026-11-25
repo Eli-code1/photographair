@@ -630,9 +630,10 @@ final class CO2PageUITests: XCTestCase {
     /// Audit TEST-3: no test sent the app to the Home Screen during a running reading. The reading goes on while the app
     /// is away, and coming back to the front reads the sensor's log quietly (`catchUpRunningSession`), so the minutes of
     /// that time come in with nothing to tap. No live readings (`-uiTestingAranetNoLive`), so the minutes can only come
-    /// from the log; a slow log read, so its line can be seen.
+    /// from the log; a slow log read, so its line can be seen. The page's own gap check is off (`-uiTestingNoGapCheck`,
+    /// review of task 98), so only coming back to the front can read the log.
     func testARunningReadingGoesOnAcrossTheHomeScreenAndCatchesUpOnReturn() {
-        let app = openCO2Page(["-uiTestingAranetNoLive", "-uiTestingAranetSlowLog"])
+        let app = openCO2Page(["-uiTestingAranetNoLive", "-uiTestingAranetSlowLog", "-uiTestingNoGapCheck"])
         element("co2.start", in: app).tap()
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
         XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
