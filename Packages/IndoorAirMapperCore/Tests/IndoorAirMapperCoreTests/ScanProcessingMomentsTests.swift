@@ -52,4 +52,25 @@ final class ScanProcessingMomentsTests: XCTestCase {
         XCTAssertFalse(CameraLiveness.framesKeptComing(newestFrameTimestamp: nil, inactiveSince: inactiveSince, now: 100.5))
         XCTAssertFalse(CameraLiveness.framesKeptComing(newestFrameTimestamp: 101.5, inactiveSince: inactiveSince, now: 100.5), "ahead of the clock")
     }
+
+    // MARK: - Bug 6: the wait for the room scanner counts only while the app is active
+
+    func testLeavingTheAppPausesTheWaitAndComingBackStartsAFreshOne() {
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .appLeft, isWatching: true, isPaused: false, isResolved: false), .pause)
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .appCameBack, isWatching: false, isPaused: true, isResolved: false), .restart)
+    }
+
+    func testLeavingOrComingBackWithoutAWaitChangesNothing() {
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .appLeft, isWatching: false, isPaused: false, isResolved: false), .keep)
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .appCameBack, isWatching: false, isPaused: false, isResolved: false), .keep)
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .appLeft, isWatching: true, isPaused: false, isResolved: true), .keep)
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .appCameBack, isWatching: false, isPaused: true, isResolved: true), .keep)
+    }
+
+    func testASignOfLifeWhileTheAppIsAwayWaitsForTheApp() {
+        // RoomPlan can't work in the background. A sign of life that comes while the app is away leaves the wait
+        // paused; coming back starts it.
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .captureEnded, isWatching: false, isPaused: true, isResolved: false), .keep)
+        XCTAssertEqual(RoomProcessingWatchdog.action(for: .finishTapped, isWatching: false, isPaused: true, isResolved: false), .keep)
+    }
 }
