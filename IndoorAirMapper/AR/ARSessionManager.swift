@@ -1244,6 +1244,13 @@ final class ARSessionManager {
                 inactiveMomentWatchUntil = until
                 AppLog.record("ar", String(format: "app became active after %.2f s, a young frame, the frames are watched for a moment ", now - inactiveSince)
                     + sessionDescription)
+                // Review of task 100, item 1 (must): the monitor sleeps up to 0.5 s between passes during a capture, and
+                // a first look that late could see a restarted camera's fresh frames. Its next pass is now, and every
+                // pass of the watch follows 15 ms later (`monitorOnce`), so a stall shows before a restart could.
+                if monitorTask != nil {
+                    stopMonitoring()
+                    startMonitoring()
+                }
             }
             return
         }
