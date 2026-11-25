@@ -198,11 +198,16 @@ public enum CO2AirExchange {
         guard most > 0 else { made.riskLeftOut = .nobodyInTheRoom; return made }
         guard let volumeCubicMeters, volumeCubicMeters > 0 else { made.riskLeftOut = .noRoomSize; return made }
         let exposedHours: Double = hours ?? ((made.stretch?.duration ?? 3600) / 3600)
-        made.riskHours = exposedHours
         let risk = try? CO2AirRules.infectionRisk(volume: volumeCubicMeters, ventilationTimes: [0, exposedHours], airChanges: [rate],
                                                   hours: exposedHours, exposed: max(most - 1, 1))
-        // Not a number can't be saved in JSON, and would cost the whole sessions file.
-        if let risk, risk.isFinite { made.infectionRiskPercent = risk } else { made.riskLeftOut = .noRate }
+        // Not a number can't be saved in JSON, and would cost the whole sessions file. The hours stand beside a percent
+        // only (review 2's note, EXPORT-FORMAT.md).
+        if let risk, risk.isFinite {
+            made.infectionRiskPercent = risk
+            made.riskHours = exposedHours
+        } else {
+            made.riskLeftOut = .noRate
+        }
         return made
     }
 
