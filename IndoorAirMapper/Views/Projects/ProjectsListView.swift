@@ -39,18 +39,24 @@ struct ProjectsListView: View {
                     }
                 }
             } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    // Audit STORE-7: a project that couldn't be read is said, not quietly gone.
-                    if hasLoaded, !summaries.isEmpty, let line = ProjectScreenText.unreadableProjectsLine(count: unreadable) {
-                        Text(line)
-                            .accessibilityIdentifier("projects.unreadable")
+                // Review of task 98: the footer is there only when it has a line, so a LiDAR iPad with every project
+                // readable gets no gap under the list, as before.
+                let unreadableLine = ProjectScreenText.unreadableProjectsLine(count: unreadable)
+                let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported)
+                if hasLoaded, !summaries.isEmpty, unreadableLine != nil || notice != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        // Audit STORE-7: a project that couldn't be read is said, not quietly gone.
+                        if let unreadableLine {
+                            Text(unreadableLine)
+                                .accessibilityIdentifier("projects.unreadable")
+                        }
+                        // A3: one quiet line under the list on an iPad without the scanner.
+                        if let notice {
+                            NoScannerNoticeView(notice: notice)
+                        }
                     }
-                    // A3: one quiet line under the list on an iPad without the scanner.
-                    if hasLoaded, !summaries.isEmpty, let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
-                        NoScannerNoticeView(notice: notice)
-                    }
+                    .padding(.top, 8)
                 }
-                .padding(.top, 8)
             }
         }
         .accessibilityIdentifier("projects.list")
