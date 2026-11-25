@@ -94,7 +94,7 @@ import IndoorAirMapperCore
             session.air = air(session)
             if let volume, let saved = session.air {
                 let worked = CO2AirExchange.result(session: session, minutes: minutes, air: saved, volumeCubicMeters: volume, placement: nil)
-                session.air?.exchange = CO2AirExchange.withRisk(worked, air: saved, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes))
+                session.air?.exchange = CO2AirExchange.withRisk(worked, air: saved, volumeCubicMeters: volume, hours: CO2AirExchange.exposureHours(air: saved, minutes: minutes) ?? CO2AirExchange.readingHours(minutes))
             }
             sessions.append(session)
         }

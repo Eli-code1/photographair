@@ -153,6 +153,21 @@ public enum CO2AirExchange {
         return last.timeIntervalSince(first) / 3600
     }
 
+    /// Audit SENS-3: the hours people were in the room together, from the form: from the first row with people to the
+    /// row where the count drops to 0, or to the end of the reading when someone stayed. Only the reading's own span
+    /// counts (a row before the first reading starts at it). Nil without people or readings.
+    public static func exposureHours(air: CO2SessionAir, minutes: [CO2SessionMinute]) -> Double? {
+        let kept = readings(minutes)
+        guard let first = kept.first?.time, let last = kept.last?.time, last > first else { return nil }
+        let rows = occupancy(air)
+        guard let arrive = rows.firstIndex(where: { $0.people > 0 }) else { return nil }
+        let leave = rows[(arrive + 1)...].first { $0.people == 0 }?.from ?? last
+        let from = max(rows[arrive].from, first)
+        let to = min(leave, last)
+        guard to > from else { return nil }
+        return to.timeIntervalSince(from) / 3600
+    }
+
     /// CAiMIRA's infection estimate with the new rate, only where its assumptions hold: CAiMIRA takes the incoming
     /// air as free of virus (outdoor air), so the new rate stands in for its rate only when the incoming air is
     /// outdoor-like. House air, an unclear level, no rate, an air cleaner or nobody in the room: no estimate, and
@@ -162,6 +177,7 @@ public enum CO2AirExchange {
         var made = result
         made.infectionRiskPercent = nil
         made.riskLeftOut = nil
+        made.riskHours = nil
         let most = occupancy(air).map(\.people).max() ?? 0
         guard made.hasRate, let rate = made.ratePerHour, rate > 0 else { made.riskLeftOut = .noRate; return made }
         switch made.incomingAir {
@@ -173,6 +189,7 @@ public enum CO2AirExchange {
         guard most > 0 else { made.riskLeftOut = .nobodyInTheRoom; return made }
         guard let volumeCubicMeters, volumeCubicMeters > 0 else { made.riskLeftOut = .noRoomSize; return made }
         let exposedHours: Double = hours ?? ((made.stretch?.duration ?? 3600) / 3600)
+        made.riskHours = exposedHours
         let risk = try? CO2AirRules.infectionRisk(volume: volumeCubicMeters, ventilationTimes: [0, exposedHours], airChanges: [rate],
                                                   hours: exposedHours, exposed: max(most - 1, 1))
         // Not a number can't be saved in JSON, and would cost the whole sessions file.

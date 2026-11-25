@@ -164,6 +164,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     /// rate (`CO2AirExchange.withRisk`). Nil with `riskLeftOut`.
     public var infectionRiskPercent: Double?
     public var riskLeftOut: RiskLeftOut?
+    /// Audit SENS-3: the hours the estimate took the people to be together (`CO2AirExchange.exposureHours`), saved
+    /// beside the percent. Nil without an estimate, and in files from before it was saved.
+    public var riskHours: Double?
 
     /// A rate to show: good or rough (an unknown quality from a later build isn't one).
     public var hasRate: Bool { (quality == .good || quality == .rough) && ratePerHour != nil }
