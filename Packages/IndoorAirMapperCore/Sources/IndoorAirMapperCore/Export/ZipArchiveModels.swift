@@ -17,6 +17,8 @@ public enum ZipArchiveError: Error, Equatable {
     case invalidPath(String)
     case cannotReadSource(String)
     case cannotWrite(String)
+    /// Audit STORE-4: past what a ZIP file without ZIP64 holds (4 GB, 65,534 files). Trying again can't help.
+    case tooLarge(String)
     case notAZipFile
     case truncated
     case checksumMismatch(path: String)

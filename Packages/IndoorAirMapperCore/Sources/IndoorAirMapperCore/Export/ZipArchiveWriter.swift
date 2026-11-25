@@ -13,7 +13,7 @@ public enum ZipArchiveWriter {
         }
         let sources = try collectFiles(in: directory, rootFolderName: rootFolderName)
         guard sources.count <= ZipFormat.maximumPlainEntryCount else {
-            throw ZipArchiveError.cannotWrite("Too many files for a ZIP archive without ZIP64 (\(sources.count)).")
+            throw ZipArchiveError.tooLarge("Too many files for a ZIP archive without ZIP64 (\(sources.count)).")
         }
 
         guard FileManager.default.createFile(atPath: archiveURL.path, contents: nil) else {
@@ -89,7 +89,7 @@ public enum ZipArchiveWriter {
         // Checked before reading so a huge file is refused without loading it into memory.
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         if let size = (attributes?[.size] as? NSNumber)?.uint64Value, size > ZipFormat.maximumPlainSize {
-            throw ZipArchiveError.cannotWrite("\(url.lastPathComponent) is larger than 4 GB, which needs ZIP64.")
+            throw ZipArchiveError.tooLarge("\(url.lastPathComponent) is larger than 4 GB, which needs ZIP64.")
         }
         do {
             return try Data(contentsOf: url, options: .mappedIfSafe)
@@ -126,7 +126,7 @@ private struct ArchiveStream {
             throw ZipArchiveError.invalidPath(path)
         }
         guard UInt64(contents.count) <= ZipFormat.maximumPlainSize, offset <= ZipFormat.maximumPlainSize else {
-            throw ZipArchiveError.cannotWrite("The archive would be larger than 4 GB, which needs ZIP64.")
+            throw ZipArchiveError.tooLarge("The archive would be larger than 4 GB, which needs ZIP64.")
         }
         let crc = ZipCodec.crc32(contents)
         let deflated = ZipCodec.deflate(contents)
@@ -178,7 +178,7 @@ private struct ArchiveStream {
         let directoryOffset = offset
         let directorySize = UInt64(centralDirectory.count)
         guard directoryOffset <= ZipFormat.maximumPlainSize, directorySize <= ZipFormat.maximumPlainSize else {
-            throw ZipArchiveError.cannotWrite("The archive would be larger than 4 GB, which needs ZIP64.")
+            throw ZipArchiveError.tooLarge("The archive would be larger than 4 GB, which needs ZIP64.")
         }
         var end = Data(capacity: ZipFormat.endOfCentralDirectorySize)
         end.appendLittleEndian(ZipFormat.endOfCentralDirectorySignature)

@@ -61,6 +61,8 @@ All dates are ISO 8601 in UTC, in whole seconds, with a trailing `Z`.
 
 The archive is named `IndoorAirMapper-<ProjectName>.zip`, and everything in it lies under one folder of the same name without `.zip`.
 
+The ZIP has no ZIP64 records, so it holds at most 4 GB and 65,534 files. A larger project isn't exported, and the app says it is too large for one file (Export 3D Models Only still works).
+
 How the project name becomes part of the file name: letters with accents lose the accent ("Café" gives "Cafe"), letters, digits, and hyphens are kept, everything else is dropped, several hyphens in a row become one, hyphens at both ends are removed, and the result is cut at 64 characters. "Engineering 214" gives `IndoorAirMapper-Engineering214.zip`. A name with nothing left gives `IndoorAirMapper-Project.zip`.
 
 ```
@@ -106,7 +108,7 @@ A room that the project lists but whose own file cannot be read is left out of `
 
 `captured-room-data.json` is RoomPlan's raw capture data. Saving it fails on some iPads with an error from Apple's own encoder. The app logs that and goes on, and the file is then absent.
 
-Before the ZIP is offered, the app opens it again and checks it. The check also compares `manifest.json` with the archive: the counts of samplers, vents, and photos of every room, the size of every file it lists, and that it lists every file of a room folder and no file that is not there. Every JSON file that the app writes must have `schemaVersion` 1, except `airflow.json`, which may have 1 to 4 (see there). So what `manifest.json` says can be relied on. A photo that `annotations.json` lists but whose file is missing makes the whole export fail, with a message that names the photo. Only paths inside `photos/` are copied. From `training/` only plain files directly in the folder are copied, and only pairs of a picture and the `.json` of the same name. A picture without its `.json`, or a `.json` without its picture, is what a save that was stopped halfway left behind. It is not exported and stays on the iPad.
+A room scanned with RoomPlan whose model couldn't be made (the scan is kept on purpose) is exported without `room.usdz`, with `hasUSDZ` false; a model the room has must arrive whole. Before the ZIP is offered, the app opens it again and checks it. The check also compares `manifest.json` with the archive: the counts of samplers, vents, and photos of every room, the size of every file it lists, and that it lists every file of a room folder and no file that is not there. Every JSON file that the app writes must have `schemaVersion` 1, except `airflow.json`, which may have 1 to 4 (see there). So what `manifest.json` says can be relied on. A photo that `annotations.json` lists but whose file is missing makes the whole export fail, with a message that names the photo. Only paths inside `photos/` are copied. From `training/` only plain files directly in the folder are copied, and only pairs of a picture and the `.json` of the same name. A picture without its `.json`, or a `.json` without its picture, is what a save that was stopped halfway left behind. It is not exported and stays on the iPad.
 
 ## Files at the top
 
