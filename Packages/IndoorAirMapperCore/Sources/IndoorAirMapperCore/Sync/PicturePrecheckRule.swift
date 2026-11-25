@@ -64,6 +64,13 @@ public enum PicturePrecheckRule {
     /// the iPad gave up on counts as unavailable (`peopleModelGaveUp`).
     public static let longestModelWaitSeconds: Double = 120
 
+    /// Task 102, review must-fix 1: after the longest wait the look ahead's checks answer at once that the model is missing
+    /// (so a pass doesn't wait 120 s on every picture). A check from Review Pictures itself never does: it waits for the
+    /// model, and the screen's own 5 seconds free the grid.
+    public static func answersAtOnceThatTheModelIsMissing(waitedTooLong: Bool, forReviewPictures: Bool) -> Bool {
+        waitedTooLong && !forReviewPictures
+    }
+
     /// Task 88: the rooms someone waits for first, in the order asked, then the others in their own order.
     public static func order(_ rooms: [URL], waitedFor: [URL]) -> [URL] {
         let waited = waitedFor.map(\.standardizedFileURL)
@@ -127,5 +134,27 @@ public enum PicturePrecheckRule {
     /// places say the pictures couldn't be checked; while it loads or will be tried again, they're being checked.
     public static func peopleModelGaveUp(loaded: Bool, failed: Bool, attempts: Int) -> Bool {
         !loaded && failed && attempts >= peopleModelLoadAttempts
+    }
+}
+
+/// Task 102, review must-fix 1: how long a pass has waited for the people model, without the time a camera screen showed.
+/// The model's practice holds while the camera runs (`CameraOffGate`), so a scan of a few minutes must not use up the
+/// longest wait: in Eli's build 97 flow it did, and Review Pictures then said "didn't finish checking" the moment it opened.
+public struct ModelWaitClock: Sendable {
+    public private(set) var countedSeconds: Double = 0
+    private var last: Date
+
+    public init(start: Date) {
+        last = start
+    }
+
+    /// The time since the last tick counts unless a camera screen shows now.
+    public mutating func tick(now: Date, cameraRuns: Bool) {
+        if !cameraRuns { countedSeconds += max(0, now.timeIntervalSince(last)) }
+        last = now
+    }
+
+    public var isPastTheLongestWait: Bool {
+        countedSeconds > PicturePrecheckRule.longestModelWaitSeconds
     }
 }

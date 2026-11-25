@@ -41,7 +41,9 @@ struct RootView: View {
             if active == nil {
                 // Task 88 (bughunt-scan-ar.md, bug 3): the people model's load waits for the camera to stop.
                 if PicturePrecheckRule.startsThePeopleModelLoad(cameraRuns: false) { PersonDetectorModel.shared.prepare() }
-                // Task 102: a load that failed is tried again now.
+                // Task 102: a load that failed is tried again now. Review must-fix 1: the time the camera ran didn't count
+                // as waiting for the model.
+                PersonDetectorModel.shared.cameraStopped()
                 PersonDetectorModel.shared.tryAgain(at: .cameraStopped, cameraRuns: false)
                 environment.picturePrecheck.nudge(.cameraStopped)
             }

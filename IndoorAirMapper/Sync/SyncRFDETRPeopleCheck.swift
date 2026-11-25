@@ -14,9 +14,12 @@ import IndoorAirMapperCore
 /// as before: a picture held back by mistake costs one tap, one sent by mistake costs someone's privacy.
 struct SyncRFDETRPeopleCheck: SyncPeopleChecking {
     var priority: TaskPriority = .utility
+    /// Review must-fix 1: Review Pictures' own check waits for the model, never taking the look ahead's shortcut after
+    /// the longest wait; the screen's 5 seconds free the grid.
+    var forReviewPictures = false
 
     func showsPeople(imageAt url: URL) async throws -> Bool {
-        let loaded = try await PersonDetectorModel.shared.waitUntilLoaded()
+        let loaded = try await PersonDetectorModel.shared.waitUntilLoaded(forReviewPictures: forReviewPictures)
         return try await Task.detached(priority: priority) {
             try Self.look(at: url, with: loaded)
         }.value
@@ -90,6 +93,8 @@ final class PersonDetectorModel: @unchecked Sendable {
             switch result {
             case .success:
                 AppLog.record("sync", "people check model loaded ms=\(Int(milliseconds.rounded())) inBackground=true units=gpu")
+                // Review must-fix 1: a long wait before is over.
+                PersonDetectorModel.shared.waitedTooLong.withLock { $0 = false }
             case .failure(let error):
                 AppLog.record("sync", "people check model unavailable: \(String(describing: error).prefix(160))")
             }
@@ -130,7 +135,13 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded, so the
     /// checks answer at once that the model isn't ready (task 102: never "couldn't check"; the pictures wait for the
     /// next pass, which starts when the model is there). Cleared when a load is tried again.
-    private let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
+    /// Review must-fix 1: also cleared when the load works and when the camera stops (`cameraStopped`).
+    fileprivate let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
+
+    /// Review must-fix 1: a camera screen closed, so the look ahead's checks wait for the model again.
+    func cameraStopped() {
+        waitedTooLong.withLock { $0 = false }
+    }
 
     /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
     /// The look ahead waits here before its first picture, so a slow first load after an install never makes a
@@ -141,10 +152,12 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the checks
     /// answer at once that the model isn't ready (`PeopleCheckNotReady`). Task 102: the pictures are still being checked,
     /// never "couldn't check"; the places say so, and the next pass looks once the model is there.
+    /// Review must-fix 1: the time a camera screen shows doesn't count (`ModelWaitClock`): the load holds then.
     func waitUntilSettled() async {
-        let started = Date()
+        var clock = ModelWaitClock(start: Date())
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
-            if Date().timeIntervalSince(started) > PicturePrecheckRule.longestModelWaitSeconds {
+            clock.tick(now: Date(), cameraRuns: Self.cameraGate.cameraRuns)
+            if clock.isPastTheLongestWait {
                 waitedTooLong.withLock { $0 = true }
                 AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: the pictures wait for their check until it loads")
                 return
@@ -156,15 +169,19 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// The loaded model, waiting off the main thread for the background load. Task 102: throws `PeopleCheckNotReady` when
     /// the model isn't there (failed, or still loading after the longest wait), so the picture is not counted as one no
     /// check could read: it keeps no answer and is looked at again.
-    func waitUntilLoaded() async throws -> Loaded {
+    func waitUntilLoaded(forReviewPictures: Bool = false) async throws -> Loaded {
         loader.start()
-        let started = Date()
+        var clock = ModelWaitClock(start: Date())
         while true {
             if let loaded = loader.value { return loaded }
             if loader.isFailed { throw PeopleCheckNotReady() }
-            // Review A: a pass already waited the longest wait: answer at once that the check can't run.
-            if waitedTooLong.withLock({ $0 }) { throw PeopleCheckNotReady() }
-            if Date().timeIntervalSince(started) > Self.longestWaitSeconds { throw PeopleCheckNotReady() }
+            // Review A: a pass already waited the longest wait: the look ahead answers at once that the check can't run.
+            // Review must-fix 1: never Review Pictures' own check.
+            if PicturePrecheckRule.answersAtOnceThatTheModelIsMissing(waitedTooLong: waitedTooLong.withLock({ $0 }), forReviewPictures: forReviewPictures) {
+                throw PeopleCheckNotReady()
+            }
+            clock.tick(now: Date(), cameraRuns: Self.cameraGate.cameraRuns)
+            if clock.isPastTheLongestWait { throw PeopleCheckNotReady() }
             try await Task.sleep(for: .milliseconds(200))
         }
     }

@@ -584,6 +584,13 @@ public enum PictureReview {
         return Done(decisions: decisions, chosenByThePerson: chosen, leftWaiting: waiting)
     }
 
+    /// Task 102 (review should-fix 2): the notice over the grid ("The iPad didn't finish checking some pictures...") shows
+    /// once the 5 seconds are up or the screen's own check ended, while a picture nobody tapped has no answer, and goes
+    /// once every one has.
+    public static func showsUnfinishedNotice(timeIsUp: Bool, checkEnded: Bool, withoutAnAnswer: Int) -> Bool {
+        (timeIsUp || checkEnded) && withoutAnAnswer > 0
+    }
+
     /// Task 102: the tiles whose checks have no answer yet (shown as not checked over the grid once the screen looked).
     public static func withoutAnAnswer(tiles: [String], book: SyncPeopleBook) -> Set<String> {
         Set(tiles.filter { book.decisions[$0] == nil && checkedMark(sha256: $0, book: book) == nil })

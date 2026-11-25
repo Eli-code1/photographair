@@ -202,7 +202,8 @@ struct PictureReviewView: View {
         #if DEBUG
         if PictureReviewSeeder.isRequested { return PictureReviewSeeder.peopleCheck }
         #endif
-        return SyncRFDETRPeopleCheck()
+        // Review must-fix 1: it waits for the model; the 5 seconds free the grid.
+        return SyncRFDETRPeopleCheck(forReviewPictures: true)
     }
 
     private var textCheck: any SyncTextChecking {
