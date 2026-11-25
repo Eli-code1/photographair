@@ -259,7 +259,12 @@ public enum PicturesForResearch {
                 for index in annotations.hvac.indices {
                     annotations.hvac[index].referencePhotoID = nil
                 }
-                try JSONCoding.encoder().encode(annotations).write(to: output)
+                // Review 2 of task 101 (minor 3): then through the same rule as every other file, so a key the sync ever
+                // keeps back from annotations.json stays out of the zip too.
+                let trimmed = output.appendingPathExtension("trimmed")
+                try JSONCoding.encoder().encode(annotations).write(to: trimmed)
+                defer { try? fileManager.removeItem(at: trimmed) }
+                guard try stageLeaving(trimmed, relativePath: name, to: output) else { continue }
             } else if !(try stageLeaving(source, relativePath: name, to: output)) {
                 continue
             }
