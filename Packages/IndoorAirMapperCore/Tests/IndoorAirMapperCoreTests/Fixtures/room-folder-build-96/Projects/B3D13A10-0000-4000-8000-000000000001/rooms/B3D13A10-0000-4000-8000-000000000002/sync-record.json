@@ -49,10 +49,10 @@
       "answer" : "created",
       "bytes" : 537,
       "kind" : "roomFile",
-      "labKeyPath" : "devices/DEMO-DEVICE/projects/B3D13A10-0000-4000-8000-000000000001/rooms/B3D13A10-0000-4000-8000-000000000002/room/opening-states.43fb9e4cee02.json",
+      "labKeyPath" : "devices/DEMO-DEVICE/projects/B3D13A10-0000-4000-8000-000000000001/rooms/B3D13A10-0000-4000-8000-000000000002/room/opening-states.b268426485f7.json",
       "rowSentAt" : "2026-11-18T11:06:40Z",
       "sentAt" : "2026-11-18T11:06:40Z",
-      "sha256" : "43fb9e4cee02a345cc5354f2ead66607f9cc63e5380c00b60f49ac0fbfb1d48d"
+      "sha256" : "b268426485f7f361d85ec53d9457a997693c5e206fbb56d0316d1952df5d7641"
     },
     {
       "answer" : "created",
@@ -80,6 +80,15 @@
       "rowSentAt" : "2026-11-18T11:06:40Z",
       "sentAt" : "2026-11-18T11:06:40Z",
       "sha256" : "f5b6a599e5fc662e7fd3de67a1ea103e056aa4362bcdc58c0d10ff5038a2a721"
+    },
+    {
+      "answer" : "created",
+      "bytes" : 859,
+      "kind" : "roomFile",
+      "labKeyPath" : "devices/DEMO-DEVICE/projects/B3D13A10-0000-4000-8000-000000000001/rooms/B3D13A10-0000-4000-8000-000000000002/room/vent-moves.6f3b5a739e17.json",
+      "rowSentAt" : "2026-11-18T11:06:40Z",
+      "sentAt" : "2026-11-18T11:06:40Z",
+      "sha256" : "6f3b5a739e17e010af08ea026034a1d48ea1bb1087e8d41a3513e3310153ac66"
     },
     {
       "answer" : "created",

@@ -140,7 +140,34 @@
 
   ],
   "photos" : [
-
+    {
+      "cameraTransform" : {
+        "matrix" : [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1.4,
+          0,
+          1
+        ]
+      },
+      "capturedAt" : "2026-11-18T11:06:40Z",
+      "category" : "roomOverview",
+      "id" : "EE5796B6-56AE-4B2E-93C0-B0B0F7F2E451",
+      "note" : "Made-up picture",
+      "relativePath" : "photos/001.jpg",
+      "roomID" : "B3D13A10-0000-4000-8000-000000000002"
+    }
   ],
   "referencePoints" : [
 

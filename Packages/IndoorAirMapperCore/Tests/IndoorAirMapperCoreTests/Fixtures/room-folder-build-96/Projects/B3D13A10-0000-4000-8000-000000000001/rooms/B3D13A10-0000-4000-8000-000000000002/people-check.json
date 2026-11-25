@@ -1,0 +1,15 @@
+{
+  "decisions" : {
+    "7ec735cec01cc44376cf06e8a99372d913c671d303513e6be2443af068d3b5d9" : "send",
+    "d0aa18e4ec10c9b332c9be4543e141763a1901a03fbdd04658a3729e87599847" : "stays"
+  },
+  "schemaVersion" : 2,
+  "textBoxCounts" : {
+    "7ec735cec01cc44376cf06e8a99372d913c671d303513e6be2443af068d3b5d9" : 0,
+    "d0aa18e4ec10c9b332c9be4543e141763a1901a03fbdd04658a3729e87599847" : 0
+  },
+  "verdicts" : {
+    "7ec735cec01cc44376cf06e8a99372d913c671d303513e6be2443af068d3b5d9" : "noPeople",
+    "d0aa18e4ec10c9b332c9be4543e141763a1901a03fbdd04658a3729e87599847" : "noPeople"
+  }
+}

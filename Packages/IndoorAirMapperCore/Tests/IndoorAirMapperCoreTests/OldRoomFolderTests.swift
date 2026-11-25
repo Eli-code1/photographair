@@ -93,11 +93,43 @@ final class OldRoomFolderTests: XCTestCase {
         XCTAssertFalse(SendRecord.load(fromDirectory: directory).entries.isEmpty)
         let answers = try await store.loadHVACAnswerLog()
         XCTAssertEqual(answers.entries.count, 1)
+        // Review of task 99: the chosen sensor, the vent moved in, the picture, the scan picture and the picture check.
+        XCTAssertEqual(ChosenCO2Sensor.load(from: directory)?.sensorID, "Sample sensor")
+        let moves = try await store.loadVentMoveLog(projectID: p, roomID: r)
+        XCTAssertEqual(moves.records.map(\.outcome), [.moved])
+        XCTAssertEqual(annotations.photos.map(\.relativePath), ["photos/001.jpg"])
+        XCTAssertEqual(DatasetFrames.savedCount(inRoomDirectory: directory), 1)
+        let book = try XCTUnwrap(SyncPeopleBook.loadIfReadable(fromDirectory: directory), "build 96's picture check reads")
+        let photoSHA = try SyncManifest.sha256(ofFileAt: directory.appendingPathComponent("photos/001.jpg"))
+        XCTAssertTrue(book.keepsOnThisIPad(sha256: photoSHA), "the picture marked to stay on the iPad still stays")
         // And today's store writes into it.
         let editor = AnnotationEditor(store: store, projectID: p, roomID: r)
         _ = try await editor.addReferencePoint(label: "Corner", transform: .identity, trackingQuality: .normal, now: Date(timeIntervalSince1970: 1_800_000_000))
         let reread = try await ProjectStore(rootDirectory: root).loadAnnotations(projectID: p, roomID: r)
         XCTAssertEqual(reread.referencePoints.count, 1)
+    }
+
+    /// Review of task 99: today's send plan of build 96's room. The picture marked to stay on the iPad is left out. The
+    /// scan picture build 96's book says "send" for (nobody's tap, the checks of build 96) waits until today's checks
+    /// look at it again (task 88, after six pictures reached the lab on 2026-11-24). Of what build 96 already sent,
+    /// only the vent list goes again, once, without the feature prints of candidate pictures (build 97).
+    func testBuild96sPictureMarkedToStayIsLeftOutOfTheSend() async throws {
+        let root = try copy("room-folder-build-96")
+        let store = ProjectStore(rootDirectory: root)
+        let plan = try await SyncPlan.make(store: store, deviceID: "DEMO-DEVICE", onlyCheckedPictures: true, includesTheDemo: true)
+        let room = try XCTUnwrap(plan.projects.first?.rooms.first)
+        let planned = room.manifest.map(\.relativePath)
+        XCTAssertFalse(planned.contains("photos/001.jpg"), "the picture stays on the iPad")
+        XCTAssertFalse(planned.contains { $0.hasPrefix(DatasetFrames.folderName) }, "the scan picture waits for today's checks")
+        XCTAssertEqual(room.picturesKeptBack, 2)
+        let book = try XCTUnwrap(SyncPeopleBook.loadIfReadable(fromDirectory: room.directory))
+        let frameSHA = try SyncManifest.sha256(ofFileAt: room.directory.appendingPathComponent("dataset-frames/frame-0001.jpg"))
+        XCTAssertFalse(book.lets(sha256: frameSHA))
+        let sentBefore = Set(SendRecord.load(fromDirectory: room.directory).entries.map(\.labKeyPath))
+        XCTAssertFalse(sentBefore.isEmpty)
+        XCTAssertTrue(room.unsent.allSatisfy { !sentBefore.contains($0.labKeyPath) })
+        XCTAssertEqual(room.unsent.map(\.relativePath), [RoomArtifact.hvacCandidates.fileName],
+                       "nothing else build 96 sent goes again")
     }
 
     /// Every room folder kept in Fixtures opens, the ones added at later builds too.

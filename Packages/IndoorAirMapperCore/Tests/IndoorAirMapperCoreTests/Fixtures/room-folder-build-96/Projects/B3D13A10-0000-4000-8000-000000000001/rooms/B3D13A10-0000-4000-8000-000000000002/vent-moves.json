@@ -1,0 +1,36 @@
+{
+  "records" : [
+    {
+      "appBuild" : "96",
+      "detectionMethod" : "manual",
+      "distanceMeters" : 1.505000114440918,
+      "far" : true,
+      "from" : {
+        "x" : -2.5,
+        "y" : 4.5,
+        "z" : 0
+      },
+      "hvacID" : "B3D13A10-0000-4000-8000-000000000040",
+      "id" : "B3D13A10-0000-4000-8000-0000000000AB",
+      "outcome" : "moved",
+      "outside" : [
+        "aboveCeiling"
+      ],
+      "placementMethod" : "fixture",
+      "recordedAt" : "2026-11-18T11:06:40Z",
+      "source" : "roomOpened",
+      "surface" : "ceiling",
+      "surfaceDistanceMeters" : 1.5,
+      "surfaceNearby" : false,
+      "to" : {
+        "x" : -2.5,
+        "y" : 2.995,
+        "z" : 0
+      },
+      "turnedToFaceRoom" : false,
+      "ventType" : "supply"
+    }
+  ],
+  "roomID" : "B3D13A10-0000-4000-8000-000000000002",
+  "schemaVersion" : 1
+}

@@ -1,11 +1,17 @@
 import XCTest
 import simd
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
 @testable import IndoorAirMapperCore
 
 /// Task 99 (audit TEST-8): writes the Demo Classroom as build 96's own code writes a room folder, with every document
 /// a room of build 96 can have that the package writes: the room, its scan, samplers and vents, airflow, the vent
-/// candidates, the scan check, the saved map's record, the marks of the scan, a door change, a CO2 reading, the send
-/// record, and the app wide vent answers. Run once on the build-96 tag; the folder is committed and never regenerated.
+/// candidates, the scan check, the saved map's record, the marks of the scan, a door change, a CO2 reading and its chosen
+/// sensor, a vent moved into the room, a picture and a scan picture with the picture check (the picture marked to stay
+/// on the iPad), the send record, and the app wide vent answers. Run once on the build-96 tag; the folder is committed
+/// and never regenerated (the review of task 99 added the pictures, the check, the sensor and the vent move before
+/// the folder was kept).
 final class MakeOldRoomFolder: XCTestCase {
     func testWriteTheFolder() async throws {
         let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -50,13 +56,64 @@ final class MakeOldRoomFolder: XCTestCase {
         try await store.appendHVACAnswer(HVACAnswerEntry(date: now, projectID: projectID, roomID: roomID, outcome: .confirmed, assignedType: .supply,
                                                          facts: HVACAnswerFacts(surfaceContext: .ceiling, widthMeters: 0.6, heightMeters: 0.6)))
 
-        // What went to the lab: the room's files and rows, as after one send.
-        let plan = try await SyncPlan.make(store: store, deviceID: "DEMO-DEVICE")
+        // The sensor chosen for the room (co2-sensor.json), the one of the demo's reading.
+        let sensor = try XCTUnwrap(try CO2SessionsFile.load(from: directory).first?.sensorID)
+        try ChosenCO2Sensor(sensorID: sensor, peripheralID: "B3D13A10-0000-4000-8000-0000000000AA", chosenAt: now).save(to: directory)
+
+        // A vent saved above the ceiling, moved into the room when the room opened (vent-moves.json).
+        let annotationsNow = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+        var outside = try XCTUnwrap(annotationsNow.hvac.first)
+        var matrix = outside.transform.simdMatrix
+        matrix.columns.3.y += 1.5
+        outside.transform = try SpatialTransform(validating: matrix)
+        let move = try XCTUnwrap(VentIntoRoom.move(outside, geometry: bundle.geometry), "the vent is above the ceiling")
+        try await store.appendVentMoves([VentMoveRecord(move: move, source: .roomOpened, at: now, appBuild: "96",
+                                                        id: UUID(uuidString: "B3D13A10-0000-4000-8000-0000000000AB")!)],
+                                        projectID: projectID, roomID: roomID)
+
+        // A picture taken on the camera screen (photos/001.jpg and its entry in annotations.json), and one scan picture
+        // with its record (dataset-frames/frame-0001.jpg and .json). Small grey JPEGs of two shades, so they differ.
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let photo = try await editor.addPhoto(imageData: try Self.greyJPEG(shade: 0.3), fileExtension: "jpg", category: .roomOverview,
+                                              note: "Made-up picture", cameraTransform: try SpatialTransform(translation: SIMD3(0, 1.4, 0)), now: now)
+        let intrinsics = simd_float3x3(SIMD3(10, 0, 0), SIMD3(0, 10, 0), SIMD3(4, 4, 1))
+        let frame = DatasetFrameSidecar(secondsSinceScanStart: 2, savedAt: now, scanStartedAt: now.addingTimeInterval(-2),
+                                        cameraTransform: matrix_identity_float4x4, intrinsics: intrinsics, imageWidth: 8, imageHeight: 8)
+        try DatasetFrames.write(jpeg: try Self.greyJPEG(shade: 0.7), sidecar: frame, number: 1, roomDirectory: directory)
+        let photoSHA = try SyncManifest.sha256(ofFileAt: directory.appendingPathComponent(photo.relativePath))
+        let frameURL = DatasetFrames.folder(inRoomDirectory: directory).appendingPathComponent(DatasetFrames.baseName(number: 1) + ".jpg")
+        let frameSHA = try SyncManifest.sha256(ofFileAt: frameURL)
+        XCTAssertNotEqual(photoSHA, frameSHA)
+
+        // The picture check (people-check.json): both looked at, no people, no text; the person marked the picture to
+        // stay on the iPad. The scan picture isn't decided yet, so it waits.
+        try SyncPeopleBook.update(inDirectory: directory) { book in
+            book.verdicts[photoSHA] = .noPeople
+            book.verdicts[frameSHA] = .noPeople
+            book.textBoxCounts[photoSHA] = 0
+            book.textBoxCounts[frameSHA] = 0
+            book.decisions[photoSHA] = .stays
+        }
+
+        // What went to the lab: the room's files and rows, as after one send of the app (only checked pictures).
+        let plan = try await SyncPlan.make(store: store, deviceID: "DEMO-DEVICE", onlyCheckedPictures: true)
         let room = try XCTUnwrap(plan.projects.first?.rooms.first)
+        XCTAssertFalse(room.manifest.contains { $0.relativePath == photo.relativePath }, "the picture stays")
         var record = SendRecord()
         for file in room.manifest { record.record(file, answer: .created, at: now) }
         record.recordRows(forPaths: Set(room.manifest.map(\.labKeyPath)), at: now)
         try record.save(toDirectory: room.directory)
+
+        // After the send the person let the scan picture go, so it waits for the next send.
+        try SyncPeopleBook.update(inDirectory: directory) { book in book.decisions[frameSHA] = .send }
+
+        // The manifest's appVersion is the host's (the Mac test host says "27.2"); the app of build 96 wrote its own
+        // version, 0.2.0. Set it as the app would have, with build 96's own manifest type and encoder.
+        let projectFolder = directory.deletingLastPathComponent().deletingLastPathComponent()
+        let manifestURL = projectFolder.appendingPathComponent("manifest.json")
+        var manifest = try JSONCoding.decoder().decode(ProjectManifest.self, from: Data(contentsOf: manifestURL))
+        manifest.appVersion = "0.2.0"
+        try JSONCoding.encoder().encode(manifest).write(to: manifestURL, options: .atomic)
 
         // Read back once with build 96's own store, so the folder is whole.
         let reread = ProjectStore(rootDirectory: root)
@@ -64,5 +121,20 @@ final class MakeOldRoomFolder: XCTestCase {
         XCTAssertEqual(projects.count, 1)
         let annotations = try await reread.loadAnnotations(projectID: projectID, roomID: roomID)
         XCTAssertEqual(annotations.samplers.count, bundle.annotations.samplers.count)
+        XCTAssertEqual(annotations.photos.count, 1)
+    }
+
+    /// A small grey JPEG: no people, no text.
+    private static func greyJPEG(shade: CGFloat) throws -> Data {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: shade, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        let image = try XCTUnwrap(context.makeImage())
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
     }
 }
