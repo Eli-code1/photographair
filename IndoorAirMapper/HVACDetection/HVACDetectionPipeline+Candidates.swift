@@ -317,7 +317,11 @@ extension HVACDetectionPipeline {
         guard let annotations, var roomMemory = memory[room.roomID] else { return }
         let spots = annotations.hvac.map(HVACResolvedSpot.init(vent:))
         let added = spots.filter { spot in !roomMemory.ventSpots.contains { simd_distance($0.center, spot.center) < 1e-4 } }
-        guard !added.isEmpty else { return }
+        // Bug hunt 4: the spot of a vent deleted meanwhile is let go, and its joined candidates are listed again.
+        let gone = roomMemory.ventSpots.filter { spot in !spots.contains { $0.isSameThing(as: spot) } }
+        guard !added.isEmpty || !gone.isEmpty else { return }
+        for spot in gone { roomMemory.tracker.liftSuppression(around: spot.center) }
+        roomMemory.ventSpots.removeAll { spot in gone.contains(spot) }
         for spot in added { roomMemory.tracker.suppress(spot) }
         roomMemory.ventSpots += added
         memory[room.roomID] = roomMemory

@@ -30,4 +30,25 @@ public enum HVACConfirmedVentJoin {
         }
         return (kept, joined)
     }
+
+    /// Bug hunt 4: the candidates hvac-candidates.json kept as `joinedWithConfirmedVent` that are no longer the same
+    /// thing as any saved vent (that vent was deleted) are listed again, as stable candidates without a reason; every
+    /// other unshown candidate stays as it is.
+    public static func releasing(_ unshown: [HVACCandidate], vents: [HVACAnnotation]) -> (released: [HVACCandidate], stillUnshown: [HVACCandidate]) {
+        let spots = vents.map(HVACResolvedSpot.init(vent:))
+        var released: [HVACCandidate] = []
+        var stillUnshown: [HVACCandidate] = []
+        for candidate in unshown {
+            guard candidate.setAsideReason == .joinedWithConfirmedVent,
+                  !spots.contains(where: { $0.isSameThing(as: candidate, within: radiusMeters) }) else {
+                stillUnshown.append(candidate)
+                continue
+            }
+            var back = candidate
+            back.setAsideReason = nil
+            back.status = .stable
+            released.append(back)
+        }
+        return (released, stillUnshown)
+    }
 }

@@ -469,7 +469,14 @@ enum ReviewAirflowStatus: Equatable {
         case .sampler(let id):
             deleted = await performEdit { try await editor.deleteSampler(id: id) }
         case .hvac(let id):
+            let vent = annotations.hvac.first { $0.id == id }
             deleted = await performEdit(affectsAirflow: true) { try await editor.deleteHVAC(id: id) }
+            // Bug hunt 4: a vent the scan found takes its confirmed answer and its answered picture with it. Its spot
+            // and the candidates joined with it are free the next time the scan's detection starts.
+            if deleted, let vent {
+                let outcome = await HVACAnswerRecording.takeBackConfirmation(of: vent, projectStore: store)
+                AppLog.record("hvac", "deleted vent answer taken back \(outcome.rawValue)")
+            }
         case nil:
             return
         }

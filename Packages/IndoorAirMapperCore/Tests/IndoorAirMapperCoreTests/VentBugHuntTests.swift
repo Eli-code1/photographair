@@ -208,4 +208,71 @@ final class VentBugHuntTests: XCTestCase {
         let older = try JSONCoding.decoder().decode(AnnotationProvenance.self, from: Data(#"{"placementMethod":"visionProjection","classificationMethod":"userConfirmed","detectionMethod":"visionRectangle","estimated":true,"trackingQualityAtPlacement":"unknown"}"#.utf8))
         XCTAssertNil(older.detectedBy, "a file written before has none")
     }
+
+    // MARK: 4. Deleting a vent the scan found takes back its answer and frees its spot
+
+    func testDeletingAVentTheScanFoundTakesBackItsConfirmedAnswer() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        try await store.saveGeometry(try room(), projectID: projectID, roomID: roomID)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let box = onCenterHits(candidate(at: SIMD3(0.3, 2.5, 0.2), normal: -up, width: 0.3, height: 0.3))
+        let other = onCenterHits(candidate(at: SIMD3(-1.0, 2.5, 0.2), normal: -up, width: 0.3, height: 0.3))
+        let score = HVACCandidateScore(total: 80, level: .high, surfaceContext: .ceiling)
+        var vents: [HVACAnnotation] = []
+        for made in [box, other] {
+            vents.append(try await editor.confirmCandidate(made, score: score, type: .supply, now: Support.date))
+            let entry = HVACAnswerEntryBuilder.confirmed(made, score: score, type: .supply, context: try room().spatialContext, projectID: projectID, roomID: roomID, date: Support.date)
+            let recorded = await HVACAnswerRecording.record(entry, projectStore: store)
+            XCTAssertEqual(recorded, .recorded)
+        }
+        try await editor.deleteHVAC(id: vents[0].id)
+        let takenBack = await HVACAnswerRecording.takeBackConfirmation(of: vents[0], projectStore: store)
+        XCTAssertEqual(takenBack, .recorded)
+        let log = try await store.loadHVACAnswerLog()
+        XCTAssertEqual(log.entries.map(\.candidateID), [other.id], "only the vent that is still saved stays confirmed")
+        XCTAssertEqual(HVACAnswerModel(log: log).answerCount, 1)
+
+        // A vent placed by hand has no confirmed answer to take back.
+        var byHand = vents[1]
+        byHand.detectionMethod = .manual
+        byHand.provenance.detectedBy = nil
+        let nothing = await HVACAnswerRecording.takeBackConfirmation(of: byHand, projectStore: store)
+        XCTAssertEqual(nothing, .ventNotFound)
+        let after = try await store.loadHVACAnswerLog()
+        XCTAssertEqual(after.entries.count, 1)
+    }
+
+    /// The candidates the list joined with a vent (`joinedWithConfirmedVent`, kept in hvac-candidates.json) come back
+    /// once that vent is gone, so a real vent beside a wrongly saved one is offered again.
+    func testTheCandidatesJoinedWithADeletedVentComeBack() throws {
+        let vent = HVACAnnotation(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(0, 2.5, 0), normal: -up), widthMeters: 0.6, heightMeters: 0.6,
+            surfaceNormal: CodableVector3(-up), detectionMethod: .visionAutomatic, userConfirmed: true, createdAt: Support.date, updatedAt: Support.date,
+            provenance: AnnotationProvenance(placementMethod: .visionProjection, classificationMethod: .userConfirmed, detectionMethod: .visionRectangle, estimated: true)
+        )
+        var joined = candidate(at: SIMD3(0.05, 2.5, 0), normal: -up, width: 0.6, height: 0.6)
+        joined.setAsideReason = .joinedWithConfirmedVent
+        joined.status = .seenNotShown
+        var tooSmall = candidate(at: SIMD3(1, 2.5, 0), normal: -up, width: 0.05, height: 0.05)
+        tooSmall.setAsideReason = .tooSmall
+        tooSmall.status = .seenNotShown
+
+        let kept = HVACConfirmedVentJoin.releasing([joined, tooSmall], vents: [vent])
+        XCTAssertEqual(kept.released, [])
+        XCTAssertEqual(kept.stillUnshown.map(\.id), [joined.id, tooSmall.id])
+
+        let gone = HVACConfirmedVentJoin.releasing([joined, tooSmall], vents: [])
+        XCTAssertEqual(gone.released.map(\.id), [joined.id])
+        XCTAssertNil(gone.released.first?.setAsideReason)
+        XCTAssertEqual(gone.released.first?.status, .stable)
+        XCTAssertEqual(gone.stillUnshown.map(\.id), [tooSmall.id])
+    }
+
+    func testTwoSpotsAreTheSameThingByTheSameTest() {
+        let diffuser = HVACResolvedSpot(center: SIMD3(0, 2.5, 0), normal: -up, widthMeters: 0.6, heightMeters: 0.6)
+        XCTAssertTrue(diffuser.isSameThing(as: HVACResolvedSpot(center: SIMD3(0.04, 2.5, 0), normal: -up, widthMeters: 0.55, heightMeters: 0.6)))
+        XCTAssertFalse(diffuser.isSameThing(as: HVACResolvedSpot(center: SIMD3(0.04, 2.4, 0), normal: SIMD3(0, 0, 1), widthMeters: 0.3, heightMeters: 0.2)))
+        XCTAssertTrue(diffuser.isSameThing(as: HVACResolvedSpot(center: SIMD3(0.2, 2.5, 0))), "a spot known only by its place")
+    }
 }

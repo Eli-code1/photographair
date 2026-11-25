@@ -59,6 +59,11 @@ public struct HVACResolvedSpot: Equatable, Sendable {
         return true
     }
 
+    /// Two spots: what is not known of `other` is left out of the test.
+    public func isSameThing(as other: HVACResolvedSpot) -> Bool {
+        isSameThing(center: other.center, normal: other.normal ?? .zero, widthMeters: other.widthMeters ?? 0, heightMeters: other.heightMeters ?? 0)
+    }
+
     public func isSameThing(as observation: HVACWorldObservation) -> Bool {
         isSameThing(center: observation.center, normal: observation.normal, widthMeters: observation.widthMeters, heightMeters: observation.heightMeters)
     }

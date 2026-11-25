@@ -286,9 +286,11 @@ final class HVACDetectionPipeline {
             rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
             suppressedSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:)) + dismissed.map(HVACResolvedSpot.init(candidate:))
         )
+        // Bug hunt 4: candidates joined with a vent that was deleted since are listed again.
+        let joins = HVACConfirmedVentJoin.releasing(saved?.unshownCandidates ?? [], vents: annotations.hvac)
         memory[room.roomID] = RoomMemory(
-            tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
-            carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry),
+            tracker: tracker, carried: (saved?.candidates ?? []) + joins.released, carriedThumbnails: saved?.thumbnails ?? [],
+            carriedUnshown: joins.stillUnshown, rules: HVACCandidateRoomRules(geometry: geometry),
             context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
             ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )

@@ -57,6 +57,27 @@ public enum HVACAnswerRecording {
         }
     }
 
+    /// Bug hunt 4: a vent the scan found (`detectedBy` names its candidate) was deleted, so its confirmation leaves
+    /// the answers and its answered picture and sidecar go too. `ventNotFound` for a vent placed by hand or saved
+    /// before the candidate was recorded with it (nothing is taken back), `recorded` when the answers are as they
+    /// should be.
+    public static func takeBackConfirmation(of vent: HVACAnnotation, projectStore: any ProjectStoring) async -> Outcome {
+        guard vent.detectionMethod == .visionAutomatic, let candidateID = vent.provenance.detectedBy?.candidateID else { return .ventNotFound }
+        guard let logStore = HVACAnswerLogStorage.logStore(for: projectStore) else { return .noAnswerStore }
+        do {
+            if let answer = try await logStore.removeHVACAnswerConfirmed(candidateID: candidateID) {
+                let roomDirectory = await projectStore.roomDirectoryURL(projectID: answer.projectID, roomID: answer.roomID)
+                if HVACAnsweredPictures.remove(answerID: answer.id, roomDirectory: roomDirectory) {
+                    AppLog.record("hvac", HVACAnsweredPictures.removedLine(entry: answer))
+                }
+            }
+            return .recorded
+        } catch {
+            AppLog.hvac.error("The answer of a deleted vent could not be taken back: \(String(describing: error), privacy: .public)")
+            return .failed
+        }
+    }
+
     /// What was learned so far, nil without an answer store or when the file cannot be read.
     public static func model(store: any ProjectStoring) async -> HVACAnswerModel? {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return nil }
