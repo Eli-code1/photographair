@@ -495,14 +495,26 @@ public enum PictureReview {
         return book.checksFoundNothing(sha256: sha) ? .send : nil
     }
 
-    public static func record(_ done: Done, directory: URL) throws {
-        guard !done.decisions.isEmpty else { return }
+    /// Task 94 (code audit SYNC-17): a book that can't be read (damaged, or written by a newer build) is set aside under
+    /// another name and a new one is started, so Done doesn't fail for good. Returns where it was set aside, nil when
+    /// the book was read as it is. A new book lets nothing go that a person hasn't decided again.
+    @discardableResult
+    public static func record(_ done: Done, directory: URL) throws -> URL? {
+        guard !done.decisions.isEmpty else { return nil }
+        var setAside: URL?
+        if SyncPeopleBook.loadIfReadable(fromDirectory: directory) == nil {
+            let book = directory.appendingPathComponent(SyncPeopleBook.fileName)
+            let aside = directory.appendingPathComponent("people-check.unreadable-\(Int(Date().timeIntervalSince1970)).json")
+            try FileManager.default.moveItem(at: book, to: aside)
+            setAside = aside
+        }
         try SyncPeopleBook.update(inDirectory: directory) { book in
             book.decisions.merge(done.decisions) { _, new in new }
             for sha in done.decisions.keys {
                 if done.chosenByThePerson.contains(sha) { book.chosenByThePerson.insert(sha) } else { book.chosenByThePerson.remove(sha) }
             }
         }
+        return setAside
     }
 
     /// The flight recorder's line at Done: counts only.
