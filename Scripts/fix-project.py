@@ -5,7 +5,7 @@ XcodeGen creates the targets' sources as synced folders. Xcode only compiles ass
 synced folder when the target HAS a Resources build phase, and XcodeGen does not create one for synced folders. Without
 it the app ships with no Assets.car (no app icon and no accent color), no privacy manifest, no Core ML models and no
 release notes, and the UI tests' bundle has none of their committed pictures (task 94: the real picture check test
-reads them from it). The unit test target gets none: its fixture is read from the source folder.
+reads them from it). The unit test target gets none: its fixture is text in a Swift file (task 100).
 
 Each target is found by its own block (`/* IndoorAirMapper */ = {`), never by its place in the file: task 95 added a
 unit test target whose id sorts first, and a search from the first target put the app's phase on it.
