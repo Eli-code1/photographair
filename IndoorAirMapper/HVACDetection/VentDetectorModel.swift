@@ -38,6 +38,8 @@ final class VentDetectorModel: @unchecked Sendable {
                 AppLog.record("hvac", "vent detector model loaded ms=\(Int(milliseconds.rounded())) inBackground=true practicePrediction=true")
             case .failure(let error):
                 AppLog.record("hvac", "vent detector model unavailable: \(String(describing: error).prefix(160))")
+                // Audit PIPE-9: the scan outlines what the rectangle search finds, as before build 96.
+                HVACVentModelAvailability.hasFailedToLoad = true
             }
         }
     )

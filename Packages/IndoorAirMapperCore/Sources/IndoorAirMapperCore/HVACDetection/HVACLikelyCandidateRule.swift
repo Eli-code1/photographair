@@ -66,8 +66,9 @@ public enum HVACLikelyCandidateRule {
     /// only at its cutoff, `HVACDetectorSettings.minimumConfidence`). Apple's rectangle search alone outlines nothing.
     /// With the vent model switched off (Settings > Diagnostics, Developer) nothing new is outlined during the scan;
     /// the list after the scan is unchanged either way.
+    /// Audit PIPE-9: when the vent model failed to load, the rectangle search outlines alone, as before build 96.
     static func modelAgrees(_ candidate: HVACCandidate) -> Bool {
-        candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumModelSightingsForOutline
+        HVACVentModelAvailability.hasFailedToLoad || candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumModelSightingsForOutline
     }
 
     /// Task 60: the detector saw it at least `minimumDetectorSightings` times with a best
