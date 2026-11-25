@@ -315,6 +315,12 @@ public actor InMemoryProjectStore: ProjectStoring {
     public func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws {
         try updateRoom(projectID: projectID, roomID: roomID) { state in
             guard var aside = state.setAside else { return }
+            // Review finding 1: the room's scan files are cleared only while the scan is still set aside.
+            if aside.geometry != nil || !aside.artifacts.isEmpty || aside.candidateThumbnails != nil || !aside.photos.isEmpty {
+                state.geometry = nil
+                for kind in SetAsideScanFiles.artifacts { state.artifacts[kind] = nil }
+                state.candidateThumbnails = [:]
+            }
             if let geometry = aside.geometry { state.geometry = geometry }
             for (kind, data) in aside.artifacts { state.artifacts[kind] = data }
             if let thumbnails = aside.candidateThumbnails { state.candidateThumbnails = thumbnails }

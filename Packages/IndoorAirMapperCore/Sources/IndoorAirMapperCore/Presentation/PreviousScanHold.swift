@@ -47,9 +47,8 @@ public enum PreviousScanHold {
     /// or its annotations can't be read, or the files can't be moved: then the capture must not remove anything.
     /// A scan that is still set aside (a put back that failed earlier) is put back first.
     public static func setAside(store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date) async throws -> SetAsideScan? {
-        if await record(store: store, projectID: projectID, roomID: roomID) != nil {
+        if await store.setAsideScanRecord(projectID: projectID, roomID: roomID) != nil {
             _ = try await putBack(store: store, projectID: projectID, roomID: roomID, at: date)
-            try await store.dropSetAsideScan(projectID: projectID, roomID: roomID)
         }
         let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
         let geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
@@ -80,13 +79,22 @@ public enum PreviousScanHold {
     /// called again after it stopped half way: every step is done only once.
     @discardableResult
     public static func putBack(store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date) async throws -> SetAsideScan? {
-        guard let held = await record(store: store, projectID: projectID, roomID: roomID) else { return nil }
-        try await store.deleteGeometry(projectID: projectID, roomID: roomID)
-        for kind in artifacts {
-            try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
-        }
-        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
+        guard let data = await store.setAsideScanRecord(projectID: projectID, roomID: roomID) else { return nil }
+        // Review finding 1: the store clears what the failed capture wrote only while the scan is still set aside, so a
+        // put back done again keeps the scan it restored.
         try await store.putBackSetAsideScan(projectID: projectID, roomID: roomID)
+        guard let held = try? JSONCoding.decoder().decode(SetAsideScan.self, from: data) else {
+            // Review finding 13: a record that can't be read still gives the files back. A room model is a scan.
+            AppLog.record("scan", "a set-aside record could not be read; its files are back")
+            if try await store.loadGeometry(projectID: projectID, roomID: roomID) != nil {
+                _ = try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
+                    room.scanStatus = .complete
+                    room.updatedAt = date
+                }
+            }
+            try await store.dropSetAsideScan(projectID: projectID, roomID: roomID)
+            return SetAsideScan(setAsideAt: date, scanStatus: .complete, geometrySource: nil, scanCompletedAt: nil, vents: [], photos: [])
+        }
         if !held.vents.isEmpty || !held.photos.isEmpty {
             var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
             let vents = Set(annotations.hvac.map(\.id)), photos = Set(annotations.photos.map(\.id))
@@ -130,12 +138,14 @@ public enum PreviousScanHold {
             guard let rooms = try? await store.roomSummaries(projectID: project.project.id) else { continue }
             for summary in rooms {
                 let room = summary.room
-                guard let held = await record(store: store, projectID: room.projectID, roomID: room.id) else { continue }
+                guard await store.setAsideScanRecord(projectID: room.projectID, roomID: room.id) != nil else { continue }
+                // Review finding 13: a record that can't be read is put back too.
+                let held = await record(store: store, projectID: room.projectID, roomID: room.id)
                 do {
-                    switch atLaunch(room: room, record: held) {
+                    switch held.map({ atLaunch(room: room, record: $0) }) ?? .putBack {
                     case .putBack:
                         try await putBack(store: store, projectID: room.projectID, roomID: room.id, at: date)
-                        AppLog.record("scan", "at launch the earlier scan of a room is back room=\(room.id.uuidString.prefix(8)) vents=\(held.vents.count)")
+                        AppLog.record("scan", "at launch the earlier scan of a room is back room=\(room.id.uuidString.prefix(8)) vents=\(held?.vents.count ?? 0)")
                     case .drop:
                         try await drop(store: store, projectID: room.projectID, roomID: room.id)
                         AppLog.record("scan", "at launch the scan before a saved scan is dropped room=\(room.id.uuidString.prefix(8))")

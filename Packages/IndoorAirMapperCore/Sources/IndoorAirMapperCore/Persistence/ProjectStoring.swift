@@ -100,8 +100,9 @@ public protocol ProjectStoring: Sendable {
     func setAsideScan(photos: [String], record: Data, projectID: UUID, roomID: UUID) async throws
     /// The record of the scan set aside, nil when none is.
     func setAsideScanRecord(projectID: UUID, roomID: UUID) async -> Data?
-    /// Moves what was set aside back into the room, over what is there under the same names. The record stays until
-    /// `dropSetAsideScan`, so a put back that stops half way can be done again.
+    /// Moves what was set aside back into the room. While anything of the scan is still set aside, the room's own scan
+    /// files (what a capture that saved nothing wrote) go first; once everything is back, it changes nothing. The
+    /// record stays until `dropSetAsideScan`, so a put back that stops half way can be done again.
     func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws
     /// Deletes what is set aside, with its record.
     func dropSetAsideScan(projectID: UUID, roomID: UUID) async throws

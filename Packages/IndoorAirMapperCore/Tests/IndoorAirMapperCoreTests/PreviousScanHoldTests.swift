@@ -249,4 +249,90 @@ class PreviousScanHoldTests: ProjectStoreTestCase {
     func testTheFolderIsHiddenSoExportsAndSendingNeverSeeIt() {
         XCTAssertTrue(SetAsideScanFiles.folder.hasPrefix("."))
     }
+    // MARK: - Review of task 91
+
+    func testARetriedPutBackKeepsTheScanItRestored() async throws {
+        // Review finding 1: the files were moved back, then writing annotations.json or room.json failed on a full
+        // iPad, and the record stayed. The retry deleted the restored scan before finding nothing to move.
+        for store in stores() {
+            let room = try await scannedRoom(in: store)
+            _ = try await beginNewScan(room)
+            try await store.putBackSetAsideScan(projectID: room.projectID, roomID: room.roomID)
+
+            let back = try await PreviousScanHold.putBack(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(90))
+
+            XCTAssertNotNil(back, "\(store)")
+            let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(geometry, room.geometry, "\(store)")
+            let map = await store.loadArtifact(.worldMap, projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(map, Data([2]))
+            let thumbnail = await store.loadCandidateThumbnail(candidateID: candidateID, projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(thumbnail, Data([9]))
+            let record = try await store.loadRoom(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(record.scanStatus, .complete)
+        }
+    }
+
+    func testAnEmptyFolderLeftByAFailedSettingAsideDoesNotBlockTheRoom() async throws {
+        // Review finding 2: the folder was made, the record could not be written, and every later scan of the room
+        // failed with "a scan is already set aside".
+        let folder = root.appendingPathComponent("empty", isDirectory: true)
+        let store = ProjectStore(rootDirectory: folder)
+        let room = try await scannedRoom(in: store)
+        let maybeFolder = await store.roomDirectoryURL(projectID: room.projectID, roomID: room.roomID)
+        let roomFolder = try XCTUnwrap(maybeFolder)
+        try FileManager.default.createDirectory(at: roomFolder.appendingPathComponent(SetAsideScanFiles.folder), withIntermediateDirectories: false)
+
+        let setAside = try await PreviousScanHold.setAside(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(60))
+
+        XCTAssertNotNil(setAside)
+        let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+        XCTAssertNil(geometry, "the scan is set aside")
+    }
+
+    func testASettingAsideThatStopsHalfWayLeavesTheScanInPlace() async throws {
+        // Review finding 8: a rename that failed in the middle left some files in the folder, and the put back then
+        // deleted the ones that were never moved.
+        let folder = root.appendingPathComponent("halfway", isDirectory: true)
+        let store = ProjectStore(rootDirectory: folder)
+        let room = try await scannedRoom(in: store)
+        let maybeFolder = await store.roomDirectoryURL(projectID: room.projectID, roomID: room.roomID)
+        let roomFolder = try XCTUnwrap(maybeFolder)
+        let aside = roomFolder.appendingPathComponent(SetAsideScanFiles.folder, isDirectory: true)
+        // The candidate pictures folder moves last; a folder that can't be written to can't be moved to another
+        // folder, so that move fails after the room model and the scan's files were moved.
+        let thumbnails = roomFolder.appendingPathComponent("candidate-thumbnails", isDirectory: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: thumbnails.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: thumbnails.path) }
+
+        do {
+            _ = try await PreviousScanHold.setAside(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(60))
+            XCTFail("expected the setting aside to fail")
+        } catch {}
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: thumbnails.path)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: aside.path), "nothing is left half set aside")
+        let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+        XCTAssertEqual(geometry, room.geometry)
+        let map = await store.loadArtifact(.worldMap, projectID: room.projectID, roomID: room.roomID)
+        XCTAssertEqual(map, Data([2]))
+    }
+
+    func testARecordThatCannotBeReadStillGivesTheFilesBack() async throws {
+        // Review finding 13: a record that did not decode hid the scan for good.
+        for store in stores() {
+            let room = try await scannedRoom(in: store)
+            try await store.setAsideScan(photos: [], record: Data("not a record".utf8), projectID: room.projectID, roomID: room.roomID)
+            _ = try await ScanRules.removePreviousScan(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(60))
+
+            _ = try await PreviousScanHold.putBack(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(90))
+
+            let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(geometry, room.geometry, "\(store)")
+            let record = try await store.loadRoom(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(record.scanStatus, .complete, "a room model is a scan")
+            let left = await store.setAsideScanRecord(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertNil(left)
+        }
+    }
 }

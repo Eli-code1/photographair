@@ -737,7 +737,7 @@ final class ScanFlowModel {
             await previous?.value
             await removal?.value
             // Task 91: what is set aside on disk is the truth, also when this flow ended while it was being set aside.
-            guard await PreviousScanHold.record(store: store, projectID: projectID, roomID: roomID) != nil else { return }
+            guard await store.setAsideScanRecord(projectID: projectID, roomID: roomID) != nil else { return }
             self.setAside = nil
             await pipeline.dropScan(of: roomID)
             await HVACScanMarkStore.flush()
@@ -899,15 +899,17 @@ final class ScanFlowModel {
                 guard phase == .processing else { return }
             }
             let saver = ScanResultSaver(store: store)
-            let location = RoomLocationRecorder.shared.takeFix(for: locationAttemptID)
-            locationAttemptID = nil
-            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date(), location: location)
+            let capturedAt = Date()
             // Task 91 (audit H1): RoomPlan hands over an empty room, without an error, when it saw too little. With a scan
-            // set aside that is a capture that saved nothing: the scan before comes back (`fail` puts it back).
-            if setAside != nil, ScanRules.foundNoRoom(summary.geometry) {
+            // set aside that is a capture that saved nothing: the scan before comes back (`fail` puts it back). Review
+            // finding 10: asked before the save, so the app ending meanwhile can't leave the empty scan as the newer one.
+            if setAside != nil, ScanRules.foundNoRoom(ScanResultSaver.geometry(of: result, capturedAt: capturedAt)) {
                 AppLog.record("scan", "the new scan found no walls and no floor, so the earlier scan comes back")
                 throw ScanFailureCause.notEnoughScanned.scanError
             }
+            let location = RoomLocationRecorder.shared.takeFix(for: locationAttemptID)
+            locationAttemptID = nil
+            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: capturedAt, location: location)
             // The room has a scan now: it is no longer one that "Scan as New Room" made for nothing.
             roomWasCreatedForThisScan = false
             // Task b119, task 91: the new scan is saved, so the one before it and the vents tapped in it go for good.
