@@ -37,7 +37,7 @@ public enum SyncText {
             case .notSetUp: return "Sync is not set up in this build"
             }
         case .sending(let filesLeft): return "Sending, " + filesLeftText(filesLeft)
-        case .tryingAgain(let filesLeft): return filesLeftText(filesLeft) + ", trying again soon"
+        case .tryingAgain(let filesLeft): return filesLeft == 0 ? stoppedLine : filesLeftText(filesLeft) + ", trying again soon"
         case .everythingSent: return "Everything sent"
         case .labRefused: return labRefusedLine
         case .picturesWaitForCheck(let count): return PictureCheckReminder.settingsLine(waiting: count)
@@ -62,6 +62,9 @@ public enum SyncText {
 
     /// The person's answer: sending is off.
     public static let notSendingLine = "Not sending to the lab"
+
+    /// Task 99 (audit TEST-6): the last run stopped before it knew how many files were left (the key refused, no answer).
+    public static let stoppedLine = "The last send didn't finish, so the iPad will try again."
 
     /// Task 87: the last send was refused by the lab.
     public static let labRefusedLine = "The lab didn't take the last send, so the iPad will try again."
@@ -108,7 +111,7 @@ public enum SyncText {
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
-               .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused,
+               .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .tryingAgain(filesLeft: 0), .everythingSent, .labRefused,
                .picturesWaitForCheck(count: 1), .picturesWaitForCheck(count: 36)].map(statusLine)
     }
 }

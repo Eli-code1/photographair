@@ -64,6 +64,37 @@ final class SettingsUITests: XCTestCase {
     /// has the status line with the last sent line under it, and the two switches off. No Sync now
     /// (the owner, 2026-10-27). The store is a temporary one on disk with no projects, so everything is sent once the
     /// device row is in.
+    /// Task 99 (audit TEST-6): a key the lab refuses (401, 403) and no connection stop the run at its first request,
+    /// before the files are counted. The status line says the send didn't finish, never "Everything sent".
+    func testAKeyTheLabRefusesSaysTheSendDidNotFinish() {
+        assertARunThatStopsSaysSo(answer: "401")
+    }
+
+    func testAKeyTheLabForbidsSaysTheSendDidNotFinish() {
+        assertARunThatStopsSaysSo(answer: "403")
+    }
+
+    func testNoConnectionSaysTheSendDidNotFinish() {
+        assertARunThatStopsSaysSo(answer: "offline")
+    }
+
+    private func assertARunThatStopsSaysSo(answer: String, file: StaticString = #filePath, line: UInt = #line) {
+        let app = launch(extraArguments: ["-seedDemoProject", "-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabAnswers", answer, "-uiTestingStubShowsSends"])
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitUntilExists(timeout: 5), file: file, line: line)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The last send didn't finish, so the iPad will try again."), on: status, timeout: 20),
+                      "\(answer): \(status.label)", file: file, line: line)
+        // Drawn fresh: the stub was asked, and nothing was put or appended.
+        app.navigationBars.buttons.firstMatch.tap()
+        element("projects.settingsButton", in: app).tap()
+        let requests = element("settings.syncStubRequests", in: app)
+        app.scrollGently(to: requests, in: app)
+        XCTAssertTrue(requests.waitUntilExists(timeout: 5), file: file, line: line)
+        XCTAssertFalse(requests.label.hasPrefix("requests=0"), "\(answer): the run asked the lab", file: file, line: line)
+        XCTAssertEqual(element("settings.syncStubSends", in: app).label, "rooms=0 projects=0 roomRows=0", answer, file: file, line: line)
+    }
+
     func testSyncWithAKeyShowsTheStatusAndTheRows() {
         let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key"])
         element("projects.settingsButton", in: app).tap()

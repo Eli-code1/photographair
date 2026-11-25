@@ -97,7 +97,13 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(SyncStatus(hold: .noConnection, filesLeft: 4, isSending: false, failedBefore: false), .held(.noConnection, filesLeft: 4))
         XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: true, failedBefore: false), .sending(filesLeft: 4))
         XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true), .tryingAgain(filesLeft: 4))
-        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true), .everythingSent)
+        // Task 99 (audit TEST-6): a run that stopped before it counted the files (the key refused at the first
+        // request, no connection) has 0 files left, and that never reads as "Everything sent".
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true), .tryingAgain(filesLeft: 0))
+        XCTAssertEqual(SyncStatus(hold: .noConnection, filesLeft: 0, isSending: false, failedBefore: true), .tryingAgain(filesLeft: 0))
+        XCTAssertEqual(SyncText.statusLine(.tryingAgain(filesLeft: 0)), "The last send didn't finish, so the iPad will try again.")
+        XCTAssertEqual(SyncText.statusLine(.tryingAgain(filesLeft: 7)), "7 files left, trying again soon")
+        XCTAssertTrue(SyncText.allTexts.contains(SyncText.statusLine(.tryingAgain(filesLeft: 0))))
     }
 
     /// Task 87: the lab refused the last send. The line says so until a send goes through.

@@ -4,14 +4,45 @@ import Foundation
 /// UI tests only (`-uiTestingLabKeyKey <key>`): answers every request like a LabKey that accepted
 /// it, so the Settings section can be shown with a key and nothing reaches the network.
 /// With `-uiTestingLabRefusesRows` every list refuses its rows (task 87), so the status line can
-/// be seen saying so.
+/// be seen saying so. Task 99 (audit TEST-6): with `-uiTestingLabAnswers 401` (or `403`) every request is
+/// refused as a key the lab doesn't accept, with `-uiTestingLabAnswers offline` no request gets an answer;
+/// a look (PROPFIND) finds only what was put before; and every request is counted by method and list.
 final class SyncUITestStub: URLProtocol {
     static let refusesRowsArgument = "-uiTestingLabRefusesRows"
     /// Task b85a: Settings shows what the stub was sent (`summary`), for the UI test of a room that stays.
     static let showsSendsArgument = "-uiTestingStubShowsSends"
+    static let answersArgument = "-uiTestingLabAnswers"
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var putPaths: [String] = []
+    /// Task 99: the method of every request, and the list of every row sent, in order.
+    nonisolated(unsafe) private static var methods: [String] = []
+    nonisolated(unsafe) private static var rowLists: [String] = []
+
+    /// "requests=3 GET=1 POST=1 PUT=1": every request the stub was sent, by method ("requests=0" when none).
+    static var requestsSummary: String {
+        let sent = lock.withLock { methods }
+        let counts = Dictionary(sent.map { ($0, 1) }, uniquingKeysWith: +)
+        return (["requests=\(sent.count)"] + counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }).joined(separator: " ")
+    }
+
+    /// "Devices=1 RoomVersions=2": how many rows went to each list ("rows=0" when none).
+    static var listsSummary: String {
+        let lists = lock.withLock { rowLists }
+        guard !lists.isEmpty else { return "rows=0" }
+        let counts = Dictionary(lists.map { ($0, 1) }, uniquingKeysWith: +)
+        return counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: " ")
+    }
+
+    /// What `-uiTestingLabAnswers` asks for: a status for every request, or no answer at all.
+    private enum Forced { case status(Int), offline }
+    private static var forced: Forced? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: answersArgument), arguments.indices.contains(index + 1) else { return nil }
+        let value = arguments[index + 1]
+        if value == "offline" { return .offline }
+        return Int(value).map(Forced.status)
+    }
     /// Task 94 (code audit TEST-6): the rooms named in the rows the stub was sent, so "nothing of the room reached the
     /// lab" sees rows too, not only files.
     nonisolated(unsafe) private static var rowRoomIDs: Set<String> = []
@@ -32,16 +63,37 @@ final class SyncUITestStub: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        if request.httpMethod == "PUT", let path = request.url?.path {
+        let method = request.httpMethod ?? "GET"
+        Self.lock.withLock { Self.methods.append(method) }
+        switch Self.forced {
+        case .offline:
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        case .status(let status):
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("{}".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        case nil:
+            break
+        }
+        if method == "PUT", let path = request.url?.path {
             Self.lock.withLock { Self.putPaths.append(path) }
         }
-        if request.httpMethod == "POST", request.url?.path.hasSuffix("insertRows.api") == true, let body = Self.body(of: request),
+        if method == "POST", request.url?.path.hasSuffix("insertRows.api") == true, let body = Self.body(of: request),
            let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any], let rows = object["rows"] as? [[String: Any]] {
             let rooms = rows.compactMap { $0["roomID"] as? String }
-            Self.lock.withLock { Self.rowRoomIDs.formUnion(rooms) }
+            let list = object["queryName"] as? String ?? "unknown"
+            Self.lock.withLock {
+                Self.rowRoomIDs.formUnion(rooms)
+                Self.rowLists += Array(repeating: list, count: rows.count)
+            }
         }
-        let refuses = request.httpMethod == "POST" && ProcessInfo.processInfo.arguments.contains(Self.refusesRowsArgument)
-        let status = request.httpMethod == "PUT" ? 201 : refuses ? 400 : 200
+        let refuses = method == "POST" && ProcessInfo.processInfo.arguments.contains(Self.refusesRowsArgument)
+        // Task 99: a look finds a file only when it was put (207), like the lab; before, every look said "there".
+        let looked = method == "PROPFIND" ? (Self.lock.withLock { Self.putPaths.contains(request.url?.path ?? "") } ? 207 : 404) : nil
+        let status = looked ?? (method == "PUT" ? 201 : refuses ? 400 : 200)
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         // Task 87: whoami.api hands out a token, like the lab's LabKey.
