@@ -25,6 +25,14 @@ final class HVACCandidateReviewModel {
     /// Bug hunt 9: counts every Vent, Not a Vent and Bring Back, so a refresh that read the list before one of them
     /// does not put back a row that was just answered.
     @ObservationIgnored private var answersGiven = 0
+    /// Review 2, M3: a refresh was dropped while an answer was saved; it runs once when the answer is done.
+    @ObservationIgnored private var refreshWanted = false
+
+    private func refreshIfWanted() {
+        guard refreshWanted else { return }
+        refreshWanted = false
+        Task { await refreshCandidates() }
+    }
     var errorMessage: String?
     /// Thumbnails by candidate. A candidate missing here has none (older data).
     private(set) var pictures: [UUID: HVACCandidatePicture] = [:]
@@ -152,7 +160,11 @@ final class HVACCandidateReviewModel {
     /// marks and the pictures are read again; the room's alignment was settled by `load`, so it is
     /// not checked again here (the scan flow runs its own check on that screen).
     func refreshCandidates() async {
-        guard state == .loaded, savingCandidateID == nil else { return }
+        guard state == .loaded else { return }
+        guard savingCandidateID == nil else {
+            refreshWanted = true
+            return
+        }
         let answeredBefore = answersGiven
         do {
             let candidates = try await pipeline.loadCandidates(projectID: projectID, roomID: roomID)
@@ -163,7 +175,11 @@ final class HVACCandidateReviewModel {
             let marks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
             let tappedSetAside = await pipeline.markedSetAside(markedIDs, projectID: projectID, roomID: roomID)
             // Bug hunt 9: an answer given while this read ran makes it stale; the next refresh reads again.
-            guard savingCandidateID == nil, answersGiven == answeredBefore else { return }
+            guard savingCandidateID == nil, answersGiven == answeredBefore else {
+                refreshWanted = true
+                if savingCandidateID == nil { refreshIfWanted() }
+                return
+            }
             annotations = loaded
             dismissedCandidates = dismissed
             scanMarks = marks
@@ -236,7 +252,7 @@ final class HVACCandidateReviewModel {
         }
         savingCandidateID = row.id
         answersGiven += 1
-        defer { savingCandidateID = nil }
+        defer { savingCandidateID = nil; refreshIfWanted() }
         // Bug hunt 9: a candidate a vent was already saved from is not saved again (a stale row, a second tap).
         if let already = await editor.current.ventSaved(fromCandidate: row.id) {
             AppLog.record("hvac", "candidate already saved candidate=\(row.id.uuidString.prefix(8)) vent=\(already.id.uuidString.prefix(8))")
@@ -303,7 +319,7 @@ final class HVACCandidateReviewModel {
         guard savingCandidateID == nil, row.rejectedBefore == nil else { return false }
         savingCandidateID = row.id
         answersGiven += 1
-        defer { savingCandidateID = nil }
+        defer { savingCandidateID = nil; refreshIfWanted() }
         let now = Date()
         // Task b119: the row keeps its place and its picture, crossed out.
         let picture = pictures[row.id]
@@ -336,7 +352,7 @@ final class HVACCandidateReviewModel {
         guard savingCandidateID == nil, let rejectionID = row.rejectedBefore else { return false }
         savingCandidateID = row.id
         answersGiven += 1
-        defer { savingCandidateID = nil }
+        defer { savingCandidateID = nil; refreshIfWanted() }
         var candidate: HVACCandidate
         do {
             candidate = try await editor.restoreRejectedCandidate(id: rejectionID) ?? row.candidate
@@ -372,7 +388,7 @@ final class HVACCandidateReviewModel {
         guard savingCandidateID == nil, dismissedCandidates.contains(where: { $0.id == row.id }) else { return false }
         savingCandidateID = row.id
         answersGiven += 1
-        defer { savingCandidateID = nil }
+        defer { savingCandidateID = nil; refreshIfWanted() }
         await pipeline.bringBackDismissed(row.candidate, projectID: projectID, roomID: roomID)
         await answers.removeRejectionDuringScan(of: row.id)
         broughtBackIDs.insert(row.id)
