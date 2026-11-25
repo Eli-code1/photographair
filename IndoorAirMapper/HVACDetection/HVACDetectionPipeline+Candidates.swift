@@ -86,7 +86,7 @@ extension HVACDetectionPipeline {
         roomMemory.tracker.suppress(HVACResolvedSpot(candidate: candidate))
         roomMemory.carried.removeAll { $0.id == candidate.id }
         // Audit VENT-7: its parts and second sightings go with it.
-        for sibling in HVACCandidateSelection.foldedInto(candidate, among: roomMemory.listed) {
+        for sibling in HVACCandidateSelection.foldedInto(candidate, among: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked) {
             roomMemory.tracker.remove(candidateID: sibling.id)
             roomMemory.carried.removeAll { $0.id == sibling.id }
         }
@@ -225,7 +225,7 @@ extension HVACDetectionPipeline {
             roomMemory.tracker.suppress(HVACResolvedSpot(candidate: row.candidate))
             roomMemory.carried.removeAll { $0.id == candidateID }
             // Audit VENT-7: the candidates the list folded into this row are settled with it.
-            for sibling in HVACCandidateSelection.foldedInto(row.candidate, among: roomMemory.listed) {
+            for sibling in HVACCandidateSelection.foldedInto(row.candidate, among: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked) {
                 roomMemory.tracker.remove(candidateID: sibling.id)
                 roomMemory.carried.removeAll { $0.id == sibling.id }
             }

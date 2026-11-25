@@ -431,7 +431,7 @@ final class VentAuditFixTests: XCTestCase {
         let elsewhere = inCeiling(x: 1.5, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
         let row = try XCTUnwrap(HVACCandidateSelection.select([left, right, elsewhere], rules: nil).kept.first { $0.id == left.id })
         XCTAssertEqual(row.widthMeters, 0.32, accuracy: 0.005, "the row is the whole register")
-        XCTAssertEqual(HVACCandidateSelection.foldedInto(row, among: [left, right, elsewhere]).map(\.id), [right.id])
+        XCTAssertEqual(HVACCandidateSelection.foldedInto(row, among: [left, right, elsewhere], rules: nil).map(\.id), [right.id])
     }
 
     // MARK: PIPE-5. A measurement's tap target is a thin box along its line

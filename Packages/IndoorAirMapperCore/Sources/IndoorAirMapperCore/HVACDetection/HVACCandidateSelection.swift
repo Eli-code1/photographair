@@ -47,12 +47,40 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         self.behindFurniture = behindFurniture
     }
 
-    /// Audit VENT-7: the other candidates the list folded into `row` (its parts, the same thing seen again): the same
-    /// thing as the row by `HVACResolvedSpot`. Settling the row (Vent, Not a Vent, the X) settles them too, so a
-    /// sibling part does not come back as a candidate of its own.
-    public static func foldedInto(_ row: HVACCandidate, among candidates: [HVACCandidate]) -> [HVACCandidate] {
-        let spot = HVACResolvedSpot(candidate: row)
-        return candidates.filter { $0.id != row.id && spot.isSameThing(as: $0) }
+    /// Audit VENT-7: the other candidates the list folded into `row` (its parts, the same thing seen again, the tile
+    /// around it). Settling the row (Vent, Not a Vent, the X) settles them too, so a sibling part does not come back as
+    /// a candidate of its own. Task 87 review 3, N1: only what this selection itself set aside as a part of, the same
+    /// as, or the tile around another, never a kept row and never a candidate the person tapped; of those, the ones
+    /// whose center lies in the row's rectangle (give or take `nestingToleranceMeters`) or within
+    /// `sameThingDistanceMeters` of its center.
+    public static func foldedInto(_ row: HVACCandidate, among candidates: [HVACCandidate], rules: HVACCandidateRoomRules?, marked: Set<UUID> = []) -> [HVACCandidate] {
+        let selection = select(candidates, rules: rules, marked: marked)
+        let whole = selection.kept.first { $0.id == row.id } ?? row
+        let keptIDs = Set(selection.kept.map(\.id))
+        let folding: Set<HVACCandidateSetAsideReason> = [.partOfAnother, .sameAsAnother, .ceilingTileAroundAnother]
+        let ids = selection.setAside.filter { item in
+            item.candidate.id != row.id && folding.contains(item.reason) && !marked.contains(item.candidate.id)
+                && !keptIDs.contains(item.candidate.id) && lies(item.candidate.center.simd, in: whole)
+        }.map(\.candidate.id)
+        return candidates.filter { ids.contains($0.id) }
+    }
+
+    /// Whether `point` lies in `row`'s rectangle in its plane, give or take `nestingToleranceMeters`, or within
+    /// `sameThingDistanceMeters` of its center. Off the plane it may be as far as `sameThingDistanceMeters`.
+    static func lies(_ point: SIMD3<Float>, in row: HVACCandidate) -> Bool {
+        let offset = point - row.center.simd
+        if simd_length(offset) <= HVACDetectionConstants.sameThingDistanceMeters { return true }
+        guard simd_length(row.normal.simd) > .ulpOfOne else { return false }
+        let normal = simd_normalize(row.normal.simd)
+        guard abs(simd_dot(offset, normal)) <= HVACDetectionConstants.sameThingDistanceMeters else { return false }
+        let tolerance = HVACDetectionConstants.nestingToleranceMeters
+        guard let direction = row.widthDirection?.simd, simd_length(direction) > .ulpOfOne,
+              case let height = simd_cross(normal, simd_normalize(direction)), simd_length(height) > .ulpOfOne else {
+            let inPlane = offset - normal * simd_dot(offset, normal)
+            return simd_length(inPlane) <= max(row.widthMeters, row.heightMeters) / 2 + tolerance
+        }
+        return abs(simd_dot(offset, simd_normalize(direction))) <= row.widthMeters / 2 + tolerance
+            && abs(simd_dot(offset, simd_normalize(height))) <= row.heightMeters / 2 + tolerance
     }
 
     public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?, marked: Set<UUID> = []) -> HVACCandidateSelection {
