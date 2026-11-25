@@ -95,6 +95,19 @@ public enum HVACThumbnailGeometry {
     /// JPEG encoding costs a few milliseconds each; the best rectangles of a frame come first.
     public static let maximumEncodesPerFrame = 4
 
+    /// Bug hunt 2: which candidates of a frame get a picture, in order: the vent model's boxes first (its
+    /// confidence, 0.5 to 0.95, is not comparable with the rectangle search's, usually 1), each search's by its own
+    /// confidence, at most `maximumEncodesPerFrame`. Indices into `candidates`.
+    public static func encodeOrder(of candidates: [HVACImageCandidate]) -> [Int] {
+        let ranked = candidates.indices.sorted { a, b in
+            let aBox = candidates[a].source == .detector, bBox = candidates[b].source == .detector
+            if aBox != bBox { return aBox }
+            if candidates[a].visionConfidence != candidates[b].visionConfidence { return candidates[a].visionConfidence > candidates[b].visionConfidence }
+            return a < b
+        }
+        return Array(ranked.prefix(maximumEncodesPerFrame))
+    }
+
     /// The bounding box of the rectangle, grown by `expansionFraction` of its width and height on
     /// each side and clamped to the image. Nil for a degenerate rectangle or image.
     public static func crop(for candidate: HVACImageCandidate, imageWidth: Int, imageHeight: Int) -> HVACThumbnailCrop? {

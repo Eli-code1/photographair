@@ -84,4 +84,56 @@ final class VentBugHuntTests: XCTestCase {
         guard case .kept(let register) = try verdict(up) else { return XCTFail("kept") }
         XCTAssertEqual(register.surface, .floor, "review C's floor register stays on the floor")
     }
+
+    // MARK: 2. Every vent model box gets its own picture
+
+    private func sighting(_ center: SIMD3<Float>, normal: SIMD3<Float>, width: Float = 0.30, height: Float = 0.12, source: HVACCandidateSource = .rectangle, time: TimeInterval = 0) -> HVACWorldObservation {
+        var made = HVACWorldObservation(center: center, normal: simd_normalize(normal), widthMeters: width, heightMeters: height, planeFitErrorMeters: 0.001, visionConfidence: source == .detector ? 0.6 : 1, timestamp: time, widthDirection: SIMD3(0, 0, 1))
+        made.source = source
+        if source == .detector { made.boxSource = .detectorPlane }
+        return made
+    }
+
+    func testTheTrackerSaysWhichCandidateItJoinedASightingTo() throws {
+        var tracker = HVACCandidateTracker()
+        let first = try XCTUnwrap(tracker.ingest(sighting(SIMD3(0, 2.5, 0), normal: -up)))
+        XCTAssertEqual(tracker.ingest(sighting(SIMD3(0.02, 2.5, 0), normal: -up, time: 1)), first, "the same vent")
+        // A grille on the wall 15 cm from it, facing another way: its own candidate, not the nearest one.
+        let other = try XCTUnwrap(tracker.ingest(sighting(SIMD3(-0.13, 2.4, 0), normal: intoRoom, time: 2)))
+        XCTAssertNotEqual(other, first)
+        XCTAssertEqual(Set(tracker.candidates.map(\.id)), [first, other])
+        // Dropped: near a spot that was dealt with, or not finite.
+        tracker.suppress(center: SIMD3(1, 1, 1))
+        XCTAssertNil(tracker.ingest(sighting(SIMD3(1, 1, 1), normal: intoRoom)))
+        XCTAssertNil(tracker.ingest(sighting(SIMD3(.nan, 1, 1), normal: intoRoom)))
+    }
+
+    func testAPictureIsKeptForTheCandidateItWasTakenOf() throws {
+        var cache = HVACCandidateCropCache<String>()
+        let vent = UUID(), poster = UUID()
+        cache.storeBest("vent", quality: 0.6, for: vent)
+        cache.storeBest("poster", quality: 1, for: poster)
+        XCTAssertEqual(cache.crop(for: vent), "vent", "a rectangle's higher confidence elsewhere does not take its place")
+        cache.storeBest("vent, worse", quality: 0.5, for: vent)
+        XCTAssertEqual(cache.crop(for: vent), "vent")
+        cache.storeBest("vent, better", quality: 0.7, for: vent)
+        XCTAssertEqual(cache.crop(for: vent), "vent, better")
+        cache.store("training crop", for: poster)
+        XCTAssertEqual(cache.crop(for: poster), "training crop")
+        cache.storeBest("not finite", quality: .nan, for: vent)
+        XCTAssertEqual(cache.crop(for: vent), "vent, better")
+    }
+
+    /// A frame with 5 rectangles of the rectangle search (confidence 1) and one box of the vent model (0.6): the box
+    /// gets one of the 4 pictures of the frame, first.
+    func testTheVentModelsBoxesArePicturedFirst() {
+        func box(_ confidence: Float, _ source: HVACCandidateSource) -> HVACImageCandidate {
+            var made = HVACImageCandidate(topLeft: CGPoint(x: 0.1, y: 0.1), topRight: CGPoint(x: 0.2, y: 0.1), bottomRight: CGPoint(x: 0.2, y: 0.2), bottomLeft: CGPoint(x: 0.1, y: 0.2), visionConfidence: confidence)
+            made.source = source
+            return made
+        }
+        let frame = [box(1, .rectangle), box(0.9, .rectangle), box(1, .rectangle), box(0.95, .rectangle), box(0.6, .detector), box(1, .rectangle), box(0.7, .detector)]
+        XCTAssertEqual(HVACThumbnailGeometry.encodeOrder(of: frame), [6, 4, 0, 2])
+        XCTAssertEqual(HVACThumbnailGeometry.encodeOrder(of: Array(frame.prefix(2))), [0, 1])
+    }
 }

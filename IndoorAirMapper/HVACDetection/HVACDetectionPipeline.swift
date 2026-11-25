@@ -442,7 +442,8 @@ final class HVACDetectionPipeline {
                 }
                 continue
             }
-            roomMemory.tracker.ingest(observation)
+            // Bug hunt 2: the picture goes to the candidate the sighting joined, none when it was dropped.
+            guard let candidateID = roomMemory.tracker.ingest(observation) else { continue }
             stats.observationsIngested += 1
             if isDetectorBox {
                 stats.detectorSource.ingested += 1
@@ -450,10 +451,10 @@ final class HVACDetectionPipeline {
                 stats.rectangleSource.ingested += 1
             }
             if let crop = rectangle.crop {
-                crops.store(crop, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
+                crops.store(crop, for: candidateID)
             }
             if let thumbnail = rectangle.thumbnail {
-                thumbnails.storeBest(thumbnail, quality: thumbnail.visionConfidence, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
+                thumbnails.storeBest(thumbnail, quality: thumbnail.visionConfidence, for: candidateID)
             }
         }
         stats.raycastMilliseconds.add(Self.milliseconds(since: raycastStart))

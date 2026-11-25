@@ -18,8 +18,8 @@ public struct HVACCandidateCropCache<Crop: Sendable>: Sendable {
     public var candidateIDs: Set<UUID> { Set(crops.keys) }
     public var entries: [(id: UUID, crop: Crop)] { crops.map { ($0.key, $0.value.crop) } }
 
-    /// The tracker does not say which candidate absorbed an observation, so the crop goes to the
-    /// candidate nearest to the observation's center within the tracker's merge distance. A crop
+    /// Without the candidate's id, the crop goes to the candidate nearest to the observation's center within the
+    /// tracker's merge distance (bug hunt 2: the scan uses `store(_:for:)`, the id `ingest` returns). A crop
     /// with no such candidate (for example an observation near a rejected spot) is not kept.
     public mutating func store(_ crop: Crop, observationCenter: SIMD3<Float>, candidates: [HVACCandidate]) {
         guard let id = Self.owner(of: observationCenter, in: candidates) else { return }
@@ -31,6 +31,18 @@ public struct HVACCandidateCropCache<Crop: Sendable>: Sendable {
         guard quality.isFinite, let id = Self.owner(of: observationCenter, in: candidates) else { return }
         if let existing = crops[id], existing.quality >= quality { return }
         crops[id] = Entry(crop: crop, quality: quality)
+    }
+
+    /// Bug hunt 2: the crop of a sighting the tracker joined to `candidateID` (`HVACCandidateTracker.ingest`).
+    public mutating func store(_ crop: Crop, for candidateID: UUID) {
+        crops[candidateID] = Entry(crop: crop, quality: 0)
+    }
+
+    /// Bug hunt 2: as `storeBest`, for the candidate the tracker joined the sighting to.
+    public mutating func storeBest(_ crop: Crop, quality: Float, for candidateID: UUID) {
+        guard quality.isFinite else { return }
+        if let existing = crops[candidateID], existing.quality >= quality { return }
+        crops[candidateID] = Entry(crop: crop, quality: quality)
     }
 
     public func crop(for candidateID: UUID) -> Crop? {

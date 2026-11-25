@@ -45,24 +45,29 @@ public struct HVACCandidateTracker: Sendable {
         return before - suppressedCenters.count
     }
 
-    public mutating func ingest(_ observation: HVACWorldObservation) {
+    /// Bug hunt 2: returns the id of the candidate the sighting joined or started, so its picture goes to that
+    /// candidate (not to the nearest one); nil when the sighting was dropped.
+    @discardableResult
+    public mutating func ingest(_ observation: HVACWorldObservation) -> UUID? {
         // Degenerate geometry should never crash the tracker (Review Focus 3); an observation
         // that is not finite cannot usefully be clustered or averaged, so it is dropped.
-        guard isFinite(observation) else { return }
+        guard isFinite(observation) else { return nil }
 
         let isNearResolvedSpot = suppressedCenters.contains {
             simd_distance(observation.center, $0) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters
         }
-        if isNearResolvedSpot { return }
+        if isNearResolvedSpot { return nil }
 
         for index in tracked.indices where matches(observation, tracked[index]) {
             tracked[index].absorb(observation)
-            return
+            return tracked[index].id
         }
 
-        tracked.append(Tracked(id: UUID(), first: observation))
+        let id = UUID()
+        tracked.append(Tracked(id: id, first: observation))
 
         enforceTrackingCandidateCap()
+        return tracked.contains { $0.id == id } ? id : nil
     }
 
     /// Removes the candidate and remembers its spot so future observations there are ignored

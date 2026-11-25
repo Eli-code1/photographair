@@ -149,8 +149,8 @@ enum HVACFrameAnalysis {
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
         let image = CIImage(cvPixelBuffer: pixelBuffer)
-        let chosen = Set(rectangles.indices.sorted { rectangles[$0].candidate.visionConfidence > rectangles[$1].candidate.visionConfidence }
-            .prefix(HVACThumbnailGeometry.maximumEncodesPerFrame))
+        // Bug hunt 2: the vent model's boxes first, so a frame full of rectangles still pictures them.
+        let chosen = Set(HVACThumbnailGeometry.encodeOrder(of: rectangles.map(\.candidate)))
         var result = rectangles
         for index in chosen {
             let candidate = rectangles[index].candidate
