@@ -63,12 +63,17 @@ public struct PlacementSuggestionRecord: Codable, Hashable, Sendable {
     public var relaxedPrinciples: [Int]
     /// Always true: the app suggested the position and the user confirmed it.
     public var suggestedByAppConfirmedByUser: Bool
+    /// Review of task 96, L7: how far the sampler stands from the suggested spot, in meters along x, y and z, added up
+    /// over every move since it was placed there, so many small moves count as one long one. Nil in older files (they
+    /// count from their next move on).
+    public var offsetFromSuggestedSpot: CodableVector3?
 
-    public init(guidanceName: String, guidanceVersion: Int, relaxedPrinciples: [Int], suggestedByAppConfirmedByUser: Bool = true) {
+    public init(guidanceName: String, guidanceVersion: Int, relaxedPrinciples: [Int], suggestedByAppConfirmedByUser: Bool = true, offsetFromSuggestedSpot: CodableVector3? = nil) {
         self.guidanceName = guidanceName
         self.guidanceVersion = guidanceVersion
         self.relaxedPrinciples = relaxedPrinciples
         self.suggestedByAppConfirmedByUser = suggestedByAppConfirmedByUser
+        self.offsetFromSuggestedSpot = offsetFromSuggestedSpot
     }
 }
 

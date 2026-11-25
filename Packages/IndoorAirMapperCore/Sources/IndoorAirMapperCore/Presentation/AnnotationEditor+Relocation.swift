@@ -27,10 +27,17 @@ extension AnnotationEditor {
 
     /// Audit REV-5: a sampler moved by hand more than `PlacementSuggestionAcceptance`'s 10 cm from where it was no longer
     /// stands at the app's suggested spot, so the record of the suggestion and its suggested facing go. A smaller
-    /// nudge keeps them, as the first save does.
+    /// nudge keeps them, as the first save does. Review of task 96, L7: the moves add up (`offsetFromSuggestedSpot`),
+    /// so ten moves of 9 cm in one direction leave the suggested spot too.
     static func leavingTheSuggestedSpot(_ provenance: AnnotationProvenance, from old: SIMD3<Float>, to new: SIMD3<Float>) -> AnnotationProvenance {
         guard provenance.suggestion != nil || provenance.facing == .suggested || provenance.facing == .suggestedThenTurnedByUser,
-              simd_distance(old, new) > PlacementSuggestionAcceptance.maximumAdjustmentMeters else { return provenance }
+              new != old, SpatialMath.isFinite(new), SpatialMath.isFinite(old) else { return provenance }
+        let offset = (provenance.suggestion?.offsetFromSuggestedSpot?.simd ?? .zero) + (new - old)
+        guard simd_length(offset) > PlacementSuggestionAcceptance.maximumAdjustmentMeters else {
+            var nudged = provenance
+            nudged.suggestion?.offsetFromSuggestedSpot = CodableVector3(offset)
+            return nudged
+        }
         var changed = provenance
         changed.suggestion = nil
         if changed.facing == .suggested || changed.facing == .suggestedThenTurnedByUser { changed.facing = nil }

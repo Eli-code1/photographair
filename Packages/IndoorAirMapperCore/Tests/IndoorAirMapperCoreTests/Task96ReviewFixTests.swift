@@ -109,6 +109,34 @@ final class Task96ReviewFixTests: XCTestCase {
         XCTAssertEqual(HVACCandidateScorer().score(measured, context: context).surfaceContext, .lowerWall, "a measured lean of 20 degrees is a wall's")
     }
 
+    // MARK: L7. Small moves of a suggested sampler add up
+
+    func testTenSmallMovesLeaveTheSuggestedSpot() throws {
+        var provenance = AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        provenance.suggestion = PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 6, relaxedPrinciples: [])
+        provenance.facing = .suggested
+        var position = SIMD3<Float>(2, 0, 1)
+        for _ in 0..<10 {
+            let next = position + SIMD3(0.09, 0, 0)
+            provenance = AnnotationEditor.leavingTheSuggestedSpot(provenance, from: position, to: next)
+            position = next
+        }
+        XCTAssertNil(provenance.suggestion, "90 cm from the suggested spot")
+        XCTAssertNil(provenance.facing)
+    }
+
+    func testMovesThereAndBackStayAtTheSuggestedSpot() throws {
+        var provenance = AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        provenance.suggestion = PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 6, relaxedPrinciples: [])
+        let start = SIMD3<Float>(2, 0, 1)
+        for _ in 0..<5 {
+            provenance = AnnotationEditor.leavingTheSuggestedSpot(provenance, from: start, to: start + SIMD3(0.08, 0, 0))
+            provenance = AnnotationEditor.leavingTheSuggestedSpot(provenance, from: start + SIMD3(0.08, 0, 0), to: start)
+        }
+        XCTAssertNotNil(provenance.suggestion)
+        XCTAssertEqual(simd_length(try XCTUnwrap(provenance.suggestion?.offsetFromSuggestedSpot).simd), 0, accuracy: 1e-5)
+    }
+
     // MARK: L4. A brought-back candidate is outlined on the camera screen, as it is offered
 
     func testABroughtBackCandidateIsOutlinedOnTheCameraScreen() {
