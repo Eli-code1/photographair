@@ -318,39 +318,81 @@ extension ProjectStore: HVACAnswerLogStoring {
         return log
     }
 
+    /// Audit VENT-16: for a write. A file that can't be read is never written over; it is moved aside under a dated
+    /// name, kept as it was, and a new one starts, so later answers and Forget work again. Reading alone (Settings, the
+    /// export) still says the file can't be read and moves nothing.
+    private func loadHVACAnswerLogForWriting() async throws -> HVACAnswerLog {
+        do {
+            return try await loadHVACAnswerLog()
+        } catch {
+            let url = disk.hvacAnswerLogFile
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let aside = url.deletingLastPathComponent().appendingPathComponent("hvac-answers-unreadable-\(stamp).json")
+            try FileManager.default.moveItem(at: url, to: aside)
+            AppLog.record("hvac", "hvac-answers.json could not be read (\(error.localizedDescription)); kept as \(aside.lastPathComponent), a new one starts")
+            return HVACAnswerLog()
+        }
+    }
+
     public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         log.append(entry)
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
     }
 
     public func setHVACAnswersCountFrom(_ date: Date) async throws {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         log.countsFrom = date
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
     }
 
     public func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         guard log.removeRejectionAnsweredDuringScan(of: candidateID) else { return false }
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
         return true
     }
 
     public func removeHVACAnswerConfirmed(candidateID: UUID) async throws -> HVACAnswerEntry? {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         guard let removed = log.removeConfirmation(of: candidateID) else { return nil }
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
         return removed
     }
 
     public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {
-        var log = try await loadHVACAnswerLog()
+        var log = try await loadHVACAnswerLogForWriting()
         guard log.takenOverAt == nil else { return false }
         log.entries.append(contentsOf: entries)
         log.takenOverAt = date
         log.takenOverCount = entries.count
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
         return true
+    }
+}
+
+/// Audit VENT-16: the entries are read one by one, so an entry with a word this build doesn't know (an outcome, a shape
+/// or a surface written by a newer build) costs only that entry, not the whole file.
+extension HVACAnswerLog {
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, entries, countsFrom, takenOverAt, takenOverCount
+    }
+
+    private struct OneEntry: Decodable {
+        let entry: HVACAnswerEntry?
+        init(from decoder: Decoder) throws {
+            entry = try? HVACAnswerEntry(from: decoder)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            schemaVersion: try container.decode(Int.self, forKey: .schemaVersion),
+            entries: (try container.decodeIfPresent([OneEntry].self, forKey: .entries) ?? []).compactMap(\.entry),
+            countsFrom: try container.decodeIfPresent(Date.self, forKey: .countsFrom),
+            takenOverAt: try container.decodeIfPresent(Date.self, forKey: .takenOverAt),
+            takenOverCount: try container.decodeIfPresent(Int.self, forKey: .takenOverCount)
+        )
     }
 }

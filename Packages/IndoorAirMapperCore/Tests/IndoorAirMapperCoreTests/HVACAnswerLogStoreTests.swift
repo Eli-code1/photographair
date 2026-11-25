@@ -59,18 +59,34 @@ final class HVACAnswerLogStoreTests: XCTestCase {
         XCTAssertEqual(log.schemaVersion, HVACAnswerLog.currentSchemaVersion)
     }
 
-    /// A damaged file is never overwritten: that would lose every answer in it.
-    func testADamagedFileIsNotOverwritten() async throws {
+    /// A damaged file is never overwritten: that would lose every answer in it. Audit VENT-16 (task 96): it is moved aside
+    /// under a dated name, kept as it was, and a new file starts, so the next answers and Forget work again.
+    func testADamagedFileIsMovedAsideAndANewOneStarts() async throws {
         let store = makeDiskStore()
         _ = try await store.listProjects()
         let root = try XCTUnwrap(self.root)
         let url = root.appendingPathComponent("hvac-answers.json")
         try Data("{not json".utf8).write(to: url)
-        do {
-            try await store.appendHVACAnswer(entry(.rejected))
-            XCTFail("the append must fail")
-        } catch {}
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "{not json")
+        try await store.appendHVACAnswer(entry(.rejected))
+        let log = try await store.loadHVACAnswerLog()
+        XCTAssertEqual(log.entries.map(\.outcome), [.rejected])
+        let aside = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("hvac-answers-unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent(aside[0]), encoding: .utf8), "{not json")
+        try await store.setHVACAnswersCountFrom(Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    /// Audit VENT-16: one entry with a word this build doesn't know costs that entry, not the whole file.
+    func testOneUnknownEntryCostsOnlyItself() async throws {
+        let store = makeDiskStore()
+        try await store.appendHVACAnswer(entry(.rejected))
+        try await store.appendHVACAnswer(entry(.confirmed))
+        let root = try XCTUnwrap(self.root)
+        let url = root.appendingPathComponent("hvac-answers.json")
+        let text = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "\"confirmed\"", with: "\"aNewerOutcome\"")
+        try Data(text.utf8).write(to: url)
+        let log = try await store.loadHVACAnswerLog()
+        XCTAssertEqual(log.entries.map(\.outcome), [.rejected])
     }
 
     func testEntriesOfAProjectAreSelected() {
