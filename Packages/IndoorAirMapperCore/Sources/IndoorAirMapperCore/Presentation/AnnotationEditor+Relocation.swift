@@ -26,19 +26,27 @@ extension AnnotationEditor {
 
     /// Review 2, L2: the turn that takes `old` onto `new`. Between level facings it turns about world up, so out and down
     /// stays down (between exactly opposite walls the shortest turn's axis is arbitrary); between exactly opposite
-    /// vertical facings (floor and ceiling) only the vertical part flips.
+    /// vertical facings (floor and ceiling) only the vertical part flips. Review 3, N5: the camera's facings carry a
+    /// little vertical noise, so "level" is within `levelFacingDegrees` (30) of level: the turn about up by the angle
+    /// between their level parts, then the small remaining shortest turn onto the new facing.
     static func turned(_ direction: SIMD3<Float>, from old: SIMD3<Float>, to new: SIMD3<Float>) -> SIMD3<Float> {
         let levelOld = SIMD3<Float>(old.x, 0, old.z), levelNew = SIMD3<Float>(new.x, 0, new.z)
-        if abs(old.y) < 1e-3, abs(new.y) < 1e-3, simd_length(levelOld) > .ulpOfOne, simd_length(levelNew) > .ulpOfOne {
+        let nearlyLevel = sin(levelFacingDegrees * .pi / 180)
+        if abs(old.y) < nearlyLevel, abs(new.y) < nearlyLevel, simd_length(levelOld) > .ulpOfOne, simd_length(levelNew) > .ulpOfOne {
             let a = simd_normalize(levelOld), b = simd_normalize(levelNew)
             let angle = atan2(simd_cross(a, b).y, simd_dot(a, b))
-            return simd_quatf(angle: angle, axis: SIMD3(0, 1, 0)).act(direction)
+            let yaw = simd_quatf(angle: angle, axis: SIMD3(0, 1, 0))
+            let rest = simd_quatf(from: simd_normalize(yaw.act(old)), to: simd_normalize(new))
+            return rest.act(yaw.act(direction))
         }
         if simd_dot(old, new) < -0.999, abs(old.y) > 0.999 {
             return SIMD3(direction.x, -direction.y, direction.z)
         }
         return simd_quatf(from: old, to: new).act(direction)
     }
+
+    /// Within this many degrees of level a facing counts as a wall's for `turned`.
+    static let levelFacingDegrees: Float = 30
 
     /// Move in live AR for a vent. Same reasoning as `relocateSampler`. `clearsSize` removes a
     /// size that no longer matches the pose (`VentRelocation`), in the same save.

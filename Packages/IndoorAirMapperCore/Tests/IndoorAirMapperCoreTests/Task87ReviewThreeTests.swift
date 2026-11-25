@@ -129,4 +129,20 @@ final class Task87ReviewThreeTests: XCTestCase {
         XCTAssertEqual(tracker.lift(vent), 2)
         XCTAssertNotNil(tracker.ingest(depthBox(at: center, timestamp: 0)), "the place is seen again")
     }
+
+    // MARK: N5. A move to the opposite wall with the camera's slightly tilted facings keeps down as down
+
+    func testAMoveBetweenOppositeWallsWithNoisyFacingsKeepsOutAndDown() {
+        let old = simd_normalize(SIMD3<Float>(1, 0.03, 0))
+        let new = simd_normalize(SIMD3<Float>(-1, -0.04, 0.005))
+        let outAndDown = simd_normalize(SIMD3<Float>(1, -1, 0))
+        let turned = AnnotationEditor.turned(outAndDown, from: old, to: new)
+        XCTAssertLessThan(turned.y, -0.6, "still blowing down")
+        XCTAssertLessThan(turned.x, -0.6, "and out of the new wall")
+        // A turn of a quarter between walls whose facings lean 20 degrees keeps down too.
+        let leaningOld = simd_normalize(SIMD3<Float>(cos(Float.pi / 9), sin(Float.pi / 9), 0))
+        let leaningNew = simd_normalize(SIMD3<Float>(0, -sin(Float.pi / 9), cos(Float.pi / 9)))
+        XCTAssertLessThan(AnnotationEditor.turned(outAndDown, from: leaningOld, to: leaningNew).y, -0.4)
+        XCTAssertEqual(simd_dot(AnnotationEditor.turned(old, from: old, to: new), new), 1, accuracy: 1e-4, "the facing itself lands on the new one")
+    }
 }
