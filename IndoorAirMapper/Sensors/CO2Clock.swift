@@ -1,4 +1,5 @@
 import Foundation
+import IndoorAirMapperCore
 
 /// Task 89: the time of the CO2 page. The real time, except in UI tests launched with
 /// `-uiTestingCO2FastClock`, where a second is a minute from the launch on, so a session settles,
