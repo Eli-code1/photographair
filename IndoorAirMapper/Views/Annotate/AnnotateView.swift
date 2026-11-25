@@ -120,9 +120,10 @@ struct AnnotateView: View {
                     .accessibilityIdentifier("annotate.notAvailable")
             } actions: {
                 Button("Close") {
-                    // Audit ANNO-9: the model's tasks end with this screen too.
-                    model?.close()
-                    dismiss()
+                    // Audit ANNO-9: the model's tasks end with this screen too. Review of task 95, Low 6: and the close
+                    // is reported (`.annotationClosed`, AR-SESSION-RULES rule 2); the rules leave a session that
+                    // holds another room alone.
+                    close()
                 }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("annotate.close")
