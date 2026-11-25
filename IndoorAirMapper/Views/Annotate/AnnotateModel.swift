@@ -35,6 +35,9 @@ final class AnnotateModel {
         var id: String { rawValue }
     }
 
+    /// The Edit sheet of a sampler or vent shows; it is drawn from `selected`.
+    var editSheetIsOpen: Bool { sheet == .editSampler || sheet == .editHVAC }
+
     struct PendingSampler {
         var hit: RaycastHit
         var values = SamplerFormValues.newPlacement()
@@ -564,8 +567,9 @@ final class AnnotateModel {
             if verified {
                 markerRevision += 1
                 automaticChecksInARow = 0
-            } else {
-                // A marker the user can no longer see must not stay selected for Rotate or Delete.
+            } else if !AnnotateSelectionRule.keepsSelection(isFrameVerified: false, editSheetIsOpen: editSheetIsOpen) {
+                // A marker the user can no longer see must not stay selected for Rotate or Delete. Audit H9: the one
+                // whose Edit sheet is open stays, or the sheet goes blank and loses what was typed.
                 selectedID = nil
             }
         }
@@ -846,7 +850,11 @@ final class AnnotateModel {
     /// The candidate review gets this model's editor (one editor per room), and may have
     /// confirmed a vent through it, so markers are refreshed from the editor when it closes.
     func sheetDismissed(_ dismissed: Sheet?) async {
-        if dismissed == .editSampler || dismissed == .editHVAC { formRefusal = nil }
+        if dismissed == .editSampler || dismissed == .editHVAC {
+            formRefusal = nil
+            // Audit H9: kept while its sheet was open; a marker that isn't drawn doesn't stay selected after.
+            if !AnnotateSelectionRule.keepsSelection(isFrameVerified: frameVerifiedNow, editSheetIsOpen: false) { selectedID = nil }
+        }
         if dismissed == .markedCandidate { dismissMarked() }
         if startsManualHVACAfterSheet {
             startsManualHVACAfterSheet = false

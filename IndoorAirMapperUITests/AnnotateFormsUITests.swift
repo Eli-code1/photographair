@@ -177,6 +177,24 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(readout()["notes"]?.contains("edited") ?? false, readout().description)
     }
 
+    /// Audit H9: the iPad losing its place while an Edit sheet is open kept clearing the marker the sheet is drawn
+    /// from, so the form went blank and lost what was typed.
+    func testTheEditSheetKeepsWhatWasTypedWhenThePositionIsLost() {
+        element("harness.editSampler").tap()
+        XCTAssertTrue(element("review.edit.notes").waitUntilExists(timeout: 10))
+        type("kept", into: "review.edit.notes")
+        element("harness.frameUnverified").tap()
+        XCTAssertTrue(QuickWait.until(timeout: 5) { self.readout()["markersShown"] == "false" }, "the position is still confirmed")
+        // The camera screen looks four times a second; the form must outlast several looks.
+        XCTAssertFalse(element("review.edit.save").waitForNonExistence(timeout: 2), "the Edit sheet went blank")
+        XCTAssertEqual(readout()["selected"], "one")
+        type("-too", into: "review.edit.notes")
+        element("review.edit.save").tap()
+        waitForSheetGone("review.edit.save")
+        XCTAssertTrue(readout()["notes"]?.contains("kept-too") ?? false, readout().description)
+        XCTAssertEqual(readout()["selected"], "none", "a marker that isn't drawn doesn't stay selected once the sheet closes")
+    }
+
     // MARK: Dialogs, the candidate review, the lost frame, the alert
 
     func testHVACTypeChooserDismissesAndChooses() {
