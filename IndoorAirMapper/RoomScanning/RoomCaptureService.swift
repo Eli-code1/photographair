@@ -172,6 +172,8 @@ final class RoomCaptureService: RoomCapturing {
             AppLog.record("scan", "processing wait started again by \(event)")
         }
         processingWaitIsPaused = false
+        // Review finding 9: also when RoomPlan ended the capture by itself, without Finish.
+        watchTheApp()
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.processingTimeout)
             guard !Task.isCancelled else { return }

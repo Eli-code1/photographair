@@ -32,12 +32,13 @@ struct IndoorAirMapperApp: App {
                 .environment(router)
                 .onAppear {
                     keepScreenAwake()
+                    // Task 91 (audit H1, review finding 11): a scan set aside by a capture that ended with the app comes
+                    // back first, before sending starts.
+                    PendingScanRestore.settleAtLaunch(store: environment.projectStore)
                     environment.syncEngine.start()
                     // Task b110: pictures from before this launch get their look ahead of Check Pictures.
                     environment.picturePrecheck.nudge(.appOpened)
                     stopCO2ReadingsPastTheirLimit(when: "launch")
-                    // Task 91 (audit H1): a scan set aside by a capture that ended with the app comes back first.
-                    PendingScanRestore.settleAtLaunch(store: environment.projectStore)
                     // Task 81: the vent model loads in the background from launch (18 s the first time on an M1
                     // iPad Pro), so it is ready, or nearly, when a scan starts; nothing waits for it.
                     if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
