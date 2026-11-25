@@ -61,9 +61,19 @@ struct PictureReviewView: View {
                         }
                         .accessibilityIdentifier(isLooking ? "pictureReview.looking" : "pictureReview.loading")
                     } else {
-                        Text(PictureReviewText.tally(stays: count(.stays), approved: count(.send), sendingToLab: sendingToLab))
-                            .font(.subheadline.weight(.medium))
-                            .accessibilityIdentifier("pictureReview.tally")
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(PictureReviewText.tally(stays: count(.stays), approved: count(.send), sendingToLab: sendingToLab))
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityIdentifier("pictureReview.tally")
+                            Spacer(minLength: 0)
+                            // Task 102 (Eli, 2026-11-25): one small button, as in Photos. Selected is "stays on this iPad".
+                            let all = PictureReview.allButton(tiles: tiles.map(\.sha256), marks: marks)
+                            Button(PictureReviewText.allButtonTitle(all)) { setAll(by: all) }
+                                .font(.subheadline)
+                                .buttonStyle(.borderless)
+                                .accessibilityHint(PictureReviewText.allButtonHint(all, sendingToLab: sendingToLab))
+                                .accessibilityIdentifier("pictureReview.allButton")
+                        }
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(group.kind.title)
@@ -214,6 +224,13 @@ struct PictureReviewView: View {
     /// Task 102: the pictures nobody tapped whose checks have no answer yet.
     private var picturesWithoutAnAnswer: Set<String> {
         PictureReview.withoutAnAnswer(tiles: tiles.map(\.sha256), book: SyncPeopleBook.load(fromDirectory: directory)).subtracting(tapped)
+    }
+
+    /// Task 102: Select All or Deselect All, the person's own tap on every picture of the grid.
+    private func setAll(by button: PictureReview.AllButton) {
+        var next = grid
+        next.setAll(by: button, tiles: tiles.map(\.sha256), book: SyncPeopleBook.load(fromDirectory: directory))
+        apply(next)
     }
 
     /// The person's tap on a tile or in the preview: it decides (review E: remembered as made before an answer when the

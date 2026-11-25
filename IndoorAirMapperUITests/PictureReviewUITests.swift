@@ -139,6 +139,39 @@ final class PictureReviewUITests: XCTestCase {
                       "Done decided only what a check finished: \(card.label)")
     }
 
+    /// Task 102 (Eli, 2026-11-25): one button, as in Photos. Deselect All while any picture is marked to stay on this
+    /// iPad marks every one for sharing, the sign the check held included ("We have approval for this"); Select All then
+    /// keeps every one on this iPad; a single tap still changes one picture, and Done saves.
+    func testSelectAllAndDeselectAllToggleEveryPicture() {
+        let app = openRoom()
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check), "every picture has its answer: \(check.value ?? "none")")
+        check.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
+        let all = element("pictureReview.allButton", in: app)
+        XCTAssertEqual(all.label, "Deselect All", "the sign is marked to stay on this iPad")
+        save("picture-review-6-before-deselect-all")
+
+        all.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '0 stay on this iPad, 3 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).count, 0)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Select All'"), on: all, timeout: 5), all.label)
+        save("picture-review-7-after-deselect-all")
+
+        all.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '3 stay on this iPad, 0 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Deselect All'"), on: all, timeout: 5), all.label)
+        save("picture-review-8-after-select-all")
+
+        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '2 stay on this iPad, 1 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        element("pictureReview.done", in: app).tap()
+        let book = element("room.debug.pictureBook", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == 'stays 2, send 1'"), on: book, timeout: 10), "saved: \(book.value ?? "nothing")")
+    }
+
     /// The same bytes are one tile on the screen, so the card counts them once too.
     func testTheCardCountsThePicturesTheScreenShows() {
         let app = openRoom(extra: ["-seedPictureReviewCopies"])

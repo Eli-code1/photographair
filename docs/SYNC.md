@@ -341,6 +341,24 @@ The checks start as early as they can (`PicturePrecheck`):
   Mode and a warm iPad don't, as on the screen itself, which always looked then).
 - After a scan the camera stopping starts the pass, as before; the room screen counts down as each picture is done.
 
+#### Select All and Deselect All (task 102, the owner's decision of 2026-11-25)
+
+Eli: "Select all should mark every one as stays on this iPad. Deselect all should remove marks from everything making it
+available to upload." And: "No clearing one at a time. We have approval for this." A picture marked to stay on this iPad
+is the selected one on the grid (the lock and the outline), as a single tap already shows it. One small button sits
+beside the line of counts over the grid, as in Photos:
+
+| The button says | When | A tap |
+|---|---|---|
+| Deselect All | any picture is marked to stay on this iPad (a picture without an answer shows as staying) | every picture is marked for upload (or, with uploads off, allowed to share), including the ones the checks marked for a person or writing and the ones without an answer |
+| Select All | no picture is marked to stay | every picture is marked to stay on this iPad |
+
+Both count as the person's own tap on every picture (`PictureReview.GridMarks.setAll`, `PictureReview.allButton`), so
+Done saves them in `chosenByThePerson` and a person's Deselect All lets a picture go that the check marked for a person or
+writing. That is the owner's decision of 2026-11-25. The checks still mark flagged pictures by themselves when the grid
+opens, single taps work as before, and, as for any tap made before a picture's answer (review E), a hold that comes in
+after a Deselect All shows the lock again before Done.
+
 #### Six pictures went to the lab by mistake (bughunt-pictures-sync.md, item 1)
 
 On build 96 Review Pictures turned every picture its checks hadn't finished into "Will upload" after 5 seconds (build 92's

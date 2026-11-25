@@ -640,6 +640,33 @@ public enum PictureReview {
             tapped.insert(sha)
             if checkedMark(sha256: sha, book: book) == nil { tappedBeforeAnAnswer.insert(sha) } else { tappedBeforeAnAnswer.remove(sha) }
         }
+
+        /// Task 102: Select All or Deselect All, the person's own tap on every picture (`allButton`).
+        public mutating func setAll(by button: AllButton, tiles: [String], book: SyncPeopleBook) {
+            for sha in tiles { tap(sha, to: button.decision, book: book) }
+        }
+    }
+
+    /// Task 102, Eli on 2026-11-25: "Select all should mark every one as stays on this iPad. Deselect all should remove
+    /// marks from everything making it available to upload." And: "No clearing one at a time. We have approval for this."
+    /// A picture marked to stay on this iPad is the selected one on the grid.
+    public enum AllButton: Equatable, Sendable {
+        case selectAll, deselectAll
+
+        /// What a tap marks every picture with. No exceptions: Deselect All also clears the marks the checks set for a
+        /// person or writing, and the pictures without an answer (the owner's decision of 2026-11-25, docs/SYNC.md).
+        public var decision: PictureDecision {
+            switch self {
+            case .selectAll: return .stays
+            case .deselectAll: return .send
+            }
+        }
+    }
+
+    /// Task 102: the one button over the grid, as in Photos: Deselect All while any picture is marked to stay on this
+    /// iPad (a picture without a mark shows as staying), Select All when none is.
+    public static func allButton(tiles: [String], marks: [String: PictureDecision]) -> AllButton {
+        tiles.contains { (marks[$0] ?? markWithoutAnAnswer) == .stays } ? .deselectAll : .selectAll
     }
 
     /// Task 88: the screen's marks with the answers the checks have found since (the look ahead, or the screen's own

@@ -18,6 +18,19 @@ public enum PictureReviewText {
     /// Task 102 (Eli): "is uploaded to the lab later", never "goes to the lab later".
     public static let confirmSharing = "LabKey uploads are off. Done saves which pictures you approve for sharing, and they upload to LabKey too if this room is uploaded to the lab later."
     public static let automaticCheckLimit: Duration = .seconds(5)
+    /// Task 102: the one button over the grid (`PictureReview.allButton`). Labels stay labels; the hint says what a tap does.
+    public static func allButtonTitle(_ button: PictureReview.AllButton) -> String {
+        switch button {
+        case .selectAll: return "Select All"
+        case .deselectAll: return "Deselect All"
+        }
+    }
+    public static func allButtonHint(_ button: PictureReview.AllButton, sendingToLab: Bool) -> String {
+        switch button {
+        case .selectAll: return "Keeps every picture on this iPad."
+        case .deselectAll: return sendingToLab ? "Marks every picture for upload to LabKey." : "Allows every picture to be shared."
+        }
+    }
     public static let staysBadge = "Stays on this iPad"
     public static let uploadLabel = "Will upload to LabKey"
     static let shareLabel = "Allowed to share"
@@ -56,6 +69,8 @@ public enum PictureReviewText {
          staysBadge, uploadLabel, shareLabel, doneButton, laterButton,
          cardDetail(waiting: 1), cardDetail(waiting: 36), tally(stays: 1, approved: 1, sendingToLab: true), tally(stays: 4, approved: 32, sendingToLab: true),
          tally(stays: 4, approved: 32, sendingToLab: false), openPreview, previewTitle, closePreview, keepPicture,
-         approveUpload, approveShare, previewFailed, saveFailed]
+         approveUpload, approveShare, previewFailed, saveFailed,
+         allButtonTitle(.selectAll), allButtonTitle(.deselectAll),
+         allButtonHint(.selectAll, sendingToLab: true), allButtonHint(.deselectAll, sendingToLab: true), allButtonHint(.deselectAll, sendingToLab: false)]
     }
 }
