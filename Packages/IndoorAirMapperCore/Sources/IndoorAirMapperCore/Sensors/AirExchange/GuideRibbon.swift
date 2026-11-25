@@ -12,8 +12,9 @@ public enum GuideRibbon {
     /// One chevron and its gap: one every 30 cm, each about 15 cm long (low: tune by eye).
     public static let periodMeters: Float = 0.30
     public static let chevronMeters: Float = 0.15
-    /// Above the scanned floor. The design says 1 cm; 2 cm as the green on the tops has, so the floor's live mesh
-    /// doesn't hide it or make it flicker while real things hide what is behind them (fix round 1 of task b91).
+    /// Above the real floor (`GuideFloor`). The design says 1 cm; 2 cm as the green on the tops has, so the floor's
+    /// live mesh doesn't hide it or make it flicker while real things hide what is behind them (fix round 1 of task
+    /// b91).
     public static let liftMeters: Float = 0.02
     /// The strip starts this far along the path ahead of the person, where an iPad held at chest height first sees
     /// the floor.
@@ -26,9 +27,11 @@ public enum GuideRibbon {
     static let cornerPieces = 6
 
     /// The strip along `points` (on the floor, the person's end first) from `fromMeters` along the rounded path to its
-    /// end. Nil when less than a centimetre is left.
-    public static func drawing(along points: [SIMD3<Float>], fromMeters: Float) -> GuideRibbonDrawing? {
-        let path = rounded(points.filter(SpatialMath.isFinite))
+    /// end. Nil when less than a centimetre is left. Review M1: `floorY` is the real floor (`GuideFloor.y`), which can
+    /// lie a few centimetres over or under the room model's floor the way's points have; the strip lies on it.
+    public static func drawing(along points: [SIMD3<Float>], fromMeters: Float, floorY: Float? = nil) -> GuideRibbonDrawing? {
+        let realFloor = floorY.flatMap { $0.isFinite ? $0 : nil }
+        let path = rounded(points.filter(SpatialMath.isFinite).map { point in realFloor.map { SIMD3(point.x, $0, point.z) } ?? point })
         guard path.count >= 2, fromMeters.isFinite else { return nil }
         var distances: [Float] = [0]
         for (a, b) in zip(path, path.dropFirst()) { distances.append(distances[distances.count - 1] + simd_distance(a, b)) }
@@ -100,6 +103,35 @@ public enum GuideRibbon {
     private static func level(_ vector: SIMD3<Float>) -> SIMD3<Float> {
         let flat = SIMD3<Float>(vector.x, 0, vector.z)
         return simd_length(flat) > 1e-9 ? simd_normalize(flat) : SIMD3(1, 0, 0)
+    }
+}
+
+/// Review M1: the floor the chevron strip lies on. The room model's floor can lie up to about 5 cm over or under the
+/// real floor and still pass the scan's check (`ScanAlignmentConstants.floorToleranceMeters`), and while the sensor is
+/// placed real things hide what is behind them: a strip 2 cm over the model's floor can lie under the real floor and
+/// be hidden. So it lies on the floor the depth sensor found: the scan's own check (`ScanAlignmentResult
+/// .floorFoundMeters`, read as the position check reads it), or a live reading straight down while the person walks
+/// when it agrees with that. Both are in the scan's numbers; the true floor shift of the visit is added once, by the
+/// anchor everything hangs under.
+public enum GuideFloor {
+    /// A live reading counts this close to the scan's floor (the scan's own tolerance): a rug or a step stays out.
+    public static let liveAgreementMeters: Float = Float(ScanAlignmentConstants.floorToleranceMeters)
+    /// The scan's found floor counts up to this far from the model's (the true floor shift's own limit of trust).
+    public static let largestMeters: Float = Float(TrueFloorShift.largestMeters)
+
+    /// The floor the scan's check found, in the scan's numbers; the model's floor when it found none to trust.
+    public static func scanFloorY(modelFloorY: Float, scan: ScanAlignmentResult?) -> Float {
+        guard let found = ScanAlignmentRule.floorOfTheScan(scan), found.isFinite, abs(found) <= Double(largestMeters) else {
+            return modelFloorY
+        }
+        return modelFloorY + Float(found)
+    }
+
+    /// The floor the strip lies on: the live reading when it agrees with the scan's floor, else the scan's floor.
+    public static func y(modelFloorY: Float, scan: ScanAlignmentResult?, liveFloorY: Float?) -> Float {
+        let scanY = scanFloorY(modelFloorY: modelFloorY, scan: scan)
+        if let live = liveFloorY, live.isFinite, abs(live - scanY) <= liveAgreementMeters { return live }
+        return scanY
     }
 }
 
