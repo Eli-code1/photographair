@@ -547,7 +547,9 @@ final class AnnotateModel {
         guard refreshTask == nil else { return }
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                self?.refreshPlacementAllowed()
+                // Audit ANNO-9: ends with the model, also when the screen closed without `close()`.
+                guard let self else { return }
+                self.refreshPlacementAllowed()
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }

@@ -119,7 +119,11 @@ struct AnnotateView: View {
                 Text(Self.notAvailableMessage)
                     .accessibilityIdentifier("annotate.notAvailable")
             } actions: {
-                Button("Close") { dismiss() }
+                Button("Close") {
+                    // Audit ANNO-9: the model's tasks end with this screen too.
+                    model?.close()
+                    dismiss()
+                }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("annotate.close")
             }
