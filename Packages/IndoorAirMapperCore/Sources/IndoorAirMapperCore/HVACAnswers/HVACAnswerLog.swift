@@ -207,6 +207,9 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocume
     public var takenOverAt: Date?
     /// How many answers were taken over then.
     public var takenOverCount: Int?
+    /// Review of task 96, M3: the entries of the file this build couldn't read (a word of a newer build), kept as they
+    /// were and written back unchanged, so an answer given with an older build never loses them.
+    public var unreadEntries: [HVACUnreadAnswerEntry] = []
 
     public init(schemaVersion: Int = HVACAnswerLog.currentSchemaVersion, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil, takenOverAt: Date? = nil, takenOverCount: Int? = nil) {
         self.schemaVersion = schemaVersion
@@ -321,17 +324,26 @@ extension ProjectStore: HVACAnswerLogStoring {
     /// Audit VENT-16: for a write. A file that can't be read is never written over; it is moved aside under a dated
     /// name, kept as it was, and a new one starts, so later answers and Forget work again. Reading alone (Settings, the
     /// export) still says the file can't be read and moves nothing.
+    /// Review of task 96, M3: a file of a newer build is refused as before and never moved aside (the newer build,
+    /// reinstalled, reads it again); an entry this build can't read is kept and written back (`unreadEntries`).
     private func loadHVACAnswerLogForWriting() async throws -> HVACAnswerLog {
         do {
             return try await loadHVACAnswerLog()
+        } catch let error as PersistenceError {
+            if case .unsupportedSchemaVersion = error { throw error }
+            return try moveAside(after: error)
         } catch {
-            let url = disk.hvacAnswerLogFile
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let aside = url.deletingLastPathComponent().appendingPathComponent("hvac-answers-unreadable-\(stamp).json")
-            try FileManager.default.moveItem(at: url, to: aside)
-            AppLog.record("hvac", "hvac-answers.json could not be read (\(error.localizedDescription)); kept as \(aside.lastPathComponent), a new one starts")
-            return HVACAnswerLog()
+            return try moveAside(after: error)
         }
+    }
+
+    private func moveAside(after error: Error) throws -> HVACAnswerLog {
+        let url = disk.hvacAnswerLogFile
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let aside = url.deletingLastPathComponent().appendingPathComponent("hvac-answers-unreadable-\(stamp).json")
+        try FileManager.default.moveItem(at: url, to: aside)
+        AppLog.record("hvac", "hvac-answers.json could not be read (\(error.localizedDescription)); kept as \(aside.lastPathComponent), a new one starts")
+        return HVACAnswerLog()
     }
 
     public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
@@ -380,19 +392,102 @@ extension HVACAnswerLog {
 
     private struct OneEntry: Decodable {
         let entry: HVACAnswerEntry?
+        let raw: HVACRawJSON?
         init(from decoder: Decoder) throws {
             entry = try? HVACAnswerEntry(from: decoder)
+            raw = entry == nil ? try HVACRawJSON(from: decoder) : nil
         }
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        var entries: [HVACAnswerEntry] = []
+        var unread: [HVACUnreadAnswerEntry] = []
+        for one in try container.decodeIfPresent([OneEntry].self, forKey: .entries) ?? [] {
+            if let entry = one.entry {
+                entries.append(entry)
+            } else if let raw = one.raw {
+                unread.append(HVACUnreadAnswerEntry(after: entries.count, json: raw))
+            }
+        }
         self.init(
             schemaVersion: try container.decode(Int.self, forKey: .schemaVersion),
-            entries: (try container.decodeIfPresent([OneEntry].self, forKey: .entries) ?? []).compactMap(\.entry),
+            entries: entries,
             countsFrom: try container.decodeIfPresent(Date.self, forKey: .countsFrom),
             takenOverAt: try container.decodeIfPresent(Date.self, forKey: .takenOverAt),
             takenOverCount: try container.decodeIfPresent(Int.self, forKey: .takenOverCount)
         )
+        unreadEntries = unread
+    }
+
+    /// Review of task 96, M3: the unread entries go back where they were, after as many read entries as stood before them
+    /// (or at the end, when entries were removed since).
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        var all = container.nestedUnkeyedContainer(forKey: .entries)
+        var unread = unreadEntries[...]
+        for (index, entry) in entries.enumerated() {
+            while let next = unread.first, next.after <= index {
+                try all.encode(next.json)
+                unread = unread.dropFirst()
+            }
+            try all.encode(entry)
+        }
+        for rest in unread { try all.encode(rest.json) }
+        try container.encodeIfPresent(countsFrom, forKey: .countsFrom)
+        try container.encodeIfPresent(takenOverAt, forKey: .takenOverAt)
+        try container.encodeIfPresent(takenOverCount, forKey: .takenOverCount)
+    }
+}
+
+/// Review of task 96, M3: an answer of the file this build couldn't read, as it was, and how many of the entries this
+/// build read stood before it.
+public struct HVACUnreadAnswerEntry: Equatable, Sendable {
+    public var after: Int
+    public var json: HVACRawJSON
+
+    public init(after: Int, json: HVACRawJSON) {
+        self.after = after
+        self.json = json
+    }
+}
+
+/// Any JSON value, read and written back unchanged (numbers as doubles, which hold every number the app writes).
+public indirect enum HVACRawJSON: Codable, Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case number(Double)
+    case string(String)
+    case array([HVACRawJSON])
+    case object([String: HVACRawJSON])
+
+    public init(from decoder: Decoder) throws {
+        let single = try decoder.singleValueContainer()
+        if single.decodeNil() {
+            self = .null
+        } else if let value = try? single.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? single.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? single.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? single.decode([HVACRawJSON].self) {
+            self = .array(value)
+        } else {
+            self = .object(try single.decode([String: HVACRawJSON].self))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var single = encoder.singleValueContainer()
+        switch self {
+        case .null: try single.encodeNil()
+        case .bool(let value): try single.encode(value)
+        case .number(let value): try single.encode(value)
+        case .string(let value): try single.encode(value)
+        case .array(let value): try single.encode(value)
+        case .object(let value): try single.encode(value)
+        }
     }
 }
