@@ -101,12 +101,17 @@ public enum SlantedWallFootVent {
         return wall(center: center, normal: normal, plate: plate, floorY: floorY, walls: geometry.surfaces.filter { $0.kind == .wall })
     }
 
-    /// The candidate as it would be saved facing `facing` (`HVACCandidate.confirmedTransform`).
+    /// The candidate as it would be saved facing `facing` (`HVACCandidate.confirmedTransform`): the grille as measured.
+    /// Task 87: for a facing measured only by the depth inside the vent model's boxes, the part of the box that was
+    /// measured, its middle (`HVACDetectorBoxDepth.innerShare` of each side). The box is a loose box around the vent,
+    /// so a face that fills the corner of the wall and the floor would reach through both; its middle, which the depth
+    /// showed on one plane, lies in the room.
     static func plate(of candidate: HVACCandidate, facing: CodableVector3) -> Plate? {
         var facingSo = candidate
         facingSo.normal = facing
         guard let transform = try? facingSo.confirmedTransform() else { return nil }
-        return Plate(transform: transform, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters))
+        let share = candidate.facingIsMeasuredOnlyByDepth ? HVACDetectorBoxDepth.innerShare : 1
+        return Plate(transform: transform, widthMeters: Double(candidate.widthMeters * share), heightMeters: Double(candidate.heightMeters * share))
     }
 
     /// From the point to the wall's rectangle (as the room rules measure it).
