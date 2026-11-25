@@ -13,7 +13,7 @@ enum CO2SensorSpotSeeder {
     static func seedIfRequested(arguments: [String], store: any ProjectStoring) async {
         guard arguments.contains(launchArgument) else { return }
         do {
-            guard let project = try await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName })?.project,
+            guard let project = try? await store.loadProject(id: DemoClassroom.projectID),
                   let room = try await store.roomSummaries(projectID: project.id).first?.room,
                   await store.roomDirectoryURL(projectID: project.id, roomID: room.id) == nil else {
                 AppLog.record("sensor", "made-up CO2 readings not seeded: no demo room in a store without files")
