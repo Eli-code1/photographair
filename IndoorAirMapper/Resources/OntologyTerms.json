@@ -878,7 +878,8 @@
           "iri": "http://example.org/lungfish#InBioApolloSampler",
           "label": "InBio Apollo Sampler",
           "matchedBy": "mapping"
-        }
+        },
+        "OOTA": null
       }
     },
     "ventDetectionMethod": {
