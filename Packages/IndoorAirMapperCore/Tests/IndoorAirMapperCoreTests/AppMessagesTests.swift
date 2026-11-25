@@ -204,7 +204,6 @@ final class AppMessagesTests: XCTestCase {
         .roomFormIssues: .mustAct,
         .annotateFormIssues: .mustAct,
         .reviewPositionIssues: .mustAct,
-        .scanFound: .information,
     ]
 
     func testEveryMessageHasItsKind() {

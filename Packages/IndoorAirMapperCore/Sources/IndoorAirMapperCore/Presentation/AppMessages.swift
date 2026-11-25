@@ -167,8 +167,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case picturesBeingChecked, picturesNotChecked
     // Task 99 (audit PRES-12): what the forms say until a field is answered, shown in red; nothing is saved before.
     case roomFormIssues, annotateFormIssues, reviewPositionIssues
-    // Task 99 (audit PRES-12): the scan-finished screen's line of what the scan found.
-    case scanFound
 
     public var kind: MessageKind {
         switch self {
@@ -211,8 +209,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 99.
         case .roomFormIssues, .annotateFormIssues, .reviewPositionIssues:
             return .mustAct
-        case .scanFound:
-            return .information
         // Build 78.
         case .scanMapNeedsALook, .annotateNothingToMeasureInAim:
             return .shouldKnow
@@ -336,8 +332,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .reviewPositionIssues:
             return .review
-        case .scanFound:
-            return .scanCompletion
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
              .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints:
@@ -680,10 +674,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
-        // Task 99 (audit PRES-12): what the scan found.
-        case .scanFound:
-            return [ScanFoundLine.text(walls: 4, doors: 0, openings: 0, windows: 0), ScanFoundLine.text(walls: 1, doors: 1, openings: 0, windows: 0),
-                   ScanFoundLine.text(walls: 4, doors: 1, openings: 1, windows: 2), ScanFoundLine.text(walls: 6, doors: 2, openings: 2, windows: 1)].compactMap { $0 }
         case .roomScreenLines:
             return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.scanFirstLine, RoomScreenText.historyTitle,
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3), RoomScreenText.historyFooter]
