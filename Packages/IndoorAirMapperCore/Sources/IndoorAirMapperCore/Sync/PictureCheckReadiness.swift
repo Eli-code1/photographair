@@ -1,0 +1,115 @@
+import Foundation
+
+/// Task 88. The owner, on build 96 from TestFlight: "before you click review pictures the tool should be READY!" After a
+/// fresh install the people model took 90 seconds to load, and Review Pictures opened before its checks were done.
+///
+/// So every place that opens Review Pictures (the room's card, the project screen's line, the rooms in Share Pictures for
+/// Research) waits while its pictures are being checked, with one small quiet line ("Checking 12 pictures") and its
+/// button not yet usable, and opens at once when every picture has its answer. Nothing here lets a picture go: a person
+/// still looks at each one and taps Done (the university approval rests on this).
+public enum PictureCheckReadiness {
+    /// The pictures of one room that Review Pictures would show.
+    public struct Count: Equatable, Sendable {
+        /// Pictures nobody has decided about (the same bytes count once, as on the screen).
+        public var waiting: Int
+        /// Of those, the ones still without an answer that a check can still get to.
+        public var unchecked: Int
+        /// Of those, the ones without an answer that no check could read this launch: they stay on the iPad.
+        public var couldNotCheck: Int
+
+        public init(waiting: Int, unchecked: Int, couldNotCheck: Int) {
+            self.waiting = waiting
+            self.unchecked = unchecked
+            self.couldNotCheck = couldNotCheck
+        }
+    }
+
+    public enum State: Equatable, Sendable {
+        /// Every picture has its answer: the entry opens Review Pictures with every mark on.
+        case ready
+        /// The iPad is checking; the entry waits.
+        case checking(pictures: Int)
+        /// The iPad couldn't check these (the people model didn't load, or the pictures couldn't be read): the entry
+        /// opens, and the screen keeps them on the iPad unless the person allows them.
+        case couldNotCheck(pictures: Int)
+
+        /// The entry can be used.
+        public var opens: Bool {
+            switch self {
+            case .ready, .couldNotCheck: return true
+            case .checking: return false
+            }
+        }
+
+        /// The line beside the entry, nil for none.
+        public var line: String? {
+            switch self {
+            case .ready: return nil
+            case .checking(let pictures): return PictureCheckReadiness.checkingLine(pictures: pictures)
+            case .couldNotCheck(let pictures): return PictureCheckReadiness.couldNotCheckLine(pictures: pictures)
+            }
+        }
+
+        /// The line's kind (`AppMessage.picturesBeingChecked`, `.picturesNotChecked`).
+        public var kind: MessageKind? {
+            switch self {
+            case .ready: return nil
+            case .checking: return AppMessage.picturesBeingChecked.kind
+            case .couldNotCheck: return AppMessage.picturesNotChecked.kind
+            }
+        }
+    }
+
+    /// `checkRuns`: a pass of the look ahead runs (or waits for the people model). When none runs, nothing would ever
+    /// finish the count, so the entry opens and the screen looks at what is left, as it always has.
+    public static func state(_ count: Count, checkRuns: Bool, modelUnavailable: Bool) -> State {
+        let withoutAnAnswer = count.unchecked + count.couldNotCheck
+        guard withoutAnAnswer > 0 else { return .ready }
+        if modelUnavailable { return .couldNotCheck(pictures: withoutAnAnswer) }
+        if count.unchecked > 0, checkRuns { return .checking(pictures: count.unchecked) }
+        if count.couldNotCheck > 0 { return .couldNotCheck(pictures: count.couldNotCheck) }
+        return .ready
+    }
+
+    /// "Checking 12 pictures", beside a small spinner.
+    public static func checkingLine(pictures: Int) -> String {
+        "Checking \(pictures) \(pictures == 1 ? "picture" : "pictures")"
+    }
+
+    /// "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them."
+    public static func couldNotCheckLine(pictures: Int) -> String {
+        pictures == 1
+            ? "The iPad couldn't check 1 picture, so it stays on this iPad unless you allow it."
+            : "The iPad couldn't check \(pictures) pictures, so they stay on this iPad unless you allow them."
+    }
+
+    static var checkingTexts: [String] { [checkingLine(pictures: 1), checkingLine(pictures: 12)] }
+    static var couldNotCheckTexts: [String] { [couldNotCheckLine(pictures: 1), couldNotCheckLine(pictures: 3)] }
+    public static var allTexts: [String] { checkingTexts + couldNotCheckTexts }
+}
+
+extension PictureReview {
+    /// Task 88: the mark of a picture that reaches the grid without an answer of the checks (none could read it, or it
+    /// came in just then): it stays on the iPad until the person allows it. Build 92 marked such a picture for upload after
+    /// the screen's 5 seconds; with the entries waiting for the checks, that was the only way an unchecked picture could
+    /// be marked for upload.
+    public static let markWithoutAnAnswer = PictureDecision.stays
+
+    /// Task 88: how many pictures of the room wait and how many of them still have no answer of the checks. Cheap, as
+    /// `waitingCount`: only the picture folders are listed, and a picture is hashed only when it is new or changed.
+    /// `couldNotCheck`: the pictures no check could read this launch (`PicturePrecheck`).
+    public static func readinessCount(inRoomDirectory directory: URL, hashes: PictureHashCache = PictureHashCache(),
+                                      couldNotCheck: Set<String> = []) -> PictureCheckReadiness.Count {
+        let book = SyncPeopleBook.load(fromDirectory: directory)
+        var waiting: Set<String> = []
+        var unchecked: Set<String> = []
+        var failed: Set<String> = []
+        for file in pictureFiles(inRoomDirectory: directory) {
+            guard let sha = hashes.hash(of: file.url), book.decisions[sha] == nil else { continue }
+            waiting.insert(sha)
+            guard !PicturePrecheckRule.hasItsAnswer(sha256: sha, book: book) else { continue }
+            if couldNotCheck.contains(sha) { failed.insert(sha) } else { unchecked.insert(sha) }
+        }
+        return PictureCheckReadiness.Count(waiting: waiting.count, unchecked: unchecked.count, couldNotCheck: failed.count)
+    }
+}

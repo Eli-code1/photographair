@@ -212,7 +212,11 @@ public enum PictureReview {
 
     /// Available suggestions at opening. A known person or text still matters when the other check is pending.
     public static func cachedMarks(for pictures: [ReviewPicture], directory: URL) -> [String: PictureDecision] {
-        let book = SyncPeopleBook.load(fromDirectory: directory)
+        cachedMarks(for: pictures, book: SyncPeopleBook.load(fromDirectory: directory))
+    }
+
+    /// The same, from a book already read.
+    public static func cachedMarks(for pictures: [ReviewPicture], book: SyncPeopleBook) -> [String: PictureDecision] {
         var marks: [String: PictureDecision] = [:]
         for picture in pictures {
             let sha = picture.sha256
@@ -232,8 +236,12 @@ public enum PictureReview {
     /// what the looks found, so each picture is looked at once. The two are kept apart, so a book
     /// from before the text check still gets it. Task b110: what the look ahead in the background
     /// found is used as it is, also when it finds it while this screen looks.
+    ///
+    /// Task 88: a picture in `skipping` (no check could read it this launch, `PicturePrecheck`) stays without a second
+    /// try, so the screen opens ready.
     public static func firstMarks(
         for pictures: [ReviewPicture], directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking,
+        skipping: Set<String> = [],
         onMark: @Sendable (String, PictureDecision) async -> Bool = { _, _ in true }
     ) async -> [String: PictureDecision] {
         var book = SyncPeopleBook.load(fromDirectory: directory)
@@ -249,6 +257,8 @@ public enum PictureReview {
             let mark: PictureDecision
             if let decided = book.decisions[sha] {
                 mark = decided
+            } else if skipping.contains(sha), found[sha] == nil, !PicturePrecheckRule.hasItsAnswer(sha256: sha, book: book) {
+                mark = markWithoutAnAnswer
             } else {
                 var look = found[sha] ?? PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
                 if look.verdict == nil || look.textBoxes == nil {
@@ -277,8 +287,9 @@ public enum PictureReview {
         if look.verdict == nil, let shows = try? await checker.showsPeople(imageAt: picture.url) {
             look.verdict = shows ? .showsPeople : .noPeople
         }
-        // Deliver a finished hold before the foreground timer can interrupt the text check.
-        if stopOnHold && look.verdict == .showsPeople { return look }
+        // Deliver a finished hold before the foreground timer can interrupt the text check. Task 88: a people check
+        // that couldn't answer keeps the picture on the iPad whatever the text check says, so the screen skips it.
+        if stopOnHold && look.verdict != .noPeople { return look }
         if !Task.isCancelled, look.textBoxes == nil, let count = try? await textChecker.textBoxCount(imageAt: picture.url) {
             look.textBoxes = count
         }
@@ -335,8 +346,12 @@ public enum PictureReview {
     /// read; when it says no, the pass ends and what it found so far is kept. Only the picture folders are listed, and
     /// `hashes` keeps each picture's hash by its size and change date, so a room with nothing new costs a listing. A
     /// book that can't be read is left alone, and an answer is dropped when the file changed during its look.
+    ///
+    /// Task 88: `onLooked` hears each picture looked at (its hash, and true when no check could read it), so the places
+    /// that open Review Pictures can count down.
     public static func lookAhead(inRoomDirectory directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking,
                                  hashes: PictureHashCache = PictureHashCache(), skipping: Set<String> = [],
+                                 onLooked: @Sendable (String, Bool) async -> Void = { _, _ in },
                                  mayGoOn: @Sendable () async -> Bool) async -> LookAheadResult {
         var result = LookAheadResult()
         guard await mayGoOn() else { result.stopped = true; return result }
@@ -357,13 +372,18 @@ public enum PictureReview {
             result.looked += 1
             // The bytes looked at must be the bytes hashed.
             guard hashes.stamp(of: file.url) == stamp else { continue }
-            if found.verdict == nil || found.textBoxes == nil { result.failed.insert(sha) }
-            guard found != known else { continue }
+            let failed = found.verdict == nil || found.textBoxes == nil
+            if failed { result.failed.insert(sha) }
+            guard found != known else {
+                await onLooked(sha, failed)
+                continue
+            }
             do {
                 try SyncPeopleBook.update(inDirectory: directory) { $0.add(found, sha256: sha) }
             } catch {
                 break
             }
+            await onLooked(sha, failed)
         }
         return result
     }

@@ -10,8 +10,13 @@ import Foundation
 public enum PicturePrecheckRule {
     /// The moments a pass starts: new pictures are saved while a camera screen shows (the scan, placing), so the
     /// camera stopping is when they're there; the app opening (or coming back) catches pictures from before.
+    ///
+    /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): `someoneWaits` is a
+    /// place that opens Review Pictures showing while some of its pictures have no answer yet; `peopleModelLoaded` is
+    /// the people model's first load ending (90 seconds after an install on the owner's iPad), so every waiting picture
+    /// gets its check at once.
     public enum Moment: String, CaseIterable, Sendable {
-        case appOpened, appCameBack, cameraStopped
+        case appOpened, appCameBack, cameraStopped, someoneWaits, peopleModelLoaded
     }
 
     /// `ProcessInfo.ThermalState`, in the package's words.
@@ -40,19 +45,39 @@ public enum PicturePrecheckRule {
 
     /// The moments that came while a pass ran. Only a camera screen closing can bring pictures the pass may already be
     /// past; the app opening or coming back adds none, so it asks for nothing more.
+    /// Task 88: someone waiting asks for one more too, since the pass may have stopped (Low Power Mode) just before.
     public static func runsAgain(momentsDuringThePass: Set<Moment>) -> Bool {
-        momentsDuringThePass.contains(.cameraStopped)
+        momentsDuringThePass.contains(.cameraStopped) || momentsDuringThePass.contains(.someoneWaits)
+    }
+
+    /// Task 88: the rooms someone waits for first, in the order asked, then the others in their own order.
+    public static func order(_ rooms: [URL], waitedFor: [URL]) -> [URL] {
+        let waited = waitedFor.map(\.standardizedFileURL)
+        let first = waited.compactMap { want in rooms.first { $0.standardizedFileURL == want } }
+        return first + rooms.filter { room in !waited.contains(room.standardizedFileURL) }
     }
 
     /// Asked before each room and before each picture, before any file is read or hashed (fix round 1). Never while a camera screen shows (the scan and placing need the iPad's whole
     /// attention), never in Low Power Mode, and never while the iPad is hot. Check Pictures still looks at whatever
     /// the look ahead didn't get to, as it always has.
-    public static func mayLook(cameraRuns: Bool, lowPowerMode: Bool, heat: Heat) -> Bool {
-        guard !cameraRuns, !lowPowerMode else { return false }
+    ///
+    /// Task 88: while someone waits at Review Pictures, only a camera screen holds the look. The screen itself always
+    /// looked in Low Power Mode and on a warm iPad, and the person is waiting for exactly this.
+    public static func mayLook(cameraRuns: Bool, lowPowerMode: Bool, heat: Heat, someoneWaits: Bool = false) -> Bool {
+        guard !cameraRuns else { return false }
+        if someoneWaits { return true }
+        guard !lowPowerMode else { return false }
         switch heat {
         case .nominal, .fair: return true
         case .serious, .critical: return false
         }
+    }
+
+    /// Task 88: the picture would get its mark at once when Review Pictures opens (`PictureReview.cachedMarks`): a
+    /// person decided, a check found a person or text, or both checks found nothing.
+    public static func hasItsAnswer(sha256: String, book: SyncPeopleBook) -> Bool {
+        if book.decisions[sha256] != nil || book.verdicts[sha256] == .showsPeople || (book.textBoxCounts[sha256] ?? 0) > 0 { return true }
+        return book.verdicts[sha256] != nil && book.textBoxCounts[sha256] != nil
     }
 
     /// A picture nobody has decided about, with an answer of either check still missing.

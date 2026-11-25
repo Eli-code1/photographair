@@ -191,6 +191,9 @@ final class AppMessagesTests: XCTestCase {
         // Task b114: pictures wait for a check, on the scan-finished screen and the project screen.
         .scanPicturesWait: .shouldKnow,
         .projectPicturesWait: .shouldKnow,
+        // Task 88: beside the places that open Review Pictures while its pictures are checked, and when some couldn't be.
+        .picturesBeingChecked: .information,
+        .picturesNotChecked: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {
