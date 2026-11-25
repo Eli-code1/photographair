@@ -11,18 +11,23 @@ struct SyncDeviceFacts: Sendable {
     let appBuild: String
     /// Task b99: for the lab's record of the person's yes (`ConsentLabRecord`).
     let appVersion: String
+    /// Task 88 (code audit H15): false when iOS hasn't given the iPad's own ID (before the first unlock). Nothing is sent
+    /// then: "unknown-device" stays a name on this iPad's screens and is never a folder at the lab.
+    var hasOwnID = true
 
     /// `deviceID` replaces the iPad's own (the check against the lab, `simulator-check-<date>`).
     @MainActor static func current(deviceID: String? = nil) -> SyncDeviceFacts {
         var system = utsname()
         uname(&system)
         let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let own = deviceID ?? ProtectedDataRule.deviceID(vendorID: UIDevice.current.identifierForVendor?.uuidString)
         return SyncDeviceFacts(
-            deviceID: deviceID ?? UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device",
+            deviceID: own ?? "unknown-device",
             name: UIDevice.current.name,
             model: machine,
             appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
-            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
+            hasOwnID: ProtectedDataRule.sends(deviceID: own)
         )
     }
 }
@@ -278,7 +283,11 @@ struct SyncDeviceFacts: Sendable {
         #endif
         let gate = SyncSendGate(isOpen: false)
         var client: LabKeyClient?
-        if !key.isEmpty {
+        if !device.hasOwnID {
+            // Task 88 (code audit H15): never under a name other iPads could share.
+            AppLog.record("sync", "the iPad's own ID isn't known yet, so nothing is sent this launch")
+        }
+        if !key.isEmpty, device.hasOwnID {
             client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration(), gate: gate)
         }
         let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
