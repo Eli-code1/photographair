@@ -58,6 +58,9 @@ extension RoomReviewModel {
         guard canSuggestSpot else { return }
         if placementSession == nil {
             beginPlacement(.sampler(type: samplerType))
+        } else if case .sampler(let type) = placementSession?.goal, type != samplerType {
+            // Audit REV-16: the type picked in the menu is the one asked for, so a running placing takes it.
+            setPlacementSamplerType(samplerType)
         }
         var state = ReviewSuggestionState(samplerType: samplerType, standAvailable: standAvailableForProject)
         if case .sampler(let type) = placementSession?.goal { state.samplerType = type }
