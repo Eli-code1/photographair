@@ -98,9 +98,12 @@ final class SettingsAppMirrorTests: XCTestCase {
         XCTAssertEqual(outcome.lastWritten, Mirror.entries(of: chosen))
     }
 
-    /// The Settings app shows a switch's default before the app has written anything; that is no choice.
-    func testTheFirstLaunchKeepsTheAppsChoicesOverAnythingAlreadyInTheMirror() {
-        let outcome = Mirror.reconcile(app: chosen, mirror: Mirror.entries(of: .appDefaults), lastWritten: nil)
+    /// After an update from a build without the page, the app's stores hold the person's choices, and anything in the
+    /// mirror is the Settings app's default shown before the app wrote it: no choice.
+    /// Audit PRES-8: this rule used to hold for a new install too, where it threw away a choice made in the Settings app
+    /// before the first launch; a new install now has its own rule (below). This test pins the update only.
+    func testAnUpdateKeepsTheAppsChoicesOverAnythingAlreadyInTheMirror() {
+        let outcome = Mirror.reconcile(app: chosen, mirror: Mirror.entries(of: .appDefaults), lastWritten: nil, appHoldsChoices: true)
         XCTAssertEqual(outcome.app, chosen)
         XCTAssertFalse(outcome.appChanged)
         XCTAssertEqual(outcome.mirrorWrites, Mirror.entries(of: chosen).filter { Mirror.entries(of: .appDefaults)[$0.key] != $0.value })
@@ -115,6 +118,41 @@ final class SettingsAppMirrorTests: XCTestCase {
             XCTAssertEqual(outcome.app, values)
             XCTAssertEqual(Mirror.Values(entries: outcome.mirrorWrites, missingFrom: .appDefaults), values)
         }
+    }
+
+    /// Audit PRES-8: a careful person opens PhotographAir's page in the Settings app before the first launch and turns
+    /// Save Scan Pictures off (or Pause Sync on). The app's stores hold nothing yet, so what the mirror holds is the
+    /// person's choice, and the first launch takes it instead of writing the defaults over it.
+    func testANewInstallTakesTheChoicesMadeInTheSettingsAppBeforeTheFirstLaunch() {
+        let mirror = [Mirror.Switch.saveScanPictures.key: false, Mirror.Switch.pauseSync.key: true]
+        let outcome = Mirror.reconcile(app: .appDefaults, mirror: mirror, lastWritten: nil, appHoldsChoices: false)
+        var expected = Mirror.Values.appDefaults
+        expected.saveScanPictures = false
+        expected.paused = true
+        XCTAssertEqual(outcome.app, expected)
+        XCTAssertTrue(outcome.appChanged)
+        XCTAssertEqual(outcome.mirrorWrites, Mirror.entries(of: expected).filter { mirror[$0.key] == nil },
+                       "the switches the person didn't touch are written out from the app")
+        XCTAssertEqual(outcome.lastWritten, Mirror.entries(of: expected))
+        let next = Mirror.reconcile(app: outcome.app, mirror: mirror.merging(outcome.mirrorWrites) { $1 }, lastWritten: outcome.lastWritten)
+        XCTAssertFalse(next.appChanged)
+        XCTAssertTrue(next.mirrorWrites.isEmpty, "settles after one pass")
+    }
+
+    func testANewInstallWithNothingInTheSettingsAppWritesTheDefaultsOut() {
+        let outcome = Mirror.reconcile(app: .appDefaults, mirror: [:], lastWritten: nil, appHoldsChoices: false)
+        XCTAssertEqual(outcome.app, .appDefaults)
+        XCTAssertFalse(outcome.appChanged)
+        XCTAssertEqual(outcome.mirrorWrites, Mirror.entries(of: .appDefaults))
+    }
+
+    /// The app's own stores: a choice is held once either of them saved anything.
+    func testTheAppHoldsChoicesOnceEitherStoreSavedAny() {
+        XCTAssertFalse(Mirror.appHoldsChoices(storedKeys: []))
+        XCTAssertFalse(Mirror.appHoldsChoices(storedKeys: ["settingsApp.saveScanPictures", "unrelated"]))
+        XCTAssertTrue(Mirror.appHoldsChoices(storedKeys: ["featureFlags"]))
+        XCTAssertTrue(Mirror.appHoldsChoices(storedKeys: ["sync.useCellular"]))
+        XCTAssertTrue(Mirror.appHoldsChoices(storedKeys: ["sync.paused"]))
     }
 
     // MARK: - A change on either side
