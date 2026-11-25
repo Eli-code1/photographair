@@ -10,8 +10,15 @@ public enum ScanFailureCause: Equatable, Sendable {
     case deviceTooHot
     case notEnoughScanned
     case internalError
-    /// An error this app has no words for, with the text that came with it.
+    /// An error this app has no words for, with the text that came with it. Audit PRES-13: that text is Apple's and can
+    /// carry any wording, so it goes to the flight recorder (`recorderText`), never onto a screen.
     case other(String)
+
+    /// The room scanner's own text of an error the app has no words for; nil for the others.
+    public var recorderText: String? {
+        if case .other(let text) = self { return text }
+        return nil
+    }
 
     public var scanError: ScanError {
         switch self {
@@ -27,8 +34,8 @@ public enum ScanFailureCause: Equatable, Sendable {
             return .roomProcessingFailed(reason: "not enough of the room was scanned")
         case .internalError:
             return .roomProcessingFailed(reason: "the room scanner reported an internal error")
-        case .other(let text):
-            return .roomProcessingFailed(reason: text)
+        case .other:
+            return .roomProcessingFailed(reason: "the room scanner stopped for a reason it didn't name")
         }
     }
 }

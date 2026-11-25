@@ -9,7 +9,7 @@ final class PictureReviewGroupsTests: XCTestCase {
 
     func testPicturesGoInLabeledGroupsInAFixedOrder() {
         let groups = PictureReview.groups(of: [picture("dataset-frames/a.jpg", .scanPicture), picture("photos/b.jpg", .photo), picture("answered-pictures/c.jpg", .answeredPicture), picture("dataset-frames/d.jpg", .scanPicture)])
-        XCTAssertEqual(groups.map(\.kind.title), ["Vent pictures", "Your photos", "Scan pictures"])
+        XCTAssertEqual(groups.map(\.kind.title), ["Vent pictures", "Your pictures", "Scan pictures"])
         XCTAssertEqual(groups.map { $0.pictures.map(\.relativePath) }, [["answered-pictures/c.jpg"], ["photos/b.jpg"], ["dataset-frames/a.jpg", "dataset-frames/d.jpg"]])
     }
 

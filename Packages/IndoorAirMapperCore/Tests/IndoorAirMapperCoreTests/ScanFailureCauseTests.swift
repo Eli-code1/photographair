@@ -21,8 +21,14 @@ final class ScanFailureCauseTests: XCTestCase {
         }
     }
 
-    func testAnUnknownErrorKeepsItsOwnText() {
-        XCTAssertEqual(ScanFailureCause.other("The operation couldn’t be completed.").scanError, .roomProcessingFailed(reason: "The operation couldn’t be completed."))
+    /// Audit PRES-13: an error the app has no words for gets the app's own sentence; Apple's text (which can carry any
+    /// wording) goes only to the flight recorder.
+    func testAnUnknownErrorGetsTheAppsOwnWords() {
+        let cause = ScanFailureCause.other("Tracking failed: relocalize the frame.")
+        XCTAssertEqual(cause.scanError, .roomProcessingFailed(reason: "the room scanner stopped for a reason it didn't name"))
+        XCTAssertFalse(cause.scanError.errorDescription?.contains("Tracking") ?? true)
+        XCTAssertEqual(cause.recorderText, "Tracking failed: relocalize the frame.")
+        XCTAssertNil(ScanFailureCause.deviceTooHot.recorderText)
     }
 
     func testTheWholeMessageSaysTheReasonThatTheProjectIsSavedAndWhatToDo() throws {

@@ -28,7 +28,7 @@ public enum AnnotateSaveFeedback {
         case .referencePoint(let label):
             return "Saved: reference point \(label)"
         case .photo:
-            return "Saved: photo"
+            return "Saved: picture"
         case .changes(let name):
             return "Saved: changes to \(name)"
         case .deletion(let name):
@@ -51,13 +51,13 @@ public enum AnnotateSaveFeedback {
         }
     }
 
-    /// "2 samplers, 3 vents, 1 photo". Samplers, vents, and photos always appear; measurements
+    /// "2 samplers, 3 vents, 1 picture". Samplers, vents, and pictures always appear; measurements
     /// and reference points only once the room has some.
     public static func counts(_ annotations: RoomAnnotations) -> String {
         var parts = [
             counted(annotations.samplers.count, "sampler", "samplers"),
             counted(annotations.hvac.count, "vent", "vents"),
-            counted(annotations.photos.count, "photo", "photos"),
+            counted(annotations.photos.count, "picture", "pictures"),
         ]
         if !annotations.measurements.isEmpty { parts.append(counted(annotations.measurements.count, "measurement", "measurements")) }
         if !annotations.referencePoints.isEmpty { parts.append(counted(annotations.referencePoints.count, "reference point", "reference points")) }

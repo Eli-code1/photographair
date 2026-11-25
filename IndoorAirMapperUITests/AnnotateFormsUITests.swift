@@ -273,7 +273,7 @@ final class AnnotateFormsUITests: XCTestCase {
         // Design D (review D, G3): no standing "saved automatically" line, the counts stay.
         XCTAssertFalse(element("annotate.autosaveNote").exists)
         let counts = element("annotate.counts").label
-        XCTAssertTrue(counts.contains("sampler") && counts.contains("vent") && counts.contains("photo"), counts)
+        XCTAssertTrue(counts.contains("sampler") && counts.contains("vent") && counts.contains("picture"), counts)
         saveScreenshot("annotate-done-button")
 
         let before = element("annotate.counts").label
@@ -293,7 +293,7 @@ final class AnnotateFormsUITests: XCTestCase {
         waitForSheetGone("annotate.hvac.save")
         open("harness.photoForm", field: "annotate.photo.note")
         element("annotate.photo.save").tap()
-        assertSavedConfirmation("Saved: photo")
+        assertSavedConfirmation("Saved: picture")
         waitForSheetGone("annotate.photo.save")
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type("UI-002", into: "annotate.sampler.samplerID")

@@ -31,7 +31,7 @@ final class DesignCPlacingTests: XCTestCase {
         let floorY = (demoGeometry.spatialContext.floorY ?? 0)
         let lifted = RoomModelPlacement(hit: RoomModelHit(position: SIMD3<Float>(0, floorY + 1.2, 0), normal: SIMD3<Float>(0, 1, 0), target: .surface(kind: .floor, id: UUID()), distance: 3))
         XCTAssertEqual(ReviewHeightColumn.value(of: lifted, geometry: demoGeometry, locale: english), "1.20 m")
-        XCTAssertEqual(ReviewHeightColumn.value(of: placement, geometry: nil, locale: english), ReviewInspectorFormatter.notAvailable)
+        XCTAssertEqual(ReviewHeightColumn.value(of: placement, geometry: nil, locale: english), ReviewInspectorFormatter.unknown)
         XCTAssertEqual(ReviewHeightColumn.label, "Height above the floor")
     }
 

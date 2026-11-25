@@ -187,15 +187,21 @@ final class RoomCaptureService: RoomCapturing {
     /// package (`ScanFailureCause`). Here every error of RoomPlan is only given its cause.
     static func scanError(from error: any Error) -> ScanError {
         if let captureError = error as? RoomCaptureSession.CaptureError {
-            return cause(of: captureError).scanError
+            return described(cause(of: captureError)).scanError
         }
         if let buildError = error as? RoomBuilder.BuildError {
-            return cause(of: buildError).scanError
+            return described(cause(of: buildError)).scanError
         }
         if let scanError = error as? ScanError {
             return scanError
         }
-        return ScanFailureCause.other(error.localizedDescription).scanError
+        return described(.other(error.localizedDescription)).scanError
+    }
+
+    /// Audit PRES-13: Apple's text of an error the app has no words for goes to the flight recorder only.
+    private static func described(_ cause: ScanFailureCause) -> ScanFailureCause {
+        if let text = cause.recorderText { AppLog.record("scan", "room scanner error the app has no words for: \(text)") }
+        return cause
     }
 
     static func cause(of error: RoomCaptureSession.CaptureError) -> ScanFailureCause {
