@@ -47,10 +47,12 @@ extension RoomReviewModel {
         // turn it twice. A turn begun during the save keeps its own preview.
         selectedTurnPreviewRadians = 0
         guard placementSession == nil, radians != 0, let sampler = turnableSelectedSampler else { return }
+        let geometry = geometry
         _ = await performEdit {
+            // Audit REV-4: from the facing it is drawn with, so a sampler whose facing was not set doesn't jump.
             try await editor.moveSampler(
                 id: sampler.id,
-                to: AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians),
+                to: SamplerDrawingPlanner.turned(sampler, geometry: geometry, radians: radians),
                 placementMethod: sampler.provenance.placementMethod,
                 trackingQuality: sampler.provenance.trackingQualityAtPlacement,
                 now: Date()

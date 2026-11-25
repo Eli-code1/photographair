@@ -71,6 +71,11 @@ extension AnnotationEditor {
             sampler.provenance.trackingQualityAtPlacement = trackingQuality
             sampler.provenance = markedForTheVisit(sampler.provenance)
             if onlyTurned { sampler.provenance.placedAfterRelocalization = visitMark }
+            // Audit REV-4: a turn in place is the person choosing the facing, which also makes a turn to exactly 0
+            // radians read as set. A suggested facing turned says so.
+            if onlyTurned, sampler.transform.simdMatrix != annotations.samplers[index].transform.simdMatrix {
+                sampler.provenance.facing = sampler.provenance.facing == nil || sampler.provenance.facing == .setByUser ? .setByUser : .suggestedThenTurnedByUser
+            }
             sampler.updatedAt = now
             annotations.samplers[index] = sampler
             try await persist(annotations)

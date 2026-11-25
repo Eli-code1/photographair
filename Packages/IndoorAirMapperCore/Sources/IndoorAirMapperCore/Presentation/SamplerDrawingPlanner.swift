@@ -157,6 +157,17 @@ public enum SamplerDrawingPlanner {
         return try SpatialTransform(validating: matrix)
     }
 
+    /// Audit REV-4: a turn by `radians` of a standing sampler, from the facing it is drawn with. A sampler whose facing
+    /// is not set is drawn facing the room; turned from its stored, untouched rotation it would jump the moment the
+    /// fingers lift.
+    public static func turned(_ sampler: SamplerAnnotation, geometry: RoomGeometry?, radians: Float) throws -> SpatialTransform {
+        let drawn = facing(of: sampler, geometry: geometry)
+        guard !drawn.isSet else {
+            return AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians)
+        }
+        return try transform(for: sampler, facingYawRadians: drawn.yaw + radians)
+    }
+
     // MARK: Inspector text
 
     /// One quiet line when the model is drawn more than 5 cm from where it was marked.
