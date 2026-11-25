@@ -4,11 +4,11 @@ import XCTest
 /// A photo is two writes: the image file, then the annotation that points at it. When the second
 /// write fails the image must not stay behind, because nothing in the room would ever refer to it
 /// again and it would still take up space and travel with the project folder.
-final class AnnotationEditorPhotoCleanupTests: XCTestCase {
+class AnnotationEditorPhotoCleanupTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
-    private func makeEditor() async throws -> (editor: AnnotationEditor, store: FailingProjectStore, backing: InMemoryProjectStore, projectID: UUID, roomID: UUID) {
-        let backing = InMemoryProjectStore()
+    private func makeEditor() async throws -> (editor: AnnotationEditor, store: FailingProjectStore, backing: any ProjectStoring, projectID: UUID, roomID: UUID) {
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let store = FailingProjectStore(wrapping: backing)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
@@ -77,4 +77,9 @@ final class AnnotationEditorPhotoCleanupTests: XCTestCase {
         let deleted = await store.recordedDeletePhotoCalls
         XCTAssertTrue(deleted.isEmpty)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorPhotoCleanupTestsOnDisk: AnnotationEditorPhotoCleanupTests {
+    override var usesDiskStore: Bool { true }
 }

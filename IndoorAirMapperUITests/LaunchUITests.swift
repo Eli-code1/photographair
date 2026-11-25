@@ -118,7 +118,8 @@ final class LaunchUITests: XCTestCase {
     }
 
     /// The demo project: its rooms, the room screen of a device without LiDAR (spec §8 and §114),
-    /// a room number that saves without a Save button (spec §94), and a new room. (Four tests until
+    /// a room number that is still there when you come back to the room, with no Save button (spec §94; that it is
+    /// saved on the disk across a relaunch is `RelaunchUITests`, audit TEST-11), and a new room. (Four tests until
     /// build 83, one after the other on one launch.)
     func testTheDemoProjectOpensItsRoomsAndTheRoomScreen() {
         let app = launch(seedingDemo: true)
@@ -167,7 +168,7 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5), "room number: back on the project")
         viewRoom.tap()
         XCTAssertTrue(roomNumber.waitUntilExists(timeout: 5), "room number: the field again")
-        XCTAssertEqual(roomNumber.value as? String, "101B", "room number: kept without a Save button")
+        XCTAssertEqual(roomNumber.value as? String, "101B", "room number: still there when you come back, with no Save button (in memory; RelaunchUITests checks the disk)")
 
         // Scan another room: it is made and opened.
         app.navigationBars.buttons.firstMatch.tap()

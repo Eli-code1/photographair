@@ -10,4 +10,18 @@ public enum AnnotateMarkingTexts {
     public static let uncertainPositionNote = "The iPad wasn't sure of its position when you marked this, so mark it again if the spot looks off."
     /// Under a refusal in a placement form: keeps what was typed and aims again.
     public static let aimAgainTitle = "Aim Again"
+
+    // Audit ANNO-12: the texts below were written in the app, where the word tests didn't read them.
+    /// Photo with the camera not running.
+    public static let noPhotoCameraOff = "The camera isn't running, so no photo was taken. Wait until the camera view shows, then try again."
+    /// The camera's picture couldn't be made into a photo file.
+    public static let photoNotMade = "The iPad couldn't make the photo, so nothing was saved. The room is still saved, so try again."
+    /// The aim hint while placing a vent of a type.
+    public static func aimAtVentCenter(_ type: HVACType) -> String {
+        "Aim at the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent"
+    }
+    public static let aimAtFirstPoint = "Aim at the first point"
+    public static let aimAtNewPosition = "Aim at the new position"
+    /// Added under a refusal to place, on a line of its own.
+    public static let nothingSavedLine = "Nothing was saved."
 }

@@ -1,11 +1,11 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-final class AnnotationEditorMeasurementTests: XCTestCase {
+class AnnotationEditorMeasurementTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     func testAddMeasurementWithIdenticalPointsThrowsInvalidData() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -26,7 +26,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
 
     func testAddMeasurementWithNonFinitePointThrowsInvalidData() async throws {
         // Review Focus 3 (degenerate geometry): a NaN point must never be stored.
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -42,7 +42,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
     }
 
     func testAddMeasurementDistanceIsComputedFromThePoints() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -62,7 +62,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
     }
 
     func testDeleteMeasurementRemovesIt() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -75,7 +75,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
     }
 
     func testDeletingUnknownMeasurementIDThrowsInvalidDataAndChangesNothing() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -91,7 +91,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
     }
 
     func testAddAndDeleteReferencePoint() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -104,4 +104,9 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
         current = await editor.current
         XCTAssertTrue(current.referencePoints.isEmpty)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorMeasurementTestsOnDisk: AnnotationEditorMeasurementTests {
+    override var usesDiskStore: Bool { true }
 }

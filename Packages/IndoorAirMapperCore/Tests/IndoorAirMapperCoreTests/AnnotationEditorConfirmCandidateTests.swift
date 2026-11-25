@@ -3,7 +3,7 @@ import XCTest
 
 /// Confirming a candidate is ONE save, so a failure can never leave half a confirm behind that a
 /// retry would duplicate (review finding 2).
-final class AnnotationEditorConfirmCandidateTests: XCTestCase {
+class AnnotationEditorConfirmCandidateTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     private let candidate = HVACCandidate(
@@ -14,7 +14,7 @@ final class AnnotationEditorConfirmCandidateTests: XCTestCase {
     private let score = HVACCandidateScore(total: 85, level: .high, surfaceContext: .ceiling)
 
     func testDischargePatternIsStoredInTheSameSave() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -29,7 +29,7 @@ final class AnnotationEditorConfirmCandidateTests: XCTestCase {
     }
 
     func testDefaultDischargePatternIsUnknown() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let hvac = try await editor.confirmCandidate(candidate, score: score, type: .returnAir, now: Support.date)
@@ -37,7 +37,7 @@ final class AnnotationEditorConfirmCandidateTests: XCTestCase {
     }
 
     func testFailedSaveStoresNothingAndTheCandidateStaysListed() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -57,7 +57,7 @@ final class AnnotationEditorConfirmCandidateTests: XCTestCase {
     /// The annotation was saved but hvac-candidates.json still lists the candidate (its write
     /// failed). The next list must not offer it again, so no retry can duplicate it.
     func testSavedConfirmWithFailedCandidateFileWriteIsNotOfferedAgain() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let staleFile = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: roomID, candidates: [candidate]))
         try await store.saveArtifact(staleFile, kind: .hvacCandidates, projectID: projectID, roomID: roomID)
@@ -75,4 +75,9 @@ final class AnnotationEditorConfirmCandidateTests: XCTestCase {
         let list = HVACCandidateListBuilder.build(candidates: fileCandidates, context: RoomSpatialContext(floorY: 0, ceilingY: 3), annotations: stored)
         XCTAssertTrue(list.isEmpty)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorConfirmCandidateTestsOnDisk: AnnotationEditorConfirmCandidateTests {
+    override var usesDiskStore: Bool { true }
 }

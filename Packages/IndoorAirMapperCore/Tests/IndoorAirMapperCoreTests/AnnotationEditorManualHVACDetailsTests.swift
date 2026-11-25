@@ -4,11 +4,11 @@ import simd
 
 /// A manual vent with its discharge pattern, direction, and notes is stored in ONE save, so a
 /// failure can never leave a vent without its details or tempt a second Save into a duplicate.
-final class AnnotationEditorManualHVACDetailsTests: XCTestCase {
+class AnnotationEditorManualHVACDetailsTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     func testDetailsAreStoredInOneSave() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -30,7 +30,7 @@ final class AnnotationEditorManualHVACDetailsTests: XCTestCase {
 
     /// A size from a common size or a slider is stored as set by the user, never as measured.
     func testASizeSetByTheUserIsStoredAsSuch() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let entered = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: 0.3, heightMeters: 0.1, trackingQuality: .normal, now: Support.date, sizeSource: .userEntered)
@@ -42,7 +42,7 @@ final class AnnotationEditorManualHVACDetailsTests: XCTestCase {
     }
 
     func testDefaultsKeepTheOldBehavior() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let hvac = try await editor.addManualHVAC(type: .returnAir, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
@@ -52,7 +52,7 @@ final class AnnotationEditorManualHVACDetailsTests: XCTestCase {
     }
 
     func testAFailedSaveStoresNothing() async throws {
-        let store = FailingProjectStore()
+        let store = FailingProjectStore(wrapping: makeStore())
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -68,4 +68,9 @@ final class AnnotationEditorManualHVACDetailsTests: XCTestCase {
         let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
         XCTAssertTrue(stored.hvac.isEmpty)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorManualHVACDetailsTestsOnDisk: AnnotationEditorManualHVACDetailsTests {
+    override var usesDiskStore: Bool { true }
 }

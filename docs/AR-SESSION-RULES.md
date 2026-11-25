@@ -858,8 +858,23 @@ From Finish to the completion screen (task 91):
 A short moment the app is inactive during a capture (task 83) counts only when the camera stopped. Since
 task 91 the newest frame is read once more when the app is active again (`CameraLiveness.framesKeptComing`):
 the poll runs every 0.5 s during a capture, so a moment under about 0.7 s had no poll inside it. A moment
-under 0.2 s still counts as an interruption: a frame from just after the app went inactive can be one the
-camera took before it stopped.
+under 0.2 s still counted as an interruption: a frame from just after the app went inactive can be one the
+camera took before it stopped. Since task 100 (audit SCAN-3) a frame read only when the app is active again, a frame
+from after the margin or a newest frame as young as a running camera's (0.1 s at most, about 0.05 s measured),
+starts a watch of the frames for a second (`CameraLiveness.verdictWhenActiveAgain`, `verdictWhileWatching`); a frame
+already older than 0.25 s at the return counts at once (review 2). The monitor is woken at once and reads the newest
+frame on every pass then (every 15 ms); two looks more than 0.17 s apart (a held-up main thread) count the moment as
+an interruption, since such a gap could hide a stop and a restart. The watch ends with the capture: Finish, or
+RoomPlan ending the capture by itself, gives it one last look before RoomPlan stops (`endInactiveMomentWatch`), and
+running the annotation configuration and a come back do too. A newest frame older than 0.25 s during the watch means
+the camera stopped in the moment, and the moment counts as an interruption then; frames that keep coming mean it
+kept running. The recording names the rule that decided, with the gap between looks and the newest picture's age.
+Why this is safe: a camera that stopped can't deliver a new frame before its stall shows (the first frame after a
+run of the session came 0.42 s after it), so no frame from after a possible change of the world's origin is read as
+one of the same capture. A new inactive moment during the watch counts the one before as an interruption. Not
+measured on an iPad: how soon iPadOS restarts a camera it stopped for a moment shorter than 0.2 s. The 0.42 s is the
+run of a session; if a camera ever restarts within 0.25 s of stopping, such a moment would be missed
+(DEVICE-TEST-CHECKLIST).
 
 ## What to show the user
 

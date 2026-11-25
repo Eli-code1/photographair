@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-final class AnnotationEditorSamplerTests: XCTestCase {
+class AnnotationEditorSamplerTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     private func samplerValues(id: String) -> SamplerFormValues {
@@ -13,7 +13,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     /// Neither intake height (derived from the room model) nor cartridge ID (it changes as
     /// cartridges are swapped) is entered when a sampler is placed.
     func testAPlacedSamplerHasNoIntakeHeightAndNoCartridge() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         var values = SamplerFormValues.newPlacement()
@@ -25,7 +25,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testTypedSamplerTypeIsStoredCleanedWithItsInnerSpaces() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         var values = samplerValues(id: "S-1")
@@ -39,7 +39,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testAddSamplerStoresBlankOptionalFieldsAsNil() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -57,7 +57,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testAddSamplerPersistsSoANewEditorLoadsAnEqualTransform() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -81,7 +81,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testThreeSamplersAddedInARowAreAllPresentWithDistinctIDsAndTransforms() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -97,7 +97,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testAddSamplerWithBlockingIssuesThrowsInvalidDataAndSavesNothing() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -116,7 +116,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testSamplerIDIsStoredTrimmed() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -126,7 +126,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testMoveSamplerWithManualEntryUpdatesTransformProvenanceAndTimestamps() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -147,7 +147,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testDeletingUnknownSamplerIDThrowsInvalidDataAndChangesNothing() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -167,7 +167,7 @@ final class AnnotationEditorSamplerTests: XCTestCase {
     }
 
     func testWhenSaveAnnotationsThrowsCurrentIsRolledBackToLastSavedState() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: backing)
         let failingStore = FailingProjectStore(wrapping: backing)
         let editor = AnnotationEditor(store: failingStore, projectID: projectID, roomID: roomID)
@@ -186,4 +186,9 @@ final class AnnotationEditorSamplerTests: XCTestCase {
         let current = await editor.current
         XCTAssertEqual(current, lastSaved)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorSamplerTestsOnDisk: AnnotationEditorSamplerTests {
+    override var usesDiskStore: Bool { true }
 }

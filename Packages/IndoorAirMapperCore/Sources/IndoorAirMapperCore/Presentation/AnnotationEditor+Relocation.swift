@@ -74,7 +74,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
-                throw Self.notFound("HVAC feature")
+                throw Self.notFound("vent")
             }
             var hvac = annotations.hvac[index]
             // Audit REV-6: on another surface a chosen direction turns with the vent, as it was to its old surface.

@@ -62,14 +62,22 @@ final class SettingsUITests: XCTestCase {
 
     /// Task 81: with a key (a fake one, every request answered by a stub inside the app) the section
     /// has the status line with the last sent line under it, and the two switches off. No Sync now
-    /// (the owner, 2026-10-27). The in-memory store owns no files, so everything is sent once the
-    /// device row is in.
+    /// (the owner, 2026-10-27). Audit TEST-11: with the demo room to send, so "Everything sent" follows a real send,
+    /// which the lab's stand-in confirms (its files and rows).
     func testSyncWithAKeyShowsTheStatusAndTheRows() {
-        let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key"])
+        let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key", "-seedDemoProject", "-uiTestingStubShowsSends"])
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
         XCTAssertTrue(status.waitUntilExists(timeout: 5))
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Everything sent"), on: status, timeout: 15))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Everything sent"), on: status, timeout: 30))
+        // Settings drawn again: what the lab's stand-in got.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(element("projects.settingsButton", in: app).waitUntilExists(timeout: 5))
+        element("projects.settingsButton", in: app).tap()
+        let sends = element("settings.syncStubSends", in: app)
+        app.scrollGently(to: sends, in: app)
+        XCTAssertTrue(sends.waitUntilExists(timeout: 5))
+        XCTAssertEqual(sends.label, "rooms=1 projects=1 roomRows=1", "the demo room went, its files and its rows")
         XCTAssertFalse(element("settings.syncNow", in: app).exists)
         for identifier in ["settings.syncUseCellular", "settings.syncPause"] {
             let toggle = element(identifier, in: app)
@@ -78,7 +86,7 @@ final class SettingsUITests: XCTestCase {
         }
         // Polish pass 2026-11-16: "Everything sent" has no "Nothing sent yet" under it; a send shows its time.
         let lastSent = element("settings.syncLastSent", in: app)
-        XCTAssertTrue(!lastSent.exists || lastSent.label.hasPrefix("Last sent "), lastSent.exists ? lastSent.label : "no line")
+        XCTAssertTrue(lastSent.exists && lastSent.label.hasPrefix("Last sent "), lastSent.exists ? lastSent.label : "no line")
         attachScreenshot("settings-sync", of: app)
     }
 

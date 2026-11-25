@@ -85,6 +85,9 @@ struct SettingsView: View {
                         Text(SyncUITestStub.summary)
                             .font(.caption2)
                             .accessibilityIdentifier("settings.syncStubSends")
+                        Text(SyncUITestStub.requestSummary)
+                            .font(.caption2)
+                            .accessibilityIdentifier("settings.syncStubRequests")
                     }
                     #endif
                     if sync.consentAllowsSending {

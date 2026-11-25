@@ -1,11 +1,11 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-final class AnnotationEditorPhotoTests: XCTestCase {
+class AnnotationEditorPhotoTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     func testAddPhotoSavesImageThenAnnotation() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -19,7 +19,7 @@ final class AnnotationEditorPhotoTests: XCTestCase {
 
     func testAddPhotoWhenImageSaveFailsThrowsAndLeavesSamplersAndHVACUnchanged() async throws {
         // spec §134: photo saving fails, but the scan and annotations already on file must be intact.
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: backing)
         let failingStore = FailingProjectStore(wrapping: backing)
         let editor = AnnotationEditor(store: failingStore, projectID: projectID, roomID: roomID)
@@ -51,7 +51,7 @@ final class AnnotationEditorPhotoTests: XCTestCase {
     }
 
     func testDeletePhotoRemovesAnnotationAndCallsStoreDeletePhotoWithItsRelativePath() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let recordingStore = FailingProjectStore(wrapping: backing)
         let editor = AnnotationEditor(store: recordingStore, projectID: projectID, roomID: roomID)
@@ -69,7 +69,7 @@ final class AnnotationEditorPhotoTests: XCTestCase {
     /// Audit STORE-9: the file went first, so a save that failed after it left a record without its file, and a
     /// listed photo without its file fails every export. The record goes first now; a file left over is harmless.
     func testDeletePhotoWhenTheSaveFailsKeepsTheFileAndTheRecordAndSurfacesTheError() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let failingStore = FailingProjectStore(wrapping: backing)
         let editor = AnnotationEditor(store: failingStore, projectID: projectID, roomID: roomID)
@@ -91,7 +91,7 @@ final class AnnotationEditorPhotoTests: XCTestCase {
     }
 
     func testDeletePhotoWhenTheFileDeleteFailsStillRemovesTheRecord() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let failingStore = FailingProjectStore(wrapping: backing)
         let editor = AnnotationEditor(store: failingStore, projectID: projectID, roomID: roomID)
@@ -106,7 +106,7 @@ final class AnnotationEditorPhotoTests: XCTestCase {
     }
 
     func testEditBeforeLoadLoadsFirstAndNeverOverwritesExistingAnnotationsWithEmpty() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
 
         // Seed the store directly, bypassing AnnotationEditor, the way a prior session would have left it.
@@ -124,4 +124,9 @@ final class AnnotationEditorPhotoTests: XCTestCase {
         XCTAssertEqual(current.samplers.count, 1)
         XCTAssertEqual(current.photos.count, 1)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorPhotoTestsOnDisk: AnnotationEditorPhotoTests {
+    override var usesDiskStore: Bool { true }
 }

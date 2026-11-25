@@ -83,6 +83,10 @@ final class PictureReviewUITests: XCTestCase {
 
         element("pictureReview.done", in: app).tap()
         XCTAssertTrue(card.waitUntilGone(timeout: 10), "Done saves the whole grid, including the untouched marks")
+        // Audit TEST-11: what was saved, read back from the room's picture book: the tapped picture and the untouched
+        // sign stay, the untouched wall picture is allowed to share.
+        let book = element("room.debug.pictureBook", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == 'stays 2, send 1'"), on: book, timeout: 5), "saved: \(book.value ?? "nothing")")
     }
 
     /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): while the iPad still
