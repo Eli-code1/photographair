@@ -473,6 +473,8 @@ final class AllScreenTextListsTests: XCTestCase {
         ("PhotoFormText", PhotoFormText.allTexts),
         ("ConsentText", ConsentText.allTexts),
         ("ProjectScreenText", ProjectScreenText.allTexts),
+        // Audit CO2UI-17: the History page's words.
+        ("RoomChangesText", RoomChangesText.allTexts),
         ("RoomLocationText", RoomLocationText.allTexts),
         ("TurnOnLocationText", TurnOnLocationText.allTexts),
         ("SettingsAppMirror", SettingsAppMirror.allTexts),
