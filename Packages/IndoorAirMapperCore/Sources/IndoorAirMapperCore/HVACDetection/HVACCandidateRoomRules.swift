@@ -162,11 +162,12 @@ public struct HVACCandidateRoomRules: Sendable {
         let facingWall = nearestWall(to: center, facing: normal)
         // Bug hunt 1 (the controller's ruling): a facing measured as a plane (four corners, or the depth inside the
         // vent model's boxes, task 87) that faces a wall decides near the floor: a vent low in that wall, out to task
-        // 65's wall foot reach (`floorRegisterWallDistanceMeters`, 20 cm) and height (`floorRegisterHeightMeters`),
+        // 65's wall foot height, out to the 15 cm saving can lay it on (review 2, L1) and height (`floorRegisterHeightMeters`),
         // since the face of a baseboard register stands out from its wall. A center hit keeps the rules below: it
         // can't tell a low wall vent from a floor register (review C's floor register read 9.4 cm up).
         if facingWall == nil, candidate.trustedFacing != nil, center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters,
-           let footWall = nearestWall(to: center, facing: normal, within: HVACDetectionConstants.floorRegisterWallDistanceMeters) {
+           // Review 2, L1: out to the 15 cm at which saving lays a vent on its wall (`VentSurfaceSnap`), never floating.
+           let footWall = nearestWall(to: center, facing: normal, within: VentSurfaceSnapConstants.maximumDistanceMeters) {
             return .kept(HVACCandidatePlace(surface: .wall(footWall.wall.id), normal: CodableVector3(footWall.normal), isBehindFurniture: isBehindFurniture))
         }
         if center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters {

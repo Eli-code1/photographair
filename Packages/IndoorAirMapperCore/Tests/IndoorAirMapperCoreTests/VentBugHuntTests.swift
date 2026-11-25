@@ -62,14 +62,15 @@ final class VentBugHuntTests: XCTestCase {
     /// its level facing measured by depth: on the foot of that wall, facing the room. Before, a wall more than 10 cm
     /// away was not found, so it was laid flat on the floor.
     func testALevelFacingMeasuredNearTheFloorPutsTheVentOnTheWallFoot() throws {
-        for (meters, height) in [(Float(0.14), Float(0.08)), (0.19, 0.08), (0.12, 0.20)] {
+        for (meters, height) in [(Float(0.14), Float(0.08)), (0.12, 0.20)] {
             let low = measuredByDepth(candidate(at: SIMD3(wallX + meters, height, 0.4), normal: intoRoom))
             guard case .kept(let place) = try verdict(low) else { return XCTFail("kept, \(meters) m out") }
             XCTAssertEqual(place.surface, .wall(try westWall().id), "\(meters) m out, \(height) m up")
             XCTAssertEqual(simd_distance(place.normal.simd, intoRoom), 0, accuracy: 1e-4)
         }
-        // Past task 65's 20 cm reach it is not at that wall.
-        let far = measuredByDepth(candidate(at: SIMD3(wallX + 0.24, 0.08, 0.4), normal: intoRoom))
+        // Review 2, L1: past the 15 cm a saved vent can be laid on its wall (`VentSurfaceSnap`), it is not at that wall,
+        // so it is never saved floating in front of it.
+        let far = measuredByDepth(candidate(at: SIMD3(wallX + 0.19, 0.08, 0.4), normal: intoRoom))
         if case .kept(let place) = try verdict(far) { XCTAssertEqual(place.surface, .floor, "beyond the reach, as before") }
     }
 
