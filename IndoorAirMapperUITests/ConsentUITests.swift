@@ -52,6 +52,10 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(element("consent.title", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("projects.list", in: app).exists, "the app waits for the answer")
         save("consent-screen", of: app)
+        // Task 90: the Where it goes row says each room's location goes to Apple Maps once for its street and town.
+        let whereItGoes = label(of: "consent.row.1", in: app)
+        XCTAssertTrue(whereItGoes.contains("the iPad sends the room's location to Apple Maps once"), whereItGoes)
+        XCTAssertFalse(whereItGoes.contains("The app sends it to no one else."), whereItGoes)
         let agree = element("consent.agree", in: app)
         let decline = element("consent.decline", in: app)
         XCTAssertTrue(agree.exists)
