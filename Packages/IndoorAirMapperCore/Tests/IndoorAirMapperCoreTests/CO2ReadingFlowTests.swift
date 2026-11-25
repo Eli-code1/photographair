@@ -148,6 +148,20 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(minutes.first?.reading?.co2PPM, 700)
     }
 
+    /// Review of task 92, L7: a build 96 file can hold thousands of log rows without CO2 beside the same rows with it.
+    func testAFileOfThousandsOfEmptyRowsJoinsToTheRowsWithCO2() {
+        var rows: [CO2Reading] = []
+        for minute in 0..<3000 {
+            var empty = reading(atSecond: Double(minute * 60))
+            empty.co2PPM = nil
+            rows.append(empty)
+            rows.append(reading(atSecond: Double(minute * 60 + 2)))
+        }
+        let joined = CO2ReadingsJoin.joined(rows)
+        XCTAssertEqual(joined.count, 3000)
+        XCTAssertTrue(joined.allSatisfy { $0.co2PPM == 700 })
+    }
+
     func testAReadingWithoutCO2StaysWhenNothingBetterIsHeld() {
         var empty = reading(atSecond: 0)
         empty.co2PPM = nil

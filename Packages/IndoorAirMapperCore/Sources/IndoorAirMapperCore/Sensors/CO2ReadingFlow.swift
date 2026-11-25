@@ -40,7 +40,7 @@ extension CO2ReadingsJoin {
     }
 
     /// A log can hold 5,040 readings, so each one is looked up, not compared with all the others.
-    private static func hasTime(near time: TimeInterval, in sorted: [TimeInterval]) -> Bool {
+    static func hasTime(near time: TimeInterval, in sorted: [TimeInterval]) -> Bool {
         var low = 0
         var high = sorted.count
         while low < high {

@@ -301,14 +301,20 @@ public enum CO2ReadingsJoin {
     public static func joined(_ readings: [CO2Reading]) -> [CO2Reading] {
         let sorted = readings.sorted { $0.time < $1.time }
         let allHistory = sorted.filter { $0.source == .history }
-        let history = allHistory.filter { reading in
-            reading.co2PPM != nil || !allHistory.contains { $0.co2PPM != nil && $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
+        // Review of task 92, L7: the log's times with CO2, per sensor, sorted, so each reading is looked up, not compared
+        // with all the others (a build 96 file can hold thousands of rows without CO2).
+        var withCO2: [String: [TimeInterval]] = [:]
+        for reading in allHistory where reading.co2PPM != nil {
+            withCO2[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970)
         }
+        func hasCO2Reading(near reading: CO2Reading) -> Bool {
+            guard let times = withCO2[reading.sensorID] else { return false }
+            return hasTime(near: reading.time.timeIntervalSince1970, in: times)
+        }
+        let history = allHistory.filter { $0.co2PPM != nil || !hasCO2Reading(near: $0) }
         let live = sorted.filter { $0.source == .live }
         // Review of task 92, L6: only a log reading with CO2 hides the same measurement seen in passing.
-        let kept = live.filter { reading in
-            !history.contains { $0.co2PPM != nil && $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
-        }
+        let kept = live.filter { !hasCO2Reading(near: $0) }
         return (history + kept).sorted { $0.time < $1.time }
     }
 

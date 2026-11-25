@@ -287,6 +287,8 @@ final class AranetHistoryDownload: NSObject {
             }
             report(history, always: true)
             AppLog.record("sensor", "history parameter=\(parameter) received=\(history.received(parameter)) of \(total)")
+            // Review of task 92, L7: CO2 comes first; a download already short on it is refused now, not after the rest.
+            if parameter == .co2, !history.isComplete(.co2) { break }
         }
         // A download short on CO2 isn't kept, so the reading keeps waiting and the iPad asks again (audit H5).
         guard history.canBeKept(wholeOnly: wholeOnly) else {
