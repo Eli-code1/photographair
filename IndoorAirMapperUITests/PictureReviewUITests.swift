@@ -112,6 +112,27 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10))
     }
 
+    /// Task 88 (bughunt-pictures-sync.md, item 1; build 96 sent six pictures that had to stay): when Review Pictures opens
+    /// before a check is done, the picture it hasn't finished shows as staying after the 5 seconds, never as allowed, and
+    /// Done leaves it undecided, so it still waits. Here the button doesn't wait (`-seedPictureReviewOpensAtOnce`), and
+    /// the made-up check takes 30 seconds on the wall picture.
+    func testAPictureTheCheckHasntFinishedStaysAndStillWaitsAfterDone() {
+        let app = openRoom(extra: ["-seedPictureReviewSlowCheck", "-seedPictureReviewOpensAtOnce"])
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check, timeout: 10))
+        check.tap()
+        let notice = element("pictureReview.incompleteChecks", in: app)
+        XCTAssertTrue(notice.waitUntilExists(timeout: 15), "the grid opens after five seconds")
+        XCTAssertTrue(notice.label.contains("stay on this iPad"), notice.label)
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertEqual(tally.label, "2 stay on this iPad, 1 allowed to share.", "the unchecked wall stays, the sign stays, the floor may go")
+        save("picture-review-unchecked-stays")
+        element("pictureReview.done", in: app).tap()
+        let card = element("room.picturesWaiting", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS '1 picture waits'"), on: card, timeout: 10),
+                      "Done decided only what a check finished: \(card.label)")
+    }
+
     /// The same bytes are one tile on the screen, so the card counts them once too.
     func testTheCardCountsThePicturesTheScreenShows() {
         let app = openRoom(extra: ["-seedPictureReviewCopies"])
