@@ -53,7 +53,10 @@ public struct HVACCandidateSelection: Equatable, Sendable {
     /// as, or the tile around another, never a kept row and never a candidate the person tapped; of those, the ones
     /// whose center lies in the row's rectangle (give or take `nestingToleranceMeters`) or within
     /// `sameThingDistanceMeters` of its center.
+    /// Review of task 96, M1: `candidates` must still hold the row. With the row gone the selection keeps its parts and
+    /// second sightings as rows of their own, so nothing would be folded; that is said as none (use `settle`).
     public static func foldedInto(_ row: HVACCandidate, among candidates: [HVACCandidate], rules: HVACCandidateRoomRules?, marked: Set<UUID> = []) -> [HVACCandidate] {
+        guard candidates.contains(where: { $0.id == row.id }) else { return [] }
         let selection = select(candidates, rules: rules, marked: marked)
         let whole = selection.kept.first { $0.id == row.id } ?? row
         let keptIDs = Set(selection.kept.map(\.id))
@@ -63,6 +66,20 @@ public struct HVACCandidateSelection: Equatable, Sendable {
                 && !keptIDs.contains(item.candidate.id) && lies(item.candidate.center.simd, in: whole)
         }.map(\.candidate.id)
         return candidates.filter { ids.contains($0.id) }
+    }
+
+    /// Review of task 96, M1: settles `row` (Vent, Not a Vent, the X) and what the list folded into it, in the one
+    /// order that works. The siblings are worked out on `list` while the row is still in it, then `takeOutRow` takes
+    /// the row out (the tracker's reject or remove, the carried list) and `takeOutSibling` each sibling. Returns them.
+    @discardableResult
+    public static func settle(
+        _ row: HVACCandidate, list: [HVACCandidate], rules: HVACCandidateRoomRules?, marked: Set<UUID> = [],
+        takeOutRow: () -> Void, takeOutSibling: (HVACCandidate) -> Void
+    ) -> [HVACCandidate] {
+        let siblings = foldedInto(row, among: list, rules: rules, marked: marked)
+        takeOutRow()
+        siblings.forEach(takeOutSibling)
+        return siblings
     }
 
     /// Whether `point` lies in `row`'s rectangle in its plane, give or take `nestingToleranceMeters`, or within

@@ -82,14 +82,20 @@ extension HVACDetectionPipeline {
     /// Nothing is written to annotations.json during the capture.
     func dismissDuringScan(_ candidate: HVACCandidate, roomID: UUID, context: RoomSpatialContext, at date: Date) async {
         guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
-        _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
-        roomMemory.tracker.suppress(HVACResolvedSpot(candidate: candidate))
-        roomMemory.carried.removeAll { $0.id == candidate.id }
-        // Audit VENT-7: its parts and second sightings go with it.
-        for sibling in HVACCandidateSelection.foldedInto(candidate, among: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked) {
-            roomMemory.tracker.remove(candidateID: sibling.id)
-            roomMemory.carried.removeAll { $0.id == sibling.id }
-        }
+        // Audit VENT-7: its parts and second sightings go with it. Review of task 96, M1: they are worked out while
+        // the row is still listed, before it is taken out.
+        HVACCandidateSelection.settle(
+            candidate, list: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked,
+            takeOutRow: {
+                _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
+                roomMemory.tracker.suppress(HVACResolvedSpot(candidate: candidate))
+                roomMemory.carried.removeAll { $0.id == candidate.id }
+            },
+            takeOutSibling: { sibling in
+                roomMemory.tracker.remove(candidateID: sibling.id)
+                roomMemory.carried.removeAll { $0.id == sibling.id }
+            }
+        )
         if !roomMemory.dismissed.contains(where: { $0.id == candidate.id }) { roomMemory.dismissed.append(candidate) }
         memory[roomID] = roomMemory
         publish(for: room)
@@ -214,22 +220,28 @@ extension HVACDetectionPipeline {
         }
 
         if var roomMemory = memory[roomID] {
-            switch resolution {
-            case .confirmed:
-                roomMemory.tracker.remove(candidateID: candidateID)
-                // Task 65: the listed candidates near it are joined with the confirmed vent.
-                roomMemory.ventSpots.append(HVACResolvedSpot(candidate: row.candidate))
-            case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
-            }
-            // A candidate carried over from the file was never tracked by this tracker, so its
-            // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
-            roomMemory.tracker.suppress(HVACResolvedSpot(candidate: row.candidate))
-            roomMemory.carried.removeAll { $0.id == candidateID }
-            // Audit VENT-7: the candidates the list folded into this row are settled with it.
-            for sibling in HVACCandidateSelection.foldedInto(row.candidate, among: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked) {
-                roomMemory.tracker.remove(candidateID: sibling.id)
-                roomMemory.carried.removeAll { $0.id == sibling.id }
-            }
+            // Audit VENT-7: the candidates the list folded into this row are settled with it. Review of task 96, M1:
+            // they are worked out while the row is still listed, before it is taken out.
+            HVACCandidateSelection.settle(
+                row.candidate, list: roomMemory.published, rules: roomMemory.rules, marked: roomMemory.marked,
+                takeOutRow: {
+                    switch resolution {
+                    case .confirmed:
+                        roomMemory.tracker.remove(candidateID: candidateID)
+                        // Task 65: the listed candidates near it are joined with the confirmed vent.
+                        roomMemory.ventSpots.append(HVACResolvedSpot(candidate: row.candidate))
+                    case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
+                    }
+                    // A candidate carried over from the file was never tracked by this tracker, so its
+                    // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
+                    roomMemory.tracker.suppress(HVACResolvedSpot(candidate: row.candidate))
+                    roomMemory.carried.removeAll { $0.id == candidateID }
+                },
+                takeOutSibling: { sibling in
+                    roomMemory.tracker.remove(candidateID: sibling.id)
+                    roomMemory.carried.removeAll { $0.id == sibling.id }
+                }
+            )
             roomMemory.carriedThumbnails.removeAll { $0.candidateID == candidateID }
             memory[roomID] = roomMemory
             publish(for: room)

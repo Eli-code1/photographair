@@ -1,0 +1,67 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+/// The independent review of task 96 (task-96-review.md), fixed on task 96's branch.
+final class Task96ReviewFixTests: XCTestCase {
+    private func inCeiling(x: Float, z: Float = 0, width: Float, height: Float, grille: Double?, sightings: Int) -> HVACCandidate {
+        HVACCandidate(
+            center: CodableVector3(x: x, y: 2.7, z: z), normal: CodableVector3(x: 0, y: -1, z: 0),
+            widthMeters: width, heightMeters: height, observationCount: sightings, positionSpreadMeters: 0.02,
+            meanPlaneFitErrorMeters: 0.005, meanGrilleScore: grille, firstSeen: 0, lastSeen: 5, status: .stable,
+            widthDirection: CodableVector3(x: 1, y: 0, z: 0)
+        )
+    }
+
+    // MARK: M1. The siblings are worked out before the row leaves the list
+
+    /// The pipeline's own order: the row is taken out of the carried list first (the tracker's reject, `carried.removeAll`),
+    /// and only then are its siblings settled.
+    private func settleInThePipelinesOrder(_ row: HVACCandidate, carried: inout [HVACCandidate]) -> [HVACCandidate] {
+        var list = carried
+        let siblings = HVACCandidateSelection.settle(
+            row, list: carried, rules: nil,
+            takeOutRow: { list.removeAll { $0.id == row.id } },
+            takeOutSibling: { sibling in list.removeAll { $0.id == sibling.id } }
+        )
+        carried = list
+        return siblings
+    }
+
+    func testTheXOnOneHalfOfARegisterSettlesTheOtherHalfInThePipelinesOrder() throws {
+        let left = inCeiling(x: 0.425, width: 0.17, height: 0.07, grille: 0.64, sightings: 50)
+        let right = inCeiling(x: 0.575, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        let elsewhere = inCeiling(x: 1.5, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        var carried = [left, right, elsewhere]
+        let row = try XCTUnwrap(HVACCandidateSelection.select(carried, rules: nil).kept.first { $0.id == left.id })
+        XCTAssertEqual(settleInThePipelinesOrder(row, carried: &carried).map(\.id), [right.id])
+        XCTAssertEqual(HVACCandidateSelection.select(carried, rules: nil).kept.map(\.id), [elsewhere.id],
+                       "the other half is not a row of its own afterwards")
+    }
+
+    func testASecondSightingIsSettledWithItsRowInThePipelinesOrder() throws {
+        let first = inCeiling(x: 0, width: 0.3, height: 0.3, grille: 0.6, sightings: 40)
+        let again = inCeiling(x: 0.12, width: 0.3, height: 0.3, grille: 0.6, sightings: 12)
+        var carried = [first, again]
+        let row = try XCTUnwrap(HVACCandidateSelection.select(carried, rules: nil).kept.first { $0.id == first.id })
+        XCTAssertEqual(settleInThePipelinesOrder(row, carried: &carried).map(\.id), [again.id])
+        XCTAssertTrue(carried.isEmpty)
+    }
+
+    func testEveryPartOfAFourPartRegisterIsSettledInThePipelinesOrder() throws {
+        let parts = (0..<4).map { inCeiling(x: Float($0) * 0.15, width: 0.17, height: 0.07, grille: 0.64, sightings: 50 - $0) }
+        let elsewhere = inCeiling(x: 2.5, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        var carried = parts + [elsewhere]
+        let row = try XCTUnwrap(HVACCandidateSelection.select(carried, rules: nil).kept.first { $0.id == parts[0].id })
+        XCTAssertEqual(Set(settleInThePipelinesOrder(row, carried: &carried).map(\.id)), Set(parts.dropFirst().map(\.id)))
+        XCTAssertEqual(carried.map(\.id), [elsewhere.id])
+    }
+
+    func testWithTheRowAlreadyGoneNothingIsFolded() throws {
+        let left = inCeiling(x: 0.425, width: 0.17, height: 0.07, grille: 0.64, sightings: 50)
+        let right = inCeiling(x: 0.575, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        let row = try XCTUnwrap(HVACCandidateSelection.select([left, right], rules: nil).kept.first { $0.id == left.id })
+        XCTAssertEqual(HVACCandidateSelection.foldedInto(row, among: [right], rules: nil).map(\.id), [],
+                       "a list without the row can't say what was folded into it")
+    }
+}
