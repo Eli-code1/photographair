@@ -16,6 +16,8 @@ Nothing goes to the lab before a person agreed to the current version of docs/PR
 consent screen (`ConsentView`) instead of its other screens until the answer is in; an existing install sees it once on
 its next launch and stops sending until then. A build without a key doesn't ask, since it can't send. "Continue without
 sending" gives the whole app with sending off. Settings, Sync has the switch "Send to the lab" and About has the policy.
+On an iPhone the consent text still says "this iPad's name, model and ID": the policy defines "iPad" as the iPad or
+iPhone the app runs on, so the approved, versioned consent text stays as it is (the controller's ruling on audit PRES-13).
 
 | Piece | What it does |
 |---|---|
