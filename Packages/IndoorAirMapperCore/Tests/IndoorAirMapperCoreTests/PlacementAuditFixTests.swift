@@ -211,4 +211,20 @@ final class PlacementAuditFixTests: XCTestCase {
         let typedNow = await typedEditor.current
         XCTAssertNil(typedNow.samplers.first?.provenance.suggestion)
     }
+
+    // MARK: PLACE-9
+
+    func testEachSuggestionRecordsOnlyTheRelaxedRulesItBreaks() throws {
+        let room = try twoLowTables()
+        let result = adviseWithoutStand(room.geometry, hvac: room.hvac)
+        XCTAssertEqual(result.relaxedPrinciples, [.supplyStream, .breathingHeight], "the room's summary names both")
+        for suggestion in result.suggestions {
+            let broken = suggestion.whyHere.filter { $0.sentence.contains("relaxed") }.map(\.principle)
+            XCTAssertEqual(suggestion.relaxedPrinciples, broken, suggestion.sentence)
+        }
+        let first = try XCTUnwrap(result.suggestions.first)
+        XCTAssertEqual(first.relaxedPrinciples, [.breathingHeight])
+        let record = PlacementGuidanceAdvisor.provenance(accepting: first, from: result).suggestion
+        XCTAssertEqual(record?.relaxedPrinciples, [PlacementPrinciple.breathingHeight.rawValue])
+    }
 }

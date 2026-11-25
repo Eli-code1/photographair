@@ -200,7 +200,9 @@ public enum PlacementGuidanceAdvisor {
         let suggestions = picked.enumerated().map { index, spot in
             let described = PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
             let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
-            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: relaxed, lowIntake: lowIntake, g)
+            // Audit PLACE-9: each suggestion, and the record of an accepted one, names only the relaxed rules it breaks.
+            let ownRelaxed = relaxed.filter { principle in described.contains { $0.principle == principle && $0.mark == .notSuggested } }
+            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: ownRelaxed, lowIntake: lowIntake, g)
             if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
             if floorFallback, spot.candidate.supportingObject == nil {
                 made.note = PlacementGuidanceText.onTheFloorBelowBreathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters)
