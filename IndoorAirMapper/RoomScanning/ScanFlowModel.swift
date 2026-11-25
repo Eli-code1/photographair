@@ -588,6 +588,9 @@ final class ScanFlowModel {
         guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
         recordEndOfCapture()
         phase = .processing
+        // Task 91: the vent search rests until the completion screen shows, so nothing of it runs on the Neural
+        // Engine while RoomPlan works out the room.
+        hvacPipeline.pauseForProcessing()
         // The marker must be in the session before RoomPlan stops, so ARKit carries it along
         // when the configuration changes afterwards.
         sessionManager.markScanFrame()
@@ -793,6 +796,7 @@ final class ScanFlowModel {
             // Saving takes long enough for ARKit to take the marker in before the configuration changes.
             sessionManager.markScanFrame()
             recordEndOfCapture()
+            hvacPipeline.pauseForProcessing()
         }
         phase = .processing
         do {
@@ -861,6 +865,7 @@ final class ScanFlowModel {
             }
             let question = await otherRoomQuestion(for: summary.geometry)
             guard phase == .processing else { return }
+            hvacPipeline.resumeAfterProcessing()
             phase = .complete(ScanCompletion(
                 warnings: warnings,
                 alignment: alignment,

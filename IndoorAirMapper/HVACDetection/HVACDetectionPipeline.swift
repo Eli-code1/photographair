@@ -121,6 +121,9 @@ final class HVACDetectionPipeline {
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var isDetecting = false
+    /// Task 91: true from Finish until the completion screen shows. The search keeps its candidates and reads no
+    /// frame meanwhile, so nothing of it runs on the Neural Engine while RoomPlan works out the room.
+    @ObservationIgnored private(set) var isPaused = false
     /// System uptime when the running detection started, for the watchdog.
     @ObservationIgnored private var detectionStartedAt: TimeInterval?
     @ObservationIgnored private var lastFrameTimestamp: TimeInterval?
@@ -156,7 +159,23 @@ final class HVACDetectionPipeline {
         begin(RoomKey(projectID: projectID, roomID: roomID), isNewScan: false)
     }
 
+    /// Task 91: Finish was tapped. The search rests until `resumeAfterProcessing()`; `stop()` and a new start end the
+    /// rest too.
+    func pauseForProcessing() {
+        guard isRunning, !isPaused else { return }
+        isPaused = true
+        AppLog.record("hvac", "vent search paused while the room is worked out")
+    }
+
+    /// The completion screen shows: the search goes on where it was.
+    func resumeAfterProcessing() {
+        guard isPaused else { return }
+        isPaused = false
+        AppLog.record("hvac", "vent search goes on after the room was worked out paused=\(stats.skipped[.skipPaused] ?? 0)")
+    }
+
     func stop() {
+        isPaused = false
         guard isRunning else { return }
         isRunning = false
         generation += 1
@@ -175,7 +194,7 @@ final class HVACDetectionPipeline {
         AppLog.record("hvac", "vent search frames read=\(stats.framesRead) analyzed=\(stats.framesAnalyzed) skipped "
             + "notHeldOrNotRunning=\(stats.skipped[.skipSamplingNotAllowed] ?? 0) notNew=\(stats.skipped[.skipNoNewFrame] ?? 0) "
             + "busy=\(stats.skipped[.skipBusy] ?? 0) trackingNotNormal=\(stats.skipped[.skipTrackingNotNormal] ?? 0) "
-            + "otherRoom=\(stats.skipped[.skipOtherRoom] ?? 0)")
+            + "otherRoom=\(stats.skipped[.skipOtherRoom] ?? 0) paused=\(stats.skipped[.skipPaused] ?? 0)")
         // Always written when detection ends (the end of a scan), so the file holds the final list.
         if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)
@@ -213,6 +232,7 @@ final class HVACDetectionPipeline {
         // Task 81: asks for the vent model's background load (a no-op once started); frames never wait for it.
         if featureFlags().ventDetector { VentDetectorModel.shared.prepare() }
         stop()
+        isPaused = false
         if currentRoom?.roomID != room.roomID || isNewScan {
             crops.removeAll()
             thumbnails.removeAll()
@@ -323,6 +343,11 @@ final class HVACDetectionPipeline {
             fail(with: PipelineError.detectionTimedOut)
             return
         }
+        // Task 91: while paused not even the frame is read.
+        guard !isPaused else {
+            count(.skipPaused)
+            return
+        }
         // The frame is a local of this function and is released when it returns (spec §150).
         guard let frame = sessionManager.currentFrame else {
             count(.skipNoNewFrame)
@@ -332,6 +357,7 @@ final class HVACDetectionPipeline {
         if frameIsNew { stats.framesRead += 1 }
         let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
         let decision = HVACPipelinePolicy.decide(
+            isPaused: isPaused,
             isDetectionRunning: isDetecting,
             isSamplingAllowed: sessionManager.isSamplingAllowed(tracking: tracking),
             activeRoomMatches: sessionManager.activeRoomID == room.roomID,
