@@ -55,6 +55,8 @@ public struct VentFeatureSummary: Equatable, Sendable {
     /// Task 60: the label the trained vent detector gave the candidate most often
     /// (`HVACCandidate.shape`). Nil when the detector never saw it; a rectangle counts as no label.
     public var detectedShape: HVACCandidateShape?
+    /// Audit VENT-8: the vent model saw it (any shape; its one class since build 93 gives no label).
+    public var seenByVentModel = false
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -118,6 +120,7 @@ public struct VentFeatureSummary: Equatable, Sendable {
         if candidate.seenByDetector > 0, candidate.shape != .rectangle {
             detectedShape = candidate.shape
         }
+        seenByVentModel = candidate.seenByDetector > 0
     }
 
     /// Task 60: the detector's label, or nil for none and for a rectangle.

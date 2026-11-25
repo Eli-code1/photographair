@@ -304,4 +304,28 @@ final class VentAuditFixTests: XCTestCase {
         let tapped = try XCTUnwrap(VentIntoRoom.move(try ceilingVentAnnotation(y: 3.0, placement: .roomModelTap), geometry: geometry))
         XCTAssertTrue(tapped.isMoved)
     }
+
+    // MARK: VENT-8. A floor register the vent model saw is not called unlikely
+
+    func testAFloorRegisterTheVentModelSawIsNotCalledUnlikely() {
+        var register = HVACCandidate(
+            center: CodableVector3(x: 0, y: 0.01, z: 0), normal: CodableVector3(x: 0, y: 1, z: 0), widthMeters: 0.30, heightMeters: 0.12,
+            observationCount: 30, positionSpreadMeters: 0.02, meanPlaneFitErrorMeters: 0.003, meanGrilleScore: 0.2,
+            firstSeen: 0, lastSeen: 5, status: .stable
+        )
+        let score = HVACCandidateScore(total: 70, level: .high, surfaceContext: .floor)
+        let context = RoomSpatialContext(floorY: 0, ceilingY: 2.5)
+        let rectangleOnly = VentTypeRules.baseSuggestion(for: VentFeatureSummary(candidate: register, score: score, context: context, savedVents: [], imageLabels: [], recognizedText: []))
+        XCTAssertEqual(rectangleOnly.likelihood, .unlikelyVent, "the rectangle search alone, as before")
+
+        register.source = .detector
+        register.seenByDetector = 30
+        register.detectorConfidence = 0.95
+        let seen = VentTypeRules.baseSuggestion(for: VentFeatureSummary(candidate: register, score: score, context: context, savedVents: [], imageLabels: [], recognizedText: []))
+        XCTAssertNotEqual(seen.likelihood, .unlikelyVent)
+        XCTAssertEqual(seen.suggestedType, .supply, "a register in the floor usually supplies air")
+        for text in [seen.reason] {
+            XCTAssertNil(text.range(of: "detector|model|score", options: [.regularExpression, .caseInsensitive]), text)
+        }
+    }
 }
