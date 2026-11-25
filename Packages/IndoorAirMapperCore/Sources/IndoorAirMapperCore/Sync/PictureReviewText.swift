@@ -15,7 +15,8 @@ public enum PictureReviewText {
     public static let incompleteChecks = "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look."
     public static let confirmUpload = "Done approves every picture marked for upload to LabKey."
     /// Task 94 (code audit SYNC-11): the same approval lets a picture upload to LabKey once uploads are on, so it says so.
-    public static let confirmSharing = "LabKey uploads are off. Done saves which pictures you approve for sharing, and they upload to LabKey too if this room goes to the lab later."
+    /// Task 102 (Eli): "is uploaded to the lab later", never "goes to the lab later".
+    public static let confirmSharing = "LabKey uploads are off. Done saves which pictures you approve for sharing, and they upload to LabKey too if this room is uploaded to the lab later."
     public static let automaticCheckLimit: Duration = .seconds(5)
     public static let staysBadge = "Stays on this iPad"
     public static let uploadLabel = "Will upload to LabKey"
