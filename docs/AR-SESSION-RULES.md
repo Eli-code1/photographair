@@ -127,7 +127,8 @@ and the real floor agree with the saved room model (rule 11).
    `start` enforce this (`ScanRules.canRescanInPlace`), also after Scan Again on the scan-finished screen. Do not
    work around it. The one exception (task 91, audit C2, Eli: "redo vents but make sure the user knows that they've
    been renewed"): the vents tapped during the scan being replaced (`markedDuringScan`, saved at or after that scan,
-   `ScanRules.rescanRenewal`) are renewed with it. They are set aside with the scan, the guidance says "Tap the vents
+   `ScanRules.rescanRenewal`) and untouched since (still placed by the scan, no note, no measured velocity, flow,
+   temperature or pressure) are renewed with it, and the airflow estimate goes aside with them (settings stay). They are set aside with the scan, the guidance says "Tap the vents
    again when the new scan outlines them: ..." (`ScanRules.ventsRenewedNote`), they come back if the new scan saves
    nothing, and the new scan's finished screen says they were renewed (`ScanRules.ventsRenewedLine`). A vent saved
    with its Vent button, placed by hand, or placed in Review in 3D still sends the room to Scan as New Room.
@@ -462,7 +463,12 @@ new scan is saved. A put back that fails leaves it set aside, and the next launc
 it dropped, any other gets it back, so a capture that ended with the app gives the room its earlier scan back. A room
 that can't be read keeps its scan and the capture fails (before, it looked like a room without a scan). A new scan in
 which RoomPlan found no walls and no floor counts as a capture that saved nothing when a scan is set aside
-(`ScanRules.foundNoRoom`): the scan before comes back.
+(`ScanRules.foundNoRoom`, asked before anything of the new scan is saved): the scan before comes back. Review of
+task 91: the room's own scan files are cleared only while the set-aside folder still holds the scan, so a put back
+done again keeps what it restored; a setting aside that fails half way takes back what it moved; a set-aside folder
+without its record (its writing failed) is cleared at the next setting aside; a record that can't be read still
+gives the files back; and a new setting aside after a saved scan whose drop failed drops it instead of putting the
+older scan back over it.
 The self test `comeBack` ends with a new scan after the come back ("comeBack newScan").
 
 ## What a person hits while placing (build 78)
@@ -607,7 +613,8 @@ send every stored scan back to "could not be checked").
   wall", and two directions 45 degrees apart stay. The position check keeps the rule of tasks 38 and 43
   (`excused`), which compares with the scan.
 - The floor is the level at the floor of the room model whenever that level (within `floorBandMeters` to
-  either side) has `minimumFloorSampleCount` samples; what lies lower is counted under it
+  either side) has `minimumFloorSampleCount` samples and at least as many as lie under it (review of task 91: a small
+  level over a much larger floor is no floor); what lies lower is counted under it
   (`underFloorSampleCount`), never taken for the floor (`ScanAlignmentCheck.floorLevel`). "Nothing real lies
   under the floor" was not true: steps going down, a sunken area, and the reflections of a glossy floor lie
   there. Found on the developer copy (2026-11-24 17:36): 43 samples on steps 0.42 m down were the floor while
@@ -616,9 +623,10 @@ send every stored scan back to "could not be checked").
   `floorHeightChanged`. Only when fewer than 20 samples lie there does the lowest level count, as before. The
   capture screen has no room model and counts the lowest level as before.
 - In a position check the floor stays the lowest level (a frame that rose by the height of a seat would
-  otherwise find the seat at the floor), unless the check of the scan itself saw a level of 20 samples or
-  more under its floor (`floorOfTheScanHasALevelUnderIt`): then the level at the floor of the scan is the
-  floor whenever it was seen.
+  otherwise find the seat at the floor), unless the check of the scan itself took the level at the floor of
+  the room model over a level of 20 samples or more under it (`floorHasALevelUnderIt` in the file, not
+  `underFloorSampleCount`, which also counts stray points): then the level at the floor of the scan is the
+  floor whenever it was seen, with at least as many samples as lie under it.
 - Stored files: `ScanFindings.today` judges a file with sides again from its shares by the rule of task 91,
   so a room an earlier build called serious for furniture reads as small without a new scan. A file whose
   floor was taken from a level more than 5 cm under the floor of the room model while 20 or more samples lay
