@@ -8,4 +8,10 @@ public enum SyncDebugRule {
     public static func usesTheKey(liveStore: Bool, uiTestStub: Bool, labCheck: Bool) -> Bool {
         liveStore || uiTestStub || labCheck
     }
+
+    /// Task 88 (code audit APP-3): the made up demo project goes only to the check against the lab and to the UI tests'
+    /// stub, which answers everything itself (their consent and off time tests send the demo room). Never to the lab otherwise.
+    public static func sendsTheDemo(labCheck: Bool, uiTestStub: Bool) -> Bool {
+        labCheck || uiTestStub
+    }
 }

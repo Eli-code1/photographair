@@ -24,8 +24,10 @@ public enum PicturePrecheckRule {
         case nominal, fair, serious, critical
     }
 
-    /// The pass itself (listing, hashing, the book) runs at the lowest priority there is, so it never slows the screens.
-    public static let priority: TaskPriority = .background
+    /// The pass itself (listing, hashing, the book). Task 88: `.utility`, no longer the lowest priority there is: the
+    /// places that open Review Pictures wait for it now, and at `.background` a pass never ended in 3 minutes on the Mac
+    /// Studio's busy simulator. The camera, Low Power Mode and heat gates keep it from the scan.
+    public static let priority: TaskPriority = .utility
     /// Fix round 1 (review M1, tried and measured): the Vision requests at `.background` never finished on the Mac
     /// Studio's busy simulator (no pass ended in 3 minutes), so they run at `.utility`, as on Check Pictures. The camera,
     /// Low Power Mode and heat gates keep them away from the scan.

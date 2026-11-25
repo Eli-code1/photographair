@@ -21,6 +21,12 @@ final class SyncAuditHoldsTests: XCTestCase {
                        "a test store, an imported folder or the iPad drive never reaches the real lab")
     }
 
+    func testTheDemoGoesOnlyToTheLabCheckAndTheUITestStub() {
+        XCTAssertTrue(SyncDebugRule.sendsTheDemo(labCheck: true, uiTestStub: false))
+        XCTAssertTrue(SyncDebugRule.sendsTheDemo(labCheck: false, uiTestStub: true), "nothing reaches the network")
+        XCTAssertFalse(SyncDebugRule.sendsTheDemo(labCheck: false, uiTestStub: false))
+    }
+
     // MARK: SYNC-6: a run under way while a camera screen shows
 
     func testACameraScreenHoldsTheRunBeforeTheNextFile() {

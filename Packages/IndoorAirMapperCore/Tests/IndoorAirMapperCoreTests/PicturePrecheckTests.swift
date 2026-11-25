@@ -144,8 +144,11 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .cameraStopped, passRuns: false, secondsSinceLastStart: 1), "new pictures")
     }
 
-    func testItRunsAtTheLowestPriority() {
-        XCTAssertEqual(PicturePrecheckRule.priority, .background)
+    /// Task 88: the places that open Review Pictures now wait for the pass, and at the lowest priority a pass never ended
+    /// in 3 minutes on the Mac Studio's busy simulator (the screen tests that wait for it failed), so it runs at
+    /// `.utility`, as its Vision requests already did. The camera, Low Power Mode and heat gates keep it from the scan.
+    func testItRunsAtUtilitySoAPersonWaitingIsNotStarved() {
+        XCTAssertEqual(PicturePrecheckRule.priority, .utility)
         XCTAssertEqual(PicturePrecheckRule.visionPriority, .utility, "as on Check Pictures; the gates keep it from the scan")
     }
 
