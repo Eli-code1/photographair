@@ -131,17 +131,33 @@ enum ReviewAirflowStatus: Equatable {
     // MARK: Loading
 
     func load() async {
+        // Audit REV-12: the room, its scan and its annotations are read one by one, so one that can't be read doesn't
+        // hide the others, and the screen can say which one it was.
+        var failure: (any Error)?
         do {
             room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        } catch {
+            failure = error
+        }
+        do {
             geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
             #if DEBUG
             geometry = geometry.map(Self.debugAddingDemoChairs)
             #endif
+        } catch {
+            scanCouldNotBeRead = true
+            failure = failure ?? error
+        }
+        do {
             annotations = try await editor.load()
         } catch {
-            AppLog.persistence.error("Room review could not load the room: \(error.localizedDescription, privacy: .public)")
+            annotationsCouldNotBeRead = true
+            failure = failure ?? error
+        }
+        if let failure {
+            AppLog.persistence.error("Room review could not load the room: \(failure.localizedDescription, privacy: .public)")
             errorTitle = AlertTitles.roomNotLoaded
-            errorMessage = error.localizedDescription
+            errorMessage = failure.localizedDescription
         }
         // A broken airflow.json must never keep the room itself from being reviewed (spec §134).
         do {
@@ -490,6 +506,11 @@ enum ReviewAirflowStatus: Equatable {
             try await editor.applyHVACEdit(id: id, form: form, position: position, now: Date())
         }
     }
+
+    /// Audit REV-12: the scan exists but its file couldn't be read (not "no scan yet").
+    private(set) var scanCouldNotBeRead = false
+    /// Audit REV-12: annotations.json couldn't be read, so the lists are not "empty".
+    private(set) var annotationsCouldNotBeRead = false
 
     /// Audit REV-11: the error of a failed save, handed to the sheet that shows it, so the alert under the sheet doesn't
     /// show it again after Cancel.
