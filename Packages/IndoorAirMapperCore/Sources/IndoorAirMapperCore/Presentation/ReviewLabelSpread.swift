@@ -17,6 +17,15 @@ public enum ReviewLabelSpread {
         }
     }
 
+    /// Task 103: how far to move a vent's label up, in points, so it clears its own plate as drawn on screen (a flat
+    /// plate seen from above reaches higher on screen than the point over its middle, so a label there covered its
+    /// far half). Nothing when the label is already above the plate or beside it.
+    public static func liftAboveOwnMark(label: CGRect, mark: CGRect) -> CGFloat {
+        guard [label.minX, label.minY, label.width, label.height, mark.minX, mark.minY, mark.width, mark.height].allSatisfy(\.isFinite),
+              label.maxX > mark.minX, label.minX < mark.maxX else { return 0 }
+        return max(0, label.maxY - mark.minY + gapPoints)
+    }
+
     /// How far to move each label up, in points, never negative.
     public static func upwardShifts(for rects: [CGRect]) -> [CGFloat] {
         var placed: [CGRect] = []

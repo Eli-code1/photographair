@@ -51,4 +51,21 @@ final class ReviewLabelSpreadTests: XCTestCase {
         XCTAssertEqual(ReviewLabelSpread.placingOrder(depths: [3, 3, 1], keepsPlace: [false, false, false]), [2, 0, 1])
         XCTAssertEqual(ReviewLabelSpread.placingOrder(depths: [], keepsPlace: []), [])
     }
+
+    /// Task 103: close to a floor register, the label over its middle covered the plate's far half on screen.
+    func testAVentLabelIsLiftedClearOfItsOwnPlate() {
+        let plate = CGRect(x: 100, y: 300, width: 200, height: 60)
+        let label = CGRect(x: 150, y: 290, width: 100, height: 30)
+        let lift = ReviewLabelSpread.liftAboveOwnMark(label: label, mark: plate)
+        XCTAssertEqual(lift, 22, accuracy: 0.001)
+        XCTAssertFalse(label.offsetBy(dx: 0, dy: -lift).intersects(plate))
+        XCTAssertEqual(label.offsetBy(dx: 0, dy: -lift).maxY, plate.minY - ReviewLabelSpread.gapPoints, accuracy: 0.001, "just above it")
+    }
+
+    func testAVentLabelAlreadyAboveOrBesideItsPlateStays() {
+        let plate = CGRect(x: 100, y: 300, width: 200, height: 60)
+        XCTAssertEqual(ReviewLabelSpread.liftAboveOwnMark(label: CGRect(x: 150, y: 250, width: 100, height: 30), mark: plate), 0)
+        XCTAssertEqual(ReviewLabelSpread.liftAboveOwnMark(label: CGRect(x: 320, y: 310, width: 100, height: 30), mark: plate), 0)
+        XCTAssertEqual(ReviewLabelSpread.liftAboveOwnMark(label: CGRect(x: CGFloat.nan, y: 310, width: 100, height: 30), mark: plate), 0)
+    }
 }

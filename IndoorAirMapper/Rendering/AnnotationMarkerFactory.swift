@@ -19,6 +19,8 @@ import IndoorAirMapperCore
 enum AnnotationMarkerFactory {
     static let screenScaledName = "screenScaled"
     static let labelName = "label"
+    /// Task 103: a vent's plate, so Review in 3D keeps the vent's label clear of it on screen.
+    static let ventPlateName = "ventPlate"
 
     /// Vents with no recorded size are drawn at this placeholder size, with a lighter look.
     static let placeholderVentSideMeters: Float = VentPlateDrawing.placeholderSideMeters
@@ -163,6 +165,7 @@ enum AnnotationMarkerFactory {
             materials: [RenderStyle.unlit(color, opacity: isSizeRecorded ? 0.95 : 0.4)]
         )
         plate.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 0))
+        plate.name = ventPlateName
         root.addChild(plate)
         if !isSizeRecorded {
             addOutline(to: root, width: safeWidth, height: safeHeight, color: color)
