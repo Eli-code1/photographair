@@ -37,7 +37,6 @@ final class AppMessagesTests: XCTestCase {
         .scanFailed: .mustAct,
         .scanEarlierScanKept: .information,
         // The room screen
-        .roomSessionActive: .information,
         .roomSessionEnded: .information,
         .roomOlderCheck: .shouldKnow,
         .roomFailsTodaysCheck: .shouldKnow,
@@ -106,7 +105,6 @@ final class AppMessagesTests: XCTestCase {
         .annotateFindingTheRoom: .information,
         .annotateRoomNotFoundYet: .shouldKnow,
         .annotateRoomNotFound: .shouldKnow,
-        .roomComeBack: .information,
         // Task 58: what VoiceOver says of an outline during the scan. Nothing is written on screen.
         .captureVentOutline: .information,
         // Task 58: the folded group of the list after the scan.
@@ -170,6 +168,16 @@ final class AppMessagesTests: XCTestCase {
         .projectsStorageNotOpened: .shouldKnow,
         // Audit STORE-7: a list left out a project or room it couldn't read.
         .listsLeaveOutUnreadable: .shouldKnow,
+        // Audit PRES-12: texts that had no case.
+        .roomFormIssues: .mustAct,
+        // Audit CO2UI-17.
+        .roomChangesNotSaved: .shouldKnow,
+        .editFormIssues: .mustAct,
+        .annotateMeasureTooClose: .shouldKnow,
+        .reviewTapMissed: .shouldKnow,
+        .reviewPlacingHints: .information,
+        .reviewSeenCandidate: .information,
+        .scanFoundLine: .information,
         // Task b85a: a room recorded while sending was off stays on the iPad.
         .roomNotSentQuestion: .shouldKnow,
         .roomAnswerNotSaved: .shouldKnow,

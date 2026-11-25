@@ -51,7 +51,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     /// Task 91: before a new scan that renews the vents tapped in the scan it replaces; after it, that they were.
     case scanVentsRenewed, scanVentsWereRenewed
 
-    case roomSessionActive, roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
+    case roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
 
     case annotateFindingThePlace, annotatePositionNotConfirmed, annotatePositionLost, annotatePlacingIsOver
     case annotatePlacingOpensAfterTheScan, annotateRefused, annotateUncertainPosition
@@ -78,7 +78,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Build 78.
     case scanMapNeedsALook, annotateNothingToMeasureInAim
     case annotateFindingTheRoom, annotateRoomNotFoundYet, annotateRoomNotFound
-    case roomComeBack
 
     // Task 58: the outlines during the scan, for VoiceOver only.
     case captureVentOutline
@@ -168,9 +167,18 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanPicturesWait, projectPicturesWait
     // Task 88: beside every place that opens Review Pictures, while its pictures are checked, and when some couldn't be.
     case picturesBeingChecked, picturesNotChecked
+    // Audit PRES-12: texts the package made that had no case, so no kind and no word check of the table.
+    case roomChangesNotSaved, roomFormIssues, editFormIssues, annotateMeasureTooClose, reviewTapMissed, reviewPlacingHints, reviewSeenCandidate, scanFoundLine
 
     public var kind: MessageKind {
         switch self {
+        // Audit PRES-12: a form's reason blocks its Save until it's put right.
+        case .roomFormIssues, .editFormIssues:
+            return .mustAct
+        case .annotateMeasureTooClose, .reviewTapMissed, .roomChangesNotSaved:
+            return .shouldKnow
+        case .reviewPlacingHints, .reviewSeenCandidate, .scanFoundLine:
+            return .information
         // Nothing can go on without the user.
         case .capturePlaceLost,
              .scanChoiceNotSaved, .scanResultMissing, .scanPositionNotConfirmed, .scanPlacingIsOver, .scanNothingFound, .scanFailed,
@@ -191,7 +199,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .captureCameraStarting, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
              .captureLookUp,
              .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
-             .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
+             .roomSessionEnded, .roomTwoSamplersOneID,
              .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
@@ -205,7 +213,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo:
             return .information
         // Task 53.
-        case .captureFindAgainLater, .annotateFindingTheRoom, .roomComeBack:
+        case .captureFindAgainLater, .annotateFindingTheRoom:
             return .information
         // Build 78.
         case .scanMapNeedsALook, .annotateNothingToMeasureInAim:
@@ -314,6 +322,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     public var place: AppMessagePlace {
         switch self {
+        // Audit PRES-12.
+        case .roomFormIssues, .roomChangesNotSaved: return .roomScreen
+        case .editFormIssues, .reviewTapMissed, .reviewPlacingHints, .reviewSeenCandidate: return .review
+        case .annotateMeasureTooClose: return .annotationScreen
+        case .scanFoundLine: return .scanCompletion
         case .captureCameraStarting, .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
              .captureFinishHint, .captureFinishQuestion, .captureLookUp:
             return .captureScreen
@@ -322,7 +335,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed,
              .scanEarlierScanKept, .scanVentsRenewed, .scanVentsWereRenewed:
             return .scanCompletion
-        case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
+        case .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .roomTwoSamplersOneID:
             return .roomScreen
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
@@ -352,8 +365,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .annotateFindingTheRoom, .annotateRoomNotFoundYet, .annotateRoomNotFound:
             return .annotationScreen
-        case .roomComeBack:
-            return .roomScreen
         // Task 58.
         case .captureVentOutline, .captureVentBoxHint:
             return .captureScreen
@@ -427,6 +438,22 @@ public enum AppMessage: String, Sendable, CaseIterable {
     /// has a name or a number in it, an example of it.
     public var texts: [String] {
         switch self {
+        // Audit CO2UI-17: the History page's errors and its correction footer.
+        case .roomChangesNotSaved: return RoomChangesText.allTexts
+        // Audit PRES-12.
+        case .roomFormIssues:
+            return [RoomMetadataIssue.nameRequired, .occupancyNotAWholeNumber].map(RoomMetadataForm.message(for:)) + [RoomResemblance.nameNotUsableMessage]
+        case .editFormIssues:
+            return [SamplerFormIssue.samplerIDRequired, .duplicateSamplerID("AE-104")].map(SamplerFormValidator.message(for:))
+                + [ReviewPositionForm.issueMessage, ReviewPositionForm.farFromTheRoomMessage]
+        case .annotateMeasureTooClose: return [MeasurementSession.pointsTooCloseMessage]
+        case .reviewTapMissed: return [PlacementTargetMiss.nothingHit, .outsideTheWalls, .noTopThere].map(\.message)
+        case .reviewPlacingHints:
+            return [RoomModelPlacementText.adjustHint, RoomModelPlacementText.ceilingHint, RoomModelPlacementText.orbitHint]
+                + ([.sampler, .hvac(.unknown), .hvac(.supply), .referencePoint, .moveSampler, .moveHVAC] as [RoomModelPlacementGoal]).map(RoomModelPlacementText.instruction(for:))
+        case .reviewSeenCandidate: return [HVACSeenCandidateText.question, HVACSeenCandidateText.used]
+        case .scanFoundLine:
+            return [ScanFoundLine.text(walls: 4, doors: 1, openings: 1, windows: 2), ScanFoundLine.text(walls: 4, doors: 0, openings: 0, windows: 0)].compactMap { $0 }
         case .capturePlaceLost: return [PositionSensingAdvice.placeLost]
         case .captureCameraStarting: return [ScanCameraStart.text]
         case .captureGettingReady: return [PositionSensingAdvice.gettingReady]
@@ -435,8 +462,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .captureHardlySeen:
             return [[ScanCaptureProblem.wallsMissing], [.secondWallDirectionMissing], [.floorMissing]].compactMap(ScanCaptureAdvice.warning(for:))
         case .captureFinishHint:
-            return [[ScanCaptureProblem.tooShort(secondsLeft: 8)], [.floorMissing], [.wallsMissing], [.positionLost]]
+            return [[ScanCaptureProblem.tooShort(secondsLeft: 8)], [.floorMissing], [.wallsMissing], [.positionLost], [.startingUp]]
                 .compactMap { ScanCaptureAdvice.finishHint(for: $0) }
+                // Audit PRES-12: the hint once the wait for the iPad's place ran out.
+                + [ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: ScanCaptureAdvice.longestFinishLockSeconds + 1)].compactMap { $0 }
         case .captureLookUp: return [ScanLookUpReminder.text]
         case .captureFinishQuestion:
             return [[ScanCaptureProblem.floorMissing], [.wallsMissing], [.secondWallDirectionMissing], [.wallsMissing, .floorMissing]]
@@ -464,7 +493,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
                 .compactMap(\.errorDescription)
 
-        case .roomSessionActive: return [SessionLifetimeRules.sessionActiveNote]
         case .roomSessionEnded: return [SessionLifetimeRules.sessionEndedNote]
         case .roomOlderCheck: return [ScanRules.olderCheckNote]
         case .roomFailsTodaysCheck: return [ScanRules.failsTodaysCheckNote]
@@ -478,7 +506,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotatePlacingOpensAfterTheScan: return [ScanRules.placingOpensAfterScanMessage]
         case .annotateRefused:
             return [AnnotateMarkingTexts.cannotPlaceNowMessage, PositionSensingAdvice.placementRefused]
-                + [PendingPositionRefusal.takenWhileNotVerified, .otherRoom, .newScan].map(PendingPositionRule.message(for:))
+                + PendingPositionRefusal.allCases.map(PendingPositionRule.message(for:))
         case .annotateUncertainPosition: return [AnnotateMarkingTexts.uncertainPositionNote]
         case .annotateLookingForTheEdges: return [VentOutlineTexts.findingHint]
         case .annotateEdgesNotFound: return [VentOutlineTexts.offeredMessage, VentOutlineTexts.notFoundMessage]
@@ -543,7 +571,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateFindingTheRoom: return [RoomFindingTexts.lookAround]
         case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet, RoomFindingTexts.sensorNotFoundYet]
         case .annotateRoomNotFound: return [RoomFindingTexts.notFound, RoomFindingTexts.sensorNotFound]
-        case .roomComeBack: return [SessionLifetimeRules.comeBackNote]
 
         // Task 58.
         case .captureVentOutline:

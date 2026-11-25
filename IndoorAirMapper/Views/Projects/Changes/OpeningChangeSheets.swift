@@ -117,9 +117,9 @@ struct OpeningChangeEntrySheet: View {
                             .disabled(correctedValue.isEmpty || correctedValue == entry.newValue || isSaving)
                             .accessibilityIdentifier("changes.entry.correct")
                     } header: {
-                        Text("Correct this entry")
+                        Text(RoomChangesText.correctSection)
                     } footer: {
-                        Text("The wrong entry stays in the list, marked as corrected. The correction is a new entry at the same time.")
+                        Text(RoomChangesText.correctFooter)
                     }
                 }
             }

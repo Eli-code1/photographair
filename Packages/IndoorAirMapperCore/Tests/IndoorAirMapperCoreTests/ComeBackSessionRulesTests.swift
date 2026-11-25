@@ -49,8 +49,9 @@ final class ComeBackSessionRulesTests: XCTestCase {
     }
 
     func testTheNoteIsPlain() {
+        // Audit PRES-12: the come back note left with its message (not shown since task 73); the note that stays.
         for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "\u{2014}"] {
-            XCTAssertFalse(SessionLifetimeRules.comeBackNote.lowercased().contains(word), word)
+            XCTAssertFalse(SessionLifetimeRules.sessionEndedNote.lowercased().contains(word), word)
         }
     }
 }

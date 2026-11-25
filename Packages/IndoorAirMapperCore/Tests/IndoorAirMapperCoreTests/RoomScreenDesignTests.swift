@@ -36,8 +36,8 @@ final class RoomScreenDesignTests: XCTestCase {
     }
 
     func testTheSessionLinesInPlainWords() {
-        XCTAssertEqual(SessionLifetimeRules.sessionActiveNote, "You can place with the camera until you leave this room.")
-        XCTAssertEqual(SessionLifetimeRules.comeBackNote, "Place with the camera again: open it and look around the room.")
+        // Audit PRES-12: the two notes no screen showed since task 73 are gone with their messages.
+        XCTAssertEqual(SessionLifetimeRules.sessionEndedNote, "Use Review in 3D to add or move things. To place with the camera again, scan it as a new room.")
     }
 
     func testLeavingTheRoomStillEndsTheSession() {
@@ -53,7 +53,7 @@ final class RoomScreenDesignTests: XCTestCase {
         // Polish pass 2026-11-16: the History page's footer says what a person can do, with contractions or none needed.
         XCTAssertEqual(RoomScreenText.historyFooter, "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it.")
         XCTAssertFalse(RoomScreenText.historyFooter.contains("cannot"))
-        for message in [AppMessage.roomScreenLines, .roomSessionActive, .roomComeBack] {
+        for message in [AppMessage.roomScreenLines, .roomSessionEnded] {
             for text in message.texts {
                 for word in ["ar session", "annotat", "ar placing", "feature", "\u{2014}", "!"] {
                     XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")

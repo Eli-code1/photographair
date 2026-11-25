@@ -178,7 +178,7 @@ final class PositionSensingAdviceTests: XCTestCase {
             ScanRules.placingOpensAfterScanMessage, ScanRules.replacesScanNote, ScanRules.modelFileMissingNote,
             ScanRules.completionMessageWhilePositionIsNotConfirmed, ScanRules.scanAgainReplacesNote,
             ScanRules.rescanBlockedMessage,
-            SessionLifetimeRules.sessionActiveNote, SessionLifetimeRules.sessionEndedNote,
+            SessionLifetimeRules.sessionEndedNote,
             SessionLifetimeRules.tryAgainButtonTitle,
         ]
         for text in texts {
