@@ -56,6 +56,8 @@ LISTS = {
             "ventID": None, "roomID": "recordedInRoomSurvey", "type": "hasVentType", "x": "hasScanPositionX",
             "y": "hasScanPositionY", "z": "hasScanPositionZ", "source": "hasVentDetectionMethod",
             "markedDuringScan": None, "widthMeters": "hasVentWidth", "heightMeters": "hasVentHeight", "sentAt": None,
+            # Audit APP-13: the shipped map has it since task b111 (edited by hand); a rerun must keep it.
+            "plateTiltDegrees": None,
         },
     },
     "SamplerVersions": {
