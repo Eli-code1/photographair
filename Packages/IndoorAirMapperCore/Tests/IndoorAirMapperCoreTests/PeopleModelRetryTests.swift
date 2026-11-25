@@ -42,6 +42,32 @@ final class PeopleModelRetryTests: XCTestCase {
         XCTAssertFalse(Rule.peopleModelGaveUp(loaded: true, failed: false, triedFromReviewPictures: true), "a late load counts")
     }
 
+    /// Second review minor 1: "couldn't check" speaks only of the latest Review Pictures try. Review Pictures opened while
+    /// load 1 ran (its try), load 1 failed, then a scan, and the camera stopping started load 2: that load is the iPad's
+    /// own, so if it fails too the room card says "Checking" until Review Pictures has tried again.
+    func testAnAutomaticLoadClearsReviewPicturesOldTry() {
+        XCTAssertTrue(Rule.reviewPicturesTried(at: .reviewPicturesOpened, before: false, startedALoad: false, loaded: false, failed: false),
+                      "opened while a load runs: that load is its try")
+        XCTAssertFalse(Rule.reviewPicturesTried(at: .cameraStopped, before: true, startedALoad: true, loaded: false, failed: false),
+                       "a load by itself started: the old try no longer counts")
+        XCTAssertFalse(Rule.reviewPicturesTried(at: .passStarts, before: true, startedALoad: true, loaded: false, failed: false))
+        XCTAssertTrue(Rule.reviewPicturesTried(at: .cameraStopped, before: true, startedALoad: false, loaded: false, failed: true),
+                      "nothing new started, so the try still stands")
+        XCTAssertTrue(Rule.reviewPicturesTried(at: .reviewPicturesOpened, before: false, startedALoad: true, loaded: false, failed: false),
+                      "Review Pictures' own retry")
+        XCTAssertFalse(Rule.peopleModelGaveUp(loaded: false, failed: true, triedFromReviewPictures:
+            Rule.reviewPicturesTried(at: .cameraStopped, before: true, startedALoad: true, loaded: false, failed: false)),
+                       "load 2 failed too: still Checking until Review Pictures opens again")
+    }
+
+    /// Second review minor 1, the smaller point: opening Review Pictures with a failed model and no new load (a camera
+    /// screen shows) is no try.
+    func testReviewPicturesOpeningWithNoLoadIsNoTry() {
+        XCTAssertFalse(Rule.reviewPicturesTried(at: .reviewPicturesOpened, before: false, startedALoad: false, loaded: false, failed: true))
+        XCTAssertTrue(Rule.reviewPicturesTried(at: .reviewPicturesOpened, before: true, startedALoad: false, loaded: false, failed: true),
+                      "an earlier try still stands")
+    }
+
     /// Review should-fix 3: the count starts again when the app comes back to the front after 5 minutes or more away, so
     /// one bad minute doesn't last the days the iPad keeps the app alive.
     func testAFreshRoundOfLoadsAfterFiveMinutesAway() {

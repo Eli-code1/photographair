@@ -121,10 +121,15 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// the places say "couldn't check" for the model only after that try failed (`triedFromReviewPictures`).
     func tryAgain(at moment: PicturePrecheckRule.PeopleModelMoment, cameraRuns: Bool) {
         let fromReviewPictures = moment == .reviewPicturesOpened
-        // Review Pictures opened while the model loads: that load is its try.
-        if fromReviewPictures, loader.value == nil { triedFromReviewPictures.withLock { $0 = true } }
-        guard PicturePrecheckRule.triesThePeopleModelAgain(at: moment, failed: loader.isFailed, attempts: loader.attempts, cameraRuns: cameraRuns),
-              loader.tryAgain(upTo: fromReviewPictures ? Int.max : PicturePrecheckRule.peopleModelLoadAttempts) else { return }
+        let started = PicturePrecheckRule.triesThePeopleModelAgain(at: moment, failed: loader.isFailed, attempts: loader.attempts, cameraRuns: cameraRuns)
+            && loader.tryAgain(upTo: fromReviewPictures ? Int.max : PicturePrecheckRule.peopleModelLoadAttempts)
+        // Review Pictures opened while the model loads: that load is its try. Second review minor 1: a load the iPad
+        // starts by itself is a new round, so an older Review Pictures try no longer counts.
+        let loaded = loader.value != nil, failed = loader.isFailed
+        triedFromReviewPictures.withLock {
+            $0 = PicturePrecheckRule.reviewPicturesTried(at: moment, before: $0, startedALoad: started, loaded: loaded, failed: failed)
+        }
+        guard started else { return }
         Self.waitedTooLong.withLock { $0 = false }
         AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts)")
         // Review minor 3: the places count again, so a card that showed nothing says "Checking" now.

@@ -140,6 +140,16 @@ public enum PicturePrecheckRule {
         !loaded && failed && triedFromReviewPictures
     }
 
+    /// Second review minor 1: whether Review Pictures' try still stands after `moment`. Opening Review Pictures makes a
+    /// try when it starts a load or a load runs (or is about to start, from its own check); a failed model with no new
+    /// load (a camera screen shows) is no try. A load the iPad starts by itself (the camera stopping, a pass) is a new
+    /// round, so "couldn't check" never speaks of an older Review Pictures try.
+    public static func reviewPicturesTried(at moment: PeopleModelMoment, before: Bool, startedALoad: Bool, loaded: Bool, failed: Bool) -> Bool {
+        guard moment == .reviewPicturesOpened else { return startedALoad ? false : before }
+        if startedALoad { return true }
+        return before || (!loaded && !failed)
+    }
+
     /// Review minor 2: a check is going on, for the places' "Checking" line: a pass runs, the people model loads, or it
     /// failed and will be tried again (Review Pictures always tries). Only a model given up on stops it.
     public static func checkGoesOn(passRuns: Bool, modelLoads: Bool, modelFailed: Bool, gaveUp: Bool) -> Bool {
