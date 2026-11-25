@@ -267,6 +267,12 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(try policy().contains("Pictures kept on this iPad are also in the iPad's own iCloud or computer backup, if you use one."))
     }
 
+    /// Task 94 (code audit APP-4): iPadOS gives the app the model word ("iPad"), not the name the owner gave the iPad.
+    func testThePolicySaysTheIPadsModelNotItsName() throws {
+        XCTAssertFalse(try policy().contains("the iPad's name and model"))
+        XCTAssertTrue(try policy().contains("the iPad's model"))
+    }
+
     func testThePolicySaysWhereTheIPadIDIs() throws {
         let text = try policy()
         XCTAssertFalse(text.contains("isn't shown on any screen today"))
