@@ -11,18 +11,23 @@ struct SyncDeviceFacts: Sendable {
     let appBuild: String
     /// Task b99: for the lab's record of the person's yes (`ConsentLabRecord`).
     let appVersion: String
+    /// Task 88 (code audit H15): false when iOS hasn't given the iPad's own ID (before the first unlock). Nothing is sent
+    /// then: "unknown-device" stays a name on this iPad's screens and is never a folder at the lab.
+    var hasOwnID = true
 
     /// `deviceID` replaces the iPad's own (the check against the lab, `simulator-check-<date>`).
     @MainActor static func current(deviceID: String? = nil) -> SyncDeviceFacts {
         var system = utsname()
         uname(&system)
         let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let own = deviceID ?? ProtectedDataRule.deviceID(vendorID: UIDevice.current.identifierForVendor?.uuidString)
         return SyncDeviceFacts(
-            deviceID: deviceID ?? UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device",
+            deviceID: own ?? "unknown-device",
             name: UIDevice.current.name,
             model: machine,
             appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
-            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
+            hasOwnID: ProtectedDataRule.sends(deviceID: own)
         )
     }
 }
@@ -149,6 +154,8 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private var stoppedForBackground = false
     /// `-syncTestAgainstLab`: one run of the demo project, printed, nothing else.
     @ObservationIgnored private let checkMode: Bool
+    /// Task 88 (code audit APP-3): the made up demo project goes only to the lab check and the UI tests' stub.
+    @ObservationIgnored var sendsTheDemo = false
     /// Task 90: what the last run left, kept between launches for the refresh task.
     @ObservationIgnored private(set) var workLeft: SyncWorkLeft
     /// Task 90: asks iOS for the processing task, or takes the request back; and the refresh task.
@@ -167,6 +174,8 @@ struct SyncDeviceFacts: Sendable {
     /// Task b85a: the walks owed and the off times walked (`SyncOffState`, the package's rule). The gate
     /// stays shut while a walk is owed or running.
     @ObservationIgnored private var offState: SyncOffState
+    /// Task 88 (code audit SYNC-8): the files the lab refused this launch, each waiting its own longer turn.
+    @ObservationIgnored private var refusedFiles = SyncRefusedFiles()
     /// The walks (the first launch of this build, turning sending on again), one after the other.
     @ObservationIgnored private var offWork: Task<Void, Never>?
     @ObservationIgnored private var offWorkNumber = 0
@@ -261,6 +270,10 @@ struct SyncDeviceFacts: Sendable {
             consentRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("consent-record-" + UUID().uuidString, isDirectory: true)
             ontologyRecordDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("ontology-record-" + UUID().uuidString, isDirectory: true)
         }
+        // Task 88 (code audit SYNC-5): a test store never reaches the real lab, also in a build with the real key.
+        if !SyncDebugRule.usesTheKey(liveStore: keepsSettings, uiTestStub: configuration != nil, labCheck: arguments.contains(syncCheckArgument)) {
+            key = ""
+        }
         if arguments.contains(syncCheckArgument) {
             // The check against the lab: the demo project in a store of its own, a device id of its
             // own, settings and records that last for this launch only.
@@ -278,11 +291,17 @@ struct SyncDeviceFacts: Sendable {
         #endif
         let gate = SyncSendGate(isOpen: false)
         var client: LabKeyClient?
-        if !key.isEmpty {
+        if !device.hasOwnID {
+            // Task 88 (code audit H15): never under a name other iPads could share.
+            AppLog.record("sync", "the iPad's own ID isn't known yet, so nothing is sent this launch")
+        }
+        if !key.isEmpty, device.hasOwnID {
             client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration(), gate: gate)
         }
         let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
-        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, consentRecordDirectory: consentRecordDirectory, ontologyRecordDirectory: ontologyRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
+        let engine = SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, consentRecordDirectory: consentRecordDirectory, ontologyRecordDirectory: ontologyRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
+        engine.sendsTheDemo = SyncDebugRule.sendsTheDemo(labCheck: checkMode, uiTestStub: configuration != nil)
+        return engine
     }
 
     /// Task b99: Application Support/Sync/consent, beside the book of the big files. Never in the
@@ -611,13 +630,18 @@ struct SyncDeviceFacts: Sendable {
     private static func syncNowIgnores(_ hold: SyncHold) -> Bool {
         switch hold {
         case .wiFiOnly, .lowBattery, .lowDataMode: return true
-        case .notSetUp, .noConsent, .paused, .noConnection: return false
+        case .notSetUp, .noConsent, .paused, .noConnection, .cameraScreen: return false
         }
     }
 
     /// The hold that stops a send now. The check against the lab is never held.
+    /// Task 88 (code audit SYNC-6): asked before each batch and each file, so a camera screen that opens during a run
+    /// holds it there (`SyncPolicy.holdDuringARun`); the run then looks again after the camera, as a new run does.
     private func holdNow(force: Bool) -> SyncHold? {
-        guard !checkMode, let hold = currentHold(), !(force && Self.syncNowIgnores(hold)) else { return nil }
+        guard !checkMode,
+              let hold = SyncPolicy.holdDuringARun(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular),
+                                                   cameraRuns: cameraRuns()),
+              !(force && Self.syncNowIgnores(hold)) else { return nil }
         return hold
     }
 
@@ -625,8 +649,11 @@ struct SyncDeviceFacts: Sendable {
         SyncPolicy.hold(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular))
     }
 
+    /// Review I: with the camera too, so "Waiting for the camera to close" shows while a camera screen holds the files.
     private func refreshStatus() {
-        status = SyncStatus(hold: currentHold(), filesLeft: filesLeft, isSending: isRunning, failedBefore: failures > 0, lastRefused: lastRefused)
+        let hold = SyncPolicy.holdDuringARun(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular),
+                                                               cameraRuns: cameraRuns())
+        status = SyncStatus(hold: hold, filesLeft: filesLeft, isSending: isRunning, failedBefore: failures > 0, lastRefused: lastRefused)
     }
 
     private func persist() {
@@ -750,6 +777,9 @@ struct SyncDeviceFacts: Sendable {
         } else if runAgain {
             runAgain = false
             run(reason: "changes during the run")
+        } else if heldUp, cameraRuns() {
+            // Task 88 (code audit SYNC-6): held by a camera screen: look again once it has closed.
+            run(reason: "held by the camera screen")
         }
     }
 
@@ -776,7 +806,7 @@ struct SyncDeviceFacts: Sendable {
         await uploads?.ready()
         // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
         // so none with people in it leaves the iPad (`SyncPeopleFilter`).
-        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true)
+        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true, includesTheDemo: sendsTheDemo)
         if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
         let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
         if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
@@ -799,7 +829,7 @@ struct SyncDeviceFacts: Sendable {
                 try await self.appendProjectRows(client, work: project, record: &record)
             }
             if heldUp { break walk }
-            // A refused list waits for the next try; a refused file stops the walk.
+            // A refused list waits for the next try; a refused file is set aside (task 88, code audit SYNC-8).
             if projectOutcome == .stopped {
                 failed = true
                 break walk
@@ -925,6 +955,11 @@ struct SyncDeviceFacts: Sendable {
                         filesLeft = max(0, filesLeft - 1)
                         continue
                     }
+                    // Task 88 (code audit SYNC-8): a file the lab refused waits its turn and doesn't hold the rest.
+                    if !refusedFiles.triesAgain(file.labKeyPath, now: Date()) {
+                        skipped += 1
+                        continue
+                    }
                     let answer: LabKeyAnswer
                     inFlightPath = file.labKeyPath
                     do {
@@ -939,9 +974,17 @@ struct SyncDeviceFacts: Sendable {
                     } catch {
                         inFlightPath = nil
                         report.record(file.kind, .failure(error))
+                        if SyncRefusedFiles.setsAside(error) {
+                            // Task 88 (code audit SYNC-8): set aside; the walk goes on with the others.
+                            refusedFiles.refused(file.labKeyPath, at: Date())
+                            AppLog.record("sync", "refused file set aside kind=\(file.kind.rawValue): \(Self.describe(error))")
+                            skipped += 1
+                            continue
+                        }
                         throw error
                     }
                     inFlightPath = nil
+                    refusedFiles.delivered(file.labKeyPath)
                     queuedBigFiles[file.labKeyPath] = nil
                     record.record(file, answer: answer, at: Date())
                     try? record.save(toDirectory: directory)

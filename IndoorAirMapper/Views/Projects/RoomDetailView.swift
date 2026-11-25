@@ -51,6 +51,11 @@ struct RoomDetailView: View {
     @State private var picturesWaiting = 0
     @State private var roomDirectory: URL?
     @State private var showsPictureReview = false
+    /// Task 88: where the room's pictures stand with their checks; Review Pictures opens only once each has its answer.
+    @State private var pictureChecks: PictureCheckReadiness.State?
+    /// Task 88: Review Pictures on the scan-finished screen asked for the check while the iPad was still checking, so it
+    /// opens as soon as every picture has its answer, while this screen shows.
+    @State private var opensCheckWhenReady = false
 
     /// Task b86a: "Send This Room to the Lab" in the room's menu asks the question again.
     @State private var asksAgain = false
@@ -60,7 +65,7 @@ struct RoomDetailView: View {
     /// Task b85a, b86a: what the marks of the off time say about this room, read from its folder when the
     /// screen loads and when `offMarksRevision` changes (a walk, an answer), not on every redraw (review note 7).
     @State private var offFacts = OffFacts()
-    /// Task b109: where the iPad was when the room's last scan started, shown as one label and value row.
+    /// Task b109: where the iPad was when the room's last scan started; task 90: shown by its street and town only.
     @State private var location: RoomLocation?
     /// Task b116: the iPad's answer about location, read again whenever the app becomes active.
     @State private var locationPermission: LocationPermission = .notDetermined
@@ -158,22 +163,29 @@ struct RoomDetailView: View {
                         flushPendingSave()
                         showsPictureReview = true
                     }
+                    // Task 88: usable once every picture has its answer, so the grid opens ready.
+                    .disabled(!(pictureChecks?.opens ?? false))
+                    .pictureCheckTestValue(pictureChecks)
                     .accessibilityIdentifier("room.checkPictures")
                 } header: {
                     // The message over its button, on the screen's background.
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(PictureReviewText.cardTitle(sendingToLab: environment.syncEngine.sendsToLab))
-                            .font(.headline)
-                        Text(PictureReviewText.cardDetail(waiting: picturesWaiting))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(PictureReviewText.cardTitle(sendingToLab: environment.syncEngine.sendsToLab))
+                                .font(.headline)
+                            Text(PictureReviewText.cardDetail(waiting: picturesWaiting))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        // Color.primary: a header dims the style `.primary`, and this one is to be read.
+                        .foregroundStyle(Color.primary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue(lookAheadValue)
+                        .accessibilityIdentifier("room.picturesWaiting")
+                        // Task 88: while the iPad checks the pictures, a small line right over the button.
+                        PictureCheckReadinessLine(state: pictureChecks, prefix: "room")
                     }
-                    // Color.primary: a header dims the style `.primary`, and this one is to be read.
-                    .foregroundStyle(Color.primary)
                     .textCase(nil)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityValue(lookAheadValue)
-                    .accessibilityIdentifier("room.picturesWaiting")
                 }
             }
             // Task 82, task 89: the room's CO2 row, under the actions; it opens the CO2 page. Task b110: after the scan,
@@ -194,6 +206,12 @@ struct RoomDetailView: View {
             }
         }
         .navigationTitle(values?.name ?? "")
+        .watchesPictureChecks(ofRoomAt: tasks.showsPictureCheck ? roomDirectory : nil, refresh: picturesWaiting, state: $pictureChecks)
+        .onChange(of: pictureChecks) { _, state in
+            guard opensCheckWhenReady, state?.opens == true, fullScreenFlow == nil, !showsPictureReview else { return }
+            opensCheckWhenReady = false
+            if picturesWaiting > 0 { showsPictureReview = true }
+        }
         .sheet(isPresented: $showsPictureReview) {
             if let roomDirectory {
                 PictureReviewView(directory: roomDirectory, sendingToLab: environment.syncEngine.sendsToLab) {
@@ -265,6 +283,7 @@ struct RoomDetailView: View {
             sensors?.roomScreenAppeared()
         }
         .onDisappear {
+            opensCheckWhenReady = false
             flushPendingSave()
             sensors?.roomScreenDisappeared()
             // Task 10: leaving the room ends its AR session, covering the room screen does not.
@@ -304,9 +323,14 @@ struct RoomDetailView: View {
     }
 
     /// Task b114: Check Pictures on the scan-finished screen closed the scan, so the check opens here, once.
+    /// Task 88: while the iPad still checks the pictures, it opens as soon as they all have their answers.
     private func openCheckAskedForByTheScan() {
         guard environment.picturesWaiting.takePendingCheck(roomID: roomID), roomDirectory != nil, picturesWaiting > 0 else { return }
-        showsPictureReview = true
+        if pictureChecks?.opens == true {
+            showsPictureReview = true
+        } else {
+            opensCheckWhenReady = true
+        }
     }
 
     /// 2026-10-27: the pictures of the room that wait for a check before they can go to the lab.
@@ -556,6 +580,7 @@ struct RoomDetailView: View {
                 values = loaded
             }
             location = room.location
+            nameThePlaceIfNeeded(room.location)
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
             let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID)
@@ -576,6 +601,17 @@ struct RoomDetailView: View {
         } catch {
             errorTitle = AlertTitles.roomNotLoaded
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Task 90: a room with a location and no street and town yet asks Apple Maps once, while the screen shows.
+    private func nameThePlaceIfNeeded(_ saved: RoomLocation?) {
+        guard RoomPlaceName.needsLookup(saved) else { return }
+        let store = environment.projectStore
+        Task {
+            if let named = await RoomPlaceNamer.shared.nameIfNeeded(store: store, projectID: projectID, roomID: roomID, location: saved) {
+                location = named
+            }
         }
     }
 
@@ -627,9 +663,10 @@ private struct RoomMetadataFields: View {
                     .multilineTextAlignment(.trailing)
                     .accessibilityIdentifier("room.roomNumberField")
             }
-            // Task b109: saved on its own when a scan starts, so it's shown, never edited. No row without one.
-            if let location {
-                LabeledContent(RoomLocationText.label, value: RoomLocationText.value(location))
+            // Task b109: saved on its own when a scan starts, so it's shown, never edited. Task 90: the row shows
+            // the street and town from Apple Maps; no name (offline, or Apple had none), no row.
+            if let place = RoomLocationText.value(location) {
+                LabeledContent(RoomLocationText.label, value: place)
                     .accessibilityIdentifier("room.location")
             } else if offersTurnOnLocation {
                 // Task b116 (the owner: "Turn on location should be added."): a small action in the tint, like Scan

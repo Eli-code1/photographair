@@ -52,6 +52,10 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(element("consent.title", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("projects.list", in: app).exists, "the app waits for the answer")
         save("consent-screen", of: app)
+        // Task 90: the Where it goes row says each room's location goes to Apple Maps once for its street and town.
+        let whereItGoes = label(of: "consent.row.1", in: app)
+        XCTAssertTrue(whereItGoes.contains("the iPad sends the room's location to Apple Maps once"), whereItGoes)
+        XCTAssertFalse(whereItGoes.contains("The app sends it to no one else."), whereItGoes)
         let agree = element("consent.agree", in: app)
         let decline = element("consent.decline", in: app)
         XCTAssertTrue(agree.exists)
@@ -89,6 +93,8 @@ final class ConsentUITests: XCTestCase {
         XCTAssertEqual(line.label, "Check your pictures first. The file includes only pictures you approve.")
         let roomRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sharePictures.check.")).firstMatch
         XCTAssertTrue(roomRow.waitUntilExists(timeout: 5))
+        // Task 88: while the iPad checks the pictures the row says so in place of the count.
+        XCTAssertTrue(PictureCheckWait.untilReady(roomRow), "usable once every picture has its answer")
         XCTAssertTrue(roomRow.label.contains("Seeded room"), roomRow.label)
         XCTAssertTrue(roomRow.label.contains("5 pictures wait"), roomRow.label)
         save("share-pictures-check-first", of: app)

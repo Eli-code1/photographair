@@ -99,6 +99,10 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
     public func updateRoom(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
         try await roomWrite(projectID, roomID) { try await inner.updateRoom(projectID: projectID, roomID: roomID, change) }
     }
+    /// Task 90, review item 3: the iPad's own bookkeeping (the place name) is never marked; sync still hears of it.
+    public func updateRoomBookkeeping(projectID: UUID, roomID: UUID, _ change: @escaping @Sendable (inout RoomRecord) -> Void) async throws -> RoomRecordUpdate {
+        changed(try await inner.updateRoomBookkeeping(projectID: projectID, roomID: roomID, change))
+    }
     /// project.json loses the room, so a delete while off holds the project's details.
     public func deleteRoom(projectID: UUID, roomID: UUID) async throws { try await projectWrite(projectID) { try await inner.deleteRoom(projectID: projectID, roomID: roomID) } }
 
@@ -163,6 +167,16 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         try await inner.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: keeping)
     }
     public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? { await inner.roomDirectoryURL(projectID: projectID, roomID: roomID) }
+    public func setAsideScan(photos: [String], record: Data, projectID: UUID, roomID: UUID) async throws {
+        try await roomWrite(projectID, roomID) { try await inner.setAsideScan(photos: photos, record: record, projectID: projectID, roomID: roomID) }
+    }
+    public func setAsideScanRecord(projectID: UUID, roomID: UUID) async -> Data? { await inner.setAsideScanRecord(projectID: projectID, roomID: roomID) }
+    public func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try await roomWrite(projectID, roomID) { try await inner.putBackSetAsideScan(projectID: projectID, roomID: roomID) }
+    }
+    public func dropSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try await roomWrite(projectID, roomID) { try await inner.dropSetAsideScan(projectID: projectID, roomID: roomID) }
+    }
     public func projectDirectoryURL(projectID: UUID) async -> URL? { await inner.projectDirectoryURL(projectID: projectID) }
 }
 

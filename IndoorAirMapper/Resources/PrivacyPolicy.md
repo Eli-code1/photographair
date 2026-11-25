@@ -1,8 +1,8 @@
 # PhotographAir privacy policy
 
-Policy version 3.
+Policy version 4.
 
-Takes effect 18 November 2026.
+Takes effect 24 November 2026.
 
 ## The short version
 
@@ -29,7 +29,7 @@ Scan only rooms you're allowed to scan, and tell the people in the room before y
 The first time the app opens, it asks whether to send what you record to the lab. Until you agree, nothing goes to the lab.
 
 - If you agree, the app sends on its own, including what's already on the iPad. It also sends a small record of your answer (the policy's version, the date, the iPad ID and the app's version), so we can show who agreed and when.
-- If you don't agree, nothing is sent. A no is never sent either.
+- If you don't agree, nothing is sent to the lab. A no is never sent either.
 - You can turn sending off or on at any time in Settings, under Sync. What you record while sending is off stays on the iPad unless you choose to send it.
 - If this policy changes, the app asks again and sends nothing new until you answer.
 
@@ -38,14 +38,14 @@ The first time the app opens, it asks whether to send what you record to the lab
 | Kind | For example |
 |---|---|
 | Rooms and scans | Details you enter about rooms and buildings, 3D scans and models of rooms, the iPad's world map of each room, which is built from the camera's pictures of the room, the vents, doors, windows and samplers you mark or place, the vents the app finds and your answers about them, and the measurements you take. |
-| Location | Where the iPad was when you started scanning a room: its latitude and longitude, how exact that was, whether it was approximate, and when. It's saved with that room. |
+| Location | Where the iPad was when you started scanning a room: its latitude and longitude, how exact that was, whether it was approximate, when, and the street and town Apple Maps gives for it. It's saved with that room. |
 | Pictures | Pictures the app takes while you scan and photos you take, with when each was taken and where the camera stood in the room. Pictures upload to LabKey only after you approve them. |
 | Sensor readings | CO2, temperature, humidity and pressure from a connected sensor such as the Aranet4, with their times, the sensor's name and where the sensor sat, and the estimates the app works out from them. The first time the app sets up a sensor, it also sends the history saved on the sensor, which can reach back days or weeks, to places the sensor was before. |
 | What you type | Names of projects, rooms and sites, the investigator, notes, and how many people were in a room. A name you type reaches the lab as you typed it. |
 | Device and app information | An ID for the app on this iPad, the iPad's name and model, the app's version, and the app's logs, error reports and records of what was sent. |
 | Your answer | The small record of your yes described above. |
 
-The first time you scan a room, the iPad asks whether PhotographAir may use your location while you use the app. If you allow it, the app saves where the iPad is only once, when a room scan starts, so we can link rooms to the building they're in and to other research data about that building. It doesn't follow where you go, and it never asks while the app is closed. If you say no, or allow only an approximate location, the app works the same and saves what the iPad gives it, or nothing. You can change your answer at any time in the iPad's Settings app, under PhotographAir. The location goes with its room, so it's seen, kept and deleted like the rest of the room's data. The rooms, the pictures and the site you type can also show where a room is. The app doesn't use the microphone or your contacts, and it has no account, no advertising and no outside analytics service, and doesn't follow you across other apps.
+The first time you scan a room, the iPad asks whether PhotographAir may use your location while you use the app. If you allow it, the app saves where the iPad is only once, when a room scan starts, so we can link rooms to the building they're in and to other research data about that building. It doesn't follow where you go, and it never asks while the app is closed. To show each room's street and town on its screen, the iPad sends the room's location to Apple Maps once, even when you don't send to the lab, and saves the street and town with the room. Apple handles it under its own privacy policy. If you say no, or allow only an approximate location, the app works the same and saves what the iPad gives it, or nothing. You can change your answer at any time in the iPad's Settings app, under PhotographAir. The location goes with its room, so it's seen, kept and deleted like the rest of the room's data. The rooms, the pictures and the site you type can also show where a room is. The app doesn't use the microphone or your contacts, and it has no account, no advertising and no outside analytics service, and doesn't follow you across other apps.
 
 ## Work done on the iPad
 
@@ -66,6 +66,7 @@ Review Pictures shows the pictures in a grid and marks the ones the iPad suggest
 
 - The lab, and researchers outside the university who work with the lab on this research. They may use it only for this research and must protect it as this policy does.
 - Companies that store or process data for the lab under agreements with the university, such as LabKey, which stores the data, and cloud computing services the university pays for. They may use it only to do that work for the lab.
+- Apple, which gets each room's location once to give its street and town.
 - Others only when the law requires it, or to protect someone's safety.
 
 The data itself is never made public, never sold, and never given to advertisers or data brokers. Results from it, such as summaries, charts, room models and pictures that show no one, may appear in research presentations and publications, only with the consent of the site where the rooms are.

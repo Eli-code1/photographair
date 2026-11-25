@@ -47,14 +47,16 @@ public enum ScanAccuracyNotes {
         and the same share of the samples on the walls of every direction, with walls of at least \
         \(directions) directions. A position whose ray meets a wall inside a door, a window, or an \
         opening of the room model, or within \(margin) cm of one, is left out: a door can sit back in its \
-        frame, stand open, or be glass. The file counts them per direction (inOpeningCount). One \
-        direction of walls may have less than its share when the walls opposite to it have theirs \
-        and all other walls agree: then things stand in front of those walls, and the file marks \
-        the direction with isCluttered. For every direction the file keeps how many positions lie \
+        frame, stand open, or be glass. The file counts them per direction (inOpeningCount). A \
+        direction of walls may have less than its share when it still has a quarter of its positions on its walls, \
+        the walls opposite to it do not fail too, and walls of two directions at least 45 degrees apart have their \
+        share: then things stand in front of those walls, and the file marks the direction with isCluttered. A room \
+        model that is shifted moves both walls of one axis off, and one that is turned moves all of them. For every direction the file keeps how many positions lie \
         in front of and behind its walls (inFrontCount, behindCount) and how far in the median \
         (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within \(floorTolerance) cm of \
         the height of the floor of the room model. The floor is compared when at least \(floorSamples) positions \
-        on it were seen. When it was not compared, floorWasJudged is false in the file and the \
+        on it were seen. When that many lie at the floor of the room model, they are the floor, and a level under it \
+        (steps going down, a sunken area, the reflections in a glossy floor) is counted in underFloorSampleCount. When it was not compared, floorWasJudged is false in the file and the \
         verdict comes from the walls alone. The same check is repeated with the saved room \
         model whenever the app was interrupted or tracking was lost, before anything can be placed \
         again. When that check passes and finds the floor between \(smallestShift) and \(largestShift) cm \

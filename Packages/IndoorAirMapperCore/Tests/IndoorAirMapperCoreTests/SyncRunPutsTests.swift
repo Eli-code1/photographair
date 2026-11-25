@@ -160,13 +160,13 @@ final class SyncRunPutsTests: XCTestCase {
         let manifest = SyncTestFixtures.roomFiles(in: room)
         let scan = try XCTUnwrap(manifest.first { $0.kind == .scanPicture })
         let photo = try XCTUnwrap(manifest.first { $0.kind == .photo })
-        try PictureReview.record([scan.sha256: .send, photo.sha256: .send], directory: room)
+        try PictureReview.recordAsTapped([scan.sha256: .send, photo.sha256: .send], directory: room)
         let plan = SyncPeopleFilter.apply(manifest, directory: room).manifest.filter {
             [.scanPicture, .scanPictureSidecar, .photo].contains($0.kind) || $0.relativePath == "annotations.json"
         }
         XCTAssertEqual(plan.count, 4)
 
-        try PictureReview.record([scan.sha256: .stays, photo.sha256: .stays], directory: room)
+        try PictureReview.recordAsTapped([scan.sha256: .stays, photo.sha256: .stays], directory: room)
         let ending = try await run { puts in
             for file in plan {
                 let answer = try await puts.put(file, directory: room)
@@ -184,7 +184,7 @@ final class SyncRunPutsTests: XCTestCase {
         let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("revoked-retry"))
         let manifest = SyncTestFixtures.roomFiles(in: room)
         let scan = try XCTUnwrap(manifest.first { $0.kind == .scanPicture })
-        try PictureReview.record([scan.sha256: .send], directory: room)
+        try PictureReview.recordAsTapped([scan.sha256: .send], directory: room)
         let approved = try XCTUnwrap(SyncPeopleFilter.apply(manifest, directory: room).manifest.first { $0.kind == .scanPicture })
         let roomFile = try XCTUnwrap(manifest.first { $0.relativePath == "room.json" })
 
@@ -194,7 +194,7 @@ final class SyncRunPutsTests: XCTestCase {
             XCTAssertEqual(puts.waiting.files.count, 1)
             let another = try await puts.put(roomFile, directory: room)
             XCTAssertEqual(another, .created)
-            try PictureReview.record([scan.sha256: .stays], directory: room)
+            try PictureReview.recordAsTapped([scan.sha256: .stays], directory: room)
             return true
         }
         XCTAssertEqual(ending, .done(sentAgain: 0))

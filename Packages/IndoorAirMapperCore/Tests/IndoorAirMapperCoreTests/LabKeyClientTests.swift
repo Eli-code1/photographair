@@ -156,7 +156,7 @@ final class LabKeyClientTests: XCTestCase {
                 XCTAssertNil($0)
             }
         }
-        XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 307, body: Data("Row already exists".utf8))) {
+        XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 307, body: Data("Row already exists".utf8), list: .pictures)) {
             XCTAssertEqual($0 as? LabKeyError, .refused(status: 307, message: "the lab redirected the request"))
         }
     }
@@ -245,9 +245,9 @@ final class LabKeyClientTests: XCTestCase {
                 XCTAssertEqual($0 as? LabKeyError, .refused(status: status, message: "refused"))
             }
         }
-        XCTAssertEqual(try LabKeyClient.insertAnswer(status: 200, body: Data()), .created)
-        XCTAssertEqual(try LabKeyClient.insertAnswer(status: 400, body: Data("Row already exists".utf8)), .alreadyThere)
-        XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 500, body: Data("boom".utf8)))
+        XCTAssertEqual(try LabKeyClient.insertAnswer(status: 200, body: Data(), list: .pictures), .created)
+        XCTAssertEqual(try LabKeyClient.insertAnswer(status: 400, body: Data("Row already exists".utf8), list: .pictures), .alreadyThere)
+        XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 500, body: Data("boom".utf8), list: .pictures))
         XCTAssertThrowsError(try LabKeyClient.putAnswer(status: 403, body: Data())) { XCTAssertEqual($0 as? LabKeyError, .keyNotAccepted(status: 403)) }
     }
 
@@ -517,3 +517,21 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertThrowsError(try client.endRun()) { XCTAssertEqual($0 as? LabKeyError, .keyNotAccepted(status: 403)) }
     }
 }
+
+/// Task 88 (code audit SYNC-9): "duplicate", "already exists" or "unique" in a refusal means the row is there only for a
+/// list keyed by one of its own columns (Pictures, Devices, Uploads). For the append-only lists it is a refusal: a unique
+/// index someone put on RoomVersions would otherwise swallow every later version, counted as sent.
+final class LabKeyDuplicateAnswerTests: XCTestCase {
+    func testADuplicateCountsAsThereOnlyForAKeyedList() throws {
+        let duplicate = Data("Row already exists: duplicate key value violates unique constraint".utf8)
+        for list in SyncList.allCases {
+            if SyncRows.keyColumn(of: list) != nil {
+                XCTAssertEqual(try LabKeyClient.insertAnswer(status: 400, body: duplicate, list: list), .alreadyThere, list.rawValue)
+            } else {
+                XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 400, body: duplicate, list: list), list.rawValue)
+            }
+        }
+        XCTAssertEqual(try LabKeyClient.insertAnswer(status: 200, body: Data(), list: .roomVersions), .created)
+    }
+}
+

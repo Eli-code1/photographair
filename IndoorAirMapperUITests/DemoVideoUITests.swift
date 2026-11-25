@@ -49,7 +49,9 @@ final class DemoVideoUITests: XCTestCase {
         XCTAssertTrue(waiting.waitUntilExists(timeout: 10))
         mark("card")
         pause(4.5)
-        element("room.checkPictures", in: app).tap()
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check))
+        check.tap()
 
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))

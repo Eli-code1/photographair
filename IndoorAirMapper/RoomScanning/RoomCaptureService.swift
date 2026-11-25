@@ -17,6 +17,10 @@ final class RoomCaptureService: RoomCapturing {
     private let outcome = RoomCaptureOutcomeBox()
     private var eventTask: Task<Void, Never>?
     private var timeoutTask: Task<Void, Never>?
+    /// Task 91: the wait for the processed room was paused because the app left. RoomPlan can't work out the room in
+    /// the background, so that time must not count.
+    private var processingWaitIsPaused = false
+    private var appObservers: [any NSObjectProtocol] = []
     private var rawData: CapturedRoomData?
     private(set) var hasStarted = false
 
@@ -68,7 +72,29 @@ final class RoomCaptureService: RoomCapturing {
         captureSession?.stop(pauseARSession: false)
         AppLog.record("scan", "RoomPlan stop(pauseARSession: false)")
         AppLog.scan.info("RoomPlan capture stopped, ARSession kept running")
+        watchTheApp()
         watchProcessing(.finishTapped)
+    }
+
+    /// Task 91: the wait for the processed room counts only while the app is active.
+    private func watchTheApp() {
+        guard appObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        appObservers = [
+            center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.watchProcessing(.appLeft) }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.watchProcessing(.appCameBack) }
+            },
+        ]
+    }
+
+    private func stopWatchingTheApp() {
+        for observer in appObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        appObservers = []
     }
 
     func cancelCapture() {
@@ -76,6 +102,7 @@ final class RoomCaptureService: RoomCapturing {
         captureSession?.stop(pauseARSession: true)
         AppLog.record("scan", "RoomPlan stop(pauseARSession: true) for cancel")
         timeoutTask?.cancel()
+        stopWatchingTheApp()
         outcome.resolve(.failure(CancellationError()))
         AppLog.scan.info("RoomPlan capture cancelled")
     }
@@ -116,6 +143,7 @@ final class RoomCaptureService: RoomCapturing {
 
     private func resolve(_ newOutcome: Result<RoomCaptureResult, any Error>) {
         timeoutTask?.cancel()
+        stopWatchingTheApp()
         if case .failure(let error) = newOutcome, !outcome.isResolved {
             AppLog.scan.error("RoomPlan capture failed: \(String(describing: error), privacy: .public)")
         }
@@ -123,9 +151,19 @@ final class RoomCaptureService: RoomCapturing {
     }
 
     /// RoomProcessingWatchdog decides: Finish starts the wait, each sign of life from RoomPlan starts a fresh one.
+    /// Task 91: the app leaving pauses the wait, coming back starts a fresh one.
     private func watchProcessing(_ event: RoomProcessingWatchdog.Event) {
-        switch RoomProcessingWatchdog.action(for: event, isWatching: timeoutTask != nil, isResolved: outcome.isResolved) {
+        let action = RoomProcessingWatchdog.action(
+            for: event, isWatching: timeoutTask != nil, isPaused: processingWaitIsPaused, isResolved: outcome.isResolved
+        )
+        switch action {
         case .keep:
+            return
+        case .pause:
+            timeoutTask?.cancel()
+            timeoutTask = nil
+            processingWaitIsPaused = true
+            AppLog.record("scan", "processing wait paused, the app is not active")
             return
         case .start:
             AppLog.record("scan", "processing wait started by \(event)")
@@ -133,6 +171,9 @@ final class RoomCaptureService: RoomCapturing {
             timeoutTask?.cancel()
             AppLog.record("scan", "processing wait started again by \(event)")
         }
+        processingWaitIsPaused = false
+        // Review finding 9: also when RoomPlan ended the capture by itself, without Finish.
+        watchTheApp()
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.processingTimeout)
             guard !Task.isCancelled else { return }

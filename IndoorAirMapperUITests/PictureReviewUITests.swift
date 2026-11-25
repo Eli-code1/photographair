@@ -49,7 +49,9 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(card.label.contains("someone or their information"), card.label)
         save("picture-review-1-card")
 
-        element("room.checkPictures", in: app).tap()
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check), "every picture has its answer: \(check.value ?? "none")")
+        check.tap()
         let hint = element("pictureReview.hint", in: app)
         XCTAssertTrue(hint.waitUntilExists(timeout: 10))
         for thing in ["a person", "papers", "a screen", "a whiteboard", "a badge", "someone's information"] {
@@ -83,21 +85,52 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(card.waitUntilGone(timeout: 10), "Done saves the whole grid, including the untouched marks")
     }
 
-    func testSlowCheckingOpensTheGridAndKeepsCompletedMarks() {
+    /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): while the iPad still
+    /// checks a picture, the card says so with a small line and its button waits; once every picture has its answer, the
+    /// button opens the grid at once with every mark on. The made-up check takes 30 seconds on the wall picture.
+    func testWhileThePicturesAreCheckedTheCardWaitsThenOpensReady() {
         let app = openRoom(extra: ["-seedPictureReviewSlowCheck"])
         let check = element("room.checkPictures", in: app)
         XCTAssertTrue(check.waitUntilExists(timeout: 10))
+        let checking = element("room.picturesChecking", in: app)
+        XCTAssertTrue(checking.waitUntilExists(timeout: 10), "a small line while the iPad checks")
+        XCTAssertTrue(checking.label.hasPrefix("Checking "), checking.label)
+        XCTAssertTrue(checking.label.hasSuffix(" picture") || checking.label.hasSuffix(" pictures"), checking.label)
+        XCTAssertEqual(check.value as? String, "checking", "the button waits for the checks")
+        save("picture-review-checking")
+
+        XCTAssertTrue(PictureCheckWait.untilReady(check), "ready once the slow check is done: \(check.value ?? "none")")
+        XCTAssertTrue(checking.waitUntilGone(timeout: 5), "the line goes once every picture has its answer")
+        check.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(tally.waitUntilExists(timeout: 5), "the grid opens ready")
+        XCTAssertFalse(element("pictureReview.looking", in: app).exists)
+        XCTAssertFalse(element("pictureReview.incompleteChecks", in: app).exists, "every check finished before the grid opened")
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
+        save("picture-review-ready-after-checking")
+        element("pictureReview.done", in: app).tap()
+        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10))
+    }
+
+    /// Task 88 (bughunt-pictures-sync.md, item 1; build 96 sent six pictures that had to stay): when Review Pictures opens
+    /// before a check is done, the picture it hasn't finished shows as staying after the 5 seconds, never as allowed, and
+    /// Done leaves it undecided, so it still waits. Here the button doesn't wait (`-seedPictureReviewOpensAtOnce`), and
+    /// the made-up check never finishes the wall picture while the test looks (`-seedPictureReviewStuckCheck`).
+    func testAPictureTheCheckHasntFinishedStaysAndStillWaitsAfterDone() {
+        let app = openRoom(extra: ["-seedPictureReviewStuckCheck", "-seedPictureReviewOpensAtOnce"])
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check, timeout: 10))
         check.tap()
         let notice = element("pictureReview.incompleteChecks", in: app)
-        XCTAssertTrue(notice.waitUntilExists(timeout: 8), "a slow check should stop blocking the grid after five seconds")
-        XCTAssertFalse(element("pictureReview.looking", in: app).exists)
+        XCTAssertTrue(notice.waitUntilExists(timeout: 15), "the grid opens after five seconds")
+        XCTAssertTrue(notice.label.contains("stay on this iPad"), notice.label)
         let tally = element("pictureReview.tally", in: app)
-        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
-        let done = element("pictureReview.done", in: app)
-        XCTAssertTrue(done.isEnabled)
-        save("picture-review-check-limit")
-        done.tap()
-        XCTAssertTrue(element("room.picturesWaiting", in: app).waitUntilGone(timeout: 10))
+        XCTAssertEqual(tally.label, "2 stay on this iPad, 1 allowed to share.", "the unchecked wall stays, the sign stays, the floor may go")
+        save("picture-review-unchecked-stays")
+        element("pictureReview.done", in: app).tap()
+        let card = element("room.picturesWaiting", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS '1 picture waits'"), on: card, timeout: 10),
+                      "Done decided only what a check finished: \(card.label)")
     }
 
     /// The same bytes are one tile on the screen, so the card counts them once too.
@@ -106,7 +139,9 @@ final class PictureReviewUITests: XCTestCase {
         let card = element("room.picturesWaiting", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
         XCTAssertTrue(card.label.contains("3 pictures wait"), card.label)
-        element("room.checkPictures", in: app).tap()
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check))
+        check.tap()
         XCTAssertTrue(element("pictureReview.tally", in: app).waitUntilExists(timeout: PictureCheckWait.tally))
         XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
         save("picture-review-5-card-counts-the-screen")
@@ -117,7 +152,7 @@ final class PictureReviewUITests: XCTestCase {
     func testPicturesGoInLabeledGroupsWithSameSizeTilesAndOneTally() {
         let app = openRoom(extra: ["-seedPictureReviewGroups"])
         let check = element("room.checkPictures", in: app)
-        XCTAssertTrue(check.waitUntilExists(timeout: 10))
+        XCTAssertTrue(PictureCheckWait.untilReady(check))
         check.tap()
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))
@@ -152,7 +187,9 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "value BEGINSWITH 'passes: ' AND value != 'passes: 0'"), on: card, timeout: PictureCheckWait.tally),
                       "the look ahead ended: \(card.value ?? "none")")
         XCTAssertTrue(card.label.contains("3 pictures wait"), "the look ahead decides nothing: \(card.label)")
-        element("room.checkPictures", in: app).tap()
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check, timeout: 10), "the look ahead finished, so the button is ready")
+        check.tap()
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitUntilExists(timeout: 5), "the marks are on when the screen opens")
         XCTAssertFalse(element("pictureReview.looking", in: app).exists, "the screen had nothing left to look at")

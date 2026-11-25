@@ -131,7 +131,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertFalse(text.contains("[OWNER:"), "no open line left")
         for fact in [
-            "Takes effect 18 November 2026.",
+            "Takes effect 24 November 2026.",
             "aerosolsenseprivacy@gmail.com",
             "PhotographAir support",
             "never sold, and never given to advertisers or data brokers",
@@ -187,6 +187,29 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertFalse(whereTo.contains("never asks for your location"), whereTo)
         XCTAssertFalse(whereTo.contains("GPS"), whereTo)
         XCTAssertTrue(whereTo.contains("The iPad's location is saved with each room you scan"), whereTo)
+    }
+
+    /// Task 90 (the owner, 2026-11-24: "Use Apple's lookup"): the room's street and town come from Apple Maps, which
+    /// gets the room's location for it, so neither the screen nor the policy says the app sends it to no one else.
+    func testTheConsentScreenSaysAppleMapsGetsEachRoomsLocation() {
+        let whereTo = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
+        XCTAssertTrue(whereTo.contains("To show each room's street and town, the iPad sends the room's location to Apple Maps once, even when you don't send to the lab."), whereTo)
+        XCTAssertFalse(whereTo.contains("The app sends it to no one else."), "no longer true")
+        XCTAssertTrue(whereTo.contains("Apart from that, the app sends it to no one else."), whereTo)
+    }
+
+    func testThePolicySaysAppleMapsGetsEachRoomsLocation() throws {
+        let text = try policy()
+        XCTAssertTrue(text.contains("To show each room's street and town on its screen, the iPad sends the room's location to Apple Maps once, even when you don't send to the lab, and saves the street and town with the room. Apple handles it under its own privacy policy."))
+        XCTAssertTrue(text.contains("whether it was approximate, when, and the street and town Apple Maps gives for it."), "a row of what we collect")
+        XCTAssertTrue(text.contains("- Apple, which gets each room's location once to give its street and town."), "who can see it")
+        XCTAssertFalse(text.contains("sends it to no one else"))
+        // Review of task 90, item 1: a no still sends each room's location to Apple Maps, so "nothing" is to the lab.
+        XCTAssertFalse(text.contains("If you don't agree, nothing is sent."), "untrue now")
+        XCTAssertTrue(text.contains("- If you don't agree, nothing is sent to the lab. A no is never sent either."))
+        // Item 6: the Apple sentences come after the ones about the iPad, so "It" never reads as Apple.
+        XCTAssertTrue(text.contains("it never asks while the app is closed. To show each room's street and town"), "the order of the paragraph")
+        XCTAssertFalse(text.contains("Apple Maps Server"), "no server names")
     }
 
     func testThePolicyLeavesTheTrademarksToAcknowledgements() throws {

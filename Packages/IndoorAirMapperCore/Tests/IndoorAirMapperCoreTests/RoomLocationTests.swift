@@ -141,13 +141,25 @@ final class RoomLocationTests: XCTestCase {
 
     // MARK: On the room screen
 
-    func testTheRoomScreenShowsTheNumbersAsALabelAndValue() {
+    /// Task 90 (the owner, 2026-11-24: "no need to show exact longitude and latitude", "genuinely no one cares about
+    /// being within 52m"): the row shows the street and town Apple Maps gave, never the numbers or how exact they are.
+    func testTheRoomScreenShowsThePlaceNameAsALabelAndValue() {
         XCTAssertEqual(RoomLocationText.label, "Location")
-        XCTAssertEqual(RoomLocationText.value(fix(12.4)), "43.0731, -89.4012 (within 12 m)")
-        XCTAssertEqual(RoomLocationText.value(fix(0.4)), "43.0731, -89.4012 (within 1 m)")
-        XCTAssertEqual(RoomLocationText.value(fix(2_430)), "43.0731, -89.4012 (within 2.4 km)")
-        XCTAssertEqual(RoomLocationText.value(fix(3_000, approximate: true)), "43.07, -89.40 (approximate)")
-        XCTAssertEqual(RoomLocationText.value(fix(5, latitude: -33.86791, longitude: 151.20732)), "-33.8679, 151.2073 (within 5 m)")
+        var named = fix(52)
+        named.placeName = "1234 Main St, Madison"
+        XCTAssertEqual(RoomLocationText.value(named), "1234 Main St, Madison")
+        var approximate = fix(3_000, approximate: true)
+        approximate.placeName = "Madison"
+        XCTAssertEqual(RoomLocationText.value(approximate), "Madison")
+    }
+
+    /// The owner: "if offline just show nothing for location". No name, no row.
+    func testWithoutANameTheRoomScreenShowsNoLocationRow() {
+        XCTAssertNil(RoomLocationText.value(fix(12)))
+        XCTAssertNil(RoomLocationText.value(nil))
+        var blank = fix(12)
+        blank.placeName = "  "
+        XCTAssertNil(RoomLocationText.value(blank))
     }
 
     func testTheLocationTextsAreCalmAndAMessageOfTheRoomScreen() {

@@ -69,12 +69,7 @@ struct SharePicturesView: View {
                 if !roomsToCheck.isEmpty {
                     Section(PicturesForResearch.checkSectionTitle) {
                         ForEach(roomsToCheck) { room in
-                            Button {
-                                reviewing = room
-                            } label: {
-                                LabeledContent(room.name, value: PicturesForResearch.waitingLine(count: room.count))
-                            }
-                            .accessibilityIdentifier("sharePictures.check.\(room.id.uuidString)")
+                            RoomToCheckRow(room: room) { reviewing = room }
                         }
                     }
                 }
@@ -187,6 +182,30 @@ struct SharePicturesView: View {
         }
     }
 
+}
+
+/// A room whose pictures wait, opening its Review Pictures. Task 88: usable once every picture has its answer; while the
+/// iPad checks them, the small line stands in for the count, and the row can't be tapped.
+private struct RoomToCheckRow: View {
+    let room: PictureWaitingRoom
+    let open: () -> Void
+    @State private var checks: PictureCheckReadiness.State?
+
+    var body: some View {
+        Button(action: open) {
+            LabeledContent(room.name) {
+                if case .checking = checks {
+                    PictureCheckReadinessLine(state: checks, prefix: "sharePictures")
+                } else {
+                    Text(PicturesForResearch.waitingLine(count: room.count))
+                }
+            }
+        }
+        .disabled(!(checks?.opens ?? false))
+        .pictureCheckTestValue(checks)
+        .accessibilityIdentifier("sharePictures.check.\(room.id.uuidString)")
+        .watchesPictureChecks(ofRoomAt: room.directory, refresh: room.count, state: $checks)
+    }
 }
 
 private struct ActivityView: UIViewControllerRepresentable {

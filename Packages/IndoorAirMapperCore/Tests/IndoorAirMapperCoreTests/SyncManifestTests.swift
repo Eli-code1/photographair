@@ -97,7 +97,7 @@ final class SyncManifestTests: XCTestCase {
         let legacy = try JSONSerialization.data(withJSONObject: old)
         try legacy.write(to: source)
         let original = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .scanPicture })
-        try PictureReview.record([original.sha256: .send], directory: room)
+        try PictureReview.recordAsTapped([original.sha256: .send], directory: room)
         let checked = SyncPeopleFilter.apply(SyncTestFixtures.roomFiles(in: room), directory: room)
         let sidecar = try XCTUnwrap(checked.manifest.first { $0.kind == .scanPictureSidecar })
         let staged = room.appendingPathComponent(".staged-sidecar")

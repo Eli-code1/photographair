@@ -13,13 +13,17 @@ public struct RoomLocation: Codable, Equatable, Sendable {
     public var isApproximate: Bool
     /// When iPadOS took the fix.
     public var takenAt: Date
+    /// Task 90: the street and town Apple Maps gave for this place (`RoomPlaceName`), for the room screen. Nil until
+    /// Apple answered with one; a file from before has no key, and a location without a name writes none.
+    public var placeName: String?
 
-    public init(latitude: Double, longitude: Double, horizontalAccuracyMeters: Double, isApproximate: Bool, takenAt: Date) {
+    public init(latitude: Double, longitude: Double, horizontalAccuracyMeters: Double, isApproximate: Bool, takenAt: Date, placeName: String? = nil) {
         self.latitude = latitude
         self.longitude = longitude
         self.horizontalAccuracyMeters = horizontalAccuracyMeters
         self.isApproximate = isApproximate
         self.takenAt = takenAt
+        self.placeName = placeName
     }
 }
 

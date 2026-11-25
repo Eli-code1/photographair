@@ -215,8 +215,11 @@ mirror, feet at the edge or a poster of a person) and 1 of 172 of the owner's ro
 Vision (`SyncVisionPeopleCheck`: faces, bodies, hands and person segmentation), which caught 955 of the 1,000 and held back
 291 home pictures and 34 of the owner's, none with a person: its person segmentation marked plain walls as people.
 
-Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): the same three
-looks, on the iPad only. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
+Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): on the iPad
+only, and since task 88 (code audit H3) the same four looks as the people check (`PictureLooks`: as it is, a quarter both
+ways, upside down; until then three, so text in an upside down scan picture was missed). A zero count from the three looks
+is dropped for a picture still waiting and for an older "send" (review C; `textCheckLooks` in `people-check.json`), so
+it is read again before it goes. A "stays" keeps its count. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
 that can't run means the picture stays. The screen asks the person to look for papers, screens, whiteboards, badges and
 anything else with someone's information, and doesn't say why a picture was marked. The words are never stored, logged,
 sent or exported: `people-check.json` keeps a count of word boxes per picture (`textBoxCounts`), and no more. A picture
@@ -272,6 +275,90 @@ the iPad (`SyncOffMarks.roomStays`). The count is the number Review Pictures sho
 hash cache the look ahead uses (`PicturesWaiting` in the app, counted when the project screen or Settings shows and when
 the scan-finished screen opens). It reminds only: nothing lets a picture go without a person's look and Done.
 
+### Review Pictures opens ready (`PictureCheckReadiness`, task 88, 2026-11-24)
+
+The owner, on build 96 from TestFlight after a fresh install: "before you click review pictures the tool should be
+READY!" The people model took 90 seconds to load, the scan's 37 pictures were checked only after the scan closed, and
+Review Pictures opened before its checks were done.
+
+So every place that opens Review Pictures waits until every picture it would show has its answer, then opens at once
+with every mark on. A picture has its answer (`PicturePrecheckRule.hasItsAnswer`) when a person decided, a check found
+a person or text, or both checks found nothing: exactly the pictures the screen marks at once (`cachedMarks`).
+
+| Place | While the iPad checks | When it can't check |
+|---|---|---|
+| The room screen's card | "Checking 12 pictures" with a small spinner over the Review Pictures button, which waits | "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them." over a usable button |
+| The project screen's line | the same line beside its Review Pictures button, which waits | the same |
+| Share Pictures for Research, a room's row | the line in place of the count, and the row waits | the count, usable |
+| The scan-finished screen | its Review Pictures closes the scan as before; the room screen opens the check as soon as every picture has its answer, while it shows | the room screen opens it at once |
+
+The lines are `AppMessage.picturesBeingChecked` (information) and `.picturesNotChecked` (should know), on the screen's
+background, never a row of their own, and there is no button for the checks: they run by themselves.
+
+`PictureCheckReadiness.state` decides: nothing without an answer is ready; a people model that can't load says so and
+opens (every picture without an answer stays on the iPad, as before); while a pass of the look ahead runs (or waits for
+the model) and a picture still has no answer, the place waits; a picture no check could read this launch doesn't hold it
+(it stays, and Review Pictures marks it so at once, with no second try). When no pass runs, nothing would finish the
+count, so the place opens and the screen looks at what is left as it always has.
+
+The checks start as early as they can (`PicturePrecheck`):
+
+- When the people model finishes its first load (`peopleModelLoaded`), a pass checks every waiting picture.
+- A pass waits for the model, however long its first load takes, before its first picture, so a slow first load after
+  an install never counts as a picture no check could read (the screen's own check still gives up after 120 seconds).
+- When a place that opens Review Pictures shows with a picture still without an answer (`someoneWaits`), it asks for a
+  pass, once per showing; that room comes first, and while someone waits only a camera screen holds the pass (Low Power
+  Mode and a warm iPad don't, as on the screen itself, which always looked then).
+- After a scan the camera stopping starts the pass, as before; the room screen counts down as each picture is done.
+
+#### Six pictures went to the lab by mistake (bughunt-pictures-sync.md, item 1)
+
+On build 96 Review Pictures turned every picture its checks hadn't finished into "Will upload" after 5 seconds (build 92's
+choice), read the look ahead's answers only when it opened, and Done wrote every tile's mark as the person's decision,
+defaults included; `SyncPeopleBook.lets` trusted any "send". Tonight 6 pictures that had to stay went to the lab (2 with
+Eli's arm, 4 with text). Now:
+
+| What | How |
+|---|---|
+| A picture without an answer of the checks never becomes "send" | it shows as staying (`PictureReview.markWithoutAnAnswer`), with "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look." The 5 seconds count from the listing, and the screen's own check always runs |
+| Answers that come while the screen is open are picked up | the look ahead's (`PictureReview.marksWithNewAnswers`, on each picture it checks) and the screen's own, after the 5 seconds too; a picture the person tapped keeps their mark |
+| Done records only a finished check's mark or the person's own tap | `PictureReview.done`, from the newest book; a picture with neither stays undecided and waits. The flight recorder gets one line with counts only: "picture marks saved: stays=2 send=39 chosenByThePerson=3 leftWaiting=0" |
+| The checks hold a picture even under "send" | `lets` needs "send" and either both checks found nothing or the picture is in `chosenByThePerson` (the person's own tap on a tile or the preview's buttons, kept in `people-check.json`). A "send" the checks haven't confirmed gets its look from the look ahead (`needsALook`), then goes if both find nothing and stays if one finds something |
+| The screen's own check keeps each answer as it finds it | so a Done while it still checks sees it |
+
+A people check that can't answer keeps the picture whatever the text check says, so the screen skips the text check for
+it. `people-check.json` from build 96 and before has no `chosenByThePerson`, so it can't tell a tap from a default: every
+older "send" is treated as nobody's tap. Eli's choice for those ("Ask again"): reading a `people-check.json` of build 96
+or before (no `chosenByThePerson`), a "send" the checks don't back up (a person or text found, or a check missing) becomes
+undecided, so the picture shows again on Review Pictures with its check marks on and the person decides once more. A
+"send" both checks back up stands, a "stays" is never undone, and the change is saved with the book's next write. A
+picture that already went stays at the lab: the app can't delete there. The 6 files of room Eli3 and their Pictures rows are already at the lab and need
+deleting there by hand: the app's key can't delete.
+
+The first load is faster too: the people model runs on the iPad's graphics chip (`PersonDetectorModel.computeUnits`,
+`.cpuAndGPU`), not the Neural Engine. Measured on the Mac with a fresh copy of the model for each load (buildq
+8yeov72af): the Neural Engine's first load took 46 to 51 seconds alone and 110 to 127 seconds while the vent model loaded
+too; the graphics chip took 1 to 8 seconds, and the vent model beside it 55 and 76 seconds (45 to 57 beside the Neural
+Engine load). Loading the two one after the other gained nothing for the people check (ready after 98 seconds behind the
+vent model). A prediction takes 27 to 34 ms against 17, about a tenth of a second more for a picture's four looks. On
+the 4,768 public test photos of task 84 (buildq 8yewoxes8) the app's own check gave the same answer on 4,763: 980 of the
+1,000 people photos caught (981 before), 81 of 2,294 home pictures held (82); the five that changed scored within 0.02
+of the 0.5 cutoff, two each way. The iPad's own first load can't be measured from here: the flight recorder's line
+"people check model loaded ms=... units=gpu" says it on the next install.
+
+Since bughunt-scan-ar.md bug 3 (the camera stalled during "Processing room scan" while a model loaded), the people model's
+load starts only with no camera screen showing (`PicturePrecheckRule.startsThePeopleModelLoad`): at launch when
+`ARSessionManager.activeRoomID` is nil (the same sign the sync and the look ahead use for "a camera screen shows"), else
+the moment it turns nil (`RootView`). A pass waits for the load without starting it. A load that started before a scan
+can't be stopped halfway, but on the graphics chip it takes seconds, not 90.
+
+### No feature prints of candidate pictures (task 88, code audit PIPE-2)
+
+hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.withoutFeaturePrints`,
+bytes of their own named by their hash, as annotations.json): those are Vision's numbers of candidate pictures, which never
+pass the picture check since they never leave the iPad, and the export leaves them out too. Vision's labels stay (the
+owner's call, the audit said).
+
 ## When the iPad sends (`SyncPolicy`)
 
 | Rule | What it means |
@@ -282,7 +369,8 @@ the scan-finished screen opens). It reminds only: nothing lets a picture go with
 | Wi-Fi, or cellular with the switch on | a 0.6 GB room over a hotspot is a surprise bill |
 | Not in Low Data Mode | the system's own sign that the link is poor |
 | Battery at 20 percent or more, or on power | a scan day is not cut short by sending |
-| No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds |
+| No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds. Task 88 (code audit SYNC-6): a run already under way stops before its next file or batch when a camera screen opens (`SyncPolicy.holdDuringARun`), and looks again after it |
+| Not a phone's hotspot, unless Use Cellular is on | task 88 (code audit SYNC-7): iOS marks a hotspot as expensive though it is Wi-Fi to the iPad; every request, the background uploads too, carries `allowsExpensiveNetworkAccess` from the same switch |
 
 It runs at launch, when a room changed (5 seconds after the last save, so also after a scan), when the app comes to
 the front, and when the connection changes. There is no Sync now button any more. After a failure it tries again after 1 minute,
@@ -297,6 +385,17 @@ mid-run, the engine asks the system for a little time (`UIApplication.beginBackg
 cancelled: the request in flight stops with no answer, every file answered before is in the record, and the next run
 (when the app comes to the front) goes on from there. Task 90: and while the iPad charges on Wi-Fi with the app
 closed, see "While the iPad charges" below.
+
+### More from the code audit of 2026-11-24 (task 88)
+
+| Finding | What changed |
+|---|---|
+| H2: two "no" answers in a row lost the start of the off time | `SyncOffState.offSince` keeps when sending first went off (`sync.offSince` with the answer); a second "no" keeps it and a "yes" walks from it. Needed before policy version 4 asks everyone again. An install that already said no twice before this build has lost the first date: nothing can bring it back |
+| H15: the app's state was built before a locked iPad's data could be read | `AppEnvironmentHolder` builds it only once the iPad's own ID is known (`ProtectedDataRule`), else on `protectedDataDidBecomeAvailableNotification` or the first screen; a background task finds no engine then and does nothing. Nothing is sent without the iPad's own ID ("unknown-device" never becomes a folder at the lab). Needs one try on an iPad: restart, leave it locked, unlock, open the app |
+| SYNC-5, APP-2: a Debug build with the real key sent from test stores | only the live store, the UI tests' stub and the check against the lab use the key (`SyncDebugRule`) |
+| APP-3, SYNC-13: the made up demo project went to the lab | it stays on the iPad (`SyncPlan.isTheDemo`); only the check against the lab sends it |
+| SYNC-8: one refused file stopped every later room for good | a file the lab refuses (400, 409, 413, 507 and the like) is set aside for the launch with a longer wait each time (15 minutes, an hour, 6 hours, a day, `SyncRefusedFiles`), and the walk goes on |
+| SYNC-9: a "duplicate" refusal counted as delivered for every list | only for the lists keyed by a column of their own (Pictures, Devices, Uploads) |
 
 ## What is sent, in what order (`SyncPlan`, `SyncManifest`)
 
@@ -383,7 +482,10 @@ Task b109: the room's location (where the iPad was when the room's last scan sta
 them when the app started sending them; LabKey leaves out a column the list lacks (as this document says of
 `roomFolder` above), so the rows go in without them until the owner adds them to RoomVersions: latitude (double),
 longitude (double), locationAccuracyMeters (double), locationApproximate (boolean), locationTakenAt (dateTime), all
-allowing blanks. A room without a location sends none of the five.
+allowing blanks. A room without a location sends none of the five. Task 90: room.json's `location` also holds
+`placeName` once Apple Maps gave the room's street and town (`RoomPlaceNamer`); it adds no column to RoomVersions.
+The name is the iPad's own bookkeeping (`updateRoomBookkeeping`): room.json keeps its date and nothing is marked
+while sending is off, so a room that already went never looks recorded in the off time.
 
 Task 87: a list that refuses its rows does not stop the run. The refusal is written in the flight recorder
 (`list refused list=Pictures status=400 message=<the start of what the server said>`), the other lists and the files
