@@ -383,6 +383,11 @@ A sessions file with no mark in it (every one written before task 98, which the 
 bytes, so its name at the lab stays and it is not sent again (`SyncManifest.sentAsTheyAreWithoutKeptKeys`). The vent
 files above go re-encoded whatever they hold, as they have since build 97.
 
+Share Pictures for Research (Settings > Diagnostics) puts each file into its zip by the same rule
+(`SyncManifest.leavingBytes`, review of task 101): hvac-candidates.json without feature prints, and each scan picture's
+sidecar as today's version, without the `frameTimestamp` that sidecars from before task b98 hold (the camera's time since
+the iPad started). A sidecar that can't be read stays out with its picture, as the sync leaves it out.
+
 ## When the iPad sends (`SyncPolicy`)
 
 | Rule | What it means |

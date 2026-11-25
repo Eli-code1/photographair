@@ -214,18 +214,49 @@ public enum SyncManifest {
     /// every one again.)
     static let sentAsTheyAreWithoutKeptKeys: Set<String> = [CO2SessionsFile.fileName]
 
-    /// The file with every key in `keys` left out, wherever it stands, named by the bytes that go; nil (left out of this
-    /// run, as a file that can't be read) when it isn't JSON.
-    static func without(_ keys: Set<String>, _ file: SyncFile) -> SyncFile? {
-        guard let data = try? Data(contentsOf: file.localURL),
-              let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        if sentAsTheyAreWithoutKeptKeys.contains(file.relativePath), !holds(keys, object) { return file }
-        guard let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return nil }
-        var upload = file
-        upload.setUploadData(stripped)
-        let folder = (file.labKeyPath as NSString).deletingLastPathComponent
-        upload.labKeyPath = folder + "/" + labFileName(for: file.relativePath, sha256: upload.sha256)
-        return upload
+    /// What of a room's file may leave the iPad: the file as it is, bytes of its own, or nothing (it can't be read).
+    enum LeavingBytes: Equatable {
+        case asItIs
+        case bytes(Data)
+        case unreadable
+    }
+
+    /// Review of task 101 (must fix 1): the one rule for what leaves the iPad of a file, for the lab and for Share Pictures
+    /// for Research alike, so the two can't drift. A file of `keysKeptOnTheIPad` goes without those keys; a scan
+    /// picture's sidecar goes as today's version, which has no `frameTimestamp` (the camera's time since the iPad
+    /// started, in sidecars written before task b98). `relativePath` is the path in the room folder.
+    static func leavingBytes(ofFileAt url: URL, relativePath: String) -> LeavingBytes {
+        let name = (relativePath as NSString).lastPathComponent
+        if let keys = keysKeptOnTheIPad[name], !relativePath.contains("/") {
+            guard let data = try? Data(contentsOf: url), let object = try? JSONSerialization.jsonObject(with: data) else { return .unreadable }
+            if sentAsTheyAreWithoutKeptKeys.contains(name), !holds(keys, object) { return .asItIs }
+            guard let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return .unreadable }
+            return .bytes(stripped)
+        }
+        if relativePath.hasPrefix(DatasetFrames.folderName + "/"), relativePath.hasSuffix(".json") {
+            guard var frame = try? FileStore().read(DatasetFrameSidecar.self, from: url) else { return .unreadable }
+            frame.schemaVersion = DatasetFrameSidecar.currentSchemaVersion
+            guard let data = try? JSONCoding.encoder().encode(frame) else { return .unreadable }
+            return .bytes(data)
+        }
+        return .asItIs
+    }
+
+    /// The file as it may leave the iPad (`leavingBytes`), named by the bytes that go; nil (left out of this run, as a
+    /// file that can't be read) when it isn't JSON.
+    static func leaving(_ file: SyncFile) -> SyncFile? {
+        switch leavingBytes(ofFileAt: file.localURL, relativePath: file.relativePath) {
+        case .asItIs:
+            return file
+        case .unreadable:
+            return nil
+        case .bytes(let data):
+            var upload = file
+            upload.setUploadData(data)
+            let folder = (file.labKeyPath as NSString).deletingLastPathComponent
+            upload.labKeyPath = folder + "/" + labFileName(for: file.relativePath, sha256: upload.sha256)
+            return upload
+        }
     }
 
     private static func holds(_ keys: Set<String>, _ value: Any) -> Bool {
@@ -264,11 +295,7 @@ public enum SyncManifest {
         // Only known research records go. Local preferences, decision books and recovery files stay.
         for name in regularFileNames(in: room) where roomJSONFiles.contains(name) {
             let found = file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil, hashes: hashes)
-            if let keys = keysKeptOnTheIPad[name] {
-                result += found.compactMap { without(keys, $0) }
-            } else {
-                result += found
-            }
+            result += keysKeptOnTheIPad[name] == nil ? found : found.compactMap(leaving)
         }
         // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.
         let readings = room.appendingPathComponent(CO2ReadingsFile.fileName)
@@ -369,11 +396,11 @@ public enum SyncManifest {
                 kind: sidecarKind, localURL: sidecarURL, relativePath: kind.folder + "/" + stem + ".json", sha256: hash, bytes: bytes,
                 labKeyPath: base + "/" + kind.folder + "/" + labFileName(for: stem + ".json", sha256: picture.sha256), picture: nil
             )
-            if sidecarKind == .scanPictureSidecar {
-                guard var frame = try? FileStore().read(DatasetFrameSidecar.self, from: sidecarURL) else { continue }
-                frame.schemaVersion = DatasetFrameSidecar.currentSchemaVersion
-                guard let data = try? JSONCoding.encoder().encode(frame) else { continue }
-                sidecar.setUploadData(data)
+            // The sidecar keeps its picture's name, so only its bytes change (`leavingBytes`).
+            switch leavingBytes(ofFileAt: sidecarURL, relativePath: sidecar.relativePath) {
+            case .asItIs: break
+            case .unreadable: continue
+            case .bytes(let data): sidecar.setUploadData(data)
             }
             result.append(contentsOf: [picture, sidecar])
         }
