@@ -24,6 +24,12 @@ struct CO2PageView: View {
                         .plainLine()
                 }
             }
+            if let line = model.saveWatch.line {
+                Section {
+                    StatusLine(mark: .info, headline: line, identifier: "co2.notSaved")
+                        .plainLine()
+                }
+            }
             if let line = model.sessionsLine {
                 Section {
                     StatusLine(mark: .info, headline: line, identifier: "co2.sessionsLine")

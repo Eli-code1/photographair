@@ -45,6 +45,8 @@ import Observation
     private(set) var sessionsLine: String?
     /// The file couldn't be opened just now, so nothing may be written over it until it can.
     private(set) var sessionsFileIsHeld = false
+    /// Audit CO2UI-7: what isn't saved, for the page's line.
+    private(set) var saveWatch = CO2SaveWatch()
 
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let scanner: any CO2SensorScanning
@@ -803,7 +805,9 @@ import Observation
         } else if let directory {
             do {
                 try CO2SessionsFile.save(sessions, to: directory)
+                if saveWatch.sessionsUnsaved { saveWatch.sessionsSaved(true) }
             } catch {
+                saveWatch.sessionsSaved(false)
                 AppLog.record("sensor", "co2-sessions.json not saved room=\(roomID.uuidString): \(error.localizedDescription)")
             }
         } else {
@@ -838,10 +842,18 @@ import Observation
         if let directory {
             // Audit CO2UI-6: nothing new for what this screen holds (the file only grows) touches no file, and an
             // append hands back the file's readings instead of a second read.
+            let new = saveWatch.toSave(with: new)
             guard !CO2ReadingsFile.additions(to: readings, adding: new).isEmpty else { return 0 }
-            let result = try CO2ReadingsFile.appending(new, to: directory)
-            added = result.added
-            readings = result.all
+            do {
+                let result = try CO2ReadingsFile.appending(new, to: directory)
+                added = result.added
+                readings = result.all
+                if !saveWatch.unsavedReadings.isEmpty { saveWatch.readingsSaved() }
+            } catch {
+                // Audit CO2UI-7: written with the next readings, and the page says so meanwhile.
+                saveWatch.readingsFailed(CO2ReadingsFile.additions(to: readings, adding: new))
+                throw error
+            }
         } else {
             let additions = CO2ReadingsFile.additions(to: readings, adding: new)
             added = additions.count

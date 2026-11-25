@@ -50,6 +50,8 @@ public enum CO2SessionText {
     /// Every minute had gone before the iPad got there.
     public static let logGone = "The sensor no longer holds this reading's minutes."
     public static let sessionsSetAside = "This room's earlier CO2 readings couldn't be opened: they're kept on the iPad in a separate file."
+    /// Audit CO2UI-7: a save of the room's CO2 files failed (`CO2SaveWatch`).
+    public static let notSaved = "Free some space on the iPad if it's nearly full: it couldn't save this room's CO2 reading just now, and it tries again with the next change."
     public static let sessionsNotOpened = "Leave this page and come back to see this room's CO2 readings: the iPad couldn't open them just now."
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again."
@@ -462,7 +464,7 @@ public enum CO2SessionText {
         stoppedByItself.stoppedBySensorLimit = true
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
+         sessionsSetAside, sessionsNotOpened, notSaved, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
          nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, roughRoomSizeLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
