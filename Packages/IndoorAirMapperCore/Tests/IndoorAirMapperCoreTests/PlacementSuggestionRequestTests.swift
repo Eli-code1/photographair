@@ -40,14 +40,30 @@ final class PlacementSuggestionRequestTests: XCTestCase {
         XCTAssertTrue(result.suggestions.dropFirst().allSatisfy { $0.label == "Also good" })
     }
 
-    func testWithoutATripodAndNoFurnitureSpotItSaysSo() throws {
-        XCTAssertEqual(demo(standAvailable: false).summary, PlacementSuggestionRequest.noSpotWithoutTripod, "The demo table is too close to the placed samplers")
-        let result = PlacementSuggestionRequest.advise(
-            roomID: PlacementTestRooms.roomID, geometry: try AirflowTestRooms.standardRoom(),
-            annotations: RoomAnnotations(roomID: PlacementTestRooms.roomID), samplerKind: "Apollo", standAvailable: false, now: date
-        )
-        XCTAssertEqual(result.suggestions, [])
-        XCTAssertEqual(result.summary, "No spot without a tripod was found.")
+    /// Audit PLACE-2: when the advisor itself finds nothing without a tripod, its own reason stays (the rule that removed
+    /// the last spots), not a general sentence in its place.
+    func testWithoutATripodAndNoSpotTheAdvisorsOwnReasonStays() throws {
+        let bundle = DemoClassroom.make(now: date)
+        let rooms: [(RoomGeometry, RoomAnnotations)] = [
+            (bundle.geometry, bundle.annotations),
+            (try AirflowTestRooms.standardRoom(), RoomAnnotations(roomID: PlacementTestRooms.roomID)),
+        ]
+        for (geometry, annotations) in rooms {
+            let result = PlacementSuggestionRequest.advise(
+                roomID: annotations.roomID, geometry: geometry, annotations: annotations, samplerKind: "Apollo", standAvailable: false, now: date
+            )
+            let own = PlacementGuidanceAdvisor.advise(
+                roomID: annotations.roomID, geometry: geometry, annotations: annotations, samplerKind: "Apollo",
+                standHeightRange: PlacementHeightRange(lowestMeters: 1, highestMeters: 0), standAvailable: false, now: date
+            )
+            XCTAssertEqual(result.suggestions, [])
+            XCTAssertEqual(own.suggestions, [])
+            XCTAssertEqual(result.summary, own.summary)
+            XCTAssertNotEqual(result.summary, PlacementSuggestionRequest.noSpotWithoutTripod)
+            for word in ["score", "point", "detector", "confidence"] {
+                XCTAssertFalse(result.summary.localizedCaseInsensitiveContains(word), result.summary)
+            }
+        }
     }
 
     func testWithoutAScanTheScanMessageStays() {

@@ -227,10 +227,10 @@ not from the lab's manual.
      a usable height was found, so without a tripod the sampler would stand on the floor, below
      breathing height."
    - The Review screen asks through `PlacementSuggestionRequest`: with "I have a tripod" off it
-     passes the advisor's own no-tripod rules (task 96, audit PLACE-2), drops any spot that still
-     needs a stand, and when nothing is left says "No spot without a tripod was found." in place
-     of the advisor's own reason. The test screen and the self test call the advisor directly and
-     show its own reason.
+     passes the advisor's own no-tripod rules (task 96, audit PLACE-2) and drops any spot that still
+     needs a stand. When the advisor itself finds nothing, its own reason stays (audit PLACE-2),
+     as on the test screen and in the self test, which call the advisor directly. Only when
+     dropping those spots leaves nothing does it say "No spot without a tripod was found."
    - When nothing can be suggested, the result names the rule that removed the last
      candidates, for example "Every table or shelf top left is within 2.0 m of sampler
      AE-104."
