@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreML
 import Foundation
 import ImageIO
+import os
 import IndoorAirMapperCore
 
 /// Task 84: the people check of Check Pictures (`PicturePersonRule`). RF-DETR Nano with its standard COCO weights
@@ -73,7 +74,7 @@ final class PersonDetectorModel: @unchecked Sendable {
     static let shared = PersonDetectorModel()
     static let resourceName = "PersonDetectorRFDETR"
     /// The longest a check waits for the first load (the first load after an install can take tens of seconds).
-    static let longestWaitSeconds: TimeInterval = 120
+    static let longestWaitSeconds: TimeInterval = PicturePrecheckRule.longestModelWaitSeconds
 
     struct Loaded: @unchecked Sendable {
         let model: MLModel
@@ -102,16 +103,32 @@ final class PersonDetectorModel: @unchecked Sendable {
 
     func prepare() { loader.start() }
 
-    /// True once the load was tried and failed. Never waits.
-    var isUnavailable: Bool { loader.isFailed }
+    /// True once the load was tried and failed, or (review A) a pass waited the longest wait without it loading. A
+    /// load that ends later counts again. Never waits.
+    var isUnavailable: Bool {
+        PicturePrecheckRule.peopleModelUnavailable(loaded: loader.value != nil, failed: loader.isFailed, waitedTooLong: waitedTooLong.withLock { $0 })
+    }
+
+    /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded.
+    private let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
 
     /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
     /// The look ahead waits here before its first picture, so a slow first load after an install never makes a
     /// picture count as one no check could read.
     /// It doesn't start the load itself: that starts at launch or when the camera stops (`startsThePeopleModelLoad`),
     /// so a pass never loads the model while a camera screen runs.
+    ///
+    /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the model counts
+    /// as unavailable: the checks answer at once that they can't, the pictures stay, and the places open with "couldn't
+    /// check" until the load ends.
     func waitUntilSettled() async {
+        let started = Date()
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
+            if Date().timeIntervalSince(started) > PicturePrecheckRule.longestModelWaitSeconds {
+                waitedTooLong.withLock { $0 = true }
+                AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: pictures stay until it loads")
+                return
+            }
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
@@ -123,6 +140,8 @@ final class PersonDetectorModel: @unchecked Sendable {
         while true {
             if let loaded = loader.value { return loaded }
             if loader.isFailed { throw Unavailable(description: "the people check model did not load") }
+            // Review A: a pass already waited the longest wait: answer at once that the check can't run.
+            if waitedTooLong.withLock({ $0 }) { throw Unavailable(description: "the people check model is still loading") }
             if Date().timeIntervalSince(started) > Self.longestWaitSeconds { throw Unavailable(description: "the people check model is still loading") }
             try await Task.sleep(for: .milliseconds(200))
         }

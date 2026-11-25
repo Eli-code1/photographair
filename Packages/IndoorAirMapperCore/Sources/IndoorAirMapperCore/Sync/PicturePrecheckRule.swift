@@ -52,6 +52,21 @@ public enum PicturePrecheckRule {
         momentsDuringThePass.contains(.cameraStopped) || momentsDuringThePass.contains(.someoneWaits)
     }
 
+    /// Review A: the next room of a pass, from the rooms people wait for now (asked before each room, so one asked for
+    /// during the pass comes next), then the rest in their order.
+    public static func nextRoom(left: [URL], waitedFor: [URL]) -> URL? {
+        order(left, waitedFor: waitedFor).first
+    }
+
+    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits.
+    public static let longestModelWaitSeconds: Double = 120
+
+    /// Review A: the model failed, or it hasn't loaded after the longest wait. The places then open with "couldn't check"
+    /// and the pictures stay; a load that ends later counts again.
+    public static func peopleModelUnavailable(loaded: Bool, failed: Bool, waitedTooLong: Bool) -> Bool {
+        !loaded && (failed || waitedTooLong)
+    }
+
     /// Task 88: the rooms someone waits for first, in the order asked, then the others in their own order.
     public static func order(_ rooms: [URL], waitedFor: [URL]) -> [URL] {
         let waited = waitedFor.map(\.standardizedFileURL)

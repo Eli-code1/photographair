@@ -95,6 +95,25 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .someoneWaits, passRuns: false, secondsSinceLastStart: 1))
     }
 
+    /// Review A: a pass takes its next room from the rooms people wait for now, before each room, so a room asked for
+    /// during a pass comes next.
+    func testARoomAskedForDuringAPassComesNext() {
+        let a = URL(fileURLWithPath: "/rooms/a"), b = URL(fileURLWithPath: "/rooms/b"), c = URL(fileURLWithPath: "/rooms/c")
+        XCTAssertEqual(PicturePrecheckRule.nextRoom(left: [a, b, c], waitedFor: []), a)
+        XCTAssertEqual(PicturePrecheckRule.nextRoom(left: [b, c], waitedFor: [c]), c, "asked for after the pass started")
+        XCTAssertNil(PicturePrecheckRule.nextRoom(left: [], waitedFor: [c]))
+    }
+
+    /// Review A: the wait for the people model's first load has the same limit as a check's (120 s). After it the model
+    /// counts as unavailable, so the places open with "couldn't check" and the pictures stay, until it does load.
+    func testThePeopleModelCountsAsUnavailableAfterTheLongestWait() {
+        XCTAssertEqual(PicturePrecheckRule.longestModelWaitSeconds, 120)
+        XCTAssertFalse(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: false, waitedTooLong: false))
+        XCTAssertTrue(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: false, waitedTooLong: true))
+        XCTAssertTrue(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: true, waitedTooLong: false))
+        XCTAssertFalse(PicturePrecheckRule.peopleModelUnavailable(loaded: true, failed: false, waitedTooLong: true), "a late load counts")
+    }
+
     /// Task 88: the rooms someone waits for come first in a pass, in the order they were asked for; the others follow in
     /// their own order.
     func testTheRoomsSomeoneWaitsForComeFirst() {

@@ -86,7 +86,6 @@ import IndoorAirMapperCore
         let store = store
         let hashes = hashes
         let skipping = failed
-        let waitedFor = waitedFor
         Task.detached(priority: PicturePrecheckRule.priority) { [weak self] in
             guard let precheck = self else { return }
             var looked = 0
@@ -96,9 +95,15 @@ import IndoorAirMapperCore
                 let rooms = await Self.roomsWithPictures(store: store)
                 // Task 88: the pass waits for the people model here, however long its first load takes, so a slow first
                 // load after an install never counts as a picture no check could read.
-                if rooms.contains(where: \.usesThePeopleModel) { await PersonDetectorModel.shared.waitUntilSettled() }
-                let order = PicturePrecheckRule.order(rooms.map(\.directory), waitedFor: waitedFor)
-                for directory in order {
+                if rooms.contains(where: \.usesThePeopleModel) {
+                    await PersonDetectorModel.shared.waitUntilSettled()
+                    // Review A: after the longest wait the places count again (they open with "couldn't check").
+                    await precheck.modelWaitEnded()
+                }
+                // Review A: the next room is picked before each room, from the rooms people wait for now.
+                var left = rooms.map(\.directory)
+                while let directory = await precheck.nextRoom(left: left) {
+                    left.removeAll { $0 == directory }
                     guard let room = rooms.first(where: { $0.directory == directory }) else { continue }
                     let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
                                                                textChecker: room.textCheck,
@@ -113,6 +118,15 @@ import IndoorAirMapperCore
             }
             await precheck.passEnded(after: moment, looked: looked, failed: failed)
         }
+    }
+
+    private func modelWaitEnded() {
+        revision += 1
+    }
+
+    /// Review A: the pass's next room, with the rooms people wait for now first.
+    private func nextRoom(left: [URL]) -> URL? {
+        PicturePrecheckRule.nextRoom(left: left, waitedFor: waitedFor)
     }
 
     private func looked(sha: String, failed didFail: Bool) {
