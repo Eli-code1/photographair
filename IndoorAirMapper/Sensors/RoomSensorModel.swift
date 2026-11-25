@@ -84,6 +84,9 @@ import Observation
     /// A finished reading's minutes and its answer to `CO2AirRules.whyNot`, worked out once: a list of past
     /// readings and a form that redraws on every tap shouldn't go through 4,000 minutes each time.
     @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
+    /// Audit CO2UI-15: a finished reading's "why no air exchange", worked out once per readings count and room size
+    /// (the page asked for every past reading on every redraw, four times a second during a log read).
+    @ObservationIgnored private var finishedWhyNot: [UUID: (readings: Int, volume: Double?, refusal: CO2AirRules.Refusal?)] = [:]
     /// False for the short-lived model that stops a reading of another room: the radio and its
     /// announcements stay with the room on screen.
     @ObservationIgnored private let listens: Bool
@@ -662,7 +665,11 @@ import Observation
 
     /// Why this reading can't give the fresh air, whoever was in the room. The fit's own guards.
     func whyNoAir(of session: CO2Session) -> CO2AirRules.Refusal? {
-        CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume, sensorIntervalSeconds: session.sensorIntervalSeconds)
+        let held = readings.count
+        if session.stoppedAt != nil, let kept = finishedWhyNot[session.id], kept.readings == held, kept.volume == roomVolume { return kept.refusal }
+        let refusal = CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume, sensorIntervalSeconds: session.sensorIntervalSeconds)
+        if session.stoppedAt != nil { finishedWhyNot[session.id] = (held, roomVolume, refusal) }
+        return refusal
     }
 
     /// The window, door, or fan changes the room's log already knows inside this reading.
