@@ -113,6 +113,16 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(SensorGhost.corners(at: .zero, alongX: x).count, 4)
     }
 
+    /// Review S6: up close, before the aim rested, the ghost stood on the spot while Place Here stored the middle of the
+    /// screen 25 cm away. From the first look it stands where the aim meets a level surface.
+    func testUpCloseTheGhostStandsWherePlaceHereWouldPutTheSensor() {
+        XCTAssertEqual(SensorGhost.place(stage: .far, aimIsOnALevelSurface: true), SensorGhost.Place.none)
+        XCTAssertEqual(SensorGhost.place(stage: .close, aimIsOnALevelSurface: true), .atTheAim, "before the aim rested too")
+        XCTAssertEqual(SensorGhost.place(stage: .onGreen, aimIsOnALevelSurface: true), .atTheAim)
+        XCTAssertEqual(SensorGhost.place(stage: .offGreen, aimIsOnALevelSurface: true), .atTheAim)
+        XCTAssertEqual(SensorGhost.place(stage: .close, aimIsOnALevelSurface: false), .atTheSpot, "aimed at a wall: it shows where to go")
+    }
+
     // MARK: - GuideRing
 
     func testTheRingClosesFrom30CmAt1Point6MToTheFootprintAt0Point6M() {

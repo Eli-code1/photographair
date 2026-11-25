@@ -192,6 +192,24 @@ public enum SensorGhost {
             .allSatisfy { point in patch.rectangles.contains { $0.contains(point) } }
     }
 
+    /// Where the see-through sensor stands.
+    public enum Place: String, Equatable, Sendable {
+        /// Far away: no ghost.
+        case none
+        /// Where the aim meets a level surface: exactly where Place Here would put the sensor.
+        case atTheAim
+        /// On the spot, while the aim meets no level surface.
+        case atTheSpot
+    }
+
+    /// Review S6 of task 104: up close the ghost stands where the aim meets a level surface from the first look, not
+    /// only once the aim has rested, so a sensor set in the ghost is where Place Here stores it. Only while the aim
+    /// meets no level surface does it stand on the spot to show where to go.
+    public static func place(stage: CO2GuidePhase.Stage, aimIsOnALevelSurface: Bool) -> Place {
+        guard stage != .far else { return .none }
+        return aimIsOnALevelSurface ? .atTheAim : .atTheSpot
+    }
+
     /// The footprint lies on one of the room's patches.
     public static func fits(at center: SIMD3<Float>, alongX: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Bool {
         spots.patches.contains { fits(at: center, alongX: alongX, in: $0) }
