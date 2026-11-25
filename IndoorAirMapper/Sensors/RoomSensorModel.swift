@@ -662,7 +662,7 @@ import Observation
 
     /// Why this reading can't give the fresh air, whoever was in the room. The fit's own guards.
     func whyNoAir(of session: CO2Session) -> CO2AirRules.Refusal? {
-        CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume)
+        CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume, sensorIntervalSeconds: session.sensorIntervalSeconds)
     }
 
     /// The window, door, or fan changes the room's log already knows inside this reading.
