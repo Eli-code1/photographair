@@ -232,12 +232,21 @@ public enum CO2SessionText {
         }
     }
 
-    private static func clockFormatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
+    /// Audit CO2UI-16: the words stay English (the app's), the hour follows the iPad's 12 or 24 hour setting, as the
+    /// titles and the date pickers do.
+    static func clockFormatter(_ format: String, _ timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
-        formatter.dateFormat = format
+        formatter.dateFormat = uses24HourClock(locale)
+            ? format.replacingOccurrences(of: "h:mm a", with: "HH:mm").replacingOccurrences(of: "h:mm", with: "HH:mm")
+            : format
         return formatter
+    }
+
+    /// Whether the locale shows the hour from 0 to 23 (its preferred hour symbol has no AM and PM).
+    static func uses24HourClock(_ locale: Locale) -> Bool {
+        !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "h a").contains("a")
     }
 
     /// "8:02 to 8:29 AM", "11:30 AM to 12:30 PM", "Fri 11:30 PM to Sat 12:30 AM".

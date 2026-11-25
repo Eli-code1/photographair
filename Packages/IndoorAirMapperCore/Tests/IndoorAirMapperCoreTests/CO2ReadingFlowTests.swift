@@ -329,4 +329,15 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 1, reportedIntervalSeconds: 300), CO2SessionText.setupNotDone)
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.setupMayNeedUpdateNoAir))
     }
+
+    /// Audit CO2UI-16: the CO2 texts said "2:10 PM" on an iPad set to 24 hour time, beside titles that said "14:10".
+    func testClockTimesFollowTheIPadsHourCycle() throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let time = Date(timeIntervalSince1970: 1_800_000_000) // 08:00 UTC
+        let afternoon = time.addingTimeInterval(6 * 3600 + 600)
+        XCTAssertEqual(CO2SessionText.clockFormatter("h:mm a", utc, locale: Locale(identifier: "en_US")).string(from: afternoon), "2:10 PM")
+        XCTAssertEqual(CO2SessionText.clockFormatter("h:mm a", utc, locale: Locale(identifier: "en_GB")).string(from: afternoon), "14:10")
+        XCTAssertEqual(CO2SessionText.clockFormatter("EEE h:mm a", utc, locale: Locale(identifier: "de_DE")).string(from: afternoon), "Fri 14:10")
+        XCTAssertEqual(CO2SessionText.clockFormatter("h:mm", utc, locale: Locale(identifier: "en_GB")).string(from: afternoon), "14:10")
+    }
 }
