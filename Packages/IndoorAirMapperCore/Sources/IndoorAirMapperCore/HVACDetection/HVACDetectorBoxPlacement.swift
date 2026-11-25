@@ -8,10 +8,9 @@ import simd
 /// four corners raycast one by one, as for a rectangle, landed far away for a vent turned in the
 /// picture and seen at a slant: on the floor beyond a floor register (0.17 by 0.29 m saved as
 /// 0.97 by 1.18 m), on the ceiling above a high grille. Here only the box's center is raycast; the
-/// four corners are laid on the plane of that hit (its point and normal), with the width and the
-/// height the box has in the picture at the center's depth (the pinhole with the frame's
-/// intrinsics), along the picture's right and up as they lie in that plane. No corner can reach
-/// another surface. When a rectangle of the rectangle search lies inside the box, its corners are
+/// four corners are laid on the plane of that hit (its point and normal), along the picture's right
+/// and up as they lie in that plane; bug hunt 5: the sides are where the rays through the middles
+/// of the box's edges meet that plane. No corner can reach another surface. When a rectangle of the rectangle search lies inside the box, its corners are
 /// used instead (`ImageCornerConversion.tightened`).
 public enum HVACDetectorBoxPlacement {
     /// A hit nearer the camera than this is not a surface the detector saw.
@@ -28,10 +27,8 @@ public enum HVACDetectorBoxPlacement {
         let depth = -local.z
         guard depth.isFinite, depth > minimumDepthMeters else { return nil }
 
-        let extent = ImageCornerConversion.boundingBox(of: box)
-        let width = Float(extent[2]) * camera.imageResolution.x * depth / focal.x
-        let height = Float(extent[3]) * camera.imageResolution.y * depth / focal.y
-        guard width.isFinite, height.isFinite, width > 1e-4, height > 1e-4 else { return nil }
+        let extent = ImageCornerConversion.boundingBox(of: box).map { Float($0) }
+        guard extent.count == 4, extent.allSatisfy(\.isFinite), extent[2] > 0, extent[3] > 0 else { return nil }
 
         let cameraPosition = camera.position
         let right = simd_normalize(SIMD3(camera.cameraToWorld.columns.0.x, camera.cameraToWorld.columns.0.y, camera.cameraToWorld.columns.0.z))
@@ -53,6 +50,23 @@ public enum HVACDetectorBoxPlacement {
         var heightAxis = simd_normalize(simd_cross(normal, widthAxis))
         // The picture's up, so the corners keep their names.
         if simd_dot(heightAxis, up) < 0 { heightAxis = -heightAxis }
+
+        // Bug hunt 5: the sides are where the camera rays through the middles of the box's four edges meet the plane,
+        // not the box's size at the center's depth, which is the size of a thing facing the camera: a floor register
+        // or a ceiling slot seen at a slant was too short front to back. A view more than `steepestViewAngleDegrees`
+        // (75) from the plane's facing is refused, as a missed hit is.
+        let middleX = extent[0] + extent[2] / 2, middleY = extent[1] + extent[3] / 2
+        let edgeMiddles = [SIMD2(extent[0], middleY), SIMD2(extent[0] + extent[2], middleY), SIMD2(middleX, extent[1]), SIMD2(middleX, extent[1] + extent[3])]
+        let notGrazing = cos(DepthSampling.steepestViewAngleDegrees * .pi / 180)
+        var hits: [SIMD3<Float>] = []
+        for point in edgeMiddles {
+            guard let ray = camera.ray(throughNormalizedImagePoint: point), abs(simd_dot(ray.direction, normal)) >= notGrazing,
+                  let hit = RayPlane.intersection(origin: ray.origin, direction: ray.direction, planePoint: centerHit, planeNormal: normal) else { return nil }
+            hits.append(hit)
+        }
+        let width = abs(simd_dot(hits[1] - hits[0], widthAxis))
+        let height = abs(simd_dot(hits[2] - hits[3], heightAxis))
+        guard width.isFinite, height.isFinite, width > 1e-4, height > 1e-4 else { return nil }
 
         let halfWidth = widthAxis * width / 2
         let halfHeight = heightAxis * height / 2
