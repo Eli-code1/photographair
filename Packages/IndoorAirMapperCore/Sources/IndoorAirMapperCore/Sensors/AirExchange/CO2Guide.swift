@@ -285,6 +285,15 @@ public struct CO2GuidePhase: Equatable, Sendable {
         return stage
     }
 
+    /// Review M2: the aim the stage showed is forgotten (the target changed), so a new rest of half a second is
+    /// needed before the stage follows the aim again.
+    public mutating func forgetTheAim(at now: TimeInterval) {
+        shownAim = .none
+        newestAim = .none
+        newestSince = now
+        if isClose { stage = .close }
+    }
+
     /// The one hint line of the screen.
     public static func hint(for stage: Stage, target: MonitorPlacementTarget?) -> String {
         message(for: stage, target: target).texts[0]
