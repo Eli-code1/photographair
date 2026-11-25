@@ -108,8 +108,9 @@ final class PersonDetectorModel: @unchecked Sendable {
 
     func prepare() { loader.start() }
 
-    /// Task 102: told when a camera screen opens and closes (`RootView`). A load, and its practice prediction, waits here
-    /// while one shows: on Eli's iPad (build 97) the load started at launch and its practice ran during the scan.
+    /// Task 102: told when a camera screen opens and closes (`RootView`). A load waits here before it reads the model file
+    /// and before its practice prediction while one shows: on Eli's iPad (build 97) the load started at launch and its
+    /// practice ran during the scan. A model file already being read when a scan starts is read to the end beside it.
     static let cameraGate = CameraOffGate()
 
     /// Task 102: a failed load is tried again when the camera stops, when a pass starts and when someone opens Review

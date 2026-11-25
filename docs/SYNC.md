@@ -325,7 +325,7 @@ failed load was final for the launch, and every picture of every pass counted as
 |---|---|
 | The practice prediction of both models runs on a plain mid grey picture | `RFDETRVentModel.fillPracticeInput`, the same fill a real picture gets; an unusable answer says why in numbers ("4 of 300 person scores were not finite (4 not a number, 0 infinite)", `PicturePersonRule.unusableAnswer`) |
 | A failed load is tried again | when the camera stops and when a pass starts, three loads by themselves, and every time Review Pictures opens, which always gets its own try (`PicturePrecheckRule.triesThePeopleModelAgain`, `BackgroundLoad.tryAgain`). Back at the front after 5 minutes or more away, the count starts again (`startsAFreshRoundOfLoads`, `BackgroundLoad.resetAttempts`), so one bad minute doesn't last the days the iPad keeps the app alive |
-| No load or practice beside the camera | the load and its practice hold while a camera screen shows (`CameraOffGate`, told by `RootView`) |
+| No practice beside the camera | a load that hasn't begun reading the model file waits while a camera screen shows, and every load's practice prediction waits too (`CameraOffGate`, told by `RootView`). A model file already being read when a scan starts finishes beside the camera; only its practice waits (review of task 102) |
 | A check that waits for the model is not a picture no check could read | the people check throws `PeopleCheckNotReady`; the look ahead keeps no answer and looks again (`LookAheadResult.waitingForTheModel`), and only a file that can't be read counts in `failed` |
 | The places say "couldn't check" for the model only once the iPad gave up | `PicturePrecheckRule.peopleModelGaveUp`: Review Pictures' own try failed too, so never before anyone opened Review Pictures. While it loads or will be tried again, they say "Checking", and the 120 seconds a pass waits for the model no longer make anything "couldn't check" |
 | The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer as staying on this iPad, with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer |
@@ -399,8 +399,12 @@ load starts only with no camera screen showing (`PicturePrecheckRule.startsThePe
 `ARSessionManager.activeRoomID` is nil (the same sign the sync and the look ahead use for "a camera screen shows"), else
 the moment it turns nil (`RootView`). A pass waits for the load without starting it. A load that started before a scan
 can't be stopped halfway, but on the graphics chip it takes seconds, not 90. Task 102: it holds between its steps while
-a camera screen shows (`CameraOffGate`): the model file's load and the practice prediction each wait for the camera to
-stop, and the flight recorder says "people check model waits for the camera to stop before the practice prediction".
+a camera screen shows (`CameraOffGate`): a load waits before it starts reading the model file (a load tried again after
+a scan began), and every load waits before its practice prediction; the flight recorder says "people check model waits
+for the camera to stop before the practice prediction". A model file already being read when the scan starts is read
+to the end beside the camera (on Eli's iPad, build 97, the launch load took about 30 seconds and the scan started after
+22); only its practice waits. Holding the launch load back until no scan is likely was not done: no moment at launch says
+that reliably.
 
 ### No feature prints of candidate pictures (task 88, code audit PIPE-2)
 
