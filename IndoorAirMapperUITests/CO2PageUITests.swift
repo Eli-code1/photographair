@@ -627,6 +627,42 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(element("co2.chart", in: app).exists)
     }
 
+    /// Audit TEST-3: no test sent the app to the Home Screen during a running reading. The reading goes on while the app
+    /// is away, and coming back to the front reads the sensor's log quietly (`catchUpRunningSession`), so the minutes of
+    /// that time come in with nothing to tap. No live readings (`-uiTestingAranetNoLive`), so the minutes can only come
+    /// from the log; a slow log read, so its line can be seen.
+    func testARunningReadingGoesOnAcrossTheHomeScreenAndCatchesUpOnReturn() {
+        let app = openCO2Page(["-uiTestingAranetNoLive", "-uiTestingAranetSlowLog"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
+        sensor.tap()
+        chooseNotPlaced(in: app)
+        tapStart(in: app)
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
+        let line = element("co2.readingLog", in: app)
+        // A quiet read for the first gap may come first; it ends before the app leaves.
+        if line.waitUntilExists(timeout: 20) { XCTAssertTrue(line.waitUntilGone(timeout: 30)) }
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(QuickWait.until(timeout: 10) { app.state == .runningBackground || app.state == .runningBackgroundSuspended },
+                      "the app is on the Home Screen")
+        // Away for 8 seconds, 8 minutes of the page's time: past the 5 minutes between two quiet reads.
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "away from the app")], timeout: 8)
+        app.activate()
+
+        XCTAssertTrue(element("co2.stop", in: app).waitUntilExists(timeout: 10), "the reading still runs")
+        XCTAssertTrue(line.waitUntilExists(timeout: 30), "coming back reads the sensor's log by itself")
+        save("co2-catches-up-after-home", of: app)
+        XCTAssertTrue(line.waitUntilGone(timeout: 30))
+        XCTAssertFalse(app.buttons["co2.readingLog"].exists, "nothing to tap")
+        XCTAssertTrue(element("co2.chart", in: app).exists, "the minutes are in")
+        stopReading(in: app)
+        let past = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(past.waitUntilExists(timeout: 15))
+        XCTAssertTrue(waitForMinutesIn(past, timeout: 30), past.label)
+    }
+
     /// Task b85: Stop reads the sensor's log, which takes a while over Bluetooth. The page shows the
     /// status line with a bar and the percent while it runs, and both go when the read ends.
     func testStopShowsHowFarTheLogReadHasGotAndItGoesWhenDone() {
