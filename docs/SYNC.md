@@ -272,6 +272,60 @@ the iPad (`SyncOffMarks.roomStays`). The count is the number Review Pictures sho
 hash cache the look ahead uses (`PicturesWaiting` in the app, counted when the project screen or Settings shows and when
 the scan-finished screen opens). It reminds only: nothing lets a picture go without a person's look and Done.
 
+### Review Pictures opens ready (`PictureCheckReadiness`, task 88, 2026-11-24)
+
+The owner, on build 96 from TestFlight after a fresh install: "before you click review pictures the tool should be
+READY!" The people model took 90 seconds to load, the scan's 37 pictures were checked only after the scan closed, and
+Review Pictures opened before its checks were done.
+
+So every place that opens Review Pictures waits until every picture it would show has its answer, then opens at once
+with every mark on. A picture has its answer (`PicturePrecheckRule.hasItsAnswer`) when a person decided, a check found
+a person or text, or both checks found nothing: exactly the pictures the screen marks at once (`cachedMarks`).
+
+| Place | While the iPad checks | When it can't check |
+|---|---|---|
+| The room screen's card | "Checking 12 pictures" with a small spinner over the Review Pictures button, which waits | "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them." over a usable button |
+| The project screen's line | the same line beside its Review Pictures button, which waits | the same |
+| Share Pictures for Research, a room's row | the line in place of the count, and the row waits | the count, usable |
+| The scan-finished screen | its Review Pictures closes the scan as before; the room screen opens the check as soon as every picture has its answer, while it shows | the room screen opens it at once |
+
+The lines are `AppMessage.picturesBeingChecked` (information) and `.picturesNotChecked` (should know), on the screen's
+background, never a row of their own, and there is no button for the checks: they run by themselves.
+
+`PictureCheckReadiness.state` decides: nothing without an answer is ready; a people model that can't load says so and
+opens (every picture without an answer stays on the iPad, as before); while a pass of the look ahead runs (or waits for
+the model) and a picture still has no answer, the place waits; a picture no check could read this launch doesn't hold it
+(it stays, and Review Pictures marks it so at once, with no second try). When no pass runs, nothing would finish the
+count, so the place opens and the screen looks at what is left as it always has.
+
+The checks start as early as they can (`PicturePrecheck`):
+
+- When the people model finishes its first load (`peopleModelLoaded`), a pass checks every waiting picture.
+- A pass waits for the model, however long its first load takes, before its first picture, so a slow first load after
+  an install never counts as a picture no check could read (the screen's own check still gives up after 120 seconds).
+- When a place that opens Review Pictures shows with a picture still without an answer (`someoneWaits`), it asks for a
+  pass, once per showing; that room comes first, and while someone waits only a camera screen holds the pass (Low Power
+  Mode and a warm iPad don't, as on the screen itself, which always looked then).
+- After a scan the camera stopping starts the pass, as before; the room screen counts down as each picture is done.
+
+Build 92 marked a picture the screen hadn't finished checking after 5 seconds for upload. A picture now reaches the grid
+without an answer only when no check could read it or it came in just then, so it stays on the iPad until the person
+allows it (`PictureReview.markWithoutAnAnswer`, "The iPad didn't finish checking some pictures for people or text, so
+they stay on this iPad. Tap one to allow it after you look."). A people check that can't answer keeps the picture
+whatever the text check says, so the screen skips the text check for it. None of this lets a picture go: every one still
+waits for a person's look and Done.
+
+The first load is faster too: the people model runs on the iPad's graphics chip (`PersonDetectorModel.computeUnits`,
+`.cpuAndGPU`), not the Neural Engine. Measured on the Mac with a fresh copy of the model for each load (buildq
+8yeov72af): the Neural Engine's first load took 46 to 51 seconds alone and 110 to 127 seconds while the vent model loaded
+too; the graphics chip took 1 to 8 seconds, and the vent model beside it 55 and 76 seconds (45 to 57 beside the Neural
+Engine load). Loading the two one after the other gained nothing for the people check (ready after 98 seconds behind the
+vent model). A prediction takes 27 to 34 ms against 17, about a tenth of a second more for a picture's four looks. On
+the 4,768 public test photos of task 84 (buildq 8yewoxes8) the app's own check gave the same answer on 4,763: 980 of the
+1,000 people photos caught (981 before), 81 of 2,294 home pictures held (82); the five that changed scored within 0.02
+of the 0.5 cutoff, two each way. The iPad's own first load can't be measured from here: the flight recorder's line
+"people check model loaded ms=... units=gpu" says it on the next install.
+
 ## When the iPad sends (`SyncPolicy`)
 
 | Rule | What it means |
