@@ -103,12 +103,15 @@ public enum HVACScanMarks {
     }
 
     /// Task b120: while placing waits for a flagged scan, the vents tapped during it wait unsaved too. Said under
-    /// the marked group and under Vents Kept, with the tap that ends the wait. Nil when nothing waits.
+    /// the marked group and under Vents Kept. Nil when nothing waits.
+    /// Audit VENT-18: since task 86 a tapped vent is saved while placing waits (`maySave`), so a marked row is left only
+    /// when its save didn't happen (it failed, or the camera screen hadn't found the room yet), and Continue Anyway
+    /// doesn't end that wait. The list's next opening (or its next change) tries again.
     public static func waitingNote(count: Int) -> String? {
         switch count {
         case ..<1: return nil
-        case 1: return "The vent you marked is kept once you tap Continue Anyway."
-        default: return "The \(count) vents you marked are kept once you tap Continue Anyway."
+        case 1: return "The iPad couldn't save the vent you marked yet, so it tries again the next time this list opens."
+        default: return "The iPad couldn't save the \(count) vents you marked yet, so it tries again the next time this list opens."
         }
     }
 
