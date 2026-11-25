@@ -375,4 +375,32 @@ final class VentAuditFixTests: XCTestCase {
         let direction = try XCTUnwrap(moved.direction?.simd)
         XCTAssertGreaterThan(simd_dot(simd_normalize(direction), wall), 0.999, "straight out of the wall, as it was straight out of the ceiling")
     }
+
+    // MARK: PRES-5. Turning a sampler or vent keeps "placed after the iPad found the room again"
+
+    func testTurningKeepsTheVisitMark() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        await editor.setPlacesAfterRelocalization(true)
+        let up = SIMD3<Float>(0, 1, 0)
+        let vent = try await editor.addManualHVAC(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(0, 0.01, 0), normal: up), surfaceNormal: up,
+            widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: AnnotationEditorTestSupport.date
+        )
+        XCTAssertEqual(vent.provenance.placedAfterRelocalization, true)
+        // Later, in Review in 3D (no visit), it is only turned.
+        await editor.setPlacesAfterRelocalization(false)
+        var turned = vent.transform.simdMatrix
+        turned = turned * simd_float4x4(simd_quatf(angle: 0.5, axis: SIMD3(0, 0, 1)))
+        try await editor.moveHVAC(id: vent.id, to: try SpatialTransform(validating: turned), placementMethod: .roomModelTap, trackingQuality: .unknown, now: AnnotationEditorTestSupport.date)
+        let after = await editor.current.hvac
+        XCTAssertEqual(after.first?.provenance.placedAfterRelocalization, true, "nothing was placed, so the mark stays")
+        // Moved by hand, it is placed anew: the mark goes.
+        var moved = turned
+        moved.columns.3 = SIMD4(0.5, 0.01, 0, 1)
+        try await editor.moveHVAC(id: vent.id, to: try SpatialTransform(validating: moved), placementMethod: .roomModelTap, trackingQuality: .unknown, now: AnnotationEditorTestSupport.date)
+        let later = await editor.current.hvac
+        XCTAssertNil(later.first?.provenance.placedAfterRelocalization)
+    }
 }

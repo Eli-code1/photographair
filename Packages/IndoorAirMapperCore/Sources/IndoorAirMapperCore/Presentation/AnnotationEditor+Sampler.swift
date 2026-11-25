@@ -63,10 +63,14 @@ extension AnnotationEditor {
                 throw Self.notFound("sampler")
             }
             var sampler = annotations.samplers[index]
+            // Audit PRES-5: only turned (the same place), nothing was placed, so the visit mark stays as it was.
+            let onlyTurned = simd_distance(sampler.transform.position, transform.position) <= 0.001
+            let visitMark = sampler.provenance.placedAfterRelocalization
             sampler.transform = transform
             sampler.provenance.placementMethod = placementMethod
             sampler.provenance.trackingQualityAtPlacement = trackingQuality
             sampler.provenance = markedForTheVisit(sampler.provenance)
+            if onlyTurned { sampler.provenance.placedAfterRelocalization = visitMark }
             sampler.updatedAt = now
             annotations.samplers[index] = sampler
             try await persist(annotations)
