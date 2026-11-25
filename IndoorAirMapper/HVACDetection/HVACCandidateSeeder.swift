@@ -106,11 +106,15 @@ enum HVACCandidateSeeder {
                 ))
             }
             if arguments.contains(dismissedArgument) {
-                document.dismissedDuringScan = [HVACCandidate(
+                var dismissed = HVACCandidate(
                     id: dismissedID, center: CodableVector3(x: -0.5, y: 3, z: -1.5), normal: CodableVector3(x: 0, y: -1, z: 0),
                     widthMeters: 0.61, heightMeters: 0.61, observationCount: 6, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.005,
                     meanGrilleScore: 0.8, firstSeen: 0, lastSeen: 2, status: .stable
-                )]
+                )
+                // Task 89 offers only what the vent model saw at least twice; a found vent that was dismissed is one,
+                // so Bring Back offers it again (as `HVACCandidatesDocument.demo` gives its candidates).
+                dismissed.seenByDetector = 2
+                document.dismissedDuringScan = [dismissed]
             }
             try await store.saveArtifact(JSONCoding.encoder().encode(document), kind: .hvacCandidates, projectID: project.id, roomID: room.id)
             if arguments.contains(rejectedArgument), let wallGrille = document.candidates.last {

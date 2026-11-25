@@ -24,12 +24,17 @@ public struct SyncOffState: Equatable, Sendable {
     /// The off times already walked, from the "no" to the walk: a log file written to in one of them
     /// never goes whole or from its start, even when the log record is lost (`SyncLogs.plan`).
     public var logWindows: [DateInterval]
+    /// Task 88 (code audit H2): when sending went off, kept on its own. A second "no" (each new policy asks again)
+    /// keeps it, and a "yes" moves it to `walkOwedSince`, so the walk starts at the first "no".
+    public var offSince: Date?
 
-    public init(migrationDecided: Bool = false, migrationOwedSince: Date? = nil, walkOwedSince: Date? = nil, logWindows: [DateInterval] = []) {
+    public init(migrationDecided: Bool = false, migrationOwedSince: Date? = nil, walkOwedSince: Date? = nil, logWindows: [DateInterval] = [],
+                offSince: Date? = nil) {
         self.migrationDecided = migrationDecided
         self.migrationOwedSince = migrationOwedSince
         self.walkOwedSince = walkOwedSince
         self.logWindows = logWindows
+        self.offSince = offSince
     }
 
     /// A walk is owed: nothing goes until it has run.
@@ -43,9 +48,19 @@ public struct SyncOffState: Equatable, Sendable {
     }
 
     /// The person answered. A "yes" right after a "no" owes the walk from the earliest "no" not walked yet.
+    /// Task 88 (code audit H2): a "no" keeps when sending first went off (`offSince`), also through a second "no".
     public mutating func answered(previous: ConsentRecord?, now: ConsentRecord, hasKey: Bool) {
-        guard hasKey, now.choice == .agreed, let previous, previous.choice == .declined else { return }
-        walkOwedSince = min(walkOwedSince ?? previous.answeredAt, previous.answeredAt)
+        guard hasKey else { return }
+        if now.choice == .declined {
+            if offSince == nil {
+                offSince = previous?.choice == .declined ? min(previous!.answeredAt, now.answeredAt) : now.answeredAt
+            }
+            return
+        }
+        guard now.choice == .agreed, let previous, previous.choice == .declined else { return }
+        let start = min(offSince ?? previous.answeredAt, previous.answeredAt)
+        walkOwedSince = min(walkOwedSince ?? start, start)
+        offSince = nil
     }
 
     /// The first launch's walk wrote every mark.

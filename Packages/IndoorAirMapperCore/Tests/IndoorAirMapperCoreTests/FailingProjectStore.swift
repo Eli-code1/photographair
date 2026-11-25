@@ -159,4 +159,20 @@ actor FailingProjectStore: ProjectStoring {
     func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws {
         try await wrapped.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: keeping)
     }
+
+    func setAsideScan(photos: [String], record: Data, projectID: UUID, roomID: UUID) async throws {
+        try await wrapped.setAsideScan(photos: photos, record: record, projectID: projectID, roomID: roomID)
+    }
+
+    func setAsideScanRecord(projectID: UUID, roomID: UUID) async -> Data? {
+        await wrapped.setAsideScanRecord(projectID: projectID, roomID: roomID)
+    }
+
+    func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try await wrapped.putBackSetAsideScan(projectID: projectID, roomID: roomID)
+    }
+
+    func dropSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try await wrapped.dropSetAsideScan(projectID: projectID, roomID: roomID)
+    }
 }

@@ -41,12 +41,15 @@ public enum AppMessagePlace: String, Sendable, CaseIterable {
 /// Every message that the package makes, with its kind. No default in `kind`: a new message
 /// without a kind does not compile.
 public enum AppMessage: String, Sendable, CaseIterable {
+    case captureCameraStarting
     case capturePlaceLost, captureGettingReady, captureMoveSlowly, captureMoreDetail, captureHardlySeen
     case captureFinishHint, captureFinishQuestion, captureLookUp
 
     case scanChoiceNotSaved, scanResultMissing, scanSeriousFinding, scanNotChecked, scanSmallFinding
     case scanPositionNotConfirmed, scanCheckingPosition, scanPlacingIsOver, scanNothingFound, scanModelFileNotCreated
     case scanOtherRoomQuestion, scanAgainReplaces, scanReplacesTheScanBefore, scanOfARoomWithAnnotations, scanFailed, scanEarlierScanKept
+    /// Task 91: before a new scan that renews the vents tapped in the scan it replaces; after it, that they were.
+    case scanVentsRenewed, scanVentsWereRenewed
 
     case roomSessionActive, roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
 
@@ -159,6 +162,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomLocationOff
     // Task b114: pictures wait for a check, on the scan-finished screen and on the project screen, with Check Pictures.
     case scanPicturesWait, projectPicturesWait
+    // Task 88: beside every place that opens Review Pictures, while its pictures are checked, and when some couldn't be.
+    case picturesBeingChecked, picturesNotChecked
 
     public var kind: MessageKind {
         switch self {
@@ -173,13 +178,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Going on is fine, and the user would want to know.
         case .captureFinishQuestion, .scanPrivacyNote,
              .scanSeriousFinding, .scanNotChecked, .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore,
-             .scanOfARoomWithAnnotations,
+             .scanOfARoomWithAnnotations, .scanVentsRenewed,
              .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .annotateUncertainPosition,
              .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventsMarkedWaiting,
              .statusLowStorage:
             return .shouldKnow
-        case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
+        case .captureCameraStarting, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
              .captureLookUp,
              .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
              .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
@@ -190,7 +195,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
-             .statusCameraNotAskedYet, .settingsAcknowledgements, .scanEarlierScanKept:
+             .statusCameraNotAskedYet, .settingsAcknowledgements, .scanEarlierScanKept, .scanVentsWereRenewed:
             return .information
         // Design E (review D, A3): nothing to do now, so a quiet line, not a warning.
         case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo:
@@ -291,18 +296,24 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
         case .scanPicturesWait, .projectPicturesWait:
             return .shouldKnow
+        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check stay, worth
+        // knowing before Done.
+        case .picturesBeingChecked:
+            return .information
+        case .picturesNotChecked:
+            return .shouldKnow
         }
     }
 
     public var place: AppMessagePlace {
         switch self {
-        case .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
+        case .captureCameraStarting, .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
              .captureFinishHint, .captureFinishQuestion, .captureLookUp:
             return .captureScreen
         case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
              .scanPositionNotConfirmed, .scanCheckingPosition, .scanPlacingIsOver, .scanNothingFound, .scanModelFileNotCreated,
              .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed,
-             .scanEarlierScanKept:
+             .scanEarlierScanKept, .scanVentsRenewed, .scanVentsWereRenewed:
             return .scanCompletion
         case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .roomTwoSamplersOneID:
@@ -399,6 +410,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .scanCompletion
         case .projectPicturesWait:
             return .firstScreen
+        // Task 88: shown with the room screen's card first (and the project screen's line, Share Pictures for Research).
+        case .picturesBeingChecked, .picturesNotChecked:
+            return .roomScreen
         }
     }
 
@@ -407,6 +421,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     public var texts: [String] {
         switch self {
         case .capturePlaceLost: return [PositionSensingAdvice.placeLost]
+        case .captureCameraStarting: return [ScanCameraStart.text]
         case .captureGettingReady: return [PositionSensingAdvice.gettingReady]
         case .captureMoveSlowly: return [PositionSensingAdvice.moveSlowly]
         case .captureMoreDetail: return [PositionSensingAdvice.moreDetail]
@@ -436,6 +451,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanReplacesTheScanBefore: return [ScanRules.replacesScanNote]
         case .scanOfARoomWithAnnotations: return [ScanRules.rescanBlockedMessage]
         case .scanEarlierScanKept: return [ScanRules.earlierScanKeptNote]
+        case .scanVentsRenewed: return [ScanRules.ventsRenewedNote(count: 1), ScanRules.ventsRenewedNote(count: 2)]
+        case .scanVentsWereRenewed: return [1, 2].compactMap(ScanRules.ventsRenewedLine(count:))
         case .scanFailed:
             return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
                 .compactMap(\.errorDescription)
@@ -651,6 +668,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return PictureCheckReminder.scanTexts
         case .projectPicturesWait:
             return PictureCheckReminder.projectTexts
+        // Task 88.
+        case .picturesBeingChecked:
+            return PictureCheckReadiness.checkingTexts
+        case .picturesNotChecked:
+            return PictureCheckReadiness.couldNotCheckTexts
         }
     }
 

@@ -188,7 +188,10 @@ extension HVACDetectionPipeline {
         let data = try Data(contentsOf: url)
         let document = try HVACCandidatesDocument.decode(from: data)
         // A file copied from another room must not show up here.
-        return document.roomID == room.roomID ? document : HVACCandidatesDocument(roomID: room.roomID, candidates: [])
+        guard document.roomID == room.roomID else { return HVACCandidatesDocument(roomID: room.roomID, candidates: []) }
+        // Review of task 91, finding 7: what is marked brought back on disk, for the writes that follow.
+        broughtBackOnDisk[room.roomID, default: []].formUnion(HVACBroughtBack.flaggedIDs(in: document))
+        return document
     }
 
     /// Call after the annotation change was saved. Removes the candidate from memory and from
@@ -338,6 +341,8 @@ extension HVACDetectionPipeline {
     }
 
     func enqueueDeleteOfSavedCandidates(of room: RoomKey) {
+        // A new scan's file starts without marks.
+        broughtBackOnDisk[room.roomID] = nil
         let previous = saveTask
         let store = store
         saveTask = Task {
@@ -363,9 +368,13 @@ extension HVACDetectionPipeline {
     private func writeDocument(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], dismissed: [HVACCandidate] = [], of room: RoomKey) async {
         let data: Data
         do {
-            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(
+            // Review of task 91, finding 7: the mark of a candidate brought back carries over to the vent search's own
+            // copy of it, by candidate id.
+            let document = HVACBroughtBack.carryOver(broughtBackOnDisk[room.roomID] ?? [], into: HVACCandidatesDocument(
                 roomID: room.roomID, candidates: candidates, thumbnails: thumbnails, unshownCandidates: unshown, dismissedDuringScan: dismissed
             ))
+            broughtBackOnDisk[room.roomID] = HVACBroughtBack.flaggedIDs(in: document)
+            data = try JSONCoding.encoder().encode(document)
         } catch {
             AppLog.hvac.error("hvac-candidates.json could not be encoded: \(String(describing: error), privacy: .public)")
             return

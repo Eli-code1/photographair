@@ -13,6 +13,8 @@ public struct SyncConditions: Equatable, Sendable {
     /// 0 to 1; negative when unknown (the simulator, a Mac).
     public var batteryFraction: Double
     public var onPower: Bool
+    /// Task 88 (code audit SYNC-7): iOS marks the link as expensive (a phone's Personal Hotspot looks like Wi-Fi).
+    public var expensive = false
 
     public init(hasKey: Bool, consented: Bool, paused: Bool, onWiFi: Bool, onCellular: Bool, cellularAllowed: Bool, lowDataMode: Bool, batteryFraction: Double, onPower: Bool) {
         self.hasKey = hasKey
@@ -30,6 +32,8 @@ public struct SyncConditions: Equatable, Sendable {
 /// Why the iPad is not sending right now.
 public enum SyncHold: String, Equatable, Sendable {
     case notSetUp, noConsent, paused, noConnection, wiFiOnly, lowDataMode, lowBattery
+    /// Task 88 (code audit SYNC-6): a camera screen showed while a run was under way.
+    case cameraScreen
 }
 
 /// Task 81: when to send, the retry waits, the size of a batch.
@@ -47,9 +51,22 @@ public enum SyncPolicy {
         if conditions.paused { return .paused }
         if !conditions.onWiFi && !conditions.onCellular { return .noConnection }
         if !conditions.onWiFi && !conditions.cellularAllowed { return .wiFiOnly }
+        // Task 88 (code audit SYNC-7): a phone's hotspot is the phone's data plan, as cellular is.
+        if conditions.onWiFi && conditions.expensive && !conditions.cellularAllowed { return .wiFiOnly }
         if conditions.lowDataMode { return .lowDataMode }
         if conditions.batteryFraction >= 0 && conditions.batteryFraction < lowBatteryFraction && !conditions.onPower { return .lowBattery }
         return nil
+    }
+
+    /// Task 88 (code audit SYNC-6): asked before each batch and each file of a run. A camera screen holds it there, so
+    /// the scan and placing have the iPad to themselves also when a run was under way as they opened.
+    public static func holdDuringARun(_ conditions: SyncConditions, cameraRuns: Bool) -> SyncHold? {
+        cameraRuns ? .cameraScreen : hold(conditions)
+    }
+
+    /// Task 88 (code audit SYNC-7): every request may use an expensive link only when Use Cellular is on.
+    public static func allowsExpensiveNetworkAccess(cellularAllowed: Bool) -> Bool {
+        cellularAllowed
     }
 
     public static func retryWait(afterFailures failures: Int) -> TimeInterval {

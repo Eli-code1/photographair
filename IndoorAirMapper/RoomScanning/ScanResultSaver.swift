@@ -33,6 +33,14 @@ struct ScanElementCounts: Equatable, Sendable {
 struct ScanResultSaver: Sendable {
     let store: any ProjectStoring
 
+    /// Task 91: the room model a result would be saved as, without saving it.
+    static func geometry(of result: RoomCaptureResult, capturedAt: Date) -> RoomGeometry {
+        switch result {
+        case .roomPlan(let room, _): return RoomGeometryConverter.convert(room, capturedAt: capturedAt)
+        case .fixture(let geometry): return geometry
+        }
+    }
+
     /// Runs off the main actor: encoding a scan and exporting USDZ can take seconds (spec §88).
     @concurrent
     func save(

@@ -14,17 +14,23 @@ public enum HVACFrameDecision: String, Equatable, Sendable {
     case skipNoNewFrame
     /// A detection is still running. The frame is dropped, never queued (spec §45).
     case skipBusy
+    /// Task 91: the search rests from Finish until the completion screen shows, while RoomPlan works out the room.
+    /// In two developer self tests the camera stopped 1.3 to 2.3 s after Finish while the vent model was busy on
+    /// the Neural Engine, and the scan then could not be checked.
+    case skipPaused
 }
 
 public enum HVACPipelinePolicy {
     /// The order matters only for the counts the self test prints: the first reason that applies is reported.
     public static func decide(
+        isPaused: Bool = false,
         isDetectionRunning: Bool,
         isSamplingAllowed: Bool,
         activeRoomMatches: Bool,
         trackingIsNormal: Bool,
         frameIsNew: Bool
     ) -> HVACFrameDecision {
+        if isPaused { return .skipPaused }
         if !activeRoomMatches { return .skipOtherRoom }
         if !isSamplingAllowed { return .skipSamplingNotAllowed }
         if !trackingIsNormal { return .skipTrackingNotNormal }

@@ -167,6 +167,16 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         try await inner.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: keeping)
     }
     public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? { await inner.roomDirectoryURL(projectID: projectID, roomID: roomID) }
+    public func setAsideScan(photos: [String], record: Data, projectID: UUID, roomID: UUID) async throws {
+        try await roomWrite(projectID, roomID) { try await inner.setAsideScan(photos: photos, record: record, projectID: projectID, roomID: roomID) }
+    }
+    public func setAsideScanRecord(projectID: UUID, roomID: UUID) async -> Data? { await inner.setAsideScanRecord(projectID: projectID, roomID: roomID) }
+    public func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try await roomWrite(projectID, roomID) { try await inner.putBackSetAsideScan(projectID: projectID, roomID: roomID) }
+    }
+    public func dropSetAsideScan(projectID: UUID, roomID: UUID) async throws {
+        try await roomWrite(projectID, roomID) { try await inner.dropSetAsideScan(projectID: projectID, roomID: roomID) }
+    }
     public func projectDirectoryURL(projectID: UUID) async -> URL? { await inner.projectDirectoryURL(projectID: projectID) }
 }
 

@@ -95,6 +95,34 @@ public protocol ProjectStoring: Sendable {
     /// Task b85a: the project's own folder, where project.json is. Nil for stores with no disk backing
     /// (the default), or when the project is not there.
     func projectDirectoryURL(projectID: UUID) async -> URL?
+
+    // Task 91 (audit H1): the scan of a room set aside while a new capture runs (`PreviousScanHold`). On disk the files
+    // are renamed into a hidden folder of the room (`SetAsideScanFiles`), so they need no memory and no extra space and
+    // survive the app ending; exports and sending skip hidden folders.
+
+    /// Moves the room model, the scan's files (`SetAsideScanFiles.artifacts`), the candidate pictures and the photos at
+    /// `photos` aside, with `record` (a `SetAsideScan`). Throws when a scan is already set aside.
+    func setAsideScan(photos: [String], record: Data, projectID: UUID, roomID: UUID) async throws
+    /// The record of the scan set aside, nil when none is.
+    func setAsideScanRecord(projectID: UUID, roomID: UUID) async -> Data?
+    /// Moves what was set aside back into the room. While anything of the scan is still set aside, the room's own scan
+    /// files (what a capture that saved nothing wrote) go first; once everything is back, it changes nothing. The
+    /// record stays until `dropSetAsideScan`, so a put back that stops half way can be done again.
+    func putBackSetAsideScan(projectID: UUID, roomID: UUID) async throws
+    /// Deletes what is set aside, with its record.
+    func dropSetAsideScan(projectID: UUID, roomID: UUID) async throws
+}
+
+/// Task 91: what a room's set-aside scan holds and where.
+public enum SetAsideScanFiles {
+    /// Inside the room folder. Hidden: the export's copy and the sending's lists skip names that start with a dot.
+    public static let folder = ".previous-scan"
+    public static let record = "set-aside.json"
+    /// Every file a scan writes in its own coordinate frame, the scan marks with them. The room model and the candidate
+    /// pictures go too.
+    public static let artifacts: [RoomArtifact] = [
+        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord, .scanMarks
+    ]
 }
 
 public extension ProjectStoring {
