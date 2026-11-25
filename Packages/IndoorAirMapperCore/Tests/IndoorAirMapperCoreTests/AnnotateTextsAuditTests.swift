@@ -3,9 +3,9 @@ import XCTest
 
 /// Audit ANNO-12: small text points of the camera screen and the vent lists.
 final class AnnotateTextsAuditTests: XCTestCase {
-    /// The owner's word for an outline is "possible" (task b107): "found" read as certain.
-    func testVoiceOverReadsAnOutlineAsAPossibleVent() {
-        XCTAssertEqual(VentHighlightPlanner.possibleLabel, "Possible vent")
+    /// The owner's name for these is the list's, Possible Vents (task b107): "found" read as certain.
+    func testVoiceOverReadsAnOutlineAsOneOfThePossibleVents() {
+        XCTAssertEqual(VentHighlightPlanner.possibleLabel, "One of the Possible Vents")
     }
 
     /// One answer, one name: the confirm sheet's button says what the lists say.
