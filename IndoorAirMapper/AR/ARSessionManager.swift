@@ -252,9 +252,7 @@ final class ARSessionManager {
         let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
         guard isSamplingAllowed(tracking: tracking) else { return nil }
         // Audit ANNO-2: in the scan's numbers, as every position placed on the visit.
-        var pose = frame.camera.transform
-        if trueFloorShiftMeters != 0, trueFloorShiftMeters.isFinite { pose.columns.3.y -= Float(trueFloorShiftMeters) }
-        return pose
+        return TrueFloorShift.inTheScan(pose: frame.camera.transform, shiftMeters: trueFloorShiftMeters)
     }
 
     /// What to tell the user about the coordinate frame, nil when there is nothing to tell.
