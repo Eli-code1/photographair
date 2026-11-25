@@ -19,6 +19,7 @@ extension AnnotationEditor {
                 sampler.notes = Self.nilIfBlank(values.notes)
             }
             if let moved = position.movedTransform(from: sampler.transform, locale: locale) {
+                sampler.provenance = Self.leavingTheSuggestedSpot(sampler.provenance, from: sampler.transform.position, to: moved.position)
                 sampler.transform = moved
                 sampler.provenance.placementMethod = .manualEntry
                 sampler.provenance.trackingQualityAtPlacement = .notAvailable

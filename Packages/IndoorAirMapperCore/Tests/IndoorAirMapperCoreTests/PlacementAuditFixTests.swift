@@ -133,4 +133,82 @@ final class PlacementAuditFixTests: XCTestCase {
             XCTAssertTrue(line.points.allSatisfy { $0.x <= 3.05 }, "a line runs on outside the walls: \(line.points.map(\.x).max() ?? 0)")
         }
     }
+
+    // MARK: REV-4 and REV-5
+
+    private func untouchedSampler(at position: SIMD3<Float>, suggested: Bool = false, facing: SamplerFacingSource? = nil) throws -> SamplerAnnotation {
+        var provenance = AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        if suggested {
+            provenance.suggestion = PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 6, relaxedPrinciples: [])
+        }
+        provenance.facing = facing
+        return SamplerAnnotation(
+            samplerID: "AE-104", samplerType: "Apollo", transform: try SpatialTransform(translation: position), createdAt: date, updatedAt: date,
+            provenance: provenance
+        )
+    }
+
+    private func yawDifference(_ a: Float, _ b: Float) -> Float {
+        abs(atan2(sin(a - b), cos(a - b)))
+    }
+
+    func testTurningASamplerWhoseFacingIsNotSetTurnsItFromWhereItIsDrawn() throws {
+        let geometry = try AirflowTestRooms.standardRoom()
+        let sampler = try untouchedSampler(at: SIMD3(2, 0, 1))
+        let drawn = SamplerDrawingPlanner.facing(of: sampler, geometry: geometry)
+        XCTAssertFalse(drawn.isSet, "shown facing the room")
+        var turned = sampler
+        turned.transform = try SamplerDrawingPlanner.turned(sampler, geometry: geometry, radians: .pi / 4)
+        let after = SamplerDrawingPlanner.facing(of: turned, geometry: geometry)
+        XCTAssertTrue(after.isSet)
+        XCTAssertEqual(yawDifference(after.yaw, drawn.yaw + .pi / 4), 0, accuracy: 1e-4, "no jump when the fingers lift")
+        XCTAssertEqual(turned.transform.position, sampler.transform.position)
+    }
+
+    private func editorWith(_ sampler: SamplerAnnotation) async throws -> (AnnotationEditor, InMemoryProjectStore, UUID, UUID) {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        try await store.saveAnnotations(RoomAnnotations(roomID: roomID, samplers: [sampler]), projectID: projectID)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        return (editor, store, projectID, roomID)
+    }
+
+    func testATurnSavesWhoChoseTheFacing() async throws {
+        for (start, expected) in [(nil, SamplerFacingSource.setByUser), (.suggested, .suggestedThenTurnedByUser), (.setByUser, .setByUser)] as [(SamplerFacingSource?, SamplerFacingSource)] {
+            let sampler = try untouchedSampler(at: SIMD3(2, 0, 1), suggested: start != nil, facing: start)
+            let (editor, _, _, _) = try await editorWith(sampler)
+            let turned = AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: nil, radians: 0.5)
+            try await editor.moveSampler(id: sampler.id, to: turned, placementMethod: .roomModelTap, trackingQuality: .notAvailable, now: date)
+            let current = await editor.current
+            let saved = try XCTUnwrap(current.samplers.first)
+            XCTAssertEqual(saved.provenance.facing, expected, "from \(String(describing: start))")
+            XCTAssertEqual(saved.provenance.suggestion == nil, start == nil, "a turn in place keeps the suggestion record")
+        }
+    }
+
+    func testASuggestedSamplerMovedByHandNoLongerSaysItWasSuggested() async throws {
+        let sampler = try untouchedSampler(at: SIMD3(2, 0, 1), suggested: true, facing: .suggested)
+        let (editor, _, _, _) = try await editorWith(sampler)
+        try await editor.relocateSampler(id: sampler.id, to: try SpatialTransform(translation: SIMD3(2.05, 0, 1)), surfaceNormal: SIMD3(0, 1, 0),
+                                         trackingQuality: .notAvailable, now: date, placementMethod: .roomModelTap)
+        let near = await editor.current
+        XCTAssertNotNil(near.samplers.first?.provenance.suggestion, "5 cm: still the suggested spot")
+        try await editor.relocateSampler(id: sampler.id, to: try SpatialTransform(translation: SIMD3(-1, 0, 1)), surfaceNormal: SIMD3(0, 1, 0),
+                                         trackingQuality: .notAvailable, now: date, placementMethod: .roomModelTap)
+        let far = await editor.current
+        let moved = try XCTUnwrap(far.samplers.first)
+        XCTAssertNil(moved.provenance.suggestion, "3 m away: the person chose this spot")
+        XCTAssertNil(moved.provenance.facing, "the suggested facing was for the old spot")
+
+        let typed = try untouchedSampler(at: SIMD3(2, 0, 1), suggested: true, facing: .suggested)
+        let (typedEditor, _, _, _) = try await editorWith(typed)
+        let posix = Locale(identifier: "en_US_POSIX")
+        let values = ReviewSamplerForm.values(from: typed, locale: posix)
+        var position = ReviewPositionForm(position: typed.transform.position, locale: posix)
+        position.xText = "0.5"
+        try await typedEditor.applySamplerEdit(id: typed.id, values: values, originalValues: values, position: position, locale: posix, now: date)
+        let typedNow = await typedEditor.current
+        XCTAssertNil(typedNow.samplers.first?.provenance.suggestion)
+    }
 }

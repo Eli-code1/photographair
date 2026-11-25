@@ -13,6 +13,7 @@ extension AnnotationEditor {
                 throw Self.notFound("sampler")
             }
             var sampler = annotations.samplers[index]
+            sampler.provenance = Self.leavingTheSuggestedSpot(sampler.provenance, from: sampler.transform.position, to: transform.position)
             sampler.transform = transform
             sampler.surfaceNormal = surfaceNormal.map(CodableVector3.init)
             sampler.provenance.placementMethod = placementMethod
@@ -22,6 +23,18 @@ extension AnnotationEditor {
             annotations.samplers[index] = sampler
             try await persist(annotations)
         }
+    }
+
+    /// Audit REV-5: a sampler moved by hand more than `PlacementSuggestionAcceptance`'s 10 cm from where it was no longer
+    /// stands at the app's suggested spot, so the record of the suggestion and its suggested facing go. A smaller
+    /// nudge keeps them, as the first save does.
+    static func leavingTheSuggestedSpot(_ provenance: AnnotationProvenance, from old: SIMD3<Float>, to new: SIMD3<Float>) -> AnnotationProvenance {
+        guard provenance.suggestion != nil || provenance.facing == .suggested || provenance.facing == .suggestedThenTurnedByUser,
+              simd_distance(old, new) > PlacementSuggestionAcceptance.maximumAdjustmentMeters else { return provenance }
+        var changed = provenance
+        changed.suggestion = nil
+        if changed.facing == .suggested || changed.facing == .suggestedThenTurnedByUser { changed.facing = nil }
+        return changed
     }
 
     /// Review 2, L2: the turn that takes `old` onto `new`. Between level facings it turns about world up, so out and down
