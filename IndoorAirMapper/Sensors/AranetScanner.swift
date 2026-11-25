@@ -27,7 +27,10 @@ import Observation
 
     static let serviceUUIDs = [CBUUID(string: AranetBluetooth.serviceUUID), CBUUID(string: AranetBluetooth.legacyServiceUUID)]
     /// Sensors not heard for this long leave the list.
-    static let keepSeconds: TimeInterval = 300
+    static let keepSeconds: TimeInterval = CO2SensorsInRangeRule.keepSeconds
+    /// Audit CO2UI-11: how often the list drops sensors no longer heard.
+    static let pruneSeconds: TimeInterval = 30
+    @ObservationIgnored private var pruneTask: Task<Void, Never>?
 
     func startScanning(askingPermission: Bool) {
         wantsScanning = true
@@ -44,7 +47,23 @@ import Observation
         if central?.isScanning == true { central?.stopScan() }
     }
 
+    /// Audit CO2UI-11: a sensor switched off or carried away sends nothing more, so the list is pruned by age too,
+    /// not only when another announcement comes in.
+    private func pruneWhileScanning() {
+        guard pruneTask == nil else { return }
+        pruneTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.pruneSeconds))
+                guard let self else { return }
+                let now = Date()
+                let current = self.sensorsInRange.filter { CO2SensorsInRangeRule.isCurrent(seenAt: $0.seenAt, now: now, radioIsOn: self.access == .ready) }
+                if current.count != self.sensorsInRange.count { self.sensorsInRange = current }
+            }
+        }
+    }
+
     private func scanIfReady() {
+        pruneWhileScanning()
         guard let central, wantsScanning, central.state == .poweredOn, !central.isScanning, download == nil else { return }
         // Duplicates on purpose: every advertisement can carry a newer reading.
         central.scanForPeripherals(withServices: Self.serviceUUIDs, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
@@ -99,7 +118,7 @@ import Observation
             name: sensorName, peripheralID: peripheral.identifier.uuidString, reading: advertisement.reading,
             sharesReadings: advertisement.integrationsOn, seenAt: now, firmwareVersion: advertisement.firmwareVersion
         )
-        var list = sensorsInRange.filter { $0.name != sensorName && now.timeIntervalSince($0.seenAt) < Self.keepSeconds }
+        var list = sensorsInRange.filter { $0.name != sensorName && CO2SensorsInRangeRule.isCurrent(seenAt: $0.seenAt, now: now, radioIsOn: true) }
         list.append(sensor)
         sensorsInRange = list.sorted { $0.name < $1.name }
         onAdvertisement?(sensor)
@@ -115,6 +134,11 @@ import Observation
         @unknown default: access = .unknown
         }
         AppLog.record("sensor", "bluetooth state=\(state.rawValue) access=\(access)")
+        // Audit CO2UI-11: with the radio off no sensor is in range, and the handles kept are stale after a reset.
+        if access != .ready {
+            sensorsInRange = []
+            peripherals = [:]
+        }
         if access == .refused || access == .off {
             AppLog.record("sensor", "refusal: \(access == .off ? "bluetooth is off" : "bluetooth refused for the app")")
         }
