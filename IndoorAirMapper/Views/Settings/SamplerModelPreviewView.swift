@@ -45,7 +45,8 @@ struct SamplerModelPreviewView: View {
     @State private var onTripod = false
     @State private var dragStartYaw: Float?
 
-    private static let kinds: [SamplerKind] = [.apollo, .aerosolSense]
+    /// Every kind with a drawing; the OOTA (task 105) is provisional, docs/OOTA-SAMPLER.md.
+    private static let kinds: [SamplerKind] = [.apollo, .aerosolSense, .oota]
 
     var body: some View {
         VStack(spacing: 12) {

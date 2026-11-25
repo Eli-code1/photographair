@@ -29,7 +29,7 @@ enum RenderingSelfChecks {
             return result
         }
         var problems: [String] = []
-        for type in ["Apollo", "AerosolSense"] {
+        for type in ["Apollo", "AerosolSense", "OOTA"] {
             let all = names(type)
             if all.filter({ $0 == AnnotationMarkerFactory.trueScaleModelName }).count != 1 { problems.append("\(type) model count") }
             if all.contains("stem") || all.contains("headBox") { problems.append("\(type) has a stem or head") }
