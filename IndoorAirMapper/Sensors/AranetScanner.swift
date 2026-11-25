@@ -22,6 +22,8 @@ import Observation
     @ObservationIgnored private var wantsScanning = false
     @ObservationIgnored private var peripherals: [String: CBPeripheral] = [:]
     @ObservationIgnored private var download: AranetHistoryDownload?
+    /// Audit CO2UI-3: connections closed whose goodbye hasn't come yet, so it can't end the next download.
+    @ObservationIgnored private var closing = AranetClosingConnections()
 
     static let serviceUUIDs = [CBUUID(string: AranetBluetooth.serviceUUID), CBUUID(string: AranetBluetooth.legacyServiceUUID)]
     /// Sensors not heard for this long leave the list.
@@ -77,6 +79,8 @@ import Observation
     private func end(_ central: CBCentralManager, _ peripheral: CBPeripheral) {
         download = nil
         logProgress = nil
+        // The system says goodbye only to a connection that was open or opening.
+        if peripheral.state == .connected || peripheral.state == .connecting { closing.closed(peripheral.identifier.uuidString) }
         central.cancelPeripheralConnection(peripheral)
         scanIfReady()
     }
@@ -134,11 +138,22 @@ extension AranetScanner: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "did not connect")
+        endDownload(after: peripheral, detail: error?.localizedDescription ?? "did not connect")
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
-        download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "disconnected")
+        endDownload(after: peripheral, detail: error?.localizedDescription ?? "disconnected")
+    }
+
+    /// Audit CO2UI-3: only the download's own connection ends it; a closed connection's late goodbye and another
+    /// sensor's are let go.
+    private func endDownload(after peripheral: CBPeripheral, detail: String) {
+        let id = peripheral.identifier.uuidString
+        guard closing.callbackEndsTheDownload(from: id, downloading: download?.peripheralID) else {
+            AppLog.record("sensor", "bluetooth callback let go peripheral=\(id.prefix(8)): \(detail)")
+            return
+        }
+        download?.failed(CO2SensorError.disconnected, detail: detail)
     }
 }
 
@@ -178,6 +193,8 @@ final class AranetHistoryDownload: NSObject {
     static let askingsPerParameter = 3
 
     private let peripheral: CBPeripheral
+    /// The iPad's handle for the sensor this download talks to.
+    var peripheralID: String { peripheral.identifier.uuidString }
     private let sensorID: String
     private var characteristics: [String: CBCharacteristic] = [:]
     private var connection = AranetAnswer<Void>()
