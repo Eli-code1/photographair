@@ -145,6 +145,13 @@ public enum ScanFindings {
         if let notChecked {
             return [finding(for: notChecked)]
         }
+        // Audit GEOM-7: a stored result whose walls could not hold the position keeps its finding. Its
+        // `wallDirectionCount` counts directions more than 15 degrees apart, while the check asks for two at least 45
+        // degrees apart, so reading the walls again from the numbers could call them passing.
+        if known == nil, result.verdict != .aligned, let reason = result.reason,
+           [ScanAlignmentReason.tooFewWallDirections, .tooFewWallSamples, .noDepthData].contains(reason) {
+            return [finding(for: reason, wallsPass: false)]
+        }
         let wallsPass = known ?? wallsPassToday(result)
         guard wallsPass else {
             if result.verdict != .aligned, let reason = result.reason {

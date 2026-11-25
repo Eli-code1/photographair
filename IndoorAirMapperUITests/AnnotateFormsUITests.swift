@@ -283,12 +283,15 @@ final class AnnotateFormsUITests: XCTestCase {
         assertSavedConfirmation("UI-002")
     }
 
-    func testDoneClosesWithoutPausingTheSession() {
+    /// Audit ANNO-10: this was "Done closes without pausing the session", with an assertion that could not fail (the
+    /// read-out was worked out from a list that never holds a pause). Since task 73 the real Done ends the session
+    /// (`AnnotateView.close`, `beginClosingCameraScreen`), which the harness doesn't run; what the harness shows is the
+    /// model's own close: the vent search stops.
+    func testDoneStopsTheVentSearch() {
         element("annotate.done").tap()
         assertAppAlive()
         XCTAssertTrue(readout()["events"]?.contains("done") ?? false)
         XCTAssertEqual(readout()["closeActions"], "stopCandidateDetection")
-        XCTAssertEqual(readout()["sessionPaused"], "false")
     }
 
     // MARK: Frame not verified

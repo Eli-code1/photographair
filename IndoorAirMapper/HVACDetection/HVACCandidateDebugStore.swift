@@ -7,6 +7,8 @@ import IndoorAirMapperCore
 /// looking at a real project folder in the simulator without touching the app's own projects.
 ///
 ///   -uiTestingTemporaryDiskStore          an empty temporary store
+///   -uiTestingDiskStoreAt <name>          a temporary store that a later launch with the same name opens again, so a
+///                                         test can close the app and see what was saved (audit TEST-3)
 ///   -importProjectFolder <path>           the same, with a copy of the project folder at <path>
 ///
 /// The imported folder is copied, never moved or changed, and the copy lives only in the
@@ -14,8 +16,15 @@ import IndoorAirMapperCore
 enum HVACCandidateDebugStore {
     static let temporaryStoreArgument = "-uiTestingTemporaryDiskStore"
     static let importArgument = "-importProjectFolder"
+    static let namedStoreArgument = "-uiTestingDiskStoreAt"
 
     static func temporaryStore(for arguments: [String]) -> ProjectStore? {
+        if let index = arguments.firstIndex(of: namedStoreArgument), arguments.indices.contains(index + 1) {
+            // Only letters, digits and dashes, so the name can't lead outside the temporary folder.
+            let name = arguments[index + 1].filter { $0.isLetter || $0.isNumber || $0 == "-" }
+            guard !name.isEmpty else { return nil }
+            return ProjectStore(rootDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("UITestStore-\(name)", isDirectory: true))
+        }
         let importPath = arguments.firstIndex(of: importArgument).flatMap { index in
             arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
         }

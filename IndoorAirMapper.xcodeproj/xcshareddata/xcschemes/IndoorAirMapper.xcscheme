@@ -29,6 +29,20 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "05BEF44212B31CF67D7E277D"
+               BuildableName = "IndoorAirMapperTests.xctest"
+               BlueprintName = "IndoorAirMapperTests"
+               ReferencedContainer = "container:IndoorAirMapper.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "B5307974DC5E5071B1183F5B"
                BuildableName = "IndoorAirMapperUITests.xctest"
                BlueprintName = "IndoorAirMapperUITests"
@@ -61,6 +75,17 @@
                BlueprintIdentifier = "B5307974DC5E5071B1183F5B"
                BuildableName = "IndoorAirMapperUITests.xctest"
                BlueprintName = "IndoorAirMapperUITests"
+               ReferencedContainer = "container:IndoorAirMapper.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "05BEF44212B31CF67D7E277D"
+               BuildableName = "IndoorAirMapperTests.xctest"
+               BlueprintName = "IndoorAirMapperTests"
                ReferencedContainer = "container:IndoorAirMapper.xcodeproj">
             </BuildableReference>
          </TestableReference>

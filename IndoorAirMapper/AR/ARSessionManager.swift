@@ -251,7 +251,8 @@ final class ARSessionManager {
         guard isFrameVerified(for: roomID), let frame = currentFrameWhileRunning else { return nil }
         let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
         guard isSamplingAllowed(tracking: tracking) else { return nil }
-        return frame.camera.transform
+        // Audit ANNO-2: in the scan's numbers, as every position placed on the visit.
+        return TrueFloorShift.inTheScan(pose: frame.camera.transform, shiftMeters: trueFloorShiftMeters)
     }
 
     /// What to tell the user about the coordinate frame, nil when there is nothing to tell.
@@ -1261,7 +1262,10 @@ final class ARSessionManager {
             watchCameraPose()
         }
         observeFrameGeneration()
-        if now >= nextFullReadingTime || worldFrameState == .restoring {
+        // Audit SCAN-3: during a capture there is no marker until Finish, so a frame that is restoring can't move on;
+        // reading it every 15 ms on the main thread did nothing but cost.
+        let restoringNeedsReading = worldFrameState == .restoring && !isCapturing
+        if now >= nextFullReadingTime || restoringNeedsReading {
             // RoomPlan may have taken the delegate since the last reading (review A, M1).
             lifeRecorder.listen(to: session)
             watchCameraLiveness()
@@ -1273,7 +1277,7 @@ final class ARSessionManager {
             checkWorldFrame()
             nextFullReadingTime = now + (watchesEveryFrame ? ARSessionStatus.trackingWatchSeconds : ARSessionStatus.pollingSeconds)
         }
-        let readsOften = watchesEveryFrame || worldFrameState == .restoring
+        let readsOften = watchesEveryFrame || restoringNeedsReading
         return readsOften ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
     }
 

@@ -86,6 +86,13 @@ public actor AnnotationEditor {
     /// Saves to the store and only then updates the in-memory snapshot, so a throwing save
     /// leaves `current` at the last state that was actually written to disk.
     func persist(_ annotations: RoomAnnotations) async throws {
+        // Audit TEST-9: what the disk can't save (a size or a measured value that isn't a number) is refused here, on
+        // every store, with a reason, before anything is written. The disk store would throw only at the write.
+        do {
+            _ = try JSONCoding.encoder().encode(annotations)
+        } catch {
+            throw PersistenceError.invalidData(reason: "a size or a measured value isn't a number")
+        }
         try await store.saveAnnotations(annotations, projectID: projectID)
         loaded = annotations
     }

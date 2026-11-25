@@ -21,6 +21,22 @@ public enum ScanRules {
             && annotations.photos.isEmpty
     }
 
+    /// Audit SCAN-5: what the scan-finished screen offers about the iPad's place. Only a check that gave up
+    /// (`hasGivenUpOnFrame`) ends placing with the camera; a frame that is only finding its place again (restoring,
+    /// lost for a moment) still offers Check Position. Before, a snapshot of "Try Again is offered" was read, which is
+    /// false while the frame is restoring.
+    public struct CompletionPosition: Equatable, Sendable {
+        public var offersCheckPosition: Bool
+        public var placingIsOver: Bool
+    }
+
+    /// `holdsRoom`: the session still holds this room (`activeRoomID`). When it doesn't, Check Position could only
+    /// answer that the session ended, so placing is over (review of task 95, Low 3).
+    public static func completionPosition(frameHeld: Bool, hasGivenUp: Bool, holdsRoom: Bool) -> CompletionPosition {
+        let offers = frameHeld || (holdsRoom && !hasGivenUp)
+        return CompletionPosition(offersCheckPosition: offers, placingIsOver: !offers)
+    }
+
     /// What a new scan in place renews (task 91, audit C2): the vents tapped during the scan being replaced, with their
     /// pictures. Since build 96 a tapped vent is saved the moment the scan-finished screen loads, in the coordinates of
     /// that scan. Eli: "redo vents but make sure the user knows that they've been renewed". Ask `canRescanInPlace` of
@@ -140,13 +156,24 @@ public enum ScanRules {
     ) async throws -> RoomRecordUpdate {
         let source = geometry.source
         let observedDoorState = geometry.agreedDoorState
+        // Audit GEOM-3: a door answer an earlier scan filled in (the log's current room-wide entry came from a scan)
+        // follows the newest scan; an answer a person gave stays. A person who saves the room form with the scan's
+        // answer unchanged logs nothing (`roomWideChanges` logs changes only), so that answer still follows the next
+        // scan: keeping what the scan said isn't taken as an answer of their own (review of task 95, Low 8).
+        let doorAnswerCameFromAScan: Bool
+        if let logStore = OpeningStateLogStorage.logStore(for: store),
+           let log = try? await logStore.loadOpeningStateLog(projectID: projectID, roomID: roomID) {
+            doorAnswerCameFromAScan = log.currentEntry(for: .allDoors)?.source == .scan
+        } else {
+            doorAnswerCameFromAScan = false
+        }
         return try await store.updateRoom(projectID: projectID, roomID: roomID) { record in
             record.scanStatus = .complete
             record.geometrySource = source
             record.scanCompletedAt = date
             record.updatedAt = date
             record.location = location
-            if record.doorState == .unknown, let observedDoorState {
+            if record.doorState == .unknown || doorAnswerCameFromAScan, let observedDoorState {
                 record.doorState = observedDoorState
             }
         }

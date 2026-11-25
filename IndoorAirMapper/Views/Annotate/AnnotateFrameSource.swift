@@ -13,7 +13,7 @@ protocol AnnotateFrameSource: AnyObject {
     func holdsRoom(_ roomID: UUID) -> Bool
     /// True only while the session runs, holds the frame of `roomID`, and the frame is held.
     func isFrameVerified(for roomID: UUID) -> Bool
-    /// The camera pose, nil while the frame is not verified or tracking is not usable.
+    /// The camera pose in the scan's numbers, nil while the frame is not verified or tracking is not usable.
     func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4?
     var frameMessage: String? { get }
     var offersTryAgainForFrame: Bool { get }
@@ -33,7 +33,8 @@ protocol AnnotateFrameSource: AnyObject {
     /// The session's frame generation (`ARSessionManager.frameGeneration`): the room, the scan,
     /// and how often the frame was confirmed. Every read of `isFrameVerified(for:)` keeps it current.
     var frameGeneration: FrameGenerationState { get }
-    /// The camera image and its pose from ONE frame; the pose is nil while not verified.
+    /// The camera image and its pose from ONE frame; the pose is nil while not verified. The pose is in the scan's
+    /// numbers (the true floor shift taken out), like `verifiedCameraTransform(for:)`.
     func captureFrame(for roomID: UUID) -> AnnotateFrameCapture?
 
     // Task 53: coming back to a room with the map saved with its scan.
@@ -127,8 +128,11 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
         // cast along the rays of its camera (review A, I2).
         let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
         let isUsable = sessionManager.isFrameVerified(for: roomID) && sessionManager.isSamplingAllowed(tracking: tracking)
+        // Review of task 95, must-fix 3: the pose in the scan's numbers, as every position placed on the visit (the
+        // photo's camera, and the rays the outline search casts through `Raycasting.raycast(origin:direction:)`).
+        let pose = TrueFloorShift.inTheScan(pose: frame.camera.transform, shiftMeters: sessionManager.trueFloorShiftMeters)
         return AnnotateFrameCapture(
-            pixelBuffer: frame.capturedImage, pose: isUsable ? frame.camera.transform : nil, intrinsics: frame.camera.intrinsics,
+            pixelBuffer: frame.capturedImage, pose: isUsable ? pose : nil, intrinsics: frame.camera.intrinsics,
             imageResolution: SIMD2(Float(frame.camera.imageResolution.width), Float(frame.camera.imageResolution.height))
         )
     }

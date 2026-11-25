@@ -32,12 +32,11 @@ final class ReviewViewModeSwitchUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
 
         for _ in 0..<3 {
+            // Audit TEST-11: waits for the camera to get there, not a fixed second.
             element("review.view.top", in: app).tap()
-            sleep(1)
-            XCTAssertGreaterThan(elevation(in: app), 89, "Top looks straight down")
+            XCTAssertTrue(QuickWait.until(timeout: 5) { elevation(in: app) > 89 }, "Top looks straight down: \(elevation(in: app))")
             element("review.view.3d", in: app).tap()
-            sleep(1)
-            XCTAssertLessThan(elevation(in: app), 80, "3D is a view from the side again")
+            XCTAssertTrue(QuickWait.until(timeout: 5) { elevation(in: app) < 80 }, "3D is a view from the side again: \(elevation(in: app))")
             XCTAssertTrue(element("review.view.3d", in: app).isSelected)
         }
     }

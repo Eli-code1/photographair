@@ -433,7 +433,6 @@ private struct HarnessFrameControls: View {
             + "storedPhotoPose=\(annotations.photos.last.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") "
             + "formRefusal=\(model.formRefusal == nil ? "none" : "shown") alert=\(model.message == nil ? "none" : "shown") "
             + "prepareCalls=\(frameSource.prepareCalls) closeActions=\(model.debugCloseActions?.joined(separator: "|") ?? "notClosed") "
-            + "sessionPaused=\(model.debugCloseActions?.contains { $0.lowercased().contains("pause") } ?? false) "
             + "pendingNotes=\((model.pendingHVAC?.notes ?? "none").replacingOccurrences(of: " ", with: "_")) "
             + "marked=\(model.markedCandidateIDs.count) highlights=\(model.highlights.count) "
             + "lastHVACSize=\(annotations.hvac.last.flatMap { hvac in hvac.widthMeters.map { String(format: "%.0fx%.0f:%@", $0 * 100, (hvac.heightMeters ?? 0) * 100, hvac.sizeSource?.rawValue ?? "none") } } ?? "none") "

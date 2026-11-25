@@ -1,0 +1,14 @@
+{
+  "createdAt" : "2026-09-21T14:13:20Z",
+  "date" : "2026-09-21T14:13:20Z",
+  "id" : "B3D13A10-0000-4000-8000-000000000001",
+  "investigator" : "Demo Investigator",
+  "name" : "Demo Classroom",
+  "notes" : "Reusable sample project for previews and tests. No live scan was performed.",
+  "roomIDs" : [
+    "B3D13A10-0000-4000-8000-000000000002"
+  ],
+  "schemaVersion" : 1,
+  "site" : "Demo Building",
+  "updatedAt" : "2026-09-21T14:13:20Z"
+}

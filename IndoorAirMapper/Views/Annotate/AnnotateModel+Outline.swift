@@ -47,7 +47,7 @@ extension AnnotateModel {
             guard let self else { return }
             await lookUpSeenCandidate(at: position)
             guard !Task.isCancelled, mode == .findingOutline else { return }
-            let camera = viewCamera?.position ?? hit.position + (hit.normal ?? SIMD3(0, 0, 1))
+            let camera = viewCameraInTheScan?.position ?? hit.position + (hit.normal ?? SIMD3(0, 0, 1))
             if let seen = pendingHVAC?.seen,
                case .success(let outline) = VentOutlineMeasurement.measure(corners: VentOutlineMeasurement.corners(of: seen.candidate), tap: hit.position, cameraPosition: camera) {
                 showOutline(outline, tap: hit.position, origin: .seen)
@@ -74,7 +74,7 @@ extension AnnotateModel {
     private func offeredOutline(at hit: RaycastHit) async -> VentOutline? {
         guard outlineFinder.offersOutlineWhenNotFound, let normal = hit.normal else { return nil }
         let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
-        let camera = viewCamera?.position ?? hit.position + normal
+        let camera = viewCameraInTheScan?.position ?? hit.position + normal
         return VentOutlineOffer.outline(
             tap: hit.position, normal: normal, cameraPosition: camera, walls: geometry?.surfaces ?? [], seen: pendingHVAC?.seen?.candidate
         )
@@ -118,7 +118,7 @@ extension AnnotateModel {
     /// A corner handle was dragged to a point of the camera view. The corner moves on the outline's
     /// plane; an outline that stops looking like a vent (too small, tap outside) is not taken.
     func moveOutlineCorner(_ index: Int, to screenPoint: CGPoint) {
-        guard let outline = reviewedOutline, let camera = viewCamera, let tap = outlineTap else { return }
+        guard let outline = reviewedOutline, let camera = viewCameraInTheScan, let tap = outlineTap else { return }
         let point = SIMD2<Float>(Float(screenPoint.x), Float(screenPoint.y))
         if case .success(let moved) = VentOutlineMeasurement.moving(outline, corner: index, toScreenPoint: point, camera: camera, tap: tap) {
             reviewedOutline = moved
@@ -127,9 +127,17 @@ extension AnnotateModel {
         }
     }
 
+    /// The view's camera in the scan's numbers. The outline under review is in them (its corners come from placing
+    /// raycasts, the tap too), so it is drawn and dragged with this camera; the plain `viewCamera` would put it off by
+    /// the true floor shift of a come back (review of task 95, must-fix 2). The vent search's highlights stay on the
+    /// plain camera until its candidates are in the scan's numbers too.
+    var viewCameraInTheScan: ViewCamera? {
+        viewCamera.map { TrueFloorShift.inTheScan($0, shiftMeters: sessionManager.trueFloorShiftMeters) }
+    }
+
     /// The outline's corners on screen, nil while it is not in the picture.
     var outlineScreenCorners: [CGPoint]? {
-        guard let outline = reviewedOutline, let camera = viewCamera else { return nil }
+        guard let outline = reviewedOutline, let camera = viewCameraInTheScan else { return nil }
         let points = outline.corners.compactMap(camera.project)
         guard points.count == 4 else { return nil }
         return points.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }

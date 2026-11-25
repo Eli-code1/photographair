@@ -119,7 +119,12 @@ struct AnnotateView: View {
                 Text(Self.notAvailableMessage)
                     .accessibilityIdentifier("annotate.notAvailable")
             } actions: {
-                Button("Close") { dismiss() }
+                Button("Close") {
+                    // Audit ANNO-9: the model's tasks end with this screen too. Review of task 95, Low 6: and the close
+                    // is reported (`.annotationClosed`, AR-SESSION-RULES rule 2); the rules leave a session that
+                    // holds another room alone.
+                    close()
+                }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("annotate.close")
             }
@@ -253,7 +258,8 @@ struct AnnotateScreen: View {
             hvacTypeButtons(model: model)
             Button("Cancel", role: .cancel) {}
         }
-        .alert(AppWords.notPlacedTitle, isPresented: isShowingMessage) {
+        // Audit ANNO-8: the title fits the message (a move that was saved isn't "Not Placed").
+        .alert(model.alert?.title ?? AppWords.notPlacedTitle, isPresented: isShowingMessage) {
             Button("OK") { model.message = nil }
         } message: {
             Text(model.message ?? "")
@@ -311,10 +317,12 @@ struct AnnotateScreen: View {
                         }
                     },
                     onReject: {
-                        // "Not a vent" from the suggestion: nothing is stored, and the mark is
-                        // taken back once the sheet has closed (`sheetDismissed`), so the sheet
-                        // keeps its row while it slides out.
-                        model.sheet = nil
+                        // Audit ANNO-7: "Reject, This Is Not a Vent" rejects it, as the same button of the list does,
+                        // so the outline isn't drawn again and the answer is kept. The mark is taken back once the
+                        // sheet has closed (`sheetDismissed`), so the sheet keeps its row while it slides out.
+                        Task {
+                            if await review.reject(row) { model.sheet = nil }
+                        }
                     }
                 )
             }
