@@ -173,7 +173,9 @@
 			<!-- Time between events in the app: the age of a camera image, waits and timeouts, and the
 			     gaps the logs record (whether the iPad slept). Only differences leave the iPad: the logs
 			     say the seconds since the launch and the scan picture sidecars the seconds since the
-			     scan started (task b98). -->
+			     scan started (task b98). A CO2 reading keeps a steady clock mark (the start id and the
+			     seconds since the iPad started) to notice its clock being moved; the mark stays on the
+			     iPad, and only the seconds the clock moved leave it (review of task 98). -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
