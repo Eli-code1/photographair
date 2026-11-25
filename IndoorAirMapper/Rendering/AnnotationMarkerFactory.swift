@@ -60,9 +60,10 @@ enum AnnotationMarkerFactory {
         let modelRig = Entity()
         modelRig.name = trueScaleModelName
         modelRig.orientation = root.orientation.inverse * simd_quatf(angle: plan.yawRadians, axis: SIMD3<Float>(0, 1, 0))
-        let raise = SIMD3<Float>(0, plan.raiseMeters, 0)
+        // The raise onto a surface, and on a wall the step back onto it, turned into the rig's frame.
+        let offset = simd_quatf(angle: plan.yawRadians, axis: SIMD3<Float>(0, 1, 0)).inverse.act(plan.drawnOffset)
         let model = SamplerModelFactory.makeEntity(for: description)
-        model.position = raise - description.intakePoint
+        model.position = offset - description.intakePoint
         modelRig.addChild(model)
         root.addChild(modelRig)
 

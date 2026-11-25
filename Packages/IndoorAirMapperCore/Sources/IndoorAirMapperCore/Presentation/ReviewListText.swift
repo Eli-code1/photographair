@@ -24,7 +24,8 @@ public enum ReviewListText {
     private static func stand(_ plan: SamplerDrawingPlan) -> String? {
         switch plan.stance {
         case .onStand: return "on a tripod"
-        case .standingOnSurface:
+        // Review of task 105: hung on a wall reads "on the wall", never "on a tripod".
+        case .standingOnSurface, .onWall:
             guard let support = plan.support else { return nil }
             return "on the \(support.name.lowercased())"
         case .free, .aboveSurface: return nil

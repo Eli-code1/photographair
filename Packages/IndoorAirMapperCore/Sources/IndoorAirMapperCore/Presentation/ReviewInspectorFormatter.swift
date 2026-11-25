@@ -116,7 +116,7 @@ public enum ReviewInspectorFormatter {
     static func standsOn(_ plan: SamplerDrawingPlan) -> String? {
         switch plan.stance {
         case .onStand: return "Tripod"
-        case .standingOnSurface:
+        case .standingOnSurface, .onWall:
             guard let name = plan.support?.name.trimmingCharacters(in: .whitespacesAndNewlines), let first = name.first else { return nil }
             return first.uppercased() + name.dropFirst()
         case .free, .aboveSurface: return nil
