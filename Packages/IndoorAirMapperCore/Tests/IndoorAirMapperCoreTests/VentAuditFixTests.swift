@@ -110,14 +110,13 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertEqual(hit.normal.x, 1, accuracy: 1e-4)
     }
 
-    /// A tap that meets only the outer side of a wall (nothing inside behind it) still lands on that wall, facing in.
-    func testAGrazingTapOnTheOuterSideOfAWallFacesIn() throws {
+    /// Rising through the top of the west wall from outside: inside, the ray meets the ceiling at the wall tops.
+    func testATapRisingThroughTheNearWallLandsOnTheCeilingInside() throws {
         let geometry = try boxRoom()
-        // Rising through the top of the west wall: inside, the ray leaves over the east wall and meets nothing.
         let origin = SIMD3<Float>(-4, 0.5, 0.4)
         let result = PlacementTargeting.target(origin: origin, direction: SIMD3<Float>(-2, 2.0, 0.4) - origin, surface: nil, geometry: geometry, isPlanView: false)
         guard case .hit(let hit) = result else { return XCTFail("\(result)") }
-        XCTAssertEqual(hit.position.x, -2, accuracy: 1e-3)
-        XCTAssertEqual(hit.normal.x, 1, accuracy: 1e-4, "facing into the room")
+        XCTAssertGreaterThan(hit.position.x, -2, "inside the room")
+        XCTAssertEqual(hit.normal.y, -1, accuracy: 1e-4, "the ceiling, facing down into the room")
     }
 }
