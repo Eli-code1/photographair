@@ -29,6 +29,8 @@ extension AnnotateModel {
         AppLog.step("vent saved")
         let blowing = pending.direction.storedValues.forType(pending.type)
         let size = pending.sizeToSave
+        // Audit ANNO-3: the vent saved here is found by its id afterwards, since the save can move it into the room.
+        let ventsBefore = Set(await editor.current.hvac.map(\.id))
         let saved = await performPlacementSave(token: aimToken, feedback: .hvac(pending.type)) {
             try await self.editor.addManualHVAC(
                 type: pending.type,
@@ -52,7 +54,8 @@ extension AnnotateModel {
             if pending.usesSeen, let seen = pending.seen {
                 await answerRecorder.recordUsedSeenCandidate(seen.candidate, type: pending.type, projectID: projectID, roomID: roomID)
             } else {
-                await answerRecorder.recordAddedByHand(.transform(pending.savedTransform), projectID: projectID, roomID: roomID)
+                let savedVent = await editor.current.hvac.first { !ventsBefore.contains($0.id) }
+                await answerRecorder.recordAddedByHand(savedVent.map { .id($0.id) } ?? .transform(pending.savedTransform), projectID: projectID, roomID: roomID)
             }
         }
         return saved
