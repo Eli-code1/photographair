@@ -38,6 +38,8 @@ final class AnnotateModel {
     struct PendingSampler {
         var hit: RaycastHit
         var values = SamplerFormValues.newPlacement()
+        /// Audit ANNO-5: the frame its position was taken in, kept with it, so a later measurement's aim can't stand in.
+        var aimToken: FrameGenerationToken?
     }
 
     /// Corner A, corner B at the other end of the same edge, then any point C on the opposite
@@ -52,6 +54,8 @@ final class AnnotateModel {
     }
 
     struct PendingHVAC {
+        /// Audit ANNO-5: the frame its center was taken in, kept with it.
+        var aimToken: FrameGenerationToken?
         var type: HVACType
         var placement: ManualHVACPlacement
         var trackingQuality: TrackingQuality
@@ -180,6 +184,7 @@ final class AnnotateModel {
     @ObservationIgnored private var hasPrepared = false
     /// `positionToken` taken when the user aimed for the pending placement (for a vent also its
     /// corners, for a measurement its first point). Checked again right before storing.
+    /// Audit ANNO-5: the frame of the measurement's first point only; a sampler or vent keeps its own token.
     @ObservationIgnored private(set) var aimToken: FrameGenerationToken?
     /// A save refused while a placement form is open is shown INSIDE the form: an alert of this
     /// screen cannot appear while it presents the sheet. Cleared on the next aim or discard.
@@ -943,10 +948,9 @@ final class AnnotateModel {
         case .idle, .findingOutline, .reviewingOutline:
             return
         case .placingSampler:
-            aimToken = token
             formRefusal = nil
             let kept = reaimingSheet == .samplerForm ? pendingSampler?.values : nil
-            pendingSampler = PendingSampler(hit: hit, values: kept ?? SamplerFormValues.newPlacement())
+            pendingSampler = PendingSampler(hit: hit, values: kept ?? SamplerFormValues.newPlacement(), aimToken: token)
             reaimingSheet = nil
             mode = .idle
             sheet = .samplerForm
@@ -955,9 +959,9 @@ final class AnnotateModel {
                 message = PlacementError.invalidTransform.errorDescription
                 return
             }
-            aimToken = token
             formRefusal = nil
             var vent = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality)
+            vent.aimToken = token
             if reaimingSheet == .hvacForm, let kept = pendingHVAC {
                 // A new center means a new plane: the size is measured again, the typed details stay.
                 vent.direction = kept.direction.reframed(transform: vent.savedTransform, normal: placement.surfaceNormal)
@@ -969,7 +973,7 @@ final class AnnotateModel {
             beginOutlineSearch(at: hit)
         case .measuringVentSize(var corners):
             // Every corner must be in the same verified frame as the vent's center.
-            if let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {
+            if let refusal = frameSource.mayStore(positionTakenAt: pendingHVAC?.aimToken, roomID: roomID) {
                 // Back to the vent form with the reason and Aim Again; the typed details stay.
                 pendingHVAC?.setRectangle(nil)
                 mode = .idle
@@ -991,7 +995,6 @@ final class AnnotateModel {
             }
         case .moving(let id):
             mode = .idle
-            aimToken = token
             Task { await relocate(id: id, to: hit, token: token) }
         case .placingCO2Sensor:
             // The same check as every stored position: the hit is in the verified room of the scan.

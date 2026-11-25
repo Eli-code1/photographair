@@ -15,7 +15,7 @@ extension AnnotateModel {
             trackingQualityAtPlacement: pending.hit.trackingQuality
         )
         let item = AnnotateSaveFeedback.Item.sampler(samplerID: pending.values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines), samplerType: pending.values.samplerType)
-        let saved = await performPlacementSave(token: aimToken, feedback: item) {
+        let saved = await performPlacementSave(token: pending.aimToken, feedback: item) {
             try await self.editor.addSampler(values: pending.values, transform: pending.hit.transform, surfaceNormal: pending.hit.normal, provenance: provenance, now: Date())
         }
         if saved { pendingSampler = nil }
@@ -31,7 +31,7 @@ extension AnnotateModel {
         let size = pending.sizeToSave
         // Audit ANNO-3: the vent saved here is found by its id afterwards, since the save can move it into the room.
         let ventsBefore = Set(await editor.current.hvac.map(\.id))
-        let saved = await performPlacementSave(token: aimToken, feedback: .hvac(pending.type)) {
+        let saved = await performPlacementSave(token: pending.aimToken, feedback: .hvac(pending.type)) {
             try await self.editor.addManualHVAC(
                 type: pending.type,
                 transform: pending.savedTransform,
