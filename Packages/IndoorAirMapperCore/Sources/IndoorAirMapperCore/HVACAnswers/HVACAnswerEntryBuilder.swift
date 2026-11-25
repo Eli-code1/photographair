@@ -143,7 +143,8 @@ public enum HVACRoomMemory {
     }
 
     public static func isNearSavedVent(_ candidate: HVACCandidate, in annotations: RoomAnnotations) -> Bool {
-        annotations.hvac.contains { simd_distance($0.transform.position, candidate.center.simd) <= HVACAnswerLearningConstants.roomMemoryRadiusMeters }
+        // Bug hunt 3: the same thing as the saved vent, not just near it.
+        annotations.hvac.contains { HVACResolvedSpot(vent: $0).isSameThing(as: candidate, within: HVACAnswerLearningConstants.roomMemoryRadiusMeters) }
     }
 
     static func isSameThing(_ candidate: HVACCandidate, as rejected: RejectedHVACCandidate) -> Bool {

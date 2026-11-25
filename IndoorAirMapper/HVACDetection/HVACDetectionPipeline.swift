@@ -67,8 +67,9 @@ final class HVACDetectionPipeline {
         /// as they were then. Not offered; listed after the scan under "Dismissed during the scan".
         var dismissed: [HVACCandidate] = []
         /// Task 65: where the room's saved vents are, confirmed or placed by hand. Listed
-        /// candidates this near to one are joined with it (`HVACConfirmedVentJoin`).
-        var ventCenters: [SIMD3<Float>] = []
+        /// candidates of the same thing near one are joined with it (`HVACConfirmedVentJoin`).
+        /// Bug hunt 3: with their facing and size.
+        var ventSpots: [HVACResolvedSpot] = []
         /// Task b119: the candidates the person tapped during this scan. They are kept and offered
         /// whatever the rules for offering say (`HVACCandidateSelection.select(_:rules:marked:)`).
         var marked: Set<UUID> = []
@@ -76,8 +77,8 @@ final class HVACDetectionPipeline {
         /// What the tracker and the file list, before the join with the saved vents.
         var listed: [HVACCandidate] { carried + tracker.stableCandidates }
         /// Task 65: without the candidates of a vent that was confirmed or placed.
-        var published: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, ventCenters: ventCenters).kept }
-        var joinedWithConfirmedVent: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, ventCenters: ventCenters).joined }
+        var published: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, spots: ventSpots).kept }
+        var joinedWithConfirmedVent: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, spots: ventSpots).joined }
 
         /// Task 36: what the file keeps. The candidates the rules set aside and those that never
         /// became stable are kept as seen but not shown, each once, with the reason.
@@ -283,13 +284,13 @@ final class HVACDetectionPipeline {
         let dismissed = saved?.dismissedDuringScan ?? []
         let tracker = HVACCandidateTracker(
             rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
-            suppressedCenters: annotations.hvac.map(\.transform.position) + dismissed.map(\.center.simd)
+            suppressedSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:)) + dismissed.map(HVACResolvedSpot.init(candidate:))
         )
         memory[room.roomID] = RoomMemory(
             tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
             carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry),
             context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
-            ventCenters: annotations.hvac.map(\.transform.position)
+            ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )
         stableCandidates = memory[room.roomID]?.published ?? []
         return true

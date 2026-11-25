@@ -18,21 +18,29 @@ public struct HVACCandidateTracker: Sendable {
     /// Resolved spots: rejected candidates and HVAC features that already exist (confirmed or
     /// placed by hand). An observation near one is dropped, so a resolved vent never comes back
     /// as a new candidate (spec §33, §166).
-    private var suppressedCenters: [SIMD3<Float>] = []
+    /// Bug hunt 3: with their facing and size when known (`HVACResolvedSpot`).
+    private var suppressedSpots: [HVACResolvedSpot] = []
 
     /// `suppressedCenters`: positions of the room's saved HVAC annotations, so a vent that is
     /// already recorded is not suggested again.
-    public init(rejected: [RejectedHVACCandidate] = [], suppressedCenters: [SIMD3<Float>] = []) {
-        for center in rejected.map(\.center.simd) + suppressedCenters {
-            suppress(center: center)
+    /// Bug hunt 3: `suppressedSpots` with their facing and size (saved vents, dismissed candidates).
+    public init(rejected: [RejectedHVACCandidate] = [], suppressedCenters: [SIMD3<Float>] = [], suppressedSpots: [HVACResolvedSpot] = []) {
+        for spot in rejected.map(HVACResolvedSpot.init(rejected:)) + suppressedCenters.map({ HVACResolvedSpot(center: $0) }) + suppressedSpots {
+            suppress(spot)
         }
     }
 
     /// Ignores future observations within `rejectedSuppressionRadiusMeters` of `center`, also for
     /// a spot this tracker never tracked (for example a candidate carried over from the file).
+    /// A spot known only by its place: everything within the radius is dropped, as before.
     public mutating func suppress(center: SIMD3<Float>) {
-        guard center.x.isFinite, center.y.isFinite, center.z.isFinite else { return }
-        suppressedCenters.append(center)
+        suppress(HVACResolvedSpot(center: center))
+    }
+
+    /// Bug hunt 3: only sightings of the same thing (`HVACResolvedSpot.isSameThing`) are dropped.
+    public mutating func suppress(_ spot: HVACResolvedSpot) {
+        guard spot.center.x.isFinite, spot.center.y.isFinite, spot.center.z.isFinite else { return }
+        suppressedSpots.append(spot)
     }
 
     /// Task 58, "Bring Back" of a candidate dismissed during the scan: the spots suppressed within
@@ -40,9 +48,9 @@ public struct HVACCandidateTracker: Sendable {
     /// away (other rejections, saved vents) stay. Returns how many were let go.
     @discardableResult
     public mutating func liftSuppression(around center: SIMD3<Float>) -> Int {
-        let before = suppressedCenters.count
-        suppressedCenters.removeAll { simd_distance($0, center) <= HVACDetectionConstants.liftToleranceMeters }
-        return before - suppressedCenters.count
+        let before = suppressedSpots.count
+        suppressedSpots.removeAll { simd_distance($0.center, center) <= HVACDetectionConstants.liftToleranceMeters }
+        return before - suppressedSpots.count
     }
 
     /// Bug hunt 2: returns the id of the candidate the sighting joined or started, so its picture goes to that
@@ -53,9 +61,7 @@ public struct HVACCandidateTracker: Sendable {
         // that is not finite cannot usefully be clustered or averaged, so it is dropped.
         guard isFinite(observation) else { return nil }
 
-        let isNearResolvedSpot = suppressedCenters.contains {
-            simd_distance(observation.center, $0) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters
-        }
+        let isNearResolvedSpot = suppressedSpots.contains { $0.isSameThing(as: observation) }
         if isNearResolvedSpot { return nil }
 
         for index in tracked.indices where matches(observation, tracked[index]) {
@@ -81,7 +87,7 @@ public struct HVACCandidateTracker: Sendable {
             heightMeters: Double(candidate.meanHeight),
             rejectedAt: date
         )
-        suppress(center: candidate.meanCenter)
+        suppress(Self.spot(of: candidate))
         return rejectedCandidate
     }
 
@@ -100,7 +106,7 @@ public struct HVACCandidateTracker: Sendable {
     /// suppressed, so the same vent is not tracked again and offered a second time.
     public mutating func remove(candidateID: UUID) {
         guard let index = tracked.firstIndex(where: { $0.id == candidateID }) else { return }
-        suppress(center: tracked.remove(at: index).meanCenter)
+        suppress(Self.spot(of: tracked.remove(at: index)))
     }
 
     /// Removes candidates still only `.tracking` that have not been seen recently. Stable
@@ -200,6 +206,10 @@ public struct HVACCandidateTracker: Sendable {
         if let oldestIndex = trackingIndices.min(by: { tracked[$0].lastSeen < tracked[$1].lastSeen }) {
             tracked.remove(at: oldestIndex)
         }
+    }
+
+    private static func spot(of candidate: Tracked) -> HVACResolvedSpot {
+        HVACResolvedSpot(center: candidate.meanCenter, normal: candidate.meanNormal, widthMeters: candidate.meanWidth, heightMeters: candidate.meanHeight)
     }
 
     private func isFinite(_ observation: HVACWorldObservation) -> Bool {

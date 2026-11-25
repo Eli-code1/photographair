@@ -11,14 +11,18 @@ public enum HVACConfirmedVentJoin {
     /// The tracker's radius for the spots of saved vents and rejections.
     public static let radiusMeters: Float = HVACDetectionConstants.rejectedSuppressionRadiusMeters
 
-    /// In the order they came.
+    /// In the order they came. Vents known only by their place join everything within the radius, as before.
     public static func split(_ candidates: [HVACCandidate], ventCenters: [SIMD3<Float>]) -> (kept: [HVACCandidate], joined: [HVACCandidate]) {
-        guard !ventCenters.isEmpty else { return (candidates, []) }
+        split(candidates, spots: ventCenters.map { HVACResolvedSpot(center: $0) })
+    }
+
+    /// Bug hunt 3: only the candidates that are the same thing as a saved vent (`HVACResolvedSpot.isSameThing`).
+    public static func split(_ candidates: [HVACCandidate], spots: [HVACResolvedSpot]) -> (kept: [HVACCandidate], joined: [HVACCandidate]) {
+        guard !spots.isEmpty else { return (candidates, []) }
         var kept: [HVACCandidate] = []
         var joined: [HVACCandidate] = []
         for candidate in candidates {
-            let center = candidate.center.simd
-            if ventCenters.contains(where: { simd_distance($0, center) <= radiusMeters }) {
+            if spots.contains(where: { $0.isSameThing(as: candidate, within: radiusMeters) }) {
                 joined.append(candidate)
             } else {
                 kept.append(candidate)

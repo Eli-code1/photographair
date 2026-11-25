@@ -136,4 +136,49 @@ final class VentBugHuntTests: XCTestCase {
         XCTAssertEqual(HVACThumbnailGeometry.encodeOrder(of: frame), [6, 4, 0, 2])
         XCTAssertEqual(HVACThumbnailGeometry.encodeOrder(of: Array(frame.prefix(2))), [0, 1])
     }
+
+    // MARK: 3. A spot that was dealt with keeps away only the same thing
+
+    func testASightingOfTheSameThingAsADealtWithSpotIsDropped() throws {
+        let rejected = HVACResolvedSpot(center: SIMD3(wallX, 1.0, 0.4), normal: intoRoom, widthMeters: 0.30, heightMeters: 0.12)
+        var tracker = HVACCandidateTracker()
+        tracker.suppress(rejected)
+        XCTAssertNil(tracker.ingest(sighting(SIMD3(wallX + 0.01, 1.03, 0.45), normal: intoRoom)), "the same grille seen again")
+        // Something below it facing up, and a diffuser a quarter the size of a dismissed ceiling tile, are other things.
+        XCTAssertNotNil(tracker.ingest(sighting(SIMD3(wallX + 0.15, 0.80, 0.4), normal: up)), "a thing below it, facing up")
+        let tile = HVACResolvedSpot(center: SIMD3(0.5, 2.5, 0.5), normal: -up, widthMeters: 0.60, heightMeters: 0.60)
+        tracker.suppress(tile)
+        XCTAssertNotNil(tracker.ingest(sighting(SIMD3(0.5, 2.5, 0.5), normal: -up, width: 0.15, height: 0.15, time: 2)), "a diffuser a quarter of the tile")
+        XCTAssertNil(tracker.ingest(sighting(SIMD3(0.52, 2.5, 0.5), normal: -up, width: 0.58, height: 0.6, time: 3)), "the tile again")
+        // A spot known only by its place (an older record) keeps everything within 35 cm away, as before.
+        tracker.suppress(center: SIMD3(1.5, 2.5, 1.0))
+        XCTAssertNil(tracker.ingest(sighting(SIMD3(1.5, 2.5, 1.2), normal: -up, width: 0.15, height: 0.15, time: 4)))
+    }
+
+    func testARejectedCandidateAndASavedVentKeepTheirFacingAndSize() throws {
+        var tracker = HVACCandidateTracker()
+        let grille = try XCTUnwrap(tracker.ingest(sighting(SIMD3(wallX, 1.0, 0.4), normal: intoRoom)))
+        XCTAssertNotNil(tracker.reject(candidateID: grille, at: Support.date))
+        XCTAssertNotNil(tracker.ingest(sighting(SIMD3(wallX + 0.12, 0.8, 0.4), normal: up, time: 1)), "a floor register below a rejected grille")
+        XCTAssertNil(tracker.ingest(sighting(SIMD3(wallX, 1.02, 0.42), normal: intoRoom, time: 2)), "the rejected grille")
+
+        let vent = HVACAnnotation(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(0, 2.5, 0), normal: -up), widthMeters: 0.6, heightMeters: 0.6,
+            surfaceNormal: CodableVector3(-up), detectionMethod: .visionAutomatic, userConfirmed: true, createdAt: Support.date, updatedAt: Support.date,
+            provenance: AnnotationProvenance(placementMethod: .visionProjection, classificationMethod: .userConfirmed, detectionMethod: .visionRectangle, estimated: true)
+        )
+        var saved = HVACCandidateTracker(rejected: [], suppressedSpots: [HVACResolvedSpot(vent: vent)])
+        XCTAssertNil(saved.ingest(sighting(SIMD3(0.03, 2.5, 0), normal: -up, width: 0.6, height: 0.6)), "the saved diffuser")
+        XCTAssertNotNil(saved.ingest(sighting(SIMD3(0.1, 2.3, -0.2), normal: SIMD3(0, 0, 1), width: 0.3, height: 0.15)), "a grille on a beam beside it")
+
+        // The list's join and its "near a saved vent" use the same test.
+        let besideIt = candidate(at: SIMD3(0.1, 2.3, -0.2), normal: SIMD3(0, 0, 1), width: 0.3, height: 0.15)
+        let again = candidate(at: SIMD3(0.05, 2.5, 0), normal: -up, width: 0.55, height: 0.6)
+        let split = HVACConfirmedVentJoin.split([besideIt, again], spots: [HVACResolvedSpot(vent: vent)])
+        XCTAssertEqual(split.kept.map(\.id), [besideIt.id])
+        XCTAssertEqual(split.joined.map(\.id), [again.id])
+        let annotations = RoomAnnotations(roomID: UUID(), hvac: [vent])
+        XCTAssertFalse(HVACRoomMemory.isNearSavedVent(besideIt, in: annotations))
+        XCTAssertTrue(HVACRoomMemory.isNearSavedVent(again, in: annotations))
+    }
 }

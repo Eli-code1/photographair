@@ -1,0 +1,69 @@
+import Foundation
+import simd
+
+/// Bug hunt 3: a spot that was dealt with (a rejected or dismissed candidate, a saved vent), with which way it faced
+/// and its size when they are known. Before, only its center was kept, so anything within 35 cm was dropped whatever
+/// it faced: a floor register below a dismissed wall grille, or a diffuser in a dismissed ceiling tile, never showed.
+///
+/// A sighting is the same thing when it is within `rejectedSuppressionRadiusMeters` (35 cm, as before), faces within
+/// the list's `roomMemoryFacingDegrees` (30) of it, and no side differs more than the tracker's
+/// `nestingSideRatioLimit` (3 times, a part of a vent is still the vent). A spot whose facing or size is not known
+/// (an older record) is judged by what is known, so a spot known only by its place keeps everything within 35 cm away,
+/// as before. The distance stays 35 cm: task 65's slider register was seen a second time 28 cm from its own saved
+/// vent, so a tighter one would list it again.
+public struct HVACResolvedSpot: Equatable, Sendable {
+    public var center: SIMD3<Float>
+    /// Unit; nil when not known.
+    public var normal: SIMD3<Float>?
+    public var widthMeters: Float?
+    public var heightMeters: Float?
+
+    public init(center: SIMD3<Float>, normal: SIMD3<Float>? = nil, widthMeters: Float? = nil, heightMeters: Float? = nil) {
+        self.center = center
+        self.normal = normal.flatMap { simd_length($0) > .ulpOfOne && $0.x.isFinite && $0.y.isFinite && $0.z.isFinite ? simd_normalize($0) : nil }
+        self.widthMeters = widthMeters.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        self.heightMeters = heightMeters.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+
+    public init(candidate: HVACCandidate) {
+        self.init(center: candidate.center.simd, normal: candidate.normal.simd, widthMeters: candidate.widthMeters, heightMeters: candidate.heightMeters)
+    }
+
+    public init(rejected: RejectedHVACCandidate) {
+        self.init(center: rejected.center.simd, normal: rejected.normal?.simd, widthMeters: Float(rejected.widthMeters), heightMeters: Float(rejected.heightMeters))
+    }
+
+    /// Its facing is the saved `surfaceNormal`; a vent without one (placed by hand on a plate whose turn says
+    /// nothing) is judged by its place and size only.
+    public init(vent: HVACAnnotation) {
+        self.init(
+            center: vent.transform.position, normal: vent.surfaceNormal?.simd,
+            widthMeters: vent.widthMeters.map(Float.init), heightMeters: vent.heightMeters.map(Float.init)
+        )
+    }
+
+    public func isSameThing(center other: SIMD3<Float>, normal otherNormal: SIMD3<Float>, widthMeters otherWidth: Float, heightMeters otherHeight: Float,
+                            within radius: Float = HVACDetectionConstants.rejectedSuppressionRadiusMeters) -> Bool {
+        guard simd_distance(center, other) <= radius else { return false }
+        if let normal, simd_length(otherNormal) > .ulpOfOne,
+           simd_dot(normal, simd_normalize(otherNormal)) < cos(HVACAnswerLearningConstants.roomMemoryFacingDegrees * .pi / 180) {
+            return false
+        }
+        if let widthMeters, let heightMeters, otherWidth > 0, otherHeight > 0 {
+            let limit = HVACDetectionConstants.nestingSideRatioLimit
+            func within(_ a: Float, _ b: Float) -> Bool { max(a, b) / min(a, b) <= limit }
+            let ours = (max(widthMeters, heightMeters), min(widthMeters, heightMeters))
+            let theirs = (max(otherWidth, otherHeight), min(otherWidth, otherHeight))
+            guard within(ours.0, theirs.0), within(ours.1, theirs.1) else { return false }
+        }
+        return true
+    }
+
+    public func isSameThing(as observation: HVACWorldObservation) -> Bool {
+        isSameThing(center: observation.center, normal: observation.normal, widthMeters: observation.widthMeters, heightMeters: observation.heightMeters)
+    }
+
+    public func isSameThing(as candidate: HVACCandidate, within radius: Float = HVACDetectionConstants.rejectedSuppressionRadiusMeters) -> Bool {
+        isSameThing(center: candidate.center.simd, normal: candidate.normal.simd, widthMeters: candidate.widthMeters, heightMeters: candidate.heightMeters, within: radius)
+    }
+}

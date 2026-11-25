@@ -35,7 +35,7 @@ extension HVACDetectionPipeline {
         if let roomMemory = memory[roomID] {
             // Task 65: not those of a vent that was confirmed or placed.
             let early = HVACConfirmedVentJoin.split(
-                HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates), ventCenters: roomMemory.ventCenters
+                HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates), spots: roomMemory.ventSpots
             ).kept
             if !early.isEmpty {
                 let ids = Set(shown.map(\.id))
@@ -83,7 +83,7 @@ extension HVACDetectionPipeline {
     func dismissDuringScan(_ candidate: HVACCandidate, roomID: UUID, context: RoomSpatialContext, at date: Date) async {
         guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
         _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
-        roomMemory.tracker.suppress(center: candidate.center.simd)
+        roomMemory.tracker.suppress(HVACResolvedSpot(candidate: candidate))
         roomMemory.carried.removeAll { $0.id == candidate.id }
         if !roomMemory.dismissed.contains(where: { $0.id == candidate.id }) { roomMemory.dismissed.append(candidate) }
         memory[roomID] = roomMemory
@@ -209,12 +209,12 @@ extension HVACDetectionPipeline {
             case .confirmed:
                 roomMemory.tracker.remove(candidateID: candidateID)
                 // Task 65: the listed candidates near it are joined with the confirmed vent.
-                roomMemory.ventCenters.append(row.candidate.center.simd)
+                roomMemory.ventSpots.append(HVACResolvedSpot(candidate: row.candidate))
             case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
             }
             // A candidate carried over from the file was never tracked by this tracker, so its
             // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
-            roomMemory.tracker.suppress(center: row.candidate.center.simd)
+            roomMemory.tracker.suppress(HVACResolvedSpot(candidate: row.candidate))
             roomMemory.carried.removeAll { $0.id == candidateID }
             roomMemory.carriedThumbnails.removeAll { $0.candidateID == candidateID }
             memory[roomID] = roomMemory
@@ -315,11 +315,11 @@ extension HVACDetectionPipeline {
     /// away, as at the start, and its listed candidates are joined with it at once.
     private func refreshVentCenters(of room: RoomKey, from annotations: RoomAnnotations?) {
         guard let annotations, var roomMemory = memory[room.roomID] else { return }
-        let centers = annotations.hvac.map(\.transform.position)
-        let added = centers.filter { center in !roomMemory.ventCenters.contains { simd_distance($0, center) < 1e-4 } }
+        let spots = annotations.hvac.map(HVACResolvedSpot.init(vent:))
+        let added = spots.filter { spot in !roomMemory.ventSpots.contains { simd_distance($0.center, spot.center) < 1e-4 } }
         guard !added.isEmpty else { return }
-        for center in added { roomMemory.tracker.suppress(center: center) }
-        roomMemory.ventCenters += added
+        for spot in added { roomMemory.tracker.suppress(spot) }
+        roomMemory.ventSpots += added
         memory[room.roomID] = roomMemory
         publish(for: room)
     }
