@@ -79,6 +79,15 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
 
     /// Bug hunt 8: the first picture of each candidate, in order. A stable candidate the rules set aside is both
     /// published and unshown, and its picture, with its 768 number feature print, was written twice.
+    /// Audit H7: the pictures a room carries, with those written in this session for it: a written one replaces the
+    /// carried one of its candidate, new ones come after, in order.
+    public static func carrying(_ carried: [HVACCandidateThumbnailInfo], written: [HVACCandidateThumbnailInfo]) -> [HVACCandidateThumbnailInfo] {
+        let latest = Dictionary(written.map { ($0.candidateID, $0) }, uniquingKeysWith: { _, later in later })
+        let kept = carried.map { latest[$0.candidateID] ?? $0 }
+        let carriedIDs = Set(carried.map(\.candidateID))
+        return eachOnce(kept + written.filter { !carriedIDs.contains($0.candidateID) })
+    }
+
     public static func eachOnce(_ infos: [HVACCandidateThumbnailInfo]) -> [HVACCandidateThumbnailInfo] {
         var seen = Set<UUID>()
         return infos.filter { seen.insert($0.candidateID).inserted }

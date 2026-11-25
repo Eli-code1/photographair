@@ -215,6 +215,14 @@ final class HVACDetectionPipeline {
         if featureFlags().ventDetector { VentDetectorModel.shared.prepare() }
         stop()
         if currentRoom?.roomID != room.roomID || isNewScan {
+            // Audit H7: the pictures written for the room being left stay with that room's memory, so its list and
+            // its next save still find them when the person comes back to it in this session.
+            if let previous = currentRoom, previous.roomID != room.roomID, memory[previous.roomID] != nil {
+                let written = writtenThumbnailInfos.filter { thumbnailLedger.isWritten($0.key) }.values.map(withLook)
+                memory[previous.roomID]?.carriedThumbnails = HVACCandidateThumbnailInfo.carrying(
+                    memory[previous.roomID]?.carriedThumbnails ?? [], written: Array(written)
+                )
+            }
             crops.removeAll()
             thumbnails.removeAll()
             thumbnailLedger.removeAll()
