@@ -132,7 +132,7 @@ final class SyncCheckSeedTests: XCTestCase {
     func testTheCheckSeedsTwoProjectsWithThreeRoomsAndPictures() async throws {
         let store = ProjectStore(rootDirectory: try SyncTestFixtures.temporaryDirectory("check-seed"))
         try await SyncCheckSeed.seed(into: store, jpeg: Data("jpeg bytes".utf8), now: SyncTestFixtures.day)
-        let plan = try await SyncPlan.make(store: store, deviceID: "simulator-check-2026-10-22")
+        let plan = try await SyncPlan.make(store: store, deviceID: "simulator-check-2026-10-22", includesTheDemo: true)
         XCTAssertEqual(plan.projects.count, 2)
         XCTAssertEqual(plan.projects.flatMap(\.rooms).count, 3)
         XCTAssertEqual(Set(plan.projects.map(\.project.name)), [DemoClassroom.projectName, SyncCheckSeed.projectName])
@@ -155,3 +155,17 @@ final class SyncCheckSeedTests: XCTestCase {
         XCTAssertEqual(projects.count, 2)
     }
 }
+
+/// Task 88 (code audit APP-3, SYNC-13): the made up demo project went to the lab like a recorded room, with the same fixed
+/// ids on every iPad and nothing saying it is made up. Only the check against the lab sends it, on purpose.
+final class SyncPlanLeavesOutTheDemoTests: XCTestCase {
+    func testTheDemoProjectStaysOnTheIPad() async throws {
+        let store = ProjectStore(rootDirectory: try SyncTestFixtures.temporaryDirectory("demo-stays"))
+        try await SyncCheckSeed.seed(into: store, jpeg: Data("jpeg bytes".utf8), now: SyncTestFixtures.day)
+        let plan = try await SyncPlan.make(store: store, deviceID: "D")
+        XCTAssertEqual(plan.projects.map(\.project.name), [SyncCheckSeed.projectName], "a recorded project goes, the demo doesn't")
+        XCTAssertTrue(SyncPlan.isTheDemo(DemoClassroom.make().project))
+        XCTAssertFalse(SyncPlan.isTheDemo(Project(name: "Real", date: SyncTestFixtures.day, createdAt: SyncTestFixtures.day, updatedAt: SyncTestFixtures.day)))
+    }
+}
+

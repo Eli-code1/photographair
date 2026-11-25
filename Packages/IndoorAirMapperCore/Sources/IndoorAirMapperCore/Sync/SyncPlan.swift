@@ -93,7 +93,11 @@ public struct SyncPlan: Sendable {
     /// Task b85a: whatever was recorded while Send to the lab was off stays out (`SyncOffMarks`): a
     /// marked room is not read at all, a project made while off is left out with all its rooms, and a
     /// project whose details were saved while off keeps project.json (and its rows) back.
-    public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook(), onlyCheckedPictures: Bool = false) async throws -> SyncPlan {
+    ///
+    /// Task 88 (code audit APP-3, SYNC-13): the made up demo project stays on the iPad (`isTheDemo`), unless
+    /// `includesTheDemo` (the check against the lab sends it on purpose, in a store of its own).
+    public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook(), onlyCheckedPictures: Bool = false,
+                            includesTheDemo: Bool = false) async throws -> SyncPlan {
         let summaries = try await store.listProjects().sorted {
             ($0.project.createdAt, $0.project.id.uuidString) < ($1.project.createdAt, $1.project.id.uuidString)
         }
@@ -109,6 +113,7 @@ public struct SyncPlan: Sendable {
             return (handoff.withoutPending(manifest), record)
         }
         for summary in summaries {
+            if !includesTheDemo, isTheDemo(summary.project) { continue }
             let projectID = summary.project.id
             var rooms: [Room] = []
             var hadRoom = false
@@ -159,5 +164,10 @@ public struct SyncPlan: Sendable {
             projects.append(ProjectItem(project: summary.project, directory: projectDirectory, manifest: projectFiles.manifest, record: projectFiles.record, rooms: rooms))
         }
         return SyncPlan(projects: projects, handoffApplied: applied, held: held)
+    }
+
+    /// Task 88: the made up demo project, by the fixed id every iPad's copy shares. Nobody recorded it.
+    public static func isTheDemo(_ project: Project) -> Bool {
+        project.id.uuidString.lowercased() == DemoClassroom.FixedID.project.lowercased()
     }
 }

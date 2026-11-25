@@ -797,7 +797,7 @@ struct SyncDeviceFacts: Sendable {
         await uploads?.ready()
         // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
         // so none with people in it leaves the iPad (`SyncPeopleFilter`).
-        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true)
+        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true, includesTheDemo: checkMode)
         if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
         let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
         if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
