@@ -72,17 +72,35 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: IndoorAirMapper
+  # Audit TEST-4: the app's own unit tests, for what only the app has (RoomPlan's result and its conversion).
+  IndoorAirMapperTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: IndoorAirMapperTests
+    dependencies:
+      - target: IndoorAirMapper
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tests
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        # The app's product name has spaces (PRODUCT_NAME above), which XcodeGen's default host path doesn't have.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Indoor Air Mapper.app/Indoor Air Mapper"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
   IndoorAirMapper:
     build:
       targets:
         IndoorAirMapper: all
         IndoorAirMapperUITests: [test]
+        IndoorAirMapperTests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - IndoorAirMapperUITests
+        - IndoorAirMapperTests
     archive:
       config: Release

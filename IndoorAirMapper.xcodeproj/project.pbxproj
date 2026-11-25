@@ -11,6 +11,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		9A973EB5C69D5EEB7E387DB6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C6BA87BF088118AA503089DE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 11D53AD56121C5A36F216810;
+			remoteInfo = IndoorAirMapper;
+		};
 		F26B6766B96801CC820E45D6 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C6BA87BF088118AA503089DE /* Project object */;
@@ -22,6 +29,7 @@
 
 /* Begin PBXFileReference section */
 		7DF924B677A6470561BF5C9A /* IndoorAirMapper.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = IndoorAirMapper.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B9C1F64E86BBAC642234DE27 /* IndoorAirMapperTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IndoorAirMapperTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C9D953E03BDEF124276B6219 /* IndoorAirMapperCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = IndoorAirMapperCore; path = Packages/IndoorAirMapperCore; sourceTree = SOURCE_ROOT; };
 		DFD56FED9BB1409FC873829D /* IndoorAirMapperUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IndoorAirMapperUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF2AA21300307987981AF93C /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
@@ -35,6 +43,15 @@
 			explicitFolders = (
 			);
 			path = IndoorAirMapper;
+			sourceTree = "<group>";
+		};
+		670EC93052BE65FE7443469C /* IndoorAirMapperTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = IndoorAirMapperTests;
 			sourceTree = "<group>";
 		};
 		E7FFEB53B76E1F847E09E694 /* IndoorAirMapperUITests */ = {
@@ -64,6 +81,7 @@
 			isa = PBXGroup;
 			children = (
 				7DF924B677A6470561BF5C9A /* IndoorAirMapper.app */,
+				B9C1F64E86BBAC642234DE27 /* IndoorAirMapperTests.xctest */,
 				DFD56FED9BB1409FC873829D /* IndoorAirMapperUITests.xctest */,
 			);
 			name = Products;
@@ -73,6 +91,7 @@
 			isa = PBXGroup;
 			children = (
 				14037020EC7E87EFA4F32B35 /* IndoorAirMapper */,
+				670EC93052BE65FE7443469C /* IndoorAirMapperTests */,
 				E7FFEB53B76E1F847E09E694 /* IndoorAirMapperUITests */,
 				B9F047E6DCB15710192FABAC /* Config */,
 				E62729D7901D4C9BE56C693D /* Packages */,
@@ -99,13 +118,34 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		05BEF44212B31CF67D7E277D /* IndoorAirMapperTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5D3D68AC993926EB8DD9BD4A /* Build configuration list for PBXNativeTarget "IndoorAirMapperTests" */;
+			buildPhases = (
+				1AFC40FA2D79DCDEB9B78BCB /* Sources */,
+				A1B2C3D4E5F60718293A4B5C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4538FF10408B1BD2D0D14B31 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				670EC93052BE65FE7443469C /* IndoorAirMapperTests */,
+			);
+			name = IndoorAirMapperTests;
+			packageProductDependencies = (
+			);
+			productName = IndoorAirMapperTests;
+			productReference = B9C1F64E86BBAC642234DE27 /* IndoorAirMapperTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		11D53AD56121C5A36F216810 /* IndoorAirMapper */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 6D11586EFFEE708396A835B0 /* Build configuration list for PBXNativeTarget "IndoorAirMapper" */;
 			buildPhases = (
 				E8556FAAA9C9907D48271A54 /* Sources */,
 				510E14CAE8FFF3C1CA4227B1 /* Frameworks */,
-				A1B2C3D4E5F60718293A4B5C /* Resources */,
 			);
 			buildRules = (
 			);
@@ -152,6 +192,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					05BEF44212B31CF67D7E277D = {
+						DevelopmentTeam = YOURTEAMID;
+						ProvisioningStyle = Automatic;
+					};
 					11D53AD56121C5A36F216810 = {
 						DevelopmentTeam = YOURTEAMID;
 						ProvisioningStyle = Automatic;
@@ -181,6 +225,7 @@
 			projectRoot = "";
 			targets = (
 				11D53AD56121C5A36F216810 /* IndoorAirMapper */,
+				05BEF44212B31CF67D7E277D /* IndoorAirMapperTests */,
 				B5307974DC5E5071B1183F5B /* IndoorAirMapperUITests */,
 			);
 		};
@@ -197,6 +242,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1AFC40FA2D79DCDEB9B78BCB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		70E60D342F3932415C1CD5AC /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -214,6 +266,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		4538FF10408B1BD2D0D14B31 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 11D53AD56121C5A36F216810 /* IndoorAirMapper */;
+			targetProxy = 9A973EB5C69D5EEB7E387DB6 /* PBXContainerItemProxy */;
+		};
 		ACCD2E6A19A0923F5189F375 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 11D53AD56121C5A36F216810 /* IndoorAirMapper */;
@@ -253,6 +310,23 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		3BE392DDFBCB1F87C7A5E8D5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Indoor Air Mapper.app/Indoor Air Mapper";
+			};
+			name = Release;
 		};
 		51F73FCFE4073764AA7DB0A0 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -432,6 +506,23 @@
 			};
 			name = Release;
 		};
+		E2DBDFBC22D8B5FCD7E27228 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).tests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Indoor Air Mapper.app/Indoor Air Mapper";
+			};
+			name = Debug;
+		};
 		E831DC852816975E3CCAEF61 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -457,6 +548,15 @@
 			buildConfigurations = (
 				D6BB72C7C6B220AC9D4D24ED /* Debug */,
 				937FA3EB264EC345F9A6B9AF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5D3D68AC993926EB8DD9BD4A /* Build configuration list for PBXNativeTarget "IndoorAirMapperTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E2DBDFBC22D8B5FCD7E27228 /* Debug */,
+				3BE392DDFBCB1F87C7A5E8D5 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
