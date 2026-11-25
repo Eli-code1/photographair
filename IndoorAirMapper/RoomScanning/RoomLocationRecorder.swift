@@ -28,16 +28,16 @@ final class RoomLocationRecorder: NSObject {
     private var deadline: Task<Void, Never>?
     private var answerWaiters: [CheckedContinuation<Void, Never>] = []
 
-    /// Off for `-roomLocationOff` and every launch nobody answers questions in (the UI tests, the iPad drive, the
-    /// device self test: `RoomLocationSwitch`); a simulated place only in debug builds.
+    /// Debug builds: off for `-roomLocationOff` and every launch nobody answers questions in (the UI tests, the iPad
+    /// drive, the device self test: `RoomLocationSwitch`), or a simulated place. A TestFlight build reads no launch
+    /// argument (audit APP-5).
     private init(arguments: [String]) {
         #if DEBUG
-        mode = RoomLocationSwitch.mode(arguments: arguments, allowsSimulated: true)
+        mode = RoomLocationSwitch.mode(arguments: arguments, isDebugBuild: true)
         assert(RoomLocationSwitch.unattendedArguments.contains(DeviceSelfTest.launchArgument), "the self test must not ask")
         assert(RoomLocationSwitch.unattendedArguments.contains(IPadDriveScenario.launchArgument), "the iPad drive must not ask")
         #else
-        // Audit APP-5: a release build reads no launch argument here; the location follows the person's answer only.
-        mode = .live
+        mode = RoomLocationSwitch.mode(arguments: arguments, isDebugBuild: false)
         #endif
         super.init()
     }

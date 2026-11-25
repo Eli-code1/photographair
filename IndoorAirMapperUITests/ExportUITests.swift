@@ -9,7 +9,7 @@ final class ExportUITests: XCTestCase {
 
     private func launch(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + extraArguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-uiTestingExportReadout"] + extraArguments
         app.launch()
         return app
     }
@@ -50,13 +50,23 @@ final class ExportUITests: XCTestCase {
         let archiveName = element("export.archiveName", in: app)
         XCTAssertTrue(archiveName.exists)
         XCTAssertTrue(archiveName.label.hasPrefix("IndoorAirMapper-"), archiveName.label)
+        // Audit TEST-11: the ZIP itself, opened: it has files and every room of the project.
+        let archive = element("export.debug.archive", in: app)
+        XCTAssertTrue(archive.waitUntilExists(timeout: 5))
+        let value = (archive.value as? String) ?? ""
+        let numbers = value.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        XCTAssertEqual(numbers.count, 3, value)
+        XCTAssertGreaterThan(numbers.first ?? 0, 0, "the archive has files: \(value)")
+        XCTAssertGreaterThan(numbers.dropFirst().first ?? 0, 0, "the archive has a room: \(value)")
+        XCTAssertEqual(numbers.dropFirst().first, numbers.last, "every room is in the archive: \(value)")
         attachScreenshot("export-success", of: app)
     }
 
     /// A fast double tap must never start two exports of the same project (review fix round 1,
     /// finding 1): `ExportViewModel.startExport()` refuses to start a second run while one is
-    /// already in flight, so the screen should settle on exactly one checklist and no error.
-    func testDoubleTappingStartButtonProducesExactlyOneChecklistAndNoError() {
+    /// already in flight, so one export runs (audit TEST-11: read from the screen's count) and the
+    /// screen settles on its checklist with no error.
+    func testDoubleTappingStartButtonStartsOneExportAndNoError() {
         let app = launch()
         openExportScreen(app)
 
@@ -79,6 +89,7 @@ final class ExportUITests: XCTestCase {
         XCTAssertTrue(archiveName.exists)
         XCTAssertTrue(archiveName.label.hasPrefix("IndoorAirMapper-"), archiveName.label)
         XCTAssertFalse(element("export.errorMessage", in: app).exists)
+        XCTAssertEqual(element("export.debug.runs", in: app).value as? String, "runs=1", "one export ran")
         attachScreenshot("export-double-tap", of: app)
     }
 

@@ -29,9 +29,9 @@ final class RoomPlaceNamer {
 
     private init(arguments: [String]) {
         #if DEBUG
-        mode = PlaceNameSwitch.mode(arguments: arguments, allowsFixed: true)
+        mode = PlaceNameSwitch.mode(arguments: arguments, isDebugBuild: true)
         #else
-        mode = PlaceNameSwitch.mode(arguments: arguments, allowsFixed: false)
+        mode = PlaceNameSwitch.mode(arguments: arguments, isDebugBuild: false)
         #endif
         // A UI test's fixed name keeps nothing between launches.
         defaults = mode == .live ? .standard : nil

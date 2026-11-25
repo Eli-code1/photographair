@@ -133,16 +133,12 @@ struct AnnotateView: View {
 
     /// Task 73: the camera runs only while a camera screen shows. The screen reports its close,
     /// and `SessionLifetimeRules` ends the session of the room (the camera stops). The next
-    /// opening comes back with the map saved with the scan.
+    /// opening comes back with the map saved with the scan. All of it is `AnnotateScreenClose`,
+    /// which a unit test runs (audit TEST-4, ANNO-10).
     private func close() {
-        model?.close()
-        // In the session of the scan the map is taken once more while the camera still runs. A
-        // come back keeps the map of the scan. Then the session ends. The screen does not wait.
-        let controller = RoomSessionController(environment: environment)
-        let projectID = projectID
-        let roomID = roomID
-        controller.beginClosingCameraScreen(.annotationClosed, projectID: projectID, roomID: roomID)
-        dismiss()
+        AnnotateScreenClose.close(
+            model: model, controller: RoomSessionController(environment: environment), projectID: projectID, roomID: roomID
+        ) { dismiss() }
     }
 
     /// Closes annotation and opens the room's 3D review through the app's navigation path.
@@ -317,7 +313,7 @@ struct AnnotateScreen: View {
                         }
                     },
                     onReject: {
-                        // Audit ANNO-7: "Reject, This Is Not a Vent" rejects it, as the same button of the list does,
+                        // Audit ANNO-7: "Not a Vent" in the sheet rejects it, as the same button of the list does,
                         // so the outline isn't drawn again and the answer is kept. The mark is taken back once the
                         // sheet has closed (`sheetDismissed`), so the sheet keeps its row while it slides out.
                         Task {

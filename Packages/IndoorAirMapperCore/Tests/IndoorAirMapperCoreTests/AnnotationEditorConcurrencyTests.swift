@@ -7,7 +7,7 @@ import XCTest
 /// save silently overwrites the first. These tests force that suspension window open with a
 /// store double that yields inside `saveAnnotations`, so a fix that only "happens to work" on a
 /// fast in-memory store without real interleaving would not be proven here.
-final class AnnotationEditorConcurrencyTests: XCTestCase {
+class AnnotationEditorConcurrencyTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
     private static func sampler(_ id: String) -> SamplerFormValues {
@@ -17,7 +17,7 @@ final class AnnotationEditorConcurrencyTests: XCTestCase {
     }
 
     func testTwentyConcurrentAddSamplersAllSurviveAndAreLoadableFromTheStore() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let slowStore = FailingProjectStore(wrapping: backing)
         await slowStore.setSaveAnnotationsYieldCount(5)
@@ -47,7 +47,7 @@ final class AnnotationEditorConcurrencyTests: XCTestCase {
     /// Audit H11: the scan-finished screen and the camera screen each make an editor for the room. The later save
     /// wrote its own copy and dropped what the other had written since its first load.
     func testASecondEditorOfTheRoomKeepsWhatTheFirstWroteMeanwhile() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let first = AnnotationEditor(store: backing, projectID: projectID, roomID: roomID)
         let second = AnnotationEditor(store: backing, projectID: projectID, roomID: roomID)
@@ -65,7 +65,7 @@ final class AnnotationEditorConcurrencyTests: XCTestCase {
     }
 
     func testTwoEditorsOfTheRoomSavingAtOnceLoseNothing() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let slowStore = FailingProjectStore(wrapping: backing)
         await slowStore.setSaveAnnotationsYieldCount(5)
@@ -86,7 +86,7 @@ final class AnnotationEditorConcurrencyTests: XCTestCase {
     }
 
     func testConcurrentMixedAdditionsOfDifferentKindsAllSurvive() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let slowStore = FailingProjectStore(wrapping: backing)
         await slowStore.setSaveAnnotationsYieldCount(5)
@@ -128,7 +128,7 @@ final class AnnotationEditorConcurrencyTests: XCTestCase {
     }
 
     func testOneFailingSaveInAConcurrentBatchRollsBackOnlyThatEditAndCurrentMatchesTheStore() async throws {
-        let backing = InMemoryProjectStore()
+        let backing = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
         let flakyStore = FailingProjectStore(wrapping: backing)
         await flakyStore.setSaveAnnotationsYieldCount(3)
@@ -170,4 +170,9 @@ final class AnnotationEditorConcurrencyTests: XCTestCase {
         let stored = try await backing.loadAnnotations(projectID: projectID, roomID: roomID)
         XCTAssertEqual(stored, current)
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorConcurrencyTestsOnDisk: AnnotationEditorConcurrencyTests {
+    override var usesDiskStore: Bool { true }
 }

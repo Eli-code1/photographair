@@ -123,6 +123,11 @@ final class ARSessionManager {
     @ObservationIgnored private var framesKeptComingWhileInactive = false
     /// Task 83: when the app went inactive during a scan (system uptime, the clock of frame timestamps).
     @ObservationIgnored private var inactiveSince: TimeInterval = 0
+    /// Audit SCAN-3 (task 100): after a moment the app was inactive during a scan that no poll saw, the frames are
+    /// watched until this time (system uptime): a stall before then makes the moment an interruption.
+    @ObservationIgnored private var inactiveMomentWatchUntil: TimeInterval?
+    /// Review of task 100, item 2: when the watch last looked (the return's read is the first look).
+    @ObservationIgnored private var inactiveMomentLastLook: TimeInterval = 0
     @ObservationIgnored private var frameGenerationState = FrameGenerationState()
     /// Finds breaks in the camera pose between two frames that follow each other.
     @ObservationIgnored private var jumpDetector = CameraJumpDetector()
@@ -361,13 +366,8 @@ final class ARSessionManager {
     /// "Put the frame back" is switched off until the walk test has shown on the device that
     /// a correction with a turn lands where it should. While it is off, a position check says
     /// what it found and the user is told, and nothing moves the frame but the marker.
-    /// Switched on by the launch argument `-putFrameBack` (debug builds, for the self test).
-    /// Audit APP-5: the argument is read in debug builds only; a release build keeps the switch as it ships.
-    #if DEBUG
-    private(set) var putsFrameBack = FrameCorrectionFeature.isEnabled(arguments: ProcessInfo.processInfo.arguments)
-    #else
-    private(set) var putsFrameBack = FrameCorrectionFeature.isOnByDefault
-    #endif
+    /// Switched on by the launch argument `-putFrameBack` (debug builds only, for the self test: audit APP-5).
+    private(set) var putsFrameBack = FrameCorrectionFeature.isEnabled(arguments: ProcessInfo.processInfo.arguments, isDebugBuild: AppBuild.isDebug)
 
     /// Moves the world origin so that what the camera sees lies on the saved room model
     /// (`FrameCorrectionEstimator`). Only `ScanAlignmentGate.verifyFrame` calls this, and only
@@ -603,6 +603,7 @@ final class ARSessionManager {
     /// decides, as after an interruption. Nothing can be placed before.
     func beginComeBack(_ roomID: UUID, map: ARWorldMap, record: WorldMapRecord? = nil) {
         guard ARWorldTrackingConfiguration.isSupported else { return }
+        lastLookOfInactiveMomentWatch()
         AppLog.record("ar", "come back: start from the saved map room=\(roomID.uuidString) anchors=\(map.anchors.count) "
             + "marker=\(map.anchors.contains { $0.name == Self.markerName }) \(sessionDescription)")
         heldCapture = nil
@@ -955,6 +956,7 @@ final class ARSessionManager {
             AppLog.ar.notice("World tracking is not supported here. The annotation configuration was not started.")
             return
         }
+        lastLookOfInactiveMomentWatch()
         // A session that delivers no frames does not run, whatever the app believes.
         // After a capture the configuration is always run. Measured on an iPad Pro (M4) with
         // iPadOS 26.5: after a second scan in the same launch the session's configuration
@@ -1154,6 +1156,8 @@ final class ARSessionManager {
         session.pause()
         isRunning = false
         cameraStoppedByItself = false
+        // The app stopped the frames itself: nothing is left to watch (audit SCAN-3).
+        inactiveMomentWatchUntil = nil
         jumpDetector.reset()
         cameraJumpedSinceLastReading = false
         handle(.interrupted)
@@ -1205,6 +1209,14 @@ final class ARSessionManager {
         // Task 83: during a scan, a moment the app is inactive (an edge swipe, a notification) counts only when the
         // camera really stopped meanwhile (`CameraLiveness.inactiveMomentInterrupts`).
         if !isActive, isCapturing {
+            // Audit SCAN-3: the moment before is still being watched, so whether the camera ran through it isn't known.
+            // Two moments can't be told apart, so that one counts as an interruption now.
+            if inactiveMomentWatchUntil != nil {
+                inactiveMomentWatchUntil = nil
+                AppLog.record("ar", "app became inactive again while the moment before was watched, counted as an interruption \(sessionDescription)")
+                handle(.interrupted)
+                handle(.resumed)
+            }
             inactiveDuringCapture = true
             framesKeptComingWhileInactive = false
             inactiveSince = ProcessInfo.processInfo.systemUptime
@@ -1214,19 +1226,36 @@ final class ARSessionManager {
         if isActive, inactiveDuringCapture {
             inactiveDuringCapture = false
             // Task 91: a moment shorter than the poll's step had no poll inside it, so the newest frame is read once
-            // more. A frame taken while the app was inactive shows the camera kept running.
-            if !framesKeptComingWhileInactive, CameraLiveness.framesKeptComing(
-                newestFrameTimestamp: session.currentFrame?.timestamp, inactiveSince: inactiveSince, now: ProcessInfo.processInfo.systemUptime
-            ) {
-                framesKeptComingWhileInactive = true
-                AppLog.record("ar", "app became active, a frame from while it was inactive shows the camera kept running")
-            }
-            if CameraLiveness.inactiveMomentInterrupts(isCapturing: isCapturing, framesKeptComing: framesKeptComingWhileInactive) {
+            // more. Audit SCAN-3 (task 100): a frame read only now may be from a camera that stopped late in the
+            // moment, and a moment under 0.2 s can't show a frame from after the margin at all. So a frame from after
+            // the margin, or one as young as a running camera's, starts a watch of the frames for a second
+            // (`CameraLiveness.verdictWhenActiveAgain`), and the monitor decides (`watchAfterInactiveMoment`).
+            let now = ProcessInfo.processInfo.systemUptime
+            let verdict: CameraLiveness.InactiveMomentVerdict = isCapturing
+                ? CameraLiveness.verdictWhenActiveAgain(
+                    framesSeenWhileInactive: framesKeptComingWhileInactive, newestFrameTimestamp: session.currentFrame?.timestamp,
+                    inactiveSince: inactiveSince, now: now
+                )
+                : .interrupted
+            switch verdict {
+            case .keptRunning:
+                AppLog.record("ar", "app became active, the camera kept running during the scan, nothing to restore \(sessionDescription)")
+            case .interrupted:
                 AppLog.record("ar", "app became active, the camera stopped while it was inactive during the scan \(sessionDescription)")
                 handle(.interrupted)
                 handle(.resumed)
-            } else {
-                AppLog.record("ar", "app became active, the camera kept running during the scan, nothing to restore \(sessionDescription)")
+            case .watchUntil(let until):
+                inactiveMomentWatchUntil = until
+                inactiveMomentLastLook = now
+                AppLog.record("ar", String(format: "app became active after %.2f s, a young frame, the frames are watched for a moment ", now - inactiveSince)
+                    + sessionDescription)
+                // Review of task 100, item 1 (must): the monitor sleeps up to 0.5 s between passes during a capture, and
+                // a first look that late could see a restarted camera's fresh frames. Its next pass is now, and every
+                // pass of the watch follows 15 ms later (`monitorOnce`), so a stall shows before a restart could.
+                if monitorTask != nil {
+                    stopMonitoring()
+                    startMonitoring()
+                }
             }
             return
         }
@@ -1262,6 +1291,9 @@ final class ARSessionManager {
     /// and on every pass while the frame is being put back.
     private func monitorOnce() -> Duration {
         let now = ProcessInfo.processInfo.systemUptime
+        if let until = inactiveMomentWatchUntil {
+            watchAfterInactiveMoment(until: until)
+        }
         let watchesEveryFrame = activeRoomID != nil && !isCapturing && isRunning
         if watchesEveryFrame {
             watchCameraPose()
@@ -1282,8 +1314,74 @@ final class ARSessionManager {
             checkWorldFrame()
             nextFullReadingTime = now + (watchesEveryFrame ? ARSessionStatus.trackingWatchSeconds : ARSessionStatus.pollingSeconds)
         }
-        let readsOften = watchesEveryFrame || restoringNeedsReading
+        // Audit SCAN-3: the watch after an inactive moment reads the newest frame on every pass, so a stall shows
+        // before a camera that stopped could deliver a new frame.
+        let readsOften = watchesEveryFrame || restoringNeedsReading || inactiveMomentWatchUntil != nil
         return readsOften ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
+    }
+
+    /// Review 2 of task 100, finding B: the capture ends at Finish, or when RoomPlan ends it by itself, not when the
+    /// annotation configuration runs seconds later. The scan flow calls this there, before RoomPlan stops: a stop, or
+    /// the processing screen holding the main thread, would otherwise read as a stall or a gap.
+    func endInactiveMomentWatch() {
+        lastLookOfInactiveMomentWatch()
+    }
+
+    /// Review of task 100, item 3: where a capture ends, a watch still going gets its last look and ends. The scan flow
+    /// calls it at Finish (`endInactiveMomentWatch`); running the annotation configuration and a come back call it too,
+    /// for the self test and the iPad drive.
+    private func lastLookOfInactiveMomentWatch() {
+        guard let until = inactiveMomentWatchUntil else { return }
+        watchAfterInactiveMoment(until: until, endsNow: true)
+        inactiveMomentWatchUntil = nil
+    }
+
+    /// Audit SCAN-3 (task 100): one read of the watch after a moment the app was inactive during a scan. A newest frame
+    /// that grows old means the camera stopped in that moment, and it counts as an interruption, late; frames that
+    /// keep coming until the end of the watch mean it kept running.
+    ///
+    /// Review of task 100, item 3: the watch ends where the capture ends. `endsNow` is that last look, made before the
+    /// app runs the session (a run leaves no new frame for about 0.42 s, which would read as a stall): a stall or a gap
+    /// counts as before, otherwise the camera kept running.
+    private func watchAfterInactiveMoment(until: TimeInterval, endsNow: Bool = false) {
+        // A new inactive moment decides this one (`appChangedActivity`).
+        guard isAppActive else { return }
+        guard isCapturing else {
+            inactiveMomentWatchUntil = nil
+            AppLog.record("ar", "the capture ended during the watch after an inactive moment, the watch ends \(sessionDescription)")
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Review of task 100, item 2: a look later than 0.17 s after the one before (the main thread was held up) can't
+        // vouch for the gap, and the moment counts as an interruption (`CameraLiveness.largestGapBetweenLooksSeconds`).
+        let previousLook = inactiveMomentLastLook
+        inactiveMomentLastLook = now
+        let newest = session.currentFrame?.timestamp
+        guard let verdict = CameraLiveness.verdictWhileWatching(
+            newestFrameTimestamp: newest, now: now, until: endsNow ? now : until, previousLook: previousLook
+        ) else {
+            return
+        }
+        inactiveMomentWatchUntil = nil
+        // Review 2 of task 100, minor 1: which rule fired, with its numbers, so the recording tells a held-up main
+        // thread from a camera that really stopped.
+        let gap = now - previousLook
+        let age = newest.map { String(format: "%.2f s", now - $0) } ?? "none"
+        let look = endsNow ? "at the end of the capture" : "after the app became active"
+        if verdict == .interrupted {
+            if gap > CameraLiveness.largestGapBetweenLooksSeconds {
+                AppLog.record("ar", String(format: "the watch's looks were %.2f s apart %@ (the app was held up), ", gap, look)
+                    + "the newest picture \(age) old, the inactive moment counts as an interruption \(sessionDescription)")
+            } else {
+                AppLog.record("ar", "the frames stopped \(look), the newest picture \(age) old, "
+                    + "the inactive moment counts as an interruption \(sessionDescription)")
+            }
+            handle(.interrupted)
+            handle(.resumed)
+        } else {
+            AppLog.record("ar", "the frames kept coming \(look), the newest picture \(age) old, "
+                + "the camera kept running during the scan \(sessionDescription)")
+        }
     }
 
     /// A session that delivers no frames although nobody stopped it was interrupted. The frame

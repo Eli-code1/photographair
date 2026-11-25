@@ -289,18 +289,22 @@ final class RoomPlaceNameTests: XCTestCase {
     // MARK: Which launches ask Apple
 
     func testAnOrdinaryLaunchAsksApple() {
-        XCTAssertEqual(PlaceNameSwitch.mode(arguments: ["IndoorAirMapper"], allowsFixed: true), .live)
+        XCTAssertEqual(PlaceNameSwitch.mode(arguments: ["IndoorAirMapper"], isDebugBuild: true), .live)
     }
 
     func testUITestsTheDriveTheSelfTestAndTheOffSwitchNeverAskApple() {
         for argument in RoomLocationSwitch.unattendedArguments + [RoomLocationSwitch.offArgument] {
-            XCTAssertEqual(PlaceNameSwitch.mode(arguments: ["app", argument], allowsFixed: true), .off, argument)
+            XCTAssertEqual(PlaceNameSwitch.mode(arguments: ["app", argument], isDebugBuild: true), .off, argument)
         }
     }
 
     func testAFixedNameOnlyInBuildsThatAllowIt() {
         let arguments = ["app", "-uiTestingInMemoryStore", "-uiTestingPlaceName", "Main St, Madison"]
-        XCTAssertEqual(PlaceNameSwitch.mode(arguments: arguments, allowsFixed: true), .fixed("Main St, Madison"))
-        XCTAssertEqual(PlaceNameSwitch.mode(arguments: arguments, allowsFixed: false), .off, "a release build has no fixed name")
+        XCTAssertEqual(PlaceNameSwitch.mode(arguments: arguments, isDebugBuild: true), .fixed("Main St, Madison"))
+        XCTAssertEqual(PlaceNameSwitch.mode(arguments: arguments, isDebugBuild: false), .live, "a release build has no fixed name")
+        // Review of task 100, item 6: a release build reads none of the location switches, so it names every room.
+        for argument in [RoomLocationSwitch.offArgument] + RoomLocationSwitch.unattendedArguments {
+            XCTAssertEqual(PlaceNameSwitch.mode(arguments: ["app", argument], isDebugBuild: false), .live, argument)
+        }
     }
 }

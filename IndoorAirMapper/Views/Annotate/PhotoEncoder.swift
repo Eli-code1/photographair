@@ -18,8 +18,8 @@ enum PhotoEncoder {
         static let jpeg: Float = 0.85
     }
 
-    static let noFrameMessage = PhotoFormText.noPictureTaken
-    static let encodingFailedMessage = PhotoFormText.pictureNotEncoded
+    static let noFrameMessage = AnnotateMarkingTexts.noPhotoCameraOff
+    static let encodingFailedMessage = AnnotateMarkingTexts.photoNotMade
 
     /// The pixel buffer from `ARFrame.capturedImage`, taken out of the frame so the frame itself
     /// is released at once. ARKit never writes to a delivered buffer again and this value is

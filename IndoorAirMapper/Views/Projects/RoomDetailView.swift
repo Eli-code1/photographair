@@ -206,6 +206,7 @@ struct RoomDetailView: View {
             }
         }
         .navigationTitle(values?.name ?? "")
+        .overlay(alignment: .topLeading) { pictureBookReadout }
         .watchesPictureChecks(ofRoomAt: tasks.showsPictureCheck ? roomDirectory : nil, refresh: picturesWaiting, state: $pictureChecks)
         .onChange(of: pictureChecks) { _, state in
             guard opensCheckWhenReady, state?.opens == true, fullScreenFlow == nil, !showsPictureReview else { return }
@@ -314,6 +315,22 @@ struct RoomDetailView: View {
                 OpenRoomSensors.hold(model, roomID: roomID)
             }
         }
+    }
+
+    /// Audit TEST-11, UI tests of `-seedPictureReview` only: what the room's picture book holds, so a test reads back
+    /// what Done saved ("stays 2, send 1"). Nothing everywhere else.
+    @ViewBuilder private var pictureBookReadout: some View {
+        #if DEBUG
+        if PictureReviewSeeder.isRequested, let roomDirectory {
+            let decisions = SyncPeopleBook.load(fromDirectory: roomDirectory).decisions.values
+            Color.clear
+                .frame(width: 4, height: 4)
+                .accessibilityElement()
+                .accessibilityLabel("picture book")
+                .accessibilityValue("stays \(decisions.filter { $0 == .stays }.count), send \(decisions.filter { $0 == .send }.count)")
+                .accessibilityIdentifier("room.debug.pictureBook")
+        }
+        #endif
     }
 
     /// Task b110, UI tests of `-seedPictureReview` only: how many passes of the look ahead have ended ("passes: 1"), so

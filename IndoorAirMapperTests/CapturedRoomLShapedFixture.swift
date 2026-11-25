@@ -1,3 +1,11 @@
+import Foundation
+
+/// Audit TEST-4: a made-up L-shaped room in RoomPlan's own file format (six walls, a door that stands open, a window,
+/// an opening, a floor, a table and a storage unit). Task 100: kept here as text rather than read from a file beside
+/// the tests: a simulator on this Mac may not read the Downloads folder the worktree is in (iPadOS's privacy for
+/// Downloads), and the unit test target has no resources (Scripts/fix-project.py).
+enum CapturedRoomLShapedFixture {
+    static let json = #"""
 {
  "story": 0,
  "version": 2,
@@ -508,4 +516,8 @@
   0,
   1
  ]
+}
+"""#
+
+    static var data: Data { Data(json.utf8) }
 }

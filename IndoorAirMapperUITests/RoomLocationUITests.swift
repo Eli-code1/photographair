@@ -71,6 +71,8 @@ final class RoomLocationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Main St, Madison"].exists || row.label.contains("Main St, Madison"), row.label)
         XCTAssertFalse(row.label.contains("43.0731"), "no numbers: \(row.label)")
         XCTAssertFalse(row.label.contains("within"), "no accuracy: \(row.label)")
+        let stored = element("roomLocationHarness.storedLocation", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == 'saved'"), on: stored, timeout: 5), "the store holds it (the read out the cancel test trusts)")
         save("room-location-row", of: app)
     }
 
@@ -90,6 +92,12 @@ final class RoomLocationUITests: XCTestCase {
         element("scan.cancelButton", in: app).tap()
         XCTAssertTrue(element("room.nameField", in: app).waitUntilExists(timeout: 15))
         XCTAssertFalse(element("room.location", in: app).exists)
+        // Audit TEST-11: not only one look at the screen: the store itself, read again for a while, so a save that
+        // lands a moment later is seen too.
+        let stored = element("roomLocationHarness.storedLocation", in: app)
+        XCTAssertTrue(stored.waitUntilExists(timeout: 5))
+        XCTAssertFalse(QuickWait.until(NSPredicate(format: "value == 'saved'"), on: stored, timeout: 6), "the cancelled scan saved a location")
+        XCTAssertEqual(stored.value as? String, "none")
     }
 
     /// The demo project has no real place: no Location row.

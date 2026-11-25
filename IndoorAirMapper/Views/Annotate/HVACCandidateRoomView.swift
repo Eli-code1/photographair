@@ -219,7 +219,8 @@ struct HVACCandidateRoomView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(review.confirmIsBlocked || review.savingCandidateID != nil)
                     .accessibilityIdentifier("hvacRoom.confirmButton")
-                Button(HVACCandidateText.notAVentButton, role: .destructive) {
+                // Audit ANNO-12: a normal answer that can be brought back, so not red (as in the list).
+                Button(HVACCandidateText.notAVentButton) {
                     Task {
                         await review.reject(row)
                         if review.errorMessage == nil { model.didResolveHighlighted() }

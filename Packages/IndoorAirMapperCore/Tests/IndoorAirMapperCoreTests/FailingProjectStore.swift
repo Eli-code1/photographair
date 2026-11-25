@@ -1,10 +1,10 @@
 import Foundation
 @testable import IndoorAirMapperCore
 
-/// Wraps an `InMemoryProjectStore` and can be told to throw from chosen methods, so tests can
+/// Wraps a store (an `InMemoryProjectStore` unless a test hands in another) and can be told to throw from chosen methods, so tests can
 /// exercise what `AnnotationEditor` does when a save to disk fails without needing a real disk.
 actor FailingProjectStore: ProjectStoring {
-    private let wrapped: InMemoryProjectStore
+    private let wrapped: any ProjectStoring
     var failSaveAnnotations = false
     var failSavePhoto = false
     var failDeletePhoto = false
@@ -28,7 +28,7 @@ actor FailingProjectStore: ProjectStoring {
 
     private static let failure = PersistenceError.writeFailed(file: "test-file", reason: "simulated failure")
 
-    init(wrapping store: InMemoryProjectStore = InMemoryProjectStore()) {
+    init(wrapping store: any ProjectStoring = InMemoryProjectStore()) {
         self.wrapped = store
     }
 
@@ -59,8 +59,8 @@ actor FailingProjectStore: ProjectStoring {
 
     /// Task b109, fix round 1: another save of the room (the scan's reset or its completion, a delete) that lands while
     /// a location is being saved: right after a read of room.json, once.
-    private var anotherWriter: (@Sendable (InMemoryProjectStore) async throws -> Void)?
-    func setAnotherWriter(_ writer: (@Sendable (InMemoryProjectStore) async throws -> Void)?) { anotherWriter = writer }
+    private var anotherWriter: (@Sendable (any ProjectStoring) async throws -> Void)?
+    func setAnotherWriter(_ writer: (@Sendable (any ProjectStoring) async throws -> Void)?) { anotherWriter = writer }
     private func runAnotherWriter() async throws {
         guard let writer = anotherWriter else { return }
         anotherWriter = nil
