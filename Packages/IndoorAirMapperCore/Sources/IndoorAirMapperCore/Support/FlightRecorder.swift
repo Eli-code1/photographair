@@ -91,24 +91,39 @@ public final class FlightRecorder: @unchecked Sendable {
             open(in: directory, now: now)
             guard handle != nil else { return }
         }
-        if lostLines > 0 {
-            let lost = lostLines
-            lostLines = 0
+        let lost = lostLines
+        if lost > 0 {
             line = Self.line(category: "recorder", message: "\(lost) lines were lost, a write failed", now: now) + line
         }
-        write(line)
+        // Review of task 93, F5: cleared only once the write that reports them worked.
+        if write(line), lost > 0 { lostLines -= lost }
     }
 
     /// Writes a line to the open file. Audit APP-8: a failed write keeps the file open and counts the line, so one
     /// failure (a full disk for a moment) doesn't silence the rest of the launch. The lock is held.
-    private func write(_ line: String) {
-        guard let handle else { return }
+    /// Tests only: the next `count` writes fail as a full disk would.
+    func failNextWritesForTesting(_ count: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        failingWritesForTesting = count
+    }
+    private var failingWritesForTesting = 0
+
+    @discardableResult
+    private func write(_ line: String) -> Bool {
+        guard let handle else { return false }
         let data = Data(line.utf8)
         do {
+            if failingWritesForTesting > 0 {
+                failingWritesForTesting -= 1
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
             try handle.write(contentsOf: data)
             writtenBytes += data.count
+            return true
         } catch {
             lostLines += 1
+            return false
         }
     }
 

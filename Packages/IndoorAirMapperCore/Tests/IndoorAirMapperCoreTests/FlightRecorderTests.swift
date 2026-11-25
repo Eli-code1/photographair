@@ -138,4 +138,18 @@ final class FlightRecorderTests: XCTestCase {
         XCTAssertEqual(lines.count, 200)
         XCTAssertEqual(Set(lines).count, 200)
     }
+
+    /// Review of task 93, F5: the count of lost lines was cleared before the write that reported it, so a failure of
+    /// that write too made "1 lines were lost" out of two.
+    func testLostLinesAreCountedUntilAWriteReportsThem() throws {
+        let recorder = FlightRecorder()
+        recorder.start(in: directory, now: date(0))
+        recorder.failNextWritesForTesting(2)
+        recorder.record("app", "first", now: date(1))
+        recorder.record("app", "second", now: date(2))
+        recorder.record("app", "third", now: date(3))
+        let content = try text(of: try files()[0])
+        XCTAssertTrue(content.contains("| recorder | 2 lines were lost, a write failed"), content)
+        XCTAssertTrue(content.contains("| app | third"), content)
+    }
 }
