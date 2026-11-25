@@ -32,6 +32,32 @@ final class ReleaseSkipRulesTests: XCTestCase {
         XCTAssertEqual(found, Self.allowed, "a skip outside ReleaseSkipRules: fail the test, or use ReleaseSkipRules.cannotRun")
     }
 
+    /// Audit TEST-10: the screen tests skip too. Only the picture tools may: they take pictures for the store, the tour
+    /// and the demo video when their folder is set, and are not checks. Any other skip in the screen tests fails here.
+    private static let allowedInTheScreenTests: [String: Int] = [
+        "CalmScreensTourUITests.swift": 1, // the tour pictures (TOUR_SCREENSHOT_DIR, SUGGESTION_SCREENSHOT_DIR), 9 tests
+        "StoreScreenshotsUITests.swift": 1, // the store pictures (STORE_SCREENSHOT_DIR), 4 tests
+        "DemoVideoUITests.swift": 1, // the demo video (DEMO_VIDEO_MARKS), 1 test
+    ]
+
+    func testNoScreenTestSkipsQuietly() throws {
+        let screenTests = testsFolder.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("IndoorAirMapperUITests")
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: screenTests.path) else {
+            throw ReleaseSkipRules.cannotRun("the screen tests are not next to this package")
+        }
+        var found: [String: Int] = [:]
+        for name in names where name.hasSuffix(".swift") {
+            let source = try String(contentsOf: screenTests.appendingPathComponent(name), encoding: .utf8)
+            let count = source.components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+                .map { $0.components(separatedBy: "XCTSkip").count - 1 }
+                .reduce(0, +)
+            if count > 0 { found[name] = count }
+        }
+        XCTAssertEqual(found, Self.allowedInTheScreenTests, "a skip in the screen tests that is not a picture tool")
+    }
+
     func testTheReleaseChecksTurnACannotRunIntoAFailure() {
         XCTAssertTrue(ReleaseSkipRules.isReleaseCheck(environment: ["IAM_RELEASE_CHECK": "1"], markerExists: false))
         XCTAssertTrue(ReleaseSkipRules.isReleaseCheck(environment: [:], markerExists: true))
