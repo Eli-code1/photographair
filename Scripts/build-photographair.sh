@@ -61,8 +61,12 @@ case "$MODE" in
     ;;
   archive)
     # Audit APP-11: the last archive goes aside first, so a failed archive leaves nothing at the path the upload reads.
+    # Review of task 93, F6: one previous archive only; the one before it goes to the Trash, so archives don't pile up.
     if [ -d build/PhotographAir.xcarchive ]; then
-      mv build/PhotographAir.xcarchive "build/PhotographAir-before-$(date +%Y%m%d-%H%M%S).xcarchive"
+      if [ -d build/PhotographAir-previous.xcarchive ]; then
+        mv build/PhotographAir-previous.xcarchive "$HOME/.Trash/PhotographAir-previous-$(date +%Y%m%d-%H%M%S).xcarchive"
+      fi
+      mv build/PhotographAir.xcarchive build/PhotographAir-previous.xcarchive
     fi
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -configuration Release -archivePath build/PhotographAir.xcarchive archive
     ;;
