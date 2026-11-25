@@ -138,10 +138,19 @@ public struct HVACCandidateRoomRules: Sendable {
         let center = candidate.center.simd
         let normal = facing.simd
 
-        if openings.contains(where: { Self.liesOn($0, center) }) {
+        // Audit VENT-12: a door, an opening and a floor length window end at the floor, where a floor register's center
+        // is within a centimeter. The lowest `floorNormalUntrustedHeightMeters` of an opening is left to the floor rules,
+        // so the same register isn't kept or dropped by a millimeter between scans.
+        let isAtFloorHeight = center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters
+        if !isAtFloorHeight, openings.contains(where: { Self.liesOn($0, center) }) {
             return .setAside(.onWindowOrDoor)
         }
-        let isInFurniture = furniture.contains { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }
+        // Audit VENT-13: RoomPlan's box of a table, bed or desk reaches the floor, so a floor register under it with a
+        // grille, or one the vent model saw, is not taken for the furniture.
+        let looksLikeAVent = HVACCandidateSelection.hasGrilleStructure(candidate)
+            || candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumModelSightingsForOutline
+        let isInFurniture = !(isAtFloorHeight && looksLikeAVent)
+            && furniture.contains { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }
         // Task 67: a wall vent behind a sofa stays, although the sofa's box reaches the wall.
         let isBehindFurniture = isInFurniture && isOnAWallBehindFurniture(center, normal: normal)
         if isInFurniture, !isBehindFurniture {

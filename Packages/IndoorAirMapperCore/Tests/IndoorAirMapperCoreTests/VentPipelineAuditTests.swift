@@ -117,3 +117,38 @@ final class BringBackLiftTests: XCTestCase {
         XCTAssertEqual(tracker.liftSuppression(of: union), 2, "the union and its part, not the wall grille beside it")
     }
 }
+
+/// Audit VENT-12 and VENT-13 (task 96): floor registers at the foot of a door, and under furniture.
+final class FloorRegisterRoomRuleTests: XCTestCase {
+    private func register(at center: SIMD3<Float>, grille: Double? = 0.6) -> HVACCandidate {
+        HVACCandidate(
+            center: CodableVector3(center), normal: CodableVector3(x: 0, y: 1, z: 0), widthMeters: 0.25, heightMeters: 0.10,
+            observationCount: 12, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.004, meanGrilleScore: grille,
+            firstSeen: 0, lastSeen: 9, status: .stable
+        )
+    }
+
+    private func isFloor(_ verdict: HVACCandidateRoomVerdict) -> Bool {
+        if case .kept(let place) = verdict, place.surface == .floor { return true }
+        return false
+    }
+
+    func testAFloorRegisterAtTheFootOfADoorIsKeptOnTheFloor() throws {
+        let door = try AirflowTestRooms.verticalSurface(.door, center: SIMD3(0, 1, -2.99), width: 0.9, height: 2, yaw: 0)
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try AirflowTestRooms.standardRoom(extraSurfaces: [door])))
+        for y: Float in [-0.001, 0.001, 0.01] {
+            XCTAssertTrue(isFloor(rules.verdict(for: register(at: SIMD3(0.2, y, -2.94)))), "at \(y) m: not a door knob")
+        }
+        XCTAssertEqual(rules.verdict(for: register(at: SIMD3(0.2, 1.0, -2.98))), .setAside(.onWindowOrDoor), "the door itself still")
+    }
+
+    func testAFloorRegisterUnderATableIsKeptWhenItHasAGrille() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(1, 0.375, 0), size: SIMD3(1.6, 0.75, 0.8))
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try AirflowTestRooms.standardRoom(objects: [table])))
+        XCTAssertTrue(isFloor(rules.verdict(for: register(at: SIMD3(1, 0.01, 0)))), "a grille under the table")
+        var seen = register(at: SIMD3(1.2, 0.01, 0.1), grille: nil)
+        seen.seenByDetector = 3
+        XCTAssertTrue(isFloor(rules.verdict(for: seen)), "seen by the vent model under the table")
+        XCTAssertEqual(rules.verdict(for: register(at: SIMD3(1, 0.01, 0), grille: nil)), .setAside(.onFurniture), "a plain rectangle there is the table's")
+    }
+}
