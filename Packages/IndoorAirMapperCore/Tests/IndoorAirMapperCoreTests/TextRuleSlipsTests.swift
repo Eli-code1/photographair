@@ -20,6 +20,29 @@ final class TextRuleSlipsTests: XCTestCase {
         }
     }
 
+    /// Audit PRES-13, back after the second review of task 99 (M1): a vent that is gone is called a vent, never an
+    /// "HVAC feature", and one answered Not a Vent is named by its button.
+    func testAVentThatIsGoneIsCalledAVent() async throws {
+        let store = InMemoryProjectStore()
+        let bundle = try await DemoClassroom.install(into: store)
+        let editor = AnnotationEditor(store: store, projectID: bundle.project.id, roomID: bundle.room.id)
+        do {
+            try await editor.deleteHVAC(id: UUID())
+            XCTFail("a vent that isn't there can't be deleted")
+        } catch {
+            let message = AnnotateSaveFailure.message(for: error)
+            XCTAssertTrue(message.contains("the vent could not be found."), message)
+            XCTAssertFalse(message.lowercased().contains("feature"), message)
+        }
+        do {
+            _ = try await editor.restoreRejectedCandidate(id: UUID())
+            XCTFail("a vent that was never answered Not a Vent can't be brought back")
+        } catch {
+            let message = AnnotateSaveFailure.message(for: error)
+            XCTAssertTrue(message.contains("the vent answered Not a Vent could not be found."), message)
+        }
+    }
+
     func testAnErrorTheAppHasNoWordsForIsSaidInTheAppsWords() {
         let apple = "World tracking failed with code 102."
         let description = ScanFailureCause.other(apple).scanError.errorDescription ?? ""
