@@ -603,6 +603,7 @@ final class ARSessionManager {
     /// decides, as after an interruption. Nothing can be placed before.
     func beginComeBack(_ roomID: UUID, map: ARWorldMap, record: WorldMapRecord? = nil) {
         guard ARWorldTrackingConfiguration.isSupported else { return }
+        lastLookOfInactiveMomentWatch()
         AppLog.record("ar", "come back: start from the saved map room=\(roomID.uuidString) anchors=\(map.anchors.count) "
             + "marker=\(map.anchors.contains { $0.name == Self.markerName }) \(sessionDescription)")
         heldCapture = nil
@@ -955,6 +956,7 @@ final class ARSessionManager {
             AppLog.ar.notice("World tracking is not supported here. The annotation configuration was not started.")
             return
         }
+        lastLookOfInactiveMomentWatch()
         // A session that delivers no frames does not run, whatever the app believes.
         // After a capture the configuration is always run. Measured on an iPad Pro (M4) with
         // iPadOS 26.5: after a second scan in the same launch the session's configuration
@@ -1318,19 +1320,36 @@ final class ARSessionManager {
         return readsOften ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
     }
 
+    /// Review of task 100, item 3: where a capture ends (Finish runs the annotation configuration; a come back), a watch
+    /// still going gets its last look and ends.
+    private func lastLookOfInactiveMomentWatch() {
+        guard let until = inactiveMomentWatchUntil else { return }
+        watchAfterInactiveMoment(until: until, endsNow: true)
+        inactiveMomentWatchUntil = nil
+    }
+
     /// Audit SCAN-3 (task 100): one read of the watch after a moment the app was inactive during a scan. A newest frame
     /// that grows old means the camera stopped in that moment, and it counts as an interruption, late; frames that
     /// keep coming until the end of the watch mean it kept running.
-    private func watchAfterInactiveMoment(until: TimeInterval) {
+    ///
+    /// Review of task 100, item 3: the watch ends where the capture ends. `endsNow` is that last look, made before the
+    /// app runs the session (a run leaves no new frame for about 0.42 s, which would read as a stall): a stall or a gap
+    /// counts as before, otherwise the camera kept running.
+    private func watchAfterInactiveMoment(until: TimeInterval, endsNow: Bool = false) {
         // A new inactive moment decides this one (`appChangedActivity`).
         guard isAppActive else { return }
+        guard isCapturing else {
+            inactiveMomentWatchUntil = nil
+            AppLog.record("ar", "the capture ended during the watch after an inactive moment, the watch ends \(sessionDescription)")
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         // Review of task 100, item 2: a look later than 0.17 s after the one before (the main thread was held up) can't
         // vouch for the gap, and the moment counts as an interruption (`CameraLiveness.largestGapBetweenLooksSeconds`).
         let previousLook = inactiveMomentLastLook
         inactiveMomentLastLook = now
         guard let verdict = CameraLiveness.verdictWhileWatching(
-            newestFrameTimestamp: session.currentFrame?.timestamp, now: now, until: until, previousLook: previousLook
+            newestFrameTimestamp: session.currentFrame?.timestamp, now: now, until: endsNow ? now : until, previousLook: previousLook
         ) else {
             return
         }
