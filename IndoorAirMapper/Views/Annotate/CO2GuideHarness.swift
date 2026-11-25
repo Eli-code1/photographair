@@ -1,0 +1,135 @@
+import IndoorAirMapperCore
+import SwiftUI
+import simd
+
+#if DEBUG
+/// UI tests only (`-co2GuideHarness`): the CO2 sensor guide's screen pieces over a grey stand-in for the camera, since
+/// the simulator has no camera (task 104, co2-placement-ar-design.md "How to test it"). The real marker, edge arrow and
+/// panel, driven by made-up phases; the real package rules decide the hint, the line and the arrows.
+///
+/// - `-co2GuidePhase far|close|onGreen|offGreen|bestInRoom|floor|placed` (far when left out)
+/// - `-co2GuideSpots N`: how many spots the room has (Another Spot shows with two or more)
+/// - `-co2GuideArrows`: the edge arrow at eight angles round the screen, and one for a spot straight behind
+/// - `-co2GuideLargeText`: Larger Text; `-co2GuideReduceMotion`: the marker changes colour without growing
+enum CO2GuideHarness {
+    static let launchArgument = "-co2GuideHarness"
+    static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+
+    static func value(after argument: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+
+    /// A camera at chest height looking level along -z, for the arrows.
+    static func camera(in size: CGSize) -> ViewCamera {
+        ViewCamera.looking(from: SIMD3(0, 1.3, 0), at: SIMD3(0, 1.3, -1), verticalFOVRadians: .pi / 3,
+                           viewportSize: SIMD2(Float(size.width), Float(size.height)))
+    }
+
+    /// Eight made-up spots round the screen's edge (right, down right, down, ... in 45 degree steps), then one straight
+    /// behind.
+    static func arrowTargets() -> [SIMD3<Float>] {
+        let around: [SIMD3<Float>] = (0..<8).map { step in
+            let angle = Float(step) * .pi / 4
+            return SIMD3(0, 1.3, 0) + SIMD3(cos(angle) * 5, -sin(angle) * 5, -1)
+        }
+        return around + [SIMD3(0.2, 1.0, 3)]
+    }
+}
+
+struct CO2GuideHarnessGate<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if CO2GuideHarness.isRequested {
+            CO2GuideHarnessView()
+        } else {
+            content()
+        }
+    }
+}
+
+private struct CO2GuideHarnessView: View {
+    @State private var phase = CO2GuideHarness.value(after: "-co2GuidePhase") ?? "far"
+    @State private var target = 0
+    private let spots = Int(CO2GuideHarness.value(after: "-co2GuideSpots") ?? "1") ?? 1
+    private let showsArrows = CO2GuideHarness.has("-co2GuideArrows")
+    private let largeText = CO2GuideHarness.has("-co2GuideLargeText")
+    private let reduceMotion = CO2GuideHarness.has("-co2GuideReduceMotion")
+
+    private var stage: CO2GuidePhase.Stage {
+        switch phase {
+        case "close", "floor": return .close
+        case "onGreen", "bestInRoom", "placed": return .onGreen
+        case "offGreen": return .offGreen
+        default: return .far
+        }
+    }
+
+    private var madeUpTarget: MonitorPlacementTarget {
+        MonitorPlacementTarget(position: SIMD3(0, 0.75, -2), alongX: SIMD3(1, 0, 0), objectID: phase == "floor" ? nil : UUID(),
+                               patchIndex: phase == "floor" ? nil : 0, roomMeters: 0.2, areaSquareMeters: 0.3, isBest: true)
+    }
+
+    private var aim: MonitorAim? {
+        let check = MonitorPlacementCheck.check(position: CodableVector3(.zero), statedHeightMeters: nil, geometry: nil, vents: [])
+        switch phase {
+        case "onGreen", "placed":
+            return MonitorAim(look: .good, check: check, nearestZoneID: nil, symbol: SensorSpotText.goodSymbol, line: SensorSpotText.good)
+        case "bestInRoom":
+            return MonitorAim(look: .bestInRoom, check: check, nearestZoneID: nil, symbol: SensorSpotText.goodSymbol, line: SensorSpotText.bestInRoom)
+        case "offGreen":
+            let look = MonitorAim.Look.advice(.fartherFromWindowOrDoor)
+            return MonitorAim(look: look, check: check, nearestZoneID: nil, symbol: SensorSpotText.symbol(for: look, thing: .door),
+                              line: SensorSpotText.line(for: look, thing: .door))
+        default:
+            return nil
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let camera = CO2GuideHarness.camera(in: geometry.size)
+            let pointers = showsArrows ? CO2GuideHarness.arrowTargets().map { EdgePointer.pointer(camera: camera, target: $0) } : []
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.35), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)
+                ForEach(Array(pointers.enumerated()), id: \.offset) { index, pointer in
+                    if let pointer {
+                        CO2GuideEdgeArrow(pointer: pointer, identifier: "annotate.co2Guide.arrow.\(index)")
+                    }
+                }
+                SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: phase == "placed",
+                                reduceMotionOverride: reduceMotion)
+                    .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                VStack(spacing: 8) {
+                    Spacer()
+                    CO2GuidePanel(
+                        hint: CO2GuidePhase.hint(for: stage, target: madeUpTarget), aimLine: nil,
+                        showsAnotherSpot: spots > 1 && phase != "placed", canPlace: phase != "placed",
+                        onCancel: {}, onAnotherSpot: { target = (target + 1) % max(spots, 1) }, onPlace: { phase = "placed" }
+                    )
+                    .padding(.horizontal, 16)
+                    Text(readout(pointers))
+                        .font(.caption.monospaced())
+                        .padding(6)
+                        .background(.black.opacity(0.4))
+                        .foregroundStyle(.white)
+                        .accessibilityIdentifier("co2GuideHarness.readout")
+                }
+                .padding(.bottom, 24)
+            }
+        }
+        .ignoresSafeArea()
+        .dynamicTypeSize(largeText ? .accessibility3 : .large)
+    }
+
+    private func readout(_ pointers: [EdgePointer.Pointer?]) -> String {
+        let line = aim.map { CO2GuidePhase.showsLine(of: $0) ? "shown" : "hidden" } ?? "none"
+        let sides = pointers.map { $0?.side.rawValue ?? "none" }.joined(separator: "|")
+        return "phase=\(phase) stage=\(stage.rawValue) target=\(target) line=\(line) arrows=\(sides)"
+    }
+}
+#endif

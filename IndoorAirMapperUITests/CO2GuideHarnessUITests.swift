@@ -1,0 +1,154 @@
+import XCTest
+
+/// Task 104, the CO2 sensor guide's first version (co2-placement-ar-design.md, "How to test it"): the simulator has
+/// no camera, so the guide's screen pieces run in their harness (`-co2GuideHarness`) with made-up phases: the edge
+/// arrow at eight angles and straight behind, the two hint lines, Another Spot only with two spots, the marker
+/// without a line on the green, Larger Text, Reduce Motion and the VoiceOver labels. Every moment gets a screenshot,
+/// attached and written to CO2GUIDE_SCREENSHOT_DIR when it is set (TEST_RUNNER_ in front of it on the xcodebuild side).
+final class CO2GuideHarnessUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-co2GuideHarness"] + arguments
+        app.launch()
+        XCTAssertTrue(element("co2GuideHarness.readout", in: app).waitUntilExists(timeout: 15), "the harness opens")
+        return app
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func readout(_ app: XCUIApplication) -> String {
+        element("co2GuideHarness.readout", in: app).label
+    }
+
+    private func save(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["CO2GUIDE_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    /// Moments B and C: far away, one line, the plain cross (nothing under the camera is judged), no Another Spot
+    /// with one spot.
+    func testFarAwayTheGuideSaysGoToTheGreenSpotAndJudgesNothing() {
+        let app = launch(["-co2GuidePhase", "far"])
+        XCTAssertEqual(element("annotate.hint", in: app).label, "Go to the green spot")
+        XCTAssertFalse(element("annotate.sensorAim", in: app).exists, "the plain cross, no verdict")
+        XCTAssertFalse(element("annotate.anotherSpot", in: app).exists, "one spot: no Another Spot")
+        XCTAssertEqual(element("annotate.place", in: app).label, "Place Here")
+        XCTAssertFalse(app.staticTexts["Aim at the CO2 sensor"].exists, "the old line is gone")
+        save("co2guide-B-far")
+    }
+
+    /// The edge arrow at eight angles round the screen and for a spot straight behind, each with its VoiceOver side.
+    func testTheEdgeArrowAtEightAnglesAndBehindReadsItsSide() {
+        let app = launch(["-co2GuidePhase", "far", "-co2GuideArrows"])
+        let window = app.windows.firstMatch.frame
+        var labels: [String] = []
+        for index in 0..<9 {
+            let arrow = element("annotate.co2Guide.arrow.\(index)", in: app)
+            XCTAssertTrue(arrow.waitUntilExists(timeout: 5), "arrow \(index)")
+            XCTAssertTrue(window.contains(arrow.frame), "arrow \(index) inside the screen: \(arrow.frame)")
+            XCTAssertFalse(arrow.isHittable && arrow.elementType == .button, "status, not a button")
+            labels.append(arrow.label)
+        }
+        // Right, down right, down, down left, left, up left, up, up right; then straight behind.
+        XCTAssertEqual(labels[0], "Green spot to your right")
+        XCTAssertEqual(labels[4], "Green spot to your left")
+        XCTAssertEqual(labels[2], "Green spot ahead", "below the screen, in front")
+        XCTAssertEqual(labels[6], "Green spot ahead", "above the screen, in front")
+        XCTAssertEqual(labels[8], "Green spot behind you")
+        // Straight behind sits at the bottom middle.
+        let behind = element("annotate.co2Guide.arrow.8", in: app).frame
+        XCTAssertEqual(behind.midX, window.midX, accuracy: 2)
+        XCTAssertGreaterThan(behind.midY, window.midY)
+        save("co2guide-B-arrows")
+    }
+
+    /// Moment D: up close the line changes once, the marker is still the plain cross until the aim rests on a surface.
+    func testUpCloseTheGuideSaysSetTheSensorOnTheGreen() {
+        let app = launch(["-co2GuidePhase", "close"])
+        XCTAssertEqual(element("annotate.hint", in: app).label, "Set the sensor on the green")
+        XCTAssertFalse(element("annotate.sensorAim", in: app).exists)
+        save("co2guide-D-close")
+    }
+
+    /// Moment E: on the green the marker has a check mark and no line; VoiceOver hears "Good spot".
+    func testOnTheGreenTheMarkerHasACheckAndNoLine() {
+        let app = launch(["-co2GuidePhase", "onGreen"])
+        let marker = element("annotate.sensorAim", in: app)
+        XCTAssertTrue(marker.waitUntilExists(timeout: 5))
+        XCTAssertEqual(marker.label, "Good spot")
+        XCTAssertTrue(readout(app).contains("line=hidden"), readout(app))
+        XCTAssertFalse(app.staticTexts["Good spot, place it here"].exists)
+        save("co2guide-E-on-green")
+    }
+
+    /// Moment F: off the green, up close and rested, the amber marker says what to move from.
+    func testOffTheGreenTheMarkerSaysWhatToMoveFrom() {
+        let app = launch(["-co2GuidePhase", "offGreen"])
+        let marker = element("annotate.sensorAim", in: app)
+        XCTAssertTrue(marker.waitUntilExists(timeout: 5))
+        XCTAssertEqual(marker.label, "Farther from the door")
+        XCTAssertTrue(readout(app).contains("line=shown"), readout(app))
+        XCTAssertEqual(element("annotate.hint", in: app).label, "Set the sensor on the green")
+        save("co2guide-F-off-green")
+    }
+
+    /// Moment H: the marked spot of a room with no green says so; one on the floor asks for something table high.
+    func testTheMarkedSpotSaysItIsTheBestAndAFloorSpotAsksForSomethingTableHigh() {
+        let best = launch(["-co2GuidePhase", "bestInRoom"])
+        XCTAssertEqual(element("annotate.sensorAim", in: best).label, "Best spot in this room")
+        XCTAssertTrue(readout(best).contains("line=shown"), readout(best))
+        save("co2guide-H-best-in-room")
+        best.terminate()
+        let floor = launch(["-co2GuidePhase", "floor"])
+        XCTAssertEqual(element("annotate.hint", in: floor).label, "Set it on something table high here")
+        save("co2guide-H-floor")
+    }
+
+    /// Moment I: Another Spot shows only with two spots or more, and moves the guide on.
+    func testAnotherSpotShowsOnlyWithTwoSpotsAndMovesTheGuide() {
+        let app = launch(["-co2GuidePhase", "far", "-co2GuideSpots", "2"])
+        let another = element("annotate.anotherSpot", in: app)
+        XCTAssertTrue(another.waitUntilExists(timeout: 5))
+        XCTAssertEqual(another.label, "Another Spot")
+        XCTAssertTrue(readout(app).contains("target=0"), readout(app))
+        save("co2guide-I-another-spot")
+        another.tap()
+        XCTAssertTrue(QuickWait.until(timeout: 3) { self.readout(app).contains("target=1") }, readout(app))
+        another.tap()
+        XCTAssertTrue(QuickWait.until(timeout: 3) { self.readout(app).contains("target=0") }, "round to the best again")
+    }
+
+    /// Moment G: Place Here, then the check mark; Another Spot goes.
+    func testPlaceHereShowsTheCheckMark() {
+        let app = launch(["-co2GuidePhase", "onGreen", "-co2GuideSpots", "2"])
+        element("annotate.place", in: app).tap()
+        XCTAssertTrue(QuickWait.until(timeout: 3) { self.readout(app).contains("phase=placed") }, readout(app))
+        XCTAssertEqual(element("annotate.sensorAim", in: app).label, "Good spot")
+        XCTAssertFalse(element("annotate.anotherSpot", in: app).exists)
+        save("co2guide-G-placed")
+    }
+
+    /// Larger Text: the hint and the buttons still fit on the screen; Reduce Motion: the same screen, no grow.
+    func testLargerTextAndReduceMotionKeepEverythingOnTheScreen() {
+        let app = launch(["-co2GuidePhase", "offGreen", "-co2GuideSpots", "2", "-co2GuideLargeText", "-co2GuideReduceMotion"])
+        let window = app.windows.firstMatch.frame
+        for identifier in ["annotate.hint", "annotate.place", "annotate.anotherSpot", "annotate.sensorAim"] {
+            let item = element(identifier, in: app)
+            XCTAssertTrue(item.waitUntilExists(timeout: 5), identifier)
+            XCTAssertTrue(window.contains(item.frame), "\(identifier) inside the screen: \(item.frame)")
+        }
+        save("co2guide-larger-text")
+    }
+}

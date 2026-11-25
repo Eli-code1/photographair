@@ -73,6 +73,10 @@ struct AnnotateARView: UIViewRepresentable {
         private var renderedSensorZones: MonitorPlacementZones?
         /// Task b96: when the spots' dashed outlines were drawn, so their dashes move on from there.
         private var sensorOutlinesDrawnAt: TimeInterval = 0
+        /// Task 104, the guide's first version: the chevrons, the pin, the ring and the see-through sensor, under the
+        /// marker anchor.
+        private let co2GuideRenderer = CO2GuideRenderer()
+        private var lastCO2GuideLook: TimeInterval = -.infinity
         private var renderedRevision = -1
         private var renderedPreview: PreviewState?
         private var updateSubscription: (any Cancellable)?
@@ -261,6 +265,7 @@ struct AnnotateARView: UIViewRepresentable {
             sensorZoneRoot?.removeFromParent()
             sensorZoneRoot = nil
             renderedSensorZones = nil
+            co2GuideRenderer.remove()
             // The view is the next screen's already when it isn't restored: what it set stays.
             if restoringTheView { setOcclusion(false) }
             // The view lives on after this screen, so nothing of this screen stays on it.
@@ -303,7 +308,7 @@ struct AnnotateARView: UIViewRepresentable {
         /// Every saved annotation gets a marker from the shared factory (Task 11), placed with
         /// its stored transform exactly.
         private func rebuildMarkers() {
-            for child in markerAnchor.children.map({ $0 }) where child !== previewRoot && child !== sensorZoneRoot {
+            for child in markerAnchor.children.map({ $0 }) where child !== previewRoot && child !== sensorZoneRoot && child.name != CO2GuideRenderer.rootName {
                 child.removeFromParent()
             }
             let annotations = model.annotations
@@ -359,6 +364,7 @@ struct AnnotateARView: UIViewRepresentable {
                 renderedSensorZones = zones
                 sensorZoneRoot?.removeFromParent()
                 sensorZoneRoot = nil
+                if zones == nil { co2GuideRenderer.remove() }
                 if let zones {
                     let root = SensorZoneRenderer.root(for: zones)
                     markerAnchor.addChild(root)
@@ -448,6 +454,7 @@ struct AnnotateARView: UIViewRepresentable {
             if let sensorZoneRoot, !UIAccessibility.isReduceMotionEnabled {
                 SensorZoneRenderer.moveOutlines(in: sensorZoneRoot, seconds: ProcessInfo.processInfo.systemUptime - sensorOutlinesDrawnAt)
             }
+            updateCO2Guide()
             guard let arView else { return }
             let now = ProcessInfo.processInfo.systemUptime
             guard now - lastLabelUpdate > 0.2 else { return }
@@ -458,13 +465,32 @@ struct AnnotateARView: UIViewRepresentable {
             guard let fov = verticalFieldOfView(of: arView) else { return }
             let camera = arView.cameraTransform.translation
             let viewportHeight = Float(arView.bounds.height)
-            for marker in markerAnchor.children where marker !== previewRoot && marker !== sensorZoneRoot {
+            for marker in markerAnchor.children where marker !== previewRoot && marker !== sensorZoneRoot && marker.name != CO2GuideRenderer.rootName {
                 for label in labels(in: marker) {
                     let distance = simd_distance(label.position(relativeTo: nil), camera)
                     let scale = LiveMarkerLabelScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: fov)
                     label.scale = SIMD3<Float>(repeating: scale)
                 }
             }
+        }
+
+        /// Task 104: the guide looks at most 15 times a second (`CO2GuideConstants.ghostLooksPerSecond`) and is drawn
+        /// every frame, only while the sensor is placed, its spots are drawn and the iPad's place is confirmed. The
+        /// camera is handed over in the scan's numbers: the true floor shift taken off, as the aim is.
+        private func updateCO2Guide() {
+            guard let arView, sensorZoneRoot != nil, model.mode == .placingCO2Sensor, let guide = model.co2Guide, markerAnchor.isEnabled else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            if now - lastCO2GuideLook >= 1 / CO2GuideConstants.ghostLooksPerSecond, let fov = verticalFieldOfView(of: arView) {
+                lastCO2GuideLook = now
+                var matrix = arView.cameraTransform.matrix
+                matrix.columns.3.y -= Float(model.sessionManager.trueFloorShiftMeters)
+                let camera = ViewCamera(cameraToWorld: matrix, verticalFOVRadians: fov,
+                                        viewportSize: SIMD2(Float(arView.bounds.width), Float(arView.bounds.height)))
+                model.updateCO2Guide(camera: camera, now: now, reduceMotion: reduceMotion)
+            }
+            co2GuideRenderer.sync(guide, under: markerAnchor, now: now, reduceMotion: reduceMotion,
+                                  reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
         }
 
         private func updateViewCamera(of arView: ARView) {

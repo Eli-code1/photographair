@@ -320,6 +320,13 @@ final class AnnotateModel {
     @ObservationIgnored private var aimWatch = AimWatch()
     /// Task 104: the aim marker's line changes only after the aim held its new state for about half a second.
     @ObservationIgnored private var aimSteadiness = SteadyShown<MonitorAim>.aimMarker()
+    /// Task 104, the guide's first version (co2-placement-ar-design.md): made once the spots are worked out, fed by
+    /// the AR view, nil outside the placing of the CO2 sensor.
+    private(set) var co2Guide: CO2GuideModel?
+    /// Task 104: the aim's verdict before it is steadied, for the guide's own half-second rest (`CO2GuidePhase`).
+    @ObservationIgnored private var rawSensorAim: MonitorAim?
+    /// Task 104: Place Here was tapped; the white ghost shows for half a second before the screen closes.
+    @ObservationIgnored private var co2PlacedTask: Task<Void, Never>?
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
     @ObservationIgnored private var automaticCheck: Task<Void, Never>?
     @ObservationIgnored private var lastCheckEndedAt: TimeInterval?
@@ -507,6 +514,7 @@ final class AnnotateModel {
         spokenLineTask = nil
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
+        co2Guide?.cancel()
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -615,6 +623,9 @@ final class AnnotateModel {
             #endif
             aim = sensorZones.aim(at: point)
         }
+        rawSensorAim = aim
+        // Task 104, the guide: far away the person follows the arrows, so nothing under the camera is judged.
+        if let co2Guide, !co2Guide.judgesTheAim { aim = nil }
         // Task 104: a new line shows once the aim has stayed in it for half a second (`SteadyShown`).
         aim = aimSteadiness.observe(aim, at: ProcessInfo.processInfo.systemUptime)
         guard !(aim?.showsTheSame(as: sensorAim) ?? (sensorAim == nil)) else { return }
@@ -624,6 +635,24 @@ final class AnnotateModel {
             speakTheSensorLine(aim?.line)
         }
         sensorAim = aim
+    }
+
+    /// Task 104, the guide's first version: called by the AR view at most 15 times a second while the sensor is placed
+    /// and the iPad's place is confirmed. `camera` is in the scan's numbers. Only looks: the raycasts here are the
+    /// Place button's (`Raycasting`), and nothing they find is stored.
+    func updateCO2Guide(camera: ViewCamera, now: TimeInterval, reduceMotion: Bool) {
+        guard mode == .placingCO2Sensor, let co2Guide, canPlace else { return }
+        var aimedHit: RaycastHit?
+        if co2Guide.judgesTheAim, case .success(let hit) = raycaster.raycastFromScreenCenter() { aimedHit = hit }
+        if let origin = co2Guide.wantsLiveTop(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            co2Guide.liveTop(hit)
+        }
+        co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
+    }
+
+    /// Task 104: "Another Spot".
+    func anotherCO2Spot() {
+        co2Guide?.anotherSpot()
     }
 
     #if DEBUG
@@ -640,7 +669,10 @@ final class AnnotateModel {
         let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
         roomGeometry = geometry
         markerRevision += 1
-        sensorZones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
+        let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
+        sensorZones = zones
+        co2Guide?.cancel()
+        co2Guide = CO2GuideModel(zones: zones, geometry: geometry)
     }
     #endif
 
@@ -661,6 +693,7 @@ final class AnnotateModel {
             }
             self.sensorZonesTask = nil
             self.sensorZones = zones
+            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry)
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
         }
     }
@@ -921,7 +954,7 @@ final class AnnotateModel {
         case .moving: return AnnotateMarkingTexts.aimAtNewPosition
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
-        case .placingCO2Sensor: return CO2SessionText.aimHint
+        case .placingCO2Sensor: return co2Guide?.hint ?? CO2GuideText.goToSpot
         }
     }
 
@@ -952,6 +985,8 @@ final class AnnotateModel {
     /// `normalizedImagePoint` nil means the screen center (the reticle). The self test passes
     /// other image points through the same code.
     func place(normalizedImagePoint: CGPoint? = nil) {
+        // Task 104: the sensor was placed; its half second of white ghost is no second chance to place.
+        if mode == .placingCO2Sensor, co2Guide?.isPlaced == true { return }
         // The sampled flag and the live frame: a hit taken just after the frame became
         // unverified is refused here, not only at Save.
         guard canPlace, frameSource.positionToken(for: roomID) != nil else {
@@ -1033,8 +1068,20 @@ final class AnnotateModel {
             AppLog.record("sensor", "co2 sensor placed room=\(roomID.uuidString) x=\(hit.position.x) y=\(hit.position.y) z=\(hit.position.z) spot=\"" + spot + "\"")
             placesCO2Sensor?(CodableVector3(hit.position))
             placesCO2Sensor = nil
-            mode = .idle
-            co2SensorPlacementEnded = true
+            // Task 104, the guide: the ghost turns solid white with a check mark for half a second, then the camera
+            // closes and the CO2 page says "Placed with the camera". The place is already handed back.
+            if let co2Guide {
+                co2Guide.placed(at: hit.position)
+                co2PlacedTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard let self, !Task.isCancelled else { return }
+                    self.mode = .idle
+                    self.co2SensorPlacementEnded = true
+                }
+            } else {
+                mode = .idle
+                co2SensorPlacementEnded = true
+            }
         }
         markerRevision += 1
     }
