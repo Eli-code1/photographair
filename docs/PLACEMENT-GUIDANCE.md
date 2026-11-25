@@ -303,11 +303,31 @@ What the camera shows while placing:
 - When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
   1.5 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
   says "Best spot in this room".
-- The aim marker in the middle says "Good spot, place it here" over a good spot, or what to change ("A bit farther
-  from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot was chosen.
+- The aim marker in the middle shows a check mark over a good spot (VoiceOver hears "Good spot"), or what to change
+  ("A bit farther from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot
+  was chosen.
 - The line changes only after the aim has stayed in its new state for half a second (task 104: in build 97 it
   flipped every quarter second between four lines while the owner moved the iPad over a counter).
 - Place Here works wherever it aims.
+- A patch must hold the sensor's footprint (7 by 7 cm) with 1.5 cm to spare; a smaller one is not offered, and if
+  that leaves none, the one marked spot takes over (task 104).
+
+### The guide to the spot (task 104, first version)
+
+The design is co2-placement-ar-design.md in the task folder. Leading with the room, not with words:
+
+| Moment | In the room | On the screen |
+|---|---|---|
+| Far (until 1.6 m from the spot) | chevrons on the floor along a walking path round furniture and through doors, a green pin 45 cm over the spot | an arrow at the screen's edge while the spot is off the screen, "Go to the green spot", the plain cross |
+| Close (until past 2.0 m again) | a ring round the spot that closes as you come nearer, a see-through sensor at its true size on the live surface | "Set the sensor on the green" ("Set it on something table high here" for a spot on the floor) |
+| Aim rested on the green | the see-through sensor follows the aim, green when all of it is on green, grey otherwise | the check mark, no line |
+| Placed | the see-through sensor turns white for half a second | then the CO2 page |
+
+The rules are in the package: `MonitorPlacementTarget` (the point with the most room on a patch, Another Spot's
+order), `SensorSpotGuide` (the path, look ahead, the arrow's aim), `GuideRibbon` (the strip), `EdgePointer` (the
+arrow), `CO2GuidePhase` (the phases and the line), `GuideRing`, `SensorGhost`; the numbers in `CO2GuideConstants`.
+Eli's two open questions are one line each there: Another Spot goes to the next best spot
+(`anotherSpotOrder`), and no sound in this version (`playsSounds`).
 
 ## Changes
 
