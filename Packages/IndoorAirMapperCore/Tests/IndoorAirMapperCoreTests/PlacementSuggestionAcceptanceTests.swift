@@ -34,6 +34,8 @@ final class PlacementSuggestionAcceptanceTests: XCTestCase {
         // it was saved as typed in, `manualEntry`).
         var expected = tapped
         expected.suggestion = PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result).suggestion
+        // Review of task 96, L7: with how far it stands from the spot, here nowhere.
+        expected.suggestion?.offsetFromSuggestedSpot = CodableVector3(x: 0, y: 0, z: 0)
         XCTAssertEqual(try provenance(movedBy: .zero), expected)
         XCTAssertEqual(try provenance(movedBy: .zero).placementMethod, .roomModelTap)
         XCTAssertEqual(try provenance(movedBy: .zero).suggestion?.suggestedByAppConfirmedByUser, true)
