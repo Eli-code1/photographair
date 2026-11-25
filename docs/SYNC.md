@@ -366,7 +366,8 @@ owner's call, the audit said).
 | Wi-Fi, or cellular with the switch on | a 0.6 GB room over a hotspot is a surprise bill |
 | Not in Low Data Mode | the system's own sign that the link is poor |
 | Battery at 20 percent or more, or on power | a scan day is not cut short by sending |
-| No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds |
+| No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds. Task 88 (code audit SYNC-6): a run already under way stops before its next file or batch when a camera screen opens (`SyncPolicy.holdDuringARun`), and looks again after it |
+| Not a phone's hotspot, unless Use Cellular is on | task 88 (code audit SYNC-7): iOS marks a hotspot as expensive though it is Wi-Fi to the iPad; every request, the background uploads too, carries `allowsExpensiveNetworkAccess` from the same switch |
 
 It runs at launch, when a room changed (5 seconds after the last save, so also after a scan), when the app comes to
 the front, and when the connection changes. There is no Sync now button any more. After a failure it tries again after 1 minute,
@@ -381,6 +382,17 @@ mid-run, the engine asks the system for a little time (`UIApplication.beginBackg
 cancelled: the request in flight stops with no answer, every file answered before is in the record, and the next run
 (when the app comes to the front) goes on from there. Task 90: and while the iPad charges on Wi-Fi with the app
 closed, see "While the iPad charges" below.
+
+### More from the code audit of 2026-11-24 (task 88)
+
+| Finding | What changed |
+|---|---|
+| H2: two "no" answers in a row lost the start of the off time | `SyncOffState.offSince` keeps when sending first went off (`sync.offSince` with the answer); a second "no" keeps it and a "yes" walks from it. Needed before policy version 4 asks everyone again. An install that already said no twice before this build has lost the first date: nothing can bring it back |
+| H15: the app's state was built before a locked iPad's data could be read | `AppEnvironmentHolder` builds it only once the iPad's own ID is known (`ProtectedDataRule`), else on `protectedDataDidBecomeAvailableNotification` or the first screen; a background task finds no engine then and does nothing. Nothing is sent without the iPad's own ID ("unknown-device" never becomes a folder at the lab). Needs one try on an iPad: restart, leave it locked, unlock, open the app |
+| SYNC-5, APP-2: a Debug build with the real key sent from test stores | only the live store, the UI tests' stub and the check against the lab use the key (`SyncDebugRule`) |
+| APP-3, SYNC-13: the made up demo project went to the lab | it stays on the iPad (`SyncPlan.isTheDemo`); only the check against the lab sends it |
+| SYNC-8: one refused file stopped every later room for good | a file the lab refuses (400, 409, 413, 507 and the like) is set aside for the launch with a longer wait each time (15 minutes, an hour, 6 hours, a day, `SyncRefusedFiles`), and the walk goes on |
+| SYNC-9: a "duplicate" refusal counted as delivered for every list | only for the lists keyed by a column of their own (Pictures, Devices, Uploads) |
 
 ## What is sent, in what order (`SyncPlan`, `SyncManifest`)
 
