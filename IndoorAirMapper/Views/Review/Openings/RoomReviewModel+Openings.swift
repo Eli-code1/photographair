@@ -46,12 +46,13 @@ extension RoomReviewModel {
     func setOpeningState(_ state: SurfaceOpeningState, for item: RoomOpeningItem) async {
         guard state != item.resolved.state, let editor = openingsState.editor else { return }
         let now = Date()
-        let entry = OpeningStateLogEntry.change(
-            target: .surface(item.id), targetName: item.name, surfaceKind: item.kind,
-            from: item.resolved.state.rawValue, to: state.rawValue, occurredAt: now, recordedAt: now, source: .user
-        )
+        // Audit REV-17: the change is made from the log as it is stored at that moment, not from the button's item, so
+        // a second quick tap neither repeats the change nor records a wrong "from".
+        let surface = item.surface, room = room, name = item.name
         do {
-            try await editor.record(entry)
+            try await editor.record(making: { log in
+                OpeningStateChange.entries(setting: surface, named: name, to: state, room: room, log: log, at: now)
+            })
         } catch {
             AppLog.persistence.error("Door or window state not saved: \(error.localizedDescription, privacy: .public)")
             errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."

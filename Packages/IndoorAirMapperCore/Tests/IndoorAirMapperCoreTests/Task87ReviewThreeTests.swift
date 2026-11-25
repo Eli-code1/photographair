@@ -146,3 +146,22 @@ final class Task87ReviewThreeTests: XCTestCase {
         XCTAssertEqual(simd_dot(AnnotationEditor.turned(old, from: old, to: new), new), 1, accuracy: 1e-4, "the facing itself lands on the new one")
     }
 }
+
+/// Audit REV-17 (task 96): a door's state set from the stored log.
+final class OpeningStateChangeTests: XCTestCase {
+    func testTwoQuickTapsRecordOneChangeWithTheRightFrom() async throws {
+        let store = InMemoryProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "P", date: OpeningTestRooms.start))
+        let room = try await store.createRoom(projectID: project.id, name: "R")
+        let door = try AirflowTestRooms.verticalSurface(.door, center: SIMD3(0, 1, -2), width: 0.9, height: 2, yaw: 0, doorIsOpen: false)
+        let editor = OpeningStateEditor(store: store, projectID: project.id, roomID: room.id)
+        let now = OpeningTestRooms.start
+        for _ in 0..<2 {
+            try await editor.record(making: { OpeningStateChange.entries(setting: door, named: "Door 1", to: .open, room: nil, log: $0, at: now) })
+        }
+        try await editor.record(making: { OpeningStateChange.entries(setting: door, named: "Door 1", to: .partiallyOpen, room: nil, log: $0, at: now) })
+        let entries = await editor.current.entries
+        XCTAssertEqual(entries.count, 2, "the second tap on Open records nothing")
+        XCTAssertEqual(entries.map(\.oldValue), [SurfaceOpeningState.closed.rawValue, SurfaceOpeningState.open.rawValue])
+    }
+}
