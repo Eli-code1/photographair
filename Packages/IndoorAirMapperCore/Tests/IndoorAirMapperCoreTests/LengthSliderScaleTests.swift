@@ -4,7 +4,8 @@ import XCTest
 final class LengthSliderScaleTests: XCTestCase {
     func testRangeAndStepAreTheBriefsValues() {
         XCTAssertEqual(LengthSliderScale.minimumCentimeters, 5)
-        XCTAssertEqual(LengthSliderScale.maximumCentimeters, 150)
+        // Audit PRES-11: slot diffusers of 1.8 to 2.4 m are common, so the sliders reach 3 m (150 cm until task 96).
+        XCTAssertEqual(LengthSliderScale.maximumCentimeters, 300)
         XCTAssertEqual(LengthSliderScale.stepCentimeters, 1)
     }
 
@@ -30,16 +31,18 @@ final class LengthSliderScaleTests: XCTestCase {
 
     func testClampingKeepsTheSliderInRange() {
         XCTAssertEqual(LengthSliderScale.clamped(2), 5)
-        XCTAssertEqual(LengthSliderScale.clamped(400), 150)
+        XCTAssertEqual(LengthSliderScale.clamped(400), 300)
         XCTAssertEqual(LengthSliderScale.clamped(61), 61)
     }
 
     func testSteppingMovesOneCentimeterAndStaysInRange() {
         XCTAssertEqual(LengthSliderScale.stepped(61, by: 1), 62)
         XCTAssertEqual(LengthSliderScale.stepped(61, by: -1), 60)
-        XCTAssertEqual(LengthSliderScale.stepped(150, by: 1), 150)
+        XCTAssertEqual(LengthSliderScale.stepped(180, by: -1), 179, "a 1.80 m slot diffuser steps by one centimeter")
+        XCTAssertEqual(LengthSliderScale.stepped(300, by: 1), 300)
         XCTAssertEqual(LengthSliderScale.stepped(5, by: -1), 5)
-        XCTAssertEqual(LengthSliderScale.stepped(200, by: 1), 150, "A stored size above the range steps from the end of the slider.")
+        XCTAssertEqual(LengthSliderScale.stepped(320, by: -1), 319, "a stored size above the range steps from where it is")
+        XCTAssertEqual(LengthSliderScale.stepped(320, by: 1), 320)
     }
 
     func testTextShownAndSpoken() {
