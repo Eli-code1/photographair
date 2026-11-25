@@ -109,4 +109,25 @@ final class RoomVolumeTests: XCTestCase {
         let dimensions = try XCTUnwrap(room(surfaces).dimensions)
         XCTAssertEqual(try XCTUnwrap(dimensions.heightMeters), 3, accuracy: 0.001)
     }
+
+    /// Review of task 92, L1: walls joined into a crossed shape (a wrong pick near a pillar) gave a far too small area.
+    func testACrossedLoopIsNotTrusted() throws {
+        let walls = try [
+            AlcoveTestRoom.wall(SIMD2(0, 0), SIMD2(6, 6)), AlcoveTestRoom.wall(SIMD2(6, 6), SIMD2(6, 0)),
+            AlcoveTestRoom.wall(SIMD2(6, 0), SIMD2(0, 6)), AlcoveTestRoom.wall(SIMD2(0, 6), SIMD2(0, 0)),
+        ]
+        XCTAssertNil(RoomWallLoop(walls: walls))
+        let dimensions = try XCTUnwrap(room(walls + [AlcoveTestRoom.floor(minimum: SIMD2(0, 0), maximum: SIMD2(6, 6))]).dimensions)
+        XCTAssertEqual(try XCTUnwrap(dimensions.floorAreaSquareMeters), 36, accuracy: 0.01)
+        XCTAssertTrue(dimensions.volumeIsApproximate)
+    }
+
+    func testALoopUnderAQuarterOfTheFloorIsNotTrusted() throws {
+        let tiny: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(1.5, 0), SIMD2(1.5, 1.5), SIMD2(0, 1.5)]
+        var surfaces = try zip(tiny, tiny.dropFirst() + [tiny[0]]).map { try AlcoveTestRoom.wall($0, $1) }
+        surfaces.append(try AlcoveTestRoom.floor(minimum: SIMD2(0, 0), maximum: SIMD2(8, 6)))
+        let dimensions = try XCTUnwrap(room(surfaces).dimensions)
+        XCTAssertEqual(try XCTUnwrap(dimensions.floorAreaSquareMeters), 48, accuracy: 0.01)
+        XCTAssertTrue(dimensions.volumeIsApproximate)
+    }
 }

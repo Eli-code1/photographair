@@ -89,9 +89,14 @@ public extension RoomGeometry {
         let walls = surfaces.filter { $0.kind == .wall }
         let wallHeight = floorY.flatMap { RoomWallLoop.height(walls: walls, floorY: $0) }
         let height: Double? = wallHeight?.meters
-        let loop = RoomWallLoop(walls: walls)
-
         let floorSurfaces = surfaces.filter { $0.kind == .floor }
+        let rectangles = floorSurfaces.reduce(0) { $0 + Double($1.dimensions.x) * Double($1.dimensions.y) }
+        // Review of task 92, L1: a loop far smaller than the floor (or the box around the walls) isn't the room's.
+        let loop = RoomWallLoop(walls: walls).flatMap { found -> RoomWallLoop? in
+            let around = floorSurfaces.isEmpty ? width * length : rectangles
+            return found.areaSquareMeters >= max(RoomWallLoop.smallestAreaSquareMeters, RoomWallLoop.smallestShareOfTheFloor * around) ? found : nil
+        }
+
         let floorArea: Double
         var isApproximate = wallHeight?.isRough ?? false
         if floorSurfaces.isEmpty {
@@ -99,7 +104,6 @@ public extension RoomGeometry {
             floorArea = loop?.areaSquareMeters ?? width * length
             isApproximate = true
         } else {
-            let rectangles = floorSurfaces.reduce(0) { $0 + Double($1.dimensions.x) * Double($1.dimensions.y) }
             // The floor can't be larger than its walls, nor the walls than the floor RoomPlan saw.
             floorArea = loop.map { min($0.areaSquareMeters, rectangles) } ?? rectangles
             if loop == nil { isApproximate = true }

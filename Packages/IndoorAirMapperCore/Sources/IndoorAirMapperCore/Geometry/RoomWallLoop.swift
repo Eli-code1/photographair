@@ -12,6 +12,10 @@ struct RoomWallLoop: Equatable, Sendable {
     /// A wall under half the tallest wall's height above the floor is a half wall (a counter of 1.1 m in a 3 m room
     /// is one; the low side of a sloped ceiling, 2.4 m against 4 m, is not).
     static let halfWallShare: Float = 0.5
+    /// A loop under this share of the floor's rectangle (or under `smallestAreaSquareMeters`) isn't trusted: a wall
+    /// loop that small inside a scanned floor is walls of something in the room, not of the room.
+    static let smallestShareOfTheFloor = 0.25
+    static let smallestAreaSquareMeters = 1.0
 
     /// The floor area inside the loop, in square meters.
     var areaSquareMeters: Double
@@ -50,6 +54,8 @@ struct RoomWallLoop: Equatable, Sendable {
         }
         guard simd_distance(end, start) <= Self.joinMeters else { return nil }
         corners.append(Self.corner(previous, feet[0]))
+        // Review of task 92, L1: a wrong pick near a pillar can still close, crossed; its area means nothing.
+        guard !Self.crossesItself(corners) else { return nil }
         // The shoelace formula, in doubles.
         var twice = 0.0
         for index in corners.indices {
@@ -70,6 +76,23 @@ struct RoomWallLoop: Equatable, Sendable {
         let along = (offset.x * b.y - offset.y * b.x) / denominator
         let crossing = incoming.0 + along * a
         return simd_distance(crossing, middle) <= joinMeters ? crossing : middle
+    }
+
+    /// Two edges that aren't neighbors cross.
+    static func crossesItself(_ corners: [SIMD2<Float>]) -> Bool {
+        let count = corners.count
+        guard count > 3 else { return false }
+        func edge(_ index: Int) -> (SIMD2<Float>, SIMD2<Float>) { (corners[index], corners[(index + 1) % count]) }
+        func side(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ point: SIMD2<Float>) -> Float {
+            (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
+        }
+        for first in 0..<(count - 2) {
+            for second in (first + 2)..<count where !(first == 0 && second == count - 1) {
+                let (a, b) = edge(first), (c, d) = edge(second)
+                if side(a, b, c) * side(a, b, d) < 0, side(c, d, a) * side(c, d, b) < 0 { return true }
+            }
+        }
+        return false
     }
 
     /// The room's height for its volume, from the walls' tops above `floorY`: the tallest when they agree within
