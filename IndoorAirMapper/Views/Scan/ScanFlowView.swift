@@ -92,6 +92,9 @@ struct ScanFlowView: View {
                     onFinishQuestion: { model.recordFinishQuestion() },
                     onFinishAnswer: { model.answerFinishQuestion(finishesAnyway: $0) },
                     showsPrivacyNote: savesPictures(model),
+                    isStartingCamera: { _ in
+                        ScanCameraStart.showsSpinner(isCapturing: model.phase == .starting || model.phase == .capturing, captureHasStarted: model.captureHasStarted)
+                    },
                     onCancel: { leave(model) },
                     onFinish: { model.finish() }
                 )

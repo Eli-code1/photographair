@@ -41,6 +41,7 @@ public enum AppMessagePlace: String, Sendable, CaseIterable {
 /// Every message that the package makes, with its kind. No default in `kind`: a new message
 /// without a kind does not compile.
 public enum AppMessage: String, Sendable, CaseIterable {
+    case captureCameraStarting
     case capturePlaceLost, captureGettingReady, captureMoveSlowly, captureMoreDetail, captureHardlySeen
     case captureFinishHint, captureFinishQuestion, captureLookUp
 
@@ -179,7 +180,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventsMarkedWaiting,
              .statusLowStorage:
             return .shouldKnow
-        case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
+        case .captureCameraStarting, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
              .captureLookUp,
              .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
              .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
@@ -296,7 +297,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     public var place: AppMessagePlace {
         switch self {
-        case .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
+        case .captureCameraStarting, .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
              .captureFinishHint, .captureFinishQuestion, .captureLookUp:
             return .captureScreen
         case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
@@ -407,6 +408,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     public var texts: [String] {
         switch self {
         case .capturePlaceLost: return [PositionSensingAdvice.placeLost]
+        case .captureCameraStarting: return [ScanCameraStart.text]
         case .captureGettingReady: return [PositionSensingAdvice.gettingReady]
         case .captureMoveSlowly: return [PositionSensingAdvice.moveSlowly]
         case .captureMoreDetail: return [PositionSensingAdvice.moreDetail]

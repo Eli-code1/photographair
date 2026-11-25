@@ -28,6 +28,8 @@ struct ScanCaptureView: View {
     var onFinishAnswer: (Bool) -> Void = { _ in }
     /// False only when both Diagnostics switches that save pictures are off (`ScanPrivacyNote`).
     var showsPrivacyNote = true
+    /// Task 89: true until RoomPlan says the capture is running (`ScanCameraStart`).
+    var isStartingCamera: (Date) -> Bool = { _ in false }
     let onCancel: () -> Void
     let onFinish: () -> Void
 
@@ -59,6 +61,11 @@ struct ScanCaptureView: View {
                             .keptClearOfVentBadges()
                     }
                     Spacer()
+                    // Task 89: the camera can take seconds to start the first time; the screen says so meanwhile.
+                    if !isProcessing, isStartingCamera(timeline.date) {
+                        startingIndicator
+                        Spacer()
+                    }
                     VStack(spacing: 12) {
                         if isProcessing {
                             processingIndicator
@@ -119,6 +126,20 @@ struct ScanCaptureView: View {
         .buttonBorderShape(.capsule)
         .background(.clear)
         .tint(.white)
+    }
+
+    private var startingIndicator: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .tint(.white)
+            Text(ScanCameraStart.text)
+        }
+        .font(.headline)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.black.opacity(0.6), in: Capsule())
+        .accessibilityIdentifier("scan.cameraStartingIndicator")
     }
 
     private var processingIndicator: some View {
