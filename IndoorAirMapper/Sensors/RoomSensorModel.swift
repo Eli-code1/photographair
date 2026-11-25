@@ -56,7 +56,7 @@ import Observation
     /// What the sensors said after setup: an advertisement may still carry the old interval.
     @ObservationIgnored private var preparedIntervals: [String: Int] = [:]
     /// Audit CO2UI-13: the interval a sensor gave over the connection, kept even when its setup wasn't done.
-    @ObservationIgnored private var reportedIntervals: [String: Int] = [:]
+    @ObservationIgnored private(set) var reportedIntervals: [String: Int] = [:]
     /// Audit CO2UI-13: failed setups per sensor, for the sheet's line.
     private(set) var failedSetups: [String: Int] = [:]
     @ObservationIgnored private var roomScreenShows = false

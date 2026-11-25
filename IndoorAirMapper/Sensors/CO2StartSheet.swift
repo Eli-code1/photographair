@@ -187,7 +187,7 @@ struct CO2StartSheet: View {
             }
         } else if let sensor, model.setupFailed == sensor.id {
             Section {
-                StatusLine(mark: .info, headline: CO2SessionText.setupNotDoneLine(failedTries: model.failedSetups[sensor.id] ?? 1), identifier: "co2.start.setupNotDone")
+                StatusLine(mark: .info, headline: CO2SessionText.setupNotDoneLine(failedTries: model.failedSetups[sensor.id] ?? 1, reportedIntervalSeconds: model.reportedIntervals[sensor.id] ?? sensor.intervalSeconds), identifier: "co2.start.setupNotDone")
                     .plainLine()
             }
             .listSectionSpacing(.compact)

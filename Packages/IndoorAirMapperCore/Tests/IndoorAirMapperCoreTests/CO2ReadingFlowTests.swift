@@ -321,4 +321,12 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 5), CO2SessionText.setupMayNeedUpdate)
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.setupMayNeedUpdate))
     }
+
+    /// Review of task 93, F4: a sensor still logging every 5 minutes gives no air exchange, so the line says so.
+    func testTheSecondFailureSaysWhenTheReadingGivesNoAirExchange() {
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 2, reportedIntervalSeconds: 300), CO2SessionText.setupMayNeedUpdateNoAir)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 2, reportedIntervalSeconds: 60), CO2SessionText.setupMayNeedUpdate)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 1, reportedIntervalSeconds: 300), CO2SessionText.setupNotDone)
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.setupMayNeedUpdateNoAir))
+    }
 }
