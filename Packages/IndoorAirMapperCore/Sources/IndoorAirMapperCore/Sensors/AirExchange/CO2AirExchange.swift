@@ -121,7 +121,8 @@ public enum CO2AirExchange {
         // for the people named was set aside as breath. The page asks whether more people were there; nothing is
         // guessed. Review 2, M1: only here, for the finished reading's chosen fall, never in the method on one fall,
         // which the running look also reads.
-        if best != nil, !chosen.hasRate, AirExchangeScreening.morePeopleLikely(all, room: room, setAsides: chosen.setAsides) {
+        if let best, !chosen.hasRate,
+           AirExchangeScreening.morePeopleLikely(all, room: room, setAsides: chosen.setAsides, fallFrom: best.from, fallUntil: best.until ?? end) {
             chosen.reasons.insert(.morePeopleLikely, at: 0)
         }
         // Fix round 1 (the review's I4): the rise needs people in the room. With nobody named on the form it isn't read.

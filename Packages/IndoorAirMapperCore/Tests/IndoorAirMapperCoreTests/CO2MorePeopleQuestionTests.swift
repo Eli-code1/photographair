@@ -102,6 +102,48 @@ final class CO2MorePeopleQuestionTests: XCTestCase {
         XCTAssertFalse(AirExchangeScreening.morePeopleLikely(readings, room: AirExchangeScreening.Room(volumeCubicMeters: 40, people: 1, monitorNearPeople: false)))
     }
 
+    // MARK: Review 2, M2: only a climb the people named couldn't make, and only beside the fall
+
+    /// One person at a desk beside the sensor for 30 minutes in a 40 m3 office at 2 air changes an hour, correctly
+    /// named: their breath lifts the sensor about 200 ppm within a minute while the room's own level climbs about 150
+    /// ppm over the half hour. The review worked it by hand.
+    private func deskVisit() -> [AirExchangeReading] {
+        var excess = 0.0
+        let perPerson = 0.0053e-3 * 60 / 40 * 1e6
+        return (-40..<260).map { minute in
+            let there = minute >= 0 && minute < 30
+            excess += (there ? perPerson : 0) - 2.0 / 60 * excess
+            let plume = there ? 200.0 : 0
+            return AirExchangeReading(time: t0.addingTimeInterval(Double(minute) * 60), ppm: (420 + excess + plume + sin(Double(minute) * 1.7) * 3).rounded(), temperatureCelsius: 21)
+        }
+    }
+
+    func testOnePersonAtADeskBesideTheSensorIsNoQuestion() {
+        let readings = deskVisit()
+        let named = room(40, named: 1)
+        XCTAssertTrue(AirExchangeScreening.setAsides(readings, room: named).contains { $0.reason == .breathNearMonitor },
+                      "the plume is set aside as breath, so the question is really being judged")
+        XCTAssertFalse(AirExchangeScreening.morePeopleLikely(readings, room: named))
+        let result = CO2AirExchange.result(session: session(), minutes: minutes(readings), air: form(named: 1, leftAt: 30), volumeCubicMeters: 40, placement: nil)
+        XCTAssertFalse(result.reasons.contains(.morePeopleLikely), "\(result.reasons)")
+    }
+
+    /// An unmarked meeting of 20 in the morning, then one person for half an hour in the afternoon and a short fall
+    /// after they leave, the only departure on the form. The meeting says nothing about the afternoon's fall.
+    func testAMorningMeetingDoesNotAskAboutAnUnrelatedAfternoonFall() {
+        var excess = 0.0
+        let perPerson = 0.0053e-3 * 60 / 200 * 1e6
+        let readings = (-40..<320).map { minute -> AirExchangeReading in
+            let people = minute >= 0 && minute < 50 ? 20.0 : (minute >= 240 && minute < 270 ? 1 : 0)
+            excess += people * perPerson - 3.0 / 60 * excess
+            return AirExchangeReading(time: t0.addingTimeInterval(Double(minute) * 60), ppm: (420 + excess + sin(Double(minute) * 1.7) * 3).rounded(), temperatureCelsius: 21)
+        }
+        XCTAssertTrue(AirExchangeScreening.morePeopleLikely(readings, room: room(200, named: 1)), "the meeting alone would ask")
+        let result = CO2AirExchange.result(session: session(run: 360), minutes: minutes(readings, run: 360), air: form(named: 1, leftAt: 270), volumeCubicMeters: 200, placement: nil)
+        XCTAssertFalse(result.hasRate)
+        XCTAssertFalse(result.reasons.contains(.morePeopleLikely), "\(result.reasons)")
+    }
+
     func testTheQuestionIsACalmMessageWithAKind() {
         XCTAssertEqual(AppMessage.roomCO2MorePeople.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.roomCO2MorePeople.texts, [AirExchangeText.morePeopleLine])

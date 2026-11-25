@@ -210,16 +210,29 @@ public enum AirExchangeScreening {
     }
 
     /// Audit SENS-2: a breath plume rises in a few minutes; people filling a room raise it for as long as they stay. A
-    /// stretch set aside as breath whose level took this long to climb from a tenth to nine tenths of its rise is
-    /// people, more than were named.
+    /// stretch set aside as breath whose level took this long to climb from a tenth to nine tenths of its rise, and
+    /// climbed faster than the people named could make it (`morePeopleLikely`), is people, more than were named.
     static let peopleRiseMinutes = 15.0
 
     /// Whether a stretch set aside as breath near the monitor rose the way a room full of people does: more people
-    /// were likely in the room than were named. `setAsides`: the screening already worked out, when there is one.
+    /// were likely in the room than were named. Both must hold: the level took `peopleRiseMinutes` or more to climb
+    /// from a tenth to nine tenths of its rise (a plume does it in a few), and from half to nine tenths it climbed on
+    /// average faster than the people named could make the room rise (`breathCeilingPPMPerMinute`; review 2, M2: one
+    /// person at a desk beside the sensor jumps it at once, then the room's own climb is slow, well under the ceiling).
+    /// `setAsides`: the screening already worked out, when there is one. `fallFrom` and `fallUntil`: the fall that gave
+    /// no answer; only a stretch that overlaps it counts (review 2, M2: a morning meeting says nothing about an
+    /// afternoon fall).
     public static func morePeopleLikely(_ readings: [AirExchangeReading], room: Room, loggingIntervalSeconds: Double = 60,
-                                        setAsides known: [AirExchangeSetAside]? = nil) -> Bool {
-        let breath = (known ?? setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)).filter { $0.reason == .breathNearMonitor }
+                                        setAsides known: [AirExchangeSetAside]? = nil, fallFrom: Date? = nil, fallUntil: Date? = nil) -> Bool {
+        guard let volume = room.volumeCubicMeters, volume > 0 else { return false }
+        let breath = (known ?? setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)).filter { stretch in
+            guard stretch.reason == .breathNearMonitor else { return false }
+            if let fallFrom, stretch.end < fallFrom { return false }
+            if let fallUntil, stretch.start > fallUntil { return false }
+            return true
+        }
         guard !breath.isEmpty else { return false }
+        let ceiling = breathCeilingPPMPerMinute(people: room.people, volumeCubicMeters: volume, monitorNearPeople: room.monitorNearPeople)
         let kept = present(readings.sorted { $0.time < $1.time })
         return breath.contains { stretch in
             let inside = kept.filter { $0.time >= stretch.start && $0.time <= stretch.end }
@@ -228,8 +241,13 @@ public enum AirExchangeScreening {
             guard let peak = smooth.indices.max(by: { smooth[$0] < smooth[$1] }), let base = smooth[...peak].min(), smooth[peak] > base else { return false }
             let rise = smooth[peak] - base
             guard let low = smooth[...peak].firstIndex(where: { $0 >= base + 0.1 * rise }),
+                  let half = smooth[...peak].firstIndex(where: { $0 >= base + 0.5 * rise }),
                   let high = smooth[...peak].firstIndex(where: { $0 >= base + 0.9 * rise }) else { return false }
-            return inside[high].time.timeIntervalSince(inside[low].time) >= peopleRiseMinutes * 60
+            guard inside[high].time.timeIntervalSince(inside[low].time) >= peopleRiseMinutes * 60 else { return false }
+            let climbMinutes = inside[high].time.timeIntervalSince(inside[half].time) / 60
+            // Half and nine tenths crossed together: a jump, not a room filling.
+            guard climbMinutes > 0 else { return false }
+            return (smooth[high] - smooth[half]) / climbMinutes > ceiling
         }
     }
 
