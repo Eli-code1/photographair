@@ -61,7 +61,14 @@ struct IndoorAirMapperApp: App {
                     AppRoot(environment: environment, router: router) { rootView }
                 } else {
                     Color(.systemBackground)
-                        .onAppear { holder.buildIfReady(protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable) }
+                        // Review H: iOS may give the iPad's ID a moment after the app shows; look again every second.
+                        .task {
+                            while holder.environment == nil, !Task.isCancelled {
+                                holder.buildIfReady(protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable)
+                                if holder.environment != nil { break }
+                                try? await Task.sleep(for: .seconds(1))
+                            }
+                        }
                 }
             }
             .preferredColorScheme(Self.uiTestColorScheme)
