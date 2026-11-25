@@ -536,4 +536,18 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertEqual(direction.y, -0.6, accuracy: 1e-4, "still out and down")
         XCTAssertEqual(direction.x, -0.8, accuracy: 1e-4, "out of the east wall")
     }
+
+    // MARK: Review 2, L4. A supply with no surface is said to blow straight down, as it is drawn
+
+    func testASupplyWithNoSurfaceIsSaidToBlowStraightDown() throws {
+        let roomID = PlacementTestRooms.roomID
+        let noSurface = try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 2.9, -2), surfaceNormal: nil)
+        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(3, 0.3, -2.9), surfaceNormal: SIMD3(0, 0, 1))
+        let result = PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: [noSurface, returnVent]),
+            samplerKind: "Apollo", now: PlacementTestRooms.date
+        )
+        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so it was taken as blowing straight down."), result.notKnown.joined(separator: "\n"))
+        XCTAssertEqual(result.ventLine, "Set which way the air blows for better spots.")
+    }
 }

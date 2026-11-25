@@ -60,6 +60,8 @@ struct PlacementLabeledVent: Sendable {
     let knownDischargeDirections: [SIMD3<Float>]
     /// Audit H14: no direction or pattern was given, so the throw is the airflow picture's (straight out of its face).
     var directionIsAssumed = false
+    /// Review 2, L4: with no surface facing, the assumed throw is straight down (as the airflow picture draws it).
+    var assumedThrowIsDown = false
 }
 
 /// The scanned room reduced to what the placement facts measure. Built once per request.
@@ -124,6 +126,7 @@ struct PlacementGeometry: Sendable {
                     measuredDirection: chosen, knownDischargeDirections: mayBeSupply ? AirflowVents.dischargeDirections(for: asSupply) : []
                 )
                 labeled.directionIsAssumed = mayBeSupply && VentDischargeDirections.directions(for: asSupply).isEmpty && !fromPattern
+                labeled.assumedThrowIsDown = AirflowVents.unit(vent.surfaceNormal?.simd) == nil
                 return labeled
             }
         let placed = annotations.samplers.filter { SpatialMath.isFinite($0.transform.position) }

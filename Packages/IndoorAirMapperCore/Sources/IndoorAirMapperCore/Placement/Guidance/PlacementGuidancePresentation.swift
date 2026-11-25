@@ -13,8 +13,8 @@ extension PlacementGuidanceResult {
         if noVentsMarked { return "Mark the vents for better spots." }
         // Audit H14: a type or a direction the spots had to assume is asked for too.
         let typeMissing = notKnown.contains(PlacementGuidanceAdvisor.noSupplySentence) || notKnown.contains(PlacementGuidanceAdvisor.noReturnSentence)
-            || notKnown.contains { $0.hasPrefix("The type of ") && $0.hasSuffix("was taken as a supply blowing straight out of its face.") }
-        let directionMissing = notKnown.contains { $0.hasPrefix("Which way ") && $0.hasSuffix("was taken as blowing straight out of its face.") }
+            || notKnown.contains { $0.hasPrefix("The type of ") && $0.contains("isn't set, so it was taken as a supply blowing") }
+        let directionMissing = notKnown.contains { $0.hasPrefix("Which way ") && $0.contains("blows isn't set, so it was taken as blowing") }
         switch (typeMissing, directionMissing) {
         case (true, true): return "Set the vent types and which way the air blows for better spots."
         case (true, false): return "Set the vent types for better spots."
