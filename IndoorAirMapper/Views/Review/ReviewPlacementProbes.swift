@@ -65,9 +65,19 @@ struct ReviewPlacementProbeLayer: View {
                     }
                     .buttonStyle(.bordered)
                     .font(.caption)
-                    Button("Look Up From Inside") { lookUpFromInside() }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("review.debug.lookUpFromInside")
+                    HStack {
+                        Button("Look Up From Inside") { lookUpFromInside() }
+                            .accessibilityIdentifier("review.debug.lookUpFromInside")
+                        // Task 103: the room from outside its far walls and from inside its far corner, to judge
+                        // what shows through the see-through walls.
+                        Button("Outside Back") { lookAtRoom(fromInside: false) }
+                            .accessibilityIdentifier("review.debug.lookFromOutsideBack")
+                        Button("Far Corner") { lookAtRoom(fromInside: true) }
+                            .accessibilityIdentifier("review.debug.lookFromFarCorner")
+                        Button("Wall Vent Outside") { lookAtWallVentFromOutside() }
+                            .accessibilityIdentifier("review.debug.lookAtWallVentOutside")
+                    }
+                    .buttonStyle(.bordered)
                 }
                 .padding(.bottom, 64)
                 .frame(maxWidth: .infinity)
@@ -198,6 +208,33 @@ struct ReviewPlacementProbeLayer: View {
         guard let geometry = model.geometry, let low = geometry.boundsMin, let high = geometry.boundsMax, let ceilingY = geometry.ceilingY else { return }
         let center = (low + high) / 2
         model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.15, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
+    }
+
+    /// Task 103: the room from the side opposite the camera now (tap Reset first): from outside past its far walls, or
+    /// from inside its far corner (closer than the corner, so the camera stays in the room), a little above eye height.
+    private func lookAtRoom(fromInside: Bool) {
+        guard let low = model.geometry?.boundsMin, let high = model.geometry?.boundsMax else { return }
+        let middle = (low + high) / 2
+        let halfDiagonal = simd_length(SIMD2<Float>(high.x - low.x, high.z - low.z)) / 2
+        let azimuth = model.camera.azimuthRadians + .pi
+        let towardCamera = SIMD3<Float>(sin(azimuth), 0, cos(azimuth))
+        let eyeHeight = low.y + 1.2
+        if fromInside {
+            // Aimed past the middle toward the opposite corner, so the camera stands just inside its own corner.
+            let target = SIMD3<Float>(middle.x, eyeHeight, middle.z) - towardCamera * (halfDiagonal * 0.5)
+            model.debugSetCamera(OrbitCamera(target: target, distance: halfDiagonal * 1.27, azimuthRadians: azimuth, elevationRadians: 12 * .pi / 180))
+        } else {
+            model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(middle.x, eyeHeight, middle.z), distance: halfDiagonal * 4, azimuthRadians: azimuth, elevationRadians: 25 * .pi / 180))
+        }
+    }
+
+    /// Task 103: the first vent on a wall, from outside that wall, 30 degrees off square: its plate is seen through
+    /// the wall it is on.
+    private func lookAtWallVentFromOutside() {
+        guard let geometry = model.geometry, let vent = model.annotations.hvac.first(where: { abs($0.surfaceNormal?.y ?? 1) < 0.3 }) else { return }
+        let position = vent.transform.position
+        let azimuth = azimuthIntoRoom(from: position, geometry: geometry) + .pi + 30 * .pi / 180
+        model.debugSetCamera(OrbitCamera(target: position, distance: 4.5, azimuthRadians: azimuth, elevationRadians: 10 * .pi / 180))
     }
 
     /// Task 103: the first window from 40 degrees off square, from the room's side or from outside.
