@@ -88,6 +88,11 @@ extension AnnotateModel {
             }
         }
         if deleted { selectedID = nil }
+        // Review 2, M2: a vent the scan found takes its confirmed answer and answered picture with it, as in Review in 3D.
+        if deleted, case .hvac(let vent) = selected {
+            let outcome = await HVACAnswerRecording.takeBackConfirmation(of: vent, projectStore: environment.projectStore)
+            AppLog.record("hvac", "deleted vent answer taken back \(outcome.rawValue)")
+        }
     }
 
     func saveSamplerEdit(id: UUID, values: SamplerFormValues, originalValues: SamplerFormValues, position: ReviewPositionForm) async -> Bool {
