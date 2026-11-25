@@ -28,6 +28,9 @@ public enum AnnotateSaveFailure {
             switch persistence {
             case .invalidData:
                 return text
+            case .writeFailed(_, let reason):
+                // Without the file's name, which is a word of the machinery ("annotations.json").
+                return lead + " (" + reason + "): the room is still saved as it was. Check that the iPad has free storage, then try again."
             default:
                 return lead + ": " + text
             }
