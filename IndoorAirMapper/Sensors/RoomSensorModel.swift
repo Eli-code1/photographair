@@ -162,7 +162,9 @@ import Observation
         CO2SessionText.rowValue(sessions: sessions.count, running: running != nil)
     }
 
-    func load() async {
+    /// `stillWanted`: audit CO2UI-8, asked before the model takes the sensor's announcements, so a room screen left
+    /// during its first load doesn't take them from the next room's screen.
+    func load(stillWanted: () -> Bool = { true }) async {
         directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID)
         if let directory {
             do {
@@ -207,7 +209,7 @@ import Observation
         stopReadingsPastTheirLimit(when: "the room opened")
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
         await refreshRoomVolume()
-        guard listens else { return }
+        guard listens, stillWanted() else { return }
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
         updateScanning()
     }
