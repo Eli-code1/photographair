@@ -52,6 +52,16 @@ final class SyncUITestStub: URLProtocol {
     /// lab" sees rows too, not only files.
     nonisolated(unsafe) private static var rowRoomIDs: Set<String> = []
 
+    /// Review of task 99: forgets every count, so a test in the same process (or a retry) starts from none.
+    static func reset() {
+        lock.withLock {
+            putPaths = []
+            methods = []
+            rowLists = []
+            rowRoomIDs = []
+        }
+    }
+
     /// "rooms=1 projects=1 roomRows=1": how many rooms had a file put, how many project.json files were put, and how
     /// many rooms had a row appended (RoomVersions, VentVersions, Pictures and the rest).
     static var summary: String {

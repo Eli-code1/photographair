@@ -13,6 +13,8 @@ class AppModelTestCase: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        // Review of task 99: the lab stand-in's counts are kept for the whole process; each test starts from none.
+        SyncUITestStub.reset()
         root = FileManager.default.temporaryDirectory.appendingPathComponent("AppModelTests-\(UUID().uuidString)", isDirectory: true)
     }
 
