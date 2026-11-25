@@ -62,12 +62,91 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: false, heat: .critical))
     }
 
+    /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): while a person waits
+    /// at Review Pictures for its checks, only a camera screen holds them, as on the screen itself, which always looked in
+    /// Low Power Mode and on a warm iPad.
+    func testWhileSomeoneWaitsOnlyTheCameraHoldsTheLook() {
+        XCTAssertTrue(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .nominal, someoneWaits: true))
+        XCTAssertTrue(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: false, heat: .serious, someoneWaits: true))
+        // Review G: a critical iPad still stops it, someone waiting or not.
+        XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .critical, someoneWaits: true))
+        XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: true, lowPowerMode: false, heat: .nominal, someoneWaits: true), "never while a camera screen shows")
+        XCTAssertFalse(PicturePrecheckRule.mayLook(cameraRuns: false, lowPowerMode: true, heat: .nominal, someoneWaits: false))
+    }
+
     func testAPassStartsWhenTheAppOpensAndWhenTheCameraStops() {
         for moment in PicturePrecheckRule.Moment.allCases {
             XCTAssertTrue(PicturePrecheckRule.startsAPass(at: moment, passRuns: false, secondsSinceLastStart: nil), "\(moment)")
             XCTAssertFalse(PicturePrecheckRule.startsAPass(at: moment, passRuns: true, secondsSinceLastStart: nil), "one pass at a time: \(moment)")
         }
-        XCTAssertEqual(Set(PicturePrecheckRule.Moment.allCases), [.appOpened, .appCameBack, .cameraStopped])
+        XCTAssertEqual(Set(PicturePrecheckRule.Moment.allCases), [.appOpened, .appCameBack, .cameraStopped, .someoneWaits, .peopleModelLoaded])
+    }
+
+    /// Task 88: the people model loaded, so every waiting picture gets its check now; a pass running then already waits
+    /// for the model, so it asks for no other.
+    func testThePeopleModelLoadingStartsAPassButNoSecond() {
+        XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .peopleModelLoaded, passRuns: false, secondsSinceLastStart: 2))
+        XCTAssertFalse(PicturePrecheckRule.runsAgain(momentsDuringThePass: [.peopleModelLoaded]))
+    }
+
+    /// Task 88: a person at Review Pictures with pictures still unchecked asks for a pass, also during one (the pass may
+    /// have stopped for Low Power Mode just before).
+    func testSomeoneWaitingDuringAPassAsksForAnother() {
+        XCTAssertTrue(PicturePrecheckRule.runsAgain(momentsDuringThePass: [.someoneWaits]))
+        XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .someoneWaits, passRuns: false, secondsSinceLastStart: 1))
+    }
+
+    /// Review A: a pass takes its next room from the rooms people wait for now, before each room, so a room asked for
+    /// during a pass comes next.
+    func testARoomAskedForDuringAPassComesNext() {
+        let a = URL(fileURLWithPath: "/rooms/a"), b = URL(fileURLWithPath: "/rooms/b"), c = URL(fileURLWithPath: "/rooms/c")
+        XCTAssertEqual(PicturePrecheckRule.nextRoom(left: [a, b, c], waitedFor: []), a)
+        XCTAssertEqual(PicturePrecheckRule.nextRoom(left: [b, c], waitedFor: [c]), c, "asked for after the pass started")
+        XCTAssertNil(PicturePrecheckRule.nextRoom(left: [], waitedFor: [c]))
+    }
+
+    /// Review A: the wait for the people model's first load has the same limit as a check's (120 s). After it the model
+    /// counts as unavailable, so the places open with "couldn't check" and the pictures stay, until it does load.
+    func testThePeopleModelCountsAsUnavailableAfterTheLongestWait() {
+        XCTAssertEqual(PicturePrecheckRule.longestModelWaitSeconds, 120)
+        XCTAssertFalse(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: false, waitedTooLong: false))
+        XCTAssertTrue(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: false, waitedTooLong: true))
+        XCTAssertTrue(PicturePrecheckRule.peopleModelUnavailable(loaded: false, failed: true, waitedTooLong: false))
+        XCTAssertFalse(PicturePrecheckRule.peopleModelUnavailable(loaded: true, failed: false, waitedTooLong: true), "a late load counts")
+    }
+
+    /// Task 88: the rooms someone waits for come first in a pass, in the order they were asked for; the others follow in
+    /// their own order.
+    func testTheRoomsSomeoneWaitsForComeFirst() {
+        let a = URL(fileURLWithPath: "/rooms/a"), b = URL(fileURLWithPath: "/rooms/b"), c = URL(fileURLWithPath: "/rooms/c")
+        XCTAssertEqual(PicturePrecheckRule.order([a, b, c], waitedFor: [c]), [c, a, b])
+        XCTAssertEqual(PicturePrecheckRule.order([a, b, c], waitedFor: [c, b]), [c, b, a])
+        XCTAssertEqual(PicturePrecheckRule.order([a, b], waitedFor: []), [a, b])
+        XCTAssertEqual(PicturePrecheckRule.order([a, b], waitedFor: [URL(fileURLWithPath: "/rooms/gone")]), [a, b], "a room no longer there is not added")
+    }
+
+    /// Task 88: a picture has its answer once it would get a mark when Review Pictures opens: a person decided, or a check
+    /// found a person or text, or both checks found nothing.
+    func testAPictureHasItsAnswerWhenTheScreenWouldMarkItAtOnce() {
+        var book = SyncPeopleBook()
+        XCTAssertFalse(PicturePrecheckRule.hasItsAnswer(sha256: "a", book: book))
+        book.verdicts["a"] = .noPeople
+        XCTAssertFalse(PicturePrecheckRule.hasItsAnswer(sha256: "a", book: book), "the text check is still missing")
+        book.textBoxCounts["a"] = 0
+        XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: "a", book: book))
+        book.verdicts["b"] = .showsPeople
+        XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: "b", book: book), "a person is enough to keep it here")
+        book.textBoxCounts["c"] = 3
+        XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: "c", book: book), "text is enough to keep it here")
+        book.textBoxCounts["d"] = 0
+        XCTAssertFalse(PicturePrecheckRule.hasItsAnswer(sha256: "d", book: book), "the people check is still missing")
+        book.decisions["e"] = .send
+        XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: "e", book: book))
+        for sha in ["a", "b", "c", "d", "e"] {
+            let picture = ReviewPicture(relativePath: sha, url: URL(fileURLWithPath: "/" + sha), sha256: sha, kind: .photo, turnDegrees: 0)
+            XCTAssertEqual(PicturePrecheckRule.hasItsAnswer(sha256: sha, book: book), PictureReview.cachedMarks(for: [picture], book: book)[sha] != nil,
+                           "the same pictures as the marks the screen opens with: \(sha)")
+        }
     }
 
     /// Fix round 1 (review I1): a moment during a pass asks for another pass only when it can bring new pictures, so a
@@ -85,8 +164,11 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertTrue(PicturePrecheckRule.startsAPass(at: .cameraStopped, passRuns: false, secondsSinceLastStart: 1), "new pictures")
     }
 
-    func testItRunsAtTheLowestPriority() {
-        XCTAssertEqual(PicturePrecheckRule.priority, .background)
+    /// Task 88: the places that open Review Pictures now wait for the pass, and at the lowest priority a pass never ended
+    /// in 3 minutes on the Mac Studio's busy simulator (the screen tests that wait for it failed), so it runs at
+    /// `.utility`, as its Vision requests already did. The camera, Low Power Mode and heat gates keep it from the scan.
+    func testItRunsAtUtilitySoAPersonWaitingIsNotStarved() {
+        XCTAssertEqual(PicturePrecheckRule.priority, .utility)
         XCTAssertEqual(PicturePrecheckRule.visionPriority, .utility, "as on Check Pictures; the gates keep it from the scan")
     }
 
@@ -143,6 +225,17 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertEqual(marks[hash("broken", in: directory)], .stays)
     }
 
+    /// Task 88: the entries to Review Pictures count down while the look ahead works, so it says each picture it looked at.
+    func testTheLookAheadSaysEachPictureItLookedAt() async throws {
+        let directory = try makeRoom()
+        let said = Said()
+        _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: CountingPeople(), textChecker: CountingText(),
+                                          onLooked: { sha, failed in said.add(sha, failed) }) { true }
+        XCTAssertEqual(said.all.count, 4, "the copy is looked at once")
+        XCTAssertEqual(said.all.filter(\.failed).map(\.sha), [hash("broken", in: directory)])
+        XCTAssertEqual(Set(said.all.map(\.sha)), Set(["wall", "person", "sign", "broken"].map { hash($0, in: directory) }))
+    }
+
     func testTheLookAheadStopsWhenItMayNotGoOn() async throws {
         let directory = try makeRoom()
         let people = CountingPeople()
@@ -177,7 +270,7 @@ final class PicturePrecheckTests: XCTestCase {
         // Done on the screen while the look ahead is busy with another picture.
         people.onLook = { url in
             guard url.lastPathComponent == "sign.jpg" else { return }
-            try? PictureReview.record([wall: .send, person: .stays], directory: directory)
+            try? PictureReview.recordAsTapped([wall: .send, person: .stays], directory: directory)
         }
         _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { true }
         let book = SyncPeopleBook.load(fromDirectory: directory)
@@ -292,6 +385,13 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), Data("not json".utf8), "the person's earlier work isn't overwritten")
         XCTAssertThrowsError(try SyncPeopleBook.update(inDirectory: directory) { $0.verdicts["x"] = .noPeople })
         XCTAssertEqual(try Data(contentsOf: file), Data("not json".utf8))
+    }
+
+    private final class Said: @unchecked Sendable {
+        private let lock = NSLock()
+        private var said: [(sha: String, failed: Bool)] = []
+        var all: [(sha: String, failed: Bool)] { lock.withLock { said } }
+        func add(_ sha: String, _ failed: Bool) { lock.withLock { said.append((sha, failed)) } }
     }
 
     private final class Counter: @unchecked Sendable {

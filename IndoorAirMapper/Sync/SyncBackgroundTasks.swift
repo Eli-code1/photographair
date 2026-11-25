@@ -64,6 +64,8 @@ import IndoorAirMapperCore
         AppLog.record("sync", "background launch task=catchup begins")
         guard let engine else {
             AppLog.record("sync", SyncBackgroundSchedule.launchLine(task: .catchUp, startedAt: startedAt, seconds: 0, filesBefore: 0, filesLeft: 0, outcome: "no engine"))
+            // Review H: the app's state wasn't built yet (a locked iPad, task 88): ask iOS again, as the refresh does.
+            scheduleRefresh()
             box.complete(success: false)
             return
         }

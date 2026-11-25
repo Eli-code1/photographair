@@ -198,6 +198,34 @@ public enum SyncManifest {
         CO2SessionsFile.fileName, OpeningStateLog.fileName, HVACAnswerLog.fileName, VentMoveLog.fileName,
     ] + RoomArtifact.allCases.map(\.fileName).filter { $0.hasSuffix(".json") })
 
+    /// Task 88 (code audit PIPE-2): the files that hold Vision's feature prints of candidate pictures. Those pictures never
+    /// pass the picture check (they never leave the iPad), and the export already leaves the print out
+    /// (`ExportHVACAnswers`), so the upload does too: the file goes with bytes of its own, everything else in it kept.
+    static let filesWithoutFeaturePrints: Set<String> = [RoomArtifact.hvacCandidates.fileName, HVACAnswerLog.fileName]
+
+    /// The file with every `featurePrint` left out, named by the bytes that go; nil (left out of this run, as a file that
+    /// can't be read) when it isn't JSON.
+    static func withoutFeaturePrints(_ file: SyncFile) -> SyncFile? {
+        guard let data = try? Data(contentsOf: file.localURL),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let stripped = try? JSONSerialization.data(withJSONObject: droppingFeaturePrints(object), options: [.sortedKeys]) else { return nil }
+        var upload = file
+        upload.setUploadData(stripped)
+        let folder = (file.labKeyPath as NSString).deletingLastPathComponent
+        upload.labKeyPath = folder + "/" + labFileName(for: file.relativePath, sha256: upload.sha256)
+        return upload
+    }
+
+    private static func droppingFeaturePrints(_ value: Any) -> Any {
+        if let object = value as? [String: Any] {
+            var kept: [String: Any] = [:]
+            for (key, inner) in object where key != "featurePrint" { kept[key] = droppingFeaturePrints(inner) }
+            return kept
+        }
+        if let array = value as? [Any] { return array.map(droppingFeaturePrints) }
+        return value
+    }
+
     public static func projectFolder(deviceID: String, projectID: UUID) -> String {
         "devices/\(deviceID)/projects/\(projectID.uuidString)"
     }
@@ -213,7 +241,8 @@ public enum SyncManifest {
         var result: [SyncFile] = []
         // Only known research records go. Local preferences, decision books and recovery files stay.
         for name in regularFileNames(in: room) where roomJSONFiles.contains(name) {
-            result += file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
+            let found = file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
+            result += filesWithoutFeaturePrints.contains(name) ? found.compactMap(withoutFeaturePrints) : found
         }
         // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.
         let readings = room.appendingPathComponent(CO2ReadingsFile.fileName)

@@ -27,7 +27,19 @@ enum PictureReviewSeeder {
         }
     }
 
+    /// Task 88: the check of wall.jpg never ends while the test looks (`-seedPictureReviewStuckCheck`), so a busy
+    /// simulator can't finish it before the grid shows.
+    struct StuckWallCheck: SyncPeopleChecking {
+        func showsPeople(imageAt url: URL) async throws -> Bool {
+            if url.lastPathComponent == "wall.jpg" { try await Task.sleep(for: .seconds(3_600)) }
+            return false
+        }
+    }
+
     static var peopleCheck: any SyncPeopleChecking {
+        if ProcessInfo.processInfo.arguments.contains("-seedPictureReviewStuckCheck") {
+            return StuckWallCheck()
+        }
         if ProcessInfo.processInfo.arguments.contains("-seedPictureReviewSlowCheck") {
             return SlowWallCheck()
         }
@@ -36,6 +48,9 @@ enum PictureReviewSeeder {
 
     /// Added to the seed: a tall vent crop and a scan picture, each with its sidecar, for the groups.
     static let groupsArgument = "-seedPictureReviewGroups"
+
+    /// Task 88: Review Pictures opens before its checks finish (the places that open it don't wait).
+    static let opensAtOnceArgument = "-seedPictureReviewOpensAtOnce"
 
     /// Added to the seed: a second file with the same bytes as the wall photo.
     static let copiesArgument = "-seedPictureReviewCopies"

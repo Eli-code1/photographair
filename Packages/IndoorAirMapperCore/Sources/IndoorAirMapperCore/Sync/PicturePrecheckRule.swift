@@ -10,8 +10,13 @@ import Foundation
 public enum PicturePrecheckRule {
     /// The moments a pass starts: new pictures are saved while a camera screen shows (the scan, placing), so the
     /// camera stopping is when they're there; the app opening (or coming back) catches pictures from before.
+    ///
+    /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): `someoneWaits` is a
+    /// place that opens Review Pictures showing while some of its pictures have no answer yet; `peopleModelLoaded` is
+    /// the people model's first load ending (90 seconds after an install on the owner's iPad), so every waiting picture
+    /// gets its check at once.
     public enum Moment: String, CaseIterable, Sendable {
-        case appOpened, appCameBack, cameraStopped
+        case appOpened, appCameBack, cameraStopped, someoneWaits, peopleModelLoaded
     }
 
     /// `ProcessInfo.ThermalState`, in the package's words.
@@ -19,8 +24,10 @@ public enum PicturePrecheckRule {
         case nominal, fair, serious, critical
     }
 
-    /// The pass itself (listing, hashing, the book) runs at the lowest priority there is, so it never slows the screens.
-    public static let priority: TaskPriority = .background
+    /// The pass itself (listing, hashing, the book). Task 88: `.utility`, no longer the lowest priority there is: the
+    /// places that open Review Pictures wait for it now, and at `.background` a pass never ended in 3 minutes on the Mac
+    /// Studio's busy simulator. The camera, Low Power Mode and heat gates keep it from the scan.
+    public static let priority: TaskPriority = .utility
     /// Fix round 1 (review M1, tried and measured): the Vision requests at `.background` never finished on the Mac
     /// Studio's busy simulator (no pass ended in 3 minutes), so they run at `.utility`, as on Check Pictures. The camera,
     /// Low Power Mode and heat gates keep them away from the scan.
@@ -40,23 +47,67 @@ public enum PicturePrecheckRule {
 
     /// The moments that came while a pass ran. Only a camera screen closing can bring pictures the pass may already be
     /// past; the app opening or coming back adds none, so it asks for nothing more.
+    /// Task 88: someone waiting asks for one more too, since the pass may have stopped (Low Power Mode) just before.
     public static func runsAgain(momentsDuringThePass: Set<Moment>) -> Bool {
-        momentsDuringThePass.contains(.cameraStopped)
+        momentsDuringThePass.contains(.cameraStopped) || momentsDuringThePass.contains(.someoneWaits)
+    }
+
+    /// Review A: the next room of a pass, from the rooms people wait for now (asked before each room, so one asked for
+    /// during the pass comes next), then the rest in their order.
+    public static func nextRoom(left: [URL], waitedFor: [URL]) -> URL? {
+        order(left, waitedFor: waitedFor).first
+    }
+
+    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits.
+    public static let longestModelWaitSeconds: Double = 120
+
+    /// Review A: the model failed, or it hasn't loaded after the longest wait. The places then open with "couldn't check"
+    /// and the pictures stay; a load that ends later counts again.
+    public static func peopleModelUnavailable(loaded: Bool, failed: Bool, waitedTooLong: Bool) -> Bool {
+        !loaded && (failed || waitedTooLong)
+    }
+
+    /// Task 88: the rooms someone waits for first, in the order asked, then the others in their own order.
+    public static func order(_ rooms: [URL], waitedFor: [URL]) -> [URL] {
+        let waited = waitedFor.map(\.standardizedFileURL)
+        let first = waited.compactMap { want in rooms.first { $0.standardizedFileURL == want } }
+        return first + rooms.filter { room in !waited.contains(room.standardizedFileURL) }
     }
 
     /// Asked before each room and before each picture, before any file is read or hashed (fix round 1). Never while a camera screen shows (the scan and placing need the iPad's whole
     /// attention), never in Low Power Mode, and never while the iPad is hot. Check Pictures still looks at whatever
     /// the look ahead didn't get to, as it always has.
-    public static func mayLook(cameraRuns: Bool, lowPowerMode: Bool, heat: Heat) -> Bool {
-        guard !cameraRuns, !lowPowerMode else { return false }
+    ///
+    /// Task 88: while someone waits at Review Pictures, only a camera screen and a critical iPad (review G) hold the look. The screen itself always
+    /// looked in Low Power Mode and on a warm iPad, and the person is waiting for exactly this.
+    public static func mayLook(cameraRuns: Bool, lowPowerMode: Bool, heat: Heat, someoneWaits: Bool = false) -> Bool {
+        guard !cameraRuns else { return false }
+        // Review G: a critical iPad stops it even while someone waits.
+        if someoneWaits { return heat != .critical }
+        guard !lowPowerMode else { return false }
         switch heat {
         case .nominal, .fair: return true
         case .serious, .critical: return false
         }
     }
 
-    /// A picture nobody has decided about, with an answer of either check still missing.
+    /// Task 88: the picture would get its mark at once when Review Pictures opens (`PictureReview.cachedMarks`): a
+    /// person decided, a check found a person or text, or both checks found nothing.
+    public static func hasItsAnswer(sha256: String, book: SyncPeopleBook) -> Bool {
+        if book.decisions[sha256] != nil || book.verdicts[sha256] == .showsPeople || (book.textBoxCounts[sha256] ?? 0) > 0 { return true }
+        return book.verdicts[sha256] != nil && book.textBoxCounts[sha256] != nil
+    }
+
+    /// A picture whose decision doesn't stand yet, with an answer of either check still missing. Task 88: a send
+    /// decision the checks haven't confirmed (build 96 wrote them for unchecked pictures) gets its look too, so it goes
+    /// once both find nothing and stays when one finds something.
     public static func needsALook(sha256: String, book: SyncPeopleBook) -> Bool {
-        book.decisions[sha256] == nil && (book.verdicts[sha256] == nil || book.textBoxCounts[sha256] == nil)
+        !book.decisionStands(sha256: sha256) && (book.verdicts[sha256] == nil || book.textBoxCounts[sha256] == nil)
+    }
+
+    /// Task 88 (bughunt-scan-ar.md, bug 3): loading the people model while a camera screen runs can stall the camera
+    /// (the scan's "Processing room scan"), so its load starts only with the camera off.
+    public static func startsThePeopleModelLoad(cameraRuns: Bool) -> Bool {
+        !cameraRuns
     }
 }

@@ -1207,6 +1207,14 @@ final class ARSessionManager {
         }
         if isActive, inactiveDuringCapture {
             inactiveDuringCapture = false
+            // Task 91: a moment shorter than the poll's step had no poll inside it, so the newest frame is read once
+            // more. A frame taken while the app was inactive shows the camera kept running.
+            if !framesKeptComingWhileInactive, CameraLiveness.framesKeptComing(
+                newestFrameTimestamp: session.currentFrame?.timestamp, inactiveSince: inactiveSince, now: ProcessInfo.processInfo.systemUptime
+            ) {
+                framesKeptComingWhileInactive = true
+                AppLog.record("ar", "app became active, a frame from while it was inactive shows the camera kept running")
+            }
             if CameraLiveness.inactiveMomentInterrupts(isCapturing: isCapturing, framesKeptComing: framesKeptComingWhileInactive) {
                 AppLog.record("ar", "app became active, the camera stopped while it was inactive during the scan \(sessionDescription)")
                 handle(.interrupted)
@@ -1276,7 +1284,9 @@ final class ARSessionManager {
         let age = newestFrameAgeSeconds
         // Task 83: while the app is inactive during a scan, a frame taken after it went inactive means the camera
         // kept running. (A frame from just before would still look live for up to a second.)
-        if inactiveDuringCapture, !isAppActive, let frame = session.currentFrame, frame.timestamp > inactiveSince + 0.2 {
+        if inactiveDuringCapture, !isAppActive, CameraLiveness.framesKeptComing(
+            newestFrameTimestamp: session.currentFrame?.timestamp, inactiveSince: inactiveSince, now: ProcessInfo.processInfo.systemUptime
+        ) {
             framesKeptComingWhileInactive = true
         }
         if let frame = session.currentFrame, CameraLiveness.isFresh(frameTimestamp: frame.timestamp, lastRunTime: lastRunTime) {

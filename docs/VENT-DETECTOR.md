@@ -72,6 +72,7 @@ When the switch is on (the default from build 55):
 - The flight recorder gets one line when detection stops: `vent detector scan frames=... found=... dropped=... ingested=... ms mean=... max=... modelLoadMs=...; rectangles ...`.
 - The device self test `hvac` (debug builds), with `-selfTestVentDetector` to switch the detector on for the run (it is on by default; the argument matters only when it was switched off), prints one line per source: `hvac source=rectangle ...` and `hvac source=detector ... modelLoadMs=...`.
 - `hvac-candidates.json` and the exported answers carry `shape`, `source`, `seenByDetector`, and since task 60 `detectorConfidence`, the best confidence of its boxes, and since task 65 `boxSource` (docs/EXPORT-FORMAT.md).
+- Since task 91 a candidate in `hvac-candidates.json` brought back by the person (Bring Back on a dismissal or a Not a Vent) has `broughtBack: true`, and the list offers it at every opening whatever the vent model saw (`HVACCandidateOffer`). It is not a scan mark: how a tapped vent is saved doesn't change.
 - Task 60: the detector's label feeds the vent type suggestion of the built-in rules: square, round, and slot suggest a supply diffuser; floor and wall a supply register on the floor and a return on a wall or the ceiling (by the label when the surface is not known); fan an exhaust. Without a label the rules go by the rectangle's sides, as before.
 
 Task 60, the outlines during the scan follow the detector:

@@ -25,6 +25,8 @@ struct ScanCompleteView: View {
     var weakMapLine: () -> String? = { nil }
     /// Task 83: what the scan found.
     var foundLine: String?
+    /// Task 91: the vents tapped in the scan this one replaced were renewed with it.
+    var ventsRenewedLine: String?
     /// "This scan looks different from Porch. Is it the same room?", nil for no question.
     var otherRoomQuestion: String?
     var renameError: String?
@@ -70,6 +72,12 @@ struct ScanCompleteView: View {
                     Text(foundLine)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("scan.foundLine")
+                }
+                if let ventsRenewedLine {
+                    Text(ventsRenewedLine)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("scan.ventsRenewedLine")
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     if let line = weakMapLine() {

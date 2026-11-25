@@ -75,10 +75,10 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable, SchemaVersio
 
     /// The three candidates of the checked-in fixture `sample-hvac-candidates.json`, for UI tests
     /// and previews (spec §108, §109): two ceiling diffusers and one high wall return grille of the
-    /// demo classroom. A test keeps the two in step.
+    /// demo classroom, each seen twice by the vent model (task 89). A test keeps the two in step.
     public static func demo(roomID: UUID) -> HVACCandidatesDocument {
         func candidate(_ idSuffix: String, center: CodableVector3, normal: CodableVector3, width: Float, height: Float) -> HVACCandidate {
-            HVACCandidate(
+            var made = HVACCandidate(
                 id: UUID(uuidString: "B3D13A10-0000-4000-8000-0000000000" + idSuffix) ?? UUID(),
                 center: center,
                 normal: normal,
@@ -92,6 +92,9 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable, SchemaVersio
                 lastSeen: 2,
                 status: .stable
             )
+            // Task 89: the vent model saw them, since only that is offered after a scan.
+            made.seenByDetector = 2
+            return made
         }
         let down = CodableVector3(x: 0, y: -1, z: 0)
         return HVACCandidatesDocument(roomID: roomID, candidates: [

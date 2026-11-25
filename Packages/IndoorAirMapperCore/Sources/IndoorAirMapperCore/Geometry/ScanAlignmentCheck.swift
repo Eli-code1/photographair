@@ -154,6 +154,11 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// the floor of the room model. The floor of a position check is compared with this. Nil
     /// when the scan has no floor that was judged: then the floor says nothing.
     public var floorOfTheScanMeters: Double?
+    /// For a position check: the check of the scan saw a level under the floor it found, with
+    /// at least `minimumFloorSampleCount` samples (steps going down, a sunken area, reflections
+    /// in a glossy floor). Then the floor of a position check is the level at the floor of the
+    /// scan whenever that level was seen, whatever lies lower (task 91).
+    public var floorOfTheScanHasALevelUnderIt: Bool
 
     public struct DirectionShare: Equatable, Sendable {
         /// The way the walls of the direction face, as `ScanAlignmentDirection.facingDegrees`.
@@ -172,7 +177,8 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         largestMedianMeters: Double,
         directionShares: [DirectionShare] = [],
         needsTheFloor: Bool = false,
-        floorOfTheScanMeters: Double? = nil
+        floorOfTheScanMeters: Double? = nil,
+        floorOfTheScanHasALevelUnderIt: Bool = false
     ) {
         self.toleranceMeters = toleranceMeters
         self.minimumShare = minimumShare
@@ -180,6 +186,7 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         self.directionShares = directionShares
         self.needsTheFloor = needsTheFloor
         self.floorOfTheScanMeters = floorOfTheScanMeters
+        self.floorOfTheScanHasALevelUnderIt = floorOfTheScanHasALevelUnderIt
     }
 
     /// Where the check of a scan found the floor, for the position checks that follow it.
@@ -187,12 +194,28 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// for today. A file of an earlier version has the distance from the floor of the room
     /// model without its side. Within the tolerance the side does not matter. Beyond it the
     /// floor cannot be compared.
+    ///
+    /// Task 91: a file whose floor was taken from a level under the floor of the room model
+    /// while at least `minimumFloorSampleCount` samples lay at the floor of the room model
+    /// (written before task 91, steps going down taken for the floor) has its floor at the
+    /// floor of the room model: 0.
     static func floorOfTheScan(_ scan: ScanAlignmentResult?) -> Double? {
         guard let scan, ScanAlignmentCheck.floorCountsToday(scan), let distance = scan.floorOffsetMeters else { return nil }
+        if ScanAlignmentCheck.floorWasTakenFromALevelUnderIt(scan) {
+            return 0
+        }
         if let found = scan.floorFoundMeters, found.isFinite {
             return found
         }
         return distance <= ScanAlignmentConstants.floorToleranceMeters ? 0 : nil
+    }
+
+    /// Whether the check of a scan saw a level under the floor it found (task 91).
+    static func floorOfTheScanHasALevelUnderIt(_ scan: ScanAlignmentResult?) -> Bool {
+        guard let scan, floorOfTheScan(scan) != nil else { return false }
+        // Review finding 6: from the check's own word, not from `underFloorSampleCount`, which also counts stray points
+        // under a large floor.
+        return scan.floorHasALevelUnderIt == true || ScanAlignmentCheck.floorWasTakenFromALevelUnderIt(scan)
     }
 
     /// How far the floor of a position check may lie from the floor of the scan.
@@ -272,6 +295,7 @@ public struct ScanAlignmentRule: Equatable, Sendable {
               let median = scan.medianDistanceMeters, median.isFinite else {
             var fixed = fixedForAPositionCheck
             fixed.floorOfTheScanMeters = floorOfTheScan(scan)
+            fixed.floorOfTheScanHasALevelUnderIt = floorOfTheScanHasALevelUnderIt(scan)
             return fixed
         }
         let share = Double(scan.agreeingCount) / Double(scan.sampleCount)
@@ -285,7 +309,8 @@ public struct ScanAlignmentRule: Equatable, Sendable {
                 }
             },
             needsTheFloor: true,
-            floorOfTheScanMeters: floorOfTheScan(scan)
+            floorOfTheScanMeters: floorOfTheScan(scan),
+            floorOfTheScanHasALevelUnderIt: floorOfTheScanHasALevelUnderIt(scan)
         )
     }
 }
@@ -469,8 +494,10 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     /// when negative. Also there when the floor was not judged, so that it can be seen later
     /// what the samples were. Nil without samples or without a floor in the room model.
     public var floorFoundMeters: Double?
-    /// Samples that face up and lie under what was taken for the floor. Nothing real lies
-    /// there. They are points that the depth sensor got wrong.
+    /// Samples that face up and lie under what was taken for the floor: points that the
+    /// depth sensor got wrong, or, since task 91, a real level lower than the floor (steps
+    /// going down, a sunken area, the reflections in a glossy floor) when the floor was found
+    /// at the floor of the room model (`ScanAlignmentCheck.floorLevel`).
     public var underFloorSampleCount: Int
     /// The lowest and the highest of the samples that were taken for the floor, as heights
     /// over the floor of the room model. `floorFoundMeters` is the one in the middle.
@@ -488,6 +515,11 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     /// Build 78. Of a position check: the floor is further from there than the limit, whatever the
     /// reason says, since walls that disagree come first in the reason. Nil in older files.
     public var floorMovedSinceTheScan: Bool?
+    /// Task 91 (review finding 6): true when the floor was the level at the floor of the room model, with a level of
+    /// at least `minimumFloorSampleCount` samples under it (steps going down, a sunken area, the reflections in a
+    /// glossy floor). A position check then takes the level at the floor of the scan whenever it was seen. Nil in
+    /// older files and when there is no such level.
+    public var floorHasALevelUnderIt: Bool?
     /// Build 78. How far the level taken for the floor lies under the camera, in the middle of its
     /// samples. A frame that moved takes the camera with it, so this says where the person really
     /// is. Nil when that isn't known.
@@ -590,7 +622,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
         case floorWasJudged, floorFoundMeters, underFloorSampleCount
         case floorLowestMeters, floorHighestMeters, samplesAtModelFloorCount
-        case floorMovedSinceTheScan, floorLevelBelowCameraMeters, uprightFacingsSeen
+        case floorMovedSinceTheScan, floorLevelBelowCameraMeters, uprightFacingsSeen, floorHasALevelUnderIt
         case wallDirectionsHardlySeenCount, findingKind, floorChangeSinceScanMeters
         case depthSampleCount, anchorSampleCount, furnitureSampleCount, facingNoWallCount, ruleVersion
         case directions
@@ -618,6 +650,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         floorMovedSinceTheScan = try container.decodeIfPresent(Bool.self, forKey: .floorMovedSinceTheScan)
         floorLevelBelowCameraMeters = try container.decodeIfPresent(Double.self, forKey: .floorLevelBelowCameraMeters)
         uprightFacingsSeen = try container.decodeIfPresent(Int.self, forKey: .uprightFacingsSeen)
+        floorHasALevelUnderIt = try container.decodeIfPresent(Bool.self, forKey: .floorHasALevelUnderIt)
         reason = try container.decodeIfPresent(ScanAlignmentReason.self, forKey: .reason)
         wallDirectionCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionCount) ?? 0
         depthSampleCount = try container.decodeIfPresent(Int.self, forKey: .depthSampleCount) ?? 0
@@ -1053,6 +1086,9 @@ public enum ScanAlignmentCheck {
         result.floorMovedSinceTheScan = rule.floorOfTheScanMeters == nil ? nil : floor.outcome == .changedSinceTheScan
         result.floorLevelBelowCameraMeters = floorLevelBelowCamera(of: floor.level, among: upFacing)
         result.uprightFacingsSeen = walls.uprightFacings
+        // Task 91, review finding 6: said only when the expected level was taken over a level of its own under it.
+        result.floorHasALevelUnderIt = floor.level.isAtExpectedLevel
+            && floor.level.underCount >= ScanAlignmentConstants.minimumFloorSampleCount ? true : nil
         // The walls were judged by `rule` just now, so that is what counts here, not what
         // the numbers would be worth by the rule for a scan.
         result.findingKind = ScanFindings.kind(of: ScanFindings.today(of: result, wallsPass: walls.verdict == .aligned))
@@ -1081,7 +1117,8 @@ public enum ScanAlignmentCheck {
 
     /// For every direction of a file that does not keep the sides of its samples, whether it
     /// is excused as cluttered. The rule of tasks 38 and 39, unchanged, so that such a file
-    /// reads as it did. A check of today uses `excused(_:floorDisagrees:)`.
+    /// reads as it did. A check of today uses `excused(_:floorDisagrees:)` (a position check)
+    /// or `excusedInTheCheckOfAScan` (a scan, task 91).
     ///
     /// A frame that is shifted along one axis moves BOTH walls across that axis off the room
     /// model. A frame that is turned moves all of them. So a direction that fails counts
@@ -1120,15 +1157,23 @@ public enum ScanAlignmentCheck {
 
     /// The directions with the ones marked that are excused as cluttered.
     ///
-    /// A file that says on which side of the walls the samples lie was judged by the rule of
-    /// today with its samples (`excused(_:floorDisagrees:)`), which the file does not keep, so
-    /// what it marks stands. A file without the sides is judged from its shares as when it was
-    /// written.
-    public static func directionsJudged(_ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> [ScanAlignmentDirection] {
+    /// A file that says on which side of the walls the samples lie (task 43 on) is judged
+    /// again from its shares by the rule of task 91 (`excusedInTheCheckOfAScan`), which needs
+    /// only the shares, so a scan that an earlier build called serious for furniture along two
+    /// walls is small today without a new scan. The rule only got more lenient, so what such a
+    /// file marked stays marked. By a rule of a position check what the file marks stands. A
+    /// file without the sides is judged from its shares as when it was written.
+    public static func directionsJudged(
+        _ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule, floorDisagrees: Bool = false
+    ) -> [ScanAlignmentDirection] {
+        let excused: [Bool]
         if keepsTheSides(directions) {
-            return directions
+            guard !rule.needsTheFloor else { return directions }
+            let again = excusedInTheCheckOfAScan(directions.map { reading(of: $0, by: rule) }, floorDisagrees: floorDisagrees)
+            excused = zip(directions, again).map { $0.isCluttered || $1 }
+        } else {
+            excused = cluttered(shares(of: directions, by: rule))
         }
-        let excused = cluttered(shares(of: directions, by: rule))
         return zip(directions, excused).map { direction, isCluttered in
             var judged = direction
             judged.isCluttered = isCluttered
@@ -1137,10 +1182,12 @@ public enum ScanAlignmentCheck {
     }
 
     /// Whether no direction speaks against the frame: each has its share on its walls, or is
-    /// excused as cluttered.
-    public static func directionsPass(_ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> Bool {
+    /// excused as cluttered (`directionsJudged`).
+    public static func directionsPass(
+        _ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule, floorDisagrees: Bool = false
+    ) -> Bool {
         let shares = shares(of: directions, by: rule)
-        let excused = keepsTheSides(directions) ? directions.map(\.isCluttered) : cluttered(shares)
+        let excused = directionsJudged(directions, by: rule, floorDisagrees: floorDisagrees).map(\.isCluttered)
         return zip(shares, excused).allSatisfy { $0.passes || $1 }
     }
 
@@ -1213,6 +1260,26 @@ public enum ScanAlignmentCheck {
     public static func floorCountsToday(_ result: ScanAlignmentResult) -> Bool {
         result.floorWasJudged && result.floorOffsetMeters != nil
             && result.floorSampleCount >= ScanAlignmentConstants.minimumFloorSampleCount
+    }
+
+    /// True for a file written before task 91 whose floor was taken from a level under the
+    /// floor of the room model (by more than the tolerance) while at least
+    /// `minimumFloorSampleCount` samples lay at the floor of the room model. Steps going down
+    /// were taken for the floor. Today the floor is the one at the floor of the room model.
+    public static func floorWasTakenFromALevelUnderIt(_ result: ScanAlignmentResult) -> Bool {
+        guard floorCountsToday(result), let found = result.floorFoundMeters, found.isFinite else { return false }
+        // Review finding 6: and more samples at the floor of the room model than on the level that was taken.
+        return found < -ScanAlignmentConstants.floorToleranceMeters
+            && result.samplesAtModelFloorCount >= ScanAlignmentConstants.minimumFloorSampleCount
+            && result.samplesAtModelFloorCount >= result.floorSampleCount
+    }
+
+    /// Whether the floor of a stored result does not agree with the floor of the room model, by
+    /// the rule of today.
+    public static func floorDisagreesToday(_ result: ScanAlignmentResult) -> Bool {
+        floorCountsToday(result)
+            && (result.floorOffsetMeters ?? 0) > ScanAlignmentConstants.floorToleranceMeters
+            && !floorWasTakenFromALevelUnderIt(result)
     }
 
     /// The part of the rule that looks at all wall samples together.
@@ -1356,7 +1423,11 @@ public enum ScanAlignmentCheck {
                 behind: direction.behind.sorted { $0.distance < $1.distance }
             )
         }
-        let excused = excused(readings, floorDisagrees: floorDisagrees)
+        // The check of a scan goes by the rule of task 91, a position check by the rule of
+        // tasks 38 and 43, which compares with what the scan found.
+        let excused = rule.needsTheFloor
+            ? excused(readings, floorDisagrees: floorDisagrees)
+            : excusedInTheCheckOfAScan(readings, floorDisagrees: floorDisagrees)
         let directionsAgree = zip(judged, excused).allSatisfy { $0.passes(rule) || $1 }
         test.directions = judged.indices.map { index in
             let (direction, reading, isCluttered) = (judged[index], readings[index], excused[index])
@@ -1448,6 +1519,8 @@ public enum ScanAlignmentCheck {
         var underCount = 0
         /// True when it has enough samples to be a floor, and little enough lies under it.
         var isSeen = false
+        /// Task 91: true when it is the level at the expected height, taken over a lower level.
+        var isAtExpectedLevel = false
 
         var sampleCount: Int { heights.count }
 
@@ -1460,16 +1533,38 @@ public enum ScanAlignmentCheck {
     /// they all count the same samples.
     ///
     /// The floor is the lowest level that faces up and has enough samples: a band of
-    /// `floorBandMeters` with at least `minimumFloorSampleCount` samples in it. Nothing real
-    /// lies under the floor. What lies under that level are points that the depth sensor got
-    /// wrong. They are counted and left out. Table tops and seats above it do not matter,
-    /// however many there are.
+    /// `floorBandMeters` with at least `minimumFloorSampleCount` samples in it. Table tops and
+    /// seats above it do not matter, however many there are. What lies under that level is
+    /// counted and left out: points that the depth sensor got wrong, or, when the level is
+    /// the one at `expected`, a real level lower than the floor.
+    ///
+    /// `expected` is the height where the floor should be (task 91): the floor of the room
+    /// model in the check of a scan, the floor of the scan in a position check of a room whose
+    /// scan saw a level under its floor. When the samples within `floorBandMeters` of it, to
+    /// either side, are at least `minimumFloorSampleCount`, they are the floor, whatever lies
+    /// lower. Steps going down, a sunken area, and the reflections in a glossy floor lie
+    /// lower, and they are real: "nothing real lies under the floor" was not true. Found on
+    /// the owner's iPad (2026-11-24 17:36): 43 samples on steps 0.42 m down were taken for
+    /// the floor while 352 lay at the floor of the room model.
     ///
     /// When no band has enough samples, the fullest band is returned, the lowest of them when
     /// several are as full, with `isSeen` false: its count is what the capture screen shows
     /// while it asks for the floor.
-    static func floorLevel(of upFacing: [ScanAlignmentSample]) -> FloorLevel {
+    static func floorLevel(of upFacing: [ScanAlignmentSample], expected: Float? = nil) -> FloorLevel {
         let heights = upFacing.map(\.position.y).filter(\.isFinite).sorted()
+        let lowest = lowestLevel(of: heights)
+        let band = ScanAlignmentConstants.floorBandMeters
+        guard let expected, expected.isFinite, let found = lowest.height, found < expected - band else { return lowest }
+        let atExpected = heights.filter { abs($0 - expected) <= band }
+        let under = heights.filter { $0 < expected - band }.count
+        // Review finding 6: and at least as many as lie under it. A small level at the expected height over a much
+        // larger floor (a seat after a frame that dropped, a room model whose floor is too high) is not the floor.
+        guard atExpected.count >= ScanAlignmentConstants.minimumFloorSampleCount, atExpected.count >= under else { return lowest }
+        return FloorLevel(heights: atExpected, underCount: under, isSeen: true, isAtExpectedLevel: true)
+    }
+
+    /// The lowest band of `floorBandMeters` with enough samples. `heights` is sorted.
+    private static func lowestLevel(of heights: [Float]) -> FloorLevel {
         guard !heights.isEmpty else { return FloorLevel() }
         var fullest = 0..<0
         var end = 0
@@ -1506,12 +1601,23 @@ public enum ScanAlignmentCheck {
     /// a table or a bed, seen while the floor was not. The check of a scan does not judge the
     /// floor by it. A position check does: there the user is asked to point at the floor, and
     /// a frame that rose must not pass. A level that lies UNDER the floor of the room model
-    /// speaks against the frame in every check. Nothing real lies there.
+    /// speaks against the frame, unless the floor was seen where it should be as well (task 91):
+    /// then the lower level is steps going down, a sunken area, or reflections in a glossy
+    /// floor, and it is counted under the floor. Where the floor should be: at the floor of the
+    /// room model in the check of a scan. In a position check at the floor of the scan, and only
+    /// when the scan itself saw a level under its floor (`floorOfTheScanHasALevelUnderIt`):
+    /// otherwise a frame that rose by the height of a seat would find the seat at the floor.
     private static func floorTest(_ upFacing: [ScanAlignmentSample], geometry: RoomGeometry, rule: ScanAlignmentRule) -> FloorTest {
-        let level = floorLevel(of: upFacing)
         guard let modelFloor = modelFloorHeight(of: geometry) else {
-            return FloorTest(level: level, outcome: .noFloorInModel, offset: nil, found: nil)
+            return FloorTest(level: floorLevel(of: upFacing), outcome: .noFloorInModel, offset: nil, found: nil)
         }
+        let expected: Float?
+        if let floorOfTheScan = rule.floorOfTheScanMeters {
+            expected = rule.floorOfTheScanHasALevelUnderIt ? modelFloor + Float(floorOfTheScan) : nil
+        } else {
+            expected = rule.needsTheFloor ? nil : modelFloor
+        }
+        let level = floorLevel(of: upFacing, expected: expected)
         let tolerance = Float(ScanAlignmentConstants.floorToleranceMeters)
         var test = FloorTest(level: level, outcome: .notJudged, offset: nil, found: nil)
         test.atModelFloor = upFacing.filter { $0.position.y.isFinite && abs($0.position.y - modelFloor) <= tolerance }.count

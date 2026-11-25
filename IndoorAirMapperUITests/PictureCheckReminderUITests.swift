@@ -51,6 +51,7 @@ final class PictureCheckReminderUITests: XCTestCase {
 
             let review = app.buttons["project.checkPictures"]
             XCTAssertEqual(review.label, "Review Pictures")
+            XCTAssertTrue(PictureCheckWait.untilReady(review), "usable once every picture has its answer: \(review.value ?? "none")")
             review.tap()
             XCTAssertTrue(app.navigationBars["Review Pictures"].waitUntilExists(timeout: 5))
             let tally = element("pictureReview.tally", in: app)

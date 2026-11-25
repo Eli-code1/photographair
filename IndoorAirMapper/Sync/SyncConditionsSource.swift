@@ -25,7 +25,7 @@ import IndoorAirMapperCore
     func current(hasKey: Bool, consented: Bool, paused: Bool, cellularAllowed: Bool) -> SyncConditions {
         let device = UIDevice.current
         let satisfied = path?.status == .satisfied
-        return SyncConditions(
+        var conditions = SyncConditions(
             hasKey: hasKey,
             consented: consented,
             paused: paused,
@@ -36,5 +36,8 @@ import IndoorAirMapperCore
             batteryFraction: Double(device.batteryLevel),
             onPower: device.batteryState == .charging || device.batteryState == .full
         )
+        // Task 88 (code audit SYNC-7): a phone's hotspot is Wi-Fi to the iPad and expensive to iOS.
+        conditions.expensive = path?.isExpensive == true
+        return conditions
     }
 }

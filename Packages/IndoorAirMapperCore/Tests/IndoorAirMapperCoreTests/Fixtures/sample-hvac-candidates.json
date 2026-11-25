@@ -19,6 +19,7 @@
       },
       "observationCount" : 4,
       "positionSpreadMeters" : 0.01,
+      "seenByDetector" : 2,
       "status" : "stable",
       "widthMeters" : 0.61
     },
@@ -41,6 +42,7 @@
       },
       "observationCount" : 4,
       "positionSpreadMeters" : 0.01,
+      "seenByDetector" : 2,
       "status" : "stable",
       "widthMeters" : 0.61
     },
@@ -63,6 +65,7 @@
       },
       "observationCount" : 4,
       "positionSpreadMeters" : 0.01,
+      "seenByDetector" : 2,
       "status" : "stable",
       "widthMeters" : 0.84
     }

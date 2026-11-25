@@ -73,7 +73,8 @@ struct ScanFlowView: View {
             )
         case .guidance:
             ScanGuidanceView(
-                note: model.replacesExistingScan ? ScanRules.replacesScanNote : nil,
+                // Task 91: and that the vents tapped in the scan being replaced are renewed with it.
+                note: ScanRules.guidanceNote(replacesExistingScan: model.replacesExistingScan, ventsRenewed: model.ventsToRenew),
                 showsPrivacyNote: savesPictures(model),
                 onStart: { Task { await model.start() } },
                 onCancel: { leave(model) }
@@ -92,6 +93,9 @@ struct ScanFlowView: View {
                     onFinishQuestion: { model.recordFinishQuestion() },
                     onFinishAnswer: { model.answerFinishQuestion(finishesAnyway: $0) },
                     showsPrivacyNote: savesPictures(model),
+                    isStartingCamera: { _ in
+                        ScanCameraStart.showsSpinner(isCapturing: model.phase == .starting || model.phase == .capturing, captureHasStarted: model.captureHasStarted)
+                    },
                     onCancel: { leave(model) },
                     onFinish: { model.finish() }
                 )
@@ -121,6 +125,7 @@ struct ScanFlowView: View {
                 isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
                 weakMapLine: { model.weakMapLine },
                 foundLine: model.foundLine,
+                ventsRenewedLine: completion.ventsRenewedLine,
                 otherRoomQuestion: completion.otherRoomQuestion,
                 renameError: completion.renameError,
                 onSameRoom: { model.answerSameRoom() },

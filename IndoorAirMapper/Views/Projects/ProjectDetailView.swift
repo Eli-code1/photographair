@@ -32,6 +32,9 @@ struct ProjectDetailView: View {
         var id: UUID { roomID }
     }
     @State private var checking: CheckTarget?
+    /// Task 88: the folder of the room the line names, and where its pictures stand with their checks.
+    @State private var firstWaitingDirectory: URL?
+    @State private var firstRoomChecks: PictureCheckReadiness.State?
 
     /// Task b114: the rooms of this project with pictures that wait for a check, while this iPad sends to the lab.
     private var roomsWaiting: [PictureCheckReminder.Room] {
@@ -74,12 +77,19 @@ struct ProjectDetailView: View {
                                 .accessibilityIdentifier("project.picturesWaiting")
                             // Build 92 (the owner: optional, and plain what is tappable): a small grey outlined button,
                             // secondary, with the icon of the room screen's row.
-                            Button(PictureCheckReminder.button, systemImage: "person.crop.rectangle.badge.xmark") {
-                                Task { await openCheck(of: first) }
+                            // Task 88: usable once every picture of the room has its answer, with a small line beside
+                            // it while the iPad checks them.
+                            HStack(spacing: 12) {
+                                Button(PictureCheckReminder.button, systemImage: "person.crop.rectangle.badge.xmark") {
+                                    Task { await openCheck(of: first) }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(!(firstRoomChecks?.opens ?? false))
+                                .pictureCheckTestValue(firstRoomChecks)
+                                .accessibilityIdentifier("project.checkPictures")
+                                PictureCheckReadinessLine(state: firstRoomChecks, prefix: "project")
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("project.checkPictures")
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .plainLine()
@@ -103,6 +113,14 @@ struct ProjectDetailView: View {
             }
         }
         .accessibilityIdentifier("project.roomsList")
+        .task(id: roomsWaiting.first?.roomID) {
+            guard let first = roomsWaiting.first else {
+                firstWaitingDirectory = nil
+                return
+            }
+            firstWaitingDirectory = await environment.picturesWaiting.directory(projectID: projectID, roomID: first.roomID)
+        }
+        .watchesPictureChecks(ofRoomAt: firstWaitingDirectory, refresh: roomsWaiting.first?.waiting ?? 0, state: $firstRoomChecks)
         // Task 66: "Scan Room" straight from this screen; the room screen follows, where the next
         // step is the big button.
         .fullScreenCover(item: $scanning, onDismiss: {

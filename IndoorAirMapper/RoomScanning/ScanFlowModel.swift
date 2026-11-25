@@ -45,6 +45,8 @@ final class ScanFlowModel {
         var otherRoomQuestion: String?
         /// Why the name that was typed for the room could not be used or saved.
         var renameError: String?
+        /// Task 91: the vents tapped in the scan this one replaced were renewed with it.
+        var ventsRenewedLine: String?
 
         var verdict: ScanAlignmentVerdict? {
             alignment?.result.verdict
@@ -110,11 +112,20 @@ final class ScanFlowModel {
     /// Task 64: the running or last capture had room data (`ScanRules.captureHasRoomData`).
     /// From that moment the previous scan of the room is gone.
     @ObservationIgnored private(set) var captureHadRoomData = false
+    /// Task 91: the frame of the session when the place was first held during the capture, and whether it changed
+    /// or was lost afterwards (`watchFrameDuringCapture`).
+    @ObservationIgnored private var captureFrameStamp: FrameStamp?
+    @ObservationIgnored private var captureFrameWasDisturbed = false
     /// Task 64: what the end of a scan that saved nothing did with the room, for the self test.
     @ObservationIgnored private(set) var lastUnsavedScanOutcome: ScanRules.UnsavedScanRoom?
-    /// Task b119: a copy of the room's scan from before this capture, taken when the capture had room
-    /// data and its files went. A capture that saves nothing puts it back (`PreviousScanHold`).
-    @ObservationIgnored private var heldScan: HeldScan?
+    /// Task b119, task 91: the room's scan from before this capture, set aside on disk with the vents tapped in it when
+    /// the capture had room data. A capture that saves nothing puts it back (`PreviousScanHold`), and so does the next
+    /// launch when the app ends meanwhile.
+    @ObservationIgnored private var setAside: SetAsideScan?
+    /// Task 91 (audit C2): how many vents tapped in the scan being replaced the new scan renews, for the guidance.
+    private(set) var ventsToRenew = 0
+    /// Task 91: the line of the scan-finished screen when the new scan renewed vents of the scan before.
+    private(set) var ventsRenewedLine: String?
     /// Task b119, review finding 1: the hold and removal of the earlier scan while it runs.
     @ObservationIgnored private var removal: Task<Bool, Never>?
     /// Task b119: true once a capture that saved nothing gave the room its earlier scan back.
@@ -238,6 +249,8 @@ final class ScanFlowModel {
     /// Decides whether this room may be scanned. Safe to call more than once.
     func prepare() async {
         // Task b119, review finding 2: a scan that comes back from a capture that saved nothing is put back first.
+        // Task 91: and every scan the last launch left set aside.
+        await PendingScanRestore.waitForLaunch()
         await PendingScanRestore.wait(for: roomID)
         guard phase == .preparing else { return }
         do {
@@ -247,7 +260,11 @@ final class ScanFlowModel {
             let sessions = try await co2Sessions()
             guard phase == .preparing else { return }
             replacesExistingScan = room.scanStatus == .complete
-            phase = ScanRules.canRescanInPlace(annotations: annotations, co2Sessions: sessions) ? .guidance : .rescanBlocked
+            // Task 91 (audit C2): the vents tapped during the scan being replaced are renewed with it; anything else
+            // placed still sends the room to Scan as New Room.
+            let renewal = ScanRules.rescanRenewal(of: annotations, scanCompletedAt: room.scanCompletedAt)
+            ventsToRenew = renewal.vents.count
+            phase = ScanRules.canRescanInPlace(annotations: renewal.remaining, co2Sessions: sessions) ? .guidance : .rescanBlocked
         } catch {
             fail(with: error)
         }
@@ -307,6 +324,8 @@ final class ScanFlowModel {
             return
         }
         guard phase == .starting else { return }
+        // Task 91 (audit C2): asked again at Start, since vents can be saved after the check of `prepare`.
+        guard await mayStillScanInPlace() else { return }
         // Resolve the permission prompt before turning on the camera. Observing the fix never delays capture.
         await RoomLocationRecorder.shared.requestPermissionIfNeeded()
         guard phase == .starting else { return }
@@ -339,8 +358,11 @@ final class ScanFlowModel {
         hasRecordedEndOfCapture = false
         samplesDuringCapture = []
         captureHadRoomData = false
+        captureFrameStamp = nil
+        captureFrameWasDisturbed = false
         lastUnsavedScanOutcome = nil
-        heldScan = nil
+        setAside = nil
+        ventsRenewedLine = nil
         earlierScanWasKept = false
         captureStartedAt = Date()
         phase = .capturing
@@ -357,6 +379,29 @@ final class ScanFlowModel {
             } catch {
                 self?.fail(with: error)
             }
+        }
+    }
+
+    /// Task 91 (audit C2): at Start, the room may still be scanned in place: only vents tapped in the scan being
+    /// replaced are placed. Otherwise the flow offers Scan as New Room. A room this flow made has nothing to check.
+    private func mayStillScanInPlace() async -> Bool {
+        guard !roomWasCreatedForThisScan else { return true }
+        do {
+            let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+            let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            let sessions = try await co2Sessions()
+            guard phase == .starting else { return false }
+            let renewal = ScanRules.rescanRenewal(of: annotations, scanCompletedAt: room.scanCompletedAt)
+            ventsToRenew = renewal.vents.count
+            guard ScanRules.canRescanInPlace(annotations: renewal.remaining, co2Sessions: sessions) else {
+                AppLog.record("scan", "the room has things placed in its scan, so it is scanned as a new room")
+                phase = .rescanBlocked
+                return false
+            }
+            return true
+        } catch {
+            fail(with: error)
+            return false
         }
     }
 
@@ -416,6 +461,7 @@ final class ScanFlowModel {
             }
             let now = ProcessInfo.processInfo.systemUptime
             if collector.isDue(at: now) {
+                watchFrameDuringCapture()
                 collector.add(gate.liveSamples().samples, at: now)
                 samplesDuringCapture = collector.samples
                 let coverage = ScanCoverage.of(collector.samples)
@@ -442,19 +488,28 @@ final class ScanFlowModel {
         return await task.value
     }
 
-    /// Task b119: the copy of the earlier scan first, then its files go. A flow that ended while the
-    /// copy was read removes nothing, so the room keeps its scan as it is.
+    /// Task b119, task 91: the earlier scan is set aside first, on disk, with the vents tapped in it, then the rest of
+    /// it goes. A room that can't be read, or whose scan can't be set aside, keeps its scan: the capture fails. A flow
+    /// that ended while the scan was set aside puts it back (`restoreHeldScan` waits for this).
     private func holdAndRemovePreviousScan(cancelling service: (any RoomCapturing)?) async -> Bool {
-        if heldScan == nil {
-            let held = await PreviousScanHold.hold(store: store, projectID: projectID, roomID: roomID)
-            guard phase == .capturing || phase == .processing else {
-                AppLog.record("scan", "the scan ended while the earlier scan was being held; nothing was removed")
+        if setAside == nil {
+            do {
+                setAside = try await PreviousScanHold.setAside(store: store, projectID: projectID, roomID: roomID, at: Date())
+            } catch {
+                AppLog.record("scan", "the earlier scan could not be set aside, so nothing was removed: \(String(describing: error).prefix(200))")
+                if phase == .capturing || phase == .processing {
+                    service?.cancelCapture()
+                    fail(with: error)
+                }
                 return false
             }
-            heldScan = held
-            if let held { AppLog.record("scan", "earlier scan held bytes=\(held.byteCount)") }
+            if let setAside { AppLog.record("scan", "earlier scan set aside vents=\(setAside.vents.count)") }
+            guard phase == .capturing || phase == .processing else {
+                AppLog.record("scan", "the scan ended while the earlier scan was set aside; it is put back")
+                return false
+            }
         }
-        AppLog.record("scan", "capture has room data, the previous scan of the room is removed\(heldScan == nil ? "" : " and held until the new one is saved")")
+        AppLog.record("scan", "capture has room data, the previous scan of the room is removed\(setAside == nil ? "" : " and set aside until the new one is saved")")
         do {
             try await ScanResultSaver(store: store).beginNewScan(projectID: projectID, roomID: roomID, at: Date())
             // Task b107, fix round 1: a vent tapped in the scan before and never saved isn't kept in this one.
@@ -586,12 +641,35 @@ final class ScanFlowModel {
     func finish(ignoringMinimumDuration: Bool = false) {
         guard phase == .capturing else { return }
         guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
+        watchFrameDuringCapture()
         recordEndOfCapture()
         phase = .processing
+        // Task 91: the vent search rests until the completion screen shows, so nothing of it runs on the Neural
+        // Engine while RoomPlan works out the room.
+        hvacPipeline.pauseForProcessing()
         // The marker must be in the session before RoomPlan stops, so ARKit carries it along
         // when the configuration changes afterwards.
         sessionManager.markScanFrame()
         captureService?.finishCapture()
+    }
+
+    /// Task 91: whether the place was held all through the capture, under one frame. The samples of such a capture
+    /// are the evidence of the check after the scan even when the place is lost after Finish.
+    private func watchFrameDuringCapture() {
+        guard !captureFrameWasDisturbed else { return }
+        let held = sessionManager.isFrameVerified(for: roomID)
+        if let stamp = captureFrameStamp {
+            if !held || sessionManager.frameStamp != stamp {
+                captureFrameWasDisturbed = true
+                AppLog.record("scan", "the place was not held all through the capture \(sessionManager.sessionDescription)")
+            }
+        } else if held {
+            captureFrameStamp = sessionManager.frameStamp
+        }
+    }
+
+    private var frameHeldThroughTheCapture: Bool {
+        captureFrameStamp != nil && !captureFrameWasDisturbed
     }
 
     /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was,
@@ -658,18 +736,20 @@ final class ScanFlowModel {
         let task = Task { @MainActor in
             await previous?.value
             await removal?.value
-            guard let held = self.heldScan else { return }
-            self.heldScan = nil
+            // Task 91: what is set aside on disk is the truth, also when this flow ended while it was being set aside.
+            guard await store.setAsideScanRecord(projectID: projectID, roomID: roomID) != nil else { return }
+            self.setAside = nil
             await pipeline.dropScan(of: roomID)
             await HVACScanMarkStore.flush()
             do {
-                try await PreviousScanHold.restore(held, store: store, projectID: projectID, roomID: roomID, at: Date())
+                let back = try await PreviousScanHold.putBack(store: store, projectID: projectID, roomID: roomID, at: Date())
                 HVACScanMarkStore.forget(roomID)
                 self.earlierScanWasKept = true
-                AppLog.record("scan", "the earlier scan of the room is back after a capture that saved nothing")
+                AppLog.record("scan", "the earlier scan of the room is back after a capture that saved nothing vents=\(back?.vents.count ?? 0)")
             } catch {
+                // Task 91 (audit H1): the set-aside stays on disk, and the next launch tries again.
                 HVACScanMarkStore.forget(roomID)
-                AppLog.record("scan", "the earlier scan could not be put back: \(String(describing: error).prefix(200))")
+                AppLog.record("scan", "the earlier scan could not be put back yet, it stays set aside: \(String(describing: error).prefix(200))")
             }
         }
         PendingScanRestore.register(task, for: roomID)
@@ -694,14 +774,21 @@ final class ScanFlowModel {
         return outcome.blockMessage == nil
     }
 
-    /// From the completion screen, when the room model did not line up or could not be checked.
-    /// The room was scanned a moment ago and has no annotations yet, so it is scanned again in
-    /// place. Placing stays locked: when the new capture really starts, the lock is replaced
-    /// by the lock of a running capture, and the check of the new scan decides after that.
+    /// From the completion screen. Placing stays locked: when the new capture really starts, the lock is replaced by
+    /// the lock of a running capture, and the check of the new scan decides after that.
+    ///
+    /// Task 91 (audit C2): since build 96 a vent tapped during the scan is saved the moment this screen loads, so the
+    /// room may have annotations by now. The room is asked again (`prepare`): the vents tapped in this scan are renewed
+    /// with it, and the guidance says so; anything else placed (a vent saved with its Vent button, say) sends the room to
+    /// Scan as New Room, as before. Start asks once more.
     func scanAgain() {
         guard case .complete = phase else { return }
         cancelPositionCheck()
-        hvacPipeline.stop()
+        // Task 91: the camera stops before the new capture, as when the annotation screen is closed with Scan Again.
+        // Build 91 (2026-11-23 01:46): a Scan Again on a camera that still ran failed after 5 s with "lost its place"
+        // while tracking was normal; the next try, on a stopped camera, worked. The new scan resets the session and
+        // starts the camera afresh; the scan before is held and comes back if the new one saves nothing.
+        releaseSession()
         captureService = makeCaptureService()
         lastSummary = nil
         positionCheckStartedByItself = false
@@ -712,7 +799,8 @@ final class ScanFlowModel {
             releaseSessionIfThisFlowMustGiveItUp()
             phase = .failed(message: Self.message(for: ScanError.unsupportedDevice))
         } else {
-            phase = .guidance
+            phase = .preparing
+            Task { await self.prepare() }
         }
     }
 
@@ -791,8 +879,10 @@ final class ScanFlowModel {
             // RoomPlan ended the capture by itself, for example because the scanned area got too
             // large. "Finish Room" was never tapped, so the frame of the scan is marked here.
             // Saving takes long enough for ARKit to take the marker in before the configuration changes.
+            watchFrameDuringCapture()
             sessionManager.markScanFrame()
             recordEndOfCapture()
+            hvacPipeline.pauseForProcessing()
         }
         phase = .processing
         do {
@@ -809,13 +899,31 @@ final class ScanFlowModel {
                 guard phase == .processing else { return }
             }
             let saver = ScanResultSaver(store: store)
+            let capturedAt = Date()
+            // Task 91 (audit H1): RoomPlan hands over an empty room, without an error, when it saw too little. With a scan
+            // set aside that is a capture that saved nothing: the scan before comes back (`fail` puts it back). Review
+            // finding 10: asked before the save, so the app ending meanwhile can't leave the empty scan as the newer one.
+            if setAside != nil, ScanRules.foundNoRoom(ScanResultSaver.geometry(of: result, capturedAt: capturedAt)) {
+                AppLog.record("scan", "the new scan found no walls and no floor, so the earlier scan comes back")
+                throw ScanFailureCause.notEnoughScanned.scanError
+            }
             let location = RoomLocationRecorder.shared.takeFix(for: locationAttemptID)
             locationAttemptID = nil
-            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date(), location: location)
+            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: capturedAt, location: location)
             // The room has a scan now: it is no longer one that "Scan as New Room" made for nothing.
             roomWasCreatedForThisScan = false
-            // Task b119: the new scan is saved, so the one before it is not needed any more.
-            heldScan = nil
+            // Task b119, task 91: the new scan is saved, so the one before it and the vents tapped in it go for good.
+            if let renewed = setAside {
+                do {
+                    try await PreviousScanHold.drop(store: store, projectID: projectID, roomID: roomID)
+                } catch {
+                    // The next launch drops it: the room's scan is newer than the setting aside.
+                    AppLog.record("scan", "the earlier scan could not be dropped yet: \(String(describing: error).prefix(200))")
+                }
+                ventsRenewedLine = ScanRules.ventsRenewedLine(count: renewed.vents.count)
+                if !renewed.vents.isEmpty { AppLog.record("scan", "vents tapped in the earlier scan renewed count=\(renewed.vents.count)") }
+                setAside = nil
+            }
             guard phase == .processing else { return }
             lastSummary = summary
             AppLog.record("scan", "found walls=\(summary.elementCounts.walls) doors=\(summary.elementCounts.doors) "
@@ -861,13 +969,15 @@ final class ScanFlowModel {
             }
             let question = await otherRoomQuestion(for: summary.geometry)
             guard phase == .processing else { return }
+            hvacPipeline.resumeAfterProcessing()
             phase = .complete(ScanCompletion(
                 warnings: warnings,
                 alignment: alignment,
                 placementBlockMessage: ScanRules.placementBlockMessage(for: alignment),
                 frameIsLost: !frameKept,
                 offersTryAgain: canCheckPosition,
-                otherRoomQuestion: question
+                otherRoomQuestion: question,
+                ventsRenewedLine: ventsRenewedLine
             ))
             AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
         } catch {
@@ -943,14 +1053,24 @@ final class ScanFlowModel {
         guard summary.geometry.source == .roomPlan else {
             return .notChecked(roomID: roomID, at: now, reason: .simulatedCapture)
         }
-        guard frameKept else {
+        let samples: [ScanAlignmentSample]
+        var nowHadDepth = false
+        switch ScanRules.samplesForTheCheckOfTheScan(frameKeptAfterProcessing: frameKept, frameHeldThroughTheCapture: frameHeldThroughTheCapture) {
+        case .notChecked:
             return .notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
+        case .captureOnly:
+            // Task 91: the place was held all through the capture and lost only after Finish. The samples of the
+            // capture were taken in its frame, with the room model of the same session: they are the evidence.
+            samples = collector.samples
+            AppLog.record("scan", "scan alignment from the capture only, the place was lost after Finish samples=\(samples.count)")
+        case .captureAndNow:
+            let afterSwitch = gate.liveSamples()
+            lastSamplesAfterSwitch = afterSwitch
+            nowHadDepth = afterSwitch.hadDepth
+            samples = collector.samples + afterSwitch.samples
         }
-        let afterSwitch = gate.liveSamples()
-        lastSamplesAfterSwitch = afterSwitch
-        let samples = collector.samples + afterSwitch.samples
         var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: summary.geometry)
-        if result.depthSampleCount == 0, !afterSwitch.hadDepth {
+        if result.depthSampleCount == 0, !nowHadDepth {
             result.reason = .noDepthData
         }
         #if DEBUG
@@ -1039,6 +1159,20 @@ final class ScanFlowModel {
 @MainActor
 enum PendingScanRestore {
     private static var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Task 91 (audit H1): the put back of every scan set aside by a capture that ended with the app.
+    private static var launch: Task<Void, Never>?
+
+    static func settleAtLaunch(store: any ProjectStoring) {
+        guard launch == nil else { return }
+        launch = Task { @MainActor in
+            let settled = await PreviousScanHold.settleAtLaunch(store: store, at: Date())
+            if !settled.isEmpty { AppLog.record("scan", "scans set aside settled at launch rooms=\(settled.count)") }
+        }
+    }
+
+    static func waitForLaunch() async {
+        await launch?.value
+    }
 
     static func task(for roomID: UUID) -> Task<Void, Never>? { tasks[roomID] }
 

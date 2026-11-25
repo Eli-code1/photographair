@@ -11,7 +11,8 @@ public enum PictureReviewText {
     public static let screenHint = "Look through the grid. Tap a picture to keep it on this iPad if it shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information."
     public static let looking = "Looking through the pictures"
     public static let loadingPictures = "Loading pictures"
-    public static let incompleteChecks = "The iPad didn't finish checking some pictures for people or text. Look through the grid before tapping Done."
+    /// Task 88: what the iPad didn't finish stays here (`PictureReview.markWithoutAnAnswer`).
+    public static let incompleteChecks = "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look."
     public static let confirmUpload = "Done approves every picture marked for upload to LabKey."
     public static let confirmSharing = "LabKey uploads are off. Done saves which pictures you approve for sharing."
     public static let automaticCheckLimit: Duration = .seconds(5)

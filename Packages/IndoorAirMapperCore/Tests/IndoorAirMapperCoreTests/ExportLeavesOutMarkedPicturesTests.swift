@@ -42,7 +42,7 @@ final class ExportLeavesOutMarkedPicturesTests: ExportServiceTestCase {
     func testAPictureMarkedToStayIsLeftOutOfEveryPartOfTheExport() async throws {
         let store = makeStore()
         let made = try await makeRoom(store)
-        try PictureReview.record([made.hashes[0]: .stays, made.hashes[1]: .send], directory: made.directory)
+        try PictureReview.recordAsTapped([made.hashes[0]: .stays, made.hashes[1]: .send], directory: made.directory)
 
         let result = try await makeService(store).exportProject(id: made.project.id)
 
@@ -69,7 +69,7 @@ final class ExportLeavesOutMarkedPicturesTests: ExportServiceTestCase {
         } catch let error as ExportError {
             XCTAssertTrue(error.localizedDescription.contains("the picture review"))
         }
-        XCTAssertThrowsError(try PictureReview.record([made.hashes[0]: .send], directory: made.directory))
+        XCTAssertThrowsError(try PictureReview.recordAsTapped([made.hashes[0]: .send], directory: made.directory))
         XCTAssertEqual(try Data(contentsOf: book), malformed)
         XCTAssertTrue(try zipFilesInOutput().isEmpty)
     }
@@ -99,7 +99,7 @@ final class ExportLeavesOutMarkedPicturesTests: ExportServiceTestCase {
     func testTheCheckItselfIsNotInTheExport() async throws {
         let store = makeStore()
         let made = try await makeRoom(store)
-        try PictureReview.record([made.hashes[0]: .stays], directory: made.directory)
+        try PictureReview.recordAsTapped([made.hashes[0]: .stays], directory: made.directory)
 
         let result = try await makeService(store).exportProject(id: made.project.id)
 
@@ -109,6 +109,8 @@ final class ExportLeavesOutMarkedPicturesTests: ExportServiceTestCase {
     func testTheExportAndTheSyncReadTheSameMark() {
         var book = SyncPeopleBook()
         book.decisions = ["stays": .stays, "goes": .send]
+        // Task 88: a send goes when the person chose it or both checks found nothing.
+        book.chosenByThePerson = ["goes"]
         XCTAssertTrue(book.keepsOnThisIPad(sha256: "stays"))
         XCTAssertFalse(book.lets(sha256: "stays"))
         XCTAssertFalse(book.keepsOnThisIPad(sha256: "goes"))
