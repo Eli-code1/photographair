@@ -26,13 +26,18 @@ final class BackgroundLoadTests: XCTestCase {
         let release = DispatchSemaphore(value: 0)
         let load = BackgroundLoad<Int>(load: { release.wait(); return 7 })
         load.start()
-        let started = Date()
-        for _ in 0..<100 {
-            XCTAssertNil(load.value, "still loading")
-            XCTAssertNil(load.loadMilliseconds)
-            XCTAssertFalse(load.isFailed)
+        // Audit TEST-12: no wall clock bound. The load is held until the reads are done, so a read that waited for
+        // the load would never finish: the reads must end while the load is still held.
+        let readsDone = expectation(description: "every read came back while the load was held")
+        DispatchQueue.global().async {
+            for _ in 0..<100 {
+                XCTAssertNil(load.value, "still loading")
+                XCTAssertNil(load.loadMilliseconds)
+                XCTAssertFalse(load.isFailed)
+            }
+            readsDone.fulfill()
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.2, "reading the state never waits for the load")
+        wait(for: [readsDone], timeout: 60)
         release.signal()
         let done = expectation(description: "loaded")
         DispatchQueue.global().async {

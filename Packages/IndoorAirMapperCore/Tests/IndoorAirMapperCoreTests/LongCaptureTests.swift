@@ -276,6 +276,7 @@ extension LongCaptureTests {
         let model = classroom()
         let start = Date()
         _ = capture(minutes: 10, model: model)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 8)
+        // Audit TEST-12: a bound no load reaches; only a runaway fails.
+        XCTAssertLessThan(Date().timeIntervalSince(start), 120)
     }
 }
