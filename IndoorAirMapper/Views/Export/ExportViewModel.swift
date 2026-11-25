@@ -22,6 +22,10 @@ final class ExportViewModel {
     /// Set only when `flowState` actually becomes `.succeeded` for this instance's own result, so a
     /// superseded run's size never gets attached to whatever the flow is now showing.
     private(set) var archiveSizeBytes: Int = 0
+    #if DEBUG
+    /// Audit TEST-11: how many exports this screen started, so the double tap test reads that one did.
+    private(set) var debugExportsStarted = 0
+    #endif
 
     private let exportService: any ProjectExporting
     private let projectID: UUID
@@ -39,6 +43,9 @@ final class ExportViewModel {
         let runID = UUID()
         guard let exporting = flowState.startingExport(runID: runID) else { return }
         flowState = exporting
+        #if DEBUG
+        debugExportsStarted += 1
+        #endif
 
         if let forcedFailure {
             flowState = flowState.applyingFailure(message: forcedFailure.localizedDescription, details: failureDetails(of: forcedFailure), runID: runID)

@@ -15,6 +15,13 @@ final class SyncUITestStub: URLProtocol {
     /// Task 94 (code audit TEST-6): the rooms named in the rows the stub was sent, so "nothing of the room reached the
     /// lab" sees rows too, not only files.
     nonisolated(unsafe) private static var rowRoomIDs: Set<String> = []
+    /// Audit TEST-11: every request the stub was handed, of any kind, so "sends nothing" can be read as nothing at all.
+    nonisolated(unsafe) private static var requests = 0
+
+    /// "requests=0": how many requests reached the stub.
+    static var requestSummary: String {
+        "requests=\(lock.withLock { requests })"
+    }
 
     /// "rooms=1 projects=1 roomRows=1": how many rooms had a file put, how many project.json files were put, and how
     /// many rooms had a row appended (RoomVersions, VentVersions, Pictures and the rest).
@@ -32,6 +39,7 @@ final class SyncUITestStub: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        Self.lock.withLock { Self.requests += 1 }
         if request.httpMethod == "PUT", let path = request.url?.path {
             Self.lock.withLock { Self.putPaths.append(path) }
         }

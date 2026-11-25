@@ -121,7 +121,7 @@ final class ConsentUITests: XCTestCase {
     }
 
     func testDecliningUsesTheAppSendsNothingAndSettingsCanChangeIt() {
-        let app = launch(forgets: true)
+        let app = launch(forgets: true, extra: ["-uiTestingStubShowsSends"])
         XCTAssertTrue(element("consent.decline", in: app).waitUntilExists(timeout: 10))
         element("consent.decline", in: app).tap()
         XCTAssertTrue(element("projects.list", in: app).waitUntilExists(timeout: 10), "the app opens")
@@ -135,6 +135,10 @@ final class ConsentUITests: XCTestCase {
         let moved = expectation(for: NSPredicate(format: "label BEGINSWITH 'Last sent'"), evaluatedWith: element("settings.syncLastSent", in: app))
         moved.isInverted = true
         wait(for: [moved], timeout: 8)
+        // Audit TEST-11: and nothing reached the lab (its stand-in counts every request), not only the app's own label.
+        app.navigationBars.buttons.firstMatch.tap()
+        openSettings(in: app)
+        XCTAssertEqual(label(of: "settings.syncStubRequests", in: app), "requests=0", "declined: not one request to the lab")
 
         let toggle = element("settings.syncConsent", in: app)
         app.scrollGently(to: toggle, in: app)

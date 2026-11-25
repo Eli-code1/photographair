@@ -48,11 +48,36 @@ struct ExportView: View {
                 .accessibilityIdentifier("export.progress")
         case .succeeded(let result):
             ExportResultView(result: result, archiveSizeBytes: viewModel.archiveSizeBytes)
+                .overlay(alignment: .topLeading) { debugReadouts(result: result, viewModel: viewModel) }
         case .failed(let message, let details):
             ExportFailureView(message: message, details: details) {
                 viewModel.retry()
             }
         }
+    }
+
+    /// Audit TEST-11, UI tests only: what the archive holds (read back from the ZIP: one annotations.json per room) and
+    /// how many exports the screen started. Nothing in a TestFlight build.
+    @ViewBuilder
+    private func debugReadouts(result: ExportResult, viewModel: ExportViewModel) -> some View {
+        #if DEBUG
+        let entries = (try? ZipArchiveReader(url: result.archiveURL).entries) ?? []
+        let roomFiles = entries.filter { ($0.path as NSString).lastPathComponent == "annotations.json" }.count
+        VStack {
+            Color.clear
+                .frame(width: 4, height: 4)
+                .accessibilityElement()
+                .accessibilityLabel("archive")
+                .accessibilityValue("files=\(entries.count) rooms=\(roomFiles) of \(result.roomCount)")
+                .accessibilityIdentifier("export.debug.archive")
+            Color.clear
+                .frame(width: 4, height: 4)
+                .accessibilityElement()
+                .accessibilityLabel("exports started")
+                .accessibilityValue("runs=\(viewModel.debugExportsStarted)")
+                .accessibilityIdentifier("export.debug.runs")
+        }
+        #endif
     }
 
     private func setUp() async {

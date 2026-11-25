@@ -76,7 +76,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         XCTAssertTrue(element("hvacReview.reject.\(ceilingVentA)", in: app).waitUntilExists(timeout: 5))
         attachScreenshot("t33-brought-back", of: app)
 
-        // The answer was kept: Settings shows it.
+        // The answer was kept, and Bring Back was kept too: Settings shows what the file holds.
         element("hvacReview.closeButton", in: app).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -89,8 +89,13 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         XCTAssertTrue(answers.waitUntilExists(timeout: 5))
         answers.tap()
         XCTAssertTrue(app.navigationBars["What the app learned from your answers"].waitUntilExists(timeout: 5))
-        let rejectedCount = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rejected")).firstMatch
+        // Audit TEST-11: the numbers, not any element with the word. The rejection and its taking back are both in the
+        // file, and a rejection taken back counts as no answer, so the Rejected row reads 0.
+        let file = element("hvacAnswers.debug.file", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == 'rejected=1 takenBack=1'"), on: file, timeout: 5), "the file: \(file.value ?? "nothing")")
+        let rejectedCount = element("hvacAnswers.count.Rejected", in: app)
         XCTAssertTrue(rejectedCount.waitUntilExists(timeout: 5))
+        XCTAssertEqual(rejectedCount.value as? String, "0", "brought back, so it counts as no answer")
         attachScreenshot("t33-settings", of: app)
     }
 }
