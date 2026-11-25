@@ -45,8 +45,9 @@ final class SamplerCatalogTests: XCTestCase {
 
     // MARK: Geometry
 
+    /// A model whose intake is not confirmed yet (the OOTA, task 105) has no intake part; its own test says so.
     func testExactlyOneIntakePartContainingTheIntakePoint() {
-        for description in known {
+        for description in known where !description.measurementsAreProvisional {
             let intakes = description.parts.filter(\.isIntake)
             XCTAssertEqual(intakes.count, 1, description.displayName)
             guard let intake = intakes.first else { continue }

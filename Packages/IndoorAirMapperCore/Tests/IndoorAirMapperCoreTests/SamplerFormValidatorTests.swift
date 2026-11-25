@@ -49,9 +49,10 @@ final class SamplerFormValidatorTests: XCTestCase {
         XCTAssertTrue(issues.isEmpty)
     }
 
-    /// The owner's lab uses AerosolSense and InBios Apollo samplers; anything else is typed.
-    func testKnownSamplerTypesAreTheLabsTwoPlusOther() {
-        XCTAssertEqual(SamplerFormValidator.knownSamplerTypes, ["AerosolSense", "Apollo", "Other"])
+    /// The owner's lab uses AerosolSense and InBios Apollo samplers, and since task 105 the OOTA
+    /// (designed by Ari Machtinger); anything else is typed. The usual sampler stays the default.
+    func testKnownSamplerTypesAreTheLabsThreePlusOther() {
+        XCTAssertEqual(SamplerFormValidator.knownSamplerTypes, ["AerosolSense", "Apollo", "OOTA", "Other"])
         XCTAssertEqual(SamplerFormValidator.defaultSamplerType, "AerosolSense")
         XCTAssertEqual(SamplerFormValues.newPlacement().samplerType, "AerosolSense")
     }

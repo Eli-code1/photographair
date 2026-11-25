@@ -211,7 +211,7 @@ final class OntologyScreenWordsTests: XCTestCase {
     /// ("Thermo Fisher Aerosol Sampler", "InBio Apollo Sampler") and the first loses the model's name.
     /// The heating question has no vocabulary in the ontology (a free text field).
     func testThePlainWordsThatStay() throws {
-        XCTAssertEqual(SamplerTypeChoice.allCases.map(\.rawValue), ["AerosolSense", "Apollo", "Other"])
+        XCTAssertEqual(SamplerTypeChoice.allCases.map(\.rawValue), ["AerosolSense", "Apollo", "OOTA", "Other"])
         XCTAssertNotNil(try OntologyTermsTests.shipped().label(.samplerModel, "Apollo"), "the saved word still has its term")
         XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not Running", "Not Sure"])
     }
