@@ -1,0 +1,14 @@
+{
+  "createdAt" : "2026-11-18T11:06:40Z",
+  "date" : "2026-11-18T11:06:40Z",
+  "id" : "B3D13A10-0000-4000-8000-000000000001",
+  "investigator" : "Demo Investigator",
+  "name" : "Demo Classroom",
+  "notes" : "A sample classroom to show how PhotographAir works. Nobody scanned it: the room, vents and samplers are made up.",
+  "roomIDs" : [
+    "B3D13A10-0000-4000-8000-000000000002"
+  ],
+  "schemaVersion" : 1,
+  "site" : "Demo Building",
+  "updatedAt" : "2026-11-18T11:06:40Z"
+}

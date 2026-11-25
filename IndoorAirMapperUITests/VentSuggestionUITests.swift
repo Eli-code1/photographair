@@ -13,7 +13,7 @@ final class VentSuggestionUITests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"]
         app.launch()
         return app
     }

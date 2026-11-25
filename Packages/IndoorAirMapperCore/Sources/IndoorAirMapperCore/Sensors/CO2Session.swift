@@ -23,9 +23,11 @@ public struct CO2SensorPlacement: Codable, Equatable, Hashable, Sendable {
     public var position: CodableVector3?
     public var heightMeters: Double?
 
+    /// Review of task 99: a position or height that isn't a number (NaN, infinite, from the camera) is left out here,
+    /// where the placement is made, so it reads "not placed" and the sessions file can always be saved.
     public init(position: CodableVector3?, heightMeters: Double?) {
-        self.position = position
-        self.heightMeters = heightMeters
+        self.position = position.flatMap { [$0.x, $0.y, $0.z].allSatisfy(\.isFinite) ? $0 : nil }
+        self.heightMeters = heightMeters.flatMap { $0.isFinite ? $0 : nil }
     }
 
     public static func notPlaced(heightMeters: Double?) -> CO2SensorPlacement {

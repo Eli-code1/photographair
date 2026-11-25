@@ -168,16 +168,12 @@ final class AppMessagesTests: XCTestCase {
         .projectsStorageNotOpened: .shouldKnow,
         // Audit STORE-7: a list left out a project or room it couldn't read.
         .listsLeaveOutUnreadable: .shouldKnow,
-        // Audit PRES-12: texts that had no case.
-        .roomFormIssues: .mustAct,
         // Audit CO2UI-17.
         .roomChangesNotSaved: .shouldKnow,
-        .editFormIssues: .mustAct,
-        .annotateMeasureTooClose: .shouldKnow,
+        // Audit PRES-12: texts that had no case.
         .reviewTapMissed: .shouldKnow,
         .reviewPlacingHints: .information,
         .reviewSeenCandidate: .information,
-        .scanFoundLine: .information,
         // Task b85a: a room recorded while sending was off stays on the iPad.
         .roomNotSentQuestion: .shouldKnow,
         .roomAnswerNotSaved: .shouldKnow,
@@ -212,6 +208,11 @@ final class AppMessagesTests: XCTestCase {
         // Task 88: beside the places that open Review Pictures while its pictures are checked, and when some couldn't be.
         .picturesBeingChecked: .information,
         .picturesNotChecked: .shouldKnow,
+        // Task 99 (audit PRES-12): what the forms say in red until a field is answered.
+        .roomFormIssues: .mustAct,
+        .annotateFormIssues: .mustAct,
+        .reviewPositionIssues: .mustAct,
+        .scanFound: .information,
     ]
 
     func testEveryMessageHasItsKind() {
@@ -251,9 +252,11 @@ final class AppMessagesTests: XCTestCase {
     func testNoMessageUsesAWordThatOnlyTheAppUnderstands() {
         for message in AppMessage.allCases {
             for text in message.texts {
-                for word in ["tracking", "coordinate", "relocaliz", "\u{2014}", "\u{2013}"] {
+                for word in ["tracking", "coordinate", "relocaliz", "feature", "\u{2014}", "\u{2013}"] {
                     XCTAssertFalse(text.lowercased().contains(word), "\(message.rawValue): \"\(word)\" in: \(text)")
                 }
+                // Task 99 (audit PRES-13): "frame" in any form, as CLAUDE.md says ("frames" slipped past a check for "frame ").
+                XCTAssertNil(text.range(of: #"\bframe"#, options: [.regularExpression, .caseInsensitive]), "\(message.rawValue): \(text)")
             }
         }
     }

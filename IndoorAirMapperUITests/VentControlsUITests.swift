@@ -103,7 +103,7 @@ final class VentControlsUITests: XCTestCase {
 
     func testDirectionAndSizeArePickedSavedAndReadBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         openReview(in: app)
         editSupply(in: app)
@@ -160,7 +160,7 @@ final class VentControlsUITests: XCTestCase {
     /// Fix round 1: a supply placed with "Place Here" gets its direction from the same control.
     func testASupplyPlacedOnTheRoomModelGetsItsDirectionFromTheControl() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-reviewPlacementProbes"]
         app.launch()
         openReview(in: app)
         element("review.add", in: app).tap()
@@ -205,7 +205,7 @@ final class VentControlsUITests: XCTestCase {
     /// Round 2: at the largest text size the labels still sit outside the walls, clear of the positions.
     func testDialLabelsStayClearAtTheLargestTextSize() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes",
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-reviewPlacementProbes",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         openReview(in: app)

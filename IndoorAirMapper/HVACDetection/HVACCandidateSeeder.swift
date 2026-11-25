@@ -64,6 +64,12 @@ enum HVACCandidateSeeder {
                 AppLog.hvac.error("No demo room to seed HVAC candidates into")
                 return
             }
+            // Second review of task 99 (M5): only into a test store (or one without files), never the app's own.
+            let directory = await store.roomDirectoryURL(projectID: project.id, roomID: demoRoom.id)
+            guard HVACCandidateDebugStore.seedsMayWrite(arguments: arguments, directory: directory) else {
+                AppLog.hvac.error("HVAC candidates not seeded: not a test store")
+                return
+            }
             // The fixture candidates sit exactly on the demo room's saved vents, and the review
             // screen rightly hides candidates at saved HVAC features. So they go into a room of
             // their own, with the demo room's geometry for realistic locations and no annotations.

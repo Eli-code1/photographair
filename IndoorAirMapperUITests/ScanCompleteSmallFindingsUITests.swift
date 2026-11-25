@@ -32,7 +32,7 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
     /// Build 78: a weak map gets one line on the completion screen, and Later stays.
     func testAWeakMapAsksForALookAndLaterStays() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteWeakMap"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness", "-scanCompleteWeakMap"]
         app.launch()
         let line = element("scan.weakMapLine", in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 10))
@@ -46,7 +46,7 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
     /// launch), and a scan with small findings looks like a scan that is fine.
     func testAScanWithSmallFindingsLooksLikeAScanThatIsFineWithNoWeakMapLine() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("scan.weakMapLine", in: app).exists, "no weak map: no line")
@@ -118,7 +118,7 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
 
     func testASeriousFindingStillSaysWhatToDoFirst() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         // Task 39, point 8: the screen does not say two things: no green check mark next to

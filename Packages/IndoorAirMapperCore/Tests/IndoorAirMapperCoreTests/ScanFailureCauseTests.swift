@@ -25,7 +25,8 @@ final class ScanFailureCauseTests: XCTestCase {
     /// wording) goes only to the flight recorder.
     func testAnUnknownErrorGetsTheAppsOwnWords() {
         let cause = ScanFailureCause.other("Tracking failed: relocalize the frame.")
-        XCTAssertEqual(cause.scanError, .roomProcessingFailed(reason: "the room scanner stopped for a reason it didn't name"))
+        XCTAssertEqual(cause.scanError, .roomProcessingFailed(reason: ScanFailureCause.unknownReason))
+        XCTAssertEqual(ScanFailureCause.unknownReason, "the room scanner stopped")
         XCTAssertFalse(cause.scanError.errorDescription?.contains("Tracking") ?? true)
         XCTAssertEqual(cause.recorderText, "Tracking failed: relocalize the frame.")
         XCTAssertNil(ScanFailureCause.deviceTooHot.recorderText)

@@ -12,7 +12,7 @@ final class WhatsNewUITests: XCTestCase {
 
     private func launch(build: String = "newest", seen: String?) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingCurrentBuild", build]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingCurrentBuild", build]
         if let seen { app.launchArguments += ["-releaseNotes.lastSeenBuild", seen] }
         app.launch()
         return app

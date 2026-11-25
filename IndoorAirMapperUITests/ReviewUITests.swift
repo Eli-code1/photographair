@@ -25,7 +25,7 @@ final class ReviewUITests: XCTestCase {
 
     private func openDemoReview(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + extraArguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + extraArguments
         app.launch()
         openReview(in: app)
         return app

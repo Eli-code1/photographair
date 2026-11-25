@@ -31,7 +31,7 @@ final class CalmScreensUITests: XCTestCase {
 
     private func openReview() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -95,7 +95,7 @@ final class CalmScreensUITests: XCTestCase {
 
     func testTheScanCompletionShowsOneHeadlineAndTheRestUnderMore() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         // Task 39: the model file that could not be made is for information, a note under "More".
@@ -109,7 +109,7 @@ final class CalmScreensUITests: XCTestCase {
 
     func testTheExportCheckListIsOneLineUntilAsked() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

@@ -128,7 +128,7 @@ extension ProjectStore {
         do {
             try FileManager.default.removeItem(at: url)
         } catch {
-            throw PersistenceError.writeFailed(file: url.lastPathComponent, reason: "the photo could not be deleted")
+            throw PersistenceError.writeFailed(file: url.lastPathComponent, reason: "the picture could not be deleted")
         }
         refreshManifest(projectID)
     }

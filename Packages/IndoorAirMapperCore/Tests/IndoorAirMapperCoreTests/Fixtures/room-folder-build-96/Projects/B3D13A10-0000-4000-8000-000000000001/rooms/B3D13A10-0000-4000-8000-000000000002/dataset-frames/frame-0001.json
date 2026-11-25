@@ -1,0 +1,37 @@
+{
+  "cameraTransform" : [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+  ],
+  "imageHeight" : 8,
+  "imageWidth" : 8,
+  "intrinsics" : [
+    10,
+    0,
+    0,
+    0,
+    10,
+    0,
+    4,
+    4,
+    1
+  ],
+  "savedAt" : "2026-11-18T11:06:40Z",
+  "scanStartedAt" : "2026-11-18T11:06:38Z",
+  "schemaVersion" : 2,
+  "secondsSinceScanStart" : 2
+}

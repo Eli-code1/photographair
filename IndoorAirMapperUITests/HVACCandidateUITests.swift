@@ -13,7 +13,7 @@ final class HVACCandidateUITests: XCTestCase {
 
     private func openReview(seedingCandidates: Bool, suspectAlignment: Bool = false, failingConfirm: Bool = false, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
             + (seedingCandidates ? ["-seedHVACCandidates"] : [])
             + (suspectAlignment ? ["-seedSuspectAlignment"] : [])
             + (failingConfirm ? ["-forceHVACConfirmFailure"] : [])

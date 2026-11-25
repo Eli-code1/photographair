@@ -28,7 +28,7 @@ final class ReviewRoomInViewUITests: XCTestCase {
 
     private func openDemoReview(landscape: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         if landscape {
             XCUIDevice.shared.orientation = .landscapeLeft

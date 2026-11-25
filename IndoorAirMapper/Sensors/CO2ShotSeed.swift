@@ -3,7 +3,8 @@ import Foundation
 import IndoorAirMapperCore
 
 /// UI tests only (`-uiTestingCO2Seed` with a name): made-up readings for the pictures of the CO2 screens,
-/// each case of the design review in a store without files. Nothing here comes from a real room.
+/// each case of the design review, written into the room's files on a store on disk (or kept in memory on a store
+/// without files). Nothing here comes from a real room.
 @MainActor enum CO2ShotSeed {
     static let argument = "-uiTestingCO2Seed"
     /// The demo rooms all have a size, so this stands for a room with no scan.

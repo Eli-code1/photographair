@@ -45,7 +45,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.photos.firstIndex(where: { $0.id == id }) else {
-                throw Self.notFound("photo")
+                throw Self.notFound("picture")
             }
             let relativePath = annotations.photos[index].relativePath
             annotations.photos.remove(at: index)

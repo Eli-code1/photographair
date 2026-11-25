@@ -35,7 +35,11 @@ public enum ScanFailureCause: Equatable, Sendable {
         case .internalError:
             return .roomProcessingFailed(reason: "the room scanner reported an internal error")
         case .other:
-            return .roomProcessingFailed(reason: "the room scanner stopped for a reason it didn't name")
+            // Audit PRES-13: Apple's own words could say anything ("tracking" too), so the screen has the app's.
+            return .roomProcessingFailed(reason: Self.unknownReason)
         }
     }
+
+    /// The app's words for an error it has no words for.
+    public static let unknownReason = "the room scanner stopped"
 }

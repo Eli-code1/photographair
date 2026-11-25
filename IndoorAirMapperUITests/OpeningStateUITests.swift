@@ -138,7 +138,7 @@ final class OpeningStateUITests: XCTestCase {
     func testTheChosenWindowLightsUpAndEveryOpeningCarriesItsName() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         openReview(in: app)
 
@@ -198,7 +198,7 @@ final class OpeningStateUITests: XCTestCase {
     private func checkWindowStates(dark: Bool) {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + (dark ? ["-uiTestingDarkMode"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + (dark ? ["-uiTestingDarkMode"] : [])
         app.launch()
         openReview(in: app)
 
@@ -227,7 +227,7 @@ final class OpeningStateUITests: XCTestCase {
     func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         openReview(in: app)
 

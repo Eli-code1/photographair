@@ -6,7 +6,7 @@ final class NeedsLiDARUITests: XCTestCase {
     func testTheNeedsLiDARScreenShowsItsTextsAndOneButtonToTheDemo() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingNoLiDAR"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingNoLiDAR"]
         app.launch()
 
         let screen = app.descendants(matching: .any).matching(identifier: "needsLiDAR.screen").firstMatch
@@ -27,7 +27,7 @@ final class NeedsLiDARUITests: XCTestCase {
     func testTheDemoButtonOpensTheDemoProject() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingNoLiDAR"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingNoLiDAR"]
         app.launch()
 
         let button = app.buttons["Look at the Demo Room"]

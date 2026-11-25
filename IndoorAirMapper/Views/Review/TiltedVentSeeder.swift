@@ -18,6 +18,12 @@ enum TiltedVentSeeder {
                 AppLog.record("hvac", "tilted vent not seeded: no demo room")
                 return
             }
+            // Second review of task 99 (M5): only into a test store (or one without files), never the app's own.
+            let directory = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
+            guard HVACCandidateDebugStore.seedsMayWrite(arguments: arguments, directory: directory) else {
+                AppLog.record("hvac", "tilted vent not seeded: not a test store")
+                return
+            }
             var annotations = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
             guard let index = annotations.hvac.firstIndex(where: { $0.type == .returnAir }) else {
                 AppLog.record("hvac", "tilted vent not seeded: no return vent")

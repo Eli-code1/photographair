@@ -49,6 +49,9 @@ public enum PersistenceError: Error, Equatable, LocalizedError {
     case corruptFile(file: String)
     case writeFailed(file: String, reason: String)
     case invalidData(reason: String)
+    /// Second review of task 99 (M6): a thing of the room that is no longer there (removed on another screen, or never
+    /// saved). There is no value to correct, so the message says nothing was changed and stops there.
+    case itemGone(String)
 
     public var errorDescription: String? {
         switch self {
@@ -64,6 +67,8 @@ public enum PersistenceError: Error, Equatable, LocalizedError {
             return "\(file) couldn't be saved (\(reason)); the last saved version was kept. Check that the iPad has free storage, then try again."
         case .invalidData(let reason):
             return "The change couldn't be saved: \(Self.sentence(reason)) Nothing was changed, so correct the value and try again."
+        case .itemGone(let item):
+            return "The change couldn't be saved: the \(item) could not be found. It may have been removed already, so nothing was changed."
         }
     }
 

@@ -16,7 +16,7 @@ final class SamplerModelUITests: XCTestCase {
 
     private func launch(seedDemo: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"] + (seedDemo ? ["-seedDemoProject"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"] + (seedDemo ? ["-seedDemoProject"] : [])
         app.launch()
         return app
     }
@@ -128,7 +128,7 @@ final class ObjectIconUITests: XCTestCase {
 
     func testEveryObjectSymbolExistsAndKnownSamplersAreOneTrueScaleModel() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingShowsDeveloper"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"]
         app.launch()
         app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
         app.openDiagnosticsFromSettings()

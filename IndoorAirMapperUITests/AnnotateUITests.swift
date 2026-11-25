@@ -14,7 +14,7 @@ final class AnnotateUITests: XCTestCase {
 
     private func openDemoRoom() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -72,12 +72,12 @@ final class AnnotateUITests: XCTestCase {
     }
 
     /// Task 53: a room with the map of its scan offers "Annotate in AR" again although no
-    /// session holds it. The simulator has neither LiDAR nor files in the in-memory store, so
+    /// session holds it. The simulator has no LiDAR and the demo room has no saved map, so
     /// `-uiTestingRoomCanComeBack` tells the room screen. The annotation screen then finds no
     /// map in the store and says what it says for a room without one.
     func testARoomThatCanComeBackOffersAnnotateInARAgain() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingRoomCanComeBack"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-uiTestingRoomCanComeBack"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))

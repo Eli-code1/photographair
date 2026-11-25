@@ -29,7 +29,7 @@ final class RoomScreenDesignUITests: XCTestCase {
 
     private func openRoom(_ name: String, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + arguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + arguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -87,7 +87,7 @@ final class RoomScreenDesignUITests: XCTestCase {
 
     func testTheRoomScreenBeforeAScan() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -177,7 +177,7 @@ final class ScanScreensDesignUITests: XCTestCase {
 
     func testTheGuidanceBeforeAScanInThreeLines() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanGuidanceHarness"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanGuidanceHarness"]
         app.launch()
         let guidance = element("scan.guidanceText", in: app)
         XCTAssertTrue(guidance.waitUntilExists(timeout: 10))

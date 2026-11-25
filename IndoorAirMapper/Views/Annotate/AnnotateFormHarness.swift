@@ -1,12 +1,13 @@
 #if DEBUG
 // Debug builds only. `-annotateFormHarness` shows the real annotation screen (`AnnotateScreen`,
-// with its real sheets, dialogs, and alerts) over a throwaway in-memory store with the demo room,
+// with its real sheets, dialogs, and alerts) over a throwaway store on disk with the demo room,
 // and buttons that put the model into each pending state with FAKE raycast hits. The simulator
 // cannot raycast, so without this the placement forms were never shown in any automated test,
 // and a crash on Cancel and Save reached the iPad (2026-09-27).
 //
 // The fake hits are clearly fake and never reach a real project: the harness builds its own
-// AppEnvironment over a new InMemoryProjectStore that disappears with the app.
+// AppEnvironment over a new store in the temporary folder (audit TEST-2: on disk, so every save
+// is encoded and read back as on an iPad, and a value the disk refuses fails here too).
 
 import IndoorAirMapperCore
 import SwiftUI
@@ -189,7 +190,11 @@ final class HarnessFrameSource: AnnotateFrameSource {
 }
 
 private struct AnnotateFormHarnessView: View {
-    @State private var environment = AppEnvironment(projectStore: InMemoryProjectStore(), featureFlags: .defaults, isLiDARSupported: false)
+    @State private var environment = AppEnvironment(
+        projectStore: ProjectStore(rootDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("AnnotateHarness-\(UUID().uuidString)", isDirectory: true)),
+        featureFlags: .defaults,
+        isLiDARSupported: false
+    )
     @State private var frameSource = HarnessFrameSource()
     @State private var raycaster: HarnessRaycaster?
     @State private var model: AnnotateModel?

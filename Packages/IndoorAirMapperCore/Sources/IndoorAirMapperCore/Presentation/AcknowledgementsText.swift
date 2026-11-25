@@ -18,7 +18,7 @@ public enum AcknowledgementsText {
     public static let rfdetrSection = "RF-DETR object models"
     public static let rfdetrNotice = "\(AppIdentity.screenName) carries two RF-DETR Nano models by Roboflow: one for vents, trained further for this app, and one that looks for people in pictures, with its standard weights. RF-DETR: Copyright 2025 Roboflow, Inc. Licensed under the Apache License, Version 2.0 (below). It is built on LW-DETR (Baidu), DETR (Facebook), Conditional DETR (Microsoft), Deformable DETR (SenseTime) and DINOv2 (Meta), each under the Apache License, Version 2.0."
     /// The pictures the weights learned from, credited as their licenses ask.
-    public static let rfdetrPictures = "The people model's weights were trained on the COCO pictures (labels by the COCO Consortium, CC BY 4.0). The vent model also learned from public photos of Open Images (CC BY 2.0) and of COCO."
+    public static let rfdetrPictures = "The people model's weights were trained on the COCO pictures (labels by the COCO Consortium, CC BY 4.0). The vent model also learned from public pictures of Open Images (CC BY 2.0) and of COCO."
     /// The license file in the app: RF-DETR's own LICENSE of version 1.12.1, as it ships.
     public static let rfdetrLicenseFile = "RF-DETR-LICENSE"
     /// Build 87: the owners of the other companies' names the screens use, as each owner asks them

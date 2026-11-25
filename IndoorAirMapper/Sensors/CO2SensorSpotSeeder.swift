@@ -2,10 +2,11 @@
 import Foundation
 import IndoorAirMapperCore
 
-/// `-seedCO2SensorSpots` (debug builds, store without files): made-up readings in the demo
-/// classroom for the UI tests of the review: a running reading's sensor by the window end of the
-/// room, two past readings at one spot on the table, one past reading by the door side, one not
-/// placed, and one whose position isn't finite. So three markers.
+/// `-seedCO2SensorSpots` (debug builds): made-up readings in the demo classroom for the UI tests of the review: a
+/// running reading's sensor by the window end of the room, two past readings at one spot on the table, one past
+/// reading by the door side, one not placed, and one whose position isn't finite (which the placement makes "not
+/// placed", review of task 99). So three markers. Task 99 (audit TEST-2): on a test store on disk they go into the
+/// room's co2-sessions.json.
 @MainActor
 enum CO2SensorSpotSeeder {
     static let launchArgument = "-seedCO2SensorSpots"
@@ -14,12 +15,21 @@ enum CO2SensorSpotSeeder {
         guard arguments.contains(launchArgument) else { return }
         do {
             guard let project = try? await store.loadProject(id: DemoClassroom.projectID),
-                  let room = try await store.roomSummaries(projectID: project.id).first?.room,
-                  await store.roomDirectoryURL(projectID: project.id, roomID: room.id) == nil else {
-                AppLog.record("sensor", "made-up CO2 readings not seeded: no demo room in a store without files")
+                  let room = try await store.roomSummaries(projectID: project.id).first?.room else {
+                AppLog.record("sensor", "made-up CO2 readings not seeded: no demo room")
                 return
             }
-            RoomSensorModel.debugKeep(sessions: sessions(roomID: room.id), roomID: room.id)
+            let made = sessions(roomID: room.id)
+            if let directory = await store.roomDirectoryURL(projectID: project.id, roomID: room.id) {
+                // Review of task 99: never into the app's own store, only a test store on disk.
+                guard HVACCandidateDebugStore.seedsMayWrite(arguments: arguments, directory: directory) else {
+                    AppLog.record("sensor", "made-up CO2 readings not seeded: not a test store")
+                    return
+                }
+                try CO2SessionsFile.save(made, to: directory)
+            } else {
+                RoomSensorModel.debugKeep(sessions: made, roomID: room.id)
+            }
         } catch {
             AppLog.record("sensor", "made-up CO2 readings not seeded: \(error.localizedDescription)")
         }
