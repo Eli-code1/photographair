@@ -24,7 +24,9 @@ public enum HVACSureCandidateRule {
             return candidate.observationCount >= HVACSureCandidateConstants.minimumSightingsWithLook
                 && HVACLikelyCandidateRule.looksLikeEnough(candidate)
         }
+        // Task 85: and the vent model saw it (Apple's rectangle search alone outlined a poster).
         return candidate.observationCount >= HVACSureCandidateConstants.minimumSightingsWithoutLook
+            && HVACLikelyCandidateRule.modelAgrees(candidate)
     }
 
     /// The sure ones among `candidates`, in their order, scored with what is known of the room.

@@ -39,8 +39,10 @@ final class HVACLookRulesTests: XCTestCase {
     }
 
     func testWithoutALookTheLikelyRuleIsAsBefore() {
-        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 4), level: .medium))
-        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 4, ventLook: .nan), level: .medium), "a look that is not a number is no look")
+        // Task 85: without a look the vent model has to have seen it (HVACOutlineNeedsTheModelTests).
+        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 4, seenByDetector: 2), level: .medium))
+        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 4, seenByDetector: 2, ventLook: .nan), level: .medium), "a look that is not a number is no look")
+        XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 4, ventLook: .nan), level: .medium), "and then the vent model decides")
         XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 3), level: .medium))
         XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 4), level: .low))
     }
@@ -48,7 +50,8 @@ final class HVACLookRulesTests: XCTestCase {
     func testTheSureRuleIsUnchangedByTheLook() {
         XCTAssertTrue(HVACSureCandidateRule.isSure(vent(sightings: 8, ventLook: 0.5), level: .high))
         XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 8, ventLook: 0.49), level: .high))
-        XCTAssertTrue(HVACSureCandidateRule.isSure(vent(sightings: 12), level: .high))
+        XCTAssertTrue(HVACSureCandidateRule.isSure(vent(sightings: 12, seenByDetector: 2), level: .high), "task 85: the vent model saw it")
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 12), level: .high), "task 85: the rectangle search alone")
         XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 11), level: .high))
     }
 

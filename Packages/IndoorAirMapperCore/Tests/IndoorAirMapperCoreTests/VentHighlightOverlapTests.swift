@@ -7,12 +7,15 @@ import simd
 /// a sure one over a likely one, else the bigger one (the whole vent rather than a slat of it).
 final class VentHighlightOverlapTests: XCTestCase {
     private func vent(_ x: Float, size: Float = 0.6, sightings: Int = 36) -> HVACCandidate {
-        HVACCandidate(
+        var candidate = HVACCandidate(
             id: UUID(), center: CodableVector3(x: x, y: 2.7, z: 0), normal: CodableVector3(x: 0, y: -1, z: 0),
             widthMeters: size, heightMeters: size, observationCount: sightings, positionSpreadMeters: 0.02,
             meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.5, firstSeen: 0, lastSeen: 1, status: .stable,
             widthDirection: CodableVector3(x: 1, y: 0, z: 0)
         )
+        // Task 85: a vent the vent model saw, since nothing is outlined without the model's sightings.
+        candidate.seenByDetector = HVACLikelyCandidateConstants.minimumModelSightingsForOutline
+        return candidate
     }
 
     private let camera = ViewCamera.looking(from: SIMD3(0, 0.2, 0), at: SIMD3(0, 2.7, 0), verticalFOVRadians: 70 * .pi / 180, viewportSize: SIMD2(820, 1180))

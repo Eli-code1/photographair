@@ -31,6 +31,11 @@ public enum HVACLikelyCandidateConstants {
     /// 0.08), so under the points gate nothing changes. Not numbers fitted to any rooms.
     public static let middlingLookMinimumDetectorConfidence = 0.9
     public static let middlingLookMinimumDetectorSightings = 10
+    /// Task 85 (Eli's scan with build 96, 2026-11-24: a poster and a framed picture outlined, the vent model never saw
+    /// either): without a look, the vent model has to have seen a candidate at least this many times before it is
+    /// outlined during the scan. The look did this job until build 88; nothing had taken its place. Two, the number
+    /// `minimumDetectorSightings` already uses: one box can be a passing mistake, two of one spot are rarer by far.
+    public static let minimumModelSightingsForOutline = 2
 }
 
 /// Task 58: which candidates get a dashed outline during the scan, next to the sure ones of task
@@ -39,7 +44,7 @@ public enum HVACLikelyCandidateConstants {
 public enum HVACLikelyCandidateRule {
     /// Medium or higher, and seen `minimumSightings` times, or (task 60) seen by the detector as
     /// `detectorSaysLikely` says, whatever the sightings. Task 67: with a look, a look of at least
-    /// `minimumLook`; without one (or one that is not a number) as before.
+    /// `minimumLook`; without one (or one that is not a number), task 85: the vent model's sightings.
     public static func isLikely(_ candidate: HVACCandidate, level: HVACConfidenceLevel) -> Bool {
         guard level == .medium || level == .high, looksLikeEnough(candidate) else { return false }
         return candidate.observationCount >= HVACLikelyCandidateConstants.minimumSightings || detectorSaysLikely(candidate)
@@ -49,12 +54,20 @@ public enum HVACLikelyCandidateRule {
     /// `HVACDetectorSettings.minimumLookForPoints`) when the detector is sure of the candidate.
     /// The sure rule uses this too.
     static func looksLikeEnough(_ candidate: HVACCandidate) -> Bool {
-        guard let look = candidate.ventLook, look.isFinite else { return true }
+        guard let look = candidate.ventLook, look.isFinite else { return modelAgrees(candidate) }
         if look >= HVACLikelyCandidateConstants.minimumLook { return true }
         guard look >= HVACDetectorSettings.minimumLookForPoints,
               let confidence = candidate.detectorConfidence, confidence.isFinite else { return false }
         return confidence >= HVACLikelyCandidateConstants.middlingLookMinimumDetectorConfidence
             && candidate.seenByDetector >= HVACLikelyCandidateConstants.middlingLookMinimumDetectorSightings
+    }
+
+    /// Task 85: the vent model saw the candidate at least `minimumModelSightingsForOutline` times (its boxes are taken
+    /// only at its cutoff, `HVACDetectorSettings.minimumConfidence`). Apple's rectangle search alone outlines nothing.
+    /// With the vent model switched off (Settings > Diagnostics, Developer) nothing new is outlined during the scan;
+    /// the list after the scan is unchanged either way.
+    static func modelAgrees(_ candidate: HVACCandidate) -> Bool {
+        candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumModelSightingsForOutline
     }
 
     /// Task 60: the detector saw it at least `minimumDetectorSightings` times with a best
