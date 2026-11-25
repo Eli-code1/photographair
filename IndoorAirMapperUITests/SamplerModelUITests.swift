@@ -66,7 +66,8 @@ final class SamplerModelUITests: XCTestCase {
             }
         }
         XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 5), "preview: the OOTA model")
-        XCTAssertTrue(element("samplerPreview.info", in: app).label.hasPrefix("OOTA:"), "preview: the OOTA's size line")
+        let info = element("samplerPreview.info", in: app).label
+        XCTAssertTrue(info.hasPrefix("OOTA:") && info.contains("size provisional"), "preview: the OOTA's size line, \(info)")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(element("diagnostics.list", in: app).waitUntilExists(timeout: 5), "preview: back in Diagnostics")
         XCTAssertFalse(element("samplerPreview.model", in: app).exists, "preview: closed")

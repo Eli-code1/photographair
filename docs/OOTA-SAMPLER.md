@@ -10,8 +10,8 @@ says what the app does with it now, where the numbers came from, and what still 
 | Where | What happens |
 |---|---|
 | Type picker (placing a sampler, editing one, the Air Sampler and Suggest a Spot buttons) | OOTA is a fourth choice. It is saved as the text `OOTA` in `samplerType`, like the other presets. AerosolSense stays the default. |
-| A sampler saved under Other with "OOTA" typed in | It was saved as `OOTA` (typed names that match a preset are saved as the preset), so it reopens as OOTA with nothing to change. A hand typed "oota" saved by an older build reopens as OOTA too: the picker reads stored types as the drawing does (any case, spaces around it ignored). |
-| Settings > Diagnostics > Sampler Model Preview (DEBUG builds) | The OOTA model, from every side. |
+| A sampler saved under Other with "OOTA" typed in | Builds before task 105 had no OOTA preset, so the typed text was kept as typed (trimmed): "OOTA", "Oota" or "oota". All of them reopen as OOTA, because the picker reads stored types as the drawing does (any case, spaces around it ignored). "OOTA" stays as it is. Any other spelling stays as typed until the sampler's fields are edited and saved; that save stores "OOTA", so samplers.csv and the lab's row change then. |
+| Settings > Diagnostics > Sampler Model Preview (DEBUG builds) | The OOTA model, from every side, with its size marked provisional. |
 | Review in 3D and the live camera | The OOTA model instead of the plain marker. |
 | Export 3D Models With Samplers and Vents | The OOTA model, with `modelIs` "illustration, size provisional, shapes simplified, intake not confirmed". |
 | The lab's term map (`OntologyTerms.json`) | `OOTA` is listed under `samplerModel` with no term (`null`): the lab's ontology has no OOTA yet. |
