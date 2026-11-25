@@ -121,6 +121,6 @@ public actor AnnotationEditor {
     }
 
     static func notFound(_ kind: String) -> PersistenceError {
-        .invalidData(reason: "the \(kind) could not be found.")
+        .itemGone(kind)
     }
 }

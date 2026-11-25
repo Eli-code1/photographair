@@ -74,7 +74,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
         XCTAssertTrue(current.measurements.isEmpty)
     }
 
-    func testDeletingUnknownMeasurementIDThrowsInvalidDataAndChangesNothing() async throws {
+    func testDeletingUnknownMeasurementIDSaysItIsGoneAndChangesNothing() async throws {
         let store = InMemoryProjectStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
@@ -84,7 +84,7 @@ final class AnnotationEditorMeasurementTests: XCTestCase {
             try await editor.deleteMeasurement(id: UUID())
             XCTFail("expected an error")
         } catch {
-            guard case .invalidData = error as? PersistenceError else {
+            guard case .itemGone = error as? PersistenceError else {
                 return XCTFail("got \(error)")
             }
         }

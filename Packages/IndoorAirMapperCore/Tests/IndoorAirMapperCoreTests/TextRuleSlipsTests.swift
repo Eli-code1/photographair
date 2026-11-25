@@ -31,7 +31,7 @@ final class TextRuleSlipsTests: XCTestCase {
             XCTFail("a vent that isn't there can't be deleted")
         } catch {
             let message = AnnotateSaveFailure.message(for: error)
-            XCTAssertTrue(message.contains("the vent could not be found."), message)
+            XCTAssertEqual(message, "The change couldn't be saved: the vent could not be found. It may have been removed already, so nothing was changed.")
             XCTAssertFalse(message.lowercased().contains("feature"), message)
         }
         do {
@@ -39,8 +39,11 @@ final class TextRuleSlipsTests: XCTestCase {
             XCTFail("a vent that was never answered Not a Vent can't be brought back")
         } catch {
             let message = AnnotateSaveFailure.message(for: error)
-            XCTAssertTrue(message.contains("the vent answered Not a Vent could not be found."), message)
+            XCTAssertEqual(message, "The change couldn't be saved: the vent answered Not a Vent could not be found. It may have been removed already, so nothing was changed.")
         }
+        // Second review of task 99 (M6): a thing that is gone has no value to correct, and its text sits in the camera
+        // screen's case of the table with the other failed saves.
+        XCTAssertTrue(AppMessage.annotationWords.texts.contains { $0.contains("could not be found. It may have been removed already") })
     }
 
     func testAnErrorTheAppHasNoWordsForIsSaidInTheAppsWords() {

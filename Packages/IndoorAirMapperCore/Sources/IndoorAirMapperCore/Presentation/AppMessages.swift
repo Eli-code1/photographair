@@ -643,7 +643,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + [AnnotateMessageTitle.ventMoved, AnnotateMessageTitle.couldNotRead, AnnotateMessageTitle.notSaved, AnnotateMessageTitle.noPhoto,
                    AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "The room", reason: "the iPad is full")),
                    AnnotateSaveFailure.message(for: PersistenceError.corruptFile(file: "The room")),
-                   AnnotateSaveFailure.message(for: PersistenceError.unsupportedSchemaVersion(found: 9, file: "The room"))]
+                   AnnotateSaveFailure.message(for: PersistenceError.unsupportedSchemaVersion(found: 9, file: "The room")),
+                   // Second review of task 99 (M6): a vent that is gone.
+                   AnnotateSaveFailure.message(for: PersistenceError.itemGone("vent"))]
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
                     ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,
