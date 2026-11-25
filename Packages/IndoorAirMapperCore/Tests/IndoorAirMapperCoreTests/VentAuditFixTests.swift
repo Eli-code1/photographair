@@ -177,4 +177,25 @@ final class VentAuditFixTests: XCTestCase {
             XCTAssertNil(line.range(of: "detector|score|tracking|—", options: .regularExpression), line)
         }
     }
+
+    // MARK: ANNO-4. Deleting a vent deletes its reference picture
+
+    func testDeletingAVentDeletesItsReferencePictureButNotAnotherOne() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let candidate = inCeiling(x: 0, width: 0.6, height: 0.6, grille: 0.7, sightings: 20)
+        let score = HVACCandidateScore(total: 80, level: .high, surfaceContext: .ceiling)
+        let picture = HVACReferencePhoto(data: Data([1, 2, 3]), fileExtension: "jpg")
+        let vent = try await editor.confirmCandidate(candidate, score: score, type: .supply, referencePhoto: picture, now: AnnotationEditorTestSupport.date)
+        var other = candidate
+        other.id = UUID()
+        other.center = CodableVector3(x: 2, y: 2.7, z: 0)
+        let kept = try await editor.confirmCandidate(other, score: score, type: .supply, referencePhoto: picture, now: AnnotationEditorTestSupport.date)
+        let before = await editor.current.photos
+        XCTAssertEqual(before.count, 2)
+        try await editor.deleteHVAC(id: vent.id)
+        let photos = await editor.current.photos
+        XCTAssertEqual(photos.map(\.id), [try XCTUnwrap(kept.referencePhotoID)], "only the deleted vent's picture goes")
+    }
 }

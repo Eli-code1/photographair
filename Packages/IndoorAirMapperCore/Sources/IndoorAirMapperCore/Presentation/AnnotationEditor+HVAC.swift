@@ -269,8 +269,19 @@ extension AnnotationEditor {
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
                 throw Self.notFound("HVAC feature")
             }
-            annotations.hvac.remove(at: index)
+            let removed = annotations.hvac.remove(at: index)
+            // Audit ANNO-4: its reference picture goes with it; another vent's or a room photo stays.
+            let picture = removed.referencePhotoID.flatMap { id in annotations.photos.first { $0.id == id } }
+            if let picture { annotations.photos.removeAll { $0.id == picture.id } }
             try await persist(annotations)
+            if let picture {
+                // The vent is gone either way; a file that can't be removed is only logged.
+                do {
+                    try await store.deletePhoto(relativePath: picture.relativePath, projectID: projectID, roomID: roomID)
+                } catch {
+                    AppLog.persistence.error("A deleted vent's picture could not be removed: \(String(describing: error), privacy: .public)")
+                }
+            }
         }
     }
 }
