@@ -311,10 +311,12 @@ struct AnnotateScreen: View {
                         }
                     },
                     onReject: {
-                        // "Not a vent" from the suggestion: nothing is stored, and the mark is
-                        // taken back once the sheet has closed (`sheetDismissed`), so the sheet
-                        // keeps its row while it slides out.
-                        model.sheet = nil
+                        // Audit ANNO-7: "Reject, This Is Not a Vent" rejects it, as the same button of the list does,
+                        // so the outline isn't drawn again and the answer is kept. The mark is taken back once the
+                        // sheet has closed (`sheetDismissed`), so the sheet keeps its row while it slides out.
+                        Task {
+                            if await review.reject(row) { model.sheet = nil }
+                        }
                     }
                 )
             }

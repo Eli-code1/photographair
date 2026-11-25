@@ -58,6 +58,8 @@ extension AnnotateModel {
         let review = candidateReview ?? HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor, confirmGate: candidateConfirmGate)
         candidateReview = review
         await review.load()
+        // Audit ANNO-7: a second tap during the wait took the mark back, or something else opened meanwhile.
+        guard markedCandidateIDs.contains(id), mode == .idle, sheet == nil else { return }
         guard let row = (review.list.likely + review.list.lessLikely).first(where: { $0.id == id }) else {
             markedCandidateIDs = markedCandidateIDs.filter { $0 != id }
             return
