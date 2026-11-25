@@ -274,6 +274,9 @@ final class AnnotateModel {
     var markedRow: HVACCandidateRow?
     /// Task 66: the floor of the room model, for the likely answer of a vent placed by hand.
     var roomFloorY: Float?
+    /// Task 104: the room model, read once per visit. The camera draws every vent with it, as Review in 3D does
+    /// (`VentSurfaceSnap.drawnTransform`), so a vent is drawn at the same place on both.
+    @ObservationIgnored private(set) var roomGeometry: RoomGeometry?
     /// Task 66: the candidates tapped as vents during the scan and not saved yet.
     var scanMarkIDs: [UUID] = []
     /// Task 66: the group of the marked ones opens by itself once per visit.
@@ -425,8 +428,10 @@ final class AnnotateModel {
         defer { isPreparing = false }
         do {
             annotations = try await editor.load()
-            markerRevision += 1
             let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 104: the markers are drawn with the room model, as Review in 3D draws them, so read it first.
+            roomGeometry = geometry
+            markerRevision += 1
             roomFloorY = geometry?.spatialContext.floorY
             if mode == .placingCO2Sensor {
                 startMakingSensorZones(geometry: geometry)
@@ -629,6 +634,8 @@ final class AnnotateModel {
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
         let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+        roomGeometry = geometry
+        markerRevision += 1
         sensorZones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
     }
     #endif

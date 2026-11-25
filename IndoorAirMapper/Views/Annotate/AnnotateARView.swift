@@ -308,7 +308,12 @@ struct AnnotateARView: UIViewRepresentable {
             }
             let annotations = model.annotations
             for sampler in annotations.samplers { markerAnchor.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, showsFacingArrow: true)) }
-            for hvac in annotations.hvac { markerAnchor.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac)) }
+            // Task 104: with the room model, as Review in 3D draws them, and over real things while they hide what
+            // they cover, as the labels are.
+            let overRealThings = isOcclusionOn
+            for hvac in annotations.hvac {
+                markerAnchor.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, roomGeometry: model.roomGeometry, drawnOverRealThings: overRealThings))
+            }
             for measurement in annotations.measurements { markerAnchor.addChild(AnnotationMarkerFactory.measurementMarker(for: measurement)) }
             for point in annotations.referencePoints { markerAnchor.addChild(AnnotationMarkerFactory.referencePointMarker(for: point)) }
             lastLabelUpdate = 0
@@ -379,6 +384,18 @@ struct AnnotateARView: UIViewRepresentable {
                 arView.environment.sceneUnderstanding.options.remove(.occlusion)
             }
             AppLog.record("annotate", "sensor zones occlusion \(on ? "on" : "off")")
+            // Task 104: the vents are drawn again, over real things or not.
+            if markerAnchor.isEnabled {
+                renderedRevision = model.markerRevision
+                rebuildMarkers()
+            } else {
+                renderedRevision = -1
+            }
+        }
+
+        /// Task 104: real surfaces hide what is behind them in the camera now.
+        private var isOcclusionOn: Bool {
+            arView?.environment.sceneUnderstanding.options.contains(.occlusion) ?? false
         }
 
         private func rebuildPreview(_ preview: PreviewState) {
