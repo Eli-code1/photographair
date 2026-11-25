@@ -170,6 +170,56 @@ final class RoomPlaceNameTests: XCTestCase {
         XCTAssertTrue(attempts.mayStart(roomID: room, location: fix()), "nothing reached Apple, so the next open asks")
     }
 
+    /// Review of task 90, item 2: "once" holds across launches. Only the room and the time of the fix are kept,
+    /// never the place.
+    func testAnsweredLookupsAreRememberedAcrossLaunchesWithoutThePlace() {
+        var attempts = PlaceNameAttempts()
+        let room = UUID()
+        XCTAssertTrue(attempts.mayStart(roomID: room, location: fix()))
+        attempts.finished(roomID: room, location: fix(), outcome: .noName)
+        let kept = attempts.answeredKeys
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertTrue(kept[0].contains(room.uuidString))
+        XCTAssertFalse(kept.joined().contains("43.07"), "no latitude")
+        XCTAssertFalse(kept.joined().contains("89.40"), "no longitude")
+
+        var nextLaunch = PlaceNameAttempts(answeredKeys: kept)
+        XCTAssertFalse(nextLaunch.mayStart(roomID: room, location: fix()), "no name from Apple: not asked again")
+        XCTAssertTrue(nextLaunch.mayStart(roomID: room, location: fix(after: 90)), "a new scan's fix is a new question")
+    }
+
+    func testOfflineLeavesNothingToRemember() {
+        var attempts = PlaceNameAttempts()
+        let room = UUID()
+        XCTAssertTrue(attempts.mayStart(roomID: room, location: fix()))
+        attempts.finished(roomID: room, location: fix(), outcome: .offline)
+        XCTAssertTrue(attempts.answeredKeys.isEmpty)
+    }
+
+    func testTheKeepsListStaysSmall() {
+        var attempts = PlaceNameAttempts()
+        for _ in 0..<(PlaceNameAttempts.mostKept + 20) {
+            let room = UUID()
+            _ = attempts.mayStart(roomID: room, location: fix())
+            attempts.finished(roomID: room, location: fix(), outcome: .noName)
+        }
+        XCTAssertEqual(attempts.answeredKeys.count, PlaceNameAttempts.mostKept)
+    }
+
+    /// Item 2: only an iPad that couldn't reach Apple counts as offline; an answer from Apple's servers doesn't.
+    func testOnlyRealOfflineErrorsCountAsOffline() {
+        XCTAssertTrue(PlaceNameOffline.isOffline(NSError(domain: "kCLErrorDomain", code: 2)), "CLError.network")
+        XCTAssertTrue(PlaceNameOffline.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)))
+        XCTAssertTrue(PlaceNameOffline.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)))
+        XCTAssertTrue(PlaceNameOffline.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorDataNotAllowed)))
+        let wrapped = NSError(domain: "MKErrorDomain", code: 1, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)])
+        XCTAssertTrue(PlaceNameOffline.isOffline(wrapped), "a server failure because the iPad is offline")
+        XCTAssertFalse(PlaceNameOffline.isOffline(NSError(domain: "MKErrorDomain", code: 1)), "a server failure reached Apple")
+        XCTAssertFalse(PlaceNameOffline.isOffline(NSError(domain: "MKErrorDomain", code: 3)), "throttled reached Apple")
+        XCTAssertFalse(PlaceNameOffline.isOffline(NSError(domain: "kCLErrorDomain", code: 8)), "CLError.geocodeFoundNoResult")
+        XCTAssertFalse(PlaceNameOffline.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse)))
+    }
+
     // MARK: The name is the iPad's own bookkeeping (review of task 90, item 3)
 
     /// Two hours ago: the room's last change before sending was turned off an hour ago.

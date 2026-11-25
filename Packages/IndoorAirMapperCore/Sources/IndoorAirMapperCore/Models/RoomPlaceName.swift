@@ -90,47 +90,73 @@ public enum RoomPlaceName {
     }
 }
 
-/// At most one lookup at a time for each room's place, and none again in this launch once Apple answered. Only an
-/// iPad that was offline (nothing reached Apple) may ask again, the next time the room's screen opens.
+/// At most one lookup at a time for each room's place, and none again once Apple answered, also after a relaunch
+/// (review of task 90, item 2: "once" holds). Only an iPad that was offline (nothing reached Apple) may ask again,
+/// the next time the room's screen opens. A fix is known by its room and the time iPadOS took it, never the place, so
+/// the kept list holds no location.
 public struct PlaceNameAttempts: Sendable {
     public enum Outcome: Sendable {
         case named
         /// Apple answered with no name, or with an error that isn't being offline.
         case noName
-        /// The iPad couldn't reach Apple.
+        /// The iPad couldn't reach Apple (`PlaceNameOffline`).
         case offline
     }
 
-    private struct Key: Hashable {
-        let roomID: UUID
-        let latitude: Double
-        let longitude: Double
-        let takenAt: Date
+    /// The newest answers kept; a room that old asks again at most once.
+    public static let mostKept = 500
+
+    private var running: Set<String> = []
+    /// Oldest first.
+    private var answered: [String] = []
+
+    public init(answeredKeys: [String] = []) {
+        answered = Array(answeredKeys.suffix(Self.mostKept))
     }
 
-    private var running: Set<Key> = []
-    private var answered: Set<Key> = []
+    /// What to keep for the next launch: room IDs and times only.
+    public var answeredKeys: [String] { answered }
 
-    public init() {}
+    /// The room and the time of its fix, e.g. "<room UUID> 1800000001.0".
+    public static func key(roomID: UUID, location: RoomLocation) -> String {
+        "\(roomID.uuidString) \(location.takenAt.timeIntervalSince1970)"
+    }
 
     public mutating func mayStart(roomID: UUID, location: RoomLocation) -> Bool {
-        let key = Self.key(roomID, location)
+        let key = Self.key(roomID: roomID, location: location)
         guard !running.contains(key), !answered.contains(key) else { return false }
         running.insert(key)
         return true
     }
 
     public mutating func finished(roomID: UUID, location: RoomLocation, outcome: Outcome) {
-        let key = Self.key(roomID, location)
+        let key = Self.key(roomID: roomID, location: location)
         running.remove(key)
         switch outcome {
-        case .named, .noName: answered.insert(key)
-        case .offline: break
+        case .named, .noName:
+            guard !answered.contains(key) else { return }
+            answered.append(key)
+            if answered.count > Self.mostKept { answered.removeFirst(answered.count - Self.mostKept) }
+        case .offline:
+            break
         }
     }
+}
 
-    private static func key(_ roomID: UUID, _ location: RoomLocation) -> Key {
-        Key(roomID: roomID, latitude: location.latitude, longitude: location.longitude, takenAt: location.takenAt)
+/// Review of task 90, item 2: only an iPad that couldn't reach Apple counts as offline. An error from Apple's
+/// servers (a failure, "too many requests", no result) reached Apple, so it counts as an answer.
+public enum PlaceNameOffline {
+    static let urlNotConnected: Set<Int> = [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost,
+                                            NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff]
+    /// `CLError.network`, in Core Location's error domain.
+    static let locationNetworkError = (domain: "kCLErrorDomain", code: 2)
+
+    public static func isOffline(_ error: any Error) -> Bool {
+        let error = error as NSError
+        if error.domain == locationNetworkError.domain, error.code == locationNetworkError.code { return true }
+        if error.domain == NSURLErrorDomain, urlNotConnected.contains(error.code) { return true }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError { return isOffline(underlying) }
+        return false
     }
 }
 

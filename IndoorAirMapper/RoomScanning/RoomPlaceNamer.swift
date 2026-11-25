@@ -6,14 +6,23 @@ import MapKit
 /// Task 90 (the owner, 2026-11-24: "Use Apple's lookup", "if offline just show nothing for location"): asks Apple Maps
 /// once for the street and town of a room's saved location and saves the name next to it (`RoomPlaceName`). It runs
 /// after a scan saves its location and when a room's screen opens with a location but no name. Only the location goes
-/// to Apple. It never blocks a screen, never retries on its own (`PlaceNameAttempts`), never runs for a room without
-/// a location, and never runs in a launch that takes no real location (`PlaceNameSwitch`).
+/// to Apple. It never blocks a screen, never retries on its own, never runs for a room without a location, and never
+/// runs in a launch that takes no real location (`PlaceNameSwitch`).
+///
+/// Review of task 90: an answered lookup is remembered across launches (`PlaceNameAttempts`, room IDs and fix times
+/// only, never the place), only a real offline error may ask again (`PlaceNameOffline`), an approximate location gets
+/// its town only, nothing goes to Apple while the app may not use the location, and the name is the iPad's own
+/// bookkeeping (`ProjectStoring.updateRoomBookkeeping`).
 @MainActor
 final class RoomPlaceNamer {
     static let shared = RoomPlaceNamer(arguments: ProcessInfo.processInfo.arguments)
 
+    /// Where the answered lookups are kept between launches.
+    static let answeredKey = "placeName.answeredLookups"
+
     private let mode: PlaceNameMode
-    private var attempts = PlaceNameAttempts()
+    private let defaults: UserDefaults?
+    private var attempts: PlaceNameAttempts
     /// The lookup running for a room, so a second caller (the room screen after the scan's save) waits for it.
     private var running: [UUID: Task<RoomLocation?, Never>] = [:]
 
@@ -23,6 +32,9 @@ final class RoomPlaceNamer {
         #else
         mode = PlaceNameSwitch.mode(arguments: arguments, allowsFixed: false)
         #endif
+        // A UI test's fixed name keeps nothing between launches.
+        defaults = mode == .live ? .standard : nil
+        attempts = PlaceNameAttempts(answeredKeys: defaults?.stringArray(forKey: Self.answeredKey) ?? [])
     }
 
     /// The room's location with its new name, or nil when nothing changed (no lookup due, no name, offline).
@@ -44,6 +56,7 @@ final class RoomPlaceNamer {
             // Only the outcome goes in the log, never the place.
             AppLog.record("location", "place name lookup: \(outcome)")
             self.attempts.finished(roomID: roomID, location: location, outcome: outcome)
+            self.defaults?.set(self.attempts.answeredKeys, forKey: Self.answeredKey)
             self.running[roomID] = nil
             return saved
         }
@@ -73,18 +86,8 @@ final class RoomPlaceNamer {
                 guard let answer, let name = RoomPlaceName.text(from: RoomPlaceName.parts(answer, for: location)) else { return (nil, .noName) }
                 return (name, .named)
             } catch {
-                return (nil, isOffline(error) ? .offline : .noName)
+                return (nil, PlaceNameOffline.isOffline(error) ? .offline : .noName)
             }
         }
-    }
-
-    /// Nothing reached Apple, or Apple asked to wait: the next time the room's screen opens may ask again.
-    private static func isOffline(_ error: any Error) -> Bool {
-        if let error = error as? CLError, error.code == .network { return true }
-        if let error = error as? MKError, [.serverFailure, .loadingThrottled].contains(error.code) { return true }
-        let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain { return true }
-        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSURLErrorDomain { return true }
-        return false
     }
 }
