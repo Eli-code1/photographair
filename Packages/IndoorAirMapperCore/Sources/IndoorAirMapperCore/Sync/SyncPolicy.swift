@@ -105,6 +105,8 @@ public enum SyncStatus: Equatable, Sendable {
     /// line, without a count ("Waiting for a connection").
     case heldUncounted(SyncHold)
     case sending(filesLeft: Int)
+    /// Second review of task 99 (M4): sending, or about to, before this run has counted the files: "Sending", no count.
+    case sendingUncounted
     case tryingAgain(filesLeft: Int)
     case everythingSent
     /// Task 87: the lab refused the last send (a list, a file, the key). It tries again.
@@ -131,7 +133,9 @@ public enum SyncStatus: Equatable, Sendable {
         case .wiFiOnly: self = filesLeft == 0 && !notKnown ? nothingLeft : .waitingForWiFi
         case .some(let reason): self = filesLeft > 0 ? .held(reason, filesLeft: filesLeft) : notKnown ? .heldUncounted(reason) : nothingLeft
         case nil:
-            if isSending { self = .sending(filesLeft: filesLeft) } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = nothingLeft } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
+            // Second review of task 99 (M4): not counted yet, so no count and never "Everything sent" (a save waits a few
+            // seconds for its run); a run that stopped or was refused keeps its own line.
+            if isSending { self = counted ? .sending(filesLeft: filesLeft) : .sendingUncounted } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = !counted && !failedBefore ? .sendingUncounted : nothingLeft } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
         }
     }
 

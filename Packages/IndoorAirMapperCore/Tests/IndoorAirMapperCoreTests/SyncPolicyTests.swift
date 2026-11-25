@@ -142,6 +142,20 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(SyncStatus(hold: .noConnection, filesLeft: 0, isSending: false, failedBefore: failedBefore, counted: false), .heldUncounted(.noConnection))
     }
 
+    /// Second review of task 99 (M4): without a hold, until this run has counted the files, the line never says
+    /// "Everything sent" (a save waits a few seconds for its run) or "Sending, 0 files left" (a run before its count).
+    func testWithoutAHoldNothingCountedReadsSendingWithoutACount() {
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: false, counted: false), .sendingUncounted)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: true, failedBefore: false, counted: false), .sendingUncounted)
+        XCTAssertEqual(SyncText.statusLine(.sendingUncounted), "Sending")
+        XCTAssertEqual(SyncText.look(of: .sendingUncounted), .sending)
+        XCTAssertTrue(SyncText.allTexts.contains("Sending"))
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: true, failedBefore: false, counted: true), .sending(filesLeft: 4), "counted: the count shows")
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: false, counted: true), .everythingSent)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true, counted: false), .tryingAgain(filesLeft: 0), "a stopped run says so")
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true, counted: false), .labRefused)
+    }
+
     /// Task 87: the lab refused the last send. The line says so until a send goes through.
     func testARefusedSendShowsItsOwnLine() {
         XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true), .labRefused)

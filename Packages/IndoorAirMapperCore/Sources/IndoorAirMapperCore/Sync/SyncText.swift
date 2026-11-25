@@ -32,6 +32,7 @@ public enum SyncText {
             }
         case .heldUncounted(let hold): return holdLine(hold)
         case .sending(let filesLeft): return "Sending, " + filesLeftText(filesLeft)
+        case .sendingUncounted: return "Sending"
         case .tryingAgain(let filesLeft): return filesLeft == 0 ? stoppedLine : filesLeftText(filesLeft) + ", trying again soon"
         case .everythingSent: return "Everything sent"
         case .labRefused: return labRefusedLine
@@ -85,7 +86,7 @@ public enum SyncText {
     public static func look(of status: SyncStatus) -> SyncLook {
         switch status {
         case .everythingSent: return .done
-        case .sending: return .sending
+        case .sending, .sendingUncounted: return .sending
         case .tryingAgain, .waitingForWiFi, .picturesWaitForCheck: return .waiting
         case .paused, .notSending: return .paused
         case .labRefused: return .refused
@@ -121,7 +122,7 @@ public enum SyncText {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
                .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .tryingAgain(filesLeft: 0), .everythingSent, .labRefused,
-               .heldUncounted(.noConnection), .heldUncounted(.lowBattery), .heldUncounted(.lowDataMode), .heldUncounted(.cameraScreen),
+               .sendingUncounted, .heldUncounted(.noConnection), .heldUncounted(.lowBattery), .heldUncounted(.lowDataMode), .heldUncounted(.cameraScreen),
                .picturesWaitForCheck(count: 1), .picturesWaitForCheck(count: 36)].map(statusLine)
     }
 }

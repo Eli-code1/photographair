@@ -703,7 +703,8 @@ struct SyncDeviceFacts: Sendable {
         }
         retryTask?.cancel()
         isRunning = true
-        status = .sending(filesLeft: filesLeft)
+        // Second review of task 99 (M4): before this run counts, "Sending" without a count.
+        status = counted ? .sending(filesLeft: filesLeft) : .sendingUncounted
         workTask = Task { await perform(client: client, reason: reason, force: force) }
     }
 
