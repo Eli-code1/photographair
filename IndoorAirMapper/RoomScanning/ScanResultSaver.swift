@@ -55,6 +55,7 @@ struct ScanResultSaver: Sendable {
             return try await save(room: room, rawData: rawData, projectID: projectID, roomID: roomID, capturedAt: capturedAt, location: location)
         case .fixture(let geometry):
             try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+            await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
             let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt, location: location)
             return ScanSaveSummary(
                 room: record,
@@ -83,6 +84,8 @@ struct ScanResultSaver: Sendable {
 
         let geometry = RoomGeometryConverter.convert(room, capturedAt: capturedAt)
         try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+        // Audit PLACE-6: an estimate of the air movement made with the walls of an earlier scan goes.
+        await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
         let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt, location: location)
 
         let rawDataBytes = await saveRawData(rawData, projectID: projectID, roomID: roomID)

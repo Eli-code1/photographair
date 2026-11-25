@@ -67,6 +67,10 @@ public actor OpeningStateEditor {
                     continue
                 }
                 loaded = log
+                // Audit PLACE-6: a saved estimate of the air movement was made with the doors as they were.
+                if let projects = store as? any ProjectStoring {
+                    await AirflowEstimateExpiry.clear(store: projects, projectID: projectID, roomID: roomID)
+                }
                 return newEntries
             }
         }

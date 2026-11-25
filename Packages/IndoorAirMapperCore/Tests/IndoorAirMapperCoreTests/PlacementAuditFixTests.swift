@@ -46,4 +46,69 @@ final class PlacementAuditFixTests: XCTestCase {
         XCTAssertFalse(supply.sentence.contains("relaxed"), supply.sentence)
         XCTAssertEqual(first.whyHere.filter { $0.sentence.contains("relaxed") }.map(\.principle), [.breathingHeight])
     }
+
+    // MARK: PLACE-6, REV-2
+
+    private func roomWithAnEstimate() async throws -> (store: InMemoryProjectStore, projectID: UUID, roomID: UUID) {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        var document = AirflowDocument(roomID: roomID)
+        document.settings.isEnabled = true
+        document.estimate = AirflowEstimate(arrows: [], streamlines: [], generatedAt: date)
+        try await store.saveAirflow(document, projectID: projectID)
+        return (store, projectID, roomID)
+    }
+
+    private func estimate(_ room: (store: InMemoryProjectStore, projectID: UUID, roomID: UUID)) async throws -> AirflowDocument {
+        try await room.store.loadAirflow(projectID: room.projectID, roomID: room.roomID)
+    }
+
+    func testAVentSavedOutsideTheReviewTakesTheOldEstimateOutOfAirflowJSON() async throws {
+        let room = try await roomWithAnEstimate()
+        let editor = AnnotationEditor(store: room.store, projectID: room.projectID, roomID: room.roomID)
+        _ = try await editor.load()
+        _ = try await editor.addManualHVAC(
+            type: .supply, transform: try AnnotationEditorTestSupport.transform(x: 1, y: 2.4, z: 1), surfaceNormal: SIMD3(0, -1, 0),
+            widthMeters: 0.6, heightMeters: 0.6, trackingQuality: .normal, now: date
+        )
+        let document = try await estimate(room)
+        XCTAssertNil(document.estimate, "the arrows belonged to a room without this vent")
+        XCTAssertTrue(document.settings.isEnabled, "the settings stay")
+    }
+
+    func testASamplerSavedKeepsTheEstimate() async throws {
+        let room = try await roomWithAnEstimate()
+        let editor = AnnotationEditor(store: room.store, projectID: room.projectID, roomID: room.roomID)
+        _ = try await editor.load()
+        try await editor.addSampler(
+            values: SamplerFormValues(samplerID: "S-1", samplerType: "Apollo"), transform: try AnnotationEditorTestSupport.transform(x: 0),
+            surfaceNormal: nil, provenance: AnnotationEditorTestSupport.manualProvenance, now: date
+        )
+        let document = try await estimate(room)
+        XCTAssertNotNil(document.estimate, "a sampler does not change how the air moves")
+    }
+
+    func testADoorStateChangeTakesTheOldEstimateOut() async throws {
+        let room = try await roomWithAnEstimate()
+        let editor = OpeningStateEditor(store: room.store, projectID: room.projectID, roomID: room.roomID)
+        try await editor.record(.change(
+            target: .surface(OpeningTestRooms.southDoorID), targetName: "Door 1", surfaceKind: .door, from: SurfaceOpeningState.closed.rawValue,
+            to: SurfaceOpeningState.open.rawValue, occurredAt: date, recordedAt: date, source: .user
+        ))
+        let document = try await estimate(room)
+        XCTAssertNil(document.estimate)
+    }
+
+    func testARoomWithoutAnEstimateGetsNoAirflowFile() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        _ = try await editor.addManualHVAC(
+            type: .returnAir, transform: try AnnotationEditorTestSupport.transform(x: 1, y: 2.4, z: 1), surfaceNormal: SIMD3(0, -1, 0),
+            widthMeters: 0.6, heightMeters: 0.6, trackingQuality: .normal, now: date
+        )
+        let saved = await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
+        XCTAssertFalse(saved, "nothing to take out, nothing written")
+    }
 }

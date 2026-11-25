@@ -444,8 +444,18 @@ enum ReviewAirflowStatus: Equatable {
     /// Task 30: a door or window changed state, so the drawing and the air movement estimate follow.
     func openingStatesChanged() async {
         sceneRevision += 1
+        await airflowInputChanged()
+    }
+
+    /// Something the estimate is made from was saved: shown, it is worked out again; otherwise the old one goes, in
+    /// memory and in airflow.json, so neither the picture nor an export keeps arrows of vents or doors that changed
+    /// (audit PLACE-6, REV-2).
+    private func airflowInputChanged() async {
         if airflowStatus == .shown || airflowStatus == .failed {
             await recomputeAirflow()
+        } else if airflowDocument.estimate != nil {
+            airflowDocument.estimate = nil
+            await saveAirflowDocument()
         }
     }
 
@@ -496,8 +506,8 @@ enum ReviewAirflowStatus: Equatable {
         }
         annotations = await editor.current
         sceneRevision += 1
-        if affectsAirflow, airflowStatus == .shown || airflowStatus == .failed {
-            await recomputeAirflow()
+        if affectsAirflow {
+            await airflowInputChanged()
         }
         return succeeded
     }

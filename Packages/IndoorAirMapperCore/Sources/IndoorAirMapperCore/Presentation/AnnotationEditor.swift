@@ -86,8 +86,14 @@ public actor AnnotationEditor {
     /// Saves to the store and only then updates the in-memory snapshot, so a throwing save
     /// leaves `current` at the last state that was actually written to disk.
     func persist(_ annotations: RoomAnnotations) async throws {
+        let before = loaded
         try await store.saveAnnotations(annotations, projectID: projectID)
         loaded = annotations
+        // Audit PLACE-6: a saved estimate of the air movement no longer matches changed vents or doors. Review in 3D
+        // works a new one out after its own edits.
+        if let before, AirflowEstimateExpiry.changesAirflow(from: before, to: annotations) {
+            await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
+        }
     }
 
     /// Runs `body` to completion before any other call to `withExclusiveAccess` (from any mutating
