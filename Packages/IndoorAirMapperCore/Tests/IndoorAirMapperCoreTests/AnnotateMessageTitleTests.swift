@@ -8,17 +8,15 @@ final class AnnotateMessageTitleTests: XCTestCase {
         XCTAssertEqual(AnnotateAlert.ventMoved(VentRelocation.movedToDifferentSurfaceMessage).title, "Vent Moved")
         XCTAssertEqual(AnnotateAlert.couldNotRead(AppWords.placedNotReadable("the file is damaged")).title, "Couldn't Read")
         XCTAssertEqual(AnnotateAlert.notSaved(AnnotateSaveFailure.message(for: PersistenceError.writeFailed(file: "annotations.json", reason: "the disk is full"))).title, "Not Saved")
-        XCTAssertEqual(AnnotateAlert.noPhoto(PhotoFormText.noPictureTaken).title, "No Picture Taken")
+        XCTAssertEqual(AnnotateAlert.noPhoto(AnnotateMarkingTexts.noPhotoCameraOff).title, "No Picture Taken")
         XCTAssertEqual(AnnotateAlert.notPlaced(AnnotateMarkingTexts.cannotPlaceNowMessage).title, AppWords.notPlacedTitle)
     }
 
     /// Review of task 98, minor 6: the camera screen's two picture messages and VoiceOver's name for the picture say
     /// "picture", the app's one word for it, and come from the package so the word checks read them.
     func testThePictureMessagesSayPicture() {
-        XCTAssertEqual(PhotoFormText.noPictureTaken, "The camera isn't running, so no picture was taken. Wait until the camera view appears and try again.")
-        XCTAssertEqual(PhotoFormText.pictureNotEncoded, "The iPad couldn't turn the camera's view into a picture, so nothing was saved. The room is still saved. Try again.")
         XCTAssertEqual(PhotoFormText.pictureLabel, "The picture")
-        for text in [AnnotateMessageTitle.noPhoto, PhotoFormText.noPictureTaken, PhotoFormText.pictureNotEncoded, PhotoFormText.pictureLabel] {
+        for text in [AnnotateMessageTitle.noPhoto, AnnotateMarkingTexts.noPhotoCameraOff, AnnotateMarkingTexts.photoNotMade, PhotoFormText.pictureLabel] {
             XCTAssertFalse(text.lowercased().contains("photo"), text)
             XCTAssertTrue(AppMessage.annotationWords.texts.contains(text), text)
         }

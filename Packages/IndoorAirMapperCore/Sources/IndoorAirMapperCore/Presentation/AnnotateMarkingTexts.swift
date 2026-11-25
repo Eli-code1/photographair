@@ -13,9 +13,9 @@ public enum AnnotateMarkingTexts {
 
     // Audit ANNO-12: the texts below were written in the app, where the word tests didn't read them.
     /// Photo with the camera not running.
-    public static let noPhotoCameraOff = "The camera isn't running, so no photo was taken. Wait until the camera view shows, then try again."
+    public static let noPhotoCameraOff = "The camera isn't running, so no picture was taken. Wait until the camera view shows, then try again."
     /// The camera's picture couldn't be made into a photo file.
-    public static let photoNotMade = "The iPad couldn't make the photo, so nothing was saved. The room is still saved, so try again."
+    public static let photoNotMade = "The iPad couldn't make the picture, so nothing was saved. The room is still saved, so try again."
     /// The aim hint while placing a vent of a type.
     public static func aimAtVentCenter(_ type: HVACType) -> String {
         "Aim at the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent"
