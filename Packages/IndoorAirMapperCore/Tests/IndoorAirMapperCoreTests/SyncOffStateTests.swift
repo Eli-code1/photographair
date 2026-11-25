@@ -30,6 +30,32 @@ final class SyncOffStateTests: XCTestCase {
         XCTAssertEqual(state.walkOwedSince, firstNo)
     }
 
+    /// Task 88 (code audit H2, SYNC-2): each new policy asks everyone again, also people who said no. A second "no" used
+    /// to replace the date of the first, so a later "yes" walked only from the second and sent what was recorded past the
+    /// store (CO2 readings, sensor logs, the flight recorder) between the two.
+    func testNoThenNoAgainThenYesWalksFromTheFirstNo() {
+        var state = SyncOffState(migrationDecided: true)
+        let first = record(.declined, firstNo)
+        state.answered(previous: nil, now: first, hasKey: true)
+        XCTAssertEqual(state.offSince, firstNo, "sending went off here")
+        let second = record(.declined, secondNo)
+        state.answered(previous: first, now: second, hasKey: true)
+        XCTAssertEqual(state.offSince, firstNo, "a second no keeps the start")
+        let yes = record(.agreed, walkTime)
+        state.answered(previous: second, now: yes, hasKey: true)
+        XCTAssertEqual(state.walkOwedSince, firstNo, "the walk starts at the first no")
+        XCTAssertNil(state.offSince, "the walk owed holds it now")
+    }
+
+    /// An install whose first "no" came before this build: the "no" it asks again keeps the earlier answer's date.
+    func testANoAfterAnOlderNoKeepsTheOlderDate() {
+        var state = SyncOffState(migrationDecided: true)
+        state.answered(previous: record(.declined, firstNo), now: record(.declined, secondNo), hasKey: true)
+        XCTAssertEqual(state.offSince, firstNo)
+        state.answered(previous: record(.agreed, secondNo), now: record(.declined, walkTime), hasKey: true)
+        XCTAssertEqual(state.offSince, firstNo, "kept until a walk from it is owed")
+    }
+
     func testAYesWithoutANoBeforeOwesNothing() {
         var state = SyncOffState(migrationDecided: true)
         let yes = record(.agreed, firstNo)
