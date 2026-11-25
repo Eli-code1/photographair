@@ -116,9 +116,18 @@ public enum CameraLiveness {
         return .interrupted
     }
 
-    /// One read of the newest frame during the watch. Nil while it goes on.
-    public static func verdictWhileWatching(newestFrameTimestamp: TimeInterval?, now: TimeInterval, until: TimeInterval) -> InactiveMomentVerdict? {
-        guard let timestamp = newestFrameTimestamp, timestamp.isFinite, now.isFinite, until.isFinite else { return .interrupted }
+    /// Review of task 100, item 2: two looks of the watch farther apart than this can't vouch that the camera never
+    /// stopped and restarted in between (a stall shows 0.25 s after the last frame, a restarted camera's first frame can
+    /// come 0.42 s after the stop), so such a gap counts as an interruption.
+    public static let largestGapBetweenLooksSeconds: TimeInterval = 0.42 - stallAfterComingBackSeconds
+
+    /// One read of the newest frame during the watch, `previousLook` the time of the read before (the return's for the
+    /// first). Nil while it goes on.
+    public static func verdictWhileWatching(
+        newestFrameTimestamp: TimeInterval?, now: TimeInterval, until: TimeInterval, previousLook: TimeInterval
+    ) -> InactiveMomentVerdict? {
+        guard let timestamp = newestFrameTimestamp, timestamp.isFinite, now.isFinite, until.isFinite, previousLook.isFinite else { return .interrupted }
+        if now - previousLook > largestGapBetweenLooksSeconds { return .interrupted }
         let age = now - timestamp
         if age > stallAfterComingBackSeconds || age < -largestSecondsAheadOfTheClock { return .interrupted }
         return now >= until ? .keptRunning : nil

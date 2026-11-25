@@ -60,23 +60,36 @@ final class ShortInactiveMomentTests: XCTestCase {
         var now: TimeInterval = 100.15
         while now < until {
             // A running camera: the newest frame is at most 0.05 s old (measured on an iPad Pro).
-            XCTAssertNil(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: now - 0.05, now: now, until: until), "\(now)")
+            XCTAssertNil(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: now - 0.05, now: now, until: until, previousLook: now - 0.015), "\(now)")
             now += 0.015
         }
-        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: until - 0.02, now: until, until: until), .keptRunning)
+        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: until - 0.02, now: until, until: until, previousLook: until - 0.015), .keptRunning)
     }
 
     func testFramesThatStopDuringTheWatchMeanAnInterruption() {
         // The camera stopped at 100.12, just before the return at 100.15, and needs time to start again.
         let until: TimeInterval = 101.15
-        XCTAssertNil(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.12, now: 100.3, until: until))
-        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.12, now: 100.4, until: until), .interrupted)
+        XCTAssertNil(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.12, now: 100.3, until: until, previousLook: 100.3 - 0.015))
+        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.12, now: 100.4, until: until, previousLook: 100.4 - 0.015), .interrupted)
     }
 
     func testAStallIsAnInterruptionEvenAtTheEndOfTheWatch() {
-        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.5, now: 101.2, until: 101.15), .interrupted)
-        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: nil, now: 100.3, until: 101.15), .interrupted)
-        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 103, now: 100.3, until: 101.15), .interrupted)
+        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.5, now: 101.2, until: 101.15, previousLook: 101.2 - 0.015), .interrupted)
+        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: nil, now: 100.3, until: 101.15, previousLook: 100.3 - 0.015), .interrupted)
+        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 103, now: 100.3, until: 101.15, previousLook: 100.3 - 0.015), .interrupted)
+    }
+
+    /// Review of task 100, item 2: two looks more than 0.17 s apart (the main thread was held up) can't vouch that the
+    /// camera never stopped and restarted in between, so the moment counts as an interruption.
+    func testAGapBetweenTwoLooksTheWatchCantVouchForIsAnInterruption() {
+        let until: TimeInterval = 101.15
+        XCTAssertEqual(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.68, now: 100.7, until: until, previousLook: 100.5), .interrupted)
+        XCTAssertNil(CameraLiveness.verdictWhileWatching(newestFrameTimestamp: 100.68, now: 100.7, until: until, previousLook: 100.55))
+        XCTAssertEqual(
+            CameraLiveness.largestGapBetweenLooksSeconds,
+            0.42 - CameraLiveness.stallAfterComingBackSeconds, accuracy: 1e-9,
+            "the time from a stall showing to a restarted camera's first frame"
+        )
     }
 
     /// A stop is seen before a restarted camera's first frame can arrive, so no frame from after a possible change of

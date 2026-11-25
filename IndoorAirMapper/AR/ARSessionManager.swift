@@ -126,6 +126,8 @@ final class ARSessionManager {
     /// Audit SCAN-3 (task 100): after a moment the app was inactive during a scan that no poll saw, the frames are
     /// watched until this time (system uptime): a stall before then makes the moment an interruption.
     @ObservationIgnored private var inactiveMomentWatchUntil: TimeInterval?
+    /// Review of task 100, item 2: when the watch last looked (the return's read is the first look).
+    @ObservationIgnored private var inactiveMomentLastLook: TimeInterval = 0
     @ObservationIgnored private var frameGenerationState = FrameGenerationState()
     /// Finds breaks in the camera pose between two frames that follow each other.
     @ObservationIgnored private var jumpDetector = CameraJumpDetector()
@@ -1242,6 +1244,7 @@ final class ARSessionManager {
                 handle(.resumed)
             case .watchUntil(let until):
                 inactiveMomentWatchUntil = until
+                inactiveMomentLastLook = now
                 AppLog.record("ar", String(format: "app became active after %.2f s, a young frame, the frames are watched for a moment ", now - inactiveSince)
                     + sessionDescription)
                 // Review of task 100, item 1 (must): the monitor sleeps up to 0.5 s between passes during a capture, and
@@ -1322,7 +1325,13 @@ final class ARSessionManager {
         // A new inactive moment decides this one (`appChangedActivity`).
         guard isAppActive else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard let verdict = CameraLiveness.verdictWhileWatching(newestFrameTimestamp: session.currentFrame?.timestamp, now: now, until: until) else {
+        // Review of task 100, item 2: a look later than 0.17 s after the one before (the main thread was held up) can't
+        // vouch for the gap, and the moment counts as an interruption (`CameraLiveness.largestGapBetweenLooksSeconds`).
+        let previousLook = inactiveMomentLastLook
+        inactiveMomentLastLook = now
+        guard let verdict = CameraLiveness.verdictWhileWatching(
+            newestFrameTimestamp: session.currentFrame?.timestamp, now: now, until: until, previousLook: previousLook
+        ) else {
             return
         }
         inactiveMomentWatchUntil = nil
