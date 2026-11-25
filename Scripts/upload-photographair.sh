@@ -53,9 +53,12 @@ if [ -f "$KEY_SETTINGS" ]; then
 else
   echo "Signing in with the Xcode account (no key settings at $KEY_SETTINGS)."
 fi
-STILL_VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" build/PhotographAir.xcarchive/Info.plist 2>/dev/null)
-STILL_BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" build/PhotographAir.xcarchive/Info.plist 2>/dev/null)
-STILL_STAMP=$(stat -f %m build/PhotographAir.xcarchive/Info.plist 2>/dev/null)
+# Review of task 101 (minor 2): an archive gone by now says so, and that nothing was sent.
+[ -f build/PhotographAir.xcarchive/Info.plist ] || {
+  echo "The archive is gone (another build may have removed it while the question waited). Nothing was sent." >&2; exit 1; }
+STILL_VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" build/PhotographAir.xcarchive/Info.plist 2>/dev/null) || true
+STILL_BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" build/PhotographAir.xcarchive/Info.plist 2>/dev/null) || true
+STILL_STAMP=$(stat -f %m build/PhotographAir.xcarchive/Info.plist 2>/dev/null) || true
 [ "$STILL_VERSION" = "$VERSION" ] && [ "$STILL_BUILD" = "$BUILD" ] && [ "$STILL_STAMP" = "$ARCHIVE_STAMP" ] || {
   echo "The archive changed while the question waited (it is now build ${STILL_BUILD:-none}). Nothing was sent." >&2; exit 1; }
 xcodebuild -exportArchive -archivePath build/PhotographAir.xcarchive -exportPath build/upload \
