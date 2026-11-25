@@ -318,7 +318,7 @@ final class HVACCandidateReviewModel {
         guard savingCandidateID == nil, let rejectionID = row.rejectedBefore else { return false }
         savingCandidateID = row.id
         defer { savingCandidateID = nil }
-        let candidate: HVACCandidate
+        var candidate: HVACCandidate
         do {
             candidate = try await editor.restoreRejectedCandidate(id: rejectionID) ?? row.candidate
             diagnostics.recordSave(succeeded: true, what: "restored HVAC candidate")
@@ -328,6 +328,8 @@ final class HVACCandidateReviewModel {
             errorMessage = HVACCandidateText.saveFailedMessage
             return false
         }
+        // Review of task 91, finding 7: the file says it was brought back, so every later opening offers it too.
+        candidate.broughtBack = true
         await pipeline.bringBack(candidate, projectID: projectID, roomID: roomID)
         // Task 33b: the rejection stays in the answers file, and this entry takes it back.
         await answers.record(HVACAnswerEntryBuilder.rejectionTakenBack(

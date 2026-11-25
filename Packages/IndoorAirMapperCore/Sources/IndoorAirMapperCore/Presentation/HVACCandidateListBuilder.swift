@@ -368,7 +368,9 @@ public enum HVACCandidateText {
 public enum HVACDismissedCandidates {
     public static func bringBack(_ candidateID: UUID, from dismissed: inout [HVACCandidate], into candidates: inout [HVACCandidate]) {
         guard let index = dismissed.firstIndex(where: { $0.id == candidateID }) else { return }
-        let candidate = dismissed.remove(at: index)
+        var candidate = dismissed.remove(at: index)
+        // Review of task 91, finding 7: offered at every later opening too.
+        candidate.broughtBack = true
         if !candidates.contains(where: { $0.id == candidateID }) { candidates.append(candidate) }
     }
 }

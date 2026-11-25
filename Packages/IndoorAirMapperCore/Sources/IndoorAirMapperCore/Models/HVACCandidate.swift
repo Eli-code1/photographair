@@ -102,6 +102,10 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// corners). Nil when the detector never saw it, and in files written before; it is then not
     /// written.
     public var boxSource: HVACBoxSource?
+    /// Review of task 91, finding 7: true once the person brought it back (Bring Back on a dismissal or a Not a Vent).
+    /// It is offered at every opening of the list whatever the vent model saw (`HVACCandidateOffer`). Not a scan mark:
+    /// nothing about how a tapped vent is saved changes. Nil, and not written, otherwise and in older files.
+    public var broughtBack: Bool?
     /// Task b111, fix round 1: how many of its sightings were a detector box laid on the plane of its single center
     /// hit (`HVACBoxSource.detectorPlane`), whose facing can be the louvers'. Written whenever the detector said where
     /// its boxes came from, 0 included; nil when it never did (the rectangle search's own candidate), and in files
@@ -169,6 +173,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
         case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings, cornerNormal, cornerSightings, cornerAgreement
+        case broughtBack
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"
