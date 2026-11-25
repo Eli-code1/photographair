@@ -15,12 +15,12 @@ What it is not:
 - **An iPad with a LiDAR scanner.** LiDAR is a small laser sensor on the back camera bump that measures depth. Development and device testing used an iPad Pro 11-inch (2nd generation). If you are not sure whether a different iPad model has LiDAR, check Apple's specifications page for that model before relying on it; the app itself will refuse to scan and tell you plainly if the iPad it is running on does not have one (see Troubleshooting).
 - **iPhones work too** (in portrait): scanning a room needs LiDAR, so that is an iPhone Pro model; any other iPhone model reviews rooms in 3D, exports, reads the CO2 sensor and syncs.
 - **iPadOS 18 or later** on that iPad. (The iPad used during development runs iPadOS 26.)
-- **A Mac with Xcode 26** to build and install the app.
+- **A Mac with Xcode 27.1** to build and install the app (Xcode 26.6 stopped working with macOS 27.2).
 - **XcodeGen**, only if you need to regenerate the Xcode project file (for example after editing `project.yml`). Most of the time you will not need this: `IndoorAirMapper.xcodeproj` is already checked into the repository.
 
 ## 3. How to install it on your iPad
 
-These steps assume a fresh clone of this repository and a Mac with Xcode 26 installed.
+These steps assume a fresh clone of this repository and a Mac with Xcode 27.1 installed.
 
 1. Open `IndoorAirMapper.xcodeproj` in Xcode (double-click it, or `open IndoorAirMapper.xcodeproj` from Terminal).
 2. In Xcode, select the "IndoorAirMapper" scheme and your iPad as the run destination.

@@ -30,6 +30,10 @@ roomMapper/
 │   │   ├── Persistence/   The on-disk and in-memory project stores, world map and dataset picture files
 │   │   ├── Export/        ZIP writing and reading, CSV export, the export package builder, the 3D model exports
 │   │   ├── Presentation/  Form validation, number parsing, the annotation editor, every user text (AppMessage), release notes
+│   │   ├── Sensors/       The CO2 sensor (Aranet4): readings, sessions, the log, the fresh air method
+│   │   ├── Risk/          The CAiMIRA port behind the beta infection estimate (docs/CAIMIRA.md)
+│   │   ├── Sync/          Sending to the lab (docs/SYNC.md)
+│   │   ├── VentsMovedIn/  Moving a vent saved outside the room model into it (task b85)
 │   │   ├── Fixtures/      The built-in "Demo Classroom" sample project
 │   │   └── Support/       Shared small pieces: schema version, JSON coding, logging, feature flags
 │   └── Tests/IndoorAirMapperCoreTests/   one test file per area above, plus JSON fixtures
@@ -67,8 +71,8 @@ Every service the rest of the app depends on is declared as a Swift `protocol` (
 
 1. **Scan.** RoomPlan's capture view produces a `CapturedRoom`, Apple's own format for a finished room scan. The app converts this, once, into an app-owned `RoomGeometry` (walls, doors, windows, openings, floors, and furniture, each as a simple box or rectangle with a full 3D transform). `RoomGeometry` is what every other part of the app reads; `CapturedRoom` and the room's USDZ 3D model are still saved untouched alongside it, in case something later needs Apple's own richer representation.
 2. **Annotate.** Every sampler, HVAC feature, measurement, and reference point is added through `AnnotationEditor`, which saves immediately through `ProjectStoring`. There is no "Save" button to forget: the app saves at every meaningful point, so a force-quit never loses confirmed data.
-3. **Review.** The 3D review screen reads `RoomGeometry` and the current annotations and draws them with RealityKit. It never mutates anything on its own; edits also go through `AnnotationEditor`.
-4. **Export.** `ExportService` reads the stored project (never writes to it), builds a stable, versioned JSON and CSV representation of everything (deliberately a different set of types than the ones used internally, so an export format never has to change just because an internal detail does), zips it, then re-opens and validates the ZIP before handing it back. See `docs/EXPORT-FORMAT.md` for the exact file list.
+3. **Review.** The 3D review screen reads `RoomGeometry` and the current annotations and draws them with RealityKit. Edits go through `AnnotationEditor`. The one change it makes on its own: opening a room moves a vent saved outside the room model into it and saves that (task b85, `vent-moves.json`).
+4. **Export.** `ExportService` reads the stored project (never writes to it), builds a versioned JSON and CSV representation of everything (its own export types for the main files; several internal types, among them `AnnotationProvenance`, `RoomGeometry`, `RoomLocation` and the CO2 sessions, are written as they are, so a new field on one of them changes the export and must be added to EXPORT-FORMAT.md, as `provenance.suggestion` was after the audit of 2026-11-24), zips it, then re-opens and validates the ZIP before handing it back. See `docs/EXPORT-FORMAT.md` for the exact file list.
 
 ## The shared AR session rule
 
@@ -100,14 +104,14 @@ For an automatically found HVAC feature, its heuristic confidence is exported se
 
 | Switch | Default | Where |
 |---|---|---|
-| Find vents during the scan (`automaticHVACDetection`) | on | Settings > Diagnostics > Trying out |
-| Estimated Air Movement | on | Settings > Diagnostics > Trying out |
+| Find vents during the scan (`automaticHVACDetection`) | on | Settings > Diagnostics > Developer (shown after 8 taps on the version line) |
+| Estimated Air Movement | on | Settings > Diagnostics > Developer (shown after 8 taps on the version line) |
 | Air movement streamlines (`airflowStreamlines`) | on, no switch since design D; not read (Less in the Airflow tab draws fewer lines) | stored only |
 | Save vent pictures (`hvacTrainingDataCapture`) | off (it is opt-in, since it saves extra images to disk) | Settings > Research pictures |
 | Vent type suggestions | on | Settings > Vent types |
 | World map saved with each scan (`worldMapPersistence`) | on, no screen switch | stored only |
-| Show vent outlines during the scan | on | Settings > Diagnostics > Trying out |
-| Trained vent detector | on | Settings > Diagnostics > Trying out |
+| Show vent outlines during the scan | on | Settings > Diagnostics > Developer (shown after 8 taps on the version line) |
+| Trained vent detector | on | Settings > Diagnostics > Developer (shown after 8 taps on the version line) |
 | Save scan pictures (`datasetFrameCapture`) | on | Settings > Research pictures |
 
 Automatic HVAC detection and qualitative airflow are treated as **experimental**, while project creation, scanning, sampler placement, manual HVAC placement, saving, and exporting are treated as **core** (spec §135). If an experimental system throws an error or its flag is off, the app hides that feature and the core workflow keeps working: automatic HVAC failing still allows manual HVAC placement, airflow failing just hides the airflow view, and so on (spec §134).
@@ -137,7 +141,7 @@ The numbers are in `HVACDetectionConstants` and `HVACAnswerLearningConstants` in
 
 ## Adding another source of HVAC candidates
 
-The automatic HVAC detection (spec §42) has two sources of candidates. Apple's Vision rectangle search looks for rectangles in the ordinary camera image. The trained vent detector (a Create ML object detector, spec §43, docs/VENT-DETECTOR.md) proposes boxes with one of six shape labels. Both go through the same steps: filtering and scoring with room geometry (height above the floor, whether they are near the ceiling, and so on), and the tracker. (Until build 87 MobileCLIP's look at the picture counted too; the app no longer carries that model, docs/MOBILECLIP.md.) A further source can be added the same way: turn one camera image into a list of candidate boxes in `IndoorAirMapper/HVACDetection/`, with a new `source` value. Everything downstream (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) lives in the package and does not need to change.
+The automatic HVAC detection (spec §42) has two sources of candidates. Apple's Vision rectangle search looks for rectangles in the ordinary camera image. The trained vent detector (RF-DETR Nano with one class since build 93, a Create ML detector with six shape labels until build 92; docs/VENT-DETECTOR.md) proposes boxes. Both go through the same steps: filtering and scoring with room geometry (height above the floor, whether they are near the ceiling, and so on), and the tracker. (Until build 87 MobileCLIP's look at the picture counted too; the app no longer carries that model, docs/MOBILECLIP.md.) A further source can be added the same way: turn one camera image into a list of candidate boxes in `IndoorAirMapper/HVACDetection/`, with a new `source` value. Everything downstream (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) lives in the package and does not need to change.
 
 ## Where a future CFD export would attach
 
