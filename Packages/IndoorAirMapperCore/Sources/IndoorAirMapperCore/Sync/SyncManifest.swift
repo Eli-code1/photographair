@@ -201,14 +201,19 @@ public enum SyncManifest {
     /// Task 88 (code audit PIPE-2): the files that hold Vision's feature prints of candidate pictures. Those pictures never
     /// pass the picture check (they never leave the iPad), and the export already leaves the print out
     /// (`ExportHVACAnswers`), so the upload does too: the file goes with bytes of its own, everything else in it kept.
-    static let filesWithoutFeaturePrints: Set<String> = [RoomArtifact.hvacCandidates.fileName, HVACAnswerLog.fileName]
+    /// Review of task 98: the CO2 sessions' steady clock mark (`CO2SessionsFile.keysKeptOnTheIPad`) stays the same way.
+    static let keysKeptOnTheIPad: [String: Set<String>] = [
+        RoomArtifact.hvacCandidates.fileName: ["featurePrint"],
+        HVACAnswerLog.fileName: ["featurePrint"],
+        CO2SessionsFile.fileName: CO2SessionsFile.keysKeptOnTheIPad,
+    ]
 
-    /// The file with every `featurePrint` left out, named by the bytes that go; nil (left out of this run, as a file that
-    /// can't be read) when it isn't JSON.
-    static func withoutFeaturePrints(_ file: SyncFile) -> SyncFile? {
+    /// The file with every key in `keys` left out, wherever it stands, named by the bytes that go; nil (left out of this
+    /// run, as a file that can't be read) when it isn't JSON.
+    static func without(_ keys: Set<String>, _ file: SyncFile) -> SyncFile? {
         guard let data = try? Data(contentsOf: file.localURL),
               let object = try? JSONSerialization.jsonObject(with: data),
-              let stripped = try? JSONSerialization.data(withJSONObject: droppingFeaturePrints(object), options: [.sortedKeys]) else { return nil }
+              let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return nil }
         var upload = file
         upload.setUploadData(stripped)
         let folder = (file.labKeyPath as NSString).deletingLastPathComponent
@@ -216,13 +221,13 @@ public enum SyncManifest {
         return upload
     }
 
-    private static func droppingFeaturePrints(_ value: Any) -> Any {
+    private static func dropping(_ keys: Set<String>, _ value: Any) -> Any {
         if let object = value as? [String: Any] {
             var kept: [String: Any] = [:]
-            for (key, inner) in object where key != "featurePrint" { kept[key] = droppingFeaturePrints(inner) }
+            for (key, inner) in object where !keys.contains(key) { kept[key] = dropping(keys, inner) }
             return kept
         }
-        if let array = value as? [Any] { return array.map(droppingFeaturePrints) }
+        if let array = value as? [Any] { return array.map { dropping(keys, $0) } }
         return value
     }
 
@@ -244,7 +249,11 @@ public enum SyncManifest {
         // Only known research records go. Local preferences, decision books and recovery files stay.
         for name in regularFileNames(in: room) where roomJSONFiles.contains(name) {
             let found = file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil, hashes: hashes)
-            result += filesWithoutFeaturePrints.contains(name) ? found.compactMap(withoutFeaturePrints) : found
+            if let keys = keysKeptOnTheIPad[name] {
+                result += found.compactMap { without(keys, $0) }
+            } else {
+                result += found
+            }
         }
         // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.
         let readings = room.appendingPathComponent(CO2ReadingsFile.fileName)

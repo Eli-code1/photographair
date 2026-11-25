@@ -31,7 +31,8 @@ enum CO2ReadingsExport {
             return (name, try CO2SessionsFile.data([]))
         }
         do {
-            return (name, try CO2SessionsFile.data(try CO2SessionsFile.load(from: directory)))
+            // Review of task 98: the steady clock mark stays on the iPad.
+            return (name, try CO2SessionsFile.dataToSend(try CO2SessionsFile.load(from: directory)))
         } catch {
             AppLog.export.error("Room \(room.id.uuidString, privacy: .public): co2-sessions.json could not be read")
             throw ExportError.roomFileUnreadable(roomName: room.name, file: name)

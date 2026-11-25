@@ -363,10 +363,17 @@ can't be stopped halfway, but on the graphics chip it takes seconds, not 90.
 
 ### No feature prints of candidate pictures (task 88, code audit PIPE-2)
 
-hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.withoutFeaturePrints`,
-bytes of their own named by their hash, as annotations.json): those are Vision's numbers of candidate pictures, which never
-pass the picture check since they never leave the iPad, and the export leaves them out too. Vision's labels stay (the
-owner's call, the audit said).
+hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrint` left out (`SyncManifest.without`, with
+the keys of `SyncManifest.keysKeptOnTheIPad`, bytes of their own named by their hash, as annotations.json): those are
+Vision's numbers of candidate pictures, which never pass the picture check since they never leave the iPad, and the export
+leaves them out too. Vision's labels stay (the owner's call, the audit said).
+
+### No steady clock mark of a CO2 reading (review of task 98)
+
+co2-sessions.json goes to the lab, and into the export, with every `startClock` left out (`CO2SessionsFile.keysKeptOnTheIPad`,
+the same way as the feature prints): the iPad's start id and its seconds since it started are only for the iPad's own check
+that its clock wasn't moved during a reading. The privacy manifest lets only differences of the boot time leave the iPad,
+and the two values together could recognise it. `clockMovedSeconds`, a difference, goes.
 
 ## When the iPad sends (`SyncPolicy`)
 

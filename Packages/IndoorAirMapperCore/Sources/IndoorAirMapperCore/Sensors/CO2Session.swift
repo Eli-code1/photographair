@@ -373,6 +373,20 @@ public enum CO2SessionsFile {
         try JSONCoding.encoder().encode(CO2SessionsDocument(sessions: sessions.sorted { $0.startedAt < $1.startedAt }))
     }
 
+    /// Review of task 98, must fix: the keys that stay on the iPad. `startClock` (the iPad's boot id and its seconds since
+    /// it started) is only for the iPad's own clock check; the privacy manifest lets only differences of the boot time
+    /// leave it, so the file sent to the lab and the export's copy leave it out. `clockMovedSeconds`, a difference, goes.
+    public static let keysKeptOnTheIPad: Set<String> = ["startClock"]
+
+    /// The file as it leaves the iPad (the export): every session without its steady clock mark.
+    public static func dataToSend(_ sessions: [CO2Session]) throws -> Data {
+        try data(sessions.map { session in
+            var sent = session
+            sent.startClock = nil
+            return sent
+        })
+    }
+
     public static func save(_ sessions: [CO2Session], to directory: URL) throws {
         try FileStore().writeAtomically(data: try data(sessions), to: directory.appendingPathComponent(fileName))
     }
