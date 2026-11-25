@@ -557,7 +557,7 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(SensorSpotText.bestInRoom, "Best spot in this room")
         XCTAssertEqual(SensorSpotText.higher, "Put it on a table or shelf")
         XCTAssertEqual(SensorSpotText.lower, "A little lower")
-        XCTAssertEqual(SensorSpotText.good, "Good spot, place it here")
+        XCTAssertEqual(SensorSpotText.good, "Good spot")
         XCTAssertTrue(AppMessage.annotateSensorSpotGood.texts.contains(SensorSpotText.bestInRoom))
         XCTAssertTrue(AppMessage.annotateSensorSpotMove.texts.contains(SensorSpotText.higher))
         let banned = ["tracking", "frame", "coordinate", "relocalize", "features", "score", "point", "detector", "zone"]

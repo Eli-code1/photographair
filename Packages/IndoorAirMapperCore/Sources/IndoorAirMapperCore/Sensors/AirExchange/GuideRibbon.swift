@@ -1,0 +1,121 @@
+import Foundation
+import simd
+
+/// Task 104, the guide's first version: the strip of chevrons on the floor from the person to the CO2 sensor's spot,
+/// as one mesh. A flat strip along the walking path (`SensorSpotGuide.way`) with its corners rounded, facing up, a
+/// little above the floor. Its texture's u counts chevron periods from the path's start (so the chevrons stay put on
+/// the floor while the strip's start moves with the person), and v runs 0 to 1 across. The renderer draws one
+/// chevron per period and moves the texture's offset, as the dashed outline of the green does (task b96).
+public enum GuideRibbon {
+    /// The strip's width (low: tune by eye).
+    public static let widthMeters: Float = 0.12
+    /// One chevron and its gap: one every 30 cm, each about 15 cm long (low: tune by eye).
+    public static let periodMeters: Float = 0.30
+    public static let chevronMeters: Float = 0.15
+    /// Above the scanned floor. The design says 1 cm; 2 cm as the green on the tops has, so the floor's live mesh
+    /// doesn't hide it or make it flicker while real things hide what is behind them (fix round 1 of task b91).
+    public static let liftMeters: Float = 0.02
+    /// The strip starts this far along the path ahead of the person, where an iPad held at chest height first sees
+    /// the floor.
+    public static let startAheadMeters: Float = 0.8
+    /// Corners are rounded with up to this radius.
+    public static let cornerRadiusMeters: Float = 0.3
+    /// About one chevron a second toward the spot.
+    public static let speedMetersPerSecond: Float = 0.30
+    /// Pieces of each rounded corner.
+    static let cornerPieces = 6
+
+    /// The strip along `points` (on the floor, the person's end first) from `fromMeters` along the rounded path to its
+    /// end. Nil when less than a centimetre is left.
+    public static func drawing(along points: [SIMD3<Float>], fromMeters: Float) -> GuideRibbonDrawing? {
+        let path = rounded(points.filter(SpatialMath.isFinite))
+        guard path.count >= 2, fromMeters.isFinite else { return nil }
+        var distances: [Float] = [0]
+        for (a, b) in zip(path, path.dropFirst()) { distances.append(distances[distances.count - 1] + simd_distance(a, b)) }
+        let total = distances[distances.count - 1]
+        let start = max(0, fromMeters)
+        guard total - start > 0.01 else { return nil }
+        // The points from `start` on, the first cut into its segment.
+        var kept: [(point: SIMD3<Float>, along: Float)] = []
+        for index in 1..<path.count where distances[index] > start {
+            if kept.isEmpty {
+                let t = (start - distances[index - 1]) / max(distances[index] - distances[index - 1], 1e-6)
+                kept.append((path[index - 1] + (path[index] - path[index - 1]) * t, start))
+            }
+            if distances[index] - kept[kept.count - 1].along > 1e-4 { kept.append((path[index], distances[index])) }
+        }
+        guard kept.count >= 2 else { return nil }
+        var drawing = GuideRibbonDrawing(positions: [], textureCoordinates: [], triangles: [], lengthMeters: total - start, startMeters: start)
+        let half = widthMeters / 2
+        let lift = SIMD3<Float>(0, liftMeters, 0)
+        for index in kept.indices {
+            let previous = kept[max(index - 1, 0)].point
+            let next = kept[min(index + 1, kept.count - 1)].point
+            let heading = level(next - previous)
+            let left = SIMD3<Float>(heading.z, 0, -heading.x)
+            let u = kept[index].along / periodMeters
+            drawing.positions.append(kept[index].point + lift + left * half)
+            drawing.positions.append(kept[index].point + lift - left * half)
+            drawing.textureCoordinates.append(SIMD2(u, 0))
+            drawing.textureCoordinates.append(SIMD2(u, 1))
+        }
+        for step in 0..<UInt32(kept.count - 1) {
+            let a = 2 * step
+            drawing.addFacingUp(a, a + 1, a + 3)
+            drawing.addFacingUp(a, a + 3, a + 2)
+        }
+        return drawing
+    }
+
+    /// Each corner cut back by up to `cornerRadiusMeters` (never more than half a side) and joined by a smooth curve.
+    public static func rounded(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
+        guard points.count > 2 else { return points }
+        var result = [points[0]]
+        for index in 1..<(points.count - 1) {
+            let previous = points[index - 1], corner = points[index], next = points[index + 1]
+            let inLength = simd_distance(previous, corner), outLength = simd_distance(corner, next)
+            let cut = min(cornerRadiusMeters, inLength / 2, outLength / 2)
+            guard cut > 1e-3 else { result.append(corner); continue }
+            let entry = corner + (previous - corner) / inLength * cut
+            let exit = corner + (next - corner) / outLength * cut
+            for piece in 0...cornerPieces {
+                let t = Float(piece) / Float(cornerPieces)
+                let point = entry * ((1 - t) * (1 - t)) + corner * (2 * (1 - t) * t) + exit * (t * t)
+                if simd_distance(point, result[result.count - 1]) > 1e-4 { result.append(point) }
+            }
+        }
+        result.append(points[points.count - 1])
+        return result
+    }
+
+    /// The texture's offset along the strip, in chevron periods, `seconds` after it was first drawn: the chevrons
+    /// move toward the spot at `speedMetersPerSecond`. Between 0 and 1, so it stays exact in a long visit.
+    public static func textureOffset(atSeconds seconds: Double) -> Float {
+        guard seconds.isFinite else { return 0 }
+        let periods = -seconds * Double(speedMetersPerSecond) / Double(periodMeters)
+        let wrapped = periods - periods.rounded(.down)
+        return wrapped < 1 ? Float(wrapped) : 0
+    }
+
+    private static func level(_ vector: SIMD3<Float>) -> SIMD3<Float> {
+        let flat = SIMD3<Float>(vector.x, 0, vector.z)
+        return simd_length(flat) > 1e-9 ? simd_normalize(flat) : SIMD3(1, 0, 0)
+    }
+}
+
+/// The chevron strip as one mesh, in the room's scan.
+public struct GuideRibbonDrawing: Equatable, Sendable {
+    public var positions: [SIMD3<Float>]
+    public var textureCoordinates: [SIMD2<Float>]
+    /// Three indices into `positions` per triangle, facing up.
+    public var triangles: [UInt32]
+    /// From where the strip starts to the path's end.
+    public var lengthMeters: Float
+    /// Where it starts along the rounded path.
+    public var startMeters: Float
+
+    mutating func addFacingUp(_ a: UInt32, _ b: UInt32, _ c: UInt32) {
+        let normal = simd_cross(positions[Int(b)] - positions[Int(a)], positions[Int(c)] - positions[Int(a)])
+        triangles += normal.y >= 0 ? [a, b, c] : [a, c, b]
+    }
+}

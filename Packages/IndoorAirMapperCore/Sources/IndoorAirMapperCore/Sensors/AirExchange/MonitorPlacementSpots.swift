@@ -45,7 +45,8 @@ public struct MonitorPlacementPatch: Equatable, Sendable {
 /// anywhere, one spot is still marked: the point on a top (or, with no tops, on the floor) that breaks the fewest
 /// rules, then the one farthest from what it breaks. Fix round 1: only tops a person can see from above and reach
 /// count, from 0.5 m up to `highestTopMeters`; a higher top is never drawn and never chosen. Task 104: a part of a
-/// top that a sink or a stove is set into is no surface, so green never floats over a basin.
+/// top that a sink or a stove is set into is no surface, so green never floats over a basin; and a patch too small
+/// for the sensor's footprint with 1.5 cm to spare is not offered.
 public struct MonitorPlacementSpots: Equatable, Sendable {
     /// The spot marked when no top passes: the aim marker over it says "Best spot in this room".
     public struct Fallback: Equatable, Sendable {
@@ -134,7 +135,16 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                     }
                 }
             }
-            patches += grid.patches(passing: passes, objectID: object.id)
+            // Task 104, the guide's first version: a patch must hold the sensor's footprint with its margin
+            // (`MonitorPlacementTarget`); a smaller one isn't offered, and its cells, which pass every rule, can still
+            // be the room's marked spot.
+            for patch in grid.patches(passing: passes, objectID: object.id) {
+                if MonitorPlacementTarget.target(in: patch, index: patches.count) != nil {
+                    patches.append(patch)
+                } else {
+                    candidates += patch.points.map { ($0, judge($0), object) }
+                }
+            }
         }
 
         if let best = patches.indices.max(by: { patches[$0].areaSquareMeters < patches[$1].areaSquareMeters

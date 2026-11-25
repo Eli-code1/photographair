@@ -169,11 +169,13 @@ final class SensorSpotGuideTests: XCTestCase {
     }
 
     func testASpotBehindIsTurnedToByItsSide() throws {
-        let behindLeft = try XCTUnwrap(SensorSpotGuide.edgeArrow(toward: SIMD3(-1, 0, 3), camera: camera))
+        let behindLeft = try XCTUnwrap(SensorSpotGuide.edgeArrow(toward: SIMD3(-3, 0, 2), camera: camera))
         XCTAssertEqual(behindLeft.position.x, SensorSpotGuideConstants.edgeInsetPoints, accuracy: 0.01)
         XCTAssertEqual(abs(behindLeft.angle), .pi, accuracy: 1e-4)
+        // The guide's design: a spot straight behind sits at the bottom middle, pointing down and around.
         let straightBehind = try XCTUnwrap(SensorSpotGuide.edgeArrow(toward: SIMD3(0, 0, 3), camera: camera))
-        XCTAssertEqual(straightBehind.angle, 0, accuracy: 1e-4)
+        XCTAssertEqual(straightBehind.angle, .pi / 2, accuracy: 1e-4)
+        XCTAssertEqual(straightBehind.position.x, 500, accuracy: 0.01)
     }
 
     // MARK: - The target
@@ -190,5 +192,93 @@ final class SensorSpotGuideTests: XCTestCase {
         let fallback = MonitorPlacementSpots.Fallback(position: SIMD3(1, 0, 1), objectID: nil, check: check, rectangle: square)
         XCTAssertEqual(SensorSpotGuide.target(of: MonitorPlacementSpots(patches: [], fallback: fallback)), SIMD3(1, 0, 1))
         XCTAssertNil(SensorSpotGuide.target(of: MonitorPlacementSpots(patches: [], fallback: nil)))
+    }
+
+    // MARK: - The walking path of the guide's first version
+
+    /// The flat with a second door in its outer wall at x = 0, z 1.0 to 1.8, out to a corridor.
+    private func flatWithAnOuterDoor() throws -> RoomGeometry {
+        var geometry = try flatGeometry()
+        geometry.surfaces.append(RoomSurface(kind: .door, transform: try transform(0, 1.0, 1.4).rotatedAboutWorldY(radians: -.pi / 2),
+                                             dimensions: CodableVector3(x: 0.8, y: 2.0, z: 0)))
+        return geometry
+    }
+
+    func testFromTheCorridorTheWayStartsAtTheNearestDoorAndTheArrowPointsThere() throws {
+        let guide = try XCTUnwrap(SensorSpotGuide(geometry: try flatWithAnOuterDoor(), target: spot))
+        let person = SIMD3<Float>(-1.0, 1.3, 1.4)
+        let way = try XCTUnwrap(guide.way(from: person))
+        XCTAssertTrue(way.startsAtADoor)
+        let start = try XCTUnwrap(way.points.first)
+        XCTAssertLessThan(simd_distance(SIMD2(start.x, start.z), SIMD2(0, 1.4)), 0.5, "just inside the door")
+        XCTAssertGreaterThan(start.x, 0, "inside the room")
+        XCTAssertEqual(guide.arrowTarget(from: person, way: way), start)
+        let inside = try XCTUnwrap(guide.way(from: SIMD3(1.0, 1.3, 1.0)))
+        XCTAssertFalse(inside.startsAtADoor)
+    }
+
+    func testFromInsideAFurnitureBoxTheWayStartsAtTheNearestFreeFloor() throws {
+        let geometry = try flatGeometry()
+        let guide = try guide()
+        // In the middle of the hall's cabinet, whose box the scan made too big.
+        let way = try XCTUnwrap(guide.way(from: SIMD3(2.5, 1.3, 1.5)))
+        let start = try XCTUnwrap(way.points.first)
+        let cabinet = try XCTUnwrap(SensorSpotGuide.footprints(in: geometry, floorY: 0).first { simd_distance($0.center, SIMD2(2.5, 1.5)) < 0.01 })
+        XCTAssertGreaterThan(cabinet.distance(to: SIMD2(start.x, start.z)), 0, "out of the box")
+    }
+
+    func testNoWayWhenNoDoorJoinsTheRooms() throws {
+        var geometry = try flatGeometry()
+        geometry.surfaces.removeAll { $0.kind == .door }
+        let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: spot))
+        XCTAssertNil(guide.way(from: SIMD3(1.0, 1.3, 1.0)))
+        XCTAssertEqual(guide.arrowTarget(from: SIMD3(1.0, 1.3, 1.0), way: nil), spot, "the arrow still leads in a straight line")
+    }
+
+    func testTheWayGoesAroundABedWithRoomToWalk() throws {
+        // One room 5 by 4 m, a bed across its middle between the person and a desk.
+        let walls = [
+            try wall(from: SIMD2(0, 0), to: SIMD2(5, 0)), try wall(from: SIMD2(5, 0), to: SIMD2(5, 4)),
+            try wall(from: SIMD2(5, 4), to: SIMD2(0, 4)), try wall(from: SIMD2(0, 4), to: SIMD2(0, 0)),
+        ]
+        let floor = RoomSurface(kind: .floor, transform: try flat(2.5, 0, 2), dimensions: CodableVector3(x: 5, y: 4, z: 0))
+        let bed = RoomObject(category: "bed", transform: try transform(2.5, 0.3, 2.0), dimensions: CodableVector3(x: 1.6, y: 0.6, z: 2.6))
+        let desk = RoomObject(category: "table", transform: try transform(4.5, 0.375, 2), dimensions: CodableVector3(x: 0.6, y: 0.75, z: 1.2))
+        let geometry = RoomGeometry(source: .fixture, surfaces: walls + [floor], objects: [bed, desk], capturedAt: date)
+        let target = SIMD3<Float>(4.5, 0.75, 2)
+        let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: target, targetObjectID: desk.id))
+        let way = try XCTUnwrap(guide.way(from: SIMD3(0.6, 1.3, 2)))
+        let bedPrint = try XCTUnwrap(SensorSpotGuide.footprints(in: geometry, floorY: 0).first { simd_distance($0.center, SIMD2(2.5, 2)) < 0.01 })
+        for (a, b) in zip(way.points, way.points.dropFirst()) {
+            for step in 0...20 {
+                let point = a + (b - a) * (Float(step) / 20)
+                XCTAssertGreaterThan(bedPrint.distance(to: SIMD2(point.x, point.z)), SensorSpotGuideConstants.furnitureClearanceMeters - 0.08, "too close to the bed at \(point)")
+            }
+        }
+        // It ends about half a metre before the desk's nearest edge.
+        let end = try XCTUnwrap(way.points.last)
+        let deskPrint = try XCTUnwrap(SensorSpotGuide.footprints(in: geometry, floorY: 0).first { simd_distance($0.center, SIMD2(4.5, 2)) < 0.01 })
+        XCTAssertLessThanOrEqual(deskPrint.distance(to: SIMD2(end.x, end.z)), SensorSpotGuideConstants.endBeforeTopMeters + 1e-3)
+    }
+
+    func testLookingAheadAlongTheWayBeforeAndAfterACorner() throws {
+        let way = SensorSpotWay(points: [SIMD3(0, 0, 0), SIMD3(1, 0, 0), SIMD3(1, 0, 3)], chevrons: [])
+        XCTAssertEqual(way.lookAhead(from: SIMD3(0, 1.3, 0), meters: 1.5), SIMD3(1, 0, 0.5), "around the corner")
+        let after = way.lookAhead(from: SIMD3(1.2, 1.3, 0.3), meters: 1.5)
+        XCTAssertEqual(after.x, 1, accuracy: 1e-5)
+        XCTAssertEqual(after.z, 1.8, accuracy: 1e-5)
+        XCTAssertEqual(way.lookAhead(from: SIMD3(1, 1.3, 2.9), meters: 1.5), SIMD3(1, 0, 3), "held at the end")
+        let progress = way.progress(of: SIMD3(1.2, 1.3, 0.3))
+        XCTAssertEqual(progress.meters, 1.3, accuracy: 1e-5)
+        XCTAssertEqual(progress.offMeters, 0.2, accuracy: 1e-5)
+    }
+
+    func testTheArrowPointsAtTheSpotInSightAndAlongTheWayAroundACorner() throws {
+        let guide = try guide()
+        let inTheBathroom = SIMD3<Float>(5.5, 1.3, 2.0)
+        XCTAssertEqual(guide.arrowTarget(from: inTheBathroom, way: guide.way(from: inTheBathroom)), spot)
+        let inTheHall = SIMD3<Float>(1.0, 1.3, 1.0)
+        let way = try XCTUnwrap(guide.way(from: inTheHall))
+        XCTAssertEqual(guide.arrowTarget(from: inTheHall, way: way), way.lookAhead(from: inTheHall, meters: SensorSpotGuideConstants.lookAheadMeters))
     }
 }

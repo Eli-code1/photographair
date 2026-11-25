@@ -85,8 +85,9 @@ public enum CO2SessionText {
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
     /// The same try, for a sensor that already has its place from before.
     public static let couldNotPlaceAgain = "The iPad couldn't confirm its place in the room, so the sensor keeps the place you marked before. You can still start the reading."
-    public static let aimHint = "Aim at the CO2 sensor"
-    public static let placeHere = "Place the sensor here"
+    /// Task 104, the guide's first version: the placing screen's one button. "Aim at the CO2 sensor" is gone (it asked
+    /// for the sensor before the person knew where it goes); the guide's lines are `CO2GuideText`.
+    public static let placeHere = CO2GuideText.placeHere
     public static let chartTitle = "CO2 over time"
     public static let airSection = "Air exchange"
     public static let airFooter = "Say who was there and when that changed. It's for a closed-off room: in an open area, the scan's size isn't all the air."
@@ -490,7 +491,7 @@ public enum CO2SessionText {
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          sessionsSetAside, sessionsNotOpened, notSaved, heightNotRead, whyNotSensorInterval, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, setupMayNeedUpdate, setupMayNeedUpdateNoAir, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
-         nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
+         nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, roughRoomSizeLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),

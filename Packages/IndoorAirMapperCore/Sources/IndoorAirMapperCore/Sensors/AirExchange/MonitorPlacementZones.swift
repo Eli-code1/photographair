@@ -228,7 +228,8 @@ public struct MonitorPlacementZones: Equatable, Sendable {
 /// (2026-11-07): "well there can be text like place here!! or there or how bout moving it". The line is also the
 /// marker's VoiceOver label (`AppMessage.annotateSensorSpotGood` and `annotateSensorSpotMove`).
 public enum SensorSpotText {
-    public static let good = "Good spot, place it here"
+    /// Task 104, the guide's first version: shortened and VoiceOver only; on the screen the check mark says it.
+    public static let good = "Good spot"
     /// Task b91: over the one spot marked when no top passes every rule, so the person is never left with nowhere.
     public static let bestInRoom = "Best spot in this room"
     /// Task b91: under 0.5 m. A table top is high enough now, so the floor and a low shelf say where to go.

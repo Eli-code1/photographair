@@ -145,7 +145,7 @@ final class MonitorPlacementZonesTests: XCTestCase {
         XCTAssertEqual(aim.look, .good)
         XCTAssertTrue(aim.isGood)
         XCTAssertEqual(aim.symbol, "checkmark")
-        XCTAssertEqual(aim.line, "Good spot, place it here")
+        XCTAssertEqual(aim.line, "Good spot")
         XCTAssertNil(aim.nearestZoneID)
         // A step to the side changes the distances, not the marker: the screen doesn't redraw for it.
         let beside = try XCTUnwrap(zones.aim(at: point + SIMD3(0.05, 0, 0)))
