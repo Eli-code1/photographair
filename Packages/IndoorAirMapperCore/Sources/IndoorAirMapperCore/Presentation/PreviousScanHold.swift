@@ -48,7 +48,13 @@ public enum PreviousScanHold {
     /// A scan that is still set aside (a put back that failed earlier) is put back first.
     public static func setAside(store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date) async throws -> SetAsideScan? {
         if await store.setAsideScanRecord(projectID: projectID, roomID: roomID) != nil {
-            _ = try await putBack(store: store, projectID: projectID, roomID: roomID, at: date)
+            // Review finding 3: decided as at a launch. A scan saved after the setting aside means only its drop failed.
+            let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            if let held = await record(store: store, projectID: projectID, roomID: roomID), atLaunch(room: room, record: held) == .drop {
+                try await drop(store: store, projectID: projectID, roomID: roomID)
+            } else {
+                _ = try await putBack(store: store, projectID: projectID, roomID: roomID, at: date)
+            }
         }
         let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
         let geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)

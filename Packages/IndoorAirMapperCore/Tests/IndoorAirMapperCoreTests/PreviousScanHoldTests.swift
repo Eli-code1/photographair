@@ -290,6 +290,27 @@ class PreviousScanHoldTests: ProjectStoreTestCase {
         XCTAssertNil(geometry, "the scan is set aside")
     }
 
+    func testASecondScanAgainKeepsTheNewerScanWhenItsDropFailed() async throws {
+        // Review finding 3: the new scan was saved, dropping the earlier one failed, and the next Scan Again put the
+        // earlier scan back over the newer one.
+        for store in stores() {
+            let room = try await scannedRoom(in: store)
+            _ = try await beginNewScan(room)
+            var newer = room.geometry
+            newer.capturedAt = now.addingTimeInterval(100)
+            try await store.saveGeometry(newer, projectID: room.projectID, roomID: room.roomID)
+            _ = try await ScanRules.completeScan(store: store, projectID: room.projectID, roomID: room.roomID, geometry: newer, location: nil, at: now.addingTimeInterval(120))
+            // The drop failed: the earlier scan is still set aside.
+
+            let again = try await PreviousScanHold.setAside(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(200))
+
+            XCTAssertEqual(again?.scanCompletedAt, now.addingTimeInterval(120), "the newer scan is the one set aside")
+            _ = try await PreviousScanHold.putBack(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(300))
+            let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+            XCTAssertEqual(geometry, newer, "\(store)")
+        }
+    }
+
     func testASettingAsideThatStopsHalfWayLeavesTheScanInPlace() async throws {
         // Review finding 8: a rename that failed in the middle left some files in the folder, and the put back then
         // deleted the ones that were never moved.
