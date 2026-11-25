@@ -1356,18 +1356,31 @@ final class ARSessionManager {
         // vouch for the gap, and the moment counts as an interruption (`CameraLiveness.largestGapBetweenLooksSeconds`).
         let previousLook = inactiveMomentLastLook
         inactiveMomentLastLook = now
+        let newest = session.currentFrame?.timestamp
         guard let verdict = CameraLiveness.verdictWhileWatching(
-            newestFrameTimestamp: session.currentFrame?.timestamp, now: now, until: endsNow ? now : until, previousLook: previousLook
+            newestFrameTimestamp: newest, now: now, until: endsNow ? now : until, previousLook: previousLook
         ) else {
             return
         }
         inactiveMomentWatchUntil = nil
+        // Review 2 of task 100, minor 1: which rule fired, with its numbers, so the recording tells a held-up main
+        // thread from a camera that really stopped.
+        let gap = now - previousLook
+        let age = newest.map { String(format: "%.2f s", now - $0) } ?? "none"
+        let look = endsNow ? "at the end of the capture" : "after the app became active"
         if verdict == .interrupted {
-            AppLog.record("ar", "the frames stopped after the app became active, the inactive moment counts as an interruption \(sessionDescription)")
+            if gap > CameraLiveness.largestGapBetweenLooksSeconds {
+                AppLog.record("ar", String(format: "the watch's looks were %.2f s apart %@ (the app was held up), ", gap, look)
+                    + "the newest picture \(age) old, the inactive moment counts as an interruption \(sessionDescription)")
+            } else {
+                AppLog.record("ar", "the frames stopped \(look), the newest picture \(age) old, "
+                    + "the inactive moment counts as an interruption \(sessionDescription)")
+            }
             handle(.interrupted)
             handle(.resumed)
         } else {
-            AppLog.record("ar", "the frames kept coming after the app became active, the camera kept running during the scan \(sessionDescription)")
+            AppLog.record("ar", "the frames kept coming \(look), the newest picture \(age) old, "
+                + "the camera kept running during the scan \(sessionDescription)")
         }
     }
 
