@@ -1,3 +1,5 @@
+import Foundation
+
 /// How a 3D position was obtained.
 ///
 /// `roomModelTap`: tapped on the saved room model in the 3D review, after the scan, without AR. The
@@ -35,6 +37,23 @@ public enum SamplerFacingSource: String, Codable, Sendable, CaseIterable {
     case setByUser
 }
 
+/// Bug hunt 7: which search found a vent saved from a candidate, and that candidate. `detectionMethod` says
+/// `visionRectangle` for both searches (kept so, for older readers); this says which.
+public struct VentDetectionRecord: Codable, Hashable, Sendable {
+    /// The rectangle search, or the vent model (`detector`).
+    public var source: HVACCandidateSource
+    /// For the vent model: where its boxes' corners came from (`HVACBoxSource`); nil for the rectangle search.
+    public var boxSource: HVACBoxSource?
+    /// The candidate it was saved from (as in hvac-candidates.json and the answers).
+    public var candidateID: UUID?
+
+    public init(source: HVACCandidateSource, boxSource: HVACBoxSource? = nil, candidateID: UUID? = nil) {
+        self.source = source
+        self.boxSource = boxSource
+        self.candidateID = candidateID
+    }
+}
+
 /// Kept on every annotation and in every export so readers can tell observed, user-entered,
 /// and estimated values apart (spec §4, §73).
 public struct AnnotationProvenance: Codable, Hashable, Sendable {
@@ -55,6 +74,9 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     /// Task 66: true for a vent saved from an outline the person tapped during the scan. Nil
     /// otherwise, and in files written before it existed.
     public var markedDuringScan: Bool?
+    /// Bug hunt 7: for a vent saved from a candidate, which search found it. Nil otherwise, and in files written
+    /// before it existed.
+    public var detectedBy: VentDetectionRecord?
 
     public init(
         placementMethod: PlacementMethod,
@@ -65,7 +87,8 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         suggestion: PlacementSuggestionRecord? = nil,
         facing: SamplerFacingSource? = nil,
         placedAfterRelocalization: Bool? = nil,
-        markedDuringScan: Bool? = nil
+        markedDuringScan: Bool? = nil,
+        detectedBy: VentDetectionRecord? = nil
     ) {
         self.placementMethod = placementMethod
         self.classificationMethod = classificationMethod
@@ -76,5 +99,6 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         self.facing = facing
         self.placedAfterRelocalization = placedAfterRelocalization
         self.markedDuringScan = markedDuringScan
+        self.detectedBy = detectedBy
     }
 }

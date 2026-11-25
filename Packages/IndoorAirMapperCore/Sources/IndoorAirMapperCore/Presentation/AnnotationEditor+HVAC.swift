@@ -141,7 +141,9 @@ extension AnnotationEditor {
                 classificationMethod: record?.classificationMethod ?? .userConfirmed,
                 detectionMethod: .visionRectangle,
                 estimated: true,
-                markedDuringScan: markedDuringScan ? true : nil
+                markedDuringScan: markedDuringScan ? true : nil,
+                // Bug hunt 7: which search found it, and the candidate.
+                detectedBy: VentDetectionRecord(source: candidate.source, boxSource: candidate.boxSource, candidateID: candidate.id)
             )
             let hvac = HVACAnnotation(
                 type: type,

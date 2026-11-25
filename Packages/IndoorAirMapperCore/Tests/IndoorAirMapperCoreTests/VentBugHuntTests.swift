@@ -181,4 +181,31 @@ final class VentBugHuntTests: XCTestCase {
         XCTAssertFalse(HVACRoomMemory.isNearSavedVent(besideIt, in: annotations))
         XCTAssertTrue(HVACRoomMemory.isNearSavedVent(again, in: annotations))
     }
+
+    // MARK: 7. A saved vent says which search found it
+
+    private func saved(_ candidate: HVACCandidate, geometry: RoomGeometry? = nil) async throws -> (HVACAnnotation, AnnotationEditor) {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        try await store.saveGeometry(try geometry ?? room(), projectID: projectID, roomID: roomID)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let vent = try await editor.confirmCandidate(candidate, score: HVACCandidateScore(total: 80, level: .high, surfaceContext: .ceiling), type: .supply, now: Support.date)
+        return (vent, editor)
+    }
+
+    func testASavedVentSaysWhichSearchFoundItAndFromWhichCandidate() async throws {
+        let box = onCenterHits(candidate(at: SIMD3(0.3, 2.5, 0.2), normal: -up, width: 0.3, height: 0.3))
+        let (vent, _) = try await saved(box)
+        XCTAssertEqual(vent.provenance.detectedBy, VentDetectionRecord(source: .detector, boxSource: .detectorPlane, candidateID: box.id))
+        XCTAssertEqual(vent.provenance.detectionMethod, .visionRectangle, "the old field stays, for older readers")
+
+        let rectangle = candidate(at: SIMD3(-0.3, 2.5, 0.2), normal: -up, width: 0.3, height: 0.3)
+        let (other, _) = try await saved(rectangle)
+        XCTAssertEqual(other.provenance.detectedBy, VentDetectionRecord(source: .rectangle, boxSource: nil, candidateID: rectangle.id))
+
+        let json = try XCTUnwrap(String(data: try JSONCoding.encoder().encode(vent.provenance), encoding: .utf8))
+        XCTAssertTrue(json.contains("\"detectedBy\""), json)
+        let older = try JSONCoding.decoder().decode(AnnotationProvenance.self, from: Data(#"{"placementMethod":"visionProjection","classificationMethod":"userConfirmed","detectionMethod":"visionRectangle","estimated":true,"trackingQualityAtPlacement":"unknown"}"#.utf8))
+        XCTAssertNil(older.detectedBy, "a file written before has none")
+    }
 }

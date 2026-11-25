@@ -353,6 +353,8 @@ enum ExportReadme {
             placedAfterRelocalization  true when placed in AR after the app found the room again.
             markedDuringScan       true for a vent whose outline the person tapped during the scan,
                                    saved from the group "Marked during the scan". Missing otherwise.
+            detectedBy             For a vent saved from a candidate: source (rectangle or detector,
+                                   the vent model), boxSource and candidateID. Missing otherwise.
             facing                 For a sampler: who chose the way it faces (suggested,
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.
