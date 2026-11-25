@@ -23,6 +23,9 @@ struct PictureReviewView: View {
     @State private var isLooking = true
     @State private var hasListedPictures = false
     @State private var didReachCheckLimit = false
+    /// Review should-fix 2: the 5 seconds are up, and the screen's own check has ended (`PictureReview.showsUnfinishedNotice`).
+    @State private var timeIsUp = false
+    @State private var checkEnded = false
     @State private var checking: Task<Void, Never>?
     /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Only
     /// these, and the marks of finished checks, become decisions at Done.
@@ -124,7 +127,8 @@ struct PictureReviewView: View {
                     return
                 }
                 guard !Task.isCancelled, isLooking else { return }
-                didReachCheckLimit = true
+                timeIsUp = true
+                updateNotice(book: SyncPeopleBook.load(fromDirectory: directory))
                 isLooking = false
             }
             // Task 88: answers the look ahead writes while the screen is open come into the grid.
@@ -190,9 +194,10 @@ struct PictureReviewView: View {
             }
             guard !Task.isCancelled else { return }
             isLooking = false
-            // Task 102: the screen's check ended before the 5 seconds (the people model wasn't there yet), so what has
-            // no answer shows as not checked here too; the look ahead goes on and its answers still come in.
-            if !picturesWithoutAnAnswer.isEmpty { didReachCheckLimit = true }
+            // Task 102: the screen's check ended, maybe before the 5 seconds with pictures still without an answer, so
+            // they show as not checked here too. Review should-fix 2: and when it answered every one, the notice goes.
+            checkEnded = true
+            updateNotice(book: SyncPeopleBook.load(fromDirectory: directory))
         }
         await checking?.value
         checking = nil
@@ -218,13 +223,15 @@ struct PictureReviewView: View {
     private func takeNewAnswers() {
         let book = SyncPeopleBook.load(fromDirectory: directory)
         apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book))
-        // Task 102: the notice goes once every picture nobody tapped has its answer.
-        if didReachCheckLimit, picturesWithoutAnAnswer.isEmpty { didReachCheckLimit = false }
+        // Task 102: the notice goes once every picture nobody tapped has its answer (the same book, read once).
+        updateNotice(book: book)
     }
 
-    /// Task 102: the pictures nobody tapped whose checks have no answer yet.
-    private var picturesWithoutAnAnswer: Set<String> {
-        PictureReview.withoutAnAnswer(tiles: tiles.map(\.sha256), book: SyncPeopleBook.load(fromDirectory: directory)).subtracting(tapped)
+    /// Task 102, review should-fix 2: the notice over the grid follows the pictures nobody tapped whose checks have no
+    /// answer yet, once the 5 seconds are up or the screen's own check ended.
+    private func updateNotice(book: SyncPeopleBook) {
+        let without = PictureReview.withoutAnAnswer(tiles: tiles.map(\.sha256), book: book).subtracting(tapped)
+        didReachCheckLimit = PictureReview.showsUnfinishedNotice(timeIsUp: timeIsUp, checkEnded: checkEnded, withoutAnAnswer: without.count)
     }
 
     /// Task 102: Select All or Deselect All, the person's own tap on every picture of the grid.
