@@ -292,6 +292,10 @@ What the camera shows while placing:
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).
 - Where two tops overlap at one height (tables pushed together), each part is green once, on the larger top.
+- No green where a sink or a stove is set into a top, or where a toilet, bathtub or fireplace reaches into one
+  (task 104: the owner's one green patch in build 97 was a vanity, and 44 percent of it lay over the sink basin,
+  which the scan reports as a box flush with the counter). What stands under a top (a chair, a dishwasher) takes
+  nothing away.
   Each top is tried on a grid of 5 cm squares, every square with the same check the aim uses, so the green and the
   aim can't disagree by more than half a square.
 - Nothing marks where the sensor can't go: no amber zones and no stripe on the walls (build 84 had them, and in a
@@ -301,6 +305,8 @@ What the camera shows while placing:
   says "Best spot in this room".
 - The aim marker in the middle says "Good spot, place it here" over a good spot, or what to change ("A bit farther
   from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot was chosen.
+- The line changes only after the aim has stayed in its new state for half a second (task 104: in build 97 it
+  flipped every quarter second between four lines while the owner moved the iPad over a counter).
 - Place Here works wherever it aims.
 
 ## Changes
