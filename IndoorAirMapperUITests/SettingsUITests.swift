@@ -65,25 +65,26 @@ final class SettingsUITests: XCTestCase {
     /// (the owner, 2026-10-27). The store is a temporary one on disk with no projects, so everything is sent once the
     /// device row is in.
     /// Task 99 (audit TEST-6): a key the lab refuses (401, 403) and no connection stop the run at its first request,
-    /// before the files are counted. The status line says the send didn't finish, never "Everything sent".
-    func testAKeyTheLabRefusesSaysTheSendDidNotFinish() {
-        assertARunThatStopsSaysSo(answer: "401")
+    /// before the files are counted. The status line says what happened, never "Everything sent": the lab refused the
+    /// key, or the send didn't finish.
+    func testAKeyTheLabRefusesSaysTheLabDidNotTakeIt() {
+        assertARunThatStopsSaysSo(answer: "401", line: "The lab didn't take the last send, so the iPad will try again.")
     }
 
-    func testAKeyTheLabForbidsSaysTheSendDidNotFinish() {
-        assertARunThatStopsSaysSo(answer: "403")
+    func testAKeyTheLabForbidsSaysTheLabDidNotTakeIt() {
+        assertARunThatStopsSaysSo(answer: "403", line: "The lab didn't take the last send, so the iPad will try again.")
     }
 
     func testNoConnectionSaysTheSendDidNotFinish() {
-        assertARunThatStopsSaysSo(answer: "offline")
+        assertARunThatStopsSaysSo(answer: "offline", line: "The last send didn't finish, so the iPad will try again.")
     }
 
-    private func assertARunThatStopsSaysSo(answer: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertARunThatStopsSaysSo(answer: String, line expected: String, file: StaticString = #filePath, line: UInt = #line) {
         let app = launch(extraArguments: ["-seedDemoProject", "-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabAnswers", answer, "-uiTestingStubShowsSends"])
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
         XCTAssertTrue(status.waitUntilExists(timeout: 5), file: file, line: line)
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The last send didn't finish, so the iPad will try again."), on: status, timeout: 20),
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", expected), on: status, timeout: 20),
                       "\(answer): \(status.label)", file: file, line: line)
         // Drawn fresh: the stub was asked, and nothing was put or appended.
         app.navigationBars.buttons.firstMatch.tap()
