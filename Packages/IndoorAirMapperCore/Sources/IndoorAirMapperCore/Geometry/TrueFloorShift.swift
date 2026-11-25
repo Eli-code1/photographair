@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// Task 80: the true floor. What the camera view draws is shifted up or down so that it sits
 /// where the depth sensor finds the floor now.
@@ -48,6 +49,30 @@ public enum TrueFloorShift {
         var matrix = transform.simdMatrix
         matrix.columns.3.y -= Float(shiftMeters)
         return try SpatialTransform(validating: matrix)
+    }
+
+    /// A camera pose (the photo's, the one the outline search casts from) in the numbers of the scan: only its height
+    /// changes, by the shift taken out.
+    public static func inTheScan(pose: simd_float4x4, shiftMeters: Double) -> simd_float4x4 {
+        guard shiftMeters != 0, shiftMeters.isFinite else { return pose }
+        var moved = pose
+        moved.columns.3.y -= Float(shiftMeters)
+        return moved
+    }
+
+    /// The view's camera in the numbers of the scan, to draw and drag what is in them (the outline under review) where
+    /// the person sees it.
+    public static func inTheScan(_ camera: ViewCamera, shiftMeters: Double) -> ViewCamera {
+        var moved = camera
+        moved.cameraToWorld = inTheScan(pose: camera.cameraToWorld, shiftMeters: shiftMeters)
+        return moved
+    }
+
+    /// A point given in the scan's numbers, back in the session's (the shift added again): the origin of a ray the
+    /// session is asked to cast.
+    public static func inTheSession(_ position: SIMD3<Float>, shiftMeters: Double) -> SIMD3<Float> {
+        guard shiftMeters != 0, shiftMeters.isFinite else { return position }
+        return SIMD3(position.x, position.y + Float(shiftMeters), position.z)
     }
 
     /// The shift after `result`, with `inForce` the shift of the visit so far: a check that says
