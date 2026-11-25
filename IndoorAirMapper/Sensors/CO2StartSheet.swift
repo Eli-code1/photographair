@@ -31,7 +31,7 @@ struct CO2StartSheet: View {
     }
 
     private var canStart: Bool {
-        sensor != nil && place != .undecided && model.preparing == nil
+        sensor != nil && place != .undecided && !model.setupHoldsStart
             && model.hasLookedForRunningReadings && elsewhere.isEmpty && !model.isStoppingElsewhere
     }
 
@@ -272,7 +272,7 @@ struct CO2StartSheet: View {
                     if model.running != nil { dismiss() }
                 }
             }
-            .disabled(place == .undecided || model.isStoppingElsewhere || model.preparing != nil)
+            .disabled(place == .undecided || model.isStoppingElsewhere || model.setupHoldsStart)
             .accessibilityIdentifier("co2.start.stopElsewhere")
         }
     }

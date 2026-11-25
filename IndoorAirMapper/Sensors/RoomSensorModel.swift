@@ -31,6 +31,8 @@ import Observation
     static var lastAirExchangeRows: [(label: String, value: String)] = []
     /// The sensor being set up right now.
     private(set) var preparing: String?
+    /// Audit CO2UI-4: the sensor being set up and the one chosen meanwhile.
+    private var setupQueue = CO2SetupQueue()
     /// The sensor whose setup didn't finish, so the sheet offers another try.
     private(set) var setupFailed: String?
     /// Build 75: the running readings of every room, as the store said at the last look.
@@ -706,8 +708,27 @@ import Observation
     // MARK: The sensor's interval
 
     /// Task 89: "Set to 1 minute" for a sensor that logs less often.
-    /// Gets a chosen sensor ready, once, if it still needs it. Nothing to tap.
+    /// Gets a chosen sensor ready, once, if it still needs it. Nothing to tap. Audit CO2UI-4: one at a time; a sensor
+    /// chosen while another is being set up is set up when that one ends (the last choice wins), and Start waits.
     func prepare(_ sensor: CO2SensorInRange) async {
+        switch setupQueue.chose(sensor.id) {
+        case .waitForTheOne, .alreadyUnderWay: return
+        case .setUpNow: break
+        }
+        var current: CO2SensorInRange? = sensor
+        while let sensor = current {
+            await prepareOne(sensor)
+            current = nil
+            while current == nil, let next = setupQueue.ended() {
+                current = sensorsInRange.first { $0.id == next }
+            }
+        }
+    }
+
+    /// A setup runs or a chosen sensor waits for one: Start waits for it.
+    var setupHoldsStart: Bool { setupQueue.holdsStart || preparing != nil }
+
+    private func prepareOne(_ sensor: CO2SensorInRange) async {
         await refreshRunningReadings()
         // The sensor's log still holds that reading's minutes, and setup rewrites the log.
         guard readingsElsewhere(on: sensor.id).isEmpty else { return }
