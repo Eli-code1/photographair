@@ -275,4 +275,101 @@ final class VentBugHuntTests: XCTestCase {
         XCTAssertFalse(diffuser.isSameThing(as: HVACResolvedSpot(center: SIMD3(0.04, 2.4, 0), normal: SIMD3(0, 0, 1), widthMeters: 0.3, heightMeters: 0.2)))
         XCTAssertTrue(diffuser.isSameThing(as: HVACResolvedSpot(center: SIMD3(0.2, 2.5, 0))), "a spot known only by its place")
     }
+
+    // MARK: 5. A vent model box on a floor or ceiling seen at a slant keeps its size front to back
+
+    private func camera(at eye: SIMD3<Float>, lookingAt target: SIMD3<Float>) -> CapturedCamera {
+        let forward = simd_normalize(target - eye)
+        let right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
+        let up = simd_cross(right, forward)
+        let toWorld = simd_float4x4(columns: (SIMD4(right, 0), SIMD4(up, 0), SIMD4(-forward, 0), SIMD4(eye, 1)))
+        let intrinsics = simd_float3x3(columns: (SIMD3(1593, 0, 0), SIMD3(0, 1593, 0), SIMD3(955, 720, 1)))
+        return CapturedCamera(cameraToWorld: toWorld, intrinsics: intrinsics, imageResolution: SIMD2(1920, 1440))
+    }
+
+    private func box(around corners: [SIMD3<Float>], seenBy camera: CapturedCamera) throws -> HVACImageCandidate {
+        let points = try corners.map { try XCTUnwrap(camera.normalizedImagePoint(of: $0)) }
+        let minX = CGFloat(points.map(\.x).min()!), maxX = CGFloat(points.map(\.x).max()!)
+        let minY = CGFloat(points.map(\.y).min()!), maxY = CGFloat(points.map(\.y).max()!)
+        var made = HVACImageCandidate(topLeft: CGPoint(x: minX, y: minY), topRight: CGPoint(x: maxX, y: minY), bottomRight: CGPoint(x: maxX, y: maxY), bottomLeft: CGPoint(x: minX, y: maxY), visionConfidence: 0.8)
+        made.source = .detector
+        made.boxSource = .detectorPlane
+        return made
+    }
+
+    func testAFloorRegisterAndACeilingDiffuserSeenAtASlantKeepTheirSize() throws {
+        // A floor register 0.30 m across and 0.20 m front to back, 1.6 m in front of the iPad held at 1.4 m.
+        let register = SIMD3<Float>(0, 0, -1.6)
+        let corners = [register + SIMD3(-0.15, 0, -0.10), register + SIMD3(0.15, 0, -0.10), register + SIMD3(0.15, 0, 0.10), register + SIMD3(-0.15, 0, 0.10)]
+        let standing = camera(at: SIMD3(0, 1.4, 0), lookingAt: register)
+        let onFloor = try XCTUnwrap(HVACDetectorBoxPlacement.observation(ofBox: try box(around: corners, seenBy: standing), centerHit: register, surfaceNormal: up, camera: standing, timestamp: 0))
+        let sides = [onFloor.widthMeters, onFloor.heightMeters].sorted()
+        XCTAssertEqual(sides[0], 0.20, accuracy: 0.02, "front to back, not foreshortened")
+        XCTAssertEqual(sides[1], 0.30, accuracy: 0.02)
+
+        // A ceiling slot 0.60 by 0.12 m, 2 m ahead, seen from below.
+        let slot = SIMD3<Float>(0, 2.5, -2)
+        let slotCorners = [slot + SIMD3(-0.30, 0, -0.06), slot + SIMD3(0.30, 0, -0.06), slot + SIMD3(0.30, 0, 0.06), slot + SIMD3(-0.30, 0, 0.06)]
+        let below = camera(at: SIMD3(0, 1.4, 0), lookingAt: slot)
+        let onCeiling = try XCTUnwrap(HVACDetectorBoxPlacement.observation(ofBox: try box(around: slotCorners, seenBy: below), centerHit: slot, surfaceNormal: -up, camera: below, timestamp: 0))
+        let slotSides = [onCeiling.widthMeters, onCeiling.heightMeters].sorted()
+        XCTAssertEqual(slotSides[0], 0.12, accuracy: 0.015, "not under the 12 cm minimum")
+        XCTAssertEqual(slotSides[1], 0.60, accuracy: 0.03)
+
+        // Seen almost along the floor (the iPad 5 cm up, 3 m away): refused, as a missing hit is.
+        let grazing = camera(at: SIMD3(0, 0.05, 1.4), lookingAt: register)
+        XCTAssertNil(HVACDetectorBoxPlacement.observation(ofBox: try box(around: corners, seenBy: grazing), centerHit: register, surfaceNormal: up, camera: grazing, timestamp: 0))
+    }
+
+    // MARK: 8. hvac-candidates.json lists each picture once
+
+    func testEachCandidatesPictureIsListedOnce() {
+        func info(_ id: UUID, _ confidence: Float) -> HVACCandidateThumbnailInfo {
+            HVACCandidateThumbnailInfo(candidateID: id, corners: [], orientation: .up, pixelWidth: 10, pixelHeight: 10, visionConfidence: confidence)
+        }
+        let a = UUID(), b = UUID(), c = UUID()
+        let listed = HVACCandidateThumbnailInfo.eachOnce([info(a, 0.9), info(b, 0.8), info(a, 0.5), info(c, 0.7), info(b, 0.1)])
+        XCTAssertEqual(listed.map(\.candidateID), [a, b, c])
+        XCTAssertEqual(listed.map(\.visionConfidence), [0.9, 0.8, 0.7], "the first of each is kept")
+    }
+
+    // MARK: 10. An answer given in the chooser during the scan says so
+
+    func testAConfirmationAnsweredDuringTheScanSaysSo() {
+        let box = onCenterHits(candidate(at: SIMD3(0.3, 2.5, 0.2), normal: -up))
+        let score = HVACCandidateScore(total: 80, level: .high, surfaceContext: .ceiling)
+        let later = HVACAnswerEntryBuilder.confirmed(box, score: score, type: .supply, context: RoomSpatialContext(), projectID: UUID(), roomID: UUID(), date: Support.date)
+        XCTAssertFalse(later.facts.answeredDuringScan, "answered in the list after the scan, as before")
+        let during = HVACAnswerEntryBuilder.confirmed(box, score: score, type: .supply, context: RoomSpatialContext(), projectID: UUID(), roomID: UUID(), date: Support.date, duringScan: true)
+        XCTAssertTrue(during.facts.answeredDuringScan)
+    }
+
+    // MARK: 6. A vent is saved where Review in 3D draws it
+
+    func testAFloorVentIsSavedOnTheFloorWhereItIsDrawn() async throws {
+        // A center hit 7.6 cm up near a wall: a floor register by task 65's rule, saved on the floor, not above it.
+        let register = onCenterHits(candidate(at: SIMD3(wallX + 0.09, 0.076, -0.3), normal: SIMD3(0.5, 0.8, 0), width: 0.26, height: 0.20))
+        let kept = try XCTUnwrap(HVACCandidateSelection.select([register], geometry: try room()).kept.first)
+        let (vent, _) = try await saved(kept)
+        XCTAssertNil(vent.plateTiltDegrees)
+        XCTAssertEqual(vent.transform.position.y, 0, accuracy: 1e-4, "on the floor")
+        let drawn = VentSurfaceSnap.drawnTransform(for: vent, geometry: try room())
+        XCTAssertLessThan(simd_distance(drawn.position, vent.transform.position), 1e-4, "where Review in 3D draws it")
+
+        // A wall grille measured 3 cm out from its wall is saved on the wall.
+        let grille = candidate(at: SIMD3(wallX + 0.03, 1.2, 0.5), normal: intoRoom)
+        let (onWall, _) = try await saved(try XCTUnwrap(HVACCandidateSelection.select([grille], geometry: try room()).kept.first))
+        XCTAssertEqual(onWall.transform.position.x, wallX, accuracy: 1e-4)
+        XCTAssertLessThan(simd_distance(VentSurfaceSnap.drawnTransform(for: onWall, geometry: try room()).position, onWall.transform.position), 1e-4)
+    }
+
+    // MARK: 9. A candidate already saved is not saved twice
+
+    func testTheRoomKnowsWhichCandidateAVentWasSavedFrom() async throws {
+        let box = onCenterHits(candidate(at: SIMD3(0.3, 2.5, 0.2), normal: -up, width: 0.3, height: 0.3))
+        let (vent, editor) = try await saved(box)
+        let annotations = await editor.current
+        XCTAssertEqual(annotations.ventSaved(fromCandidate: box.id)?.id, vent.id)
+        XCTAssertNil(annotations.ventSaved(fromCandidate: UUID()))
+    }
 }
