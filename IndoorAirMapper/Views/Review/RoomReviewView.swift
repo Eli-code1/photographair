@@ -21,6 +21,9 @@ struct RoomReviewView: View {
         self.projectID = projectID
         self.roomID = roomID
         self.startsAddingVent = startsAddingVent
+        // Opened to add a vent: the Vents tab from the start. Switching to it after loading counted as a tab switch,
+        // which cancels a placing, so the screen opened on the Vents tab not placing anything.
+        _segment = State(initialValue: startsAddingVent ? .hvac : .room)
     }
 
     var body: some View {
@@ -61,7 +64,6 @@ struct RoomReviewView: View {
             model = reviewModel
             await reviewModel.load()
             if startsAddingVent, reviewModel.canPlaceOnModel {
-                segment = .hvac
                 reviewModel.beginPlacement(.hvac(VentAirAnswerRule.typeBeforeAiming(.cannotTell)))
                 AppLog.record("hvac", "review opened to add a vent from possible vents room=\(roomID.uuidString)")
             }
