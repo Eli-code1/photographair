@@ -266,8 +266,9 @@ struct AnnotateARView: UIViewRepresentable {
             sensorZoneRoot = nil
             renderedSensorZones = nil
             co2GuideRenderer.remove()
-            // The view is the next screen's already when it isn't restored: what it set stays.
-            if restoringTheView { setOcclusion(false) }
+            // The view is the next screen's already when it isn't restored: what it set stays. Review m5: the markers
+            // are not drawn again onto the anchor just taken off the view.
+            if restoringTheView { setOcclusion(false, redrawingMarkers: false) }
             // The view lives on after this screen, so nothing of this screen stays on it.
             if let tapRecognizer {
                 arView?.removeGestureRecognizer(tapRecognizer)
@@ -382,7 +383,7 @@ struct AnnotateARView: UIViewRepresentable {
         /// view: the annotation configuration already builds the room's mesh (LiDAR), so the session isn't run
         /// again or paused (rule 2). The markers of vents and samplers are hidden behind real surfaces too while
         /// it is on.
-        private func setOcclusion(_ on: Bool) {
+        private func setOcclusion(_ on: Bool, redrawingMarkers: Bool = true) {
             guard let arView, ARSessionManager.isLiDARSupported,
                   arView.environment.sceneUnderstanding.options.contains(.occlusion) != on else { return }
             if on {
@@ -392,6 +393,7 @@ struct AnnotateARView: UIViewRepresentable {
             }
             AppLog.record("annotate", "sensor zones occlusion \(on ? "on" : "off")")
             // Task 104: the vents are drawn again, over real things or not.
+            guard redrawingMarkers else { return }
             if markerAnchor.isEnabled {
                 renderedRevision = model.markerRevision
                 rebuildMarkers()
