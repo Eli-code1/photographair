@@ -100,4 +100,13 @@ final class RoomVolumeTests: XCTestCase {
     func testTheCO2PageLineForARoughSizeIsInTheWordChecks() {
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.roughRoomSizeLine))
     }
+
+    /// Review of task 92, M4: a half wall (a counter or a low partition RoomPlan calls a wall) pulled the height down
+    /// to the length weighted mean.
+    func testAHalfWallDoesNotPullTheHeightDown() throws {
+        var surfaces = try AirflowTestRooms.boxSurfaces(width: 8, length: 6, height: 3)
+        surfaces.append(try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(0, 0.55, 0), width: 4, height: 1.1, yaw: 0))
+        let dimensions = try XCTUnwrap(room(surfaces).dimensions)
+        XCTAssertEqual(try XCTUnwrap(dimensions.heightMeters), 3, accuracy: 0.001)
+    }
 }

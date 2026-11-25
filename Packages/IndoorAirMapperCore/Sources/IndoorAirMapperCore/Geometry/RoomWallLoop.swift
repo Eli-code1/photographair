@@ -9,6 +9,9 @@ struct RoomWallLoop: Equatable, Sendable {
     static let joinMeters: Float = 0.3
     /// Walls whose tops differ by more than this have no single height: the volume takes their mean and is rough.
     static let heightSpreadMeters: Float = 0.1
+    /// A wall under half the tallest wall's height above the floor is a half wall (a counter of 1.1 m in a 3 m room
+    /// is one; the low side of a sloped ceiling, 2.4 m against 4 m, is not).
+    static let halfWallShare: Float = 0.5
 
     /// The floor area inside the loop, in square meters.
     var areaSquareMeters: Double
@@ -80,11 +83,15 @@ struct RoomWallLoop: Equatable, Sendable {
             let length = foot.count == 2 ? simd_distance(foot[0], foot[1]) : 0
             return (top, length)
         }
-        guard let tallest = measured.map(\.top).max(), let lowest = measured.map(\.top).min() else { return nil }
+        // Review of task 92, M4: a half wall (a counter, a low partition) is no part of the ceiling: walls under half
+        // the tallest wall's height count for neither the mean nor the spread.
+        guard let highest = measured.map(\.top).max() else { return nil }
+        let fullWalls = measured.filter { $0.top - floorY >= halfWallShare * (highest - floorY) }
+        guard let tallest = fullWalls.map(\.top).max(), let lowest = fullWalls.map(\.top).min() else { return nil }
         guard tallest - lowest > heightSpreadMeters else { return (Double(tallest - floorY), false) }
-        let totalLength = measured.reduce(0) { $0 + Double($1.length) }
+        let totalLength = fullWalls.reduce(0) { $0 + Double($1.length) }
         guard totalLength > 0 else { return (Double(tallest - floorY), true) }
-        let mean = measured.reduce(0) { $0 + Double($1.top - floorY) * Double($1.length) } / totalLength
+        let mean = fullWalls.reduce(0) { $0 + Double($1.top - floorY) * Double($1.length) } / totalLength
         return (mean, true)
     }
 }
