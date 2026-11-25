@@ -51,6 +51,16 @@ final class PeopleModelRetryTests: XCTestCase {
         XCTAssertFalse(Rule.startsAFreshRoundOfLoads(secondsAway: nil), "never went away")
     }
 
+    /// Review minor 2: after a failed load with no pass running, the places still say the pictures are being checked,
+    /// since the model will be tried again (Review Pictures always tries); only a model given up on stops that.
+    func testThePlacesSayCheckingWhileTheModelWillBeTriedAgain() {
+        XCTAssertTrue(Rule.checkGoesOn(passRuns: true, modelLoads: false, modelFailed: false, gaveUp: false))
+        XCTAssertTrue(Rule.checkGoesOn(passRuns: false, modelLoads: true, modelFailed: false, gaveUp: false))
+        XCTAssertTrue(Rule.checkGoesOn(passRuns: false, modelLoads: false, modelFailed: true, gaveUp: false))
+        XCTAssertFalse(Rule.checkGoesOn(passRuns: false, modelLoads: false, modelFailed: true, gaveUp: true))
+        XCTAssertFalse(Rule.checkGoesOn(passRuns: false, modelLoads: false, modelFailed: false, gaveUp: false), "nothing runs")
+    }
+
     // MARK: The camera gate
 
     func testTheLoadWaitsWhileACameraScreenShows() {

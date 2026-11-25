@@ -140,6 +140,12 @@ public enum PicturePrecheckRule {
         !loaded && failed && triedFromReviewPictures
     }
 
+    /// Review minor 2: a check is going on, for the places' "Checking" line: a pass runs, the people model loads, or it
+    /// failed and will be tried again (Review Pictures always tries). Only a model given up on stops it.
+    public static func checkGoesOn(passRuns: Bool, modelLoads: Bool, modelFailed: Bool, gaveUp: Bool) -> Bool {
+        passRuns || modelLoads || (modelFailed && !gaveUp)
+    }
+
     /// Review should-fix 3: the iPad keeps the app alive for days, so a failed model's count starts again when the app
     /// comes back to the front after this long away.
     public static let freshLoadsAfterSecondsAway: Double = 300

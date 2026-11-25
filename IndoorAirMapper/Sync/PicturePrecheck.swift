@@ -62,12 +62,15 @@ import IndoorAirMapperCore
         return PersonDetectorModel.shared.gaveUp
     }
 
-    /// Task 102: a check is going on: a pass runs, or the people model loads (a pass follows when it's there).
+    /// Task 102: a check is going on: a pass runs, or the people model loads (a pass follows when it's there), or (review
+    /// minor 2) it failed and will be tried again.
     private var checkGoesOn: Bool {
         #if DEBUG
         if PictureReviewSeeder.isRequested { return passRuns }
         #endif
-        return passRuns || PersonDetectorModel.shared.isLoading
+        let model = PersonDetectorModel.shared
+        // Review minor 2: a failed model that will be tried again still counts as checking.
+        return PicturePrecheckRule.checkGoesOn(passRuns: passRuns, modelLoads: model.isLoading, modelFailed: model.hasFailed, gaveUp: model.gaveUp)
     }
 
     /// Task 88: where the room's place to open Review Pictures stands. Off the main thread: it may hash new pictures.

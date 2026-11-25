@@ -103,7 +103,8 @@ final class PersonDetectorModel: @unchecked Sendable {
         }
     )
 
-    /// Task 88: called on the main thread once the load has finished or failed.
+    /// Task 88: called on the main thread once the load has finished or failed. Review minor 3: and when a load is tried
+    /// again, so the places count again.
     @MainActor static var whenSettled: (() -> Void)?
 
     func prepare() { loader.start() }
@@ -126,6 +127,8 @@ final class PersonDetectorModel: @unchecked Sendable {
               loader.tryAgain(upTo: fromReviewPictures ? Int.max : PicturePrecheckRule.peopleModelLoadAttempts) else { return }
         waitedTooLong.withLock { $0 = false }
         AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts)")
+        // Review minor 3: the places count again, so a card that showed nothing says "Checking" now.
+        Task { @MainActor in PersonDetectorModel.whenSettled?() }
     }
 
     /// Review should-fix 3: Review Pictures opened and the model wasn't there, so its try was made.
@@ -154,6 +157,9 @@ final class PersonDetectorModel: @unchecked Sendable {
 
     /// Task 102: a load runs now.
     var isLoading: Bool { loader.isLoading }
+
+    /// Review minor 2: the last load failed (it may be tried again).
+    var hasFailed: Bool { loader.isFailed }
 
     /// Task 102: the iPad gave up on the model: Review Pictures' own try failed too (review should-fix 3).
     var gaveUp: Bool {
