@@ -216,7 +216,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.rejectedHVACCandidates.firstIndex(where: { $0.id == id }) else {
-                throw Self.notFound("vent marked as not a vent")
+                throw Self.notFound("vent answered Not a Vent")
             }
             let restored = annotations.rejectedHVACCandidates.remove(at: index)
             try await persist(annotations)
