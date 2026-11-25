@@ -116,7 +116,9 @@ struct RoomWallLoop: Equatable, Sendable {
         guard let highest = measured.map(\.top).max() else { return nil }
         let fullWalls = measured.filter { $0.top - floorY >= halfWallShare * (highest - floorY) }
         guard let tallest = fullWalls.map(\.top).max(), let lowest = fullWalls.map(\.top).min() else { return nil }
-        guard tallest - lowest > heightSpreadMeters else { return (Double(tallest - floorY), false) }
+        // Review of task 93, F2: a wall set aside (knee walls of an attic) means the height is a guess.
+        let setAside = fullWalls.count < measured.count
+        guard tallest - lowest > heightSpreadMeters else { return (Double(tallest - floorY), setAside) }
         let totalLength = fullWalls.reduce(0) { $0 + Double($1.length) }
         guard totalLength > 0 else { return (Double(tallest - floorY), true) }
         let mean = fullWalls.reduce(0) { $0 + Double($1.top - floorY) * Double($1.length) } / totalLength

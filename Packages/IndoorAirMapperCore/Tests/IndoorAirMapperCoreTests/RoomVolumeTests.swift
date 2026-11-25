@@ -130,4 +130,12 @@ final class RoomVolumeTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(dimensions.floorAreaSquareMeters), 48, accuracy: 0.01)
         XCTAssertTrue(dimensions.volumeIsApproximate)
     }
+
+    /// Review of task 93, F2: an attic room with knee walls on its long sides. The knee walls are set aside as half
+    /// walls, so the height reads 3 m; that must at least say it is rough.
+    func testWallsSetAsideAsHalfWallsMakeTheHeightRough() throws {
+        let box: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(8, 0), SIMD2(8, 6), SIMD2(0, 6)]
+        let dimensions = try XCTUnwrap(try room(outline: box, heights: [1.2, 3.0, 1.2, 3.0]).dimensions)
+        XCTAssertTrue(dimensions.volumeIsApproximate)
+    }
 }
