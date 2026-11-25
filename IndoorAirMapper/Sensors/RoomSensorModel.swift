@@ -55,6 +55,10 @@ import Observation
     @ObservationIgnored private var lastLiveTime: Date?
     /// What the sensors said after setup: an advertisement may still carry the old interval.
     @ObservationIgnored private var preparedIntervals: [String: Int] = [:]
+    /// Audit CO2UI-13: the interval a sensor gave over the connection, kept even when its setup wasn't done.
+    @ObservationIgnored private var reportedIntervals: [String: Int] = [:]
+    /// Audit CO2UI-13: failed setups per sensor, for the sheet's line.
+    private(set) var failedSetups: [String: Int] = [:]
     @ObservationIgnored private var roomScreenShows = false
     @ObservationIgnored private var pageShows = false
     @ObservationIgnored private var cameraStartedAt: Date?
@@ -230,7 +234,7 @@ import Observation
             return
         }
         let now = CO2Clock.now()
-        let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: preparedIntervals[sensor.id] ?? sensor.intervalSeconds)
+        let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: preparedIntervals[sensor.id] ?? reportedIntervals[sensor.id] ?? sensor.intervalSeconds)
         sessions.append(session)
         saveSessions()
         choose(sensor, at: now)
@@ -756,10 +760,12 @@ import Observation
                 guard let self else { throw CO2SensorError.noLog }
                 try await self.keepBeforeSetup(log, sensorID: sensor.id)
             }
+            if outcome.intervalSeconds > 0 { reportedIntervals[sensor.id] = outcome.intervalSeconds }
             if outcome.isDone {
                 preparedIntervals[sensor.id] = outcome.intervalSeconds
             } else {
                 setupFailed = sensor.id
+                failedSetups[sensor.id, default: 0] += 1
             }
             if let refusal = outcome.logRefusal {
                 AppLog.record("sensor", "setup left the interval alone sensor=\(sensor.id): \(refusal)")
@@ -767,6 +773,7 @@ import Observation
             AppLog.record("sensor", "setup \(outcome.isDone ? "done" : "not done") sensor=\(sensor.id) smartHome=\(outcome.smartHomeOn) interval=\(outcome.intervalSeconds)")
         } catch {
             setupFailed = sensor.id
+            failedSetups[sensor.id, default: 0] += 1
             AppLog.record("sensor", "setup refused sensor=\(sensor.id): \(String(describing: error))")
         }
     }

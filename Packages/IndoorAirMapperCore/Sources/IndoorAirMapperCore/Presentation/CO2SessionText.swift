@@ -60,6 +60,12 @@ public enum CO2SessionText {
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again."
     public static let tryAgain = "Try Again"
+    /// Audit CO2UI-13: a second failed setup of the same sensor (an old firmware can't share its readings).
+    public static let setupMayNeedUpdate = "Update the sensor in the Aranet app if this keeps happening: it may be too old to share its readings. You can still start the reading (its minutes come from the sensor's log)."
+    /// The line after a failed setup: Try Again first, then what may be wrong.
+    public static func setupNotDoneLine(failedTries: Int) -> String {
+        failedTries >= 2 ? setupMayNeedUpdate : setupNotDone
+    }
     /// While the chart waits for minutes the sensor is keeping.
     public static let runningAway = "The sensor keeps reading while you're away: the chart fills in when you're back near it."
     public static let freshAirTapToWorkOut = "Air exchange: tap to work it out"
@@ -471,7 +477,7 @@ public enum CO2SessionText {
         stoppedByItself.stoppedBySensorLimit = true
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         sessionsSetAside, sessionsNotOpened, notSaved, heightNotRead, whyNotSensorInterval, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
+         sessionsSetAside, sessionsNotOpened, notSaved, heightNotRead, whyNotSensorInterval, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, setupMayNeedUpdate, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
          nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, roughRoomSizeLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,

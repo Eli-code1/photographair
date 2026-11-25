@@ -313,4 +313,12 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(CO2StartNeeds.sensorToChoose(current: "b", last: "a", inRange: ["a", "b"]), "b", "the person's choice stays")
         XCTAssertNil(CO2StartNeeds.sensorToChoose(current: nil, last: nil, inRange: ["a"]), "someone else's sensor isn't chosen for them")
     }
+
+    /// Audit CO2UI-13: a sensor that can never be set up (old firmware) was told "Try Again" forever.
+    func testASecondFailedSetupSaysTheSensorMayNeedAnUpdate() {
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 1), CO2SessionText.setupNotDone)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 2), CO2SessionText.setupMayNeedUpdate)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 5), CO2SessionText.setupMayNeedUpdate)
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.setupMayNeedUpdate))
+    }
 }
