@@ -5,9 +5,11 @@ import XCTest
 /// arrow at eight angles and straight behind, the two hint lines, Another Spot only with two spots, the marker
 /// without a line on the green, Larger Text, Reduce Motion and the VoiceOver labels. Every moment gets a screenshot,
 /// attached and written to CO2GUIDE_SCREENSHOT_DIR when it is set (TEST_RUNNER_ in front of it on the xcodebuild side).
+@MainActor
 final class CO2GuideHarnessUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
     }
 
     private func launch(_ arguments: [String]) -> XCUIApplication {
