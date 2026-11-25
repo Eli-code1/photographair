@@ -126,7 +126,9 @@ public enum ScanFindings {
             )
             && result.wallDirectionCount >= ScanAlignmentConstants.minimumWallDirections
             && !result.directions.isEmpty
-            && ScanAlignmentCheck.directionsPass(result.directions, by: .ofToday)
+            && ScanAlignmentCheck.directionsPass(
+                result.directions, by: .ofToday, floorDisagrees: ScanAlignmentCheck.floorDisagreesToday(result)
+            )
     }
 
     /// What the numbers of a result say by the rule of today. Works for files of every age:
@@ -159,7 +161,11 @@ public enum ScanFindings {
             // The walls pass and the floor has moved since the scan. Nothing else matters.
             return [.floorHeightChanged]
         }
-        let directions = ScanAlignmentCheck.directionsJudged(result.directions, by: .ofToday)
+        // A result the check has just made was judged with its samples: what it marks stands.
+        // A stored file is judged again from its numbers (task 91).
+        let directions = known != nil ? result.directions : ScanAlignmentCheck.directionsJudged(
+            result.directions, by: .ofToday, floorDisagrees: ScanAlignmentCheck.floorDisagreesToday(result)
+        )
         if result.directions.contains(where: \.isCluttered) || directions.contains(where: \.isCluttered) {
             findings.append(.clutteredWall)
         }
@@ -170,7 +176,8 @@ public enum ScanFindings {
             findings.append(.noFloorInModel)
         } else if !ScanAlignmentCheck.floorCountsToday(result) {
             findings.append(.floorNotJudged)
-        } else if (result.floorOffsetMeters ?? 0) > ScanAlignmentConstants.floorToleranceMeters {
+        } else if ScanAlignmentCheck.floorDisagreesToday(result) {
+            // A floor taken from steps going down by a build before task 91 agrees today.
             findings.append(.floorHeightDoesNotMatch)
         }
         return findings
@@ -182,8 +189,13 @@ public enum ScanFindings {
 
     /// Whether the scan can be used as it is, by the rule of today: it was called aligned,
     /// or it has small findings only.
+    ///
+    /// A file called suspect that has no finding today passes too: build 96 and earlier took
+    /// steps going down for the floor and called the floor off (task 91), and today that floor
+    /// agrees.
     public static func passesToday(_ result: ScanAlignmentResult, notChecked: ScanAlignmentNotCheckedReason? = nil) -> Bool {
         guard notChecked == nil else { return false }
-        return result.verdict == .aligned || kindToday(of: result) == .small
+        let findings = today(of: result)
+        return result.verdict == .aligned || kind(of: findings) == .small || (result.verdict == .suspect && findings.isEmpty)
     }
 }

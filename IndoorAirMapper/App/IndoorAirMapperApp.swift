@@ -32,6 +32,9 @@ struct IndoorAirMapperApp: App {
                 .environment(router)
                 .onAppear {
                     keepScreenAwake()
+                    // Task 91 (audit H1, review finding 11): a scan set aside by a capture that ended with the app comes
+                    // back first, before sending starts.
+                    PendingScanRestore.settleAtLaunch(store: environment.projectStore)
                     environment.syncEngine.start()
                     // Task b110: pictures from before this launch get their look ahead of Check Pictures.
                     environment.picturePrecheck.nudge(.appOpened)

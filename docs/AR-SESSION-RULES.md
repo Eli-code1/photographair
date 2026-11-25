@@ -123,8 +123,15 @@ and the real floor agree with the saved room model (rule 11).
    call goes on to RoomPlan's delegate unchanged. The callbacks may come on any queue, so the
    recorder makes its record on the main actor with a `Task`.
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
-10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
-   this (`ScanRules.canRescanInPlace`). Do not work around it.
+10. **A room is never scanned again in place once it has annotations.** `ScanFlowModel.prepare` and again
+   `start` enforce this (`ScanRules.canRescanInPlace`), also after Scan Again on the scan-finished screen. Do not
+   work around it. The one exception (task 91, audit C2, Eli: "redo vents but make sure the user knows that they've
+   been renewed"): the vents tapped during the scan being replaced (`markedDuringScan`, saved at or after that scan,
+   `ScanRules.rescanRenewal`) and untouched since (still placed by the scan, no note, no measured velocity, flow,
+   temperature or pressure) are renewed with it, and the airflow estimate goes aside with them (settings stay). They are set aside with the scan, the guidance says "Tap the vents
+   again when the new scan outlines them: ..." (`ScanRules.ventsRenewedNote`), they come back if the new scan saves
+   nothing, and the new scan's finished screen says they were renewed (`ScanRules.ventsRenewedLine`). A vent saved
+   with its Vent button, placed by hand, or placed in Review in 3D still sends the room to Scan as New Room.
 8a. **Never read `session.currentFrame` for tracking, a raycast, or a pose.** Read
    `arSessionManager.currentFrameWhileRunning`. It is nil while the camera delivers no frames
    (the newest frame is older than 1 second), also when the session stopped without the app
@@ -254,6 +261,7 @@ when we are not on it. Since the scan saves its map (task 53), the saved map is 
 | Another screen covers the room screen (Review in 3D) | kept (there is nothing to keep: no camera screen leaves a session behind) |
 | The user leaves the room screen (navigation back) | ended |
 | A scan of another room begins | ended, whatever the session held |
+| "Scan Again" on the scan complete screen (task 91) | ended, the camera stops; the new capture starts it afresh. Build 91 (2026-11-23 01:46): a Scan Again on a camera that still ran failed after 5 s with "lost its place" while tracking was normal, and the next try, on a stopped camera, worked. The scan before is held and comes back if the new one saves nothing (task b119) |
 | The app goes to the background or the screen locks while a camera screen shows | kept, but the frame is `unverified` afterwards. The position is confirmed against the real room before anything can be placed (rule 11) |
 
 Design batch B: there is no "End AR Session" button; leaving a camera screen does it.
@@ -444,10 +452,23 @@ a result. Only from that moment are the files of the previous scan removed and t
 "not scanned"; the HVAC search and the dataset pictures start then too. A room that "Scan as
 New Room" made is removed again when its scan ends (cancel or failure) before any room data; with
 room data it stays as "not scanned", with what the attempt saved. There is no "failed" status.
-Task b119: a room that had a scan gets it back when the new capture is cancelled or fails after room data. The scan
-flow holds a copy of its files in memory (`PreviousScanHold`) before they go, and writes it back once the vent search
-of the failed capture has stopped; a new scan of the room waits for that (`PendingScanRestore`). The copy lives as long
-as the app does: if the app is closed during the capture, the room is left "not scanned" as before.
+Task b119: a room that had a scan gets it back when the new capture is cancelled or fails after room data. Since task
+91 (audit H1) the scan is set aside on disk, not held in memory: at the moment of room data its files (the room model,
+the scan's files, the candidate pictures) and the vents tapped in it with their pictures are renamed into the hidden
+folder `.previous-scan` of the room (`PreviousScanHold.setAside`, `ProjectStoring.setAsideScan`), which needs no memory
+and no extra space; exports and sending skip hidden folders. The scan flow puts it back once the vent search of the
+failed capture has stopped; a new scan of the room waits for that (`PendingScanRestore`). It is dropped only once the
+new scan is saved. A put back that fails leaves it set aside, and the next launch tries again
+(`PreviousScanHold.settleAtLaunch`, before any scan can start): a room whose scan was saved after the setting aside has
+it dropped, any other gets it back, so a capture that ended with the app gives the room its earlier scan back. A room
+that can't be read keeps its scan and the capture fails (before, it looked like a room without a scan). A new scan in
+which RoomPlan found no walls and no floor counts as a capture that saved nothing when a scan is set aside
+(`ScanRules.foundNoRoom`, asked before anything of the new scan is saved): the scan before comes back. Review of
+task 91: the room's own scan files are cleared only while the set-aside folder still holds the scan, so a put back
+done again keeps what it restored; a setting aside that fails half way takes back what it moved; a set-aside folder
+without its record (its writing failed) is cleared at the next setting aside; a record that can't be read still
+gives the files back; and a new setting aside after a saved scan whose drop failed drops it instead of putting the
+older scan back over it.
 The self test `comeBack` ends with a new scan after the come back ("comeBack newScan").
 
 ## What a person hits while placing (build 78)
@@ -486,7 +507,7 @@ Positions of samplers, vents, measurements, and reference points were determined
 
 While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards the app does not move the frame by itself: when the frame is found off by more than 3 cm or 0.5 degrees, placing closes until the position check against the room model passes again. Smaller differences are not acted on. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
-After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. A position whose ray meets a wall inside a door, a window, or an opening of the room model, or within 10 cm of one, is left out: a door can sit back in its frame, stand open, or be glass. The file counts them per direction (inOpeningCount). One direction of walls may have less than its share when the walls opposite to it have theirs and all other walls agree: then things stand in front of those walls, and the file marks the direction with isCluttered. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. When that check passes and finds the floor between 1 and 10 cm higher or lower than the check of the scan found it, the camera view draws the samplers and vents of the room shifted up or down by that difference for the visit; the stored positions and this export are not changed. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. A position whose ray meets a wall inside a door, a window, or an opening of the room model, or within 10 cm of one, is left out: a door can sit back in its frame, stand open, or be glass. The file counts them per direction (inOpeningCount). A direction of walls may have less than its share when it still has a quarter of its positions on its walls, the walls opposite to it do not fail too, and walls of two directions at least 45 degrees apart have their share: then things stand in front of those walls, and the file marks the direction with isCluttered. A room model that is shifted moves both walls of one axis off, and one that is turned moves all of them. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When that many lie at the floor of the room model, they are the floor, and a level under it (steps going down, a sunken area, the reflections in a glossy floor) is counted in underFloorSampleCount. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. When that check passes and finds the floor between 1 and 10 cm higher or lower than the check of the scan found it, the camera view draws the samplers and vents of the room shifted up or down by that difference for the visit; the stored positions and this export are not changed. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
 verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
@@ -532,7 +553,8 @@ Two things were changed after the scans of two rooms were called suspect that we
   task 43, see below.
 - The floor is judged when it was seen: at least 20 samples on the lowest level that faces
   up (`ScanAlignmentCheck.floorLevel`, the one place that says what the floor is, also for
-  the capture screen). With fewer the floor is not judged (`floorWasJudged`), and the check
+  the capture screen). Changed with task 91: the level at the floor of the room model, when it
+  has 20 samples, whatever lies lower (see below). With fewer the floor is not judged (`floorWasJudged`), and the check
   of a scan goes by the walls. A level that lies above the floor of the room model by more
   than 5 cm is not judged in the check of a scan either: it can be a bed or a table. A
   position check asks for the floor (`ScanAlignmentRule.needsTheFloor`, verdict
@@ -562,7 +584,8 @@ Since then:
   and is then hardly seen, a small finding, and not judged. A frame that is off is then found
   by the other walls and the floor, as for any wall that was hardly seen.
 - Nothing is excused when the directions that fail do not all lie on one axis, or when the
-  floor was judged and does not agree. The excuse itself is the one of task 38.
+  floor was judged and does not agree. The excuse itself is the one of task 38. Changed with
+  task 91 for the check of a scan; the position check keeps it.
 - Every direction keeps how much of it lies in front of and behind its walls, and how far
   (`inFrontCount`, `behindCount`, `inFrontMedianMeters`, `behindMedianMeters`, in the
   recorder `front=... behind=...`). The rule does not use them yet. They say whether the
@@ -571,6 +594,61 @@ Since then:
   against a stored verdict: the door samples of an older file that agreed lay on the plane of
   their wall, and those that did not agree could only make its verdict worse. A stored file
   is judged from its numbers as before (`ScanFindings.today`).
+
+Task 91 (the bug hunt of 2026-11-24: of the 5 scans the iPad called serious in builds 91 to 96, 4 were
+furnished rooms whose own numbers looked fine). Two changes, and the version of the rule stays 2 again:
+the rule only got more lenient, and `ruleVersion` goes up only when it gets stricter (a higher number would
+send every stored scan back to "could not be checked").
+
+- The check of a scan excuses a wall direction that fails unless the numbers show what a frame that is off
+  does (`ScanAlignmentCheck.excusedInTheCheckOfAScan`). In the check of a scan the room model and the samples
+  come from one session; what the check is for is RoomPlan's turned room (73 to 80 degrees) and a shift. A
+  turn moves every wall off, so no axis keeps a clean wall. A shift along one axis moves both walls of that
+  axis off, in opposite directions, or leaves nothing on the one wall that was seen. So it stays serious
+  when (A) both walls of one axis were judged and both fail, or a wall that fails has less than a quarter of
+  its samples on it, (B) fewer than two axes at least 45 degrees apart have a clean wall (at least one half),
+  or the floor was judged and does not agree. Every other wall that fails is a small finding
+  (`clutteredWall`). Gone for the check of a scan: "all failing directions on one axis" and "the opposite must
+  be judged". The overall share of one half, the overall median of 15 cm, "most upright samples face no
+  wall", and two directions 45 degrees apart stay. The position check keeps the rule of tasks 38 and 43
+  (`excused`), which compares with the scan.
+- The floor is the level at the floor of the room model whenever that level (within `floorBandMeters` to
+  either side) has `minimumFloorSampleCount` samples and at least as many as lie under it (review of task 91: a small
+  level over a much larger floor is no floor); what lies lower is counted under it
+  (`underFloorSampleCount`), never taken for the floor (`ScanAlignmentCheck.floorLevel`). "Nothing real lies
+  under the floor" was not true: steps going down, a sunken area, and the reflections of a glossy floor lie
+  there. Found on the developer copy (2026-11-24 17:36): 43 samples on steps 0.42 m down were the floor while
+  352 lay at the floor of the room model; the floor then disagreed, that alone kept a cluttered wall from
+  being excused, and after Continue Anyway every position check at the real floor failed with
+  `floorHeightChanged`. Only when fewer than 20 samples lie there does the lowest level count, as before. The
+  capture screen has no room model and counts the lowest level as before.
+- In a position check the floor stays the lowest level (a frame that rose by the height of a seat would
+  otherwise find the seat at the floor), unless the check of the scan itself took the level at the floor of
+  the room model over a level of 20 samples or more under it (`floorHasALevelUnderIt` in the file, not
+  `underFloorSampleCount`, which also counts stray points): then the level at the floor of the scan is the
+  floor whenever it was seen, with at least as many samples as lie under it.
+- Stored files: `ScanFindings.today` judges a file with sides again from its shares by the rule of task 91,
+  so a room an earlier build called serious for furniture reads as small without a new scan. A file whose
+  floor was taken from a level more than 5 cm under the floor of the room model while 20 or more samples lay
+  at the floor of the room model (`samplesAtModelFloorCount`) has its floor at the floor of the room model
+  (`ScanAlignmentRule.floorOfTheScan`, `ScanAlignmentCheck.floorWasTakenFromALevelUnderIt`), and its floor
+  agrees today. A suspect file with no finding today passes.
+
+The 10 logged checks of the bug hunt, as made-up rooms with the same numbers per direction
+(`FurnishedRoomScanTests`):
+
+| Check | Before | Task 91 | Why |
+|---|---|---|---|
+| Build 91, 2026-11-23 01:46 | serious | serious | 124 has 0.12 on it, and 124 and 304 both fail: a shift |
+| Build 91, 2026-11-23 01:47 | serious | small | 56 and 326 fail with 0.45 and 0.36, their opposites are clean |
+| Developer copy, 2026-11-24 17:36 | serious | small | steps 0.42 m down were the floor; 183 fails with 0.30, 3 is clean |
+| Developer copy, 2026-11-25 01:27 | serious | serious | 79 has 296 of 610 (under one half) and its opposite was never seen, so only one axis has a clean wall (rule B); 349 has 69 percent of its samples 3.9 m in front of it. The controller's ruling: keep it serious |
+| Developer copy, 2026-11-25 01:44, a bedroom | serious | small | two short angled walls at 0.38 and 0.40, opposites never seen, three clean walls on two axes |
+| The 5 that passed (2026-11-19, 2026-11-20, 2026-11-24 twice, 2026-11-25) | aligned | aligned | nothing failed |
+
+What the rule of task 91 no longer catches, in the check of a scan only: a shift along an axis where only
+one wall was seen and a quarter or more of what stands in front of that wall lands on it after the shift,
+while two other axes are clean. At scan time a shift is not expected (one session).
 
 Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
 says so). A finding is small only when the walls pass. Small findings: one cluttered wall
@@ -609,6 +687,9 @@ It cannot see:
 | The same, by less than the limit: 5 cm after a scan whose floor agreed with the room model, 20 cm after one whose floor did not | The limits |
 | In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
 | A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
+| In the check of a scan (task 91): a shift along an axis where only one wall was seen, and a quarter of what stands in front of it lands on it after the shift, while two other axes are clean | The wall is excused as cluttered. At scan time a shift is not expected: the room model and the samples come from one session |
+| In the check of a scan (task 91): a frame shifted down by the depth of a level that lies under the floor, with 20 samples of that level at the floor of the room model | The level at the floor of the room model is taken for the floor |
+| In a position check after a scan that saw a level under its floor: a frame that rose by the height of something flat that lands at the floor of the scan with 20 samples | That thing is taken for the floor |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
@@ -756,6 +837,29 @@ missing, and the question of "Finish Room" with its answer (`ScanCaptureRecord`)
 
 When the position is not confirmed at the end of a scan, the completion screen offers "Check
 Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan itself is saved.
+
+From Finish to the completion screen (task 91):
+
+- The vent search rests (`HVACDetectionPipeline.pauseForProcessing`, `HVACFrameDecision.skipPaused`): it keeps
+  its candidates and reads no frame until the completion screen shows. In two developer self tests that
+  tapped Finish while the vent model still loaded, the camera stopped 1.3 to 2.3 s after Finish
+  (`FRAMES STALLED`), and the scan could not be checked. The people check's model is another helper's (it is
+  not loaded while a camera screen runs).
+- When the place was held all through the capture, under one frame (`ScanFlowModel.watchFrameDuringCapture`,
+  `FrameStamp`), and is lost only after Finish, the check of the scan runs on the samples of the capture
+  (`ScanRules.samplesForTheCheckOfTheScan`, `captureOnly`): they were taken in the frame of the capture, with the
+  room model of the same session. Whether the session is still in that frame is the separate question of the
+  position check. Before, every sample of the capture was thrown away ("lost its place in the room at the
+  end"). A check that runs later (`prepareForPlacement`) samples for `ScanRules.delayedCheckSeconds` (3 s) at the
+  pace of a position check, never one frame, and stays due when the frame changes meanwhile.
+- The wait for the processed room (`RoomProcessingWatchdog`, 90 s) counts only while the app is active: leaving
+  the app pauses it, coming back starts a fresh one. RoomPlan can't work out the room in the background.
+
+A short moment the app is inactive during a capture (task 83) counts only when the camera stopped. Since
+task 91 the newest frame is read once more when the app is active again (`CameraLiveness.framesKeptComing`):
+the poll runs every 0.5 s during a capture, so a moment under about 0.7 s had no poll inside it. A moment
+under 0.2 s still counts as an interruption: a frame from just after the app went inactive can be one the
+camera took before it stopped.
 
 ## What to show the user
 

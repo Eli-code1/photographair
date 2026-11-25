@@ -176,6 +176,9 @@ final class ClutteredWallTests: XCTestCase {
 
     func testAWallWhoseOppositeWasNotSeenIsNotExcused() {
         // Three walls. The one that fails has nothing opposite to it that could speak for it.
+        // Since task 91 a wall whose opposite was not seen can be excused, but only when two
+        // axes have a clean wall. Here north and south lie on one axis, so it stays suspect
+        // (rule B, `SteadyVerdictTests`).
         let model = classroom()
         let seen = room(model, count: { self.isEast($0) ? 0 : 100 }) { self.isWest($0) ? 30 : 90 }
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
@@ -183,7 +186,8 @@ final class ClutteredWallTests: XCTestCase {
     }
 
     func testAWallWhoseOppositeHasTooFewSamplesIsNotExcused() {
-        // Under 5 percent of the wall samples: the wall opposite is not judged.
+        // Under 5 percent of the wall samples: the wall opposite is not judged. Since task 91
+        // it stays suspect for the same reason as the test above: one axis only is clean.
         let model = classroom()
         let seen = room(model, count: { self.isEast($0) ? 10 : 100 }) { self.isWest($0) ? 30 : 90 }
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)

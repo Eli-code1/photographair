@@ -89,16 +89,58 @@ final class SteadyVerdictTests: XCTestCase {
         }
     }
 
-    func testTwoWallsThatDoNotFaceEachOtherAreSeriousEvenWhenTheirOppositesAreClean() {
-        // Each of the two would be excused by the wall opposite to it, and together more than
-        // half of the samples agree. Two axes that read badly is what a turned model does.
+    func testTwoWallsThatDoNotFaceEachOtherAreSmallWhenTheirOppositesAreClean() {
+        // Changed with task 91. Before, this was serious: two axes that read badly was taken
+        // for what a turned model does. But a turn moves every wall off, and here the walls
+        // opposite the two that fail are clean (east and south, 95 percent), on two axes 90
+        // degrees apart, and each wall that fails keeps 30 percent on it: furniture along two
+        // walls of a corner. 4 of the 5 scans the iPad called serious in builds 91 to 96 looked
+        // like this (`FurnishedRoomScanTests`).
         let model = classroom()
         let result = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
             Wall(count: 100, onWall: self.isWest(wall) || self.isNorth(wall) ? 30 : 95, offWallAt: 0.35)
         }, geometry: model)
-        XCTAssertEqual(result.verdict, .suspect)
-        XCTAssertEqual(result.reason, .wallsDoNotMatch)
+        XCTAssertEqual(result.verdict, .aligned)
+        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertEqual(result.clutteredDirections.count, 2)
+        XCTAssertTrue(result.passes)
+    }
+
+    func testTwoWallsOfTwoAxesThatFailAreSeriousInAPositionCheck() {
+        // The position check keeps the rule of task 43: it compares with the scan.
+        let model = classroom()
+        let scan = ScanAlignmentCheck.evaluate(samples: room(model) { _ in Wall(count: 100, onWall: 95, offWallAt: 0.35) }, geometry: model)
+        let later = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
+            Wall(count: 100, onWall: self.isWest(wall) || self.isNorth(wall) ? 30 : 95, offWallAt: 0.35)
+        }, geometry: model, rule: .forThePositionCheck(after: scan))
+        XCTAssertFalse(later.passes)
+    }
+
+    func testAWallWhoseOppositeWasNotSeenIsSmallWhenTwoOtherAxesAreClean() {
+        // Task 91. The west wall fails with 30 percent on it, the east wall was not seen, and
+        // the north and south walls are clean, but they lie on one axis. Rule B: fewer than two
+        // axes have a clean wall, so it stays serious. With the east wall seen and clean it is
+        // small.
+        let model = classroom()
+        let withoutEast = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
+            Wall(count: self.isEast(wall) ? 0 : 100, onWall: self.isWest(wall) ? 30 : 95, offWallAt: 0.35)
+        }, geometry: model)
+        XCTAssertEqual(withoutEast.findingKind, .serious)
+        let withEast = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
+            Wall(count: 100, onWall: self.isWest(wall) ? 30 : 95, offWallAt: 0.35)
+        }, geometry: model)
+        XCTAssertEqual(withEast.findingKind, .small)
+    }
+
+    func testAnAxisWhoseBothWallsFailIsSeriousWhateverTheOtherAxisSays() {
+        // Task 91, rule A: the shift signature. Both walls keep 40 percent, so neither left
+        // nothing on it, and the other axis is clean.
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
+            Wall(count: 100, onWall: self.isWest(wall) || self.isEast(wall) ? 40 : 95, offWallAt: 0.35)
+        }, geometry: model)
         XCTAssertEqual(result.findingKind, .serious)
+        XCTAssertTrue(result.clutteredDirections.isEmpty)
     }
 
     func testAWallThatReadsBadlyTogetherWithAFloorThatDoesNotMatchIsSerious() {
