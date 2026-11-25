@@ -34,19 +34,21 @@ public enum SamplerFormIssue: Equatable, Sendable {
     case duplicateSamplerID(String)
 }
 
-/// The type picker: the lab's two sampler models, or "Other" with the type typed in.
+/// The type picker: the lab's sampler models (the OOTA, designed by Ari Machtinger, since task 105),
+/// or "Other" with the type typed in.
 public enum SamplerTypeChoice: String, CaseIterable, Sendable {
     case aerosolSense = "AerosolSense"
     case apollo = "Apollo"
+    case oota = "OOTA"
     case other = "Other"
 
-    /// A stored type that is not one of the two models (or none) shows as "Other".
+    /// A stored type that is not one of the models (or none) shows as "Other". Matched as the drawing
+    /// matches it (`SamplerCatalog.kind`: any case, surrounding spaces ignored), so the picker shows the
+    /// type the model is drawn as. A sampler saved under Other with "OOTA" typed in stored "OOTA" (or a
+    /// hand typed "oota" before saving matched known types), and reopens as OOTA (task 105).
     public init(samplerType: String?) {
-        switch samplerType {
-        case SamplerTypeChoice.aerosolSense.rawValue: self = .aerosolSense
-        case SamplerTypeChoice.apollo.rawValue: self = .apollo
-        default: self = .other
-        }
+        let key = samplerType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self = SamplerTypeChoice.allCases.first { $0 != .other && $0.rawValue.lowercased() == key } ?? .other
     }
 
     /// The value to store. For "Other" the typed text, nil when nothing was typed.
@@ -73,7 +75,7 @@ public enum SamplerTypeChoice: String, CaseIterable, Sendable {
 }
 
 public enum SamplerFormValidator {
-    /// The owner's lab uses AerosolSense and InBios Apollo samplers; any other type is typed.
+    /// The owner's lab uses AerosolSense and InBios Apollo samplers, and the OOTA; any other type is typed.
     public static let knownSamplerTypes = SamplerTypeChoice.allCases.map(\.rawValue)
     public static let defaultSamplerType = SamplerTypeChoice.aerosolSense.rawValue
 

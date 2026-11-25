@@ -2,8 +2,9 @@ import Foundation
 import simd
 
 /// The sampler models the app knows how to draw. Anything else is drawn with the generic marker.
+/// The OOTA (task 105) is drawn, but its size, intake and support are provisional (docs/OOTA-SAMPLER.md).
 public enum SamplerKind: String, CaseIterable, Sendable {
-    case aerosolSense, apollo, other
+    case aerosolSense, apollo, oota, other
 }
 
 public enum SamplerPartShape: Equatable, Sendable {
@@ -88,6 +89,11 @@ public struct SamplerModelDescription: Equatable, Sendable {
     /// True for the drawing of a device on a tripod (an Apollo then has its tripod mount instead of
     /// its rubber feet). Each kind has at most one drawing of each.
     public var isOnTripod: Bool
+    /// True while the device's assembled size, which opening takes in room air and how it is supported
+    /// are not confirmed (the OOTA, task 105; the open questions are in docs/OOTA-SAMPLER.md). Such a
+    /// model has no intake part and its `intakePoint` is the base center: the stored position is where
+    /// it stands, the rule for a type without measurements (`SamplerMount.body`). The 3D export says so.
+    public var measurementsAreProvisional: Bool
 
     public init(
         kind: SamplerKind,
@@ -96,7 +102,8 @@ public struct SamplerModelDescription: Equatable, Sendable {
         intakePoint: SIMD3<Float>,
         boundingSize: SIMD3<Float>,
         aimHint: String,
-        isOnTripod: Bool = false
+        isOnTripod: Bool = false,
+        measurementsAreProvisional: Bool = false
     ) {
         self.kind = kind
         self.displayName = displayName
@@ -105,6 +112,7 @@ public struct SamplerModelDescription: Equatable, Sendable {
         self.boundingSize = boundingSize
         self.aimHint = aimHint
         self.isOnTripod = isOnTripod
+        self.measurementsAreProvisional = measurementsAreProvisional
     }
 }
 
@@ -117,6 +125,7 @@ public enum SamplerCatalog {
         switch type.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "aerosolsense": return .aerosolSense
         case "apollo": return .apollo
+        case "oota": return .oota
         default: return .other
         }
     }
@@ -132,6 +141,8 @@ public enum SamplerCatalog {
         switch kind {
         case .apollo: return apollo(onTripod: onTripod)
         case .aerosolSense: return aerosolSense
+        // One drawing: how an OOTA is supported is not known yet.
+        case .oota: return oota
         case .other: return nil
         }
     }
