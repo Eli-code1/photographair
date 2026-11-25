@@ -115,6 +115,59 @@ extension ScanAlignmentCheck {
         }
     }
 
+    /// The rule of task 91 for the check of a scan. The position check keeps `excused`, which
+    /// compares with the scan.
+    ///
+    /// In the check of a scan the room model and the samples come from one session. What the
+    /// check is for is a room model that is turned (RoomPlan reported rooms turned by 73 to 80
+    /// degrees) or shifted. A turn moves every wall off, so no axis keeps a clean wall. A shift
+    /// along one axis moves both walls of that axis off, in opposite directions, or leaves
+    /// nothing on the one wall that was seen. So the walls that fail are serious only when:
+    ///
+    /// - both walls of one axis were judged and both fail (the shift),
+    /// - a wall that fails has less than a quarter of its samples on it (a shift that left
+    ///   nothing on it),
+    /// - fewer than two axes at least 45 degrees apart have a clean wall (the turn),
+    /// - or the floor was judged and does not agree (a frame that is off can move both).
+    ///
+    /// Every other wall that fails is excused as cluttered (a small finding). Before task 91
+    /// two walls that fail on two axes were never excused, and neither was a wall whose
+    /// opposite was not seen: 4 of the 5 scans the iPad called serious in builds 91 to 96 were
+    /// furnished rooms with clean walls on two axes.
+    static func excusedInTheCheckOfAScan(_ readings: [WallReading], floorDisagrees: Bool) -> [Bool] {
+        let none = Array(repeating: false, count: readings.count)
+        let failing = readings.filter { !$0.passes }
+        guard !failing.isEmpty, !floorDisagrees else { return none }
+        let leftNothing = failing.contains { ($0.share ?? 0) < ScanAlignmentConstants.minimumShareOfAClutteredDirection }
+        let axisFails = failing.contains { wall in failing.contains { areOpposite(wall, $0) } }
+        let clean = readings.filter { $0.passes && $0.isClean }
+        let least = Double(ScanAlignmentConstants.minimumAngleBetweenDirectionsDegrees)
+        let twoAxesHold = clean.contains { first in
+            clean.contains { degreesBetweenAxes(first.facingDegrees, $0.facingDegrees) >= least }
+        }
+        guard !leftNothing, !axisFails, twoAxesHold else { return none }
+        return readings.map { !$0.passes }
+    }
+
+    /// The angle between the axes of two walls, from 0 to 90 degrees: a wall and the wall
+    /// opposite lie on one axis.
+    static func degreesBetweenAxes(_ first: Double, _ second: Double) -> Double {
+        let apart = RoomModelPlanes.degreesBetween(first, second)
+        return min(apart, 180 - apart)
+    }
+
+    /// What a stored direction says, for judging it again from its numbers.
+    static func reading(of direction: ScanAlignmentDirection, by rule: ScanAlignmentRule) -> WallReading {
+        let share = direction.share
+        let passes = direction.agreeingCount >= ScanAlignmentConstants.minimumAgreeingPerDirection
+            && (share ?? 0) >= rule.minimumShare(facingDegrees: direction.facingDegrees)
+        return WallReading(
+            facingDegrees: direction.facingDegrees, share: share, passes: passes,
+            isClean: (share ?? 0) >= ScanAlignmentRule.ofToday.minimumShare, weight: Double(direction.sampleCount),
+            inFront: [], behind: []
+        )
+    }
+
     private static func areOpposite(_ first: WallReading, _ second: WallReading) -> Bool {
         let across = (first.facingDegrees + 180).truncatingRemainder(dividingBy: 360)
         return RoomModelPlanes.degreesBetween(second.facingDegrees, across) <= Double(ScanAlignmentConstants.parallelNormalLimitDegrees)

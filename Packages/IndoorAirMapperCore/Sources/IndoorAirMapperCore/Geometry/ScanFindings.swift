@@ -126,7 +126,9 @@ public enum ScanFindings {
             )
             && result.wallDirectionCount >= ScanAlignmentConstants.minimumWallDirections
             && !result.directions.isEmpty
-            && ScanAlignmentCheck.directionsPass(result.directions, by: .ofToday)
+            && ScanAlignmentCheck.directionsPass(
+                result.directions, by: .ofToday, floorDisagrees: ScanAlignmentCheck.floorDisagreesToday(result)
+            )
     }
 
     /// What the numbers of a result say by the rule of today. Works for files of every age:
@@ -159,7 +161,11 @@ public enum ScanFindings {
             // The walls pass and the floor has moved since the scan. Nothing else matters.
             return [.floorHeightChanged]
         }
-        let directions = ScanAlignmentCheck.directionsJudged(result.directions, by: .ofToday)
+        // A result the check has just made was judged with its samples: what it marks stands.
+        // A stored file is judged again from its numbers (task 91).
+        let directions = known != nil ? result.directions : ScanAlignmentCheck.directionsJudged(
+            result.directions, by: .ofToday, floorDisagrees: ScanAlignmentCheck.floorDisagreesToday(result)
+        )
         if result.directions.contains(where: \.isCluttered) || directions.contains(where: \.isCluttered) {
             findings.append(.clutteredWall)
         }

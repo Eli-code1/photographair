@@ -1107,7 +1107,8 @@ public enum ScanAlignmentCheck {
 
     /// For every direction of a file that does not keep the sides of its samples, whether it
     /// is excused as cluttered. The rule of tasks 38 and 39, unchanged, so that such a file
-    /// reads as it did. A check of today uses `excused(_:floorDisagrees:)`.
+    /// reads as it did. A check of today uses `excused(_:floorDisagrees:)` (a position check)
+    /// or `excusedInTheCheckOfAScan` (a scan, task 91).
     ///
     /// A frame that is shifted along one axis moves BOTH walls across that axis off the room
     /// model. A frame that is turned moves all of them. So a direction that fails counts
@@ -1146,15 +1147,23 @@ public enum ScanAlignmentCheck {
 
     /// The directions with the ones marked that are excused as cluttered.
     ///
-    /// A file that says on which side of the walls the samples lie was judged by the rule of
-    /// today with its samples (`excused(_:floorDisagrees:)`), which the file does not keep, so
-    /// what it marks stands. A file without the sides is judged from its shares as when it was
-    /// written.
-    public static func directionsJudged(_ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> [ScanAlignmentDirection] {
+    /// A file that says on which side of the walls the samples lie (task 43 on) is judged
+    /// again from its shares by the rule of task 91 (`excusedInTheCheckOfAScan`), which needs
+    /// only the shares, so a scan that an earlier build called serious for furniture along two
+    /// walls is small today without a new scan. The rule only got more lenient, so what such a
+    /// file marked stays marked. By a rule of a position check what the file marks stands. A
+    /// file without the sides is judged from its shares as when it was written.
+    public static func directionsJudged(
+        _ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule, floorDisagrees: Bool = false
+    ) -> [ScanAlignmentDirection] {
+        let excused: [Bool]
         if keepsTheSides(directions) {
-            return directions
+            guard !rule.needsTheFloor else { return directions }
+            let again = excusedInTheCheckOfAScan(directions.map { reading(of: $0, by: rule) }, floorDisagrees: floorDisagrees)
+            excused = zip(directions, again).map { $0.isCluttered || $1 }
+        } else {
+            excused = cluttered(shares(of: directions, by: rule))
         }
-        let excused = cluttered(shares(of: directions, by: rule))
         return zip(directions, excused).map { direction, isCluttered in
             var judged = direction
             judged.isCluttered = isCluttered
@@ -1163,10 +1172,12 @@ public enum ScanAlignmentCheck {
     }
 
     /// Whether no direction speaks against the frame: each has its share on its walls, or is
-    /// excused as cluttered.
-    public static func directionsPass(_ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> Bool {
+    /// excused as cluttered (`directionsJudged`).
+    public static func directionsPass(
+        _ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule, floorDisagrees: Bool = false
+    ) -> Bool {
         let shares = shares(of: directions, by: rule)
-        let excused = keepsTheSides(directions) ? directions.map(\.isCluttered) : cluttered(shares)
+        let excused = directionsJudged(directions, by: rule, floorDisagrees: floorDisagrees).map(\.isCluttered)
         return zip(shares, excused).allSatisfy { $0.passes || $1 }
     }
 
@@ -1400,7 +1411,11 @@ public enum ScanAlignmentCheck {
                 behind: direction.behind.sorted { $0.distance < $1.distance }
             )
         }
-        let excused = excused(readings, floorDisagrees: floorDisagrees)
+        // The check of a scan goes by the rule of task 91, a position check by the rule of
+        // tasks 38 and 43, which compares with what the scan found.
+        let excused = rule.needsTheFloor
+            ? excused(readings, floorDisagrees: floorDisagrees)
+            : excusedInTheCheckOfAScan(readings, floorDisagrees: floorDisagrees)
         let directionsAgree = zip(judged, excused).allSatisfy { $0.passes(rule) || $1 }
         test.directions = judged.indices.map { index in
             let (direction, reading, isCluttered) = (judged[index], readings[index], excused[index])
