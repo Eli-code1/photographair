@@ -40,7 +40,10 @@ struct IndoorAirMapperApp: App {
                     // iPad Pro), so it is ready, or nearly, when a scan starts; nothing waits for it.
                     if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
                     // Task 84: the people check's model loads in the background too, before Check Pictures needs it.
-                    PersonDetectorModel.shared.prepare()
+                    // Task 88 (bughunt-scan-ar.md, bug 3): only with no camera screen showing; else when the camera stops.
+                    if PicturePrecheckRule.startsThePeopleModelLoad(cameraRuns: environment.arSessionManager.activeRoomID != nil) {
+                        PersonDetectorModel.shared.prepare()
+                    }
                 }
                 .preferredColorScheme(Self.uiTestColorScheme)
         }

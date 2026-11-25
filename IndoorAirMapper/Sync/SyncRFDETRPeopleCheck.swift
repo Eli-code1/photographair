@@ -108,8 +108,9 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
     /// The look ahead waits here before its first picture, so a slow first load after an install never makes a
     /// picture count as one no check could read.
+    /// It doesn't start the load itself: that starts at launch or when the camera stops (`startsThePeopleModelLoad`),
+    /// so a pass never loads the model while a camera screen runs.
     func waitUntilSettled() async {
-        loader.start()
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
         }

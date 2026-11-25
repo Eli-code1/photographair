@@ -24,6 +24,9 @@ struct PictureReviewView: View {
     @State private var hasListedPictures = false
     @State private var didReachCheckLimit = false
     @State private var checking: Task<Void, Never>?
+    /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Only
+    /// these, and the marks of finished checks, become decisions at Done.
+    @State private var tapped: Set<String> = []
 
     private var groups: [PictureReviewGroup] { PictureReview.groups(of: pictures) }
     /// What the screen shows: the same bytes are one tile, with one mark.
@@ -72,7 +75,10 @@ struct PictureReviewView: View {
                                             picture: picture,
                                             stays: stays,
                                             label: PictureReviewText.tileLabel(stays: stays, sendingToLab: sendingToLab),
-                                            toggle: { marks[picture.sha256] = stays ? .send : .stays },
+                                            toggle: {
+                                                marks[picture.sha256] = stays ? .send : .stays
+                                                tapped.insert(picture.sha256)
+                                            },
                                             open: { preview = picture }
                                         )
                                     }
@@ -97,8 +103,10 @@ struct PictureReviewView: View {
                 }
             }
             .task { await load() }
-            .task(id: isLooking) {
-                guard isLooking else { return }
+            // Task 88: the 5 seconds count from the listing, and the checks go on after them: their answers keep
+            // coming into the grid, and what they haven't finished shows as staying.
+            .task(id: hasListedPictures) {
+                guard hasListedPictures, isLooking else { return }
                 do {
                     try await Task.sleep(for: PictureReviewText.automaticCheckLimit)
                 } catch {
@@ -107,12 +115,17 @@ struct PictureReviewView: View {
                 guard !Task.isCancelled, isLooking else { return }
                 didReachCheckLimit = true
                 isLooking = false
-                checking?.cancel()
+            }
+            // Task 88: answers the look ahead writes while the screen is open come into the grid.
+            .task(id: environment.picturePrecheck.revision) {
+                guard hasListedPictures else { return }
+                takeNewAnswers()
             }
             .onDisappear { checking?.cancel() }
             .sheet(item: $preview) { picture in
                 PictureReviewPreview(picture: picture, sendingToLab: sendingToLab) { decision in
                     marks[picture.sha256] = decision
+                    tapped.insert(picture.sha256)
                     preview = nil
                 }
             }
@@ -149,17 +162,16 @@ struct PictureReviewView: View {
         pictures = found
         marks = cached
         hasListedPictures = true
-        guard isLooking else { return }
-
-        // Task 88: what no check could read this launch stays, with no second try, so the screen opens ready.
+        // Task 88 (bughunt item 1): the screen's own check runs even when the 5 seconds passed during the listing (no
+        // `guard isLooking` here any more). What no check could read this launch stays, with no second try.
         let couldNotCheck = environment.picturePrecheck.failed
         checking = Task { @MainActor in
             _ = await PictureReview.firstMarks(
                 for: tiles, directory: directory, checker: peopleCheck, textChecker: textCheck, skipping: couldNotCheck
             ) { sha, decision in
                 await MainActor.run {
-                    guard isLooking else { return false }
-                    marks[sha] = decision
+                    // Task 88: after the 5 seconds too; a picture the person tapped keeps their mark.
+                    if !tapped.contains(sha) { marks[sha] = decision }
                     return true
                 }
             }
@@ -184,17 +196,26 @@ struct PictureReviewView: View {
         return SyncVisionTextCheck()
     }
 
+    /// Task 88 (bughunt-pictures-sync.md, item 1): the newest answers of the checks, for the pictures nobody tapped.
+    private func takeNewAnswers() {
+        let directory = directory
+        let book = SyncPeopleBook.load(fromDirectory: directory)
+        marks = PictureReview.marksWithNewAnswers(marks, tiles: tiles, tapped: tapped, book: book)
+    }
+
+    /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps and the marks of finished checks,
+    /// read from the newest book. A picture no check finished for and nobody tapped stays undecided and waits.
     private func finish() {
-        let decisions = Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) })
+        let done = PictureReview.done(tiles: tiles.map(\.sha256), shown: Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) }),
+                                      tapped: tapped, book: SyncPeopleBook.load(fromDirectory: directory))
         do {
-            if !decisions.isEmpty {
-                try PictureReview.record(decisions, directory: directory)
-            }
+            try PictureReview.record(done, directory: directory)
         } catch {
             AppLog.record("sync", "the picture marks could not be saved: \(error)")
             showSaveError = true
             return
         }
+        AppLog.record("sync", PictureReview.doneLine(done))
         onDone()
         dismiss()
     }

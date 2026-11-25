@@ -37,6 +37,9 @@ enum PictureReviewSeeder {
     /// Added to the seed: a tall vent crop and a scan picture, each with its sidecar, for the groups.
     static let groupsArgument = "-seedPictureReviewGroups"
 
+    /// Task 88: Review Pictures opens before its checks finish (the places that open it don't wait).
+    static let opensAtOnceArgument = "-seedPictureReviewOpensAtOnce"
+
     /// Added to the seed: a second file with the same bytes as the wall photo.
     static let copiesArgument = "-seedPictureReviewCopies"
 

@@ -64,6 +64,14 @@ struct PictureCheckReadinessWatch: ViewModifier {
                     state = nil
                     return
                 }
+                #if DEBUG
+                // UI tests only (`-seedPictureReviewOpensAtOnce`): the place opens before the checks finish, so the test
+                // can see what Review Pictures does with a picture it hasn't finished checking.
+                if ProcessInfo.processInfo.arguments.contains(PictureReviewSeeder.opensAtOnceArgument) {
+                    state = .ready
+                    return
+                }
+                #endif
                 let asks = askedFor != directory
                 askedFor = directory
                 let found = await environment.picturePrecheck.readiness(ofRoomAt: directory, someoneWaits: asks)
