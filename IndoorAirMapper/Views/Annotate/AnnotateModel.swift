@@ -954,7 +954,8 @@ final class AnnotateModel {
         case .moving: return AnnotateMarkingTexts.aimAtNewPosition
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
-        case .placingCO2Sensor: return co2Guide?.hint ?? CO2GuideText.goToSpot
+        // Review S4 of task 104: while the spots are worked out the line says so, not "Go to the green spot".
+        case .placingCO2Sensor: return co2Guide?.hint ?? CO2GuideText.findingSpot
         }
     }
 

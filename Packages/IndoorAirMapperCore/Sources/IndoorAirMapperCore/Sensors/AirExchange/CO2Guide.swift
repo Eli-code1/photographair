@@ -300,9 +300,11 @@ public struct CO2GuidePhase: Equatable, Sendable {
     }
 
     public static func message(for stage: Stage, target: MonitorPlacementTarget?) -> AppMessage {
+        // Review S4: a room with no spot to lead to is not told to go to one.
+        guard let target else { return .co2GuideNoSpot }
         switch stage {
         case .far: return .co2GuideGoToSpot
-        case .close, .onGreen, .offGreen: return target?.isOnTheFloor == true ? .co2GuideNoTopHere : .co2GuideSetOnGreen
+        case .close, .onGreen, .offGreen: return target.isOnTheFloor ? .co2GuideNoTopHere : .co2GuideSetOnGreen
         }
     }
 
@@ -318,6 +320,10 @@ public enum CO2GuideText {
     public static let goToSpot = "Go to the green spot"
     public static let setOnGreen = "Set the sensor on the green"
     public static let noTopHere = "Set it on something table high here"
+    /// Review S4: while the spots are worked out (a few seconds in a furnished room).
+    public static let findingSpot = "Finding the best spot"
+    /// Review S4: a room with no spot to lead to (no scan to work one out from).
+    public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
     /// Button titles, in Title Case.
     public static let placeHere = "Place Here"
     public static let anotherSpot = "Another Spot"

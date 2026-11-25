@@ -160,6 +160,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 104, the CO2 sensor's guide: the one line of the walk to the spot, the line up close, the line for a marked
     // spot on the floor, and the edge arrow's VoiceOver label.
     case co2GuideGoToSpot, co2GuideSetOnGreen, co2GuideNoTopHere, co2GuideDirection
+    // Review S4 of task 104: while the spots are worked out, and in a room with no spot to lead to.
+    case co2GuideFindingSpot, co2GuideNoSpot
     // Task b107: the callout beside the first box of a scan, once on this iPad.
     case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
@@ -323,7 +325,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateSensorSpotMove:
             return .shouldKnow
         // Task 104: the guide only says where to go and what to do there; nothing in it is a warning.
-        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection:
+        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot:
             return .information
         // Task b109: a plain fact of the room.
         case .roomLocation, .roomLocationOff:
@@ -447,7 +449,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
-        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection:
+        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot:
             return .annotationScreen
         // Task b109.
         case .roomLocation, .roomLocationOff:
@@ -763,6 +765,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [CO2GuideText.noTopHere]
         case .co2GuideDirection:
             return CO2GuideText.directionTexts
+        case .co2GuideFindingSpot:
+            return [CO2GuideText.findingSpot]
+        case .co2GuideNoSpot:
+            return [CO2GuideText.noSpot]
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts

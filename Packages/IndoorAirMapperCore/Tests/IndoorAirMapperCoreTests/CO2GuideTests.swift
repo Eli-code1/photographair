@@ -170,7 +170,8 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(CO2GuidePhase.hint(for: .offGreen, target: table), CO2GuideText.setOnGreen)
         XCTAssertEqual(CO2GuidePhase.hint(for: .far, target: floor), CO2GuideText.goToSpot)
         XCTAssertEqual(CO2GuidePhase.hint(for: .close, target: floor), CO2GuideText.noTopHere)
-        XCTAssertEqual(CO2GuidePhase.hint(for: .far, target: nil), CO2GuideText.goToSpot)
+        XCTAssertEqual(CO2GuidePhase.hint(for: .far, target: nil), CO2GuideText.noSpot, "review S4: no spot, no going to one")
+        XCTAssertEqual(CO2GuidePhase.message(for: .close, target: nil), .co2GuideNoSpot)
         XCTAssertEqual(CO2GuidePhase.message(for: .far, target: table), .co2GuideGoToSpot)
         XCTAssertEqual(CO2GuidePhase.message(for: .close, target: floor), .co2GuideNoTopHere)
         let check = MonitorPlacementCheck.check(position: CodableVector3(.zero), statedHeightMeters: nil, geometry: nil, vents: [])
@@ -285,7 +286,9 @@ final class CO2GuideTests: XCTestCase {
                        ["Green spot ahead", "Green spot to your left", "Green spot to your right", "Green spot behind you"])
         XCTAssertEqual(SensorSpotText.good, "Good spot", "shortened: VoiceOver only now, the check mark says it")
         XCTAssertFalse(CO2GuideConstants.playsSounds, "Eli's open question: no sound in the first version")
-        let messages: [AppMessage] = [.co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection]
+        XCTAssertEqual(CO2GuideText.findingSpot, "Finding the best spot")
+        XCTAssertEqual(CO2GuideText.noSpot, "Set the sensor on a table or shelf, then tap Place Here")
+        let messages: [AppMessage] = [.co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot]
         for message in messages {
             XCTAssertEqual(message.kind, .information, message.rawValue)
             XCTAssertEqual(message.place, .annotationScreen, message.rawValue)

@@ -195,6 +195,9 @@ final class AppMessagesTests: XCTestCase {
         .co2GuideSetOnGreen: .information,
         .co2GuideNoTopHere: .information,
         .co2GuideDirection: .information,
+        // Review S4 of task 104: while the spots are worked out, and in a room with none.
+        .co2GuideFindingSpot: .information,
+        .co2GuideNoSpot: .information,
         // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
         .settingsDeviceID: .information,
         // Task b107: the callout beside the first box of the scan, once on this iPad.
