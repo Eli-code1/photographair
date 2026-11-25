@@ -43,4 +43,18 @@ final class TextRuleSlipsTests: XCTestCase {
         XCTAssertEqual(ConsentText.deviceWord(model: "iPad"), "iPad")
         XCTAssertEqual(ConsentText.deviceWord(model: "iPod touch"), "iPad", "anything else keeps the app's one name")
     }
+
+    /// The camera screen's message when a vent was gone says "vent", never "HVAC feature".
+    func testAVentThatIsGoneIsCalledAVent() async throws {
+        let store = InMemoryProjectStore()
+        let bundle = try await DemoClassroom.install(into: store)
+        let editor = AnnotationEditor(store: store, projectID: bundle.project.id, roomID: bundle.room.id)
+        do {
+            try await editor.deleteHVAC(id: UUID())
+            XCTFail("a vent that isn't there can't be deleted")
+        } catch let error as PersistenceError {
+            XCTAssertEqual(error, .invalidData(reason: "the vent could not be found."))
+            XCTAssertFalse(AnnotateSaveFailure.message(for: error).lowercased().contains("feature"))
+        }
+    }
 }

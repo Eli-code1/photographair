@@ -244,9 +244,11 @@ final class AppMessagesTests: XCTestCase {
     func testNoMessageUsesAWordThatOnlyTheAppUnderstands() {
         for message in AppMessage.allCases {
             for text in message.texts {
-                for word in ["tracking", "coordinate", "relocaliz", "\u{2014}", "\u{2013}"] {
+                for word in ["tracking", "coordinate", "relocaliz", "feature", "\u{2014}", "\u{2013}"] {
                     XCTAssertFalse(text.lowercased().contains(word), "\(message.rawValue): \"\(word)\" in: \(text)")
                 }
+                // Task 99 (audit PRES-13): "frame" in any form, as CLAUDE.md says ("frames" slipped past a check for "frame ").
+                XCTAssertNil(text.range(of: #"\bframe"#, options: [.regularExpression, .caseInsensitive]), "\(message.rawValue): \(text)")
             }
         }
     }

@@ -216,7 +216,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.rejectedHVACCandidates.firstIndex(where: { $0.id == id }) else {
-                throw Self.notFound("rejected candidate")
+                throw Self.notFound("vent marked as not a vent")
             }
             let restored = annotations.rejectedHVACCandidates.remove(at: index)
             try await persist(annotations)
@@ -230,7 +230,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.hvac.firstIndex(where: { $0.id == annotation.id }) else {
-                throw Self.notFound("HVAC feature")
+                throw Self.notFound("vent")
             }
             var updated = annotation
             VentDirectionStoredValues(vent: annotation).forType(annotation.type).apply(to: &updated)
@@ -248,7 +248,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
-                throw Self.notFound("HVAC feature")
+                throw Self.notFound("vent")
             }
             var hvac = annotations.hvac[index]
             // Audit PRES-5: only turned (the same place), nothing was placed, so the visit mark stays as it was.
@@ -271,7 +271,7 @@ extension AnnotationEditor {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
-                throw Self.notFound("HVAC feature")
+                throw Self.notFound("vent")
             }
             let removed = annotations.hvac.remove(at: index)
             // Audit ANNO-4: its reference picture goes with it; another vent's or a room photo stays.
