@@ -306,7 +306,7 @@ background, never a row of their own, and there is no button for the checks: the
 
 `PictureCheckReadiness.state` decides: nothing without an answer is ready; a people model the iPad gave up on for this
 launch says so (every picture without an answer stays on the iPad, as before); while a pass of the look ahead runs (or the
-people model loads) and a picture still has no answer, the place says "Checking"; a picture no check could read this
+people model loads, or failed and will be tried again) and a picture still has no answer, the place says "Checking"; a picture no check could read this
 launch (the file itself) says "couldn't check" (it stays, and Review Pictures marks it so at once, with no second try).
 When no pass runs, nothing would finish the count, so the place shows nothing and the screen looks at what is left as it
 always has.
@@ -328,14 +328,17 @@ failed load was final for the launch, and every picture of every pass counted as
 | No practice beside the camera | a load that hasn't begun reading the model file waits while a camera screen shows, and every load's practice prediction waits too (`CameraOffGate`, told by `RootView`). A model file already being read when a scan starts finishes beside the camera; only its practice waits (review of task 102) |
 | A check that waits for the model is not a picture no check could read | the people check throws `PeopleCheckNotReady`; the look ahead keeps no answer and looks again (`LookAheadResult.waitingForTheModel`), and only a file that can't be read counts in `failed` |
 | The places say "couldn't check" for the model only once the iPad gave up | `PicturePrecheckRule.peopleModelGaveUp`: Review Pictures' own try failed too, so never before anyone opened Review Pictures. While it loads or will be tried again, they say "Checking", and the 120 seconds a pass waits for the model no longer make anything "couldn't check" |
-| The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer as staying on this iPad, with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer |
+| The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer as staying on this iPad, with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer, whether the look ahead or the screen's own check gave it (`PictureReview.showsUnfinishedNotice`) |
 
 The checks start as early as they can (`PicturePrecheck`):
 
 - When the people model finishes its first load (`peopleModelLoaded`), a pass checks every waiting picture.
-- A pass waits for the model up to 120 seconds before its first picture; after that its people checks answer at once
-  that the model isn't ready, and those pictures are looked at again by the next pass (task 102), never counted as ones no
-  check could read. A pass that ends with such pictures after the model arrived starts another.
+- A pass waits for the model up to 120 seconds before its first picture, not counting the time a camera screen shows
+  (`ModelWaitClock`, review of task 102: a scan of a few minutes used up the wait while the practice held at the camera
+  gate); after that its people checks answer at once that the model isn't ready, and those pictures are looked at again
+  by the next pass, never counted as ones no check could read. The shortcut ends when the camera stops or the model
+  loads, and Review Pictures' own check never takes it (`answersAtOnceThatTheModelIsMissing`): it waits for the model, and
+  its 5 seconds free the grid. A pass that ends with such pictures after the model arrived starts another.
 - When a place that opens Review Pictures shows with a picture still without an answer (`someoneWaits`), it asks for a
   pass, once per showing; that room comes first, and while someone waits only a camera screen holds the pass (Low Power
   Mode and a warm iPad don't, as on the screen itself, which always looked then).
