@@ -281,6 +281,8 @@ public enum HVACCandidateText {
     public static let loadFailedMessage = "Couldn't load the possible vents. Your project is still saved, and you can still add vents by hand."
     public static let detectionStoppedMessage = "Finding vents has stopped, but you can still add them by hand."
     public static let detectionPausedMessage = "Finding vents is paused because the saved samplers and vents couldn't be read."
+    /// Review of task 96, L1: hvac-candidates.json, not the samplers and vents, couldn't be read (audit PIPE-6).
+    public static let listUnreadableMessage = "Finding vents is paused because the list of possible vents couldn't be read. You can still add vents by hand."
     // Spec §139, verbatim.
     public static let emptyTitle = "No vents were found."
     public static let emptyMessage = "You can add them by hand."

@@ -318,7 +318,7 @@ final class HVACDetectionPipeline {
                 AppLog.record("hvac", "vent search not started: hvac-candidates.json could not be read")
                 guard generation == runGeneration else { return false }
                 stop()
-                lastError = HVACCandidateText.detectionPausedMessage
+                lastError = HVACCandidateText.listUnreadableMessage
                 return false
             }
         }
