@@ -22,6 +22,9 @@ final class HVACCandidateReviewModel {
     private(set) var confirmIsBlocked = true
     /// The candidate whose confirm or reject is being saved, so its buttons cannot be tapped twice.
     private(set) var savingCandidateID: UUID?
+    /// Bug hunt 9: counts every Vent, Not a Vent and Bring Back, so a refresh that read the list before one of them
+    /// does not put back a row that was just answered.
+    @ObservationIgnored private var answersGiven = 0
     var errorMessage: String?
     /// Thumbnails by candidate. A candidate missing here has none (older data).
     private(set) var pictures: [UUID: HVACCandidatePicture] = [:]
@@ -150,14 +153,20 @@ final class HVACCandidateReviewModel {
     /// not checked again here (the scan flow runs its own check on that screen).
     func refreshCandidates() async {
         guard state == .loaded, savingCandidateID == nil else { return }
+        let answeredBefore = answersGiven
         do {
             let candidates = try await pipeline.loadCandidates(projectID: projectID, roomID: roomID)
             // Read from the file again, so a save here never writes an older copy of the room.
-            annotations = try await editor.load()
+            let loaded = try await editor.load()
             let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
-            dismissedCandidates = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
-            scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
+            let dismissed = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
+            let marks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
             let tappedSetAside = await pipeline.markedSetAside(markedIDs, projectID: projectID, roomID: roomID)
+            // Bug hunt 9: an answer given while this read ran makes it stale; the next refresh reads again.
+            guard savingCandidateID == nil, answersGiven == answeredBefore else { return }
+            annotations = loaded
+            dismissedCandidates = dismissed
+            scanMarks = marks
             let next = buildList(HVACCandidate.addingThumbnailFacts(to: candidates + tappedSetAside, from: sources.values.map(\.info)))
             guard next != list else { return }
             list = next
@@ -182,7 +191,8 @@ final class HVACCandidateReviewModel {
         if let confirmGate, confirmGate.refusal(confirmGate.token()) != nil { return }
         for kept in HVACScanMarks.keptAsTheyWere(list, marks: scanMarks) {
             AppLog.record("hvac", "marked vent kept as it was candidate=\(kept.row.id.uuidString.prefix(8)) answer=\(kept.airAnswer?.rawValue ?? "none") type=\(kept.type.rawValue)")
-            _ = await confirm(kept.row, type: kept.type, airAnswer: kept.airAnswer, direction: .none, shownSuggestion: nil)
+            // Bug hunt 10: an answer given in the chooser during the scan is recorded as given then.
+            _ = await confirm(kept.row, type: kept.type, airAnswer: kept.airAnswer, direction: .none, shownSuggestion: nil, answeredDuringScan: kept.airAnswer != nil)
         }
     }
 
@@ -213,7 +223,7 @@ final class HVACCandidateReviewModel {
 
     /// Returns true when the HVAC feature was saved. `shownSuggestion` is the suggestion that was
     /// on screen when Save was tapped; it is recorded with the type the person saved.
-    func confirm(_ row: HVACCandidateRow, type: HVACType, airAnswer: VentAirAnswer? = nil, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
+    func confirm(_ row: HVACCandidateRow, type: HVACType, airAnswer: VentAirAnswer? = nil, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil, answeredDuringScan: Bool = false) async -> Bool {
         let isMarked = scanMarks.contains { $0.candidateID == row.id }
         guard HVACScanMarks.maySave(isMarkedDuringScan: isMarked, placingAllowed: !confirmIsBlocked),
               savingCandidateID == nil, row.rejectedBefore == nil else { return false }
@@ -225,7 +235,14 @@ final class HVACCandidateReviewModel {
             return false
         }
         savingCandidateID = row.id
+        answersGiven += 1
         defer { savingCandidateID = nil }
+        // Bug hunt 9: a candidate a vent was already saved from is not saved again (a stale row, a second tap).
+        if let already = await editor.current.ventSaved(fromCandidate: row.id) {
+            AppLog.record("hvac", "candidate already saved candidate=\(row.id.uuidString.prefix(8)) vent=\(already.id.uuidString.prefix(8))")
+            await removeFromList(row.id)
+            return false
+        }
         let now = Date()
         do {
             #if DEBUG
@@ -263,7 +280,7 @@ final class HVACCandidateReviewModel {
             errorMessage = HVACCandidateText.saveFailedMessage
             return false
         }
-        let entry = HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now)
+        let entry = HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now, duringScan: answeredDuringScan)
         // Task 62: before the candidate's own picture goes away with it.
         await pipeline.keepAnsweredPicture(of: entry)
         await pipeline.resolve(row, as: .confirmed(type), projectID: projectID, roomID: roomID, at: now)
@@ -285,6 +302,7 @@ final class HVACCandidateReviewModel {
     func reject(_ row: HVACCandidateRow) async -> Bool {
         guard savingCandidateID == nil, row.rejectedBefore == nil else { return false }
         savingCandidateID = row.id
+        answersGiven += 1
         defer { savingCandidateID = nil }
         let now = Date()
         // Task b119: the row keeps its place and its picture, crossed out.
@@ -317,6 +335,7 @@ final class HVACCandidateReviewModel {
     func bringBack(_ row: HVACCandidateRow) async -> Bool {
         guard savingCandidateID == nil, let rejectionID = row.rejectedBefore else { return false }
         savingCandidateID = row.id
+        answersGiven += 1
         defer { savingCandidateID = nil }
         let candidate: HVACCandidate
         do {
@@ -349,6 +368,7 @@ final class HVACCandidateReviewModel {
     func bringBackDismissed(_ row: HVACCandidateRow) async -> Bool {
         guard savingCandidateID == nil, dismissedCandidates.contains(where: { $0.id == row.id }) else { return false }
         savingCandidateID = row.id
+        answersGiven += 1
         defer { savingCandidateID = nil }
         await pipeline.bringBackDismissed(row.candidate, projectID: projectID, roomID: roomID)
         await answers.removeRejectionDuringScan(of: row.id)
