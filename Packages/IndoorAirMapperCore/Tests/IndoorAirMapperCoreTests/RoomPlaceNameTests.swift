@@ -89,6 +89,16 @@ final class RoomPlaceNameTests: XCTestCase {
 
     // MARK: When the iPad asks Apple
 
+    /// Review of task 90, item 7: the person turned location off for the app, so saved locations don't go either.
+    func testOnlyALaunchThatMayUseTheLocationNowAsksApple() {
+        XCTAssertTrue(RoomPlaceName.mayLookUp(mode: .live, permission: .allowed))
+        for permission in [LocationPermission.denied, .restricted, .notDetermined] {
+            XCTAssertFalse(RoomPlaceName.mayLookUp(mode: .live, permission: permission), "\(permission)")
+        }
+        XCTAssertFalse(RoomPlaceName.mayLookUp(mode: .off, permission: .allowed))
+        XCTAssertTrue(RoomPlaceName.mayLookUp(mode: .fixed("Main St, Madison"), permission: .denied), "UI tests never reach Apple")
+    }
+
     func testOnlyARoomWithALocationAndNoNameIsLookedUp() {
         XCTAssertFalse(RoomPlaceName.needsLookup(nil), "no location: nothing goes to Apple")
         XCTAssertTrue(RoomPlaceName.needsLookup(fix()))

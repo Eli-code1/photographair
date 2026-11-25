@@ -27,7 +27,8 @@ final class RoomPlaceNamer {
 
     /// The room's location with its new name, or nil when nothing changed (no lookup due, no name, offline).
     func nameIfNeeded(store: any ProjectStoring, projectID: UUID, roomID: UUID, location: RoomLocation?) async -> RoomLocation? {
-        guard mode != .off, let location, RoomPlaceName.needsLookup(location) else { return nil }
+        guard let location, RoomPlaceName.needsLookup(location),
+              RoomPlaceName.mayLookUp(mode: mode, permission: RoomLocationRecorder.shared.permission) else { return nil }
         if let task = running[roomID] { return await task.value }
         guard attempts.mayStart(roomID: roomID, location: location) else { return nil }
         let task = Task { [mode] () -> RoomLocation? in

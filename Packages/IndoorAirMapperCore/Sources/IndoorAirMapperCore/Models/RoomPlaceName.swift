@@ -39,6 +39,16 @@ public enum RoomPlaceName {
         location.isApproximate ? PlaceNameParts(town: parts.town) : parts
     }
 
+    /// Review of task 90, item 7: a launch asks Apple only while the person lets the app use the location now, so
+    /// turning it off in the iPad's Settings also stops saved locations going to Apple. UI tests' fixed name asks no one.
+    public static func mayLookUp(mode: PlaceNameMode, permission: LocationPermission) -> Bool {
+        switch mode {
+        case .off: false
+        case .fixed: true
+        case .live: permission == .allowed
+        }
+    }
+
     /// Only a room with a saved location and no name yet is looked up; a room without a location never is.
     public static func needsLookup(_ location: RoomLocation?) -> Bool {
         guard let location else { return false }
