@@ -60,6 +60,10 @@ case "$MODE" in
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -derivedDataPath .derivedData-photographair build
     ;;
   archive)
+    # Audit APP-11: the last archive goes aside first, so a failed archive leaves nothing at the path the upload reads.
+    if [ -d build/PhotographAir.xcarchive ]; then
+      mv build/PhotographAir.xcarchive "build/PhotographAir-before-$(date +%Y%m%d-%H%M%S).xcarchive"
+    fi
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -configuration Release -archivePath build/PhotographAir.xcarchive archive
     ;;
 esac

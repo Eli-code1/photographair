@@ -13,6 +13,8 @@ case "$MODE" in
   *) echo "Usage: $0 [testflight-internal|app-store]" >&2; exit 2 ;;
 esac
 [ "$#" -le 1 ] || { echo "Usage: $0 [testflight-internal|app-store]" >&2; exit 2; }
+# Audit APP-11: the yes is a person's at the keyboard, never a pipe's (agents share this Mac).
+[ -t 0 ] || { echo "Run this at a keyboard: the question below can't be answered by a pipe. Nothing was sent." >&2; exit 1; }
 [ -d build/PhotographAir.xcarchive ] || { echo "No archive. Run Scripts/build-photographair.sh archive <build number> first." >&2; exit 1; }
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" build/PhotographAir.xcarchive/Info.plist)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" build/PhotographAir.xcarchive/Info.plist)
