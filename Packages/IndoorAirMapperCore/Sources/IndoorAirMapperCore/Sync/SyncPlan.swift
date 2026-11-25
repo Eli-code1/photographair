@@ -97,7 +97,7 @@ public struct SyncPlan: Sendable {
     /// Task 88 (code audit APP-3, SYNC-13): the made up demo project stays on the iPad (`isTheDemo`), unless
     /// `includesTheDemo` (the check against the lab sends it on purpose, in a store of its own).
     public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook(), onlyCheckedPictures: Bool = false,
-                            includesTheDemo: Bool = false) async throws -> SyncPlan {
+                            includesTheDemo: Bool = false, hashes: PictureHashCache? = nil) async throws -> SyncPlan {
         let summaries = try await store.listProjects().sorted {
             ($0.project.createdAt, $0.project.id.uuidString) < ($1.project.createdAt, $1.project.id.uuidString)
         }
@@ -131,7 +131,7 @@ public struct SyncPlan: Sendable {
                     continue
                 }
                 let roomID = room.room.id
-                var manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
+                var manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID, hashes: hashes) }.value
                 var keptBack = 0
                 if onlyCheckedPictures {
                     (manifest, keptBack) = SyncPeopleFilter.apply(manifest, directory: directory)
@@ -155,7 +155,7 @@ public struct SyncPlan: Sendable {
             }
             // A project without a room has nothing to send yet (as before the store could name its folder).
             guard hadRoom else { continue }
-            var manifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID) }.value
+            var manifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID, hashes: hashes) }.value
             if SyncOffMarks.projectHold(projectDirectory: projectDirectory) == .details {
                 held.projectDetails += 1
                 manifest = []

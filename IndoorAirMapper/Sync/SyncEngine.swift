@@ -158,6 +158,9 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private let checkMode: Bool
     /// Task 88 (code audit APP-3): the made up demo project goes only to the lab check and the UI tests' stub.
     @ObservationIgnored var sendsTheDemo = false
+    /// Task 94 (code audit SYNC-16): each file's hash by its size and change date, for the launch, so a run with nothing
+    /// new doesn't read every picture, map and model again.
+    @ObservationIgnored private let fileHashes = PictureHashCache()
     /// Task 90: what the last run left, kept between launches for the refresh task.
     @ObservationIgnored private(set) var workLeft: SyncWorkLeft
     /// Task 90: asks iOS for the processing task, or takes the request back; and the refresh task.
@@ -809,7 +812,7 @@ struct SyncDeviceFacts: Sendable {
         await uploads?.ready()
         // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
         // so none with people in it leaves the iPad (`SyncPeopleFilter`).
-        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true, includesTheDemo: sendsTheDemo)
+        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true, includesTheDemo: sendsTheDemo, hashes: fileHashes)
         if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
         let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
         if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
