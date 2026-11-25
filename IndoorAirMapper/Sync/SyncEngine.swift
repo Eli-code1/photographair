@@ -114,6 +114,8 @@ struct SyncDeviceFacts: Sendable {
     var deviceID: String { device.deviceID }
     @ObservationIgnored private let conditions: SyncConditionsSource
     @ObservationIgnored private var deviceRowSentAt: Date?
+    /// Task 94 (code audit SYNC-14): the iPad ID the Devices row was sent for.
+    @ObservationIgnored private var deviceRowSentFor: String?
     @ObservationIgnored private var filesLeft = 0
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var runAgain = false
@@ -156,6 +158,9 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private let checkMode: Bool
     /// Task 88 (code audit APP-3): the made up demo project goes only to the lab check and the UI tests' stub.
     @ObservationIgnored var sendsTheDemo = false
+    /// Task 94 (code audit SYNC-16): each file's hash by its size and change date, for the launch, so a run with nothing
+    /// new doesn't read every picture, map and model again.
+    @ObservationIgnored private let fileHashes = PictureHashCache()
     /// Task 90: what the last run left, kept between launches for the refresh task.
     @ObservationIgnored private(set) var workLeft: SyncWorkLeft
     /// Task 90: asks iOS for the processing task, or takes the request back; and the refresh task.
@@ -212,6 +217,7 @@ struct SyncDeviceFacts: Sendable {
         paused = saved.paused
         lastSentAt = saved.lastSentAt
         deviceRowSentAt = saved.deviceRowSentAt
+        deviceRowSentFor = saved.deviceRowSentFor
         workLeft = saved.workLeft
         consent = saved.consent
         offState = saved.offState
@@ -617,11 +623,6 @@ struct SyncDeviceFacts: Sendable {
         }
     }
 
-    /// The Settings row: at once, also on cellular or a low battery. Not while paused.
-    func syncNow() {
-        run(reason: "sync now", force: true)
-    }
-
     private func kick(reason: String) {
         guard !checkMode, currentHold() == nil else { return }
         run(reason: reason)
@@ -657,7 +658,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func persist() {
-        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft, consent: consent, offState: offState))
+        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, deviceRowSentFor: deviceRowSentFor, workLeft: workLeft, consent: consent, offState: offState))
     }
 
     func run(reason: String, force: Bool = false) {
@@ -806,7 +807,7 @@ struct SyncDeviceFacts: Sendable {
         await uploads?.ready()
         // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
         // so none with people in it leaves the iPad (`SyncPeopleFilter`).
-        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true, includesTheDemo: sendsTheDemo)
+        let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true, includesTheDemo: sendsTheDemo, hashes: fileHashes)
         if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
         let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
         if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
@@ -1079,12 +1080,14 @@ struct SyncDeviceFacts: Sendable {
         record.recordRows(of: .projectVersions, sourceHash: hash)
     }
 
-    /// The Devices row, once per iPad: appended on the first run with a key. A duplicate is done.
+    /// The Devices row, once per iPad: appended on the first run with a key. A duplicate is done. Task 94 (code audit
+    /// SYNC-14): once per iPad ID, so a backup restored onto another iPad sends a row for its new ID.
     private func ensureDeviceRow(_ client: LabKeyClient) async throws {
-        guard deviceRowSentAt == nil else { return }
+        guard SyncRows.devicesRowDue(sentFor: deviceRowSentFor, deviceID: device.deviceID) else { return }
         let row = SyncRows.deviceRow(deviceID: device.deviceID, name: device.name, model: device.model, appBuild: device.appBuild, enrolledOn: Date())
         guard try await insert(client, .devices, [row]) else { return }
         deviceRowSentAt = Date()
+        deviceRowSentFor = device.deviceID
         persist()
         AppLog.record("sync", "device row appended")
     }

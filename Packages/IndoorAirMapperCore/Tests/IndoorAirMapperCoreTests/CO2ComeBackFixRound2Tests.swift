@@ -154,10 +154,14 @@ final class CO2ComeBackFixRound2Tests: XCTestCase {
         let kept = flat.indices.map { (time: at(Double($0)), ppm: noise.noisy(flat[$0])) }
         let medians = CO2AirRules.runningMedians(kept.map(\.ppm))
         let clock = Date()
+        let cpu = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         _ = CO2FallFinder.comeBack(after: at(0), kept: kept, medians: medians)
+        let cpuSeconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpu) / 1e9
         let seconds = Date().timeIntervalSince(clock)
         let referenceClock = Date()
+        let referenceCPU = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         _ = UpturnReference.reference(after: at(0), kept: kept, medians: medians)
+        let referenceCPUSeconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - referenceCPU) / 1e9
         let referenceSeconds = Date().timeIntervalSince(referenceClock)
         // Several falls: 6 hours occupied, then 6 hours empty, six times.
         let cycles = (0..<minutes).map { minute -> Double in
@@ -170,10 +174,15 @@ final class CO2ComeBackFixRound2Tests: XCTestCase {
         let manyClock = Date()
         for leaving in stride(from: 360, to: minutes, by: 720) { _ = CO2FallFinder.comeBack(after: at(Double(leaving)), kept: cycled, medians: cycledMedians) }
         let manySeconds = Date().timeIntervalSince(manyClock)
-        print(String(format: "B92 FIX2 3-day reading: %.3f s for one fall and 3 days of bottom (fix round 1's: %.3f s); %.3f s for the six falls of a 6-hour cycle",
-                     seconds, referenceSeconds, manySeconds))
-        // Held against fix round 1's code on the same readings, so a loaded Mac slows both alike.
-        XCTAssertLessThan(seconds, referenceSeconds / 3)
-        XCTAssertLessThan(manySeconds, 2)
+        print(String(format: "B92 FIX2 3-day reading: %.3f s for one fall and 3 days of bottom (fix round 1's: %.3f s; computing %.3f s against %.3f s); %.3f s for the six falls of a 6-hour cycle",
+                     seconds, referenceSeconds, cpuSeconds, referenceCPUSeconds, manySeconds))
+        // Audit TEST-12: the two were timed at different moments, so a load between them could fail this with nothing
+        // wrong. The times are printed; only a runaway fails.
+        XCTAssertLessThan(seconds, 120)
+        XCTAssertLessThan(manySeconds, 120)
+        // Review 2's note: a loose check against fix round 1's code that load can't fail, on the time this thread spent
+        // computing (which a busy Mac doesn't stretch, as SamplerPlacementAdvisorTests reads it): the search is at
+        // least no slower than fix round 1's, where it was over 3 times faster. A small floor keeps two tiny times apart.
+        XCTAssertLessThan(cpuSeconds, max(referenceCPUSeconds, 0.05), "the come-back search is slower than fix round 1's")
     }
 }

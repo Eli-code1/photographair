@@ -93,7 +93,8 @@ public struct CO2ReadingKey: Hashable, Sendable {
 }
 
 /// Task 82: the per room file `co2-readings.csv`. Append only: a reading, once in the file, stays;
-/// a reading with the sensor and the second of one already there is not written again. Rows are
+/// a reading with the sensor and the second of one already there is not written again, except one with CO2 over one
+/// without (review of task 92, M3). Rows are
 /// in the order they were added, so a reader who wants time order sorts by the first column.
 ///
 /// Columns: time (ISO 8601, UTC, whole seconds), co2_ppm (whole number), temperature_c (two
@@ -168,11 +169,17 @@ public enum CO2ReadingsFile {
 
     /// The readings of `new` that `existing` does not have, by sensor and second, in their order,
     /// without repeats among themselves. This is what an append writes.
+    /// Review of task 92, M3: a row without CO2 doesn't keep out a row with CO2 of the same sensor and second (a
+    /// download that came back short in build 96, then a whole one); `CO2ReadingsJoin.joined` keeps the one with CO2.
     public static func additions(to existing: [CO2Reading], adding new: [CO2Reading]) -> [CO2Reading] {
         var seen = Set(existing.map(\.key))
+        var seenWithCO2 = Set(existing.filter { $0.co2PPM != nil }.map(\.key))
         var result: [CO2Reading] = []
-        for reading in new where !seen.contains(reading.key) {
+        for reading in new {
+            let held = reading.co2PPM == nil ? seen.contains(reading.key) : seenWithCO2.contains(reading.key)
+            guard !held else { continue }
             seen.insert(reading.key)
+            if reading.co2PPM != nil { seenWithCO2.insert(reading.key) }
             result.append(reading)
         }
         return result
@@ -192,18 +199,37 @@ public enum CO2ReadingsFile {
     /// lose everything after the cut.
     @discardableResult
     public static func append(_ new: [CO2Reading], to directory: URL) throws -> Int {
-        let existing = try load(from: directory)
-        let added = additions(to: existing, adding: new)
-        guard !added.isEmpty || !FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return 0 }
-        try FileStore().writeAtomically(data: Data(csv(existing + added).utf8), to: directory.appendingPathComponent(fileName))
-        return added.count
+        try appending(new, to: directory).added
     }
 
-    static func timeText(_ date: Date) -> String {
+    /// Audit CO2UI-6: `append` that also hands back every reading the file now holds, so the caller doesn't read
+    /// the file again.
+    public static func appending(_ new: [CO2Reading], to directory: URL) throws -> (added: Int, all: [CO2Reading]) {
+        let url = directory.appendingPathComponent(fileName)
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        let text = exists ? String(decoding: try Data(contentsOf: url), as: UTF8.self) : ""
+        let existing = parse(text)
+        let added = additions(to: existing, adding: new)
+        guard !added.isEmpty || !exists else { return (0, existing) }
+        // Audit SENS-7: the file's own text with the new lines after it, so a row this build can't read stays as it was.
+        let written = exists && !text.isEmpty
+            ? text + (text.hasSuffix(lineEnding) || text.hasSuffix("\n") ? "" : lineEnding) + added.map(line).map { $0 + lineEnding }.joined()
+            : csv(added)
+        try FileStore().writeAtomically(data: Data(written.utf8), to: url)
+        return (added.count, existing + added)
+    }
+
+    /// Audit CO2UI-6: one formatter for every line (one per line cost thousands a minute). ISO8601DateFormatter is
+    /// safe to share between threads.
+    nonisolated(unsafe) private static let timeFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         formatter.timeZone = TimeZone(identifier: "UTC")
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    static func timeText(_ date: Date) -> String {
+        timeFormatter.string(from: date)
     }
 
     private static func number(_ value: Double?, decimals: Int) -> String {
@@ -253,10 +279,15 @@ enum CSVFields {
         return fields
     }
 
-    static func date(_ text: String) -> Date? {
+    /// Audit CO2UI-6: shared, as `CO2ReadingsFile.timeText`'s.
+    nonisolated(unsafe) private static let dateFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: text)
+        return formatter
+    }()
+
+    static func date(_ text: String) -> Date? {
+        dateFormatter.date(from: text)
     }
 
     static func double(_ text: String) -> Double? {
@@ -272,14 +303,25 @@ public enum CO2ReadingsJoin {
     public static let sameMeasurementSeconds: TimeInterval = 30
 
     /// The series, oldest first: every reading of the log, and the readings seen in passing that
-    /// no reading of the log is within 30 seconds of.
+    /// no reading of the log is within 30 seconds of. Audit H5: a reading of the log without CO2
+    /// gives way to the same reading of a later download with its CO2.
     public static func joined(_ readings: [CO2Reading]) -> [CO2Reading] {
         let sorted = readings.sorted { $0.time < $1.time }
-        let history = sorted.filter { $0.source == .history }
-        let live = sorted.filter { $0.source == .live }
-        let kept = live.filter { reading in
-            !history.contains { $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
+        let allHistory = sorted.filter { $0.source == .history }
+        // Review of task 92, L7: the log's times with CO2, per sensor, sorted, so each reading is looked up, not compared
+        // with all the others (a build 96 file can hold thousands of rows without CO2).
+        var withCO2: [String: [TimeInterval]] = [:]
+        for reading in allHistory where reading.co2PPM != nil {
+            withCO2[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970)
         }
+        func hasCO2Reading(near reading: CO2Reading) -> Bool {
+            guard let times = withCO2[reading.sensorID] else { return false }
+            return hasTime(near: reading.time.timeIntervalSince1970, in: times)
+        }
+        let history = allHistory.filter { $0.co2PPM != nil || !hasCO2Reading(near: $0) }
+        let live = sorted.filter { $0.source == .live }
+        // Review of task 92, L6: only a log reading with CO2 hides the same measurement seen in passing.
+        let kept = live.filter { !hasCO2Reading(near: $0) }
         return (history + kept).sorted { $0.time < $1.time }
     }
 

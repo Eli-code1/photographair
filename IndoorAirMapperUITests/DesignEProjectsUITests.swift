@@ -9,7 +9,7 @@ final class DesignEProjectsUITests: XCTestCase {
 
     private func launch(demo: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"] + (demo ? ["-seedDemoProject"] : [])
+        app.launchArguments = ["-uiTestingTemporaryDiskStore"] + (demo ? ["-seedDemoProject"] : [])
         app.launch()
         return app
     }

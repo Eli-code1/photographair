@@ -221,6 +221,47 @@ final class CO2PageUITests: XCTestCase {
         return app
     }
 
+    /// Audit SENS-2, review 2 M3: a reading whose saved answer asks "Were more people in the room?" with 3 named, worked
+    /// out before the room's size changed (`-uiTestingCO2Seed people`). Opening its page works nothing out by itself,
+    /// so the question and the size line stay; a new count under the question then works it out again.
+    func testOpeningAReadingThatAsksAboutPeopleWorksNothingOutByItself() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2Seed", "people"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitUntilExists(timeout: 20))
+        card.tap()
+        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
+        room.tap()
+        let co2 = element("room.co2", in: app)
+        XCTAssertTrue(co2.waitUntilExists(timeout: 10))
+        scrollTo(co2, in: app)
+        co2.tap()
+        let reading = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(reading.waitUntilExists(timeout: 10))
+        scrollTo(reading, in: app)
+        reading.tap()
+
+        let question = element("co2.air.noRate", in: app)
+        XCTAssertTrue(question.waitUntilExists(timeout: 10))
+        XCTAssertTrue(question.label.hasPrefix("Were more people in the room?"), question.label)
+        let count = element("co2.air.morePeople.count", in: app)
+        XCTAssertTrue(count.exists)
+        XCTAssertTrue(count.label.contains("3") || (count.value as? String)?.contains("3") == true, count.label)
+        XCTAssertTrue(element("co2.air.stale", in: app).exists, "the room's size changed since it was worked out")
+        XCTAssertFalse(element("co2.air.peopleAtStart", in: app).exists, "one row for the count, under the question")
+        // Longer than the 1.5 s the page waits after a new count.
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "nothing starts by itself")], timeout: 3)
+        XCTAssertTrue(element("co2.air.stale", in: app).exists, "opening the page worked nothing out")
+        XCTAssertTrue(element("co2.air.noRate", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Working")).firstMatch.exists)
+
+        // A new count under the question works it out again, in the room's own size, so the size line goes.
+        count.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(timeout: 30) { !self.element("co2.air.stale", in: app).exists }, "a new count works it out again")
+    }
+
     /// Build 75: a sensor still reading in another room. The project's row says so, the sheet names
     /// the room, and stopping that one keeps its reading on its own page.
     func testASensorStillReadingInAnotherRoomIsStoppedAndKeptWhenStartingHere() {

@@ -20,6 +20,11 @@ public final class FlightRecorder: @unchecked Sendable {
     private var fileURL: URL?
     private var writtenBytes = 0
     private var isFull = false
+    /// Audit APP-8: the files of this launch so far (a full one goes on in a second, `filesPerLaunch` at most).
+    private var filesThisLaunch = 0
+    static let filesPerLaunch = 2
+    /// Audit APP-8: lines a failed write lost, said once a write works again.
+    private var lostLines = 0
 
     public init(maximumFileBytes: Int = 4_000_000) {
         self.maximumFileBytes = maximumFileBytes
@@ -44,6 +49,12 @@ public final class FlightRecorder: @unchecked Sendable {
     public func start(in directory: URL, now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
+        filesThisLaunch = 0
+        open(in: directory, now: now)
+    }
+
+    /// Opens a new file of this launch. The lock is held.
+    private func open(in directory: URL, now: Date) {
         let manager = FileManager.default
         do {
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -59,7 +70,8 @@ public final class FlightRecorder: @unchecked Sendable {
             fileURL = file
             writtenBytes = 0
             isFull = false
-            Self.removeOldFiles(in: directory)
+            filesThisLaunch += 1
+            Self.removeOldFiles(in: directory, keeping: name)
         } catch {
             handle = nil
         }
@@ -68,18 +80,50 @@ public final class FlightRecorder: @unchecked Sendable {
     public func record(_ category: String, _ message: String, now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        guard let handle, !isFull else { return }
+        guard handle != nil, !isFull else { return }
         var line = Self.line(category: category, message: message, now: now)
         if writtenBytes + line.utf8.count > maximumFileBytes {
+            let goesOn = filesThisLaunch < Self.filesPerLaunch
+            write(Self.line(category: "recorder", message: goesOn ? "file is full, this launch goes on in the next file" : "file is full, nothing more is recorded in this launch", now: now))
             isFull = true
-            line = Self.line(category: "recorder", message: "file is full, nothing more is recorded in this launch", now: now)
+            // Audit APP-8: a second file takes over, so a launch of days isn't silent after its first 4 MB.
+            guard goesOn, let directory = fileURL?.deletingLastPathComponent() else { return }
+            open(in: directory, now: now)
+            guard handle != nil else { return }
         }
+        let lost = lostLines
+        if lost > 0 {
+            line = Self.line(category: "recorder", message: "\(lost) lines were lost, a write failed", now: now) + line
+        }
+        // Review of task 93, F5: cleared only once the write that reports them worked.
+        if write(line), lost > 0 { lostLines -= lost }
+    }
+
+    /// Tests only: the next `count` writes fail as a full disk would.
+    func failNextWritesForTesting(_ count: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        failingWritesForTesting = count
+    }
+    private var failingWritesForTesting = 0
+
+    /// Writes a line to the open file. Audit APP-8: a failed write keeps the file open and counts the line, so one
+    /// failure (a full disk for a moment) doesn't silence the rest of the launch. The lock is held.
+    @discardableResult
+    private func write(_ line: String) -> Bool {
+        guard let handle else { return false }
         let data = Data(line.utf8)
         do {
+            if failingWritesForTesting > 0 {
+                failingWritesForTesting -= 1
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
             try handle.write(contentsOf: data)
             writtenBytes += data.count
+            return true
         } catch {
-            self.handle = nil
+            lostLines += 1
+            return false
         }
     }
 
@@ -91,12 +135,13 @@ public final class FlightRecorder: @unchecked Sendable {
         return "\(lineTime(now)) | \(category) | \(oneLine)\n"
     }
 
-    private static func removeOldFiles(in directory: URL) {
+    private static func removeOldFiles(in directory: URL, keeping current: String) {
         let manager = FileManager.default
         guard let names = try? manager.contentsOfDirectory(atPath: directory.path) else { return }
-        // The names carry the time of the launch, so sorting by name sorts by age.
-        let recordings = names.filter { $0.hasPrefix(filePrefix) && $0.hasSuffix(fileSuffix) }.sorted()
-        for name in recordings.dropLast(keptFileCount) {
+        // The names carry the time of the launch, so sorting by name sorts by age. Audit APP-7: the file just opened
+        // is never one of them, even when the clock was set back and older launches carry later names.
+        let recordings = names.filter { $0.hasPrefix(filePrefix) && $0.hasSuffix(fileSuffix) && $0 != current }.sorted()
+        for name in recordings.dropLast(keptFileCount - 1) {
             try? manager.removeItem(at: directory.appendingPathComponent(name))
         }
     }

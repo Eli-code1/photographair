@@ -223,6 +223,12 @@ function parseDate(v) {
 function day(d) { return d ? d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : ""; }
 function dayTime(d) { return d ? d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
 function shortId(id) { return String(id || "").slice(0, 8); }
+// Task 94 (code audit APP-4): iPadOS gives the app the model word ("iPad"), not the iPad's own name, so every iPad
+// would read alike; the short ID always follows, so two iPads can be told apart.
+function deviceLabel(room) {
+  if (!room.device) return room.deviceName || null;
+  return (room.deviceName || "iPad") + " " + shortId(room.device);
+}
 function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 async function pool(items, size, fn) {
   let i = 0;
@@ -517,7 +523,7 @@ function renderList() {
     if (room.samplerCount != null) counts.push(el("span", { style: "margin-left:10px" }, [el("span", { class: "dot", style: "background:var(--sampler)" }), plural(room.samplerCount, "sampler", "samplers")]));
     return el("button", { class: "room-item", role: "listitem", "aria-current": state.current === room ? "true" : "false", onclick: () => openRoom(room) }, [
       el("div", { class: "name", text: room.name || "Room " + shortId(room.id) }),
-      el("div", { class: "meta", text: [room.projectName || (room.project ? "Project " + shortId(room.project) : null), room.deviceName || (room.device ? "iPad " + shortId(room.device) : null)].filter(Boolean).join(", ") }),
+      el("div", { class: "meta", text: [room.projectName || (room.project ? "Project " + shortId(room.project) : null), deviceLabel(room)].filter(Boolean).join(", ") }),
       el("div", { class: "meta", text: room.scannedAt ? "Scanned " + day(room.scannedAt) : (room.loaded ? "Not scanned" : "") }),
       counts.length ? el("div", { class: "counts" }, counts) : null
     ]);
@@ -1721,7 +1727,7 @@ async function openRoom(room, opts) {
   page.append(el("button", { class: "btn back", text: "All rooms", onclick: () => { state.current = null; $app.classList.remove("has-room"); renderList(); } }));
   page.append(el("div", { class: "room-head" }, [
     el("h2", { text: room.name || "Room " + shortId(room.id) }),
-    el("span", { class: "sub", text: [room.projectName, room.deviceName || (room.device ? "iPad " + shortId(room.device) : null)].filter(Boolean).join(", ") })
+    el("span", { class: "sub", text: [room.projectName, deviceLabel(room)].filter(Boolean).join(", ") })
   ]));
   const chips = [];
   if (info) {

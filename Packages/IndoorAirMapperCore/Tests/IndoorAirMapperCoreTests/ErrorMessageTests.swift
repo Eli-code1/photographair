@@ -22,7 +22,25 @@ final class ErrorMessageTests: XCTestCase {
             ExportError.failedToExportRoom(roomName: "214"),
             ExportError.failedToCreateArchive(reason: "disk full"),
             ExportError.validationFailed(details: ["annotations.json failed validation."]),
+            ExportError.projectTooLarge,
+            ExportError.roomFileUnreadable(roomName: "214", file: "co2-sessions.json"),
         ]
+    }
+
+    /// Audit STORE-4: a project past what one ZIP file holds can't be exported however often it is tried, so the
+    /// message says what it is instead of "Try exporting again".
+    func testAProjectTooLargeForOneFileSaysSoAndDoesNotAskToTryAgain() throws {
+        let message = try XCTUnwrap(ExportError.projectTooLarge.errorDescription)
+        XCTAssertEqual(message, "This project is too large for one export file (a ZIP file holds at most 4 GB and 65,534 files). Your project is still saved, and Export 3D Models Only still works.")
+        XCTAssertEqual(ExportService.archiveError(for: ZipArchiveError.tooLarge("x")), .projectTooLarge)
+        XCTAssertEqual(ExportService.archiveError(for: ZipArchiveError.cannotWrite("x")), .failedToCreateArchive(reason: "the ZIP file could not be written"))
+    }
+
+    /// Audit STORE-5: any unreadable room file was "the room model", with "Try exporting again" for a file that
+    /// stays damaged however often it is tried.
+    func testAnUnreadableRoomFileIsNamedAndNotRetried() throws {
+        let message = try XCTUnwrap(ExportError.roomFileUnreadable(roomName: "Room 214", file: "co2-sessions.json").errorDescription)
+        XCTAssertEqual(message, "The export stopped because co2-sessions.json of Room 214 couldn't be read. Your project is still saved, and that file is still on the iPad.")
     }
 
     func testRaycastMissedUsesSpecText() throws {

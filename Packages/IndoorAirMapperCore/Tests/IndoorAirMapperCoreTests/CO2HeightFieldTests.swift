@@ -150,4 +150,17 @@ final class CO2HeightFieldTests: XCTestCase {
         field.choseNotPlaced()
         XCTAssertEqual(field, CO2HeightField())
     }
+
+    /// Audit CO2UI-14: a height the box can't read ("1.2 m", "4 ft", "120") was dropped without a word.
+    func testAHeightTheBoxCannotReadSaysSo() {
+        var field = CO2HeightField()
+        XCTAssertNil(field.issue, "an empty box is no height, not an issue")
+        for text in ["1.2 m", "4 ft", "120", "1.5.2"] {
+            field.edited(to: text)
+            XCTAssertEqual(field.issue, CO2SessionText.heightNotRead, text)
+        }
+        field.edited(to: "1,2")
+        XCTAssertNil(field.issue)
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.heightNotRead))
+    }
 }

@@ -33,3 +33,13 @@ public struct AnnotateFramePresentation: Equatable, Sendable {
         showsTryAgain = !state.isFrameVerified && state.offersTryAgain && !state.isVerifyingFrame && !state.hasGivenUp
     }
 }
+
+/// Audit H9: what the iPad losing its place does to the marker tapped on the camera screen.
+public enum AnnotateSelectionRule {
+    /// A marker the person can no longer see doesn't stay selected for Move, Rotate or Delete. The one whose Edit
+    /// sheet is open stays: the sheet is drawn from it (without it the form and what was typed went blank), and
+    /// typed fields need no confirmed position.
+    public static func keepsSelection(isFrameVerified: Bool, editSheetIsOpen: Bool) -> Bool {
+        isFrameVerified || editSheetIsOpen
+    }
+}

@@ -114,7 +114,9 @@ final class AirExchangeFixRound2Tests: XCTestCase {
             let text = line(reason) ?? ""
             XCTAssertFalse(text.contains(":"), "\(reason): \(text)")
             XCTAssertFalse(text.contains("everyone left"), "\(reason): \(text)")
-            XCTAssertFalse(text.contains("more people"), "\(reason): \(text)")
+            // Audit SENS-2, the owner's choice (2026-11-25): the one reason that asks about people, when the rise was far
+            // too big for the people named. No other reason suggests more people.
+            if reason != .morePeopleLikely { XCTAssertFalse(text.contains("more people"), "\(reason): \(text)") }
             XCTAssertLessThanOrEqual(text.count, 150, "\(reason): one line in the list where it can")
         }
     }

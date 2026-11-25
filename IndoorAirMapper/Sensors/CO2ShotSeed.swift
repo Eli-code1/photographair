@@ -34,6 +34,7 @@ import IndoorAirMapperCore
         case "exchange": builder.addNewAnswers()
         case "rough": builder.addRoughAnswer()
         case "falls": builder.addFalls()
+        case "people": builder.addPeopleQuestion()
         case "logs": builder.addLogCases()
         case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
         case "ten": builder.addRunning(minutesAgo: 12, lastReadingMinutesAgo: 0)
@@ -94,7 +95,7 @@ import IndoorAirMapperCore
             session.air = air(session)
             if let volume, let saved = session.air {
                 let worked = CO2AirExchange.result(session: session, minutes: minutes, air: saved, volumeCubicMeters: volume, placement: nil)
-                session.air?.exchange = CO2AirExchange.withRisk(worked, air: saved, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes))
+                session.air?.exchange = CO2AirExchange.withRisk(worked, air: saved, volumeCubicMeters: volume, hours: CO2AirExchange.exposureHours(air: saved, minutes: minutes) ?? CO2AirExchange.readingHours(minutes))
             }
             sessions.append(session)
         }
@@ -159,6 +160,22 @@ import IndoorAirMapperCore
                 air.riseAnswer = Self.result(Self.riseJSON)
                 air.roughAnswerUsed = false
                 return air
+            })
+        }
+
+        /// Audit SENS-2, review 2 M3: a class of 20 for 50 minutes in a 200 m3 room at 3 air changes an hour, with 3
+        /// named on the form, so the answer asks whether more people were in the room. Worked out in a room of 200 m3,
+        /// not the demo room's size, so the page also says the room's size has changed: opening it must not work the
+        /// answer out again by itself, which would take that line away.
+        mutating func addPeopleQuestion() {
+            addFinished(hoursAgo: 6, minutes: 300, ppm: { minute in
+                let steady = 20 * 0.0053e-3 * 60 / 200 * 1e6 / (3.0 / 60)
+                let inside = Double(min(max(minute - 40, 0), 50))
+                let excess = steady * (1 - exp(-inside / 20)) * (minute > 90 ? exp(-Double(minute - 90) / 20) : 1)
+                return 420 + Int(excess) + minute % 3
+            }, workOutIn: 200, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 3), .init(at: session.startedAt.addingTimeInterval(90 * 60), people: 0)],
+                              airCleanerRunning: false)
             })
         }
 

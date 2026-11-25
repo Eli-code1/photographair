@@ -156,6 +156,13 @@ public enum SyncRows {
         ]
     }
 
+    /// Task 94 (code audit SYNC-14): the Devices row goes again when the iPad's ID differs from the one it was sent for
+    /// (a backup restored onto another iPad brings the old settings along). A build that kept only a date sends once more;
+    /// the lab's key answers a second row for the same ID as already there.
+    public static func devicesRowDue(sentFor: String?, deviceID: String) -> Bool {
+        sentFor != deviceID
+    }
+
     public static func deviceRow(deviceID: String, name: String, model: String, appBuild: String, enrolledOn: Date) -> SyncRow {
         ["deviceID": .text(deviceID), "name": .text(name), "model": .text(model), "appBuild": .text(appBuild), "enrolledOn": .text(dateText(enrolledOn))]
     }

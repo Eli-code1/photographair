@@ -91,7 +91,7 @@ public enum CO2ReadingCoach {
         switch CO2AirRules.whyNot(minutes: minutes, volumeCubicMeters: volumeCubicMeters) {
         case .noRoomSize: return Assessment(look: .needsScan)
         case .tooFewReadings: return Assessment(look: .tooSoon)
-        case nil, .tooLittleChange, .noPeople, .airChangesTooClose, .airChangesNotPinned: break
+        case nil, .tooLittleChange, .noPeople, .airChangesTooClose, .airChangesNotPinned, .sensorInterval: break
         }
         // The whole log, screened once, as the answer reads it (b87 fix round 1, S2).
         let readings = CO2AirExchange.readings(minutes)

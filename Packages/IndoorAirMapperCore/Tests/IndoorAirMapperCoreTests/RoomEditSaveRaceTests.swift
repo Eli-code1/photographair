@@ -62,16 +62,66 @@ final class RoomEditSaveRaceTests: XCTestCase {
         XCTAssertEqual(after.updatedAt, start)
     }
 
-    func testAFormWithAnIssueSavesNothing() async throws {
+    /// Audit H10: one field the form can't read held back every other field, and leaving the screen lost them all.
+    func testAWrongOccupancyDoesNotHoldBackTheOtherFields() async throws {
+        let (store, room) = try await store()
+        let baseline = RoomMetadataFormValues(room: room)
+        var values = baseline
+        values.occupancyText = "20-25"
+        values.notes = "Kept for later"
+        values.doorState = .open
+        values.hvacOperatingState = .on
+        let saved = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        XCTAssertEqual(saved?.changed, true)
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.notes, "Kept for later")
+        XCTAssertEqual(after.doorState, .open)
+        XCTAssertEqual(after.hvacOperatingState, .on)
+        XCTAssertEqual(after.approximateOccupancy, room.approximateOccupancy, "only the field with the issue waits")
+        XCTAssertEqual(after.updatedAt, start)
+    }
+
+    func testAnEmptyNameKeepsTheNameItHadAndSavesTheRest() async throws {
         let (store, room) = try await store()
         let baseline = RoomMetadataFormValues(room: room)
         var values = baseline
         values.notes = "Kept for later"
         values.name = "  "
+        _ = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.name, "Room 214")
+        XCTAssertEqual(after.notes, "Kept for later")
+    }
+
+    func testAFormWhoseOnlyEditHasAnIssueDoesNotTouchTheStore() async throws {
+        let (store, room) = try await store()
+        let touched = Flag()
+        await store.setAnotherWriter { _ in touched.set() }
+        let baseline = RoomMetadataFormValues(room: room)
+        var values = baseline
+        values.occupancyText = "about 20"
         let saved = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: room.projectID, roomID: room.id, now: start)
         XCTAssertNil(saved)
+        XCTAssertFalse(touched.isSet, "no read or write of the room")
+    }
+
+    func testTheOccupancyIsSavedOnceItIsAWholeNumber() async throws {
+        let (store, room) = try await store()
+        let first = RoomMetadataFormValues(room: room)
+        var wrong = first
+        wrong.occupancyText = "20-25"
+        wrong.notes = "Two windows"
+        _ = try await RoomMetadataSaving.save(wrong, baseline: first, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        // The queue takes what was saved as the next baseline: the wrong text isn't in it (review M2).
+        let saved = RoomMetadataForm.savedValues(from: first, to: wrong)
+        XCTAssertEqual(saved.occupancyText, first.occupancyText)
+        XCTAssertEqual(saved.notes, "Two windows")
+        var right = wrong
+        right.occupancyText = "22"
+        _ = try await RoomMetadataSaving.save(right, baseline: saved, store: store, projectID: room.projectID, roomID: room.id, now: start)
         let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
-        XCTAssertEqual(after, room)
+        XCTAssertEqual(after.approximateOccupancy, 22)
+        XCTAssertEqual(after.notes, "Two windows")
     }
 
     func testAnUneditedFormWritesNothing() async throws {
@@ -150,6 +200,27 @@ final class RoomEditSaveRaceTests: XCTestCase {
         await final.value
         let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(after.notes, nextEdit.notes)
+    }
+
+    /// Review of task 92, M2: after a wrong occupancy and a door change, the door saved and the queue took the wrong
+    /// text as saved, so the next visit's reload replaced the form and the typed text was gone without a word.
+    @MainActor
+    func testAFieldWithAnIssueKeepsItsTypedTextThroughALaterReload() async throws {
+        let (store, room) = try await Self.makeFixture(start: start)
+        let baseline = RoomMetadataFormValues(room: room)
+        var typed = baseline
+        typed.occupancyText = "20-25"
+        typed.doorState = .open
+        let queue = RoomMetadataSaveQueue()
+        XCTAssertTrue(queue.acceptReload(baseline, showing: nil, startingAt: queue.revision))
+        let write: RoomMetadataSaveQueue.Write = { [start] values, previous in
+            (try? await RoomMetadataSaving.save(values, baseline: previous, store: store, projectID: room.projectID, roomID: room.id, now: start)) != nil
+        }
+        await queue.flush(typed, write: write)?.value
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.doorState, .open)
+        XCTAssertFalse(queue.acceptReload(RoomMetadataFormValues(room: after), showing: typed, startingAt: queue.revision),
+                       "the form still holds text that isn't saved, so a reload doesn't replace it")
     }
 
     @MainActor

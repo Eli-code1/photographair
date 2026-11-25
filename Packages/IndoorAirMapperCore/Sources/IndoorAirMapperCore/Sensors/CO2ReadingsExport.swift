@@ -19,7 +19,7 @@ enum CO2ReadingsExport {
             return (fileName, Data(CO2ReadingsFile.upgraded(String(decoding: data, as: UTF8.self)).utf8))
         } catch {
             AppLog.export.error("Room \(room.id.uuidString, privacy: .public): co2-readings.csv could not be read")
-            throw ExportError.failedToExportRoom(roomName: room.name)
+            throw ExportError.roomFileUnreadable(roomName: room.name, file: fileName)
         }
     }
 
@@ -34,7 +34,7 @@ enum CO2ReadingsExport {
             return (name, try CO2SessionsFile.data(try CO2SessionsFile.load(from: directory)))
         } catch {
             AppLog.export.error("Room \(room.id.uuidString, privacy: .public): co2-sessions.json could not be read")
-            throw ExportError.failedToExportRoom(roomName: room.name)
+            throw ExportError.roomFileUnreadable(roomName: room.name, file: name)
         }
     }
 
@@ -47,7 +47,7 @@ enum CO2ReadingsExport {
                 return (name, try Data(contentsOf: directory.appendingPathComponent(name)))
             } catch {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(name, privacy: .public) could not be read")
-                throw ExportError.failedToExportRoom(roomName: room.name)
+                throw ExportError.roomFileUnreadable(roomName: room.name, file: name)
             }
         }
     }

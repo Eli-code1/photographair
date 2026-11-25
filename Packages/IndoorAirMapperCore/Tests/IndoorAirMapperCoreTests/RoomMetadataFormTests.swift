@@ -81,7 +81,8 @@ final class RoomMetadataFormTests: XCTestCase {
     }
 
     func testIssueMessagesArePlainLanguage() {
-        XCTAssertEqual(RoomMetadataForm.message(for: .nameRequired), "Enter a room name. Other changes are saved once the room has a name.")
+        // Audit H10: other fields no longer wait on the name.
+        XCTAssertEqual(RoomMetadataForm.message(for: .nameRequired), "Enter a room name. Until then the room keeps the name it had.")
         XCTAssertEqual(RoomMetadataForm.message(for: .occupancyNotAWholeNumber), "Enter the approximate number of occupants as a whole number, for example 24.")
     }
 

@@ -33,12 +33,15 @@ extension FeatureFlagSnapshot: Codable {
     /// unknown key anywhere is ignored: it is simply never looked up. The `flags` key itself is
     /// required (its absence means this is the pre-snapshot bare `FeatureFlags` document, which
     /// `FeatureFlagSnapshot.decode(_:)` must also turn into `nil` so the caller falls back to
-    /// `decodeLegacyFlags(_:)` instead of quietly losing every stored flag). A `schemaVersion` this
-    /// build does not recognize throws for the same reason.
+    /// `decodeLegacyFlags(_:)` instead of quietly losing every stored flag). A `schemaVersion` under 1
+    /// throws; any other is read (audit APP-6).
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let storedVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? SchemaVersion.current
-        guard storedVersion == SchemaVersion.current else {
+        let storedVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.snapshotVersion
+        // Audit APP-6: its own version, and any from 1 up is read field by field (an unknown flag is skipped, a
+        // missing one takes its default), so neither a raise of the app-wide schema version nor an older build over a
+        // newer one resets the switches.
+        guard storedVersion >= 1 else {
             throw DecodingError.dataCorruptedError(
                 forKey: .schemaVersion, in: container,
                 debugDescription: "Unsupported feature flag schema version \(storedVersion)."
@@ -64,7 +67,7 @@ extension FeatureFlagSnapshot: Codable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(SchemaVersion.current, forKey: .schemaVersion)
+        try container.encode(Self.snapshotVersion, forKey: .schemaVersion)
         var flagsContainer = container.nestedContainer(keyedBy: FlagsCodingKeys.self, forKey: .flags)
         try flagsContainer.encode(flags.automaticHVACDetection, forKey: .automaticHVACDetection)
         try flagsContainer.encode(flags.qualitativeAirflow, forKey: .qualitativeAirflow)
@@ -80,9 +83,12 @@ extension FeatureFlagSnapshot: Codable {
 }
 
 extension FeatureFlagSnapshot {
-    /// `nil` for anything the tolerant `init(from:)` above cannot make sense of: an unsupported
-    /// schema version, or data that fails to decode at all (corrupt, truncated, not JSON). Callers
-    /// fall back to `FeatureFlags.defaults` and log once; they never retry or guess at a shape.
+    /// Audit APP-6: the switches' own format version, apart from `SchemaVersion.current` of the project files.
+    public static let snapshotVersion = 1
+
+    /// `nil` for anything the tolerant `init(from:)` above cannot make sense of: a schema version under 1, or data
+    /// that fails to decode at all (corrupt, truncated, not JSON). Callers fall back to `FeatureFlags.defaults` and
+    /// log once; they never retry or guess at a shape.
     public static func decode(_ data: Data) -> FeatureFlagSnapshot? {
         try? JSONCoding.decoder().decode(FeatureFlagSnapshot.self, from: data)
     }

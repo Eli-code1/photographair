@@ -21,7 +21,7 @@ saved on the iPad, and, if you agree, sent to the research lab.
 3. **Add a room** and tap **Scan Room**. Walk slowly along the walls with the camera pointed at them, and turn the
    lights on. The app tells you when it has enough.
 4. **Vents.** While you scan, the app outlines some of the vents it sees: tap an outline to keep it. It won't find
-   every vent, so add the rest with **Add a Vent** in Review in 3D.
+   every vent, so add the rest with **Add**, then **Vent**, in Review in 3D.
 5. **Place the sampler.** In Review in 3D, **Suggest a Spot** shows where the app would put it, and you can move it.
 6. **CO2 (optional).** On the room's CO2 page, **Start a Reading** with the Aranet4 in the room. The app works out
    roughly how quickly air exchanges between the room and its surroundings.

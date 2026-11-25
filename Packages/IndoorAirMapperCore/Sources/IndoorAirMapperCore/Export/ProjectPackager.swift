@@ -110,14 +110,18 @@ struct ProjectPackager: Sendable {
         var annotations: RoomAnnotations
         let geometry: RoomGeometry?
         let airflow: AirflowDocument
-        do {
-            annotations = try await store.loadAnnotations(projectID: projectID, roomID: room.id)
-            geometry = try await store.loadGeometry(projectID: projectID, roomID: room.id)
-            airflow = try await store.loadAirflow(projectID: projectID, roomID: room.id)
-        } catch {
-            AppLog.export.error("Room \(room.id.uuidString, privacy: .public) could not be read: \(String(describing: error), privacy: .public)")
-            throw ExportError.failedToExportRoom(roomName: room.name)
+        // Audit STORE-5: each file on its own, so the error names the one that couldn't be read.
+        func read<T>(_ file: String, _ load: () async throws -> T) async throws -> T {
+            do {
+                return try await load()
+            } catch {
+                AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(file, privacy: .public) could not be read: \(String(describing: error), privacy: .public)")
+                throw ExportError.roomFileUnreadable(roomName: room.name, file: file)
+            }
         }
+        annotations = try await read("annotations.json") { try await store.loadAnnotations(projectID: projectID, roomID: room.id) }
+        geometry = try await read("room-geometry.json") { try await store.loadGeometry(projectID: projectID, roomID: room.id) }
+        airflow = try await read("airflow.json") { try await store.loadAirflow(projectID: projectID, roomID: room.id) }
 
         // Everything below reads this list, so a picture marked to stay is in no file of the export.
         annotations.photos = try await photosToExport(annotations.photos, room: room, projectID: projectID)
@@ -153,11 +157,17 @@ struct ProjectPackager: Sendable {
 
         var alignment: ScanAlignmentDocument?
         var worldMap: WorldMapRecord?
+        var storeHasModel = false
         for kind in Self.copiedArtifacts {
             guard let source = await store.artifactURL(kind, projectID: projectID, roomID: room.id) else { continue }
             guard let data = readPlainly(source) else {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(kind.fileName, privacy: .public) could not be read")
-                throw ExportError.failedToExportRoom(roomName: room.name)
+                throw ExportError.roomFileUnreadable(roomName: room.name, file: kind.fileName)
+            }
+            if kind == .usdz {
+                // Review of task 92, L5: an empty model is left out like a missing one.
+                guard !data.isEmpty else { continue }
+                storeHasModel = true
             }
             try write(data, to: directory.appendingPathComponent(kind.fileName))
             if kind == .scanAlignment {
@@ -199,7 +209,9 @@ struct ProjectPackager: Sendable {
             samplerCount: annotations.samplers.count,
             hvacCount: annotations.hvac.count,
             photoPaths: annotations.photos.map(\.relativePath),
-            requiresUSDZ: room.geometrySource == .roomPlan
+            // Audit STORE-2: a model the room has must arrive whole; a scan whose model couldn't be made is exported
+            // without it (`hasUSDZ` false), instead of blocking every export of the project.
+            requiresUSDZ: storeHasModel
         )
         return (manifest, expectation)
     }
@@ -269,7 +281,7 @@ struct ProjectPackager: Sendable {
         } catch {
             // The folder exists, so its data would be lost without a trace if this were skipped.
             AppLog.export.error("Room \(room.id.uuidString, privacy: .public): training folder could not be listed: \(String(describing: error), privacy: .public)")
-            throw ExportError.failedToExportRoom(roomName: room.name)
+            throw ExportError.roomFileUnreadable(roomName: room.name, file: "training/")
         }
         let destination = directory.appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
         let plainFiles = children.filter { child in
@@ -278,7 +290,7 @@ struct ProjectPackager: Sendable {
         }
         for child in Self.completeTrainingPairs(in: plainFiles) {
             guard let data = readPlainly(child) else {
-                throw ExportError.failedToExportRoom(roomName: room.name)
+                throw ExportError.roomFileUnreadable(roomName: room.name, file: "training/\(child.lastPathComponent)")
             }
             try write(data, to: destination.appendingPathComponent(child.lastPathComponent))
         }

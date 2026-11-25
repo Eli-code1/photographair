@@ -84,7 +84,8 @@ protocol CO2SensorScanning: AnyObject {
     /// Task b85: how far the log being read has got, nil when no log is being read. It is set by
     /// `fetchHistory` and by the log read inside `prepare`, so every screen follows the one value.
     var logProgress: CO2LogProgress? { get }
-    /// Connects once, downloads the sensor's whole log, disconnects.
+    /// Connects once, downloads the sensor's whole log, disconnects. A download short on CO2 throws (task 92), so the
+    /// reading keeps waiting for its log.
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading]
     /// Connects once, turns on Smart Home integration and sets a reading a minute, whichever is
     /// still needed, reads both back, disconnects. A change of interval goes by

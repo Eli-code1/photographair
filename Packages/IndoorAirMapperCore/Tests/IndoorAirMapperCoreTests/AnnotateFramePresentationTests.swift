@@ -51,4 +51,13 @@ final class AnnotateFramePresentationTests: XCTestCase {
         XCTAssertTrue(AnnotateToolbarPolicy.recordsCameraPose(state: toolbar))
         XCTAssertTrue(AnnotateToolbarPolicy.canPlace(state: toolbar))
     }
+
+    /// Audit H9: the iPad losing its place clears a tapped marker, but not the one whose Edit sheet is open: the
+    /// sheet is drawn from it, and typed fields need no confirmed position.
+    func testALostPositionKeepsTheMarkerWhoseEditSheetIsOpen() {
+        XCTAssertTrue(AnnotateSelectionRule.keepsSelection(isFrameVerified: false, editSheetIsOpen: true))
+        XCTAssertFalse(AnnotateSelectionRule.keepsSelection(isFrameVerified: false, editSheetIsOpen: false))
+        XCTAssertTrue(AnnotateSelectionRule.keepsSelection(isFrameVerified: true, editSheetIsOpen: false))
+        XCTAssertTrue(AnnotateSelectionRule.keepsSelection(isFrameVerified: true, editSheetIsOpen: true))
+    }
 }

@@ -214,8 +214,9 @@ final class ZipArchiveTests: XCTestCase {
         try handle.close()
 
         XCTAssertThrowsError(try archive(source)) { error in
-            guard case .cannotWrite = error as? ZipArchiveError else {
-                return XCTFail("expected cannotWrite, got \(error)")
+            // Audit STORE-4: its own error, so the export can say the project is too large.
+            guard case .tooLarge = error as? ZipArchiveError else {
+                return XCTFail("expected tooLarge, got \(error)")
             }
         }
         XCTAssertFalse(fileManager.fileExists(atPath: workFolder.appendingPathComponent("out.zip").path))

@@ -22,10 +22,15 @@ import Observation
     @ObservationIgnored private var wantsScanning = false
     @ObservationIgnored private var peripherals: [String: CBPeripheral] = [:]
     @ObservationIgnored private var download: AranetHistoryDownload?
+    /// Audit CO2UI-3: connections closed whose goodbye hasn't come yet, so it can't end the next download.
+    @ObservationIgnored private var closing = AranetClosingConnections()
 
     static let serviceUUIDs = [CBUUID(string: AranetBluetooth.serviceUUID), CBUUID(string: AranetBluetooth.legacyServiceUUID)]
     /// Sensors not heard for this long leave the list.
-    static let keepSeconds: TimeInterval = 300
+    static let keepSeconds: TimeInterval = CO2SensorsInRangeRule.keepSeconds
+    /// Audit CO2UI-11: how often the list drops sensors no longer heard.
+    static let pruneSeconds: TimeInterval = 30
+    @ObservationIgnored private var pruneTask: Task<Void, Never>?
 
     func startScanning(askingPermission: Bool) {
         wantsScanning = true
@@ -42,7 +47,23 @@ import Observation
         if central?.isScanning == true { central?.stopScan() }
     }
 
+    /// Audit CO2UI-11: a sensor switched off or carried away sends nothing more, so the list is pruned by age too,
+    /// not only when another announcement comes in.
+    private func pruneWhileScanning() {
+        guard pruneTask == nil else { return }
+        pruneTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.pruneSeconds))
+                guard let self else { return }
+                let now = Date()
+                let current = self.sensorsInRange.filter { CO2SensorsInRangeRule.isCurrent(seenAt: $0.seenAt, now: now, radioIsOn: self.access == .ready) }
+                if current.count != self.sensorsInRange.count { self.sensorsInRange = current }
+            }
+        }
+    }
+
     private func scanIfReady() {
+        pruneWhileScanning()
         guard let central, wantsScanning, central.state == .poweredOn, !central.isScanning, download == nil else { return }
         // Duplicates on purpose: every advertisement can carry a newer reading.
         central.scanForPeripherals(withServices: Self.serviceUUIDs, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
@@ -77,6 +98,8 @@ import Observation
     private func end(_ central: CBCentralManager, _ peripheral: CBPeripheral) {
         download = nil
         logProgress = nil
+        // The system says goodbye only to a connection that was open or opening.
+        if peripheral.state == .connected || peripheral.state == .connecting { closing.closed(peripheral.identifier.uuidString) }
         central.cancelPeripheralConnection(peripheral)
         scanIfReady()
     }
@@ -95,7 +118,7 @@ import Observation
             name: sensorName, peripheralID: peripheral.identifier.uuidString, reading: advertisement.reading,
             sharesReadings: advertisement.integrationsOn, seenAt: now, firmwareVersion: advertisement.firmwareVersion
         )
-        var list = sensorsInRange.filter { $0.name != sensorName && now.timeIntervalSince($0.seenAt) < Self.keepSeconds }
+        var list = sensorsInRange.filter { $0.name != sensorName && CO2SensorsInRangeRule.isCurrent(seenAt: $0.seenAt, now: now, radioIsOn: true) }
         list.append(sensor)
         sensorsInRange = list.sorted { $0.name < $1.name }
         onAdvertisement?(sensor)
@@ -111,6 +134,11 @@ import Observation
         @unknown default: access = .unknown
         }
         AppLog.record("sensor", "bluetooth state=\(state.rawValue) access=\(access)")
+        // Audit CO2UI-11: with the radio off no sensor is in range, and the handles kept are stale after a reset.
+        if access != .ready {
+            sensorsInRange = []
+            peripherals = [:]
+        }
         if access == .refused || access == .off {
             AppLog.record("sensor", "refusal: \(access == .off ? "bluetooth is off" : "bluetooth refused for the app")")
         }
@@ -134,11 +162,22 @@ extension AranetScanner: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "did not connect")
+        endDownload(after: peripheral, detail: error?.localizedDescription ?? "did not connect")
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
-        download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "disconnected")
+        endDownload(after: peripheral, detail: error?.localizedDescription ?? "disconnected")
+    }
+
+    /// Audit CO2UI-3: only the download's own connection ends it; a closed connection's late goodbye and another
+    /// sensor's are let go.
+    private func endDownload(after peripheral: CBPeripheral, detail: String) {
+        let id = peripheral.identifier.uuidString
+        guard closing.callbackEndsTheDownload(from: id, downloading: download?.peripheralID) else {
+            AppLog.record("sensor", "bluetooth callback let go peripheral=\(id.prefix(8)): \(detail)")
+            return
+        }
+        download?.failed(CO2SensorError.disconnected, detail: detail)
     }
 }
 
@@ -178,6 +217,8 @@ final class AranetHistoryDownload: NSObject {
     static let askingsPerParameter = 3
 
     private let peripheral: CBPeripheral
+    /// The iPad's handle for the sensor this download talks to.
+    var peripheralID: String { peripheral.identifier.uuidString }
     private let sensorID: String
     private var characteristics: [String: CBCharacteristic] = [:]
     private var connection = AranetAnswer<Void>()
@@ -248,7 +289,8 @@ final class AranetHistoryDownload: NSObject {
     }
 
     /// The log over a connection already made. `wholeOnly`: a download with anything missing is
-    /// refused, because the sensor's copy is about to be rearranged.
+    /// refused, because the sensor's copy is about to be rearranged. Otherwise a download short on
+    /// CO2 is refused (`AranetHistory.canBeKept`).
     private func downloadLog(wholeOnly: Bool) async throws -> [CO2Reading] {
         onProgress?(.starting)
         defer { onProgress?(nil) }
@@ -269,9 +311,12 @@ final class AranetHistoryDownload: NSObject {
             }
             report(history, always: true)
             AppLog.record("sensor", "history parameter=\(parameter) received=\(history.received(parameter)) of \(total)")
+            // Review of task 92, L7: CO2 comes first; a download already short on it is refused now, not after the rest.
+            if parameter == .co2, !history.isComplete(.co2) { break }
         }
-        if wholeOnly, !history.isWhole {
-            AppLog.record("sensor", "history not whole sensor=\(sensorID) total=\(total)")
+        // A download short on CO2 isn't kept, so the reading keeps waiting and the iPad asks again (audit H5).
+        guard history.canBeKept(wholeOnly: wholeOnly) else {
+            AppLog.record("sensor", "history not whole sensor=\(sensorID) total=\(total) co2=\(history.received(.co2)) wholeOnly=\(wholeOnly)")
             throw CO2SensorError.noLog
         }
         return history.entries(now: ageReadAt).map { CO2Reading($0, sensorID: sensorID) }

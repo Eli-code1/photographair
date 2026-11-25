@@ -24,6 +24,12 @@ struct CO2PageView: View {
                         .plainLine()
                 }
             }
+            if let line = model.saveWatch.line {
+                Section {
+                    StatusLine(mark: .info, headline: line, identifier: "co2.notSaved")
+                        .plainLine()
+                }
+            }
             if let line = model.sessionsLine {
                 Section {
                     StatusLine(mark: .info, headline: line, identifier: "co2.sessionsLine")
@@ -377,6 +383,7 @@ struct CO2AirSection: View {
     let formIsLoaded: Bool
     let answerAnchor: String
     @State private var betaIsOpen = false
+    @State private var peopleRework: Task<Void, Never>?
     #if DEBUG
     @Environment(\.ipadDriveOpensBeta) private var driveOpensBeta
     #endif
@@ -403,8 +410,33 @@ struct CO2AirSection: View {
         timeOnly ? [.hourAndMinute] : [.date, .hourAndMinute]
     }
 
+    /// Audit SENS-2: the answer asks whether more people were in the room.
+    private var asksAboutPeople: Bool {
+        session.air?.asksAboutPeople == true
+    }
+
     var body: some View {
         answerSection
+            // Audit SENS-2: when the page asks about people, a new count works the answer out again, once the person
+            // has stopped tapping for a moment (each Work Out reads the whole log). Review 2, M3: only a count that
+            // differs from the saved one, so opening the page (the saved count loading into the form) starts nothing.
+            .onChange(of: form.peopleAtStart) { _, _ in
+                peopleRework?.cancel()
+                guard formIsLoaded, form.reworksForPeople(saved: session.air) else { return }
+                let sessionID = session.id
+                let startedAt = session.startedAt
+                peopleRework = Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard !Task.isCancelled,
+                          form.reworksForPeople(saved: model.sessions.first(where: { $0.id == sessionID })?.air) else { return }
+                    await model.workOutAir(of: sessionID, air: form.air(startedAt: startedAt))
+                    // Review 2, S1: the count can't change while it works (the steppers wait), but a Work Out of another
+                    // reading may have held this one off: a count still not saved gets one more turn.
+                    guard !Task.isCancelled, model.workingOutAirOf == nil,
+                          form.reworksForPeople(saved: model.sessions.first(where: { $0.id == sessionID })?.air) else { return }
+                    await model.workOutAir(of: sessionID, air: form.air(startedAt: startedAt))
+                }
+            }
         if session.logReadAt != nil, whyNot == nil {
             formSections
         }
@@ -448,6 +480,7 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: line, isMuted: isStale, identifier: "co2.air.noRate")
                     .plainLine()
                     .id(answerAnchor)
+                peopleQuestionCount
                 staleLine
             }
         } else if let air = session.air, case .legacy = AirExchangeText.choice(for: air) {
@@ -465,6 +498,24 @@ struct CO2AirSection: View {
                     .id(answerAnchor)
                 staleLine
             }
+        }
+    }
+
+    /// Audit SENS-2, the owner's choice "Ask about people": the people count right under the question; a change works
+    /// the answer out again by itself. Review 2, S4: above a rough answer too.
+    private var questionShowsCount: Bool { asksAboutPeople && formIsLoaded && !isWorking }
+
+    @ViewBuilder private var peopleQuestionCount: some View {
+        if questionShowsCount {
+            Stepper(value: $form.peopleAtStart, in: 0...200) {
+                LabeledContent(CO2SessionText.peopleAtStart) {
+                    Text("\(form.peopleAtStart)")
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                }
+            }
+            .disabled(model.workingOutAirOf != nil)
+            .accessibilityIdentifier("co2.air.morePeople.count")
         }
     }
 
@@ -506,7 +557,18 @@ struct CO2AirSection: View {
                     .accessibilityIdentifier("co2.air.cleanerLine")
                     .plainLine()
             }
+            roughRoomSizeLine
             staleLine
+        }
+    }
+
+    /// Audit H6: the scan gave only a rough room size. Review of task 92, L3: beside every answer that uses the size.
+    @ViewBuilder private var roughRoomSizeLine: some View {
+        if model.roomVolumeIsRough {
+            Text(CO2SessionText.roughRoomSizeLine)
+                .detailLine()
+                .accessibilityIdentifier("co2.air.roughRoomSize")
+                .plainLine()
         }
     }
 
@@ -521,6 +583,7 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: reason, isMuted: isStale, identifier: "co2.air.noRate")
                     .plainLine()
                     .id(answerAnchor)
+                peopleQuestionCount
             }
         }
         Section {
@@ -550,6 +613,7 @@ struct CO2AirSection: View {
                         .plainLine()
                 }
             }
+            roughRoomSizeLine
             staleLine
         }
     }
@@ -588,14 +652,19 @@ struct CO2AirSection: View {
             fallQuestion(fall)
         }
         Section {
-            Stepper(value: $form.peopleAtStart, in: 0...200) {
-                LabeledContent(CO2SessionText.peopleAtStart) {
-                    Text("\(form.peopleAtStart)")
-                        .foregroundStyle(.primary)
-                        .monospacedDigit()
+            // Review 2, S4: while the question's own count shows, the page carries one row for it, not two.
+            if !questionShowsCount {
+                Stepper(value: $form.peopleAtStart, in: 0...200) {
+                    LabeledContent(CO2SessionText.peopleAtStart) {
+                        Text("\(form.peopleAtStart)")
+                            .foregroundStyle(.primary)
+                            .monospacedDigit()
+                    }
                 }
+                // Review 2, S1: a count changed while the answer is worked out would be dropped, so it waits.
+                .disabled(model.workingOutAirOf != nil)
+                .accessibilityIdentifier("co2.air.peopleAtStart")
             }
-            .accessibilityIdentifier("co2.air.peopleAtStart")
             ForEach($form.peopleRows) { $row in
                 peopleRow($row)
             }
@@ -774,6 +843,11 @@ struct CO2AirSection: View {
                             .accessibilityIdentifier("co2.air.risk")
                         ForEach(CO2SessionText.betaLines, id: \.self) { line in
                             Text(line)
+                                .font(.footnote)
+                                .frame(maxWidth: 720, alignment: .leading)
+                        }
+                        if model.roomVolumeIsRough {
+                            Text(CO2SessionText.roughRoomSizeLine)
                                 .font(.footnote)
                                 .frame(maxWidth: 720, alignment: .leading)
                         }

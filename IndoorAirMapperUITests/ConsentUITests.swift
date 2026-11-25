@@ -197,7 +197,7 @@ final class ConsentUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         // Settings again, drawn fresh: the lab's stub got the project's file and nothing of the room.
         openSettings(in: app)
-        XCTAssertEqual(label(of: "settings.syncStubSends", in: app), "rooms=0 projects=1", "nothing of the room reached the lab")
+        XCTAssertEqual(label(of: "settings.syncStubSends", in: app), "rooms=0 projects=1 roomRows=0", "nothing of the room reached the lab, no file and no row")
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
@@ -233,7 +233,7 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(question.waitUntilGone(timeout: 5), "answered, the question goes")
         XCTAssertFalse(element("room.sendThisRoomToLab", in: app).exists)
         save("room-after-send-to-the-lab", of: app)
-        XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1", "the room went, the project's file didn't go twice")
+        XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1 roomRows=1", "the room went, files and rows, the project's file didn't go twice")
     }
 
     /// Task b86a: Keep on This iPad keeps the room and asks no more; the menu row asks again.
@@ -266,7 +266,7 @@ final class ConsentUITests: XCTestCase {
         alert.buttons["Send to the Lab"].tap()
         XCTAssertTrue(row.waitUntilGone(timeout: 5))
         XCTAssertFalse(question.exists)
-        XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1")
+        XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1 roomRows=1")
     }
 
     /// Task b86a, fix round 1: a room made while sending was off rewrites its project's details, so the

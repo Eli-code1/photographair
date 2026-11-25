@@ -23,7 +23,9 @@ For pictures, use "upload to LabKey" in the app and tester instructions. When La
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
-  in `Assets.xcassets/WhatsNew`). See docs/TESTFLIGHT.md.
+  in `Assets.xcassets/WhatsNew`). Only `Scripts/build-photographair.sh` sets the version and the build number (on its
+  command line); project.yml and the Xcode project stay at 0.1.0 (1), so every other build (helpers' compiles, UI tests,
+  Xcode's own Product > Archive) says 0.1.0 (1). Archive only with the script. See docs/TESTFLIGHT.md.
 
 ## Before anything goes on the iPad (the owner's rule, 2026-10-19)
 Everything is proved in the simulator first: the full package suite, the FULL UI suite (every class), and a walk of

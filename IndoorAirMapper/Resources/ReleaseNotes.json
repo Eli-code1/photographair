@@ -6,7 +6,7 @@
     "lines": [
       "Review Pictures marks far fewer empty walls and ceilings to stay on the iPad, and catches more pictures that do show someone. This applies to pictures checked from now on.",
       "You still look at every picture before it's uploaded to LabKey, and a tap changes any mark.",
-      "During a scan, posters, picture frames and other flat rectangles aren't outlined as vents any more.",
+      "During a scan, posters, pictures on the wall and other flat rectangles aren't outlined as vents any more.",
       "A vent you tap during the scan is always kept, so it shows in Review in 3D right away."
     ],
     "highlights": [
@@ -18,7 +18,7 @@
       {
         "image": "whatsnew-not-a-vent",
         "title": "Fewer stray outlines in the scan",
-        "text": "Posters and picture frames aren't outlined during the scan any more, so the outlines you see are worth a look."
+        "text": "Posters and pictures on the wall aren't outlined during the scan any more, so the outlines you see are worth a look."
       }
     ]
   },
@@ -60,7 +60,7 @@
   },
   {
     "build": 93,
-    "date": "2026-11-25",
+    "date": "2026-11-24",
     "title": "Finds more vents in any building",
     "lines": [
       "The iPad finds about twice as many vents as before, and far fewer lights, radiators and remotes get a box.",

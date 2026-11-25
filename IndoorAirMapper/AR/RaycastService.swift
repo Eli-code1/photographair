@@ -51,6 +51,7 @@ protocol Raycasting {
     @MainActor func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError>
     /// Along a ray in the room, for a point of an image taken earlier: the ray of the camera that
     /// took that image (`CapturedCamera.ray`), so the point is not cast from a later pose.
+    /// `origin` and the hit are in the scan's numbers, as the pose of `AnnotateFrameSource.captureFrame` is.
     @MainActor func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError>
     /// Build 78: whether the middle of the screen has a surface to measure now, for the line that
     /// says so. Nothing is kept. True when it can't be told, so no line shows for another reason.
@@ -77,6 +78,18 @@ final class RaycastService: Raycasting, CandidateRaycasting {
 
     func raycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError> {
         raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isPlacementAllowed(tracking: $0) }
+            .flatMap(inTheScan)
+    }
+
+    /// Audit ANNO-2: on a visit where the floor reads higher or lower than at the scan (`TrueFloorShift`), the session
+    /// reads every position off by that much. A position for placing is taken back into the scan's numbers here, the
+    /// one place every placing raycast passes, so it is stored where the scan's positions are, and the shifted drawing
+    /// puts it where the person aimed. The vent search's candidate raycasts are left as they are.
+    private func inTheScan(_ hit: RaycastHit) -> Result<RaycastHit, PlacementError> {
+        let shift = sessionManager.trueFloorShiftMeters
+        guard shift != 0 else { return .success(hit) }
+        guard let transform = try? TrueFloorShift.inTheScan(hit.transform, shiftMeters: shift) else { return .failure(.invalidTransform) }
+        return .success(RaycastHit(transform: transform, position: transform.position, normal: hit.normal, trackingQuality: hit.trackingQuality))
     }
 
     func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<CandidateHit, PlacementError> {
@@ -123,7 +136,8 @@ final class RaycastService: Raycasting, CandidateRaycasting {
     }
 
     /// The tracking of the newest frame decides, as for a point of the image; the ray itself
-    /// comes from the frame the caller looked at.
+    /// comes from the frame the caller looked at. Review of task 95, must-fix 3 and Low 1: `origin` is in the scan's
+    /// numbers, so the shift is added back for ARKit's query and taken out of the hit again.
     func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError> {
         guard let frame = sessionManager.currentFrameWhileRunning else {
             return .failure(.trackingTooPoor)
@@ -132,11 +146,12 @@ final class RaycastService: Raycasting, CandidateRaycasting {
         guard sessionManager.isPlacementAllowed(tracking: tracking) else {
             return .failure(.trackingTooPoor)
         }
-        let query = ARRaycastQuery(origin: origin, direction: direction, allowing: .estimatedPlane, alignment: .any)
+        let inTheSession = TrueFloorShift.inTheSession(origin, shiftMeters: sessionManager.trueFloorShiftMeters)
+        let query = ARRaycastQuery(origin: inTheSession, direction: direction, allowing: .estimatedPlane, alignment: .any)
         guard let nearest = sessionManager.session.raycast(query).first else {
             return .failure(.raycastMissed)
         }
-        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality)
+        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality).flatMap(inTheScan)
     }
 
     func hasSurfaceInAim() -> Bool {

@@ -166,6 +166,8 @@ public enum AirExchangeText {
         guard !result.hasRate else { return nil }
         let reason = result.reasons.first { $0 != .monitorNearPeople } ?? .noFallReadings
         switch reason {
+        case .morePeopleLikely:
+            return morePeopleLine
         case .noFallReadings:
             // Build 84: the owner's night in the room, when nobody left: what to do next time comes too.
             return "Mark when people left the room. If nobody left, next time close the door and leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running."
@@ -186,6 +188,9 @@ public enum AirExchangeText {
     }
 
     public static let noRateLine = "A longer reading after people leave will tell how fast the air changes."
+    /// Audit SENS-2, the owner's choice: CO2 rose far faster than the people named could make it rise
+    /// (`AppMessage.roomCO2MorePeople`, shouldKnow).
+    public static let morePeopleLine = "Were more people in the room? CO2 rose faster than the people you named could make it rise, so change the count and the app works it out again."
 
     /// A reading worked out before task b85j (a CAiMIRA number saved, no new answer): no number, no doubt and no
     /// estimate on a screen, only this (fix round 2, the re-review's N1; the owner's decision A). The saved fit
@@ -328,7 +333,8 @@ public enum AirExchangeText {
         rise.incomingAir = .unclear
         texts += [roughHeader, firmHeader, answerRowLabel, useRoughAnswer, leaveOutRoughAnswer]
         texts += [answerValue(rise), answerValue(outdoor), answerValue(house), headline(rise), detail(rise)].compactMap { $0 }
-        for reason in AirExchangeResult.Reason.allCases {
+        // The people question is its own message (`AppMessage.roomCO2MorePeople`).
+        for reason in AirExchangeResult.Reason.allCases where reason != .morePeopleLikely {
             var none = AirExchangeResult.nothing(reason: reason, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
             none.reasons = [reason]
             if let line = whyNoRate(none), !texts.contains(line) { texts.append(line) }

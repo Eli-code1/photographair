@@ -43,7 +43,7 @@ final class HVACAnswersReviewUITests: XCTestCase {
 
     func testAVentAddedByHandInTheReviewIsCountedInSettings() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes", "-uiTestingShowsDeveloper"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-reviewPlacementProbes", "-uiTestingShowsDeveloper"]
         app.launch()
         XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitUntilExists(timeout: 10))
         let before = addedByHandCount(in: app)

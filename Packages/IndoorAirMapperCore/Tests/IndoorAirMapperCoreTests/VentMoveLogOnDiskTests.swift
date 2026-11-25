@@ -67,7 +67,7 @@ final class VentMoveLogOnDiskTests: ProjectStoreTestCase {
             _ = try await VentMoveExport.file(store: store, room: room, projectID: project.id)
             XCTFail("a cut-off log is not readable")
         } catch {
-            XCTAssertEqual(error as? ExportError, .failedToExportRoom(roomName: room.name))
+            XCTAssertEqual(error as? ExportError, .roomFileUnreadable(roomName: room.name, file: VentMoveLog.fileName))
         }
     }
 }

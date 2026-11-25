@@ -287,11 +287,8 @@ struct AnnotateARView: UIViewRepresentable {
             if markerAnchor.position.y != shift {
                 markerAnchor.position = SIMD3<Float>(0, shift, 0)
             }
-            // Task b89: the spots stay where the check measures, in the frame of the scan without the shift, so
-            // the marker's verdict and the drawn green agree at the aim (the aimed point isn't shifted either).
-            if let sensorZoneRoot, sensorZoneRoot.position.y != -shift {
-                sensorZoneRoot.position = SIMD3<Float>(0, -shift, 0)
-            }
+            // Audit ANNO-2: the aimed point is in the scan's numbers now (`RaycastService`), as the spots are, so the
+            // spots are drawn with the markers' shift and the verdict and the drawn green still agree at the aim.
             if renderedRevision != model.markerRevision {
                 renderedRevision = model.markerRevision
                 rebuildMarkers()
@@ -359,7 +356,6 @@ struct AnnotateARView: UIViewRepresentable {
                 sensorZoneRoot = nil
                 if let zones {
                     let root = SensorZoneRenderer.root(for: zones)
-                    root.position = SIMD3<Float>(0, -Float(model.sessionManager.trueFloorShiftMeters), 0)
                     markerAnchor.addChild(root)
                     sensorZoneRoot = root
                     sensorOutlinesDrawnAt = ProcessInfo.processInfo.systemUptime

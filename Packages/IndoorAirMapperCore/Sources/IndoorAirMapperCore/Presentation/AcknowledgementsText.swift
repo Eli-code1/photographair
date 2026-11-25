@@ -11,6 +11,16 @@ public enum AcknowledgementsText {
     /// The license file in the app: CERN's own LICENSE of 4.19.0, then the full Apache License 2.0 text.
     public static let caimiraLicenseFile = "CAiMIRA-LICENSE"
     public static let caimiraUse = "\(AppIdentity.screenName) changed it in a few places, so its answers aren't CERN's: the fresh air fit starts from your first reading, and the app gives no number when the readings can't support one. The rest was checked against CAiMIRA's own results."
+    /// Audit REV-8, the owner's choice (2026-11-25): the two RF-DETR Nano models the app carries, the vent model and the
+    /// people check's. RF-DETR's LICENSE (rfdetr 1.12.1) is Apache 2.0 with Roboflow's line "Copyright 2025 Roboflow,
+    /// Inc."; it has no NOTICE file. Its code names the work it is built on, each under Apache 2.0, kept here with its
+    /// owner. Only on this page, never on a scan or vent screen.
+    public static let rfdetrSection = "RF-DETR object models"
+    public static let rfdetrNotice = "\(AppIdentity.screenName) carries two RF-DETR Nano models by Roboflow: one for vents, trained further for this app, and one that looks for people in pictures, with its standard weights. RF-DETR: Copyright 2025 Roboflow, Inc. Licensed under the Apache License, Version 2.0 (below). It is built on LW-DETR (Baidu), DETR (Facebook), Conditional DETR (Microsoft), Deformable DETR (SenseTime) and DINOv2 (Meta), each under the Apache License, Version 2.0."
+    /// The pictures the weights learned from, credited as their licenses ask.
+    public static let rfdetrPictures = "The people model's weights were trained on the COCO pictures (labels by the COCO Consortium, CC BY 4.0). The vent model also learned from public photos of Open Images (CC BY 2.0) and of COCO."
+    /// The license file in the app: RF-DETR's own LICENSE of version 1.12.1, as it ships.
+    public static let rfdetrLicenseFile = "RF-DETR-LICENSE"
     /// Build 87: the owners of the other companies' names the screens use, as each owner asks them
     /// written (Apple's trademark list; SAF Tehnika's US registration of ARANET), and that the app has
     /// no tie to them. Plain names only: the app shows no one's logo.

@@ -48,7 +48,7 @@ final class CalmMessagesUITests: XCTestCase {
 
     func testTheRoomScreenSaysWhatItKnowsInPlainLines() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates"]
         app.launch()
         openTheTestRoom(app)
         // The simulator has no scanner, so the room screen says that, as information, once.

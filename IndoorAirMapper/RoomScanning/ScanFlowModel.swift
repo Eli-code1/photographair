@@ -124,6 +124,10 @@ final class ScanFlowModel {
     @ObservationIgnored private var setAside: SetAsideScan?
     /// Task 91 (audit C2): how many vents tapped in the scan being replaced the new scan renews, for the guidance.
     private(set) var ventsToRenew = 0
+    /// Audit SCAN-7: true while "Scan as New Room" makes the room.
+    @ObservationIgnored private var isMakingTheNewRoom = false
+    /// Audit SCAN-10: the start of the capture on the iPad's uptime, which no change of the clock moves.
+    @ObservationIgnored private var captureClock: ScanCaptureClock?
     /// Task 91: the line of the scan-finished screen when the new scan renewed vents of the scan before.
     private(set) var ventsRenewedLine: String?
     /// Task b119, review finding 1: the hold and removal of the earlier scan while it runs.
@@ -292,7 +296,10 @@ final class ScanFlowModel {
     /// Creates "<name> (rescan)" in the same project and scans that room instead.
     /// The annotated room and its annotations stay exactly as they are.
     func scanAsNewRoom() async {
-        guard phase == .rescanBlocked else { return }
+        // Audit SCAN-7: a second tap while the first makes the room does nothing (it would make a second, empty room).
+        guard phase == .rescanBlocked, !isMakingTheNewRoom else { return }
+        isMakingTheNewRoom = true
+        defer { isMakingTheNewRoom = false }
         do {
             let original = try await store.loadRoom(projectID: projectID, roomID: roomID)
             let existing = try await store.roomSummaries(projectID: projectID).map(\.room.name)
@@ -365,6 +372,7 @@ final class ScanFlowModel {
         ventsRenewedLine = nil
         earlierScanWasKept = false
         captureStartedAt = Date()
+        captureClock = ScanCaptureClock(startedAtUptime: ProcessInfo.processInfo.systemUptime)
         phase = .capturing
 
         captureTask = Task { [weak self] in
@@ -530,17 +538,17 @@ final class ScanFlowModel {
     /// Task 47: the pitch of the camera, from the newest frame the session manager already
     /// hands out (the same read as the tracking state), for the reminder to look up.
     private func watchPitchDuringCapture() {
-        guard let captureStartedAt else { return }
+        guard captureStartedAt != nil else { return }
         let pitch = sessionManager.currentFrameWhileRunning.flatMap { ScanLookUpReminder.pitchDegrees(cameraToWorld: $0.camera.transform) }
-        lookUpReminder.observe(pitchDegrees: pitch, elapsedSeconds: Date().timeIntervalSince(captureStartedAt),
+        lookUpReminder.observe(pitchDegrees: pitch, elapsedSeconds: captureElapsedSeconds,
                                wallsCovered: captureCoverage.hasEnoughWalls && captureCoverage.hasEnoughDirections)
     }
 
     /// Task 53: the mapping status of the newest reading, for the hint about the map.
     private func watchMappingDuringCapture() {
-        guard savesWorldMap, let captureStartedAt, let status = sessionManager.recentWorldMapping.last else { return }
+        guard savesWorldMap, captureStartedAt != nil, let status = sessionManager.recentWorldMapping.last else { return }
         let wasShown = findAgainHint.shownSinceSeconds != nil
-        findAgainHint.observe(status: status, elapsedSeconds: Date().timeIntervalSince(captureStartedAt))
+        findAgainHint.observe(status: status, elapsedSeconds: captureElapsedSeconds)
         if !wasShown, findAgainHint.shownSinceSeconds != nil {
             AppLog.record("scan", "capture hint for the map of the room: status=\(status.rawValue)")
         }
@@ -558,13 +566,13 @@ final class ScanFlowModel {
 
     /// Once per capture, while the phase is still `capturing`.
     private func recordEndOfCapture() {
-        guard !hasRecordedEndOfCapture, let captureStartedAt else { return }
+        guard !hasRecordedEndOfCapture, captureStartedAt != nil else { return }
         hasRecordedEndOfCapture = true
         let now = Date()
         // A capture that ended before the first look at it still has its first state in the recording.
         watchTrackingDuringCapture(at: ProcessInfo.processInfo.systemUptime)
         AppLog.record("scan", ScanCaptureRecord.endLine(
-            after: now.timeIntervalSince(captureStartedAt), coverage: captureCoverage, problems: captureProblems(at: now)
+            after: captureElapsedSeconds, coverage: captureCoverage, problems: captureProblems(at: now)
         ))
     }
 
@@ -590,22 +598,27 @@ final class ScanFlowModel {
         }
     }
 
+    /// Audit SCAN-10: how long the capture has run, on the uptime clock. 0 before it started.
+    private var captureElapsedSeconds: TimeInterval {
+        captureClock?.elapsedSeconds(atUptime: ProcessInfo.processInfo.systemUptime) ?? 0
+    }
+
     /// What is known about the running capture right now (`ScanCaptureAdvice`).
     func captureProblems(at date: Date) -> [ScanCaptureProblem] {
-        guard phase == .capturing, let captureStartedAt else { return [] }
+        guard phase == .capturing, captureStartedAt != nil else { return [] }
         let notNormalFor = captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
         return ScanCaptureAdvice.problems(
             tracking: sessionManager.trackingCondition,
             secondsTrackingNotNormal: notNormalFor,
             coverage: captureCoverage,
-            elapsedSeconds: date.timeIntervalSince(captureStartedAt)
+            elapsedSeconds: captureElapsedSeconds
         )
     }
 
     /// What to tell the user during the capture, with what to do. Nil for nothing. Task 47: the
     /// reminder to look up at the ceiling when nothing else is to be said.
     func captureWarning(at date: Date) -> String? {
-        let elapsed = captureStartedAt.map { date.timeIntervalSince($0) } ?? 0
+        let elapsed = captureElapsedSeconds
         let shown = phase == .capturing && lookUpReminder.isShown(elapsedSeconds: elapsed)
         let mapHint = phase == .capturing && findAgainHint.isShown(elapsedSeconds: elapsed)
         let raw = ScanCaptureAdvice.captureHint(for: captureProblems(at: date), lookUpReminderIsShown: shown, findAgainHintIsShown: mapHint)
@@ -848,14 +861,20 @@ final class ScanFlowModel {
 
     /// What "Check Position" does. Call `startPositionCheck()` from a screen.
     func tryAgainToVerifyFrame() async {
-        guard case .complete(var completion) = phase, completion.frameIsLost else { return }
+        guard case .complete(let before) = phase, before.frameIsLost else { return }
         let message = await roomSession.prepareForPlacing(projectID: projectID, roomID: roomID)
-        guard case .complete = phase else { return }
+        // Audit SCAN-8: the screen's state as it is now (the question "Is it the same room?" may have been answered
+        // meanwhile); the check changes only its own fields.
+        guard case .complete(var completion) = phase else { return }
         let held = sessionManager.worldFrameState == .held
+        // Audit SCAN-5: only a check that gave up ends placing.
+        let position = ScanRules.completionPosition(
+            frameHeld: held, hasGivenUp: sessionManager.hasGivenUpOnFrame, holdsRoom: sessionManager.activeRoomID == roomID
+        )
         completion.frameIsLost = !held
-        completion.offersTryAgain = sessionManager.offersTryAgainForFrame
+        completion.offersTryAgain = position.offersCheckPosition
         completion.warnings.removeAll { Self.frameMessages.contains($0) }
-        if !held, !completion.offersTryAgain {
+        if position.placingIsOver {
             // While "Check Position" is offered, the screen has its own text for it.
             completion.warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
         }
@@ -961,8 +980,13 @@ final class ScanFlowModel {
             let frameKeptAfterRelease = releasesCapture ? await sessionManager.releaseCaptureAndRunAnnotationAgain() : frameKept
             guard phase == .processing else { return }
             frameKept = frameKept && frameKeptAfterRelease
-            let canCheckPosition = frameKept || sessionManager.offersTryAgainForFrame
-            if !frameKept, !canCheckPosition {
+            // Audit SCAN-5: only a check that gave up ends placing; a frame that is only finding its place again
+            // (restoring after the frames stalled) still offers Check Position.
+            let position = ScanRules.completionPosition(
+                frameHeld: frameKept, hasGivenUp: sessionManager.hasGivenUpOnFrame, holdsRoom: sessionManager.activeRoomID == roomID
+            )
+            let canCheckPosition = position.offersCheckPosition
+            if position.placingIsOver {
                 // The scan itself is saved. While "Check Position" is offered, the screen has
                 // its own text for it.
                 warnings.append(ScanRules.completionMessageWhenPlacingIsOver)

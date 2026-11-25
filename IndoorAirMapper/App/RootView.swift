@@ -70,7 +70,9 @@ struct RootView: View {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-uiTestingFirstRunTutorial") { return !completed }
-        if arguments.contains(LaunchArgument.uiTestingInMemoryStore) { return false }
+        // Task 94 (TEST-2): the screen tests on the temporary disk store skip it too, as on the in-memory store.
+        if arguments.contains(LaunchArgument.uiTestingInMemoryStore)
+            || arguments.contains(HVACCandidateDebugStore.temporaryStoreArgument) { return false }
         #endif
         return !completed && ReleaseNotesRule.lastSeenBuild(in: defaults) == nil
     }

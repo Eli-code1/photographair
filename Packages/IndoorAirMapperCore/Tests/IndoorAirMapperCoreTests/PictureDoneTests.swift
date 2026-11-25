@@ -232,8 +232,9 @@ final class OlderSendDecisionsTests: XCTestCase {
         XCTAssertNil(book.decisions["sign"], "text found: asked again")
         XCTAssertNil(book.decisions["unchecked"], "no check: asked again")
         XCTAssertEqual(book.decisions["kept"], .stays, "a stay is never undone")
-        XCTAssertEqual(book.verdicts["arm"], .showsPeople, "the check marks stay on for the screen")
-        XCTAssertEqual(book.textBoxCounts["sign"], 1)
+        // Task 94 (SYNC-10): an answer of build 96 or before is read again by today's check, and Review Pictures waits for it.
+        XCTAssertNil(book.verdicts["arm"], "today's check looks again before the person decides")
+        XCTAssertEqual(book.textBoxCounts["sign"], 1, "text found stays found")
     }
 
     func testThePicturesShowAgainInReviewPicturesWithTheirMarks() throws {
@@ -248,7 +249,8 @@ final class OlderSendDecisionsTests: XCTestCase {
         try Data(text.utf8).write(to: directory.appendingPathComponent(SyncPeopleBook.fileName))
         let waiting = PictureReview.waiting(inRoomDirectory: directory)
         XCTAssertEqual(waiting.map(\.sha256), [arm], "only the picture the checks don't back up")
-        XCTAssertEqual(PictureReview.cachedMarks(for: waiting, directory: directory)[arm], .stays, "with its mark on")
+        XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: arm, book: SyncPeopleBook.load(fromDirectory: directory)),
+                      "today's check looks again (task 94, SYNC-10), then Review Pictures opens with its mark on")
         XCTAssertFalse(SyncPeopleBook.load(fromDirectory: directory).lets(sha256: arm), "and it doesn't go meanwhile")
     }
 

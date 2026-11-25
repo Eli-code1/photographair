@@ -9,6 +9,8 @@ struct SyncSettings {
     private let pausedKey = "sync.paused"
     private let lastSentKey = "sync.lastSentAt"
     private let deviceRowKey = "sync.deviceRowSentAt"
+    /// Task 94 (code audit SYNC-14): the iPad ID the Devices row was sent for.
+    private let deviceRowForKey = "sync.deviceRowSentFor"
     private let workLeftKey = "sync.workLeft"
     /// Task b85a: kept with the answer (the same defaults, or the consent test's suite).
     private let offMigrationDecidedKey = "sync.offMigrationDecided"
@@ -38,6 +40,7 @@ struct SyncSettings {
             paused: defaults.bool(forKey: pausedKey),
             lastSentAt: defaults.object(forKey: lastSentKey) as? Date,
             deviceRowSentAt: defaults.object(forKey: deviceRowKey) as? Date,
+            deviceRowSentFor: defaults.string(forKey: deviceRowForKey),
             workLeft: (defaults.data(forKey: workLeftKey)).flatMap { try? JSONDecoder().decode(SyncWorkLeft.self, from: $0) } ?? .nothing,
             consent: consent,
             offState: offState
@@ -72,6 +75,7 @@ struct SyncSettings {
         defaults.set(values.paused, forKey: pausedKey)
         defaults.set(values.lastSentAt, forKey: lastSentKey)
         defaults.set(values.deviceRowSentAt, forKey: deviceRowKey)
+        defaults.set(values.deviceRowSentFor, forKey: deviceRowForKey)
         defaults.set(try? JSONEncoder().encode(values.workLeft), forKey: workLeftKey)
     }
 
@@ -80,6 +84,8 @@ struct SyncSettings {
         var paused = false
         var lastSentAt: Date?
         var deviceRowSentAt: Date?
+        /// Task 94 (code audit SYNC-14).
+        var deviceRowSentFor: String?
         /// Task 90: what the last run left, for the refresh task of a launch in the background.
         var workLeft: SyncWorkLeft = .nothing
         /// The person's answer to the policy.

@@ -35,6 +35,9 @@ final class AnnotateModel {
         var id: String { rawValue }
     }
 
+    /// The Edit sheet of a sampler or vent shows; it is drawn from `selected`.
+    var editSheetIsOpen: Bool { sheet == .editSampler || sheet == .editHVAC }
+
     struct PendingSampler {
         var hit: RaycastHit
         var values = SamplerFormValues.newPlacement()
@@ -232,7 +235,13 @@ final class AnnotateModel {
 
     var mode: Mode = .idle
     var sheet: Sheet?
-    var message: String?
+    /// The screen's message with its title, chosen where it is set (review of task 95, Low 4).
+    var alert: AnnotateAlert?
+    /// The message's text. Setting a text shows it under "Not Placed"; a message with another title sets `alert`.
+    var message: String? {
+        get { alert?.text }
+        set { alert = newValue.map(AnnotateAlert.notPlaced) }
+    }
     var selectedID: UUID?
     var isChoosingHVACType = false
     @ObservationIgnored private var startsManualHVACAfterSheet = false
@@ -424,7 +433,7 @@ final class AnnotateModel {
             }
             await refreshScanMarks()
         } catch {
-            message = AppWords.placedNotReadable(error.localizedDescription)
+            alert = .couldNotRead(AppWords.placedNotReadable(error.localizedDescription))
         }
         AppLog.record("annotate", "prepare roomActive=\(isRoomActive) comesBack=\(comesBack) \(sessionManager.sessionDescription)")
         startRefreshing()
@@ -552,7 +561,9 @@ final class AnnotateModel {
         guard refreshTask == nil else { return }
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                self?.refreshPlacementAllowed()
+                // Audit ANNO-9: ends with the model, also when the screen closed without `close()`.
+                guard let self else { return }
+                self.refreshPlacementAllowed()
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
@@ -569,8 +580,9 @@ final class AnnotateModel {
             if verified {
                 markerRevision += 1
                 automaticChecksInARow = 0
-            } else {
-                // A marker the user can no longer see must not stay selected for Rotate or Delete.
+            } else if !AnnotateSelectionRule.keepsSelection(isFrameVerified: false, editSheetIsOpen: editSheetIsOpen) {
+                // A marker the user can no longer see must not stay selected for Rotate or Delete. Audit H9: the one
+                // whose Edit sheet is open stays, or the sheet goes blank and loses what was typed.
                 selectedID = nil
             }
         }
@@ -851,7 +863,11 @@ final class AnnotateModel {
     /// The candidate review gets this model's editor (one editor per room), and may have
     /// confirmed a vent through it, so markers are refreshed from the editor when it closes.
     func sheetDismissed(_ dismissed: Sheet?) async {
-        if dismissed == .editSampler || dismissed == .editHVAC { formRefusal = nil }
+        if dismissed == .editSampler || dismissed == .editHVAC {
+            formRefusal = nil
+            // Audit H9: kept while its sheet was open; a marker that isn't drawn doesn't stay selected after.
+            if !AnnotateSelectionRule.keepsSelection(isFrameVerified: frameVerifiedNow, editSheetIsOpen: false) { selectedID = nil }
+        }
         if dismissed == .markedCandidate { dismissMarked() }
         if startsManualHVACAfterSheet {
             startsManualHVACAfterSheet = false
@@ -1067,7 +1083,7 @@ final class AnnotateModel {
     func capturePhoto() {
         // The image and its pose come from ONE frame.
         guard let capture = frameSource.captureFrame(for: roomID) else {
-            message = PhotoEncoder.noFrameMessage
+            alert = .noPhoto(PhotoEncoder.noFrameMessage)
             return
         }
         let token = frameSource.positionToken(for: roomID)
@@ -1078,7 +1094,7 @@ final class AnnotateModel {
             let encoded = await PhotoEncoder.encode(source)
             isSaving = false
             guard let encoded else {
-                message = PhotoEncoder.encodingFailedMessage
+                alert = .noPhoto(PhotoEncoder.encodingFailedMessage)
                 return
             }
             presentPhoto(encoded, pose: pose, token: token)
@@ -1173,13 +1189,14 @@ final class AnnotateModel {
             succeeded = false
             AppLog.persistence.error("Annotation save failed: \(error.localizedDescription, privacy: .public)")
             savedConfirmation = nil
-            let text = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."
+            // Audit ANNO-8: a store's own error already says "try again"; it isn't said twice.
+            let text = AnnotateSaveFailure.message(for: error)
             // Build 78: an alert of this screen can't appear over a form, so the Save would look
             // like it did nothing. The form says it.
             if sheet != nil {
                 formRefusal = text
             } else {
-                message = text
+                alert = .notSaved(text)
             }
         }
         environment.diagnostics.recordSave(succeeded: succeeded, what: what)

@@ -105,6 +105,7 @@ struct IndoorAirMapperApp: App {
                     // Task b110: pictures from before this launch get their look ahead of Check Pictures.
                     environment.picturePrecheck.nudge(.appOpened)
                     IndoorAirMapperApp.stopCO2ReadingsPastTheirLimit(when: "launch", environment: environment)
+                    IndoorAirMapperApp.removeExportLeftovers()
                     // Task 81: the vent model loads in the background from launch (18 s the first time on an M1
                     // iPad Pro), so it is ready, or nearly, when a scan starts; nothing waits for it.
                     if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
@@ -114,6 +115,23 @@ struct IndoorAirMapperApp: App {
                         PersonDetectorModel.shared.prepare()
                     }
                 }
+        }
+    }
+
+    /// Audit STORE-10: an export cut short and finished exports older than a day, cleaned at launch, not only by the
+    /// next export. Off the main thread: a staging copy can be the size of the whole project.
+    /// Review of task 93, F1: once per process, and only staging folders made before this moment.
+    @MainActor private static var exportSweep = ExportLeftovers.OncePerProcess()
+
+    @MainActor static func removeExportLeftovers() {
+        guard exportSweep.claim() else { return }
+        let launchedAt = Date()
+        Task.detached(priority: .background) {
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+            ExportLeftovers.sweep(temporaryDirectory: FileManager.default.temporaryDirectory,
+                                  outputDirectories: [caches.appendingPathComponent("Exports", isDirectory: true),
+                                                      caches.appendingPathComponent("ModelExports", isDirectory: true)],
+                                  now: Date(), launchedAt: launchedAt)
         }
     }
 
@@ -143,7 +161,7 @@ struct IndoorAirMapperApp: App {
         // Task 58: or the outlines of the scan with their badges (see ScanOverlayHarness.swift).
         // The iPad's self-driving mode (IPadDrive.swift), when it was asked for.
         // Task b109: or a scan of a new room with a simulated location (see RoomLocationHarness.swift).
-        IPadDriveGate { ScanCompleteHarnessGate { ScanOverlayHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { RoomLocationHarnessGate { root } } } } } }
+        PictureCheckSelfTestGate { IPadDriveGate { ScanCompleteHarnessGate { ScanOverlayHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { RoomLocationHarnessGate { root } } } } } } }
         #else
         root
         #endif

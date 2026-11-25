@@ -27,9 +27,11 @@ Task 80 (2026-11-24) replaced the model. The app now carries `IndoorAirMapper/Re
 
 ## License
 
-The model was trained by the project on the owner's own synthetic pictures. No third-party model, weights, or pictures are in it, and no third-party license applies to it. Create ML's object print is part of Apple's operating system and is not shipped in the file. The file holds no picture.
+Since build 93 the app ships `VentDetectorRFDETR.mlmodelc`: RF-DETR Nano (Roboflow), whose code and starting weights are under the Apache License 2.0, trained further by the project. Its training pictures were public photos under permissive licenses (Open Images, CC BY 2.0, and COCO) and the Team Canada iPad frames; the owner's rooms, Trinity and ARKitScenes were test pictures only, never trained on (see the top of this page). The file holds no picture. The people check of Check Pictures ships `PersonDetectorRFDETR.mlmodelc`, RF-DETR Nano with its standard COCO weights (Apache 2.0). Settings > Acknowledgements credits both RF-DETR models and the CC BY photos, and the app ships RF-DETR's own license file (`RF-DETR-LICENSE.txt`) beside CAiMIRA's (the owner's choice on REV-8, task 93).
 
-## What it was trained on
+Until build 92 the file was a Create ML model trained by the project on the owner's own synthetic pictures, with no third-party model, weights or pictures in it; that is what the sections below describe.
+
+## What it was trained on (the Create ML models, until build 92)
 
 The owner's synthetic set: rendered pictures of rooms with vents, boxed by eye (boxes.json of the spikes). The pictures and boxes are not in the repository or the app.
 
@@ -56,7 +58,7 @@ All numbers: spike-createml-report.md.
 
 ## On by default, with a caution
 
-Until task 60 it was off by default. From build 55 it is on, by the owner's decision. Training used synthetic pictures only, and the real camera measurements above come from the owner's rooms. Accuracy in other buildings still needs to be measured. Watch what it outlines in real rooms, and turn it off in Diagnostics if it outlines junk. Its boxes are only candidates: the scorer judges them as every candidate. (Until build 87 the look of MobileCLIP judged them too; from build 88 the app no longer carries that model, docs/MOBILECLIP.md.) Since task 60 the detector's best confidence for a candidate adds points of its own, by degree: none at 0.5, 20 at 0.9 or more, a straight line between (the controller's numbers from the spike, `HVACDetectorSettings`). It never takes points away: a candidate it never saw, such as a wall grille it misses, loses nothing.
+Until task 60 it was off by default. From build 55 it is on, by the owner's decision. Training used synthetic pictures only, and the real camera measurements above come from the owner's rooms. Accuracy in other buildings still needs to be measured. Watch what it outlines in real rooms, and turn it off in Diagnostics if it outlines junk. Its boxes are only candidates: the scorer judges them as every candidate. (Until build 87 the look of MobileCLIP judged them too; from build 88 the app no longer carries that model, docs/MOBILECLIP.md.) Since task 60 the detector's best confidence for a candidate adds points of its own, by degree: none at 0.5, 20 at 0.75 or more since task 80 (0.9 until then), a straight line between (`HVACDetectorSettings.confidenceForAllPoints`). It never takes points away: a candidate it never saw, such as a wall grille it misses, loses nothing.
 
 ## What the app does with it
 
@@ -161,7 +163,7 @@ Settings, Research pictures, "Save scan pictures" (on by default, as the scan ou
 
 Space: about 0.6 MB per picture (synthetic pictures at that size and quality: 0.44 to 1.0 MB), so about 90 MB for 150 pictures, up to about 150 MB. A scan of 5 minutes reaches the 150.
 
-The room screen says "N scan pictures saved for the dataset." when the folder exists. The export does not include the pictures and its README does not name them: they are the owner's raw pictures of the rooms. The controller pulls them from the iPad with the room's files, as the device data pulls are done today. Deleting the room deletes them.
+The pictures stay on the iPad until their room (or project) is deleted, also after the lab has them: the owner's choice (2026-11-25, audit STORE-3). The room screen says "N scan pictures saved for the dataset." when the folder exists. The export does not include the pictures and its README does not name them: they are the owner's raw pictures of the rooms. The controller pulls them from the iPad with the room's files, as the device data pulls are done today. Deleting the room deletes them.
 
 ## How to measure on real frames
 

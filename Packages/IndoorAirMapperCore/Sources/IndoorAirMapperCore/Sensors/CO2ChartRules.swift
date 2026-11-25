@@ -107,6 +107,21 @@ public enum CO2ChartRules {
                 next = after
             }
             return days
+        case .minutes(let count) where count >= 60 && count % 60 == 0:
+            // Audit SENS-9: whole hours by the clock, as days are by the calendar, so a day the clocks change keeps
+            // its labels on round hours.
+            var hours: [Date] = []
+            var next = day
+            while next <= domain.upperBound {
+                for hour in stride(from: 0, to: 24, by: count / 60) {
+                    guard let tick = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: next),
+                          calendar.component(.hour, from: tick) == hour, domain.contains(tick) else { continue }
+                    hours.append(tick)
+                }
+                guard let after = calendar.date(byAdding: .day, value: 1, to: next) else { break }
+                next = after
+            }
+            return hours
         case .minutes(let count):
             step = Double(count) * 60
             let since = domain.lowerBound.timeIntervalSince(day)

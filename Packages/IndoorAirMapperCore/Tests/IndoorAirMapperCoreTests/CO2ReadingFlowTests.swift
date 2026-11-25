@@ -118,6 +118,63 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(CO2ReadingsJoin.notYetHeld(second, existing: held).map(\.time), [start.addingTimeInterval(123)])
     }
 
+    /// Audit H5: a held reading of the log without CO2 (a download of build 96 that came back short) doesn't keep
+    /// out the same minute with its CO2 from a later download.
+    func testAHeldReadingWithoutCO2DoesNotKeepOutOneWithIt() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        XCTAssertEqual(CO2ReadingsJoin.notYetHeld([reading(atSecond: 3)], existing: [empty]).count, 1)
+        var alsoEmpty = reading(atSecond: 3)
+        alsoEmpty.co2PPM = nil
+        XCTAssertEqual(CO2ReadingsJoin.notYetHeld([alsoEmpty], existing: [empty]).count, 0, "a second empty one is not written again")
+    }
+
+    func testTheLogsReadingWithCO2WinsOverTheSameOneWithout() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        let full = reading(atSecond: 3)
+        let joined = CO2ReadingsJoin.joined([empty, full, reading(atSecond: 60)])
+        XCTAssertEqual(joined.map(\.time), [start.addingTimeInterval(3), start.addingTimeInterval(60)])
+        XCTAssertEqual(joined.map(\.co2PPM), [700, 700])
+    }
+
+    /// Review of task 92, L6: a log row without CO2 hid a live row of the same minute that has it.
+    func testALogReadingWithoutCO2DoesNotHideALiveOneWithIt() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        let live = reading(atSecond: 5, live: true)
+        XCTAssertEqual(CO2ReadingsJoin.joined([empty, live]).compactMap(\.co2PPM), [700])
+        let minutes = CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(60), sensorID: sensor, readings: [empty, live])
+        XCTAssertEqual(minutes.first?.reading?.co2PPM, 700)
+    }
+
+    /// Review of task 92, L7: a build 96 file can hold thousands of log rows without CO2 beside the same rows with it.
+    func testAFileOfThousandsOfEmptyRowsJoinsToTheRowsWithCO2() {
+        var rows: [CO2Reading] = []
+        for minute in 0..<3000 {
+            var empty = reading(atSecond: Double(minute * 60))
+            empty.co2PPM = nil
+            rows.append(empty)
+            rows.append(reading(atSecond: Double(minute * 60 + 2)))
+        }
+        let joined = CO2ReadingsJoin.joined(rows)
+        XCTAssertEqual(joined.count, 3000)
+        XCTAssertTrue(joined.allSatisfy { $0.co2PPM == 700 })
+    }
+
+    func testAReadingWithoutCO2StaysWhenNothingBetterIsHeld() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        XCTAssertEqual(CO2ReadingsJoin.joined([empty]).count, 1)
+    }
+
+    func testTheMinuteTakesTheReadingWithCO2() {
+        var empty = reading(atSecond: 0)
+        empty.co2PPM = nil
+        let minutes = CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(60), sensorID: sensor, readings: [empty, reading(atSecond: 3)])
+        XCTAssertEqual(minutes.first?.reading?.co2PPM, 700)
+    }
+
     func testAReadingSeenInPassingDoesNotKeepOutTheLogsReading() {
         let held = [reading(atSecond: 2, live: true)]
         XCTAssertEqual(CO2ReadingsJoin.notYetHeld([reading(atSecond: 0)], existing: held).count, 1)
@@ -255,5 +312,32 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(CO2StartNeeds.sensorToChoose(current: nil, last: "a", inRange: ["a"]), "a")
         XCTAssertEqual(CO2StartNeeds.sensorToChoose(current: "b", last: "a", inRange: ["a", "b"]), "b", "the person's choice stays")
         XCTAssertNil(CO2StartNeeds.sensorToChoose(current: nil, last: nil, inRange: ["a"]), "someone else's sensor isn't chosen for them")
+    }
+
+    /// Audit CO2UI-13: a sensor that can never be set up (old firmware) was told "Try Again" forever.
+    func testASecondFailedSetupSaysTheSensorMayNeedAnUpdate() {
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 1), CO2SessionText.setupNotDone)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 2), CO2SessionText.setupMayNeedUpdate)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 5), CO2SessionText.setupMayNeedUpdate)
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.setupMayNeedUpdate))
+    }
+
+    /// Review of task 93, F4: a sensor still logging every 5 minutes gives no air exchange, so the line says so.
+    func testTheSecondFailureSaysWhenTheReadingGivesNoAirExchange() {
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 2, reportedIntervalSeconds: 300), CO2SessionText.setupMayNeedUpdateNoAir)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 2, reportedIntervalSeconds: 60), CO2SessionText.setupMayNeedUpdate)
+        XCTAssertEqual(CO2SessionText.setupNotDoneLine(failedTries: 1, reportedIntervalSeconds: 300), CO2SessionText.setupNotDone)
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.setupMayNeedUpdateNoAir))
+    }
+
+    /// Audit CO2UI-16: the CO2 texts said "2:10 PM" on an iPad set to 24 hour time, beside titles that said "14:10".
+    func testClockTimesFollowTheIPadsHourCycle() throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let time = Date(timeIntervalSince1970: 1_800_000_000) // 08:00 UTC
+        let afternoon = time.addingTimeInterval(6 * 3600 + 600)
+        XCTAssertEqual(CO2SessionText.clockFormatter("h:mm a", utc, locale: Locale(identifier: "en_US")).string(from: afternoon), "2:10 PM")
+        XCTAssertEqual(CO2SessionText.clockFormatter("h:mm a", utc, locale: Locale(identifier: "en_GB")).string(from: afternoon), "14:10")
+        XCTAssertEqual(CO2SessionText.clockFormatter("EEE h:mm a", utc, locale: Locale(identifier: "de_DE")).string(from: afternoon), "Fri 14:10")
+        XCTAssertEqual(CO2SessionText.clockFormatter("h:mm", utc, locale: Locale(identifier: "en_GB")).string(from: afternoon), "14:10")
     }
 }

@@ -91,8 +91,9 @@ final class CO2ReadingsExportTests: ExportServiceTestCase {
         do {
             _ = try await CO2ReadingsExport.file(store: store, room: room, projectID: project.id)
             XCTFail("a folder in the file's place is not readable")
-        } catch ExportError.failedToExportRoom(let name) {
+        } catch ExportError.roomFileUnreadable(let name, let file) {
             XCTAssertEqual(name, room.name)
+            XCTAssertEqual(file, CO2ReadingsFile.fileName)
         }
     }
 

@@ -29,7 +29,7 @@ final class ScanDoneVentsUITests: XCTestCase {
 
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteCandidates", "-seedHVACCandidates"] + arguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness", "-scanCompleteCandidates", "-seedHVACCandidates"] + arguments
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 15))
         return app
@@ -146,7 +146,7 @@ final class ScanDoneVentsUITests: XCTestCase {
     func testAScanWithNoCandidatesSaysNothingAboutVents() {
         // A screen with no candidates to offer says nothing about vents at all.
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 15))
         XCTAssertFalse(element("scan.vents", in: app).exists)

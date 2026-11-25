@@ -58,7 +58,7 @@ final class ScanPrivacyNoteUITests: XCTestCase {
     }
 
     func testTheNoteStandsAboveStartBeforeTheScan() {
-        let app = launch(["-uiTestingInMemoryStore", "-scanGuidanceHarness"])
+        let app = launch(["-uiTestingTemporaryDiskStore", "-scanGuidanceHarness"])
         let shown = assertPlainLine(in: app)
         let start = element("scan.startButton", in: app)
         XCTAssertTrue(start.exists)
@@ -71,7 +71,7 @@ final class ScanPrivacyNoteUITests: XCTestCase {
     }
 
     func testTheNoteStaysAlongTheBottomDuringTheScan() {
-        let app = launch(["-uiTestingInMemoryStore", "-scanCaptureHarness"])
+        let app = launch(["-uiTestingTemporaryDiskStore", "-scanCaptureHarness"])
         let shown = assertPlainLine(in: app)
         let hint = element("scan.keepScanningHint", in: app)
         XCTAssertTrue(hint.exists)

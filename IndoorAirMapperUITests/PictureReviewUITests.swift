@@ -29,7 +29,7 @@ final class PictureReviewUITests: XCTestCase {
 
     private func openRoom(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview",
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview",
                                "-uiTestingCurrentBuild", "0"] + extra
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)

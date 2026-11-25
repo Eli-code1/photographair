@@ -1,8 +1,9 @@
 import Foundation
 
-/// What the live annotation screen does on Done. There is deliberately no action that pauses or
-/// ends the AR session: the room's coordinate frame is kept while the user stays in the room
-/// (field finding 2026-09-27), and every change was saved when it was made.
+/// What the annotation screen's model does on Done: the vent search of the room stops. Every change was saved when it
+/// was made. The session itself ends with the camera screen since task 73: `AnnotateView.close` reports the close
+/// (`RoomSessionController.beginClosingCameraScreen`, `.annotationClosed`), and the camera stops (audit ANNO-10; this
+/// comment said the session was kept).
 public enum AnnotateCloseRule {
     public enum Action: String, CaseIterable, Sendable {
         case stopCandidateDetection

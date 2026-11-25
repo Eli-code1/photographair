@@ -155,6 +155,14 @@ public struct AranetHistory: Equatable, Sendable {
         AranetHistoryParameter.allCases.allSatisfy(isComplete)
     }
 
+    /// Audit H5: whether a download can be kept. Setup (`wholeOnly`) needs every parameter, because the
+    /// sensor's copy is about to be rearranged. Any other download needs every CO2 value: one that came
+    /// back short on CO2 would be kept as if whole, and the reading would never ask the sensor again. A
+    /// short temperature, humidity or pressure still keeps the CO2.
+    public func canBeKept(wholeOnly: Bool) -> Bool {
+        wholeOnly ? isWhole : isComplete(.co2)
+    }
+
     /// The index, from 1, that a next request should start at: the first one not received.
     public func nextStart(_ parameter: AranetHistoryParameter) -> Int {
         let slots = raw[parameter] ?? []

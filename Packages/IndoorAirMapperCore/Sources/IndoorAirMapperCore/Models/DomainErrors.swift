@@ -80,6 +80,10 @@ public enum ExportError: Error, Equatable, LocalizedError {
     case failedToEncodeMetadata(file: String)
     case failedToExportRoom(roomName: String)
     case failedToCreateArchive(reason: String)
+    /// Audit STORE-4: the project is past what one ZIP file holds.
+    case projectTooLarge
+    /// Audit STORE-5: a file of a room couldn't be read; it stays as it is however often the export is tried.
+    case roomFileUnreadable(roomName: String, file: String)
     case validationFailed(details: [String])
 
     private static let stillSavedAndRetry = "Your project is still saved. Try exporting again."
@@ -92,6 +96,10 @@ public enum ExportError: Error, Equatable, LocalizedError {
             return "The room model of \(roomName) couldn't be added to the export package. \(Self.stillSavedAndRetry)"
         case .failedToCreateArchive(let reason):
             return "The export package couldn't be created (\(reason)). \(Self.stillSavedAndRetry)"
+        case .roomFileUnreadable(let roomName, let file):
+            return "The export stopped because \(file) of \(roomName) couldn't be read. Your project is still saved, and that file is still on the iPad."
+        case .projectTooLarge:
+            return "This project is too large for one export file (a ZIP file holds at most 4 GB and 65,534 files). Your project is still saved, and Export 3D Models Only still works."
         case .validationFailed(let details):
             let listed = details.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
             return listed.isEmpty

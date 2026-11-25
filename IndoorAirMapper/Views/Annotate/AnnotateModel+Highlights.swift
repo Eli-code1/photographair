@@ -25,9 +25,9 @@ extension AnnotateModel {
     }
 
     var highlights: [VentHighlight] {
-        guard showsHighlights, let viewCamera else { return [] }
-        // Task 95's review, Low 2: the candidates are in the scan's numbers, so the camera that draws them is too.
-        let camera = TrueFloorShift.ventSearch(camera: viewCamera, shiftMeters: environment.arSessionManager.trueFloorShiftMeters)
+        // Task 95's review, Low 2: the candidates are in the scan's numbers, so the camera that draws them is too (task
+        // 95's `viewCameraInTheScan`, the one the outline under review uses).
+        guard showsHighlights, let camera = viewCameraInTheScan else { return [] }
         // Task 66: an outline tapped during the scan is drawn as marked here too.
         let marked = markedCandidateIDs + scanMarkIDs
         // Audit PIPE-7: the scan's rule of build 96 for every outline.
@@ -62,6 +62,13 @@ extension AnnotateModel {
         let review = candidateReview ?? HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor, confirmGate: candidateConfirmGate)
         candidateReview = review
         await review.load()
+        // Audit ANNO-7: a second tap during the wait took the mark back, or something else opened meanwhile. Review of
+        // task 95, Low 5: then the mark is taken back too, so the outline isn't drawn as marked with no sheet.
+        guard markedCandidateIDs.contains(id) else { return }
+        guard mode == .idle, sheet == nil else {
+            markedCandidateIDs = markedCandidateIDs.filter { $0 != id }
+            return
+        }
         guard let row = (review.list.likely + review.list.lessLikely).first(where: { $0.id == id }) else {
             markedCandidateIDs = markedCandidateIDs.filter { $0 != id }
             return
