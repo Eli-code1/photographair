@@ -42,7 +42,8 @@ public struct VentSurfacePose: Equatable, Sendable {
 /// on and, for a register whose louvers the placement ray hit, the way its air leaves. The pose
 /// follows the surface of the room model; the lean is kept for the direction control.
 ///
-/// Used for drawing and for new placements only. Stored poses are never rewritten by it. Task b111: a vent the
+/// Used for drawing and for new placements, and (the vent bug hunt of build 96) for the place a flat vent found by
+/// the scan is saved at. Stored poses are never rewritten by it afterwards. Task b111: a vent the
 /// scan found leaning more than `meaningfulLeanDegrees` from its surface is saved with that lean as its tilt
 /// (`measuredTiltDegrees`), and its plate is drawn turned by it.
 public enum VentSurfaceSnap {
