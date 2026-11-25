@@ -1,8 +1,9 @@
 import Foundation
 import simd
 
-/// The owner, 2026-10-27: "any photos with any people in them are not uploaded". Apple's check on
-/// the iPad misses part of a person (a foot, a hand, the edge of a shirt), so a person decides:
+/// The owner, 2026-10-27: "any photos with any people in them are not uploaded". The check on the
+/// iPad (since task 84 RF-DETR's person detector, `PicturePersonRule`; before it Apple's Vision) can
+/// miss part of a person (a foot, a hand, the edge of a shirt), so a person decides:
 /// a picture of a room (a photo, a scan picture, an answered picture) goes to the lab only once
 /// someone has looked at it on the room's Check pictures screen and left it as "can go". The check
 /// on the iPad marks the pictures it thinks show people as "stays" before the person looks, and

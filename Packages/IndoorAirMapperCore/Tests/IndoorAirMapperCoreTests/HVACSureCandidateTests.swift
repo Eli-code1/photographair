@@ -14,6 +14,8 @@ final class HVACSureCandidateTests: XCTestCase {
             widthDirection: CodableVector3(x: 1, y: 0, z: 0)
         )
         candidate.ventLook = look
+        // Task 85: a vent the vent model saw, since nothing is outlined without the model's sightings.
+        candidate.seenByDetector = HVACLikelyCandidateConstants.minimumModelSightingsForOutline
         return candidate
     }
 

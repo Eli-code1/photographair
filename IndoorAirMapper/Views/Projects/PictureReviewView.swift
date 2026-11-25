@@ -171,7 +171,7 @@ struct PictureReviewView: View {
         #if DEBUG
         if PictureReviewSeeder.isRequested { return PictureReviewSeeder.peopleCheck }
         #endif
-        return SyncVisionPeopleCheck()
+        return SyncRFDETRPeopleCheck()
     }
 
     private var textCheck: any SyncTextChecking {

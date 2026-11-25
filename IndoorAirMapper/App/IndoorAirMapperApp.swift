@@ -39,6 +39,8 @@ struct IndoorAirMapperApp: App {
                     // Task 81: the vent model loads in the background from launch (18 s the first time on an M1
                     // iPad Pro), so it is ready, or nearly, when a scan starts; nothing waits for it.
                     if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
+                    // Task 84: the people check's model loads in the background too, before Check Pictures needs it.
+                    PersonDetectorModel.shared.prepare()
                 }
                 .preferredColorScheme(Self.uiTestColorScheme)
         }

@@ -94,6 +94,14 @@ public enum HVACScanMarks {
         "\(groupName) (\(count))"
     }
 
+    /// Task 86 (Eli's build 96 test in Frog, 2026-11-24: the vent he tapped during the scan was missing from Review in
+    /// 3D, because the check after the scan said the walls did not line up and the tapped vent waited for Continue
+    /// Anyway; his choice: "Always keep tapped vents"): a vent tapped during the scan is saved even while placing
+    /// waits. Its place comes from the same scan as the room model. Every other candidate still waits for placing.
+    public static func maySave(isMarkedDuringScan: Bool, placingAllowed: Bool) -> Bool {
+        isMarkedDuringScan || placingAllowed
+    }
+
     /// Task b120: while placing waits for a flagged scan, the vents tapped during it wait unsaved too. Said under
     /// the marked group and under Vents Kept, with the tap that ends the wait. Nil when nothing waits.
     public static func waitingNote(count: Int) -> String? {

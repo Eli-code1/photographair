@@ -1,0 +1,35 @@
+import Foundation
+
+/// Task 84 (Eli, 2026-11-24: the people check held back 56 of his room pictures and none showed a person; "consider if
+/// there are better already built models than the app jank ones"). The people check of Check Pictures is RF-DETR Nano
+/// with its standard COCO weights (Roboflow, Apache 2.0), on the iPad, in place of Apple's five people requests.
+///
+/// Measured on this Mac with this exact code and model (ledger 2026-11-24; the cutoff was fixed before the iPad build):
+/// on 1,000 Open Images photos with a human-verified person it caught 981 (Apple's check 955); it held back 82 of 2,294
+/// home pictures, most of them with a real person in a mirror, feet at the edge or a poster of a person (Apple's check
+/// 291); and 1 of 172 of Eli's room pictures (Apple's check 34, none with a person). No picture was left unchecked.
+///
+/// The picture is looked at as it is and turned a quarter both ways, as before: a scan picture is the camera's own
+/// landscape image, so a person in it may lie on their side. A person anywhere at `minimumConfidence` or more counts.
+public enum PicturePersonRule {
+    /// Fixed before the iPad build from the measurement above, never tuned to the owner's rooms.
+    public static let minimumConfidence: Float = 0.5
+    /// RF-DETR numbers the COCO classes from 1; "person" is 1.
+    public static let personClass = 1
+    /// The four looks, in clockwise quarter turns: as it is, a quarter both ways, then upside down (a scan picture taken
+    /// with the iPad held landscape the other way round is upside down; review of 2026-11-24).
+    public static let quarterTurns = [0, 1, 3, 2]
+
+    /// The best person confidence: the sigmoid of the largest person logit among the model's queries. Nil when the
+    /// answer can't be trusted (no queries, or any person logit that isn't a number): the caller must then treat the
+    /// picture as not checked, so it stays on the iPad, never as "no people" (review of 2026-11-24).
+    public static func bestPersonConfidence(personLogits: [Float]) -> Float? {
+        guard !personLogits.isEmpty, personLogits.allSatisfy(\.isFinite), let best = personLogits.max() else { return nil }
+        return 1 / (1 + exp(-best))
+    }
+
+    /// True when any of the looks found a person.
+    public static func showsPeople(bestConfidences: [Float]) -> Bool {
+        bestConfidences.contains { $0 >= minimumConfidence }
+    }
+}

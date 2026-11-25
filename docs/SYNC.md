@@ -202,11 +202,18 @@ as "Will be uploaded" (the screen says "can go" while sending is off). Until the
 its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
 
 The room screen shows a card, "Review pictures before uploading to LabKey", while any picture waits. Its screen shows the
-waiting pictures in a grid, scan pictures turned upright. Before the person looks, Apple's Vision on the iPad
-(`SyncVisionPeopleCheck`: faces, whole and upper bodies, hands, and person segmentation, each picture as it is and turned
-a quarter both ways) marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a
-mark; Done records the marks. The check alone isn't enough: on 136 of the owner's pictures it missed about 8 with part of
-a person (shoe tips, a hand, the edge of a shirt) and held back about 23 empty ones. So the person decides.
+waiting pictures in a grid, scan pictures turned upright. Before the person looks, a people detector on the iPad
+marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a mark; Done records the
+marks. The check alone isn't enough, so the person decides.
+
+Since task 84 (build 96) the detector is RF-DETR Nano with its standard COCO weights (Roboflow, Apache 2.0,
+`SyncRFDETRPeopleCheck`, `PicturePersonRule`): each picture decoded smoothly at 1,024 pixels, looked at as it is, turned
+a quarter both ways and upside down; a person at a confidence of 0.5 or more in any look holds it, and an answer that
+can't be trusted means the picture stays. Measured with this exact code (ledger 2026-11-24): on 1,000 Open Images
+photos with a human-verified person it caught 981; it held back 82 of 2,294 home pictures (most with a real person in a
+mirror, feet at the edge or a poster of a person) and 1 of 172 of the owner's room pictures. Until build 95 it was Apple's
+Vision (`SyncVisionPeopleCheck`: faces, bodies, hands and person segmentation), which caught 955 of the 1,000 and held back
+291 home pictures and 34 of the owner's, none with a person: its person segmentation marked plain walls as people.
 
 Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): the same three
 looks, on the iPad only. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request

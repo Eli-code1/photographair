@@ -1,0 +1,162 @@
+import CoreGraphics
+import CoreML
+import Foundation
+import ImageIO
+import IndoorAirMapperCore
+
+/// Task 84: the people check of Check Pictures (`PicturePersonRule`). RF-DETR Nano with its standard COCO weights
+/// (Roboflow, Apache 2.0), converted with Roboflow's own Core ML exporter (half precision) and compiled ahead
+/// (`Resources/PersonDetectorRFDETR.mlmodelc`). It replaces Apple's five people requests (`SyncVisionPeopleCheck`,
+/// kept for reference), whose person outline held back 54 of Eli's room pictures with no one in them.
+///
+/// Nothing leaves the iPad. When the model can't load or a picture can't be read, it throws, and the picture stays,
+/// as before: a picture held back by mistake costs one tap, one sent by mistake costs someone's privacy.
+struct SyncRFDETRPeopleCheck: SyncPeopleChecking {
+    var priority: TaskPriority = .utility
+
+    func showsPeople(imageAt url: URL) async throws -> Bool {
+        let loaded = try await PersonDetectorModel.shared.waitUntilLoaded()
+        return try await Task.detached(priority: priority) {
+            try Self.look(at: url, with: loaded)
+        }.value
+    }
+
+    /// The longest side the picture is decoded at. A smooth decode at this size, then the model's own shrink to its
+    /// square: close to how the model was trained (smoothed shrinks), and a 12 MP picture never sits whole in memory.
+    static let decodeLongestSide = 1024
+
+    private static func look(at url: URL, with loaded: PersonDetectorModel.Loaded) throws -> Bool {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: false,
+            kCGImageSourceThumbnailMaxPixelSize: decodeLongestSide,
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let pixels = CGImageRGBSource(image) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let side = RFDETRVentModel.inputSide
+        var confidences: [Float] = []
+        for turns in PicturePersonRule.quarterTurns {
+            let input = try MLMultiArray(shape: [1, 3, NSNumber(value: side), NSNumber(value: side)], dataType: .float32)
+            RFDETRVentModel.fillInput(
+                UnsafeMutableBufferPointer(start: input.dataPointer.assumingMemoryBound(to: Float.self), count: input.count),
+                side: side, source: pixels, quarterTurns: turns, normalize: true
+            )
+            let output = try loaded.model.prediction(from: MLDictionaryFeatureProvider(dictionary: [loaded.input: MLFeatureValue(multiArray: input)]))
+            guard let logits = output.featureValue(for: loaded.scores)?.multiArrayValue,
+                  let confidence = PicturePersonRule.bestPersonConfidence(personLogits: personLogits(of: logits)) else {
+                // An answer that can't be trusted is no answer: the picture stays (review of 2026-11-24).
+                throw CocoaError(.fileReadUnknown)
+            }
+            confidences.append(confidence)
+            // One look with a person is enough.
+            if PicturePersonRule.showsPeople(bestConfidences: confidences) { return true }
+        }
+        return false
+    }
+
+    /// The person logit of every query, read through the array's own strides (safe when the model's output is laid
+    /// out with gaps). Empty when the shape isn't queries by classes with the person class in it.
+    static func personLogits(of logits: MLMultiArray) -> [Float] {
+        let shape = logits.shape.map(\.intValue)
+        guard shape.count == 3, shape[0] == 1, shape[2] > PicturePersonRule.personClass else { return [] }
+        let personClass = NSNumber(value: PicturePersonRule.personClass)
+        return (0..<shape[1]).map { query in logits[[0, NSNumber(value: query), personClass]].floatValue }
+    }
+}
+
+/// Task 84: the person model, loaded once in the background from launch (`BackgroundLoad`), so nothing on the main
+/// thread ever waits for it. The checks run off the main thread and wait for the load there.
+final class PersonDetectorModel: @unchecked Sendable {
+    static let shared = PersonDetectorModel()
+    static let resourceName = "PersonDetectorRFDETR"
+    /// The longest a check waits for the first load (the first load after an install can take tens of seconds).
+    static let longestWaitSeconds: TimeInterval = 120
+
+    struct Loaded: @unchecked Sendable {
+        let model: MLModel
+        let input: String
+        let scores: String
+    }
+
+    private struct Unavailable: Error, CustomStringConvertible { let description: String }
+
+    private let loader = BackgroundLoad<Loaded>(
+        load: { try PersonDetectorModel.loadFromBundle() },
+        onFinish: { result, milliseconds in
+            switch result {
+            case .success:
+                AppLog.record("sync", "people check model loaded ms=\(Int(milliseconds.rounded())) inBackground=true")
+            case .failure(let error):
+                AppLog.record("sync", "people check model unavailable: \(String(describing: error).prefix(160))")
+            }
+        }
+    )
+
+    func prepare() { loader.start() }
+
+    /// The loaded model, waiting off the main thread for the background load. Throws when it can't load.
+    func waitUntilLoaded() async throws -> Loaded {
+        loader.start()
+        let started = Date()
+        while true {
+            if let loaded = loader.value { return loaded }
+            if loader.isFailed { throw Unavailable(description: "the people check model did not load") }
+            if Date().timeIntervalSince(started) > Self.longestWaitSeconds { throw Unavailable(description: "the people check model is still loading") }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    private static func loadFromBundle() throws -> Loaded {
+        guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mlmodelc") else {
+            throw Unavailable(description: "not in the app")
+        }
+        let model = try MLModel(contentsOf: url, configuration: MLModelConfiguration())
+        let description = model.modelDescription
+        guard let input = description.inputDescriptionsByName.keys.first,
+              let scores = description.outputDescriptionsByName.first(where: { ($0.value.multiArrayConstraint?.shape.last?.intValue ?? 0) > 4 })?.key else {
+            throw Unavailable(description: "unexpected inputs or outputs")
+        }
+        // One practice prediction here, so the slow first one never lands in a check (task 81).
+        let side = NSNumber(value: RFDETRVentModel.inputSide)
+        let practice = try MLMultiArray(shape: [1, 3, side, side], dataType: .float32)
+        let answer = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
+        // A model whose practice answer isn't usable must not judge pictures (review of 2026-11-24).
+        guard let logits = answer.featureValue(for: scores)?.multiArrayValue,
+              PicturePersonRule.bestPersonConfidence(personLogits: SyncRFDETRPeopleCheck.personLogits(of: logits)) != nil else {
+            throw Unavailable(description: "the practice prediction gave no usable answer")
+        }
+        return Loaded(model: model, input: input, scores: scores)
+    }
+}
+
+/// A picture file's pixels as red, green and blue from 0 to 1, for `RFDETRVentModel.fillInput`.
+struct CGImageRGBSource: RFDETRPixelSource {
+    let width: Int
+    let height: Int
+    private let bytes: [UInt8]
+
+    init?(_ image: CGImage) {
+        let w = image.width, h = image.height
+        width = w
+        height = h
+        guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var buffer = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return nil }
+        bytes = buffer
+    }
+
+    func rgb(x: Int, y: Int) -> SIMD3<Float> {
+        let index = (y * width + x) * 4
+        return SIMD3(Float(bytes[index]), Float(bytes[index + 1]), Float(bytes[index + 2])) / 255
+    }
+}
