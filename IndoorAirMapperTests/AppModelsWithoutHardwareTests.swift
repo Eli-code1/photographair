@@ -202,6 +202,24 @@ final class SyncEngineTests: AppModelTestCase {
         XCTAssertNotEqual(SyncUITestStub.requestsSummary, "requests=0")
         XCTAssertTrue(SyncUITestStub.summary.hasPrefix("rooms=1 projects=1"), SyncUITestStub.summary)
     }
+
+    /// Second review of task 99 (F1): everything was sent, then the link went and a room changed. The new work isn't
+    /// counted yet, so the status never says "Everything sent"; it says what it waits for.
+    func testARoomChangedWithNoConnectionIsNeverEverythingSent() async throws {
+        let environment = environment()
+        _ = try await DemoClassroom.install(into: environment.projectStore)
+        let engine = SyncEngine.make(arguments: ["-uiTestingLabKeyKey", "not-a-real-key"], store: environment.projectStore, keepsSettings: false)
+        engine.start()
+        engine.run(reason: "a test")
+        for _ in 0..<200 where engine.status != .everythingSent { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(engine.status, .everythingSent)
+
+        engine.conditions.forcesNoConnection = true
+        engine.roomChanged()
+        XCTAssertNotEqual(engine.status, .everythingSent)
+        XCTAssertEqual(engine.status, .heldUncounted(.noConnection))
+        XCTAssertEqual(SyncText.statusLine(engine.status), "Waiting for a connection")
+    }
 }
 
 @MainActor

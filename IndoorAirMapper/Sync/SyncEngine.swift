@@ -112,7 +112,8 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private let device: SyncDeviceFacts
     /// Task b98: the ID everything is filed under at the lab, for the iPad ID row in Settings, under Diagnostics (task b110).
     var deviceID: String { device.deviceID }
-    @ObservationIgnored private let conditions: SyncConditionsSource
+    /// Internal so an app unit test can take the link away (`forcesNoConnection`, debug builds).
+    @ObservationIgnored let conditions: SyncConditionsSource
     @ObservationIgnored private var deviceRowSentAt: Date?
     /// Task 94 (code audit SYNC-14): the iPad ID the Devices row was sent for.
     @ObservationIgnored private var deviceRowSentFor: String?
@@ -120,7 +121,8 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var runAgain = false
     @ObservationIgnored private var failures = 0
-    /// Review of task 99: this launch has counted the files (`SyncPlan.make` ran); until then 0 files left means nothing.
+    /// Review of task 99: the files are counted (`SyncPlan.make` ran) since launch and since the last change of a room
+    /// or of the answer to send (second review, F1); until then 0 files left means nothing.
     @ObservationIgnored private var counted = false
     /// Review of task 99: the work left saved by the last run, as it was at launch (not empty: the last run stopped).
     @ObservationIgnored private var workLeftAtLaunch = SyncWorkLeft.nothing
@@ -405,6 +407,8 @@ struct SyncDeviceFacts: Sendable {
             workTask?.cancel()
         }
         filesLeft = 0
+        // Second review of task 99 (F1): what is left isn't known until the next run counts.
+        counted = false
         uploads?.cancelAll()
         askForTheProcessingTask()
         refreshStatus()
@@ -620,6 +624,10 @@ struct SyncDeviceFacts: Sendable {
     /// A save of a room: run a few seconds after the last one.
     func roomChanged() {
         guard isSetUp, !checkMode else { return }
+        // Second review of task 99 (F1): the new work isn't counted yet, so never "Everything sent" until a run counts
+        // it (under a hold the hold's own line shows, without a count).
+        counted = false
+        refreshStatus()
         changeTask?.cancel()
         changeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.changeQuietSeconds))
@@ -822,6 +830,8 @@ struct SyncDeviceFacts: Sendable {
         queuedBigFiles = Dictionary(plan.unsentFiles.filter { $0.bytes > SyncHandoff.minimumBytes }.map { ($0.labKeyPath, $0) }, uniquingKeysWith: { first, _ in first })
         filesLeft = plan.filesLeft
         counted = true
+        // This launch has counted once, so the last launch's work left no longer speaks for it.
+        workLeftAtLaunch = .nothing
         status = .sending(filesLeft: filesLeft)
         AppLog.record("sync", "plan projects=\(plan.projects.count) rooms=\(plan.projects.reduce(0) { $0 + $1.rooms.count }) files=\(filesLeft)")
 
