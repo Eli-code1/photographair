@@ -488,15 +488,20 @@ public enum CO2AirRules {
         return Caimira.PowellMinimizer.minimize(misfit, start: [fit.exhalationRate] + others, xtol: 1e-3).value
     }
 
-    /// CAiMIRA's Monte Carlo: one infected person and the others in the room for the whole time, seated,
-    /// talking a third of it, no masks, the fitted air, the original virus's distributions.
+    /// CAiMIRA's Monte Carlo: one infected person and the others in the room for each visit on the form (one stretch
+    /// when `presence` is nil), seated, talking a third of it, no masks, the fitted air, the original virus's
+    /// distributions. `presence` (task 97, Eli's
+    /// choice "Separate visits"): the hours everyone was in the room, each visit its own (start, end) in hours, in
+    /// order and apart, as CAiMIRA's `SpecificInterval` takes them, so the air clears between visits; nil is one
+    /// stretch from 0 to `hours`. The air (`ventilationTimes`) must cover them.
     public static func infectionRisk(volume: Double, ventilationTimes: [Double], airChanges: [Double], hours: Double, exposed: Int,
+                                     presence: [(Double, Double)]? = nil,
                                      samples: Int = riskSamples, seed: UInt64 = riskSeed) throws -> Double {
         typealias MC = Caimira.MonteCarlo
         guard let seated = MC.activityDistributions["Seated"], let noMask = MC.mask(named: "No mask"),
               let virus = MC.virusDistributions["SARS_CoV_2"],
               let expiration = MC.blendedExpiration(weights: ["Speaking": 1, "Breathing": 2]) else { return .nan }
-        let present = Caimira.SpecificInterval([(0.0, hours)])
+        let present = Caimira.SpecificInterval(presence ?? [(0.0, hours)])
         let infected = MC.InfectedPopulation(number: .constant(1), presence: present, activity: seated, mask: noMask,
                                              hostImmunity: 0, virus: virus, expiration: expiration)
         let ventilation = Caimira.CustomVentilation(ventilationValue: try Caimira.PiecewiseConstant(transitionTimes: ventilationTimes, values: airChanges))

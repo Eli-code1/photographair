@@ -24,6 +24,12 @@ extension CO2AirExchange {
         return CO2AirAnswers(firm: parts.fall, rise: parts.rise)
     }
 
+    /// The infection estimate for each, with the time in the room from the form: each visit its own (task 97).
+    public static func withRisk(_ answers: CO2AirAnswers, air: CO2SessionAir, volumeCubicMeters: Double?, minutes: [CO2SessionMinute]) -> CO2AirAnswers {
+        CO2AirAnswers(firm: withRisk(answers.firm, air: air, volumeCubicMeters: volumeCubicMeters, minutes: minutes),
+                      rise: answers.rise.map { withRisk($0, air: air, volumeCubicMeters: volumeCubicMeters, minutes: minutes) })
+    }
+
     /// The infection estimate for each (none for the rise: it can't tell what the incoming air held).
     public static func withRisk(_ answers: CO2AirAnswers, air: CO2SessionAir, volumeCubicMeters: Double?, hours: Double? = nil) -> CO2AirAnswers {
         CO2AirAnswers(firm: withRisk(answers.firm, air: air, volumeCubicMeters: volumeCubicMeters, hours: hours),
