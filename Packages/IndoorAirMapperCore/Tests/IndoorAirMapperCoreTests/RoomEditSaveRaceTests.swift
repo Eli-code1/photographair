@@ -112,10 +112,13 @@ final class RoomEditSaveRaceTests: XCTestCase {
         wrong.occupancyText = "20-25"
         wrong.notes = "Two windows"
         _ = try await RoomMetadataSaving.save(wrong, baseline: first, store: store, projectID: room.projectID, roomID: room.id, now: start)
-        // The queue takes the values it wrote as the next baseline, the wrong text with them.
+        // The queue takes what was saved as the next baseline: the wrong text isn't in it (review M2).
+        let saved = RoomMetadataForm.savedValues(from: first, to: wrong)
+        XCTAssertEqual(saved.occupancyText, first.occupancyText)
+        XCTAssertEqual(saved.notes, "Two windows")
         var right = wrong
         right.occupancyText = "22"
-        _ = try await RoomMetadataSaving.save(right, baseline: wrong, store: store, projectID: room.projectID, roomID: room.id, now: start)
+        _ = try await RoomMetadataSaving.save(right, baseline: saved, store: store, projectID: room.projectID, roomID: room.id, now: start)
         let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(after.approximateOccupancy, 22)
         XCTAssertEqual(after.notes, "Two windows")
@@ -197,6 +200,27 @@ final class RoomEditSaveRaceTests: XCTestCase {
         await final.value
         let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
         XCTAssertEqual(after.notes, nextEdit.notes)
+    }
+
+    /// Review of task 92, M2: after a wrong occupancy and a door change, the door saved and the queue took the wrong
+    /// text as saved, so the next visit's reload replaced the form and the typed text was gone without a word.
+    @MainActor
+    func testAFieldWithAnIssueKeepsItsTypedTextThroughALaterReload() async throws {
+        let (store, room) = try await Self.makeFixture(start: start)
+        let baseline = RoomMetadataFormValues(room: room)
+        var typed = baseline
+        typed.occupancyText = "20-25"
+        typed.doorState = .open
+        let queue = RoomMetadataSaveQueue()
+        XCTAssertTrue(queue.acceptReload(baseline, showing: nil, startingAt: queue.revision))
+        let write: RoomMetadataSaveQueue.Write = { [start] values, previous in
+            (try? await RoomMetadataSaving.save(values, baseline: previous, store: store, projectID: room.projectID, roomID: room.id, now: start)) != nil
+        }
+        await queue.flush(typed, write: write)?.value
+        let after = try await store.loadRoom(projectID: room.projectID, roomID: room.id)
+        XCTAssertEqual(after.doorState, .open)
+        XCTAssertFalse(queue.acceptReload(RoomMetadataFormValues(room: after), showing: typed, startingAt: queue.revision),
+                       "the form still holds text that isn't saved, so a reload doesn't replace it")
     }
 
     @MainActor

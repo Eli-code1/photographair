@@ -77,6 +77,15 @@ public enum RoomMetadataForm {
         return updated
     }
 
+    /// Review of task 92, M2: what a save of `values` over `baseline` wrote, as form values: a field with an issue
+    /// keeps the baseline's text, so the form stays unsaved there and a reload doesn't replace what was typed.
+    public static func savedValues(from baseline: RoomMetadataFormValues, to values: RoomMetadataFormValues) -> RoomMetadataFormValues {
+        var saved = values
+        if trimmed(values.name) == nil { saved.name = baseline.name }
+        if case .failure = occupancy(from: values.occupancyText) { saved.occupancyText = baseline.occupancyText }
+        return saved
+    }
+
     /// Audit H10: the form has an edit since `baseline` that can be saved; an edit whose field has an issue can't.
     public static func hasSavableEdits(from baseline: RoomMetadataFormValues, to values: RoomMetadataFormValues) -> Bool {
         var savable = values
@@ -214,7 +223,8 @@ public final class RoomMetadataSaveQueue {
         let task = Task {
             await earlier?.task.value
             if let baseline, baseline != values, await write(values, baseline) {
-                self.baseline = values
+                // Review of task 92, M2: what was saved, so a field with an issue stays unsaved and keeps its text.
+                self.baseline = RoomMetadataForm.savedValues(from: baseline, to: values)
             }
             if revision == thisRevision { pending = nil }
         }
