@@ -126,6 +126,44 @@ final class OpeningDrawingTests: XCTestCase {
         XCTAssertEqual(try plan(OpeningTestRooms.eastWindowID, .doesNotOpen).parts, closed.parts)
     }
 
+    /// Task 103 (the owner, build 97: "the open window drawings look HORRIBLE, like a cross weirdly sticking out"): an
+    /// open or partly open window is one glass pane with a thin sash, tilted in from its bottom hinge. No cross of
+    /// bars, and seen from the front nothing reaches past the frame; nothing leaves the wall on the outside.
+    func testAnOpenWindowIsOnePaneTiltedInWithNothingPastItsFrame() throws {
+        let width: Float = 1.5, height: Float = 1.2
+        for state in [SurfaceOpeningState.open, .partiallyOpen] {
+            let open = try plan(OpeningTestRooms.eastWindowID, state)
+            let names = Set(open.parts.map(\.name))
+            XCTAssertFalse(names.contains("barVertical") || names.contains("barHorizontal"), "\(state): no cross")
+            XCTAssertTrue(OpeningDrawing.sashParts.isSubset(of: names), "\(state): a sash around the pane")
+            for name in ["frameLeft", "frameRight", "frameTop", "frameBottom"] {
+                XCTAssertEqual(try part(name, in: open).rotationRadians, 0, "\(state): the frame stays in the wall")
+            }
+            for part in open.parts {
+                guard case let .box(size, _) = part.shape else { continue }
+                let turn = simd_quatf(angle: part.rotationRadians, axis: simd_normalize(part.rotationAxis))
+                for x in [-size.x / 2, size.x / 2] {
+                    for y in [-size.y / 2, size.y / 2] {
+                        for z in [-size.z / 2, size.z / 2] {
+                            let corner = part.position + turn.act(SIMD3(x, y, z))
+                            let label = "\(state) \(part.name) \(corner)"
+                            XCTAssertLessThanOrEqual(abs(corner.x), width / 2 + 1e-4, label)
+                            XCTAssertLessThanOrEqual(abs(corner.y), height / 2 + 1e-4, label)
+                            XCTAssertGreaterThanOrEqual(corner.z * open.swingSign, -depth / 2 - 1e-4, "not out of the wall's outer face: \(label)")
+                        }
+                    }
+                }
+            }
+            // Tilted in, but close to the frame: the top of the pane comes in no more than a third of a meter.
+            let sashTop = try part("sashTop", in: open)
+            XCTAssertGreaterThan(sashTop.position.z * open.swingSign, 0.05, "\(state): the top leans into the room")
+            XCTAssertLessThan(sashTop.position.z * open.swingSign, 0.35, "\(state)")
+        }
+        // Closed, it is the closed window as before, cross included.
+        XCTAssertTrue(try plan(OpeningTestRooms.eastWindowID, .closed).parts.contains { $0.name == "barVertical" })
+        XCTAssertFalse(try plan(OpeningTestRooms.eastWindowID, .closed).parts.contains { OpeningDrawing.sashParts.contains($0.name) })
+    }
+
     func testNotKnownIsDrawnClosed() throws {
         let unknown = try plan(OpeningTestRooms.southDoorID, .unknown)
         XCTAssertEqual(unknown.leafAngleDegrees, 0)

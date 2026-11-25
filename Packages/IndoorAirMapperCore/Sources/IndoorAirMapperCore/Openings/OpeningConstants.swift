@@ -7,8 +7,10 @@ public enum OpeningConstants {
     public static let partlyOpenDoorDegrees: Float = 30
     /// A tilt-in window: the pane turns about its bottom edge, the top leaning into the room. Easy to
     /// read from any side and from above, where a sliding pane would look almost closed.
-    public static let openWindowDegrees: Float = 35
-    public static let partlyOpenWindowDegrees: Float = 12
+    /// Task 103 (the owner, build 97: "the open window drawings look HORRIBLE, like a cross weirdly sticking out"):
+    /// a real tilt-in window opens about as far as these, so the pane stays close to its frame (35 and 12 before).
+    public static let openWindowDegrees: Float = 18
+    public static let partlyOpenWindowDegrees: Float = 8
     /// Two hinge edges closer to their nearest wall corners than this are a tie.
     static let hingeTieMeters: Float = 0.01
     /// Walls within this many meters of each other count as the same length when numbering.

@@ -92,7 +92,7 @@ final class AnnotatedRoomOpeningDrawingTests: XCTestCase {
 
         let window = try node(for: OpeningTestRooms.eastWindowID, in: nodes)
         XCTAssertEqual(attribute("state", of: window), "open")
-        XCTAssertEqual(attribute("paneTiltDegrees", of: window), "35")
+        XCTAssertEqual(attribute("paneTiltDegrees", of: window), "18")
         try assertDrawnLikeTheReview(window, surfaceID: OpeningTestRooms.eastWindowID, openings: openings, geometry: geometry)
 
         let fixed = try node(for: OpeningTestRooms.westWindowID, in: nodes)

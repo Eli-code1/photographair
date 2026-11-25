@@ -6,6 +6,9 @@ import simd
 /// exactly as before. Task b108: a closed window's pane is filled (`closedPane`). Task b111 (the owner: "Windows
 /// will likely be all sealed or kinda open ... probably not just huge holes in the wall"): an open or partly open
 /// window shows the same filled pane, tilted in at the top, so it never reads as a hole in the wall.
+/// Task 103 (the owner, build 97: "the open window drawings look HORRIBLE, like a cross weirdly sticking out"): the
+/// tilted pane drops the cross of bars, which stuck out of the frame on both faces once turned, and carries a thin
+/// sash around its edge instead, so it reads as one glass pane opened inward from its bottom hinge.
 public struct OpeningDrawingPlan: Equatable, Sendable {
     public var surfaceID: UUID
     public var kind: SurfaceKind
@@ -34,7 +37,11 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 
 public enum OpeningDrawing {
     static let doorParts: Set<String> = ["leaf", "handle"]
-    static let paneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
+    static let paneParts: Set<String> = Set(["glass", "barVertical", "barHorizontal"]).union(sashParts)
+    /// Task 103: the thin border around an open pane, in the frame's paint.
+    static let sashParts: Set<String> = ["sashTop", "sashBottom", "sashLeft", "sashRight"]
+    /// The cross of bars of a closed window, left out of an open one.
+    static let crossParts: Set<String> = ["barVertical", "barHorizontal"]
     /// The filled pane's thickness as a share of the opening's depth (the bars take 0.5, clear glass 0.2).
     static let closedPaneDepthShare: Float = 0.45
 
@@ -78,6 +85,7 @@ public enum OpeningDrawing {
         }
         if degrees > 0 {
             if isWindow {
+                parts = parts.filter { !crossParts.contains($0.name) } + sash(around: parts, depth: depth, frame: frameWidth(width: width, height: height))
                 parts = tiltPane(parts, bottomY: -height / 2 + frameWidth(width: width, height: height), radians: swing * radians)
             } else {
                 parts = swingLeaf(parts, hingeX: hinge * (width / 2 - frameWidth(width: width, height: height)), radians: hinge * swing * radians)
@@ -139,6 +147,25 @@ public enum OpeningDrawing {
             turned.rotationRadians = radians
             return turned
         }
+    }
+
+    /// Task 103: four thin bars along the inside of the pane's edge, a little thicker than the pane so they cover its
+    /// edges, and never outside it. Empty when there is no pane.
+    private static func sash(around parts: [FurniturePart], depth: Float, frame: Float) -> [FurniturePart] {
+        guard let glass = parts.first(where: { $0.name == "glass" }), case let .box(size, _) = glass.shape else { return [] }
+        let half = SIMD2<Float>(size.x, size.y) / 2
+        let bar = min(frame * 0.5, half.x / 2, half.y / 2)
+        let z = max(depth, 0) * 0.25
+        let center = glass.position
+        func part(_ name: String, _ low: SIMD2<Float>, _ high: SIMD2<Float>) -> FurniturePart {
+            FurnitureDesigner.part(name, from: center + SIMD3(low, -z), to: center + SIMD3(high, z), .painted)
+        }
+        return [
+            part("sashTop", SIMD2(-half.x, half.y - bar), SIMD2(half.x, half.y)),
+            part("sashBottom", SIMD2(-half.x, -half.y), SIMD2(half.x, -half.y + bar)),
+            part("sashLeft", SIMD2(-half.x, -half.y + bar), SIMD2(-half.x + bar, half.y - bar)),
+            part("sashRight", SIMD2(half.x - bar, -half.y + bar), SIMD2(half.x, half.y - bar)),
+        ]
     }
 
     /// Turns the pane and its bars about the horizontal line at the top of the bottom frame.
