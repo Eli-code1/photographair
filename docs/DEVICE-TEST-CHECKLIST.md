@@ -53,6 +53,7 @@ If this fails: note exactly which step failed and screenshot the screen (see "Ho
 - [ ] The room is stored (visible in the room list afterward)
 - [ ] The room review screen opens and shows the model
 - [ ] During a scan, touch the bottom edge for a moment (or pull Notification Center a centimeter and let go): outlines keep coming, and the scan-finished screen doesn't ask for Check Position. Settings > Diagnostics' recording says either "the frames kept coming after the app became active" or, when the camera really stopped, "the frames stopped after the app became active" (task 100, audit SCAN-3)
+- [ ] The other side (review of task 100, item 8): during a scan, swipe up to the app switcher and straight back, as fast as you can, so the camera really stops for a moment. The scan-finished screen asks for Check Position, and the recording says "the camera stopped while it was inactive", "the frames stopped after the app became active" or "counted as an interruption". If it says "the frames kept coming" after such a stop, tell the controller: then a camera can restart faster than the app's 0.25 s check assumes (it rests on the 0.42 s a session run took, not a measured system stop)
 
 ## "Does sampler placement work?" checklist (spec §131)
 

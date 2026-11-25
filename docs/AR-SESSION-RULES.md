@@ -862,7 +862,9 @@ under 0.2 s still counted as an interruption: a frame from just after the app we
 camera took before it stopped. Since task 100 (audit SCAN-3) a frame read only when the app is active again, a
 frame from after the margin or a newest frame as young as a running camera's (0.1 s at most, about 0.05 s measured),
 starts a watch of the frames for a second (`CameraLiveness.verdictWhenActiveAgain`, `verdictWhileWatching`). The
-monitor reads the newest frame on every pass then. A newest frame older than 0.25 s during the watch means the camera
+monitor is woken at once and reads the newest frame on every pass then (every 15 ms); two looks more than 0.17 s apart
+(a held-up main thread) count the moment as an interruption, since such a gap could hide a stop and a restart. The
+watch ends with the capture: Finish and a come back give it one last look before the session runs again. A newest frame older than 0.25 s during the watch means the camera
 stopped in the moment, and the moment counts as an interruption then; frames that keep coming mean it kept running.
 Why this is safe: a camera that stopped can't deliver a new frame before its stall shows (the first frame after a run
 of the session came 0.42 s after it), so no frame from after a possible change of the world's origin is read as one of
