@@ -214,6 +214,10 @@ public enum SyncManifest {
     /// every one again.)
     static let sentAsTheyAreWithoutKeptKeys: Set<String> = [CO2SessionsFile.fileName]
 
+    /// Review 2 of task 101 (should fix 1): what an answered vent picture's sidecar keeps on the iPad, the same print as
+    /// hvac-answers.json.
+    static let answeredSidecarKeysKeptOnTheIPad: Set<String> = ["featurePrint"]
+
     /// What of a room's file may leave the iPad: the file as it is, bytes of its own, or nothing (it can't be read).
     enum LeavingBytes: Equatable {
         case asItIs
@@ -222,14 +226,25 @@ public enum SyncManifest {
     }
 
     /// Review of task 101 (must fix 1): the one rule for what leaves the iPad of a file, for the lab and for Share Pictures
-    /// for Research alike, so the two can't drift. A file of `keysKeptOnTheIPad` goes without those keys; a scan
-    /// picture's sidecar goes as today's version, which has no `frameTimestamp` (the camera's time since the iPad
-    /// started, in sidecars written before task b98). `relativePath` is the path in the room folder.
+    /// for Research alike, so the two can't drift. A file of `keysKeptOnTheIPad` goes without those keys; an answered
+    /// vent picture's sidecar without its feature print; a scan picture's sidecar goes as today's version, which has no
+    /// `frameTimestamp` (the camera's time since the iPad started, in sidecars written before task b98). `relativePath`
+    /// is the path in the room folder.
     static func leavingBytes(ofFileAt url: URL, relativePath: String) -> LeavingBytes {
         let name = (relativePath as NSString).lastPathComponent
         if let keys = keysKeptOnTheIPad[name], !relativePath.contains("/") {
             guard let data = try? Data(contentsOf: url), let object = try? JSONSerialization.jsonObject(with: data) else { return .unreadable }
             if sentAsTheyAreWithoutKeptKeys.contains(name), !holds(keys, object) { return .asItIs }
+            guard let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return .unreadable }
+            return .bytes(stripped)
+        }
+        // Review 2 of task 101 (should fix 1): an answered vent picture's sidecar carries the candidate's feature print in
+        // its facts, so it goes without it. Its lab name comes from its picture's hash, so the stripped bytes keep the
+        // name and nothing is sent again. One without a print goes as it is.
+        if relativePath.hasPrefix(HVACAnsweredPictures.folderName + "/"), relativePath.hasSuffix(".json") {
+            let keys = answeredSidecarKeysKeptOnTheIPad
+            guard let data = try? Data(contentsOf: url), let object = try? JSONSerialization.jsonObject(with: data) else { return .unreadable }
+            guard holds(keys, object) else { return .asItIs }
             guard let stripped = try? JSONSerialization.data(withJSONObject: dropping(keys, object), options: [.sortedKeys]) else { return .unreadable }
             return .bytes(stripped)
         }

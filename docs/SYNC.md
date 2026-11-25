@@ -372,6 +372,11 @@ hvac-candidates.json and hvac-answers.json go to the lab with every `featurePrin
 the keys of `SyncManifest.keysKeptOnTheIPad`, bytes of their own named by their hash, as annotations.json): those are
 Vision's numbers of candidate pictures, which never pass the picture check since they never leave the iPad, and the export
 leaves them out too. Vision's labels stay (the owner's call, the audit said).
+An answered vent picture's sidecar (`answered-pictures/*.json`) carries the same print in its facts, so it goes without
+it too (review 2 of task 101, `SyncManifest.answeredSidecarKeysKeptOnTheIPad`). Its name at the lab comes from its
+picture's hash, not its own bytes, so the stripped sidecar keeps the name and nothing is sent again; a sidecar without a
+print goes as it is. Sidecars already at the lab keep their print there. A sidecar that isn't JSON stays out
+with its picture, as a scan picture's does.
 
 ### No steady clock mark of a CO2 reading (review of task 98)
 

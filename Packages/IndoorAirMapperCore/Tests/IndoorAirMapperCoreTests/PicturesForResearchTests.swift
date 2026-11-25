@@ -316,6 +316,26 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertTrue(candidates.contains("grille"), "the rest of the file goes")
     }
 
+    /// Review 2 of task 101 (should fix 1): an answered vent picture's sidecar goes into the zip without the candidate's
+    /// feature print, as the sync sends it.
+    func testTheZipHoldsNoFeaturePrintInAnAnsweredPictureSidecar() throws {
+        let room = root.appendingPathComponent("answered-room", isDirectory: true)
+        var sidecar = SyncTestFixtures.answeredSidecar()
+        sidecar.facts.featurePrint = HVACFeaturePrint(revision: 1, values: [0.25, 0.5])
+        let stem = sidecar.answerID.uuidString
+        try writeJPEG("answered-pictures/\(stem).jpg", in: room)
+        try write(String(decoding: try JSONCoding.encoder().encode(sidecar), as: UTF8.self), "answered-pictures/\(stem).json", in: room)
+        try letEveryPictureGo(in: room)
+        let shared = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        let output = root.appendingPathComponent("out-" + UUID().uuidString, isDirectory: true)
+        let url = try PicturesForResearch.makeArchive(projects: [shared], appVersion: "1", build: "1", date: Date(), in: output)
+        let reader = try ZipArchiveReader(url: url)
+        let path = try XCTUnwrap(reader.entries.map(\.path).first { $0.hasSuffix("answered-pictures/\(stem).json") })
+        let written = String(decoding: try reader.data(forEntryPath: path), as: UTF8.self)
+        XCTAssertFalse(written.contains("featurePrint"), written)
+        XCTAssertTrue(written.contains("surfaceContext"), "the rest of the facts go")
+    }
+
     func testARoomWithoutFoldersOrFilesGivesNothing() throws {
         let empty = root.appendingPathComponent("empty", isDirectory: true)
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
