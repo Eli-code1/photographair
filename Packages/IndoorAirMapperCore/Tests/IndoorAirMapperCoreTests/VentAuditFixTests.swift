@@ -119,4 +119,62 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertGreaterThan(hit.position.x, -2, "inside the room")
         XCTAssertEqual(hit.normal.y, -1, accuracy: 1e-4, "the ceiling, facing down into the room")
     }
+
+    // MARK: H14. Placement judges a vent by what the airflow picture draws, and says what it assumed
+
+    private func placementRoom(_ vents: [HVACAnnotation]) throws -> PlacementGeometry {
+        let roomID = PlacementTestRooms.roomID
+        return try XCTUnwrap(PlacementGeometry(geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: vents)))
+    }
+
+    func testASupplyWithNoDirectionThrowsAsTheAirflowPictureDrawsIt() throws {
+        // A wall register on the wall at x = -4, facing into the room, its direction left at "Not sure".
+        let wallSupply = try AirflowTestRooms.vent(.supply, at: SIMD3(-4, 1.2, 0), surfaceNormal: SIMD3(1, 0, 0))
+        let room = try placementRoom([wallSupply])
+        let vent = try XCTUnwrap(room.vents.first)
+        XCTAssertEqual(vent.knownDischargeDirections, AirflowVents.dischargeDirections(for: wallSupply), "the throw the airflow estimate draws")
+        XCTAssertEqual(vent.knownDischargeDirections.first?.x ?? 0, 1, accuracy: 1e-4, "straight out of the wall")
+        XCTAssertTrue(vent.directionIsAssumed)
+
+        let chosen = try AirflowTestRooms.vent(.supply, at: SIMD3(-4, 1.2, 0), direction: SIMD3(0.8, -0.6, 0), surfaceNormal: SIMD3(1, 0, 0))
+        let chosenRoom = try placementRoom([chosen])
+        XCTAssertFalse(try XCTUnwrap(chosenRoom.vents.first).directionIsAssumed)
+    }
+
+    func testASupplyBlowingTwoWaysCountsBothStreams() throws {
+        var twoWays = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 2.9, 0), direction: SIMD3(1, 0, 0))
+        twoWays.blowsBothWays = true
+        let room = try placementRoom([twoWays])
+        let vent = try XCTUnwrap(room.vents.first)
+        XCTAssertEqual(vent.knownDischargeDirections.count, 2)
+        XCTAssertEqual(vent.knownDischargeDirections.map(\.x).sorted(), [-1, 1])
+    }
+
+    func testAVentOfUnknownTypeIsJudgedAsAPossibleSupply() throws {
+        let unknown = try AirflowTestRooms.vent(.unknown, at: SIMD3(-4, 1.2, 0), surfaceNormal: SIMD3(1, 0, 0))
+        let room = try placementRoom([unknown])
+        let vent = try XCTUnwrap(room.vents.first)
+        XCTAssertEqual(vent.knownDischargeDirections.first?.x ?? 0, 1, accuracy: 1e-4)
+        let context = PlacementGuidanceMeasure.Context(room: room, guidance: PlacementGuidance.generalGuidance)
+        XCTAssertEqual(context.supplies.count, 1, "a spot near it is judged by the supply rule")
+    }
+
+    func testThePanelSaysWhatWasAssumedCalmly() throws {
+        let roomID = PlacementTestRooms.roomID
+        let date = PlacementTestRooms.date
+        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 2.9, -2))
+        let unknown = try AirflowTestRooms.vent(.unknown, at: SIMD3(3, 2.9, 2))
+        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(3, 0.3, -2.9), surfaceNormal: SIMD3(0, 0, 1))
+        let result = PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: [supply, unknown, returnVent]),
+            samplerKind: "Apollo", now: date
+        )
+        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so it was taken as blowing straight out of its face."), result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains { $0.hasSuffix("isn't set, so it was taken as a supply blowing straight out of its face.") }, result.notKnown.joined(separator: "\n"))
+        XCTAssertFalse(result.notKnown.contains { $0.contains("judged by distance only") })
+        XCTAssertEqual(result.ventLine, "Set the vent types and which way the air blows for better spots.")
+        for line in result.notKnown + [result.ventLine ?? ""] {
+            XCTAssertNil(line.range(of: "detector|score|tracking|—", options: .regularExpression), line)
+        }
+    }
 }

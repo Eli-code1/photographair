@@ -361,8 +361,12 @@ public enum PlacementGuidanceAdvisor {
             if !room.vents.contains(where: { g.ventTypesWhereAirLeaves.contains($0.type) }) {
                 sentences.append(noReturnSentence)
             }
-            for vent in room.vents where vent.type == .supply && vent.knownDischargeDirections.isEmpty {
-                sentences.append("The discharge direction of \(vent.name) is not set, so its air stream was judged by distance only.")
+            // Audit H14: what was assumed, said calmly; the panel's vent line asks for it.
+            for vent in room.vents where vent.type == .unknown {
+                sentences.append("The type of \(vent.name) isn't set, so it was taken as a supply blowing straight out of its face.")
+            }
+            for vent in room.vents where vent.type == .supply && vent.directionIsAssumed {
+                sentences.append("Which way \(vent.name) blows isn't set, so it was taken as blowing straight out of its face.")
             }
         }
         if room.seats.isEmpty {

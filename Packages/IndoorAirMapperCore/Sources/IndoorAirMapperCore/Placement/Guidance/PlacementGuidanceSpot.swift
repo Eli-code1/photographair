@@ -87,7 +87,8 @@ enum PlacementGuidanceMeasure {
 
         init(room: PlacementGeometry, guidance g: PlacementGuidance) {
             self.room = room
-            supplies = room.vents.filter { $0.type == .supply }
+            // Audit H14: a vent of unknown type may be a supply, so the supply rule judges a spot near it too.
+            supplies = room.vents.filter { $0.type == .supply || $0.type == .unknown }
             sinks = room.vents.filter { g.ventTypesWhereAirLeaves.contains($0.type) }
             doors = room.openings.filter { $0.kind == .door || $0.kind == .opening }
             // Version 3: an open (or partly open) window counts like a door; closed or not known ones only weaken.
