@@ -9,7 +9,7 @@ final class ExportUITests: XCTestCase {
 
     private func launch(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + extraArguments
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"] + extraArguments
         app.launch()
         return app
     }

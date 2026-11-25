@@ -12,16 +12,21 @@ final class SyncUITestStub: URLProtocol {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var putPaths: [String] = []
+    /// Task 94 (code audit TEST-6): the rooms named in the rows the stub was sent, so "nothing of the room reached the
+    /// lab" sees rows too, not only files.
+    nonisolated(unsafe) private static var rowRoomIDs: Set<String> = []
 
-    /// "rooms=1 projects=1": how many rooms had a file put, and how many project.json files were put.
+    /// "rooms=1 projects=1 roomRows=1": how many rooms had a file put, how many project.json files were put, and how
+    /// many rooms had a row appended (RoomVersions, VentVersions, Pictures and the rest).
     static var summary: String {
         let paths = lock.withLock { putPaths }
+        let rowRooms = lock.withLock { rowRoomIDs.count }
         let rooms = Set(paths.compactMap { path -> String? in
             guard let range = path.range(of: "/rooms/") else { return nil }
             return path[range.upperBound...].split(separator: "/").first.map(String.init)
         })
         let projects = paths.filter { $0.contains("/project/project.") }.count
-        return "rooms=\(rooms.count) projects=\(projects)"
+        return "rooms=\(rooms.count) projects=\(projects) roomRows=\(rowRooms)"
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -29,6 +34,11 @@ final class SyncUITestStub: URLProtocol {
     override func startLoading() {
         if request.httpMethod == "PUT", let path = request.url?.path {
             Self.lock.withLock { Self.putPaths.append(path) }
+        }
+        if request.httpMethod == "POST", request.url?.path.hasSuffix("insertRows.api") == true, let body = Self.body(of: request),
+           let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any], let rows = object["rows"] as? [[String: Any]] {
+            let rooms = rows.compactMap { $0["roomID"] as? String }
+            Self.lock.withLock { Self.rowRoomIDs.formUnion(rooms) }
         }
         let refuses = request.httpMethod == "POST" && ProcessInfo.processInfo.arguments.contains(Self.refusesRowsArgument)
         let status = request.httpMethod == "PUT" ? 201 : refuses ? 400 : 200
@@ -40,5 +50,21 @@ final class SyncUITestStub: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+
+    /// A POST's body: URLSession hands it to a protocol as a stream.
+    private static func body(of request: URLRequest) -> Data? {
+        if let data = request.httpBody { return data }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        while stream.hasBytesAvailable {
+            let read = stream.read(&buffer, maxLength: buffer.count)
+            guard read > 0 else { break }
+            data.append(buffer, count: read)
+        }
+        return data
+    }
 }
 #endif

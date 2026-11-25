@@ -229,7 +229,10 @@ struct PictureReviewView: View {
         let done = PictureReview.done(tiles: tiles.map(\.sha256), shown: Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) }),
                                       tapped: tapped, book: SyncPeopleBook.load(fromDirectory: directory))
         do {
-            try PictureReview.record(done, directory: directory)
+            if let aside = try PictureReview.record(done, directory: directory) {
+                // Task 94 (code audit SYNC-17): a book that couldn't be read is kept under another name.
+                AppLog.record("sync", "an unreadable picture book was set aside as \(aside.lastPathComponent)")
+            }
         } catch {
             AppLog.record("sync", "the picture marks could not be saved: \(error)")
             showSaveError = true

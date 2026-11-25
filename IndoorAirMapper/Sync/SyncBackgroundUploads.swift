@@ -9,8 +9,10 @@ import IndoorAirMapperCore
 /// A failed upload, or one the system no longer holds, goes again on the ordinary path. Rows never
 /// go here.
 ///
-/// The file is handed over as a hard link in Application Support/SyncHandoff, so a room saved again
-/// in the meantime (a save replaces the file) cannot change the bytes under the hash's name.
+/// The file is handed over as a copy in Application Support/SyncHandoff (`stageUpload`), so a room saved again
+/// in the meantime (a save replaces the file) cannot change the bytes under the hash's name. Task 94 (code audit
+/// SYNC-12): iOS follows a redirect for this session without asking, key header on, so the lab must never redirect a PUT
+/// (docs/SYNC.md, "Redirects").
 @MainActor final class SyncBackgroundUploads: NSObject {
     static let shared = SyncBackgroundUploads()
 

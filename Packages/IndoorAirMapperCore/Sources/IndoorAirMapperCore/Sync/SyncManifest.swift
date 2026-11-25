@@ -234,25 +234,27 @@ public enum SyncManifest {
         projectFolder(deviceID: deviceID, projectID: projectID) + "/rooms/" + roomID.uuidString
     }
 
-    public static func files(forRoomDirectory room: URL, deviceID: String, projectID: UUID, roomID: UUID) -> [SyncFile] {
+    /// Task 94 (code audit SYNC-16): `hashes` keeps each file's hash by its size and change date, so a run with nothing new
+    /// doesn't read gigabytes again (the copy made before each PUT is hashed again anyway).
+    public static func files(forRoomDirectory room: URL, deviceID: String, projectID: UUID, roomID: UUID, hashes: PictureHashCache? = nil) -> [SyncFile] {
         guard isDirectory(room) else { return [] }
         let base = roomFolder(deviceID: deviceID, projectID: projectID, roomID: roomID)
         let annotations = try? FileStore().read(RoomAnnotations.self, from: room.appendingPathComponent("annotations.json"))
         var result: [SyncFile] = []
         // Only known research records go. Local preferences, decision books and recovery files stay.
         for name in regularFileNames(in: room) where roomJSONFiles.contains(name) {
-            let found = file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
+            let found = file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil, hashes: hashes)
             result += filesWithoutFeaturePrints.contains(name) ? found.compactMap(withoutFeaturePrints) : found
         }
         // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.
         let readings = room.appendingPathComponent(CO2ReadingsFile.fileName)
         if isRegularFile(readings) {
-            result += file(.sensor, at: readings, relativePath: CO2ReadingsFile.fileName, base: base, facts: nil)
+            result += file(.sensor, at: readings, relativePath: CO2ReadingsFile.fileName, base: base, facts: nil, hashes: hashes)
         }
         for name in regularFileNames(in: room) where CO2SensorLogFile.isLogFile(name) {
-            result += file(.sensorLog, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
+            result += file(.sensorLog, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil, hashes: hashes)
         }
-        result += pictures(in: room, kind: .answeredPicture, sidecarKind: .answeredPictureSidecar, base: base) { sidecar in
+        result += pictures(in: room, kind: .answeredPicture, sidecarKind: .answeredPictureSidecar, base: base, hashes: hashes) { sidecar in
             guard let answer = try? FileStore().read(HVACAnsweredPictureSidecar.self, from: sidecar) else { return nil }
             let text = [answer.outcome.rawValue, answer.assignedType?.rawValue].compactMap { $0 }.joined(separator: " ")
             return SyncPictureFacts(pose: nil, takenAt: answer.date, answer: text)
@@ -264,28 +266,28 @@ public enum SyncManifest {
             let annotation = annotations?.photos.first { $0.relativePath == relativePath }
             let takenAt = annotation?.capturedAt ?? modificationDate(of: url)
             let facts = SyncPictureFacts(pose: annotation?.cameraTransform?.matrix, takenAt: takenAt, answer: nil)
-            result += file(.photo, at: url, relativePath: relativePath, base: base, facts: facts)
+            result += file(.photo, at: url, relativePath: relativePath, base: base, facts: facts, hashes: hashes)
         }
-        result += pictures(in: room, kind: .scanPicture, sidecarKind: .scanPictureSidecar, base: base) { sidecar in
+        result += pictures(in: room, kind: .scanPicture, sidecarKind: .scanPictureSidecar, base: base, hashes: hashes) { sidecar in
             guard let frame = try? FileStore().read(DatasetFrameSidecar.self, from: sidecar) else { return nil }
             return SyncPictureFacts(pose: frame.cameraTransform.map(flatten), takenAt: frame.savedAt, answer: nil)
         }
         let worldMap = room.appendingPathComponent(RoomArtifact.worldMap.fileName)
         if isRegularFile(worldMap) {
-            result += file(.worldMap, at: worldMap, relativePath: RoomArtifact.worldMap.fileName, base: base, facts: nil)
+            result += file(.worldMap, at: worldMap, relativePath: RoomArtifact.worldMap.fileName, base: base, facts: nil, hashes: hashes)
         }
         let model = room.appendingPathComponent(RoomArtifact.usdz.fileName)
         if isRegularFile(model) {
-            result += file(.model, at: model, relativePath: RoomArtifact.usdz.fileName, base: base, facts: nil)
+            result += file(.model, at: model, relativePath: RoomArtifact.usdz.fileName, base: base, facts: nil, hashes: hashes)
         }
         return result
     }
 
     /// The project's own file, project.json, under `devices/<device>/projects/<project>/project/`.
-    public static func files(forProjectDirectory project: URL, deviceID: String, projectID: UUID) -> [SyncFile] {
+    public static func files(forProjectDirectory project: URL, deviceID: String, projectID: UUID, hashes: PictureHashCache? = nil) -> [SyncFile] {
         let url = project.appendingPathComponent("project.json")
         guard isRegularFile(url) else { return [] }
-        return file(.projectFile, at: url, relativePath: "project.json", base: projectFolder(deviceID: deviceID, projectID: projectID), facts: nil)
+        return file(.projectFile, at: url, relativePath: "project.json", base: projectFolder(deviceID: deviceID, projectID: projectID), facts: nil, hashes: hashes)
     }
 
     /// How many characters of the hash go into a name in the lab.
@@ -303,6 +305,12 @@ public enum SyncManifest {
     }
 
     /// SHA-256 of the file's bytes, read in pieces so a world map of 30 MB is not loaded whole.
+    /// Task 94 (SYNC-16): from the cache when the file's size and change date are the same, else read.
+    static func fileHash(of url: URL, _ hashes: PictureHashCache?) -> String? {
+        if let hashes { return hashes.hash(of: url) }
+        return try? sha256(ofFileAt: url)
+    }
+
     public static func sha256(ofFileAt url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
@@ -320,7 +328,7 @@ public enum SyncManifest {
     }
 
     /// The picture, then its sidecar, for every pair in the folder, by name.
-    private static func pictures(in room: URL, kind: SyncFileKind, sidecarKind: SyncFileKind, base: String, facts: (URL) -> SyncPictureFacts?) -> [SyncFile] {
+    private static func pictures(in room: URL, kind: SyncFileKind, sidecarKind: SyncFileKind, base: String, hashes: PictureHashCache?, facts: (URL) -> SyncPictureFacts?) -> [SyncFile] {
         let folder = room.appendingPathComponent(kind.folder, isDirectory: true)
         let names = regularFileNames(in: folder)
         let pictures = Set(names.filter { $0.hasSuffix(".jpg") }.map { String($0.dropLast(4)) })
@@ -329,10 +337,10 @@ public enum SyncManifest {
         for stem in pictures.intersection(sidecars).sorted() {
             let pictureURL = folder.appendingPathComponent(stem + ".jpg")
             let sidecarURL = folder.appendingPathComponent(stem + ".json")
-            let sent = file(kind, at: pictureURL, relativePath: kind.folder + "/" + stem + ".jpg", base: base, facts: facts(sidecarURL))
+            let sent = file(kind, at: pictureURL, relativePath: kind.folder + "/" + stem + ".jpg", base: base, facts: facts(sidecarURL), hashes: hashes)
             guard let picture = sent.first else { continue }
             // The sidecar takes its picture's name and hash, so the two sit together on the server.
-            guard let hash = try? sha256(ofFileAt: sidecarURL), let bytes = byteCount(of: sidecarURL) else { continue }
+            guard let hash = fileHash(of: sidecarURL, hashes), let bytes = byteCount(of: sidecarURL) else { continue }
             var sidecar = SyncFile(
                 kind: sidecarKind, localURL: sidecarURL, relativePath: kind.folder + "/" + stem + ".json", sha256: hash, bytes: bytes,
                 labKeyPath: base + "/" + kind.folder + "/" + labFileName(for: stem + ".json", sha256: picture.sha256), picture: nil
@@ -349,8 +357,8 @@ public enum SyncManifest {
     }
 
     /// Empty when the file cannot be read.
-    private static func file(_ kind: SyncFileKind, at url: URL, relativePath: String, base: String, facts: SyncPictureFacts?) -> [SyncFile] {
-        guard let hash = try? sha256(ofFileAt: url), let bytes = byteCount(of: url) else { return [] }
+    private static func file(_ kind: SyncFileKind, at url: URL, relativePath: String, base: String, facts: SyncPictureFacts?, hashes: PictureHashCache? = nil) -> [SyncFile] {
+        guard let hash = fileHash(of: url, hashes), let bytes = byteCount(of: url) else { return [] }
         let name = labFileName(for: url.lastPathComponent, sha256: hash)
         return [SyncFile(kind: kind, localURL: url, relativePath: relativePath, sha256: hash, bytes: bytes, labKeyPath: base + "/" + kind.folder + "/" + name, picture: facts)]
     }

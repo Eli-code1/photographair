@@ -7,7 +7,7 @@ import XCTest
 /// answers everything itself, so nothing reaches the network). Every picture is attached, in light and in dark.
 @MainActor
 final class PictureCheckReminderUITests: XCTestCase {
-    private let seeded = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview",
+    private let seeded = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview",
                           "-uiTestingLabKeyKey", "ui-test-key", "-uiTestingCurrentBuild", "0"]
     private let looks: [(name: String, appearance: XCUIDevice.Appearance)] = [("light", .light), ("dark", .dark)]
 
@@ -91,7 +91,7 @@ final class PictureCheckReminderUITests: XCTestCase {
         for look in looks {
             XCUIDevice.shared.appearance = look.appearance
             let app = XCUIApplication()
-            app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteCandidates", "-seedHVACCandidates", "-seedPictureReview", "-uiTestingLabKeyKey", "ui-test-key"]
+            app.launchArguments = ["-uiTestingTemporaryDiskStore", "-scanCompleteHarness", "-scanCompleteCandidates", "-seedHVACCandidates", "-seedPictureReview", "-uiTestingLabKeyKey", "ui-test-key"]
             app.launch()
             XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 15))
             let line = element("scan.picturesWaiting", in: app)
@@ -109,7 +109,7 @@ final class PictureCheckReminderUITests: XCTestCase {
 
     /// With sending off nothing goes, so nothing reminds (as the room screen's card).
     func testNothingRemindsWithoutAKey() {
-        let app = openProject(["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview"])
+        let app = openProject(["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview"])
         XCTAssertTrue(element("project.viewRoom.HVAC Candidate Test Room", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("project.picturesWaiting", in: app).waitUntilExists(timeout: 3))
     }

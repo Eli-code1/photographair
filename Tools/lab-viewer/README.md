@@ -32,7 +32,7 @@ upload the new file over the old one.
 
 `people-check.html` shows how well the people check did on the pictures already on the lab. It goes in the same
 `viewer` folder (the viewer's "People check" button opens it) and reads `people-check-results.json` from that folder:
-what the check saw in each picture, made on a Mac by running the app's check (`SyncVisionPeopleCheck`) over every
+what the check saw in each picture, made on a Mac by running the app's check (`SyncRFDETRPeopleCheck` since build 96; `SyncVisionPeopleCheck` before) over every
 picture one at a time, in memory. The results file lists the owner's pictures, so it lives only on the lab, never in
 this repository. A person marks each picture Person or No one; the page counts how often the check was right (right
 when it flagged, missed, and the share of pictures with people it caught) and offers the marks as a CSV. The marks stay

@@ -93,18 +93,22 @@ import IndoorAirMapperCore
             // Asked before the store is even listed, then before each room and each picture (inside `lookAhead`).
             if await precheck.mayLook() {
                 let rooms = await Self.roomsWithPictures(store: store)
-                // Task 88: the pass waits for the people model here, however long its first load takes, so a slow first
-                // load after an install never counts as a picture no check could read.
-                if rooms.contains(where: \.usesThePeopleModel) {
-                    await PersonDetectorModel.shared.waitUntilSettled()
-                    // Review A: after the longest wait the places count again (they open with "couldn't check").
-                    await precheck.modelWaitEnded()
-                }
+                // Task 88: the pass waits for the people model (below, before the first room that needs it), so a slow
+                // first load after an install never counts as a picture no check could read.
                 // Review A: the next room is picked before each room, from the rooms people wait for now.
                 var left = rooms.map(\.directory)
+                var waitedForTheModel = false
                 while let directory = await precheck.nextRoom(left: left) {
                     left.removeAll { $0 == directory }
                     guard let room = rooms.first(where: { $0.directory == directory }) else { continue }
+                    // Task 94: the wait for the people model comes before the first room that needs it, so a room that
+                    // doesn't (the UI tests' made-up room) isn't held behind it.
+                    if room.usesThePeopleModel, !waitedForTheModel {
+                        waitedForTheModel = true
+                        await PersonDetectorModel.shared.waitUntilSettled()
+                        // Review A: after the longest wait the places count again (they open with "couldn't check").
+                        await precheck.modelWaitEnded()
+                    }
                     let result = await PictureReview.lookAhead(inRoomDirectory: room.directory, checker: room.peopleCheck,
                                                                textChecker: room.textCheck,
                                                                hashes: hashes, skipping: skipping,
