@@ -8,7 +8,7 @@ public enum RoomLocationMode: Equatable, Sendable {
 }
 
 public enum RoomLocationSwitch {
-    /// Turns the location off for any launch.
+    /// Turns the location off for a launch of a debug build.
     public static let offArgument = "-roomLocationOff"
     /// Debug builds only: `-uiTestingRoomLocation 43.0731,-89.4012` gives that place, without iPadOS.
     public static let simulatedArgument = "-uiTestingRoomLocation"
@@ -17,8 +17,11 @@ public enum RoomLocationSwitch {
     /// (`DeviceSelfTest.launchArgument` in the app).
     public static let unattendedArguments = ["-uiTestingInMemoryStore", "-uiTestingTemporaryDiskStore", "-ipadDrive", "-deviceSelfTest"]
 
-    public static func mode(arguments: [String], allowsSimulated: Bool) -> RoomLocationMode {
-        if allowsSimulated, let index = arguments.firstIndex(of: simulatedArgument), arguments.indices.contains(index + 1) {
+    /// Audit APP-5: a TestFlight build reads no launch argument here, so it always takes the location from iPadOS (the
+    /// person's own answer to iPadOS's question still decides).
+    public static func mode(arguments: [String], isDebugBuild: Bool) -> RoomLocationMode {
+        guard isDebugBuild else { return .live }
+        if let index = arguments.firstIndex(of: simulatedArgument), arguments.indices.contains(index + 1) {
             let parts = arguments[index + 1].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
             if parts.count == 2 { return .simulated(latitude: parts[0], longitude: parts[1]) }
         }

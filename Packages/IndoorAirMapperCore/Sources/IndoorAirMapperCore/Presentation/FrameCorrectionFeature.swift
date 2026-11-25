@@ -11,7 +11,8 @@ public enum FrameCorrectionFeature {
     /// The launch argument that switches it on.
     public static let launchArgument = "-putFrameBack"
 
-    public static func isEnabled(arguments: [String]) -> Bool {
-        isOnByDefault || arguments.contains(launchArgument)
+    /// Audit APP-5: only a debug build reads the launch argument (the self test's). A TestFlight build has the default.
+    public static func isEnabled(arguments: [String], isDebugBuild: Bool) -> Bool {
+        isOnByDefault || (isDebugBuild && arguments.contains(launchArgument))
     }
 }

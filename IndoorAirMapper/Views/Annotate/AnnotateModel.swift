@@ -1214,8 +1214,10 @@ final class AnnotateModel {
         UIAccessibility.post(notification: .announcement, argument: text)
         confirmationTask?.cancel()
         confirmationTask = Task { [weak self] in
-            // UI tests only: the 2 s line can be gone before a test's query starts on a slow simulator.
-            let seconds = ProcessInfo.processInfo.arguments.contains("-uiTestingSlowConfirmation") ? 6 : AnnotateSaveFeedback.displaySeconds
+            // UI tests only: the 2 s line can be gone before a test's query starts on a slow simulator. A TestFlight
+            // build never reads the argument (audit APP-5).
+            let slow = AppBuild.isDebug && ProcessInfo.processInfo.arguments.contains("-uiTestingSlowConfirmation")
+            let seconds = slow ? 6 : AnnotateSaveFeedback.displaySeconds
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.savedConfirmation = nil

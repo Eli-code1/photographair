@@ -361,8 +361,8 @@ final class ARSessionManager {
     /// "Put the frame back" is switched off until the walk test has shown on the device that
     /// a correction with a turn lands where it should. While it is off, a position check says
     /// what it found and the user is told, and nothing moves the frame but the marker.
-    /// Switched on by the launch argument `-putFrameBack` (debug builds, for the self test).
-    private(set) var putsFrameBack = FrameCorrectionFeature.isEnabled(arguments: ProcessInfo.processInfo.arguments)
+    /// Switched on by the launch argument `-putFrameBack` (debug builds only, for the self test: audit APP-5).
+    private(set) var putsFrameBack = FrameCorrectionFeature.isEnabled(arguments: ProcessInfo.processInfo.arguments, isDebugBuild: AppBuild.isDebug)
 
     /// Moves the world origin so that what the camera sees lies on the saved room model
     /// (`FrameCorrectionEstimator`). Only `ScanAlignmentGate.verifyFrame` calls this, and only
