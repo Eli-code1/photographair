@@ -18,8 +18,11 @@ public struct HVACCandidateScorer: Sendable {
     public func score(_ candidate: HVACCandidate, context: RoomSpatialContext) -> HVACCandidateScore {
         var components: [String: Int] = ["rectangleDetection": 20]
 
-        let isStable = candidate.observationCount >= HVACDetectionConstants.minimumStableObservations
-            && candidate.positionSpreadMeters <= HVACDetectionConstants.maximumPositionSpreadMeters
+        // Audit VENT-11: stability is a one way door in the tracker, and in the score too, so a few sightings that land
+        // a little off don't take the points away and an outline doesn't go and come back.
+        let isStable = candidate.status == .stable
+            || (candidate.observationCount >= HVACDetectionConstants.minimumStableObservations
+                && candidate.positionSpreadMeters <= HVACDetectionConstants.maximumPositionSpreadMeters)
         if isStable {
             components["stableOverTime"] = 15
         }
