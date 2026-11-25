@@ -113,4 +113,20 @@ final class Task87ReviewThreeTests: XCTestCase {
         XCTAssertFalse(grille.isSameThing(as: centerHit(at: SIMD3(-1.9, 0.05, 0.2))), "30 cm away: another vent")
         XCTAssertTrue(grille.isSameThing(as: centerHit(at: SIMD3(-1.95, 0.15, 0.1))), "within 20 cm: the tracker would have joined it")
     }
+
+    // MARK: N4. A deleted vent lets go of the spots that were the same thing as it
+
+    func testADeletedVentLetsGoOfItsTrackedSpotsNearItButNotOfAnotherThing() {
+        let center = SIMD3<Float>(1.5, 0.02, -1.2)
+        let angle: Float = 48 * .pi / 180
+        let vent = HVACResolvedSpot(center: center, normal: SIMD3(0, 1, 0), widthMeters: 0.3, heightMeters: 0.2)
+        // What Vent suppressed besides the vent's own spot: the tracked candidate's raw mean.
+        let raw = HVACResolvedSpot(center: center + SIMD3(0.02, 0, 0), normal: SIMD3(sin(angle), cos(angle), 0), widthMeters: 0.31, heightMeters: 0.19,
+                                   facingIsMeasured: false)
+        // A long baseboard grille on the wall right there, rejected on its own.
+        let other = HVACResolvedSpot(center: center + SIMD3(0, 0.03, 0), normal: SIMD3(1, 0, 0), widthMeters: 1.2, heightMeters: 0.08)
+        var tracker = HVACCandidateTracker(suppressedSpots: [vent, raw, other])
+        XCTAssertEqual(tracker.lift(vent), 2)
+        XCTAssertNotNil(tracker.ingest(depthBox(at: center, timestamp: 0)), "the place is seen again")
+    }
 }

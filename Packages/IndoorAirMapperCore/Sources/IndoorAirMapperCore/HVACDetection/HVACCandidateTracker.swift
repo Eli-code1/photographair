@@ -53,11 +53,15 @@ public struct HVACCandidateTracker: Sendable {
         return before - suppressedSpots.count
     }
 
-    /// Review 2, L3: lets go of exactly this spot (as suppressed), not every spot near its center.
+    /// Review 2, L3: lets go of this spot, not every spot near its center. Review 3, N4: with it go the spots within
+    /// `liftToleranceMeters` of it that are the same thing (the tracked candidate's own spot and its folded parts,
+    /// suppressed when it was saved), so a deleted vent's place is seen again; another thing there stays away.
     @discardableResult
     public mutating func lift(_ spot: HVACResolvedSpot) -> Int {
         let before = suppressedSpots.count
-        suppressedSpots.removeAll { $0 == spot }
+        suppressedSpots.removeAll { other in
+            other == spot || (simd_distance(other.center, spot.center) <= HVACDetectionConstants.liftToleranceMeters && spot.isSameThing(as: other))
+        }
         return before - suppressedSpots.count
     }
 
