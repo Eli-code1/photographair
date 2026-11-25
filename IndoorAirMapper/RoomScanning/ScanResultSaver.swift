@@ -126,7 +126,8 @@ struct ScanResultSaver: Sendable {
     }
 
     /// RoomPlan's own types are written with a plain JSONEncoder, exactly as Apple's format defines
-    /// them, so RoomPlan can decode the files again later with a plain JSONDecoder.
+    /// them, so RoomPlan can decode the files again later with a plain JSONDecoder. A room with a number that isn't
+    /// finite is the one exception: read it with `capturedRoomDecoder()` (audit SCAN-9).
     private func saveCapturedRoom(_ room: CapturedRoom, projectID: UUID, roomID: UUID) async throws -> Int {
         let data: Data
         do {
@@ -152,6 +153,14 @@ struct ScanResultSaver: Sendable {
             AppLog.record("scan", "captured-room.json has a number that isn't finite; written with it as text")
             return try encoder.encode(room)
         }
+    }
+
+    /// Reads every captured-room.json this app writes: a plain JSONDecoder that also takes "NaN", "Infinity" and
+    /// "-Infinity" as numbers, as `capturedRoomData` writes them for a room the plain encoder refuses.
+    static func capturedRoomDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        return decoder
     }
 
     /// The raw scan is a bonus for later reprocessing (spec §16). A failure is logged and the scan still succeeds.

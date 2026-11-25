@@ -57,12 +57,12 @@ final class CapturedRoomFixtureTests: XCTestCase {
         objects[1]["dimensions"] = [0.6, "NaN", 1.0] as [Any]
         file["objects"] = objects
         let text = try JSONSerialization.data(withJSONObject: file)
-        let decoder = JSONDecoder()
-        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
-        let room = try room(text, decoder: decoder)
+        let room = try room(text, decoder: ScanResultSaver.capturedRoomDecoder())
 
         let data = try ScanResultSaver.capturedRoomData(room)
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("NaN"))
+        // The file as written reads back with the app's own decoder (review of task 95, Low 7).
+        XCTAssertEqual(try self.room(data, decoder: ScanResultSaver.capturedRoomDecoder()).objects.count, 2)
         let geometry = RoomGeometryConverter.convert(room, capturedAt: Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertEqual(geometry.objects.map(\.category), ["table"], "the storage unit is left out, the room is kept")
     }

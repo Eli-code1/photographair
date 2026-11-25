@@ -394,7 +394,7 @@ extension DeviceSelfTest {
             return
         }
         do {
-            let room = try JSONDecoder().decode(CapturedRoom.self, from: data)
+            let room = try ScanResultSaver.capturedRoomDecoder().decode(CapturedRoom.self, from: data)
             let converted = RoomGeometryConverter.convert(room, capturedAt: Date())
             let stored = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
             emit("capturedRoomFile decodes=true walls=\(room.walls.count) floors=\(room.floors.count) objects=\(room.objects.count) "

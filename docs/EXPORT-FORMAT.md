@@ -706,7 +706,7 @@ Trust `alignmentVerdictByCurrentRule`, not `alignmentVerdict`. Example: a room w
 
 ### `room.usdz`, `captured-room.json`, `captured-room-data.json`
 
-These are RoomPlan's own files, copied byte for byte. `room.usdz` is a 3D model that Quick Look and many 3D programs open. The two JSON files have Apple's own shapes, not shapes of this app, so they have no `schemaVersion` of this app.
+These are RoomPlan's own files, copied byte for byte. `room.usdz` is a 3D model that Quick Look and many 3D programs open. The two JSON files have Apple's own shapes, not shapes of this app, so they have no `schemaVersion` of this app. In the rare scan where RoomPlan gave a number that isn't finite, `captured-room.json` holds it as the text `"NaN"`, `"Infinity"` or `"-Infinity"`, so read it with a JSON reader that accepts those (Swift's `JSONDecoder` with `nonConformingFloatDecodingStrategy` set to them).
 
 `room.usdz` holds the shape of the room only. It is in the same coordinate frame as `room-geometry.json`: every wall, door, window, and piece of furniture has the same pose in both.
 
