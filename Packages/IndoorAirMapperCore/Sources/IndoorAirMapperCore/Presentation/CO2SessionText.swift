@@ -106,7 +106,8 @@ public enum CO2SessionText {
     /// When the form no longer says what the answer was worked out from.
     public static let airStale = "You've changed the people, times, or air cleaner since this was worked out, so tap \(workOutAir) to update it."
     /// The room was scanned again after the number was worked out.
-    public static let airStaleRoomSize = "This room has been scanned again since this was worked out, so tap \(workOutAir) to update it."
+    /// Review of task 92, M1: the size can change without a new scan (task 92 changed the volume rule).
+    public static let airStaleRoomSize = "The room's size has changed since this was worked out, so tap \(workOutAir) to update it."
     // In place of the form, when it can't work.
     /// Task b85: the owner read "Read again while people come in or leave: CO2 barely moved in this one" on a reading
     /// that stayed at 839 to 904 ppm, and still didn't know there was no fresh air, or why. So it says that first,
