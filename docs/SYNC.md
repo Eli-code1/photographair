@@ -188,11 +188,8 @@ no Sync now: the iPad sends on its own.
 | Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Review pictures card. |
 | Pause sync | off. On, no new batch starts until it is off again. A batch under way goes on to its end, and big files already handed to the system go on (only "Send to the lab" stops those). |
 
-The footer: "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after
-you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it
-plugged in to catch up. Pictures upload to LabKey only after you approve them on the room's screen. Any you mark to keep stay on the iPad.
-Pause it to keep new sends from starting; what's already under way still finishes. To stop everything, turn off Send to
-the lab."
+The footer is `SyncText.footer` ("Rooms and pictures upload to LabKey over Wi-Fi while the app is open ... To stop
+everything, turn off Send to the lab."); the package's tests read it from there.
 
 ### Pictures with people stay on the iPad (`SyncPeopleFilter`, `PictureReview`, 2026-10-27)
 
@@ -409,7 +406,7 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 
 | Order | What | Kind folder on the server |
 |---|---|---|
-| 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json, co2-sensor.json and the rest, by name | `room` |
+| 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json and the rest of the fixed list in `SyncManifest.roomJSONFiles` (co2-sensor.json, the chosen sensor, stays on the iPad) | `room` |
 | 2 | the room's CO2 readings, co2-readings.csv (task 82), when the room has the file, then any co2-sensor-log-before-setup-*.csv (a sensor's whole log before the app changed its interval; a file only, its own kind `sensorLog`, never rows) | `sensor` |
 | 3 | the answered vent pictures with their sidecars (task 62) | `answered-pictures` |
 | 4 | the person's photos of the room | `photos` |
@@ -618,10 +615,18 @@ xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destinati
 The key is never in a file of the repository, never printed, never logged, never part of an error. Anyone with the
 build can read it out of the app, and all it can do is add.
 
+### Redirects (task 94, code audit SYNC-12)
+
+The ordinary session refuses every redirect (`LabKeyClient`'s `willPerformHTTPRedirection`), since a redirect could
+carry the key elsewhere. The background upload session that takes big files (world maps, models) when the app leaves the
+front can't refuse one: iOS follows it without asking the app, with the `apikey` header still on the request. So the lab's
+server, and anything in front of it, must never answer a PUT with a redirect. TLS keeps strangers out; the rule is about
+the lab's own setup. docs/STORE-RELEASE-AUDIT.md row 18 lists the redirect contract as open until the lab confirms it.
+
 ## What the account can do
 
 Note, 2026-10-31: a test that day showed the key stored for the app can list files and read rows. The owner moves the
-account to the Submitter role (add only), and the policy now says the account can only add. Task b101 made the app
+account to the Submitter role (add only); the policy doesn't describe the account's role. Task b101 made the app
 work under both: a PUT refused with 403 is judged as in "A refused PUT under each role" below. Before the role changes,
 run the check by hand in "Before the role changes" below.
 

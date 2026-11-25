@@ -623,11 +623,6 @@ struct SyncDeviceFacts: Sendable {
         }
     }
 
-    /// The Settings row: at once, also on cellular or a low battery. Not while paused.
-    func syncNow() {
-        run(reason: "sync now", force: true)
-    }
-
     private func kick(reason: String) {
         guard !checkMode, currentHold() == nil else { return }
         run(reason: reason)
