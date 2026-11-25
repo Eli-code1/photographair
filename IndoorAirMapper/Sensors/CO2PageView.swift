@@ -480,19 +480,7 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: line, isMuted: isStale, identifier: "co2.air.noRate")
                     .plainLine()
                     .id(answerAnchor)
-                // Audit SENS-2, the owner's choice "Ask about people": the people count right under the question; a
-                // change works the answer out again by itself.
-                if asksAboutPeople, formIsLoaded {
-                    Stepper(value: $form.peopleAtStart, in: 0...200) {
-                        LabeledContent(CO2SessionText.peopleAtStart) {
-                            Text("\(form.peopleAtStart)")
-                                .foregroundStyle(.primary)
-                                .monospacedDigit()
-                        }
-                    }
-                    .disabled(model.workingOutAirOf != nil)
-                    .accessibilityIdentifier("co2.air.morePeople.count")
-                }
+                peopleQuestionCount
                 staleLine
             }
         } else if let air = session.air, case .legacy = AirExchangeText.choice(for: air) {
@@ -510,6 +498,24 @@ struct CO2AirSection: View {
                     .id(answerAnchor)
                 staleLine
             }
+        }
+    }
+
+    /// Audit SENS-2, the owner's choice "Ask about people": the people count right under the question; a change works
+    /// the answer out again by itself. Review 2, S4: above a rough answer too.
+    private var questionShowsCount: Bool { asksAboutPeople && formIsLoaded && !isWorking }
+
+    @ViewBuilder private var peopleQuestionCount: some View {
+        if questionShowsCount {
+            Stepper(value: $form.peopleAtStart, in: 0...200) {
+                LabeledContent(CO2SessionText.peopleAtStart) {
+                    Text("\(form.peopleAtStart)")
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                }
+            }
+            .disabled(model.workingOutAirOf != nil)
+            .accessibilityIdentifier("co2.air.morePeople.count")
         }
     }
 
@@ -577,6 +583,7 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: reason, isMuted: isStale, identifier: "co2.air.noRate")
                     .plainLine()
                     .id(answerAnchor)
+                peopleQuestionCount
             }
         }
         Section {
@@ -645,16 +652,19 @@ struct CO2AirSection: View {
             fallQuestion(fall)
         }
         Section {
-            Stepper(value: $form.peopleAtStart, in: 0...200) {
-                LabeledContent(CO2SessionText.peopleAtStart) {
-                    Text("\(form.peopleAtStart)")
-                        .foregroundStyle(.primary)
-                        .monospacedDigit()
+            // Review 2, S4: while the question's own count shows, the page carries one row for it, not two.
+            if !questionShowsCount {
+                Stepper(value: $form.peopleAtStart, in: 0...200) {
+                    LabeledContent(CO2SessionText.peopleAtStart) {
+                        Text("\(form.peopleAtStart)")
+                            .foregroundStyle(.primary)
+                            .monospacedDigit()
+                    }
                 }
+                // Review 2, S1: a count changed while the answer is worked out would be dropped, so it waits.
+                .disabled(model.workingOutAirOf != nil)
+                .accessibilityIdentifier("co2.air.peopleAtStart")
             }
-            // Review 2, S1: a count changed while the answer is worked out would be dropped, so it waits.
-            .disabled(model.workingOutAirOf != nil)
-            .accessibilityIdentifier("co2.air.peopleAtStart")
             ForEach($form.peopleRows) { $row in
                 peopleRow($row)
             }

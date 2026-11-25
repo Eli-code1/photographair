@@ -250,6 +250,7 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(count.exists)
         XCTAssertTrue(count.label.contains("3") || (count.value as? String)?.contains("3") == true, count.label)
         XCTAssertTrue(element("co2.air.stale", in: app).exists, "the room's size changed since it was worked out")
+        XCTAssertFalse(element("co2.air.peopleAtStart", in: app).exists, "one row for the count, under the question")
         // Longer than the 1.5 s the page waits after a new count.
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "nothing starts by itself")], timeout: 3)
         XCTAssertTrue(element("co2.air.stale", in: app).exists, "opening the page worked nothing out")
