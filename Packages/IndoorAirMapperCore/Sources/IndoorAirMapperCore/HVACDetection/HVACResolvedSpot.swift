@@ -54,12 +54,15 @@ public struct HVACResolvedSpot: Equatable, Sendable {
     /// hit, a candidate with no trusted facing). Those scatter, and the tracker joins them up to its plane box limit
     /// (`planeBoxMergeNormalAngleDegrees`, 60), so the same limit judges them here; a measured facing keeps the
     /// list's 30 degrees. Review 3, N2: the wider limit holds when either this spot's facing or the other's was not
-    /// measured.
+    /// measured; N3: and only within the tracker's `mergeDistanceMeters` (20 cm).
     public func isSameThing(center other: SIMD3<Float>, normal otherNormal: SIMD3<Float>, widthMeters otherWidth: Float, heightMeters otherHeight: Float,
                             within radius: Float = HVACDetectionConstants.rejectedSuppressionRadiusMeters, facingIsMeasured: Bool = true) -> Bool {
-        guard simd_distance(center, other) <= radius else { return false }
+        let distance = simd_distance(center, other)
+        guard distance <= radius else { return false }
+        // Review 3, N3: the tracker joins unmeasured facings 60 degrees apart only within its merge distance, so the
+        // wider limit holds only that near; farther out, a leaning floor register beside a low wall grille is its own.
         let bothMeasured = facingIsMeasured && self.facingIsMeasured
-        let facingLimit = bothMeasured ? HVACAnswerLearningConstants.roomMemoryFacingDegrees : HVACDetectionConstants.planeBoxMergeNormalAngleDegrees
+        let facingLimit = bothMeasured || distance > HVACDetectionConstants.mergeDistanceMeters ? HVACAnswerLearningConstants.roomMemoryFacingDegrees : HVACDetectionConstants.planeBoxMergeNormalAngleDegrees
         if let normal, simd_length(otherNormal) > .ulpOfOne,
            simd_dot(normal, simd_normalize(otherNormal)) < cos(facingLimit * .pi / 180) {
             return false

@@ -93,4 +93,24 @@ final class Task87ReviewThreeTests: XCTestCase {
         let leaning = depthBox(at: SIMD3(1.5, 0.02, -1.2), normal: SIMD3(sin(angle), cos(angle), 0), timestamp: 0)
         XCTAssertFalse(spot.isSameThing(as: leaning), "both measured, 48 degrees apart: two things")
     }
+
+    // MARK: N3. The wider limit only within the tracker's merge distance
+
+    private func centerHit(at center: SIMD3<Float>) -> HVACWorldObservation {
+        var observation = HVACWorldObservation(
+            center: center, normal: simd_normalize(SIMD3(0.737, 0.674, 0.05)), widthMeters: 0.3, heightMeters: 0.2, planeFitErrorMeters: 0.004,
+            visionConfidence: 0.9, timestamp: 0, widthDirection: SIMD3(0, 0, 1)
+        )
+        observation.source = .detector
+        observation.boxSource = .detectorPlane
+        return observation
+    }
+
+    func testAFloorRegisterBesideASavedLowWallGrilleIsNotHiddenBeyondTwentyCentimeters() {
+        // A saved return low on the west wall, facing into the room.
+        let grille = HVACResolvedSpot(center: SIMD3(-2, 0.25, 0), normal: SIMD3(1, 0, 0), widthMeters: 0.3, heightMeters: 0.2)
+        // Review C's register's center hits lean 42 degrees from the wall's facing.
+        XCTAssertFalse(grille.isSameThing(as: centerHit(at: SIMD3(-1.9, 0.05, 0.2))), "30 cm away: another vent")
+        XCTAssertTrue(grille.isSameThing(as: centerHit(at: SIMD3(-1.95, 0.15, 0.1))), "within 20 cm: the tracker would have joined it")
+    }
 }
