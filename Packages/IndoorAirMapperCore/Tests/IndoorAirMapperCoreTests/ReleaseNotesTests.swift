@@ -77,13 +77,18 @@ final class ReleaseNotesTests: XCTestCase {
             for text in [entry.title, entry.header] + entry.lines {
                 XCTAssertFalse(text.contains("\u{2014}"), text)
                 XCTAssertFalse(text.contains("\u{2013}"), text)
-                for word in ["tracking", "frame ", "coordinate", "relocaliz", "features"] {
+                for word in ["tracking", "coordinate", "relocaliz", "features"] {
                     XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
                 }
+                // Audit APP-9: "frame" as a word, plural and before a stop too ("frame " let "frames" through).
+                XCTAssertNil(text.range(of: #"\bframe"#, options: [.regularExpression, .caseInsensitive]), text)
             }
         }
         let builds = notes.entries.map(\.build)
         XCTAssertEqual(builds, builds.sorted(by: >))
+        // Audit PRES-14: real dates, never later for an older build.
+        let dates = notes.entries.map(\.date)
+        XCTAssertEqual(dates, dates.sorted(by: >), "a newer build is never dated before an older one")
         XCTAssertEqual(Set(builds).count, builds.count, "builds strictly decreasing")
     }
 
@@ -155,9 +160,10 @@ final class ReleaseNotesTests: XCTestCase {
                 for text in [h.title, h.text] {
                     XCTAssertFalse(text.contains("\u{2014}"), text)
                     XCTAssertFalse(text.contains("\u{2013}"), text)
-                    for word in ["tracking", "frame ", "coordinate", "relocaliz", "features", "score", "detector"] {
+                    for word in ["tracking", "coordinate", "relocaliz", "features", "score", "detector"] {
                         XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
                     }
+                    XCTAssertNil(text.range(of: #"\bframe"#, options: [.regularExpression, .caseInsensitive]), text)
                 }
             }
         }
@@ -208,5 +214,16 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertTrue(notes.highlights(after: nil, upTo: 81).isEmpty)
         XCTAssertTrue(notes.highlights(after: 81, upTo: 81).isEmpty)
         XCTAssertTrue(notes.highlights(after: 82, upTo: 81).isEmpty)
+    }
+
+    /// Audit PRES-14: the date check took any day 1 to 31 in any month.
+    func testADateThatIsNoRealDayIsRefused() throws {
+        func entry(_ date: String) throws -> ReleaseNoteEntry {
+            try JSONDecoder().decode(ReleaseNoteEntry.self, from: Data(#"{"build": 1, "date": "\#(date)", "title": "t", "lines": ["l"]}"#.utf8))
+        }
+        XCTAssertNil(try entry("2026-02-31").dateComponents)
+        XCTAssertNil(try entry("2026-04-31").dateComponents)
+        XCTAssertNotNil(try entry("2028-02-29").dateComponents)
+        XCTAssertNotNil(try entry("2026-11-24").dateComponents)
     }
 }
