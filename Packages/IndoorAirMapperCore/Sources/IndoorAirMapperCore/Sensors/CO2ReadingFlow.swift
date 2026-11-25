@@ -20,21 +20,27 @@ extension CO2ReadingsJoin {
     /// The readings of a download that aren't already held. The times of a log are worked out from
     /// the iPad's clock at each download, so the same reading can come back some seconds off, and
     /// the file's check by the exact second wouldn't see it. Readings seen in passing don't count
-    /// here: `joined` already lets the log's reading win over those.
+    /// here: `joined` already lets the log's reading win over those. Audit H5: a held reading of the log
+    /// without CO2 keeps out only another without CO2, so a later download fills in the CO2 (and `joined`
+    /// then lets the one with CO2 win).
     public static func notYetHeld(_ new: [CO2Reading], existing: [CO2Reading]) -> [CO2Reading] {
         var heldTimes: [String: [TimeInterval]] = [:]
+        var heldWithCO2: [String: [TimeInterval]] = [:]
         for reading in existing where reading.source == .history {
             heldTimes[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970)
+            if reading.co2PPM != nil { heldWithCO2[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970) }
         }
         for sensor in heldTimes.keys { heldTimes[sensor]?.sort() }
+        for sensor in heldWithCO2.keys { heldWithCO2[sensor]?.sort() }
         return new.filter { reading in
-            guard let times = heldTimes[reading.sensorID] else { return true }
+            let held = reading.co2PPM == nil ? heldTimes : heldWithCO2
+            guard let times = held[reading.sensorID] else { return true }
             return !hasTime(near: reading.time.timeIntervalSince1970, in: times)
         }
     }
 
     /// A log can hold 5,040 readings, so each one is looked up, not compared with all the others.
-    private static func hasTime(near time: TimeInterval, in sorted: [TimeInterval]) -> Bool {
+    static func hasTime(near time: TimeInterval, in sorted: [TimeInterval]) -> Bool {
         var low = 0
         var high = sorted.count
         while low < high {
@@ -75,6 +81,46 @@ public enum CO2CatchUp {
         return .read
     }
 
+    /// Audit CO2UI-10: a finished reading whose minutes a read didn't find stays waiting, and the whole log came down
+    /// every 5 minutes while its sensor was heard. Each read that brought a log down and still left it waiting
+    /// doubles the wait, to 6 hours at most (`backOff`).
+    public static let longestWaitForWaitingLog: TimeInterval = 6 * 3600
+    public static func waitForWaitingLog(readsThatLeftItWaiting reads: Int) -> TimeInterval {
+        min(minimumSecondsBetweenTries * pow(2, Double(min(max(reads, 0), 16))), longestWaitForWaitingLog)
+    }
+
+    /// Review 2, M4: a waiting reading's back-off: the reads by itself that brought a log down and still left it
+    /// waiting, and when the last of them was.
+    public struct WaitingLogBackOff: Equatable, Sendable {
+        public var reads: Int
+        public var lastRead: Date
+
+        public init(reads: Int, lastRead: Date) {
+            self.reads = reads
+            self.lastRead = lastRead
+        }
+    }
+
+    /// A reading's back-off after a read by itself. Review 2, M4: a read that brought no log down (out of range, a
+    /// timeout, a lost connection, another read under way) changes nothing, so the usual 5 minutes apply; one that
+    /// did doubles the wait while the reading still waits. Nil once it no longer waits.
+    public static func backOff(afterRead logCameDown: Bool, stillWaiting: Bool, previous: WaitingLogBackOff?, now: Date) -> WaitingLogBackOff? {
+        guard stillWaiting else { return nil }
+        guard logCameDown else { return previous }
+        return WaitingLogBackOff(reads: (previous?.reads ?? 0) + 1, lastRead: now)
+    }
+
+    /// The finished reading on this sensor to read by itself now: the oldest waiting one that isn't backing off.
+    /// Review 2, M4: a reading backing off never holds a newer one behind it; nil only when every waiting reading on
+    /// the sensor is backing off.
+    public static func waitingLogToRead(_ sessions: [CO2Session], sensorID: String, backOffs: [UUID: WaitingLogBackOff], now: Date) -> CO2Session? {
+        sessions.first { session in
+            guard session.isWaitingForLog, session.sensorID == sensorID else { return false }
+            guard let backOff = backOffs[session.id], backOff.reads > 0 else { return true }
+            return now.timeIntervalSince(backOff.lastRead) >= waitForWaitingLog(readsThatLeftItWaiting: backOff.reads)
+        }
+    }
+
     public static func waitSeconds(lastTryGotNothing: Bool) -> TimeInterval {
         lastTryGotNothing ? secondsBeforeAnotherTryAfterNothing : minimumSecondsBetweenTries
     }
@@ -85,12 +131,15 @@ public enum CO2CatchUp {
         return now.timeIntervalSince(lastTry) >= waitSeconds(lastTryGotNothing: lastTryGotNothing)
     }
 
-    /// A run of more than `gapMinutes` minutes with no reading, past the settle and before the newest few.
-    public static func hasGap(minutes: [CO2SessionMinute]) -> Bool {
+    /// A run of more than `gapMinutes` minutes with no reading, past the settle and before the newest few. Audit
+    /// CO2UI-10: as many intervals for a sensor that logs less often (an unknown interval counts as a minute), so
+    /// its empty minutes between readings don't start a download every few minutes.
+    public static func hasGap(minutes: [CO2SessionMinute], sensorIntervalSeconds: Int? = nil) -> Bool {
+        let intervals = max(1, (sensorIntervalSeconds ?? CO2SessionRules.expectedIntervalSeconds) / CO2SessionRules.expectedIntervalSeconds)
         var run = 0
-        for minute in minutes.dropLast(recentMinutesLeftAlone) where minute.index >= CO2SessionRules.settleMinutes {
+        for minute in minutes.dropLast(recentMinutesLeftAlone * intervals) where minute.index >= CO2SessionRules.settleMinutes {
             run = minute.reading == nil ? run + 1 : 0
-            if run > gapMinutes { return true }
+            if run > gapMinutes * intervals { return true }
         }
         return false
     }

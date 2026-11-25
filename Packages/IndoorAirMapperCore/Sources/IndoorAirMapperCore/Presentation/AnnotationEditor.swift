@@ -28,16 +28,15 @@ public actor AnnotationEditor {
     /// scan. Positions placed in AR then say so in their provenance (`markedForTheVisit`).
     public private(set) var placesAfterRelocalization = false
 
-    // The exclusive-access gate: `isEditing` is true while some edit's body is running, and
-    // `gateWaiters` holds the continuations for edits that arrived while it was busy, in arrival
-    // order (a simple FIFO async mutex built from actor isolation, not from a system lock).
-    private var isEditing = false
-    private var gateWaiters: [CheckedContinuation<Void, Never>] = []
+    // The exclusive-access gate, a FIFO async mutex. Audit H11: shared by every editor of the room
+    // (`RoomEditGate`), so two screens' editors take turns too.
+    private let gate: RoomEditGate
 
     public init(store: any ProjectStoring, projectID: UUID, roomID: UUID) {
         self.store = store
         self.projectID = projectID
         self.roomID = roomID
+        gate = RoomEditGate.shared(projectID: projectID, roomID: roomID)
     }
 
     public func setPlacesAfterRelocalization(_ value: Bool) {
@@ -68,13 +67,13 @@ public actor AnnotationEditor {
     }
 
     /// Every mutating method starts here (from inside its own `withExclusiveAccess` body) instead
-    /// of reading `current` directly, so an edit that arrives before an explicit `load()` call
-    /// loads the real saved state first and never overwrites existing annotations with an empty
-    /// set. Calls `performLoad()` directly, never the public `load()`, so it never re-enters the
-    /// gate that its caller is already holding.
+    /// of reading `current` directly, so an edit always starts from the saved state and never
+    /// overwrites existing annotations with an empty set. Audit H11: it reads the file every time,
+    /// inside the room's gate, so what another editor of the room saved since is kept. Calls
+    /// `performLoad()` directly, never the public `load()`, so it never re-enters the gate that its
+    /// caller is already holding.
     func ensureLoaded() async throws -> RoomAnnotations {
-        if let loaded { return loaded }
-        return try await performLoad()
+        try await performLoad()
     }
 
     private func performLoad() async throws -> RoomAnnotations {
@@ -102,31 +101,9 @@ public actor AnnotationEditor {
     /// so "load if needed, mutate, save, commit or roll back" always happens as one atomic step
     /// from the point of view of other callers, regardless of how many `await`s it contains.
     func withExclusiveAccess<T>(_ body: () async throws -> T) async throws -> T {
-        await acquireGate()
-        defer { releaseGate() }
+        await gate.acquire()
+        defer { gate.release() }
         return try await body()
-    }
-
-    private func acquireGate() async {
-        if !isEditing {
-            isEditing = true
-            return
-        }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            gateWaiters.append(continuation)
-        }
-    }
-
-    private func releaseGate() {
-        if gateWaiters.isEmpty {
-            isEditing = false
-        } else {
-            // Ownership of the gate passes directly to the next waiter without ever setting
-            // `isEditing` back to false, so a third edit arriving in between cannot slip in ahead
-            // of one that was already queued (this keeps the gate strictly FIFO).
-            let next = gateWaiters.removeFirst()
-            next.resume()
-        }
     }
 
     /// An empty or whitespace-only value is stored as nil, for every optional text field

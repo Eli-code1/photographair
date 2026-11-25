@@ -83,4 +83,11 @@ final class CO2AirflowAnswerTests: XCTestCase {
         let lines = CO2SessionText.airAnswerLines(air: air, minutes: [], timeZone: TimeZone(identifier: "UTC")!)
         XCTAssertEqual(lines, [CO2AirAnswerLine(headline: "About 0.0 air changes an hour", detail: nil)])
     }
+
+    /// Review of task 92, M1: the room's size can change without a new scan (the volume rule changed), so the stale
+    /// line says what is known.
+    func testTheStaleSizeLineSaysTheSizeChangedNotThatTheRoomWasScanned() {
+        XCTAssertEqual(CO2SessionText.airStaleRoomSize, "The room's size has changed since this was worked out, so tap \(CO2SessionText.workOutAir) to update it.")
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.airStaleRoomSize))
+    }
 }

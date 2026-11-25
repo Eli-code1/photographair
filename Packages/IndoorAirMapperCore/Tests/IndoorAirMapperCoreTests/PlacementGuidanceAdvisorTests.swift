@@ -352,8 +352,9 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
             roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, hvac: hvac),
             samplerKind: "Apollo", standHeightRange: nil, guidance: g, now: date, work: &work
         )
-        // Only catches a disaster: the Mac running the tests is often loaded by other work.
-        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+        // Only catches a disaster: the Mac running the tests is often loaded by other work (audit TEST-12: 10 s could
+        // still be reached under load; the work counts below are the real measure).
+        XCTAssertLessThan(Date().timeIntervalSince(start), 120)
         XCTAssertEqual(result.suggestions.count, 3)
         // The work itself: every spot is measured once, plus once more for each of the three picks. The costly
         // tests run only where they can matter (inside a supply's stream cone, or objects within reach of the intake).

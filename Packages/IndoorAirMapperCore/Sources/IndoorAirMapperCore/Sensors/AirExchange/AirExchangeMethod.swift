@@ -59,6 +59,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         // A note that changes nothing by itself.
         /// The monitor sat within a metre of a seat or bed; the stricter breath screen ran.
         case monitorNearPeople
+        /// Audit SENS-2: a rise far too big for the people named, held for tens of minutes, was set aside as breath:
+        /// more people were likely there. The page asks; nothing is guessed.
+        case morePeopleLikely
         /// A file from a later build said something this build doesn't know: not worth losing the file for.
         case unknown
 
@@ -161,6 +164,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     /// rate (`CO2AirExchange.withRisk`). Nil with `riskLeftOut`.
     public var infectionRiskPercent: Double?
     public var riskLeftOut: RiskLeftOut?
+    /// Audit SENS-3: the hours the estimate took the people to be together (`CO2AirExchange.exposureHours`), saved
+    /// beside the percent. Nil without an estimate, and in files from before it was saved.
+    public var riskHours: Double?
 
     /// A rate to show: good or rough (an unknown quality from a later build isn't one).
     public var hasRate: Bool { (quality == .good || quality == .rough) && ratePerHour != nil }

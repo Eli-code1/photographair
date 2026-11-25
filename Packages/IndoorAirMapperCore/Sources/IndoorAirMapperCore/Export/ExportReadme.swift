@@ -156,8 +156,9 @@ enum ExportReadme {
                                   without a reading.
               co2-sessions.json   The room's guided CO2 sessions with their placement and quality
                                   (see CO2 READINGS). An empty list for a room without one.
-              room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms that
-                                  were not scanned with RoomPlan (manifest.json says hasUSDZ false).
+              room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms not
+                                  scanned with RoomPlan, or whose model could not be made
+                                  (manifest.json says hasUSDZ false).
               room-geometry.json  Walls, doors, windows, openings, floor, and furniture as boxes and
                                   rectangles, present when the room has geometry.
               captured-room.json  The RoomPlan scan result as saved on the iPad, when present.

@@ -76,6 +76,53 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(try CO2ReadingsFile.append([], to: try directory("empty")), 0, "nothing to add makes no file")
     }
 
+    /// Audit CO2UI-6: one announced reading a minute read the whole file three times on the main thread. The append
+    /// hands back what the file now holds, so the screen doesn't read it again.
+    func testAppendingHandsBackWhatTheFileHolds() throws {
+        let folder = try directory("appending")
+        let first = try CO2ReadingsFile.appending([Self.reading(0), Self.reading(60)], to: folder)
+        XCTAssertEqual(first.added, 2)
+        XCTAssertEqual(first.all, try CO2ReadingsFile.load(from: folder))
+        let second = try CO2ReadingsFile.appending([Self.reading(60), Self.reading(120, co2: nil, source: .history)], to: folder)
+        XCTAssertEqual(second.added, 1)
+        XCTAssertEqual(second.all, try CO2ReadingsFile.load(from: folder))
+        XCTAssertEqual(second.all.count, 3)
+    }
+
+    /// Review of task 92, M3: log times of two downloads land on the same second about half the time, and the file's
+    /// check by sensor and second kept the row with CO2 out behind the empty one.
+    func testARowWithoutCO2DoesNotKeepOutTheSameSecondWithCO2() throws {
+        let empty = Self.reading(0, co2: nil, source: .history)
+        let full = Self.reading(0, co2: 700, source: .history)
+        XCTAssertEqual(CO2ReadingsFile.additions(to: [empty], adding: [full]), [full])
+        XCTAssertEqual(CO2ReadingsFile.additions(to: [full], adding: [empty]), [], "an empty one never joins a full one")
+        XCTAssertEqual(CO2ReadingsFile.additions(to: [empty], adding: [Self.reading(0, co2: nil, source: .history)]), [])
+        let folder = try directory("same-second")
+        try CO2ReadingsFile.append([empty], to: folder)
+        XCTAssertEqual(try CO2ReadingsFile.append([full], to: folder), 1)
+        XCTAssertEqual(CO2ReadingsJoin.joined(try CO2ReadingsFile.load(from: folder)).map(\.co2PPM), [700])
+    }
+
+    /// Audit SENS-7: the file was written again from what this build could parse, so a row it can't read (a later
+    /// build's column, a hand edit) was gone after the next reading.
+    func testARowThisBuildCannotReadStaysWhenAReadingIsAdded() throws {
+        let folder = try directory("unreadable")
+        try CO2ReadingsFile.append([Self.reading(0)], to: folder)
+        let url = folder.appendingPathComponent(CO2ReadingsFile.fileName)
+        let odd = "2026-11-24T10:00:00Z,700,21.00,40.0,1000.0,Aranet4 12345,history,,extra"
+        try Data((String(decoding: try Data(contentsOf: url), as: UTF8.self) + odd + "\r\n").utf8).write(to: url)
+        XCTAssertEqual(try CO2ReadingsFile.append([Self.reading(60)], to: folder), 1)
+        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        XCTAssertTrue(text.contains(odd), text)
+        XCTAssertEqual(try CO2ReadingsFile.load(from: folder).count, 2)
+        XCTAssertTrue(text.hasSuffix("\r\n"))
+    }
+
+    func testTimesWriteAndReadBackTheSameWithTheSharedFormatter() {
+        let readings = (0..<200).map { Self.reading(Double($0) * 61) }
+        XCTAssertEqual(CO2ReadingsFile.parse(CO2ReadingsFile.csv(readings)), readings)
+    }
+
     func testTheSameSecondOfAnotherSensorIsAnotherReading() {
         let added = CO2ReadingsFile.additions(to: [Self.reading(0)], adding: [Self.reading(0, sensor: "Aranet4 2"), Self.reading(0, co2: 700)])
         XCTAssertEqual(added.map(\.sensorID), ["Aranet4 2"])

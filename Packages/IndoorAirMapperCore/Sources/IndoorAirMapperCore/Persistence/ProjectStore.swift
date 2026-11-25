@@ -8,7 +8,8 @@ import Foundation
 /// `InMemoryProjectStore` wherever both make sense; `ProjectStoringConformanceTests` holds both
 /// stores to the same assertions.
 ///
-/// Methods do no `await` inside, so each one runs start to finish without another call interleaving.
+/// Most methods do no `await` inside, so they run start to finish without another call interleaving. The few that do
+/// (audit of 2026-11-24 counted five) can interleave at those `await`s like any actor method.
 public actor ProjectStore: ProjectStoring {
     let disk: ProjectSerializer
     let files = FileStore()

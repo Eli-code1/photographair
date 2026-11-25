@@ -58,27 +58,46 @@ public enum RoomMetadataForm {
     }
 
     /// Task b110 (task b109's review): the room with only the fields the person edited since `baseline` (the form as it
-    /// was loaded or last saved), so a field another screen changed meanwhile keeps its newer value. Nil while any
-    /// issue blocks saving; `room` unchanged (same `updatedAt`) when nothing differs.
+    /// was loaded or last saved), so a field another screen changed meanwhile keeps its newer value. Audit H10: a field
+    /// with an issue (no name, an occupancy that isn't a whole number) keeps its stored value and holds back nothing
+    /// else. `room` unchanged (same `updatedAt`) when nothing differs. Never nil since audit H10; optional for callers.
     public static func applyingEdits(from baseline: RoomMetadataFormValues, to values: RoomMetadataFormValues, on room: RoomRecord, now: Date) -> RoomRecord? {
-        guard let whole = updatedRoom(room, with: values, now: now) else { return nil }
         var updated = room
-        if values.name != baseline.name { updated.name = whole.name }
-        if values.roomNumber != baseline.roomNumber { updated.roomNumber = whole.roomNumber }
-        if values.occupancyText != baseline.occupancyText { updated.approximateOccupancy = whole.approximateOccupancy }
-        if values.activity != baseline.activity { updated.activity = whole.activity }
-        if values.notes != baseline.notes { updated.notes = whole.notes }
-        if values.doorState != baseline.doorState { updated.doorState = whole.doorState }
-        if values.windowState != baseline.windowState { updated.windowState = whole.windowState }
-        if values.hvacOperatingState != baseline.hvacOperatingState { updated.hvacOperatingState = whole.hvacOperatingState }
+        if values.name != baseline.name, let name = trimmed(values.name) { updated.name = name }
+        if values.roomNumber != baseline.roomNumber { updated.roomNumber = trimmed(values.roomNumber) }
+        if values.occupancyText != baseline.occupancyText, case .success(let occupancy) = occupancy(from: values.occupancyText) {
+            updated.approximateOccupancy = occupancy
+        }
+        if values.activity != baseline.activity { updated.activity = trimmed(values.activity) }
+        if values.notes != baseline.notes { updated.notes = trimmed(values.notes) }
+        if values.doorState != baseline.doorState { updated.doorState = values.doorState }
+        if values.windowState != baseline.windowState { updated.windowState = values.windowState }
+        if values.hvacOperatingState != baseline.hvacOperatingState { updated.hvacOperatingState = values.hvacOperatingState }
         if updated != room { updated.updatedAt = now }
         return updated
+    }
+
+    /// Review of task 92, M2: what a save of `values` over `baseline` wrote, as form values: a field with an issue
+    /// keeps the baseline's text, so the form stays unsaved there and a reload doesn't replace what was typed.
+    public static func savedValues(from baseline: RoomMetadataFormValues, to values: RoomMetadataFormValues) -> RoomMetadataFormValues {
+        var saved = values
+        if trimmed(values.name) == nil { saved.name = baseline.name }
+        if case .failure = occupancy(from: values.occupancyText) { saved.occupancyText = baseline.occupancyText }
+        return saved
+    }
+
+    /// Audit H10: the form has an edit since `baseline` that can be saved; an edit whose field has an issue can't.
+    public static func hasSavableEdits(from baseline: RoomMetadataFormValues, to values: RoomMetadataFormValues) -> Bool {
+        var savable = values
+        if trimmed(values.name) == nil { savable.name = baseline.name }
+        if case .failure = occupancy(from: values.occupancyText) { savable.occupancyText = baseline.occupancyText }
+        return savable != baseline
     }
 
     public static func message(for issue: RoomMetadataIssue) -> String {
         switch issue {
         case .nameRequired:
-            return "Enter a room name. Other changes are saved once the room has a name."
+            return "Enter a room name. Until then the room keeps the name it had."
         case .occupancyNotAWholeNumber:
             return "Enter the approximate number of occupants as a whole number, for example 24."
         }
@@ -131,13 +150,14 @@ public enum RoomMetadataForm {
 /// Task b110 (task b109's review): the room form's save in one step of the store (`ProjectStoring.updateRoom`), so a
 /// location or a scan saved in the same moment is never undone.
 public enum RoomMetadataSaving {
-    /// Nil when nothing was edited or an issue of the form blocks saving (the store isn't touched then). Otherwise the record before and after; nothing
-    /// is written when nothing changed. Throws when the room is gone (it is never made again) or can't be written.
+    /// Nil when nothing was edited that can be saved (the store isn't touched then). Audit H10: a field with an issue
+    /// keeps its stored value and the other edits are saved. Otherwise the record before and after; nothing is written
+    /// when nothing changed. Throws when the room is gone (it is never made again) or can't be written.
     public static func save(_ values: RoomMetadataFormValues, baseline: RoomMetadataFormValues, store: any ProjectStoring,
                             projectID: UUID, roomID: UUID, now: Date) async throws -> RoomRecordUpdate? {
         // Fix round 1 (review M2): a form back at its saved values doesn't touch the store, so its wrapper can't mark the
         // room as recorded while sending was off.
-        guard values != baseline, RoomMetadataForm.issues(for: values).isEmpty else { return nil }
+        guard RoomMetadataForm.hasSavableEdits(from: baseline, to: values) else { return nil }
         return try await store.updateRoom(projectID: projectID, roomID: roomID) { room in
             if let updated = RoomMetadataForm.applyingEdits(from: baseline, to: values, on: room, now: now) { room = updated }
         }
@@ -203,7 +223,8 @@ public final class RoomMetadataSaveQueue {
         let task = Task {
             await earlier?.task.value
             if let baseline, baseline != values, await write(values, baseline) {
-                self.baseline = values
+                // Review of task 92, M2: what was saved, so a field with an issue stays unsaved and keeps its text.
+                self.baseline = RoomMetadataForm.savedValues(from: baseline, to: values)
             }
             if revision == thisRevision { pending = nil }
         }

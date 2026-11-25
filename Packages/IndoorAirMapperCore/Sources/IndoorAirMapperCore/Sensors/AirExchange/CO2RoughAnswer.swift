@@ -38,6 +38,13 @@ extension CO2SessionAir {
         return exchange.hasRate && exchange.method == .riseAfterPeopleCame
     }
 
+    /// Audit SENS-2, the owner's choice "Ask about people": the reason the page shows for the fall is the people
+    /// question, with no answer or above a rough answer (offered, or used: then the fall is `fallAnswer`).
+    public var asksAboutPeople: Bool {
+        guard let fall = usesRoughAnswer ? fallAnswer : exchange, !fall.hasRate else { return false }
+        return fall.reasons.first { $0 != .monitorNearPeople } == .morePeopleLikely
+    }
+
     /// Task b97: the rise's answer the page offers: no fall gave a number, the rise did, and it isn't used.
     public var roughAnswerOffered: AirExchangeResult? {
         guard !usesRoughAnswer, let exchange, !exchange.hasRate, let rise = riseAnswer, rise.hasRate, rise.method == .riseAfterPeopleCame else { return nil }

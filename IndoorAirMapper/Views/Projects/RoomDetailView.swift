@@ -299,12 +299,15 @@ struct RoomDetailView: View {
             await load()
             await countWaitingPictures()
             openCheckAskedForByTheScan()
-            if sensors == nil {
+            // Audit CO2UI-8: a screen left during its first load makes no sensor model: nothing would stop its
+            // listening, and it would take the sensor's announcements from the next room's screen.
+            if sensors == nil, !Task.isCancelled {
                 let syncEngine = environment.syncEngine
                 let model = RoomSensorModel(projectID: projectID, roomID: roomID, store: environment.projectStore, scanner: environment.co2Sensors) {
                     syncEngine.roomChanged()
                 }
-                await model.load()
+                await model.load(stillWanted: { !Task.isCancelled })
+                guard !Task.isCancelled else { return }
                 model.roomScreenAppeared()
                 if environment.arSessionManager.activeRoomID == roomID { model.cameraRuns(true) }
                 sensors = model

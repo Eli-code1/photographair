@@ -87,9 +87,17 @@ final class FeatureFlagSnapshotTests: XCTestCase {
         XCTAssertEqual(decoded?.developerDiagnostics, true)
     }
 
-    func testUnsupportedSchemaVersionReturnsNilFromTheDecodeHelper() {
-        let json = #"{"schemaVersion": 2, "flags": {}, "developerDiagnostics": false}"#
-        XCTAssertNil(FeatureFlagSnapshot.decode(Data(json.utf8)))
+    /// Audit APP-6: the switches were refused unless their version equalled the app-wide schema version, so the
+    /// first raise of that number (or an older build over a newer one) reset every switch: Save Scan Pictures back on.
+    /// The snapshot has its own version, and any version is read field by field.
+    func testAnotherSchemaVersionKeepsTheStoredSwitches() throws {
+        let json = #"{"schemaVersion": 2, "flags": {"datasetFrameCapture": false}, "developerDiagnostics": true}"#
+        let decoded = try XCTUnwrap(FeatureFlagSnapshot.decode(Data(json.utf8)))
+        XCTAssertFalse(decoded.flags.datasetFrameCapture)
+        XCTAssertTrue(decoded.developerDiagnostics)
+        XCTAssertNil(FeatureFlagSnapshot.decode(Data(#"{"schemaVersion": 0, "flags": {}}"#.utf8)), "no snapshot was ever written at 0")
+        let written = try JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(decoded)) as? [String: Any]
+        XCTAssertEqual(written?["schemaVersion"] as? Int, FeatureFlagSnapshot.snapshotVersion)
     }
 
     func testCorruptDataReturnsNilFromTheDecodeHelper() {

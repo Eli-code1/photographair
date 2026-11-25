@@ -44,6 +44,28 @@ final class CO2RunningReadingsTests: ProjectStoreTestCase {
         XCTAssertEqual(CO2OneSensorRule.runningElsewhere(sensorID: sensor, roomID: here, among: all).map(\.roomName), ["D893", "A882"])
     }
 
+    // MARK: Audit CO2UI-9: finished readings still waiting for their log
+
+    /// A setup rewrites the sensor's log; a finished reading of another room whose minutes are still on the sensor
+    /// gets them from the same download instead of losing them.
+    func testFinishedReadingsOfOtherRoomsStillWaitingForTheirLogAreFound() async throws {
+        let store = makeStore()
+        let project = try await store.createProject(draft("First"))
+        let here = try await store.createRoom(projectID: project.id, name: "B12")
+        let there = try await store.createRoom(projectID: project.id, name: "A882")
+        var read = session(room: there.id, startedAt: 500, stoppedAt: 900)
+        read.logReadAt = Date(timeIntervalSince1970: 950)
+        let waiting = session(room: there.id, startedAt: 1_000, stoppedAt: 2_000)
+        let otherSensor = session(room: there.id, sensor: "Aranet4 12345", startedAt: 1_000, stoppedAt: 2_000)
+        let stillRunning = session(room: there.id, startedAt: 3_000)
+        try await write([read, waiting, otherSensor, stillRunning], room: there.id, project: project.id, store: store)
+        try await write([session(room: here.id, startedAt: 1_000, stoppedAt: 2_000)], room: here.id, project: project.id, store: store)
+
+        let found = await CO2RunningReadings.waitingForLog(sensorID: sensor, exceptRoom: here.id, store: store)
+        XCTAssertEqual(found.map(\.session.id), [waiting.id])
+        XCTAssertEqual(found.first?.roomName, "A882")
+    }
+
     // MARK: Looking through the room folders
 
     func testTheRoomFoldersOfEveryProjectAreLookedThrough() async throws {

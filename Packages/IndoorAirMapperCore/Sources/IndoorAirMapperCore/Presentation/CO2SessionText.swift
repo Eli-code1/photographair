@@ -50,10 +50,25 @@ public enum CO2SessionText {
     /// Every minute had gone before the iPad got there.
     public static let logGone = "The sensor no longer holds this reading's minutes."
     public static let sessionsSetAside = "This room's earlier CO2 readings couldn't be opened: they're kept on the iPad in a separate file."
+    /// Audit SENS-4: the sensor logged less often than every minute (its setup didn't run or didn't work).
+    public static let whyNotSensorInterval = "Keep the sensor near the iPad when you start the next reading, so the app can set it to log every minute: this sensor logged less often, which is too few readings for the air exchange."
+    /// Audit CO2UI-14: the height box holds text that is no height (`CO2HeightField.issue`).
+    public static let heightNotRead = "Type the height in meters, for example 1.2 (the reading saves no height until then)."
+    /// Audit CO2UI-7: a save of the room's CO2 files failed (`CO2SaveWatch`).
+    public static let notSaved = "Free some space on the iPad if it's nearly full: it couldn't save this room's CO2 reading just now, and it tries again with the next change."
     public static let sessionsNotOpened = "Leave this page and come back to see this room's CO2 readings: the iPad couldn't open them just now."
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again."
     public static let tryAgain = "Try Again"
+    /// Audit CO2UI-13: a second failed setup of the same sensor (an old firmware can't share its readings).
+    public static let setupMayNeedUpdate = "Update the sensor in the Aranet app if this keeps happening: it may be too old to share its readings. You can still start the reading (its minutes come from the sensor's log)."
+    /// Review of task 93, F4: the same, when the sensor still logs less often than every minute.
+    public static let setupMayNeedUpdateNoAir = "Update the sensor in the Aranet app if this keeps happening: it may be too old to share its readings. You can still start the reading, but it gives no air exchange until the sensor logs every minute."
+    /// The line after a failed setup: Try Again first, then what may be wrong.
+    public static func setupNotDoneLine(failedTries: Int, reportedIntervalSeconds: Int? = nil) -> String {
+        guard failedTries >= 2 else { return setupNotDone }
+        return (reportedIntervalSeconds ?? 0) > CO2SessionRules.expectedIntervalSeconds ? setupMayNeedUpdateNoAir : setupMayNeedUpdate
+    }
     /// While the chart waits for minutes the sensor is keeping.
     public static let runningAway = "The sensor keeps reading while you're away: the chart fills in when you're back near it."
     public static let freshAirTapToWorkOut = "Air exchange: tap to work it out"
@@ -77,6 +92,8 @@ public enum CO2SessionText {
     public static let airFooter = "Say who was there and when that changed. It's for a closed-off room: in an open area, the scan's size isn't all the air."
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
+    /// Audit H6: beside the answer when the scan gave only a rough room size (`RoomDimensions.volumeIsApproximate`).
+    public static let roughRoomSizeLine = "The scan gave only a rough size for this room (its walls leave a gap, differ in height, or the floor was missed), so this number is rough too."
     // Asked about a fall of the CO2 once the reading is over. It doesn't lean on an answer: an open window and an emptied room make the same fall.
     public static let fallEveryoneLeft = "Everyone Left"
     public static let fallAirChanged = "A Window, Door, or Fan Changed"
@@ -100,7 +117,8 @@ public enum CO2SessionText {
     /// When the form no longer says what the answer was worked out from.
     public static let airStale = "You've changed the people, times, or air cleaner since this was worked out, so tap \(workOutAir) to update it."
     /// The room was scanned again after the number was worked out.
-    public static let airStaleRoomSize = "This room has been scanned again since this was worked out, so tap \(workOutAir) to update it."
+    /// Review of task 92, M1: the size can change without a new scan (task 92 changed the volume rule).
+    public static let airStaleRoomSize = "The room's size has changed since this was worked out, so tap \(workOutAir) to update it."
     // In place of the form, when it can't work.
     /// Task b85: the owner read "Read again while people come in or leave: CO2 barely moved in this one" on a reading
     /// that stayed at 839 to 904 ppm, and still didn't know there was no fresh air, or why. So it says that first,
@@ -214,12 +232,21 @@ public enum CO2SessionText {
         }
     }
 
-    private static func clockFormatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
+    /// Audit CO2UI-16: the words stay English (the app's), the hour follows the iPad's 12 or 24 hour setting, as the
+    /// titles and the date pickers do.
+    static func clockFormatter(_ format: String, _ timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
-        formatter.dateFormat = format
+        formatter.dateFormat = uses24HourClock(locale)
+            ? format.replacingOccurrences(of: "h:mm a", with: "HH:mm").replacingOccurrences(of: "h:mm", with: "HH:mm")
+            : format
         return formatter
+    }
+
+    /// Whether the locale shows the hour from 0 to 23 (its preferred hour symbol has no AM and PM).
+    static func uses24HourClock(_ locale: Locale) -> Bool {
+        !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "h a").contains("a")
     }
 
     /// "8:02 to 8:29 AM", "11:30 AM to 12:30 PM", "Fri 11:30 PM to Sat 12:30 AM".
@@ -259,6 +286,7 @@ public enum CO2SessionText {
         case .noPeople: return airNeedsPeople
         case .airChangesTooClose: return airNeedsLongerStretch
         case .airChangesNotPinned: return airNeedsFewerChanges
+        case .sensorInterval: return whyNotSensorInterval
         case .tooFewReadings:
             guard minutes.count >= CO2AirRules.promisedMinutes else { return "\(promise): this one ran \(minutes.count)." }
             return "\(promise): only \(CO2AirRules.keptReadings(minutes).count) of this one's minutes could be used."
@@ -274,6 +302,7 @@ public enum CO2SessionText {
         case .tooFewReadings: return airNeedsReadings
         case .airChangesTooClose: return airNeedsLongerStretch
         case .airChangesNotPinned: return airNeedsFewerChanges
+        case .sensorInterval: return whyNotSensorInterval
         }
     }
 
@@ -460,9 +489,9 @@ public enum CO2SessionText {
         stoppedByItself.stoppedBySensorLimit = true
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
+         sessionsSetAside, sessionsNotOpened, notSaved, heightNotRead, whyNotSensorInterval, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, setupMayNeedUpdate, setupMayNeedUpdateNoAir, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
          nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
+         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, roughRoomSizeLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
          airLooksOff, airModelFooter, betaLabel, betaTag, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",

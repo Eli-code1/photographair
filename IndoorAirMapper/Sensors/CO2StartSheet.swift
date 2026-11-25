@@ -31,7 +31,7 @@ struct CO2StartSheet: View {
     }
 
     private var canStart: Bool {
-        sensor != nil && place != .undecided && model.preparing == nil
+        sensor != nil && place != .undecided && !model.setupHoldsStart
             && model.hasLookedForRunningReadings && elsewhere.isEmpty && !model.isStoppingElsewhere
     }
 
@@ -93,6 +93,12 @@ struct CO2StartSheet: View {
                         .accessibilityIdentifier("co2.start.height")
                 } header: {
                     Text(CO2SessionText.heightHeader)
+                } footer: {
+                    if let issue = heightField.issue {
+                        Text(issue)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("co2.start.heightIssue")
+                    }
                 }
                 Section(CO2SessionText.notesHeader) {
                     TextField(CO2SessionText.notes, text: $notes, axis: .vertical)
@@ -181,7 +187,7 @@ struct CO2StartSheet: View {
             }
         } else if let sensor, model.setupFailed == sensor.id {
             Section {
-                StatusLine(mark: .info, headline: CO2SessionText.setupNotDone, identifier: "co2.start.setupNotDone")
+                StatusLine(mark: .info, headline: CO2SessionText.setupNotDoneLine(failedTries: model.failedSetups[sensor.id] ?? 1, reportedIntervalSeconds: model.reportedIntervals[sensor.id] ?? sensor.intervalSeconds), identifier: "co2.start.setupNotDone")
                     .plainLine()
             }
             .listSectionSpacing(.compact)
@@ -272,7 +278,7 @@ struct CO2StartSheet: View {
                     if model.running != nil { dismiss() }
                 }
             }
-            .disabled(place == .undecided || model.isStoppingElsewhere || model.preparing != nil)
+            .disabled(place == .undecided || model.isStoppingElsewhere || model.setupHoldsStart)
             .accessibilityIdentifier("co2.start.stopElsewhere")
         }
     }

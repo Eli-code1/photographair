@@ -45,7 +45,7 @@ public struct ExportService: ProjectExporting {
             try ZipArchiveWriter.createArchive(at: stagedArchive, fromDirectory: content, rootFolderName: packaged.archiveBaseName, modificationDate: exportedAt)
         } catch {
             AppLog.export.error("ZIP creation failed: \(String(describing: error), privacy: .public)")
-            throw ExportError.failedToCreateArchive(reason: "the ZIP file could not be written")
+            throw Self.archiveError(for: error)
         }
 
         let report = ExportValidator.validate(archiveURL: stagedArchive, expectation: packaged.expectation)
@@ -81,5 +81,13 @@ public struct ExportService: ProjectExporting {
             throw ExportError.failedToCreateArchive(reason: "the finished file could not be saved")
         }
         return destination
+    }
+}
+
+extension ExportService {
+    /// Audit STORE-4: a project past what one ZIP file holds says so; trying again can't help there.
+    static func archiveError(for error: any Error) -> ExportError {
+        if case .tooLarge = error as? ZipArchiveError { return .projectTooLarge }
+        return .failedToCreateArchive(reason: "the ZIP file could not be written")
     }
 }

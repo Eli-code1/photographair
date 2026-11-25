@@ -41,6 +41,10 @@ public struct ReleaseNoteEntry: Codable, Equatable, Sendable {
         let parts = date.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
         guard parts.count == 3, let y = parts[0], let m = parts[1], let d = parts[2],
               (1...12).contains(m), (1...31).contains(d), y > 1999 else { return nil }
+        // Audit PRES-14: a day the month has (31 February is none).
+        let calendar = Calendar(identifier: .gregorian)
+        guard let first = calendar.date(from: DateComponents(year: y, month: m, day: 1)),
+              let days = calendar.range(of: .day, in: .month, for: first), days.contains(d) else { return nil }
         return (y, m, d)
     }
 

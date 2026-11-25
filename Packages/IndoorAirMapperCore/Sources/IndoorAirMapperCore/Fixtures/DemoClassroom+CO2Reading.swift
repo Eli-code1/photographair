@@ -94,7 +94,8 @@ extension DemoClassroom {
         form.peopleRows = [CO2AirForm.PeopleRow(at: start.addingTimeInterval(Double(samplePeopleLeaveMinute * 60)), people: 0, origin: .typed)]
         let air = form.air(startedAt: start)
         let answers = CO2AirExchange.withRisk(CO2AirExchange.answers(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: nil),
-                                              air: air, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes))
+                                              air: air, volumeCubicMeters: volume,
+                                              hours: CO2AirExchange.exposureHours(air: air, minutes: minutes) ?? CO2AirExchange.readingHours(minutes))
         var saved = CO2SessionAir.workedOut(air, answers: answers, before: nil)
         do {
             saved.estimate = try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume)
