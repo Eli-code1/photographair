@@ -53,6 +53,21 @@ public struct HVACCandidateTracker: Sendable {
         return before - suppressedSpots.count
     }
 
+    /// Audit VENT-14, Bring Back of a dismissed candidate: the spots of the same thing within its own reach (half its
+    /// longer side, at least `liftToleranceMeters`) are let go: the shown spot and the tracker's own mean, which differ
+    /// for a vent joined from parts (12.5 cm for a 0.50 m register of two halves). Another thing there stays away.
+    @discardableResult
+    public mutating func liftSuppression(of candidate: HVACCandidate) -> Int {
+        let reach = max(HVACDetectionConstants.liftToleranceMeters, max(candidate.widthMeters, candidate.heightMeters) / 2)
+        let spot = HVACResolvedSpot(candidate: candidate)
+        let before = suppressedSpots.count
+        suppressedSpots.removeAll { other in
+            let distance = simd_distance(other.center, candidate.center.simd)
+            return distance <= HVACDetectionConstants.liftToleranceMeters || (distance <= reach && spot.isSameThing(as: other))
+        }
+        return before - suppressedSpots.count
+    }
+
     /// Review 2, L3: lets go of this spot, not every spot near its center. Review 3, N4: with it go the spots within
     /// `liftToleranceMeters` of it that are the same thing (the tracked candidate's own spot and its folded parts,
     /// suppressed when it was saved), so a deleted vent's place is seen again; another thing there stays away.

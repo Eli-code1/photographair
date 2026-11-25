@@ -99,3 +99,21 @@ final class VentPipelineAuditTests: XCTestCase {
         XCTAssertNil(tracking.components["stableOverTime"], "not yet stable: as before")
     }
 }
+
+/// Audit VENT-14 (task 96): Bring Back lets go of every spot the X suppressed for that thing.
+final class BringBackLiftTests: XCTestCase {
+    func testBringingBackAJoinedRegisterLetsGoOfTheSpotOfItsPartToo() {
+        // A 0.50 m register shown as the union of two halves: the X suppressed the union and the keeper's own mean,
+        // 12.5 cm apart.
+        var union = HVACCandidate(
+            center: CodableVector3(x: 0, y: 2.7, z: 0), normal: CodableVector3(x: 0, y: -1, z: 0), widthMeters: 0.5, heightMeters: 0.1,
+            observationCount: 20, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.004, meanGrilleScore: 0.6, firstSeen: 0, lastSeen: 9, status: .stable,
+            widthDirection: CodableVector3(x: 1, y: 0, z: 0)
+        )
+        union.boxSource = nil
+        let half = HVACResolvedSpot(center: SIMD3(-0.125, 2.7, 0), normal: SIMD3(0, -1, 0), widthMeters: 0.25, heightMeters: 0.1)
+        let wall = HVACResolvedSpot(center: SIMD3(0.1, 2.5, 0), normal: SIMD3(1, 0, 0), widthMeters: 0.4, heightMeters: 0.2)
+        var tracker = HVACCandidateTracker(suppressedSpots: [HVACResolvedSpot(candidate: union), half, wall])
+        XCTAssertEqual(tracker.liftSuppression(of: union), 2, "the union and its part, not the wall grille beside it")
+    }
+}

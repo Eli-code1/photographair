@@ -159,7 +159,8 @@ extension HVACDetectionPipeline {
         if var roomMemory = memory[roomID] {
             var carried = roomMemory.carried
             HVACDismissedCandidates.bringBack(candidate.id, from: &roomMemory.dismissed, into: &carried)
-            roomMemory.tracker.liftSuppression(around: candidate.center.simd)
+            // Audit VENT-14: every spot the X suppressed for this thing, also the mean of a register joined from parts.
+            roomMemory.tracker.liftSuppression(of: candidate)
             if !roomMemory.tracker.stableCandidates.contains(where: { $0.id == candidate.id }) { roomMemory.carried = carried }
             memory[roomID] = roomMemory
             publish(for: room)
