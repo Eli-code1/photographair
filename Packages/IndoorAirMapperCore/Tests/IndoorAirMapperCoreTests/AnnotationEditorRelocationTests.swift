@@ -4,11 +4,11 @@ import simd
 
 /// Move in live AR places an annotation again by raycast. The new surface replaces the old one,
 /// so a stale normal from the first placement is never kept next to the new position.
-final class AnnotationEditorRelocationTests: XCTestCase {
+class AnnotationEditorRelocationTests: AnnotationEditorStoreTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
-    private func editorWithSampler() async throws -> (AnnotationEditor, SamplerAnnotation, InMemoryProjectStore, UUID, UUID) {
-        let store = InMemoryProjectStore()
+    private func editorWithSampler() async throws -> (AnnotationEditor, SamplerAnnotation, any ProjectStoring, UUID, UUID) {
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -43,7 +43,7 @@ final class AnnotationEditorRelocationTests: XCTestCase {
     }
 
     func testRelocateHVACReplacesTransformNormalAndProvenance() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
@@ -61,7 +61,7 @@ final class AnnotationEditorRelocationTests: XCTestCase {
     }
 
     func testRelocateHVACCanClearTheSize() async throws {
-        let store = InMemoryProjectStore()
+        let store = makeStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: 0.6, heightMeters: 0.4, trackingQuality: .normal, now: Support.date)
@@ -81,4 +81,9 @@ final class AnnotationEditorRelocationTests: XCTestCase {
         let current = await editor.current
         XCTAssertEqual(current.samplers, [sampler])
     }
+}
+
+/// Audit TEST-9: every test above once more on the disk store, which encodes every save and can refuse a value.
+final class AnnotationEditorRelocationTestsOnDisk: AnnotationEditorRelocationTests {
+    override var usesDiskStore: Bool { true }
 }
