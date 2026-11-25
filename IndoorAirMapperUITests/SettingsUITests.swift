@@ -85,6 +85,28 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(requests.contains("POST="), "nothing after the token: \(requests)")
     }
 
+    /// Second review of task 99 (M3): a Submitter key, the likely case on the real lab. Rows and new files go; the
+    /// project's file, which the lab already holds, gets 403 for its PUT and 403 for the look, so it stays pending and
+    /// the screen never says "Everything sent".
+    func testAFileTheLabHoldsStaysPendingForAKeyThatMayOnlyAdd() {
+        let app = launch(extraArguments: ["-seedDemoProject", "-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabAnswers", "submitter", "-uiTestingStubShowsSends"])
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
+        let expected = "The lab didn't take the last send, so the iPad will try again."
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", expected), on: status, timeout: 30), status.label)
+        // Drawn fresh: the room went, the project's file didn't, and the look was asked.
+        app.navigationBars.buttons.firstMatch.tap()
+        element("projects.settingsButton", in: app).tap()
+        let requests = element("settings.syncStubRequests", in: app)
+        app.scrollGently(to: requests, in: app)
+        XCTAssertTrue(requests.waitUntilExists(timeout: 5))
+        XCTAssertTrue(requests.label.contains("PROPFIND="), requests.label)
+        let sends = element("settings.syncStubSends", in: app).label
+        XCTAssertTrue(sends.hasPrefix("rooms=1 projects=0"), sends)
+        XCTAssertNotEqual(status.label, "Everything sent")
+    }
+
     func testNoConnectionSaysTheSendDidNotFinish() {
         assertARunThatStopsSaysSo(answer: "offline", line: "The last send didn't finish, so the iPad will try again.")
     }

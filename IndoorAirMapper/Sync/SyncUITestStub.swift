@@ -7,7 +7,9 @@ import Foundation
 /// be seen saying so. Task 99 (audit TEST-6): with `-uiTestingLabAnswers 401` every request is refused as a key the
 /// lab doesn't accept; with `403` the token (whoami) is handed out as LabKey does for any signed in key, and every
 /// PUT, POST and look (PROPFIND) is refused, as for a key that may not add (docs/SYNC.md); with `403-all` the token is
-/// refused too; with `offline` no request gets an answer. A look finds only what was put before, and every request is
+/// refused too; with `submitter` (second review) rows and new files go, but the project's file is answered as one the
+/// lab already holds for a key that may add and not replace or look: its PUT and every look get 403, so it stays
+/// pending (docs/SYNC.md, "A refused PUT under each role"); with `offline` no request gets an answer. A look finds only what was put before, and every request is
 /// counted by method and list.
 final class SyncUITestStub: URLProtocol {
     static let refusesRowsArgument = "-uiTestingLabRefusesRows"
@@ -37,7 +39,7 @@ final class SyncUITestStub: URLProtocol {
     }
 
     /// What `-uiTestingLabAnswers` asks for: a status for every request (or every one but the token), or no answer at all.
-    private enum Forced { case status(Int, tokenToo: Bool), offline }
+    private enum Forced { case status(Int, tokenToo: Bool), offline, submitter }
     private static var forced: Forced? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: answersArgument), arguments.indices.contains(index + 1) else { return nil }
@@ -45,6 +47,7 @@ final class SyncUITestStub: URLProtocol {
         case "offline": return .offline
         case "403": return .status(403, tokenToo: false)
         case "403-all": return .status(403, tokenToo: true)
+        case "submitter": return .submitter
         case let value: return Int(value).map { .status($0, tokenToo: true) }
         }
     }
@@ -90,7 +93,13 @@ final class SyncUITestStub: URLProtocol {
             client?.urlProtocol(self, didLoad: Data("{}".utf8))
             client?.urlProtocolDidFinishLoading(self)
             return
-        case .status, nil:
+        case .submitter where method == "PROPFIND" || (method == "PUT" && request.url?.path.contains("/project/project.") == true):
+            let response = HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("{}".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        case .status, .submitter, nil:
             break
         }
         if method == "PUT", let path = request.url?.path {
