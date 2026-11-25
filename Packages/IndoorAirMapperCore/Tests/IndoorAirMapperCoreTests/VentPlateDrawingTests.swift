@@ -176,4 +176,50 @@ final class VentPlateDrawingTests: XCTestCase {
             }
         }
     }
+
+    // MARK: The label stands on its own drawn plate (task 103)
+
+    /// The register at the foot of the wall: its label stands over the drawn plate's middle (in the room, not behind
+    /// the wall where it was saved) and on its upper face.
+    func testTheFloorRegistersLabelStandsOnItsDrawnPlate() throws {
+        let geometry = try room()
+        let register = try wallFootRegister()
+        let drawn = VentPlateDrawing.transform(for: register, geometry: geometry).position
+        let anchor = VentPlateDrawing.labelAnchor(for: register, geometry: geometry)
+        XCTAssertEqual(anchor.x, drawn.x, accuracy: 1e-5)
+        XCTAssertEqual(anchor.z, drawn.z, accuracy: 1e-5)
+        XCTAssertEqual(anchor.y - drawn.y, VentPlateDrawingConstants.plateDepthMeters / 2, accuracy: 1e-4, "its upper face")
+        XCTAssertGreaterThanOrEqual(simd_dot(anchor - eastWallPoint, westward), half, "in the room, in front of the wall")
+        XCTAssertLessThan(anchor.y - floorY, 0.06, "just above the floor, not up the wall")
+    }
+
+    func testAWallVentsLabelStandsOnItsTopEdge() throws {
+        let geometry = try room()
+        let grille = try vent(at: eastWallPoint + SIMD3(0, 1.6, 0) - northward * 0.4, normal: westward, along: northward, width: 0.6, height: 0.3)
+        let drawn = VentPlateDrawing.transform(for: grille, geometry: geometry).position
+        let anchor = VentPlateDrawing.labelAnchor(for: grille, geometry: geometry)
+        XCTAssertEqual(anchor.y - drawn.y, 0.15, accuracy: 1e-4, "half its height above its middle")
+        XCTAssertLessThan(simd_distance(SIMD2(anchor.x, anchor.z), SIMD2(drawn.x, drawn.z)), 1e-5)
+    }
+
+    func testATiltedVentsLabelStandsOnItsHighestCorner() throws {
+        let geometry = try room()
+        let tilt = simd_quatf(angle: 30 * .pi / 180, axis: northward)
+        let leaning = try vent(at: eastWallPoint + SIMD3(0, 1.4, 0), normal: tilt.act(westward), along: northward, width: 0.4, height: 0.2)
+        let matrix = VentPlateDrawing.transform(for: leaning, geometry: geometry).simdMatrix
+        let highest = VentPlateDrawing.corners(matrix, size: VentPlateDrawing.plateSize(of: leaning)).map(\.y).max()
+        XCTAssertEqual(VentPlateDrawing.labelAnchor(for: leaning, geometry: geometry).y, try XCTUnwrap(highest), accuracy: 1e-5)
+    }
+
+    /// The label's bottom stays just above the anchor at any zoom: its middle is a fixed amount above it in the label
+    /// group's own units, and the group is scaled so its 9 cm text line is 15 points high on screen, so the gap is the
+    /// same number of points in every view.
+    func testTheLabelSitsJustAboveTheAnchorAtAnyZoom() {
+        let labelHalfHeight: Float = 0.072   // a 9 cm text line plus its padding, halved
+        let bottom = VentPlateDrawing.labelMiddleAboveAnchor - labelHalfHeight
+        XCTAssertGreaterThan(bottom, 0, "never over its own plate")
+        let gapPoints = bottom / ReviewMarkerScale.designTextHeightMeters * ReviewMarkerScale.targetTextHeightPoints
+        XCTAssertLessThan(gapPoints, 8, "a few points on screen")
+        XCTAssertLessThan(VentPlateDrawing.labelMiddleAboveAnchor, 0.22, "lower than before task 103")
+    }
 }

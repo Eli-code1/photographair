@@ -286,7 +286,10 @@ struct ReviewSceneView: View {
                   let minY = corners.map(\.y).min(), let maxY = corners.map(\.y).max() else { continue }
             entries.append((label, CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY), simd_distance(cameraTransform.translation, bounds.center)))
         }
-        entries.sort { $0.depth < $1.depth }
+        // Task 103: vent labels keep their place, just above their own plates; the other labels move around them.
+        let ventIDs = Set(model.annotations.hvac.map(\.id))
+        let order = ReviewLabelSpread.placingOrder(depths: entries.map(\.depth), keepsPlace: entries.map { SceneCache.annotationID(above: $0.label).map(ventIDs.contains) ?? false })
+        entries = order.map { entries[$0] }
         let shifts = ReviewLabelSpread.upwardShifts(for: entries.map(\.rect))
         let up = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
         for (entry, shift) in zip(entries, shifts) where shift > 0 {
@@ -411,7 +414,7 @@ struct ReviewSceneView: View {
     }
 
     /// The nearest ancestor named with an annotation UUID, which is the marker root.
-    private static func annotationID(above entity: Entity) -> UUID? {
+    static func annotationID(above entity: Entity) -> UUID? {
         var current = entity.parent
         while let candidate = current {
             if let id = UUID(uuidString: candidate.name) { return id }

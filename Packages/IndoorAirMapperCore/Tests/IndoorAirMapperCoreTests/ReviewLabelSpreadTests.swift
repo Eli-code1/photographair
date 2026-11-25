@@ -33,4 +33,22 @@ final class ReviewLabelSpreadTests: XCTestCase {
         let shifts = ReviewLabelSpread.upwardShifts(for: [CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10)])
         XCTAssertEqual(shifts, [0, 0])
     }
+
+    /// Task 103: in the Reset view the floor vent's label covered Window 1's name, which was nearer, so it was moved up
+    /// over the window. Vent labels are placed first, so the window's name moves instead.
+    func testAVentLabelKeepsItsPlaceAndTheNearerNameMoves() {
+        let ventLabel = CGRect(x: 100, y: 200, width: 60, height: 20)
+        let windowName = CGRect(x: 110, y: 190, width: 70, height: 20)
+        let order = ReviewLabelSpread.placingOrder(depths: [9.5, 9.0], keepsPlace: [true, false])
+        XCTAssertEqual(order, [0, 1])
+        let shifts = ReviewLabelSpread.upwardShifts(for: order.map { [ventLabel, windowName][$0] })
+        XCTAssertEqual(shifts[0], 0, "the vent label stays")
+        XCTAssertGreaterThan(shifts[1], 0, "the window's name moves up")
+    }
+
+    func testThePlacingOrderIsNearestFirstWithinEachGroup() {
+        XCTAssertEqual(ReviewLabelSpread.placingOrder(depths: [5, 2, 8, 1], keepsPlace: [true, false, true, false]), [0, 2, 3, 1])
+        XCTAssertEqual(ReviewLabelSpread.placingOrder(depths: [3, 3, 1], keepsPlace: [false, false, false]), [2, 0, 1])
+        XCTAssertEqual(ReviewLabelSpread.placingOrder(depths: [], keepsPlace: []), [])
+    }
 }

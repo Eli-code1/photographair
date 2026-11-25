@@ -86,6 +86,23 @@ public enum VentPlateDrawing {
 
     public static let placeholderSideMeters: Float = 0.4
 
+    /// Task 103: where a vent's label stands in Review in 3D: over the middle of the drawn plate, at its highest point
+    /// (a wall vent's top edge, a floor or ceiling vent's upper face), so the label sits on its own plate in every
+    /// view instead of on the saved point or the plate's middle.
+    public static func labelAnchor(for vent: HVACAnnotation, geometry: RoomGeometry?) -> SIMD3<Float> {
+        let matrix = transform(for: vent, geometry: geometry).simdMatrix
+        let middle = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+        let top = corners(matrix, size: plateSize(of: vent)).map(\.y).max() ?? middle.y
+        return SIMD3(middle.x, top, middle.z)
+    }
+
+    /// The label's middle above `labelAnchor`, in the units of the label's screen-scaled group (at scale 1 a label's
+    /// text is 9 cm high, `ReviewMarkerScale.designTextHeightMeters`). A label is about 0.14 of these high, so its
+    /// bottom stays about 0.04 above the plate: a few points on screen at any zoom. Until task 103 it was 0.22, so
+    /// from the far Reset view (scale near 3) a floor vent's label floated half a meter up and was pushed over the
+    /// window above it.
+    public static let labelMiddleAboveAnchor: Float = 0.11
+
     /// The eight corners of the drawn plate, in world space.
     public static func corners(_ matrix: simd_float4x4, size: SIMD3<Float>) -> [SIMD3<Float>] {
         var result: [SIMD3<Float>] = []

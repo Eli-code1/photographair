@@ -151,7 +151,8 @@ enum AnnotationMarkerFactory {
     /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`), and task 103:
     /// wholly in front of that surface and out of any wall it runs into (`VentPlateDrawing`), so a kept vent always shows.
     static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil) -> Entity {
-        let root = placedRoot(name: hvac.id.uuidString, matrix: VentPlateDrawing.transform(for: hvac, geometry: roomGeometry).simdMatrix)
+        let drawn = VentPlateDrawing.transform(for: hvac, geometry: roomGeometry).simdMatrix
+        let root = placedRoot(name: hvac.id.uuidString, matrix: drawn)
         let isSizeRecorded = VentPlateDrawing.hasRecordedSize(hvac)
         let size = VentPlateDrawing.plateSize(of: hvac)
         let (safeWidth, safeHeight) = (size.x, size.y)
@@ -170,11 +171,15 @@ enum AnnotationMarkerFactory {
         // Above the vent in world space, so a ceiling vent's own plate never hides its label from a
         // camera looking down into the room.
         // The plate keeps its recorded size; only the label is screen scaled.
+        // Task 103: the label stands on the drawn plate's highest point (`VentPlateDrawing.labelAnchor`) and its
+        // bottom stays a few points above it at any zoom, so it sits on its own vent in every view.
         let rig = uprightRig(in: root)
+        let anchor = drawn.inverse * SIMD4<Float>(VentPlateDrawing.labelAnchor(for: hvac, geometry: roomGeometry), 1)
+        rig.position = SIMD3<Float>(anchor.x, anchor.y, anchor.z)
         let head = screenScaledGroup(in: rig)
         // On top of the room, so furniture and walls never cut it.
         let label = RenderStyle.label(ReviewInspectorFormatter.markerLabel(for: hvac.type), drawsOnTop: true)
-        label.position = SIMD3<Float>(0, 0.22, 0)
+        label.position = SIMD3<Float>(0, VentPlateDrawing.labelMiddleAboveAnchor, 0)
         head.addChild(label)
         makeGroupTappable(head)
 
