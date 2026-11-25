@@ -162,6 +162,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomLocationOff
     // Task b114: pictures wait for a check, on the scan-finished screen and on the project screen, with Check Pictures.
     case scanPicturesWait, projectPicturesWait
+    // Task 88: beside every place that opens Review Pictures, while its pictures are checked, and when some couldn't be.
+    case picturesBeingChecked, picturesNotChecked
 
     public var kind: MessageKind {
         switch self {
@@ -294,6 +296,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
         case .scanPicturesWait, .projectPicturesWait:
             return .shouldKnow
+        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check stay, worth
+        // knowing before Done.
+        case .picturesBeingChecked:
+            return .information
+        case .picturesNotChecked:
+            return .shouldKnow
         }
     }
 
@@ -402,6 +410,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .scanCompletion
         case .projectPicturesWait:
             return .firstScreen
+        // Task 88: shown with the room screen's card first (and the project screen's line, Share Pictures for Research).
+        case .picturesBeingChecked, .picturesNotChecked:
+            return .roomScreen
         }
     }
 
@@ -657,6 +668,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return PictureCheckReminder.scanTexts
         case .projectPicturesWait:
             return PictureCheckReminder.projectTexts
+        // Task 88.
+        case .picturesBeingChecked:
+            return PictureCheckReadiness.checkingTexts
+        case .picturesNotChecked:
+            return PictureCheckReadiness.couldNotCheckTexts
         }
     }
 

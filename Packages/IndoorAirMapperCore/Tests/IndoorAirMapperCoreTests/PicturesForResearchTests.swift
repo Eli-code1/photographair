@@ -54,7 +54,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     private func letEveryPictureGo(in room: URL) throws {
         var decisions: [String: PictureDecision] = [:]
         for picture in PictureReview.pictures(inRoomDirectory: room) { decisions[picture.sha256] = .send }
-        try PictureReview.record(decisions, directory: room)
+        try PictureReview.recordAsTapped(decisions, directory: room)
     }
 
     /// Two scan pictures and two answered pictures with different bytes, each with its sidecar, and
@@ -89,7 +89,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     /// sending: nobody looked, it stays out.
     func testWithSendingOffOnlyAPictureLetGoIsInTheZip() throws {
         let (room, hashes) = try makeUncheckedRoom("off")
-        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
+        try PictureReview.recordAsTapped([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
         let shared = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
         XCTAssertEqual(shared.pictureCount, 1)
         XCTAssertEqual(shared.answeredPictureCount, 0)
@@ -126,7 +126,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertEqual(PicturesForResearch.waitingRooms(in: [project(room)]).count, 1)
         var decisions: [String: PictureDecision] = [:]
         for hash in hashes.values { decisions[hash] = .stays }
-        try PictureReview.record(decisions, directory: room)
+        try PictureReview.recordAsTapped(decisions, directory: room)
         XCTAssertEqual(PicturesForResearch.waitingRooms(in: [project(room)]), [], "a picture marked to stay isn't waiting")
     }
 
@@ -144,7 +144,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     func testLettingAPictureGoMakesSomethingToShare() throws {
         let (room, hashes) = try makeUncheckedRoom("let-go")
         XCTAssertFalse(PicturesForResearch.canShare([project(room)]))
-        try PictureReview.record([hashes["answered-pictures/vent"]!: .send], directory: room)
+        try PictureReview.recordAsTapped([hashes["answered-pictures/vent"]!: .send], directory: room)
         XCTAssertTrue(PicturesForResearch.canShare([project(room)]))
     }
 
@@ -171,7 +171,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         let (letGoRoom, hashes) = try makeUncheckedRoom("line-let-go")
         var decisions: [String: PictureDecision] = [:]
         for hash in hashes.values { decisions[hash] = .send }
-        try PictureReview.record(decisions, directory: letGoRoom)
+        try PictureReview.recordAsTapped(decisions, directory: letGoRoom)
         let nothing = project(bare), waits = project(waitingRoom), some = project(letGoRoom)
         let waiting = PicturesForResearch.waitingRooms(in: [nothing, waits, some])
         let check = "Check your pictures first. The file includes only pictures you approve."
@@ -198,7 +198,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
 
     func testAPictureMarkedToStayIsNotInTheZip() throws {
         let (room, hashes) = try makeUncheckedRoom("marked")
-        try PictureReview.record([
+        try PictureReview.recordAsTapped([
             hashes["dataset-frames/empty"]!: .send, hashes["dataset-frames/person"]!: .stays,
             hashes["answered-pictures/vent"]!: .send, hashes["answered-pictures/person"]!: .stays,
         ], directory: room)
@@ -235,7 +235,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
 
     func testAChangedPictureWaitsForAnotherLook() throws {
         let (room, hashes) = try makeUncheckedRoom("changed")
-        try PictureReview.record([hashes["dataset-frames/empty"]!: .send], directory: room)
+        try PictureReview.recordAsTapped([hashes["dataset-frames/empty"]!: .send], directory: room)
         XCTAssertTrue(PicturesForResearch.files(inRoomDirectory: room).contains("dataset-frames/empty.jpg"))
         try write("different bytes", "dataset-frames/empty.jpg", in: room)
         XCTAssertFalse(PicturesForResearch.files(inRoomDirectory: room).contains("dataset-frames/empty.jpg"))
@@ -244,7 +244,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     /// The zip and the sync give the same pictures.
     func testTheZipLetsGoTheSamePicturesAsTheSync() throws {
         let (room, hashes) = try makeUncheckedRoom("same")
-        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
+        try PictureReview.recordAsTapped([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
         let manifest = SyncManifest.files(forRoomDirectory: room, deviceID: "D", projectID: UUID(), roomID: UUID())
         let synced = SyncPeopleFilter.apply(manifest, directory: room).manifest.filter { $0.kind.pictureKind != nil }.map(\.relativePath)
         XCTAssertEqual(PicturesForResearch.files(inRoomDirectory: room).filter { $0.hasSuffix(".jpg") }, synced.sorted())
@@ -253,7 +253,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     /// The sheet reads its numbers often, so a room holds them from when it was listed.
     func testTheSheetCountsOnlyWhatWouldGo() throws {
         let (room, hashes) = try makeUncheckedRoom("sheet")
-        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["dataset-frames/person"]!: .stays], directory: room)
+        try PictureReview.recordAsTapped([hashes["dataset-frames/empty"]!: .send, hashes["dataset-frames/person"]!: .stays], directory: room)
         let project = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
         XCTAssertEqual(project.pictureCount, 1)
         XCTAssertEqual(project.answeredPictureCount, 0)

@@ -88,6 +88,8 @@ import IndoorAirMapperCore
             }
             var request = client.putRequest(to: file.labKeyPath)
             request.allowsCellularAccess = cellular
+            // Task 88 (code audit SYNC-7): a phone's hotspot as cellular.
+            request.allowsExpensiveNetworkAccess = SyncPolicy.allowsExpensiveNetworkAccess(cellularAllowed: cellular)
             request.allowsConstrainedNetworkAccess = false
             let task = session.uploadTask(with: request, fromFile: link)
             task.taskDescription = file.labKeyPath

@@ -18,7 +18,8 @@ public enum PicturePersonRule {
     public static let personClass = 1
     /// The four looks, in clockwise quarter turns: as it is, a quarter both ways, then upside down (a scan picture taken
     /// with the iPad held landscape the other way round is upside down; review of 2026-11-24).
-    public static let quarterTurns = [0, 1, 3, 2]
+    /// Task 88 (code audit H3): the one list both checks use (`PictureLooks`).
+    public static let quarterTurns = PictureLooks.quarterTurns
 
     /// The best person confidence: the sigmoid of the largest person logit among the model's queries. Nil when the
     /// answer can't be trusted (no queries, or any person logit that isn't a number): the caller must then treat the

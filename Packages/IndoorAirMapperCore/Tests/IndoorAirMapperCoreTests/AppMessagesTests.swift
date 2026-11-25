@@ -196,6 +196,9 @@ final class AppMessagesTests: XCTestCase {
         // Task 91: before a new scan, the vents tapped in the scan it replaces are renewed; after it, that they were.
         .scanVentsRenewed: .shouldKnow,
         .scanVentsWereRenewed: .information,
+        // Task 88: beside the places that open Review Pictures while its pictures are checked, and when some couldn't be.
+        .picturesBeingChecked: .information,
+        .picturesNotChecked: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {

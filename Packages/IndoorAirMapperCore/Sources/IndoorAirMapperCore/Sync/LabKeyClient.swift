@@ -220,14 +220,14 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
             if second.status == 401, Self.isSecurityContext(second.body) {
                 throw LabKeyError.refused(status: 401, message: redacted(Self.message(second.body)))
             }
-            return try answer(second)
+            return try answer(second, list: list)
         }
-        return try answer(first)
+        return try answer(first, list: list)
     }
 
-    private func answer(_ answer: (status: Int, body: Data)) throws -> LabKeyAnswer {
+    private func answer(_ answer: (status: Int, body: Data), list: SyncList) throws -> LabKeyAnswer {
         do {
-            return try Self.insertAnswer(status: answer.status, body: answer.body)
+            return try Self.insertAnswer(status: answer.status, body: answer.body, list: list)
         } catch LabKeyError.refused(let status, let message) {
             throw LabKeyError.refused(status: status, message: redacted(message))
         }
@@ -322,14 +322,16 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         }
     }
 
-    public static func insertAnswer(status: Int, body: Data) throws -> LabKeyAnswer {
+    /// Task 88 (code audit SYNC-9): a duplicate means the row is there only for a list keyed by one of its own columns
+    /// (`SyncRows.keyColumn`); for an append-only list it is a refusal like any other.
+    public static func insertAnswer(status: Int, body: Data, list: SyncList) throws -> LabKeyAnswer {
         switch status {
         case 200: return .created
         case 401, 403: throw LabKeyError.keyNotAccepted(status: status)
         case 300..<400: throw LabKeyError.refused(status: status, message: "the lab redirected the request")
         default:
             let text = String(decoding: body, as: UTF8.self).lowercased()
-            if text.contains("duplicate") || text.contains("already exists") || text.contains("unique") { return .alreadyThere }
+            if SyncRows.keyColumn(of: list) != nil, text.contains("duplicate") || text.contains("already exists") || text.contains("unique") { return .alreadyThere }
             throw LabKeyError.refused(status: status, message: message(body))
         }
     }
@@ -357,6 +359,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         var prepared = request
         prepared.allowsCellularAccess = cellular
         prepared.allowsConstrainedNetworkAccess = constrained
+        // Task 88 (code audit SYNC-7): a phone's hotspot only with Use Cellular on (or Sync Now).
+        prepared.allowsExpensiveNetworkAccess = SyncPolicy.allowsExpensiveNetworkAccess(cellularAllowed: cellular)
         return prepared
     }
 

@@ -16,6 +16,8 @@ struct SyncSettings {
     private let offSweepSinceKey = "sync.offSweepSince"
     /// The walked off times, start and end in turn (plain dates, so nothing can fail to decode).
     private let offLogWindowsKey = "sync.offLogWindows"
+    /// Task 88 (code audit H2): when sending first went off.
+    private let offSinceKey = "sync.offSince"
     /// Where the answer to the policy is kept: the same defaults, or a suite of its own in a UI test.
     private let consentDefaults: UserDefaults?
     /// A UI test store with no consent test: this answer, for the launch only.
@@ -50,7 +52,8 @@ struct SyncSettings {
             migrationDecided: consentDefaults.bool(forKey: offMigrationDecidedKey),
             migrationOwedSince: consentDefaults.object(forKey: offMigrationOwedSinceKey) as? Date,
             walkOwedSince: consentDefaults.object(forKey: offSweepSinceKey) as? Date,
-            logWindows: windows
+            logWindows: windows,
+            offSince: consentDefaults.object(forKey: offSinceKey) as? Date
         )
     }
 
@@ -61,6 +64,7 @@ struct SyncSettings {
             consentDefaults.set(values.offState.migrationOwedSince, forKey: offMigrationOwedSinceKey)
             consentDefaults.set(values.offState.walkOwedSince, forKey: offSweepSinceKey)
             consentDefaults.set(values.offState.logWindows.flatMap { [$0.start, $0.end] }, forKey: offLogWindowsKey)
+            consentDefaults.set(values.offState.offSince, forKey: offSinceKey)
             if let consent = values.consent { ConsentStore.save(consent, to: consentDefaults) }
         }
         guard let defaults else { return }
