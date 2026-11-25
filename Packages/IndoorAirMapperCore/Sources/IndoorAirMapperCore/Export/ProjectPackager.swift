@@ -153,8 +153,10 @@ struct ProjectPackager: Sendable {
 
         var alignment: ScanAlignmentDocument?
         var worldMap: WorldMapRecord?
+        var storeHasModel = false
         for kind in Self.copiedArtifacts {
             guard let source = await store.artifactURL(kind, projectID: projectID, roomID: room.id) else { continue }
+            if kind == .usdz { storeHasModel = true }
             guard let data = readPlainly(source) else {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(kind.fileName, privacy: .public) could not be read")
                 throw ExportError.failedToExportRoom(roomName: room.name)
@@ -199,7 +201,9 @@ struct ProjectPackager: Sendable {
             samplerCount: annotations.samplers.count,
             hvacCount: annotations.hvac.count,
             photoPaths: annotations.photos.map(\.relativePath),
-            requiresUSDZ: room.geometrySource == .roomPlan
+            // Audit STORE-2: a model the room has must arrive whole; a scan whose model couldn't be made is exported
+            // without it (`hasUSDZ` false), instead of blocking every export of the project.
+            requiresUSDZ: storeHasModel
         )
         return (manifest, expectation)
     }

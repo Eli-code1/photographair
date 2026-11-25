@@ -76,17 +76,22 @@ final class ExportServiceTests: ExportServiceTestCase {
         XCTAssertEqual(sizes["annotations.json"], try self.entry(result, "rooms/room-214/annotations.json").count)
     }
 
-    func testRoomPlanRoomWithoutUSDZFailsAndLeavesNoArchive() async throws {
+    /// Audit STORE-2: a scan whose room model couldn't be made is kept on purpose, and it blocked every Export
+    /// Project for good (no screen deletes a room). It is exported without its model, as EXPORT-FORMAT.md says.
+    func testRoomPlanRoomWithoutUSDZIsExportedWithoutItsModel() async throws {
         let store = makeStore()
         var (project, room) = try await makeProjectAndRoom(store)
         room.geometrySource = .roomPlan
         try await store.saveRoom(room)
         project = try await store.loadProject(id: project.id)
 
-        let details = await expectValidationFailure(makeService(store), projectID: project.id)
+        let result = try await makeService(store).exportProject(id: project.id)
 
-        XCTAssertTrue(details.contains { $0.contains("room.usdz") }, "\(details)")
-        XCTAssertEqual(try zipFilesInOutput(), [])
+        XCTAssertTrue(result.report.passed)
+        XCTAssertThrowsError(try entry(result, "rooms/room-214/room.usdz"))
+        let rooms = try XCTUnwrap(try jsonObject(result, "manifest.json")["rooms"] as? [[String: Any]])
+        XCTAssertEqual(rooms.first?["hasUSDZ"] as? Bool, false)
+        XCTAssertEqual(rooms.first?["geometrySource"] as? String, "roomPlan")
     }
 
     func testUSDZAndCapturedRoomFilesAreCopiedByteForByte() async throws {
@@ -371,8 +376,8 @@ final class ExportServiceTests: ExportServiceTestCase {
         _ = try await makeService(store).exportProject(id: project.id)
         XCTAssertEqual(try snapshot(projectFolder(project.id)), before)
 
-        room.geometrySource = .roomPlan
-        try await store.saveRoom(room)
+        // A photo listed without its file fails the check (audit STORE-2: a room without its model no longer does).
+        try await listAMissingPhoto(in: room, project: project, store: store)
         project = try await store.loadProject(id: project.id)
         let beforeFailure = try snapshot(projectFolder(project.id))
         _ = await expectValidationFailure(makeService(store), projectID: project.id)
@@ -386,11 +391,16 @@ final class ExportServiceTests: ExportServiceTestCase {
         _ = try await makeService(store).exportProject(id: project.id)
         XCTAssertEqual(try stagingFolders(), [])
 
-        room.geometrySource = .roomPlan
-        try await store.saveRoom(room)
+        try await listAMissingPhoto(in: room, project: project, store: store)
         project = try await store.loadProject(id: project.id)
         _ = await expectValidationFailure(makeService(store), projectID: project.id)
         XCTAssertEqual(try stagingFolders(), [])
+    }
+
+    private func listAMissingPhoto(in room: RoomRecord, project: Project, store: ProjectStore) async throws {
+        var annotations = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
+        annotations.photos.append(PhotoAnnotation(roomID: room.id, relativePath: "photos/907.heic", category: .other, capturedAt: PersistenceFixtures.start))
+        try await store.saveAnnotations(annotations, projectID: project.id)
     }
 
     func testExportsWithTheSameFileNameKeepBothProjects() async throws {
