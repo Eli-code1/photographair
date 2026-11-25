@@ -249,3 +249,13 @@ final class PlacementAuditFixTests: XCTestCase {
         XCTAssertFalse(PlacementCorner.isCorner([SIMD2(1, 0)]))
     }
 }
+
+/// Audit PRES-15 (task 96): the drawn model and the body of a sampler read its type the same way.
+final class SamplerTypeSpellingTests: XCTestCase {
+    func testTheBodyReadsTheTypeAsTheDrawingDoes() {
+        for (typed, known) in [("apollo", "Apollo"), ("Aerosolsense ", "AerosolSense"), (" APOLLO", "Apollo")] {
+            XCTAssertEqual(SamplerMount.body(forSamplerType: typed), SamplerMount.body(forSamplerType: known), typed)
+        }
+        XCTAssertNil(SamplerMount.body(forSamplerType: "Other").size)
+    }
+}
