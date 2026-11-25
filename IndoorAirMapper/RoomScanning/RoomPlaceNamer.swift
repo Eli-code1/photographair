@@ -55,20 +55,21 @@ final class RoomPlaceNamer {
         case .off:
             return (nil, .noName)
         case .fixed(let name):
-            return (name, .named)
+            let parts = RoomPlaceName.parts(PlaceNameParts(town: name, shortAddress: name), for: location)
+            return (RoomPlaceName.text(from: parts), .named)
         case .live:
             let place = CLLocation(latitude: location.latitude, longitude: location.longitude)
             do {
-                let parts: PlaceNameParts?
+                let answer: PlaceNameParts?
                 if #available(iOS 26, *) {
                     guard let request = MKReverseGeocodingRequest(location: place) else { return (nil, .noName) }
                     let item = try await request.mapItems.first
-                    parts = item.map { PlaceNameParts(town: $0.addressRepresentations?.cityName, shortAddress: $0.address?.shortAddress) }
+                    answer = item.map { PlaceNameParts(town: $0.addressRepresentations?.cityName, shortAddress: $0.address?.shortAddress) }
                 } else {
                     let placemark = try await CLGeocoder().reverseGeocodeLocation(place).first
-                    parts = placemark.map { PlaceNameParts(number: $0.subThoroughfare, street: $0.thoroughfare, town: $0.locality) }
+                    answer = placemark.map { PlaceNameParts(number: $0.subThoroughfare, street: $0.thoroughfare, town: $0.locality) }
                 }
-                guard let parts, let name = RoomPlaceName.text(from: parts) else { return (nil, .noName) }
+                guard let answer, let name = RoomPlaceName.text(from: RoomPlaceName.parts(answer, for: location)) else { return (nil, .noName) }
                 return (name, .named)
             } catch {
                 return (nil, isOffline(error) ? .offline : .noName)

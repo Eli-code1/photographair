@@ -34,6 +34,11 @@ public enum RoomPlaceName {
         return streetLine ?? town
     }
 
+    /// Review of task 90, item 4: an approximate location can be kilometres off, so only its town is used.
+    public static func parts(_ parts: PlaceNameParts, for location: RoomLocation) -> PlaceNameParts {
+        location.isApproximate ? PlaceNameParts(town: parts.town) : parts
+    }
+
     /// Only a room with a saved location and no name yet is looked up; a room without a location never is.
     public static func needsLookup(_ location: RoomLocation?) -> Bool {
         guard let location else { return false }

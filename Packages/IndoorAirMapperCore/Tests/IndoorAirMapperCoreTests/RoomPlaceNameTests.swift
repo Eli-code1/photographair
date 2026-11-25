@@ -77,6 +77,16 @@ final class RoomPlaceNameTests: XCTestCase {
         XCTAssertNil(RoomPlaceName.text(from: PlaceNameParts(number: "1234", street: "  ", town: "\n", shortAddress: "")))
     }
 
+    /// Review of task 90, item 4: an approximate location can be kilometres off, so only its town is named.
+    func testAnApproximateLocationIsNamedByItsTownOnly() {
+        let full = PlaceNameParts(number: "1234", street: "Main St", town: "Madison", shortAddress: "1234 Main St, Madison")
+        var approximate = fix()
+        approximate.isApproximate = true
+        XCTAssertEqual(RoomPlaceName.text(from: RoomPlaceName.parts(full, for: approximate)), "Madison")
+        XCTAssertNil(RoomPlaceName.text(from: RoomPlaceName.parts(PlaceNameParts(shortAddress: "1234 Main St, Madison"), for: approximate)), "no town, no name")
+        XCTAssertEqual(RoomPlaceName.text(from: RoomPlaceName.parts(full, for: fix())), "1234 Main St, Madison", "a precise one keeps its street")
+    }
+
     // MARK: When the iPad asks Apple
 
     func testOnlyARoomWithALocationAndNoNameIsLookedUp() {
