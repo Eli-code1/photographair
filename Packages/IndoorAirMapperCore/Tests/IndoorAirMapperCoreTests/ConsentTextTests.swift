@@ -207,6 +207,8 @@ final class ConsentTextTests: XCTestCase {
         // Review of task 90, item 1: a no still sends each room's location to Apple Maps, so "nothing" is to the lab.
         XCTAssertFalse(text.contains("If you don't agree, nothing is sent."), "untrue now")
         XCTAssertTrue(text.contains("- If you don't agree, nothing is sent to the lab. A no is never sent either."))
+        // Item 6: the Apple sentences come after the ones about the iPad, so "It" never reads as Apple.
+        XCTAssertTrue(text.contains("it never asks while the app is closed. To show each room's street and town"), "the order of the paragraph")
         XCTAssertFalse(text.contains("Apple Maps Server"), "no server names")
     }
 
