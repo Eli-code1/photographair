@@ -12,7 +12,9 @@ public struct RoomDimensions: Equatable, Sendable {
     public var heightMeters: Double?
     public var floorAreaSquareMeters: Double?
     public var volumeCubicMeters: Double?
-    /// True when `floorAreaSquareMeters` came from the bounding box instead of real floor surfaces.
+    /// True when the size is rough: no floor was scanned (the area is the box around the walls), the walls
+    /// don't close into one loop (the area is the floor's rectangle, which may hold floor outside the walls),
+    /// or the walls differ in height (the height is their mean). Audit H6.
     public var volumeIsApproximate: Bool
 
     public init(
@@ -82,21 +84,25 @@ public extension RoomGeometry {
         let footprint = RoomFootprint.rectangle(around: outline)
         let width = footprint?.width ?? Double(maxBound.x - minBound.x)
         let length = footprint?.length ?? Double(maxBound.z - minBound.z)
-        let height: Double? = {
-            guard let floorY, let ceilingY else { return nil }
-            return Double(ceilingY - floorY)
-        }()
+        // Audit H6: the volume feeds the fresh air math, so the floor inside the walls when they close (an L
+        // shaped room's rectangle holds a third more), and the walls' own height, not the tallest wall's.
+        let walls = surfaces.filter { $0.kind == .wall }
+        let wallHeight = floorY.flatMap { RoomWallLoop.height(walls: walls, floorY: $0) }
+        let height: Double? = wallHeight?.meters
+        let loop = RoomWallLoop(walls: walls)
 
         let floorSurfaces = surfaces.filter { $0.kind == .floor }
         let floorArea: Double
-        let isApproximate: Bool
+        var isApproximate = wallHeight?.isRough ?? false
         if floorSurfaces.isEmpty {
-            // No captured floor: fall back to the footprint of the bounding box.
-            floorArea = width * length
+            // No captured floor: the floor inside the walls, else the box around them.
+            floorArea = loop?.areaSquareMeters ?? width * length
             isApproximate = true
         } else {
-            floorArea = floorSurfaces.reduce(0) { $0 + Double($1.dimensions.x) * Double($1.dimensions.y) }
-            isApproximate = false
+            let rectangles = floorSurfaces.reduce(0) { $0 + Double($1.dimensions.x) * Double($1.dimensions.y) }
+            // The floor can't be larger than its walls, nor the walls than the floor RoomPlan saw.
+            floorArea = loop.map { min($0.areaSquareMeters, rectangles) } ?? rectangles
+            if loop == nil { isApproximate = true }
         }
 
         let volume: Double? = height.map { floorArea * $0 }

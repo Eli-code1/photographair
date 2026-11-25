@@ -1,0 +1,90 @@
+import Foundation
+import simd
+
+/// Audit H6: the room's walls joined end to end into one closed loop seen from above, and the floor area and
+/// height they give. RoomPlan keeps one floor rectangle, which for an L shaped or turned room holds floor outside
+/// the walls, so the volume follows the walls when they close.
+struct RoomWallLoop: Equatable, Sendable {
+    /// Two wall ends this close (seen from above) are one corner: RoomPlan's walls meet only roughly.
+    static let joinMeters: Float = 0.3
+    /// Walls whose tops differ by more than this have no single height: the volume takes their mean and is rough.
+    static let heightSpreadMeters: Float = 0.1
+
+    /// The floor area inside the loop, in square meters.
+    var areaSquareMeters: Double
+
+    /// The loop of `walls`, or nil when they don't make exactly one closed loop with every wall in it (a wall
+    /// missing, a gap wider than `joinMeters`, or a wall standing inside the room).
+    init?(walls: [RoomSurface]) {
+        var feet: [(SIMD2<Float>, SIMD2<Float>)] = []
+        for wall in walls {
+            let corners = wall.worldCorners.filter(SpatialMath.isFinite)
+            guard corners.count == 4 else { return nil }
+            let foot = corners.sorted { $0.y < $1.y }.prefix(2).map { SIMD2($0.x, $0.z) }
+            // A wall shorter than a join (around a pillar) leaves a gap the join closes.
+            guard simd_distance(foot[0], foot[1]) > Self.joinMeters else { continue }
+            feet.append((foot[0], foot[1]))
+        }
+        guard feet.count >= 3 else { return nil }
+        var unused = Array(feet.dropFirst())
+        let start = feet[0].0
+        var end = feet[0].1
+        var corners: [SIMD2<Float>] = []
+        var previous = feet[0]
+        while !unused.isEmpty {
+            let nearest = unused.indices.map { index -> (index: Int, flipped: Bool, distance: Float) in
+                let segment = unused[index]
+                let toFirst = simd_distance(end, segment.0)
+                let toSecond = simd_distance(end, segment.1)
+                return toFirst <= toSecond ? (index, false, toFirst) : (index, true, toSecond)
+            }.min { $0.distance < $1.distance }
+            guard let nearest, nearest.distance <= Self.joinMeters else { return nil }
+            let segment = unused.remove(at: nearest.index)
+            let (near, far) = nearest.flipped ? (segment.1, segment.0) : (segment.0, segment.1)
+            corners.append(Self.corner(previous, (near, far)))
+            previous = (near, far)
+            end = far
+        }
+        guard simd_distance(end, start) <= Self.joinMeters else { return nil }
+        corners.append(Self.corner(previous, feet[0]))
+        // The shoelace formula, in doubles.
+        var twice = 0.0
+        for index in corners.indices {
+            let a = corners[index], b = corners[(index + 1) % corners.count]
+            twice += Double(a.x) * Double(b.y) - Double(b.x) * Double(a.y)
+        }
+        areaSquareMeters = abs(twice) / 2
+    }
+
+    /// Where two walls meet: their lines crossed, as walls that stop short of each other would; the middle of the
+    /// two ends when they run nearly the same way or would cross far off.
+    private static func corner(_ incoming: (SIMD2<Float>, SIMD2<Float>), _ outgoing: (SIMD2<Float>, SIMD2<Float>)) -> SIMD2<Float> {
+        let middle = (incoming.1 + outgoing.0) / 2
+        let a = incoming.1 - incoming.0, b = outgoing.1 - outgoing.0
+        let denominator = a.x * b.y - a.y * b.x
+        guard abs(denominator) > 1e-3 * simd_length(a) * simd_length(b) else { return middle }
+        let offset = outgoing.0 - incoming.0
+        let along = (offset.x * b.y - offset.y * b.x) / denominator
+        let crossing = incoming.0 + along * a
+        return simd_distance(crossing, middle) <= joinMeters ? crossing : middle
+    }
+
+    /// The room's height for its volume, from the walls' tops above `floorY`: the tallest when they agree within
+    /// `heightSpreadMeters`, otherwise their mean weighted by length (a sloped or stepped ceiling), marked rough.
+    /// Nil without walls.
+    static func height(walls: [RoomSurface], floorY: Float) -> (meters: Double, isRough: Bool)? {
+        let measured: [(top: Float, length: Float)] = walls.compactMap { wall in
+            let corners = wall.worldCorners.filter(SpatialMath.isFinite)
+            guard let top = corners.map(\.y).max() else { return nil }
+            let foot = corners.sorted { $0.y < $1.y }.prefix(2).map { SIMD2($0.x, $0.z) }
+            let length = foot.count == 2 ? simd_distance(foot[0], foot[1]) : 0
+            return (top, length)
+        }
+        guard let tallest = measured.map(\.top).max(), let lowest = measured.map(\.top).min() else { return nil }
+        guard tallest - lowest > heightSpreadMeters else { return (Double(tallest - floorY), false) }
+        let totalLength = measured.reduce(0) { $0 + Double($1.length) }
+        guard totalLength > 0 else { return (Double(tallest - floorY), true) }
+        let mean = measured.reduce(0) { $0 + Double($1.top - floorY) * Double($1.length) } / totalLength
+        return (mean, true)
+    }
+}

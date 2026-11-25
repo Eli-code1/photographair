@@ -77,6 +77,8 @@ public enum CO2SessionText {
     public static let airFooter = "Say who was there and when that changed. It's for a closed-off room: in an open area, the scan's size isn't all the air."
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
+    /// Audit H6: beside the answer when the scan gave only a rough room size (`RoomDimensions.volumeIsApproximate`).
+    public static let roughRoomSizeLine = "The scan gave only a rough size for this room (its walls leave a gap, differ in height, or the floor was missed), so this number is rough too."
     // Asked about a fall of the CO2 once the reading is over. It doesn't lean on an answer: an open window and an emptied room make the same fall.
     public static let fallEveryoneLeft = "Everyone Left"
     public static let fallAirChanged = "A Window, Door, or Fan Changed"
@@ -462,7 +464,7 @@ public enum CO2SessionText {
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
          nextStepsHeading, nextLeaveTheSensor, nextKeepTheDoorClosed, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
+         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, roughRoomSizeLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
          airLooksOff, airModelFooter, betaLabel, betaTag, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",

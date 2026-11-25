@@ -506,6 +506,12 @@ struct CO2AirSection: View {
                     .accessibilityIdentifier("co2.air.cleanerLine")
                     .plainLine()
             }
+            if model.roomVolumeIsRough {
+                Text(CO2SessionText.roughRoomSizeLine)
+                    .detailLine()
+                    .accessibilityIdentifier("co2.air.roughRoomSize")
+                    .plainLine()
+            }
             staleLine
         }
     }

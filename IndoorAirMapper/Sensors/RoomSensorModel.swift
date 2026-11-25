@@ -21,6 +21,8 @@ import Observation
     private(set) var workingOutAirOf: UUID?
     /// The room's size from its scan, nil without one.
     private(set) var roomVolume: Double?
+    /// Audit H6: the scan gave only a rough size (`RoomDimensions.volumeIsApproximate`), said beside the answer.
+    private(set) var roomVolumeIsRough = false
     /// Task b85j: the scan and the vents, so the sensor's spot can be checked (`MonitorPlacementCheck`). Observed,
     /// so the advice appears as soon as they're loaded.
     private var roomGeometry: RoomGeometry?
@@ -680,6 +682,8 @@ import Observation
         if ProcessInfo.processInfo.arguments.contains(CO2ShotSeed.noRoomSizeArgument) { volume = nil }
         #endif
         if volume != roomVolume { roomVolume = volume }
+        let isRough = volume != nil && geometry?.dimensions?.volumeIsApproximate == true
+        if isRough != roomVolumeIsRough { roomVolumeIsRough = isRough }
     }
 
     /// b87b: the scanned floor's height in the room's scan, the floor `MonitorPlacementCheck` reads, for the start
