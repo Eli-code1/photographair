@@ -76,6 +76,13 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
         self.pixelHeight = pixelHeight
         self.visionConfidence = visionConfidence
     }
+
+    /// Bug hunt 8: the first picture of each candidate, in order. A stable candidate the rules set aside is both
+    /// published and unshown, and its picture, with its 768 number feature print, was written twice.
+    public static func eachOnce(_ infos: [HVACCandidateThumbnailInfo]) -> [HVACCandidateThumbnailInfo] {
+        var seen = Set<UUID>()
+        return infos.filter { seen.insert($0.candidateID).inserted }
+    }
 }
 
 /// The part of the camera image a thumbnail shows, and where the rectangle is in it.

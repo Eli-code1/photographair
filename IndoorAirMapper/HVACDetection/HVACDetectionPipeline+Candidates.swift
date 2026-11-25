@@ -298,11 +298,12 @@ extension HVACDetectionPipeline {
         // stay known as seen but not shown. Their pictures stay too: a vent added by hand there
         // can use them.
         let contents = current.fileContents
-        let infos = (current.published + contents.unshown + current.dismissed).compactMap { candidate -> HVACCandidateThumbnailInfo? in
+        // Bug hunt 8: each candidate's picture once (a stable candidate the rules set aside is in both lists).
+        let infos = HVACCandidateThumbnailInfo.eachOnce((current.published + contents.unshown + current.dismissed).compactMap { candidate -> HVACCandidateThumbnailInfo? in
             if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return withLook(info) }
             // An older picture that got its look when the list was opened keeps it from now on.
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }.map(withLook)
-        }
+        })
         memory[room.roomID]?.carriedUnshown = contents.unshown
         // Task 40: each candidate carries the facts of its picture, in the file and in the answers.
         await writeDocument(
