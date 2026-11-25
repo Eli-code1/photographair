@@ -1,7 +1,9 @@
 import XCTest
 
 /// Task b109: finishing a scan saves where the iPad is with the room, and the room's screen shows it as one label and
-/// value row. The location is simulated (`-uiTestingRoomLocation`), so iPadOS asks nothing and no real place is used;
+/// value row. Task 90: the row shows the street and town only, never the numbers, and there's no row without a name.
+/// Apple Maps is never asked here: `-uiTestingPlaceName` gives a fixed name, and without it a UI test launch has none.
+/// The location is simulated (`-uiTestingRoomLocation`), so iPadOS asks nothing and no real place is used;
 /// the scan is the real scan flow with the stand-in capture (`-useMockRoomCapture`), since the simulator can't scan.
 /// Screenshots go to ROOM_LOCATION_SCREENSHOT_DIR when set, and into the result bundle.
 @MainActor
@@ -32,10 +34,11 @@ final class RoomLocationUITests: XCTestCase {
         }
     }
 
-    private func startScan() -> XCUIApplication {
+    private func startScan(placeName: String? = "Main St, Madison") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-useMockRoomCapture", "-roomLocationScanHarness",
                                "-uiTestingRoomLocation", "43.0731,-89.4012"]
+        if let placeName { app.launchArguments += ["-uiTestingPlaceName", placeName] }
         app.launch()
 
         let start = element("scan.startButton", in: app)
@@ -46,9 +49,7 @@ final class RoomLocationUITests: XCTestCase {
         return app
     }
 
-    func testAFinishedScanSavesTheRoomsLocationAndTheRoomScreenShowsIt() {
-        let app = startScan()
-        save("room-location-scan-running", of: app)
+    private func finishScan(in app: XCUIApplication) {
         let finish = element("scan.finishButton", in: app)
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: finish, timeout: 20))
         finish.tap()
@@ -57,12 +58,31 @@ final class RoomLocationUITests: XCTestCase {
         let close = element("scan.completeCloseButton", in: app)
         XCTAssertTrue(close.waitUntilExists(timeout: 20))
         close.tap()
+    }
+
+    func testAFinishedScanSavesTheRoomsLocationAndTheRoomScreenShowsItsStreetAndTown() {
+        let app = startScan()
+        save("room-location-scan-running", of: app)
+        finishScan(in: app)
 
         let row = element("room.location", in: app)
         XCTAssertTrue(row.waitUntilExists(timeout: 15), "the room screen shows the location")
         XCTAssertTrue(app.staticTexts["Location"].exists)
-        XCTAssertTrue(app.staticTexts["43.0731, -89.4012 (within 5 m)"].exists || row.label.contains("43.0731, -89.4012 (within 5 m)"), row.label)
+        XCTAssertTrue(app.staticTexts["Main St, Madison"].exists || row.label.contains("Main St, Madison"), row.label)
+        XCTAssertFalse(row.label.contains("43.0731"), "no numbers: \(row.label)")
+        XCTAssertFalse(row.label.contains("within"), "no accuracy: \(row.label)")
         save("room-location-row", of: app)
+    }
+
+    /// The owner: "if offline just show nothing for location". A saved location without a name has no row.
+    func testASavedLocationWithoutANameShowsNoRow() {
+        let app = startScan(placeName: nil)
+        finishScan(in: app)
+        XCTAssertTrue(element("room.nameField", in: app).waitUntilExists(timeout: 15))
+        XCTAssertFalse(element("room.location", in: app).waitUntilExists(timeout: 3), "no row without a name")
+        XCTAssertFalse(app.staticTexts["43.0731, -89.4012 (within 5 m)"].exists)
+        XCTAssertFalse(element("room.turnOnLocationButton", in: app).exists, "the location was saved, so nothing to turn on")
+        save("room-location-no-name", of: app)
     }
 
     func testACancelledScanDoesNotSaveItsLocation() {
