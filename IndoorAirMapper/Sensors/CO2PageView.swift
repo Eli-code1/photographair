@@ -430,6 +430,11 @@ struct CO2AirSection: View {
                     guard !Task.isCancelled,
                           form.reworksForPeople(saved: model.sessions.first(where: { $0.id == sessionID })?.air) else { return }
                     await model.workOutAir(of: sessionID, air: form.air(startedAt: startedAt))
+                    // Review 2, S1: the count can't change while it works (the steppers wait), but a Work Out of another
+                    // reading may have held this one off: a count still not saved gets one more turn.
+                    guard !Task.isCancelled, model.workingOutAirOf == nil,
+                          form.reworksForPeople(saved: model.sessions.first(where: { $0.id == sessionID })?.air) else { return }
+                    await model.workOutAir(of: sessionID, air: form.air(startedAt: startedAt))
                 }
             }
         if session.logReadAt != nil, whyNot == nil {
@@ -485,6 +490,7 @@ struct CO2AirSection: View {
                                 .monospacedDigit()
                         }
                     }
+                    .disabled(model.workingOutAirOf != nil)
                     .accessibilityIdentifier("co2.air.morePeople.count")
                 }
                 staleLine
@@ -646,6 +652,8 @@ struct CO2AirSection: View {
                         .monospacedDigit()
                 }
             }
+            // Review 2, S1: a count changed while the answer is worked out would be dropped, so it waits.
+            .disabled(model.workingOutAirOf != nil)
             .accessibilityIdentifier("co2.air.peopleAtStart")
             ForEach($form.peopleRows) { $row in
                 peopleRow($row)
