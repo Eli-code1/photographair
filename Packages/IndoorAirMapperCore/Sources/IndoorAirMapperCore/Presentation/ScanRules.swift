@@ -140,13 +140,22 @@ public enum ScanRules {
     ) async throws -> RoomRecordUpdate {
         let source = geometry.source
         let observedDoorState = geometry.agreedDoorState
+        // Audit GEOM-3: a door answer an earlier scan filled in (the log's current room-wide entry came from a scan)
+        // follows the newest scan; an answer a person gave stays.
+        let doorAnswerCameFromAScan: Bool
+        if let logStore = OpeningStateLogStorage.logStore(for: store),
+           let log = try? await logStore.loadOpeningStateLog(projectID: projectID, roomID: roomID) {
+            doorAnswerCameFromAScan = log.currentEntry(for: .allDoors)?.source == .scan
+        } else {
+            doorAnswerCameFromAScan = false
+        }
         return try await store.updateRoom(projectID: projectID, roomID: roomID) { record in
             record.scanStatus = .complete
             record.geometrySource = source
             record.scanCompletedAt = date
             record.updatedAt = date
             record.location = location
-            if record.doorState == .unknown, let observedDoorState {
+            if record.doorState == .unknown || doorAnswerCameFromAScan, let observedDoorState {
                 record.doorState = observedDoorState
             }
         }
