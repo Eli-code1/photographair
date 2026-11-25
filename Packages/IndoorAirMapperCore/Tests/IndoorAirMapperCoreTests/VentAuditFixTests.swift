@@ -83,4 +83,41 @@ final class VentAuditFixTests: XCTestCase {
         XCTAssertEqual(onBed.stance, .standingOnSurface)
         XCTAssertEqual(try XCTUnwrap(onBed.support).topY, 0.5, accuracy: 0.01)
     }
+
+    // MARK: H13. A tap through a wall seen from outside lands inside, facing into the room
+
+    private func boxRoom() throws -> RoomGeometry {
+        RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 4, length: 3, height: 2.5), capturedAt: AirflowTestRooms.date)
+    }
+
+    func testATapThroughTheNearWallFromOutsideLandsOnTheFarWallFacingIn() throws {
+        let geometry = try boxRoom()
+        // The camera outside the west wall (x = -2), above, aiming at the east wall (x = 2) 1.2 m up.
+        let origin = SIMD3<Float>(-4, 2.0, 0.4)
+        let result = PlacementTargeting.target(origin: origin, direction: SIMD3<Float>(2, 1.2, 0.4) - origin, surface: nil, geometry: geometry, isPlanView: false)
+        guard case .hit(let hit) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(hit.position.x, 2, accuracy: 1e-3, "the far wall, not the outer side of the near one")
+        XCTAssertEqual(hit.position.y, 1.2, accuracy: 1e-3)
+        XCTAssertEqual(hit.normal.x, -1, accuracy: 1e-4, "facing into the room")
+    }
+
+    func testATapOnAWallFromInsideIsAsBefore() throws {
+        let geometry = try boxRoom()
+        let origin = SIMD3<Float>(0.5, 1.4, 0.4)
+        let result = PlacementTargeting.target(origin: origin, direction: SIMD3<Float>(-2, 1.0, 0.4) - origin, surface: nil, geometry: geometry, isPlanView: false)
+        guard case .hit(let hit) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(hit.position.x, -2, accuracy: 1e-3)
+        XCTAssertEqual(hit.normal.x, 1, accuracy: 1e-4)
+    }
+
+    /// A tap that meets only the outer side of a wall (nothing inside behind it) still lands on that wall, facing in.
+    func testAGrazingTapOnTheOuterSideOfAWallFacesIn() throws {
+        let geometry = try boxRoom()
+        // Rising through the top of the west wall: inside, the ray leaves over the east wall and meets nothing.
+        let origin = SIMD3<Float>(-4, 0.5, 0.4)
+        let result = PlacementTargeting.target(origin: origin, direction: SIMD3<Float>(-2, 2.0, 0.4) - origin, surface: nil, geometry: geometry, isPlanView: false)
+        guard case .hit(let hit) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(hit.position.x, -2, accuracy: 1e-3)
+        XCTAssertEqual(hit.normal.x, 1, accuracy: 1e-4, "facing into the room")
+    }
 }
