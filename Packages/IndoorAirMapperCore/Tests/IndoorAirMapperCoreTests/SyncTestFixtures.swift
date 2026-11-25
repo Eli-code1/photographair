@@ -15,9 +15,11 @@ enum SyncTestFixtures {
     static let day = Date(timeIntervalSince1970: 1_791_936_000)
     static let laterDay = Date(timeIntervalSince1970: 1_791_939_600)
 
+    /// Task 94 (code audit TEST-13): the folder goes at the end of the test that made it (`SyncTestFolders`).
     static func temporaryDirectory(_ name: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sync-tests-" + name + "-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        SyncTestFolders.shared.removeAtTheEndOfTheTest(url)
         return url
     }
 
@@ -89,3 +91,38 @@ enum SyncTestFixtures {
         SyncManifest.files(forRoomDirectory: room, deviceID: deviceID, projectID: projectID, roomID: roomID)
     }
 }
+
+/// Task 94 (code audit TEST-13): follows which test runs, so each temporary folder of the sync tests is removed when its
+/// test ends. A folder made outside a test goes when the test bundle ends.
+final class SyncTestFolders: NSObject, XCTestObservation, @unchecked Sendable {
+    static let shared: SyncTestFolders = {
+        let folders = SyncTestFolders()
+        XCTestObservationCenter.shared.addTestObserver(folders)
+        return folders
+    }()
+
+    private let lock = NSLock()
+    private var running: [XCTestCase] = []
+    private var leftOver: [URL] = []
+
+    func testCaseWillStart(_ testCase: XCTestCase) {
+        lock.withLock { running.append(testCase) }
+    }
+
+    func testCaseDidFinish(_ testCase: XCTestCase) {
+        lock.withLock { running.removeAll { $0 === testCase } }
+    }
+
+    func testBundleDidFinish(_ testBundle: Bundle) {
+        for url in lock.withLock({ leftOver }) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    func removeAtTheEndOfTheTest(_ url: URL) {
+        if let test = lock.withLock({ running.last }) {
+            test.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        } else {
+            lock.withLock { leftOver.append(url) }
+        }
+    }
+}
+
