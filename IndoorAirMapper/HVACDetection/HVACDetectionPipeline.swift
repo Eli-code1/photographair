@@ -130,6 +130,9 @@ final class HVACDetectionPipeline {
     /// Task b98: the uptime the tracker's times count from, read once in this launch (the first time the vent search
     /// runs), so no time since the iPad started reaches hvac-candidates.json.
     private static let clockOrigin = ProcessInfo.processInfo.systemUptime
+    /// Review of task 91, finding 7: per room, the candidates marked brought back in hvac-candidates.json, read with the
+    /// file and kept up to date by every write, so the vent search's own copy of such a candidate keeps the mark.
+    @ObservationIgnored var broughtBackOnDisk: [UUID: Set<UUID>] = [:]
     /// Changes on every start and stop, so a detection that comes back late is ignored.
     @ObservationIgnored private var generation = 0
 
@@ -213,6 +216,8 @@ final class HVACDetectionPipeline {
             if saveTask == task { break }
         }
         memory[roomID] = nil
+        // The file that comes back is read again, with its own marks.
+        broughtBackOnDisk[roomID] = nil
         if currentRoom?.roomID == roomID {
             crops.removeAll()
             thumbnails.removeAll()

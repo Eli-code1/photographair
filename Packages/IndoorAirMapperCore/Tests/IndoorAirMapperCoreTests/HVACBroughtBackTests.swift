@@ -38,4 +38,34 @@ final class HVACBroughtBackTests: XCTestCase {
         let read = try JSONDecoder().decode(HVACCandidate.self, from: try JSONEncoder().encode(candidate))
         XCTAssertEqual(read.broughtBack, true)
     }
+    // MARK: - The vent search writes its own copy
+
+    func testTheFlagCarriesOverWhenTheVentSearchWritesItsOwnCopy() {
+        // The tracker's copy of a candidate that was brought back has no flag. The file it replaces had it.
+        var onDisk = rectangleOnly()
+        onDisk.broughtBack = true
+        let other = rectangleOnly()
+        let before = HVACCandidatesDocument(roomID: UUID(), candidates: [onDisk, other])
+        let flagged = HVACBroughtBack.flaggedIDs(in: before)
+        XCTAssertEqual(flagged, [onDisk.id])
+
+        var trackersCopy = onDisk
+        trackersCopy.broughtBack = nil
+        trackersCopy.observationCount += 3
+        let unshownCopy = { () -> HVACCandidate in var copy = trackersCopy; copy.status = .seenNotShown; return copy }()
+        let written = HVACBroughtBack.carryOver(flagged, into: HVACCandidatesDocument(roomID: before.roomID, candidates: [trackersCopy, other], unshownCandidates: []))
+        XCTAssertEqual(written.candidates.first { $0.id == onDisk.id }?.broughtBack, true)
+        XCTAssertEqual(written.candidates.first { $0.id == onDisk.id }?.observationCount, trackersCopy.observationCount, "the rest is the new copy")
+        XCTAssertNil(written.candidates.first { $0.id == other.id }?.broughtBack)
+        let unshown = HVACBroughtBack.carryOver(flagged, into: HVACCandidatesDocument(roomID: before.roomID, candidates: [], unshownCandidates: [unshownCopy]))
+        XCTAssertEqual(unshown.unshownCandidates.first?.broughtBack, true)
+    }
+
+    func testAFlagInTheNewCopyIsKeptAndCounted() {
+        var candidate = rectangleOnly()
+        candidate.broughtBack = true
+        let document = HVACCandidatesDocument(roomID: UUID(), candidates: [candidate])
+        XCTAssertEqual(HVACBroughtBack.carryOver([], into: document).candidates.first?.broughtBack, true)
+        XCTAssertEqual(HVACBroughtBack.flaggedIDs(in: document), [candidate.id])
+    }
 }

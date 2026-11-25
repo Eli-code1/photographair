@@ -19,3 +19,28 @@ public enum HVACCandidateOffer {
         }
     }
 }
+
+/// Review of task 91, finding 7: the vent search writes hvac-candidates.json from its own copies of the candidates, and
+/// its tracker's copy of a candidate the person brought back has no `broughtBack`. Every write takes the mark over from
+/// what was on disk, by candidate id, so the candidate stays offered.
+public enum HVACBroughtBack {
+    /// The candidates of the file that carry the mark, offered or not.
+    public static func flaggedIDs(in document: HVACCandidatesDocument) -> Set<UUID> {
+        Set((document.candidates + document.unshownCandidates).filter { $0.broughtBack == true }.map(\.id))
+    }
+
+    /// The document with the mark on every candidate in `flagged`; everything else is the new copy.
+    public static func carryOver(_ flagged: Set<UUID>, into document: HVACCandidatesDocument) -> HVACCandidatesDocument {
+        guard !flagged.isEmpty else { return document }
+        var merged = document
+        func mark(_ candidate: HVACCandidate) -> HVACCandidate {
+            guard flagged.contains(candidate.id) else { return candidate }
+            var copy = candidate
+            copy.broughtBack = true
+            return copy
+        }
+        merged.candidates = document.candidates.map(mark)
+        merged.unshownCandidates = document.unshownCandidates.map(mark)
+        return merged
+    }
+}
