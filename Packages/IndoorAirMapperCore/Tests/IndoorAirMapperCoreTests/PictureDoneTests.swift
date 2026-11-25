@@ -94,6 +94,16 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertEqual(done.decisions["late"], .stays)
     }
 
+    /// Review D: a tile the grid showed as "Stays" is never saved as "send" by a check that finished just before Done; it
+    /// waits. A check that holds a picture shown as "send" still saves "stays".
+    func testDoneNeverSavesSendForATileShownAsStays() {
+        let clean = book { $0.verdicts["late"] = .noPeople; $0.textBoxCounts["late"] = 0 }
+        let done = PictureReview.done(tiles: ["late"], shown: ["late": .stays], tapped: [], book: clean)
+        XCTAssertNil(done.decisions["late"], "it waits for the next look")
+        XCTAssertEqual(done.leftWaiting, 1)
+        XCTAssertEqual(PictureReview.done(tiles: ["late"], shown: ["late": .send], tapped: [], book: clean).decisions["late"], .send)
+    }
+
     func testATapAlwaysWinsAndIsRemembered() {
         let book = book { $0.verdicts["arm"] = .showsPeople; $0.textBoxCounts["arm"] = 0 }
         let done = PictureReview.done(tiles: ["arm"], shown: ["arm": .send], tapped: ["arm"], book: book)

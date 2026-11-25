@@ -454,7 +454,8 @@ public enum PictureReview {
     }
 
     /// Done records the person's own taps, and the mark of each finished check from the newest book (an answer that came
-    /// after the screen last drew it counts). A picture without either stays undecided and waits for its checks.
+    /// after the screen last drew it counts when it holds the picture). A picture without either stays undecided and waits
+    /// for its checks, as does one the grid showed as "Stays" whose check said "send" only after the last draw (review D).
     public static func done(tiles: [String], shown: [String: PictureDecision], tapped: Set<String>, book: SyncPeopleBook) -> Done {
         var decisions: [String: PictureDecision] = [:]
         var chosen: Set<String> = []
@@ -463,7 +464,8 @@ public enum PictureReview {
             if tapped.contains(sha) {
                 decisions[sha] = shown[sha] ?? markWithoutAnAnswer
                 chosen.insert(sha)
-            } else if let checked = checkedMark(sha256: sha, book: book) {
+            } else if let checked = checkedMark(sha256: sha, book: book), checked == .stays || shown[sha] == .send {
+                // Review D: "send" only when the grid showed it too; a tile shown as "Stays" never becomes "send" here.
                 decisions[sha] = checked
             } else {
                 waiting += 1
