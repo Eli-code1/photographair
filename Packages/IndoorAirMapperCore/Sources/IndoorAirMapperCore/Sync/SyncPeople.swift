@@ -435,9 +435,11 @@ public enum PictureReview {
         return result
     }
 
-    /// Decisions a person made, each one by themselves (the check against the lab's own pictures, older callers).
-    /// Review Pictures' Done records with `record(_ done:directory:)`, which tells a tap from a mark.
-    public static func record(_ decisions: [String: PictureDecision], directory: URL) throws {
+    /// Decisions a person made, each one by their own tap: every key is recorded as tapped (`chosenByThePerson`), so a
+    /// "send" here goes whatever the checks say. Review F: named so no caller saves marks through it by mistake; Review
+    /// Pictures' Done records with `record(_ done:directory:)`, which tells a tap from a mark. Today only the check
+    /// against the lab's made-up pictures and the tests use it.
+    public static func recordAsTapped(_ decisions: [String: PictureDecision], directory: URL) throws {
         try SyncPeopleBook.update(inDirectory: directory) { book in
             book.decisions.merge(decisions) { _, new in new }
             book.chosenByThePerson.formUnion(decisions.keys)

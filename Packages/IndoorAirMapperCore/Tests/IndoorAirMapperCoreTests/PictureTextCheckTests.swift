@@ -133,7 +133,7 @@ final class PictureTextCheckTests: XCTestCase {
 
     func testADecisionAlreadyMadeIsKeptAndNotReadAgain() async throws {
         let room = try await makeRoomWithOnePicture()
-        try PictureReview.record([room.pictures[0].sha256: .send], directory: room.directory)
+        try PictureReview.recordAsTapped([room.pictures[0].sha256: .send], directory: room.directory)
         let text = StubText(answer: 9)
         let marks = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: NoPeople(), textChecker: text)
         XCTAssertEqual(marks[room.pictures[0].sha256], .send)

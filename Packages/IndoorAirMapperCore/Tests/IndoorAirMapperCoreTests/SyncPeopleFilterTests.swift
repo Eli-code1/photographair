@@ -90,7 +90,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "older-yes", book: migrated))
         XCTAssertTrue(migrated.keepsOnThisIPad(sha256: "keep-here"))
 
-        try PictureReview.record(["new-yes": .send], directory: room)
+        try PictureReview.recordAsTapped(["new-yes": .send], directory: room)
         let reviewed = SyncPeopleBook.load(fromDirectory: room)
         XCTAssertNil(reviewed.decisions["older-yes"], "the migration is saved with the next change")
         XCTAssertTrue(reviewed.lets(sha256: "new-yes"), "a person's own decision")
@@ -121,7 +121,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         let manifest = SyncTestFixtures.roomFiles(in: room)
         let approvedFile = try XCTUnwrap(manifest.first { $0.relativePath == approved.relativePath })
         let heldFile = try XCTUnwrap(manifest.first { $0.relativePath == kept.relativePath })
-        try PictureReview.record([approvedFile.sha256: .send, heldFile.sha256: .stays], directory: room)
+        try PictureReview.recordAsTapped([approvedFile.sha256: .send, heldFile.sha256: .stays], directory: room)
         let filtered = SyncPeopleFilter.apply(manifest, directory: room).manifest
         XCTAssertEqual(filtered.filter { $0.kind == .photo }.map(\.relativePath), [approved.relativePath])
         let upload = try XCTUnwrap(filtered.first { $0.relativePath == "annotations.json" })
@@ -135,7 +135,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertEqual(upload.sourceSHA256, try SyncManifest.sha256(ofFileAt: original))
         XCTAssertEqual(try upload.annotationsForRows(), sent)
         XCTAssertTrue(upload.stillApprovedForUpload)
-        try PictureReview.record([approvedFile.sha256: .stays], directory: room)
+        try PictureReview.recordAsTapped([approvedFile.sha256: .stays], directory: room)
         XCTAssertFalse(upload.stillApprovedForUpload)
 
         let updated = SyncPeopleFilter.apply(manifest, directory: room).manifest
@@ -174,7 +174,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
         // The person sees the vent picture shows a hand the check missed, and keeps it too.
         marks[path("vent.jpg", in: made)] = .stays
-        try PictureReview.record(marks, directory: made.directory)
+        try PictureReview.recordAsTapped(marks, directory: made.directory)
         let paths = try await sent(made)
         XCTAssertTrue(paths.contains("dataset-frames/frame-0001.jpg"))
         XCTAssertTrue(paths.contains("dataset-frames/frame-0001.json"))
@@ -190,7 +190,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
         var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
         marks[path("frame-0003.jpg", in: made)] = .send
-        try PictureReview.record(marks, directory: made.directory)
+        try PictureReview.recordAsTapped(marks, directory: made.directory)
         let paths = try await sent(made)
         XCTAssertTrue(paths.contains("dataset-frames/frame-0003.jpg"))
     }
@@ -198,7 +198,7 @@ final class SyncPeopleFilterTests: XCTestCase {
     func testAChangedPictureWaitsForALookAgain() async throws {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
-        try PictureReview.record(Dictionary(uniqueKeysWithValues: pictures.map { ($0.sha256, PictureDecision.send) }), directory: made.directory)
+        try PictureReview.recordAsTapped(Dictionary(uniqueKeysWithValues: pictures.map { ($0.sha256, PictureDecision.send) }), directory: made.directory)
         try Data("now a person walked in".utf8).write(to: made.directory.appendingPathComponent(DatasetFrames.folderName).appendingPathComponent("frame-0001.jpg"))
         XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory).map(\.relativePath), ["dataset-frames/frame-0001.jpg"])
         let paths = try await sent(made)
@@ -211,7 +211,7 @@ final class SyncPeopleFilterTests: XCTestCase {
     func testASecondScansPicturesWaitForTheirOwnLookAndThenGo() async throws {
         let made = try await makeRoom()
         let first = PictureReview.pictures(inRoomDirectory: made.directory)
-        try PictureReview.record(Dictionary(uniqueKeysWithValues: first.map { ($0.sha256, PictureDecision.send) }), directory: made.directory)
+        try PictureReview.recordAsTapped(Dictionary(uniqueKeysWithValues: first.map { ($0.sha256, PictureDecision.send) }), directory: made.directory)
         XCTAssertEqual(PictureReview.waiting(inRoomDirectory: made.directory), [])
 
         let frames = made.directory.appendingPathComponent(DatasetFrames.folderName, isDirectory: true)
@@ -225,7 +225,7 @@ final class SyncPeopleFilterTests: XCTestCase {
 
         let marks = await PictureReview.firstMarks(for: PictureReview.waiting(inRoomDirectory: made.directory), directory: made.directory,
                                                    checker: StubChecker(), textChecker: NoText())
-        try PictureReview.record(marks, directory: made.directory)
+        try PictureReview.recordAsTapped(marks, directory: made.directory)
         paths = try await sent(made)
         XCTAssertTrue(paths.contains("dataset-frames/frame-0004.jpg"), "after the look and Done it goes")
         XCTAssertTrue(paths.contains("dataset-frames/frame-0004.json"))
@@ -244,7 +244,7 @@ final class SyncPeopleFilterTests: XCTestCase {
 
     func testTheBookStaysOnTheIPad() async throws {
         let made = try await makeRoom()
-        try PictureReview.record([:], directory: made.directory)
+        try PictureReview.recordAsTapped([:], directory: made.directory)
         let manifest = SyncManifest.files(forRoomDirectory: made.directory, deviceID: "D", projectID: UUID(), roomID: UUID())
         XCTAssertTrue(FileManager.default.fileExists(atPath: made.directory.appendingPathComponent(SyncPeopleBook.fileName).path))
         XCTAssertFalse(manifest.contains { $0.relativePath.contains(SyncPeopleBook.fileName) })

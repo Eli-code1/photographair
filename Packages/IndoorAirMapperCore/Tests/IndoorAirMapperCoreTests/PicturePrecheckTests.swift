@@ -270,7 +270,7 @@ final class PicturePrecheckTests: XCTestCase {
         // Done on the screen while the look ahead is busy with another picture.
         people.onLook = { url in
             guard url.lastPathComponent == "sign.jpg" else { return }
-            try? PictureReview.record([wall: .send, person: .stays], directory: directory)
+            try? PictureReview.recordAsTapped([wall: .send, person: .stays], directory: directory)
         }
         _ = await PictureReview.lookAhead(inRoomDirectory: directory, checker: people, textChecker: CountingText()) { true }
         let book = SyncPeopleBook.load(fromDirectory: directory)

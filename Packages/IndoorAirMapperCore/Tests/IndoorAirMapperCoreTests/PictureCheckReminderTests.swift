@@ -38,7 +38,7 @@ final class PictureCheckReminderTests: XCTestCase {
         let directory = try makeRoom()
         let wall = PictureReview.pictures(inRoomDirectory: directory).first { $0.relativePath.hasSuffix("/wall.jpg") }!.sha256
         let sign = PictureReview.pictures(inRoomDirectory: directory).first { $0.relativePath.hasSuffix("/sign.jpg") }!.sha256
-        try PictureReview.record([wall: .send, sign: .stays], directory: directory)
+        try PictureReview.recordAsTapped([wall: .send, sign: .stays], directory: directory)
         XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: directory), 1)
     }
 
@@ -72,7 +72,7 @@ final class PictureCheckReminderTests: XCTestCase {
         let hashes = PictureHashCache()
         let pictures = PictureReview.pictures(inRoomDirectory: directory)
         // The wall and its copy are one picture, so one decision.
-        try PictureReview.record(Dictionary(pictures.map {
+        try PictureReview.recordAsTapped(Dictionary(pictures.map {
             ($0.sha256, $0.relativePath.hasSuffix("/sign.jpg") ? PictureDecision.stays : .send)
         }, uniquingKeysWith: { first, _ in first }), directory: directory)
         XCTAssertEqual(PictureReview.waitingCount(inRoomDirectory: directory, hashes: hashes), 0)

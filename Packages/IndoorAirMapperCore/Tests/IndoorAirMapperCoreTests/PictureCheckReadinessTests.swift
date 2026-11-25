@@ -105,7 +105,7 @@ final class PictureCheckReadinessTests: XCTestCase {
                        "only the picture no check could read has no answer")
         XCTAssertEqual(PictureReview.readinessCount(inRoomDirectory: directory, couldNotCheck: result.failed), Count(waiting: 4, unchecked: 0, couldNotCheck: 1))
 
-        try PictureReview.record([hash("broken", in: directory): .stays, hash("wall", in: directory): .send], directory: directory)
+        try PictureReview.recordAsTapped([hash("broken", in: directory): .stays, hash("wall", in: directory): .send], directory: directory)
         XCTAssertEqual(PictureReview.readinessCount(inRoomDirectory: directory, couldNotCheck: result.failed), Count(waiting: 2, unchecked: 0, couldNotCheck: 0),
                        "a decided picture no longer waits")
     }
