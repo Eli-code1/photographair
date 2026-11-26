@@ -244,12 +244,23 @@ final class CO2GuideModel {
         }
         if pointer != arrow { arrow = pointer }
         if let side = pointer?.side {
-            if side != spokenSide, side != waitingSide { announce(side) }
+            if side == spokenSide {
+                // Review 2, S3: back to the side last said: the one waiting is dropped, so it can be said again later.
+                if waitingSide != nil {
+                    sideTask?.cancel()
+                    sideTask = nil
+                    waitingSide = nil
+                }
+            } else if side != waitingSide {
+                announce(side)
+            }
         } else {
             spokenSide = nil
             waitingSide = nil
             sideTask?.cancel()
             sideTask = nil
+            // Review 2, S3: the spot was on the screen; the same side is new again next time.
+            sidePacing.spoke(nil, at: ProcessInfo.processInfo.systemUptime)
         }
     }
 
@@ -271,7 +282,12 @@ final class CO2GuideModel {
         waitingSide = side
         sideTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            guard let self, !Task.isCancelled, self.arrow?.side == side else { return }
+            guard let self, !Task.isCancelled else { return }
+            guard self.arrow?.side == side else {
+                if self.waitingSide == side { self.waitingSide = nil }
+                self.sideTask = nil
+                return
+            }
             self.sidePacing.spoke(line, at: ProcessInfo.processInfo.systemUptime)
             self.spokenSide = side
             self.waitingSide = nil
