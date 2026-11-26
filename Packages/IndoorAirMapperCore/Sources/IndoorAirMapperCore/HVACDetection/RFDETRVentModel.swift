@@ -113,6 +113,21 @@ public enum RFDETRVentModel {
         }
     }
 
+    /// Task 102: the input of a model's practice prediction (the slow first one, run right after the load): a plain mid
+    /// grey picture, filled the way a real picture is. An `MLMultiArray(shape:dataType:)` is not filled by Core ML
+    /// (Apple's header: "The contents of the object are left uninitialized; the client must initialize it."), and on
+    /// Eli's iPad (build 97) the people model's practice on such leftover memory gave an answer that wasn't usable.
+    public static func fillPracticeInput(_ out: UnsafeMutableBufferPointer<Float>, side: Int) {
+        fillInput(out, side: side, source: PlainGreyPicture(), quarterTurns: 0, normalize: true)
+    }
+
+    /// A small picture of one mid grey, for `fillPracticeInput`.
+    private struct PlainGreyPicture: RFDETRPixelSource {
+        let width = 8
+        let height = 8
+        func rgb(x: Int, y: Int) -> SIMD3<Float> { SIMD3(repeating: 0.5) }
+    }
+
     /// Reads the model's outputs: `boxes` holds centre x, centre y, width, height per query as
     /// fractions of the upright picture; `logits` holds one score per class per query. A query's
     /// confidence is its best class (sigmoid). Boxes at or above `minimumConfidence`, clipped to

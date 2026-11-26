@@ -14,9 +14,12 @@ import IndoorAirMapperCore
 /// as before: a picture held back by mistake costs one tap, one sent by mistake costs someone's privacy.
 struct SyncRFDETRPeopleCheck: SyncPeopleChecking {
     var priority: TaskPriority = .utility
+    /// Review must-fix 1: Review Pictures' own check waits for the model, never taking the look ahead's shortcut after
+    /// the longest wait; the screen's 5 seconds free the grid.
+    var forReviewPictures = false
 
     func showsPeople(imageAt url: URL) async throws -> Bool {
-        let loaded = try await PersonDetectorModel.shared.waitUntilLoaded()
+        let loaded = try await PersonDetectorModel.shared.waitUntilLoaded(forReviewPictures: forReviewPictures)
         return try await Task.detached(priority: priority) {
             try Self.look(at: url, with: loaded)
         }.value
@@ -90,6 +93,8 @@ final class PersonDetectorModel: @unchecked Sendable {
             switch result {
             case .success:
                 AppLog.record("sync", "people check model loaded ms=\(Int(milliseconds.rounded())) inBackground=true units=gpu")
+                // Review must-fix 1: a long wait before is over.
+                PersonDetectorModel.waitedTooLong.withLock { $0 = false }
             case .failure(let error):
                 AppLog.record("sync", "people check model unavailable: \(String(describing: error).prefix(160))")
             }
@@ -98,19 +103,89 @@ final class PersonDetectorModel: @unchecked Sendable {
         }
     )
 
-    /// Task 88: called on the main thread once the load has finished or failed.
+    /// Task 88: called on the main thread once the load has finished or failed. Review minor 3: and when a load is tried
+    /// again, so the places count again.
     @MainActor static var whenSettled: (() -> Void)?
 
     func prepare() { loader.start() }
 
-    /// True once the load was tried and failed, or (review A) a pass waited the longest wait without it loading. A
-    /// load that ends later counts again. Never waits.
-    var isUnavailable: Bool {
-        PicturePrecheckRule.peopleModelUnavailable(loaded: loader.value != nil, failed: loader.isFailed, waitedTooLong: waitedTooLong.withLock { $0 })
+    /// Task 102: told when a camera screen opens and closes (`RootView`). A load waits here before it reads the model file
+    /// and before its practice prediction while one shows: on Eli's iPad (build 97) the load started at launch and its
+    /// practice ran during the scan. A model file already being read when a scan starts is read to the end beside it.
+    static let cameraGate = CameraOffGate()
+
+    /// Task 102: a failed load is tried again when the camera stops, when a pass starts and when someone opens Review
+    /// Pictures (`PicturePrecheckRule.triesThePeopleModelAgain`), three loads by themselves, never with a camera screen
+    /// showing.
+    /// Review should-fix 3: opening Review Pictures always gets its own try (`.reviewPicturesOpened` has no count), and
+    /// the places say "couldn't check" for the model only after that try failed (`triedFromReviewPictures`).
+    func tryAgain(at moment: PicturePrecheckRule.PeopleModelMoment, cameraRuns: Bool) {
+        let fromReviewPictures = moment == .reviewPicturesOpened
+        let started = PicturePrecheckRule.triesThePeopleModelAgain(at: moment, failed: loader.isFailed, attempts: loader.attempts, cameraRuns: cameraRuns)
+            && loader.tryAgain(upTo: fromReviewPictures ? Int.max : PicturePrecheckRule.peopleModelLoadAttempts)
+        // Review Pictures opened while the model loads: that load is its try. Second review minor 1: a load the iPad
+        // starts by itself is a new round, so an older Review Pictures try no longer counts.
+        let loaded = loader.value != nil, failed = loader.isFailed
+        triedFromReviewPictures.withLock {
+            $0 = PicturePrecheckRule.reviewPicturesTried(at: moment, before: $0, startedALoad: started, loaded: loaded, failed: failed)
+        }
+        guard started else { return }
+        Self.waitedTooLong.withLock { $0 = false }
+        AppLog.record("sync", "people check model load tried again (\(moment.rawValue)) attempt=\(loader.attempts)")
+        // Review minor 3: the places count again, so a card that showed nothing says "Checking" now.
+        Task { @MainActor in PersonDetectorModel.whenSettled?() }
     }
 
-    /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded.
-    private let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
+    /// Review should-fix 3: Review Pictures opened and the model wasn't there, so its try was made.
+    private let triedFromReviewPictures = OSAllocatedUnfairLock(initialState: false)
+    /// Review should-fix 3: when the app last left the front. Second review minor 2: and how long it was away in all, so
+    /// the wait for the model leaves that time out.
+    private let awayTime = OSAllocatedUnfairLock(initialState: AwayTime())
+
+    func leftTheFront() {
+        awayTime.withLock { $0.left(at: Date()) }
+    }
+
+    /// Second review minor 2: every second the app was in the background so far.
+    private func awaySeconds(at now: Date) -> Double {
+        awayTime.withLock { $0.seconds(at: now) }
+    }
+
+    /// Review should-fix 3: back at the front after `PicturePrecheckRule.freshLoadsAfterSecondsAway` or more, a failed
+    /// model gets a fresh round of loads (the pass this coming back starts tries the first).
+    func cameBackToTheFront() {
+        let away = awayTime.withLock { $0.cameBack(at: Date()) }
+        guard PicturePrecheckRule.startsAFreshRoundOfLoads(secondsAway: away), loader.resetAttempts() else { return }
+        triedFromReviewPictures.withLock { $0 = false }
+        AppLog.record("sync", "people check model gets a fresh round of loads after \(Int(away ?? 0)) s away")
+    }
+
+    /// Task 102: the model is loaded.
+    var isLoaded: Bool { loader.value != nil }
+
+    /// Task 102: a load runs now.
+    var isLoading: Bool { loader.isLoading }
+
+    /// Review minor 2: the last load failed (it may be tried again).
+    var hasFailed: Bool { loader.isFailed }
+
+    /// Task 102: the iPad gave up on the model: Review Pictures' own try failed too (review should-fix 3).
+    var gaveUp: Bool {
+        PicturePrecheckRule.peopleModelGaveUp(loaded: loader.value != nil, failed: loader.isFailed,
+                                              triedFromReviewPictures: triedFromReviewPictures.withLock { $0 })
+    }
+
+    /// Review A: a pass waited `PicturePrecheckRule.longestModelWaitSeconds` and the model still hadn't loaded, so the
+    /// checks answer at once that the model isn't ready (task 102: never "couldn't check"; the pictures wait for the
+    /// next pass, which starts when the model is there). Cleared when a load is tried again.
+    /// Review must-fix 1: also cleared when the load works and when the camera stops (`cameraStopped`).
+    /// Static, so the load's finish (in `loader`'s own initializer) can clear it; there is one model.
+    fileprivate static let waitedTooLong = OSAllocatedUnfairLock(initialState: false)
+
+    /// Review must-fix 1: a camera screen closed, so the look ahead's checks wait for the model again.
+    func cameraStopped() {
+        Self.waitedTooLong.withLock { $0 = false }
+    }
 
     /// Task 88: waits, off the main thread and however long the first load takes, until the model is loaded or failed.
     /// The look ahead waits here before its first picture, so a slow first load after an install never makes a
@@ -118,33 +193,53 @@ final class PersonDetectorModel: @unchecked Sendable {
     /// It doesn't start the load itself: that starts at launch or when the camera stops (`startsThePeopleModelLoad`),
     /// so a pass never loads the model while a camera screen runs.
     ///
-    /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the model counts
-    /// as unavailable: the checks answer at once that they can't, the pictures stay, and the places open with "couldn't
-    /// check" until the load ends.
+    /// Review A: at most `PicturePrecheckRule.longestModelWaitSeconds`, the same as a check waits. After it the checks
+    /// answer at once that the model isn't ready (`PeopleCheckNotReady`). Task 102: the pictures are still being checked,
+    /// never "couldn't check"; the places say so, and the next pass looks once the model is there.
+    /// Review must-fix 1: the time a camera screen shows doesn't count (`ModelWaitClock`): the load holds then. Second
+    /// review minors 2 and 3: nor the time in the background, and a load tried again gets its own wait.
     func waitUntilSettled() async {
-        let started = Date()
+        var clock = newWaitClock()
         while loader.value == nil, !loader.isFailed, !Task.isCancelled {
-            if Date().timeIntervalSince(started) > PicturePrecheckRule.longestModelWaitSeconds {
-                waitedTooLong.withLock { $0 = true }
-                AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: pictures stay until it loads")
+            tick(&clock)
+            if clock.isPastTheLongestWait {
+                Self.waitedTooLong.withLock { $0 = true }
+                AppLog.record("sync", "people check model still loading after \(Int(PicturePrecheckRule.longestModelWaitSeconds)) s: the pictures wait for their check until it loads")
                 return
             }
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
-    /// The loaded model, waiting off the main thread for the background load. Throws when it can't load.
-    func waitUntilLoaded() async throws -> Loaded {
+    /// The loaded model, waiting off the main thread for the background load. Task 102: throws `PeopleCheckNotReady` when
+    /// the model isn't there (failed, or still loading after the longest wait), so the picture is not counted as one no
+    /// check could read: it keeps no answer and is looked at again.
+    func waitUntilLoaded(forReviewPictures: Bool = false) async throws -> Loaded {
         loader.start()
-        let started = Date()
+        var clock = newWaitClock()
         while true {
             if let loaded = loader.value { return loaded }
-            if loader.isFailed { throw Unavailable(description: "the people check model did not load") }
-            // Review A: a pass already waited the longest wait: answer at once that the check can't run.
-            if waitedTooLong.withLock({ $0 }) { throw Unavailable(description: "the people check model is still loading") }
-            if Date().timeIntervalSince(started) > Self.longestWaitSeconds { throw Unavailable(description: "the people check model is still loading") }
+            if loader.isFailed { throw PeopleCheckNotReady() }
+            // Review A: a pass already waited the longest wait: the look ahead answers at once that the check can't run.
+            // Review must-fix 1: never Review Pictures' own check.
+            if PicturePrecheckRule.answersAtOnceThatTheModelIsMissing(waitedTooLong: Self.waitedTooLong.withLock({ $0 }), forReviewPictures: forReviewPictures) {
+                throw PeopleCheckNotReady()
+            }
+            tick(&clock)
+            if clock.isPastTheLongestWait { throw PeopleCheckNotReady() }
             try await Task.sleep(for: .milliseconds(200))
         }
+    }
+
+    /// Second review minors 2 and 3: a wait starts now, for the load started last.
+    private func newWaitClock() -> ModelWaitClock {
+        let now = Date()
+        return ModelWaitClock(start: now, awaySeconds: awaySeconds(at: now), attempt: loader.attempts)
+    }
+
+    private func tick(_ clock: inout ModelWaitClock) {
+        let now = Date()
+        clock.tick(now: now, cameraRuns: Self.cameraGate.cameraRuns, awaySeconds: awaySeconds(at: now), attempt: loader.attempts)
     }
 
     /// Task 88: the graphics chip, not the Neural Engine. Measured on the Mac (buildq 8yeov72af, fresh copies of the
@@ -167,22 +262,35 @@ final class PersonDetectorModel: @unchecked Sendable {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: "mlmodelc") else {
             throw Unavailable(description: "not in the app")
         }
+        waitForTheCamera(before: "the load")
         let model = try MLModel(contentsOf: url, configuration: configuration)
         let description = model.modelDescription
         guard let input = description.inputDescriptionsByName.keys.first,
               let scores = description.outputDescriptionsByName.first(where: { ($0.value.multiArrayConstraint?.shape.last?.intValue ?? 0) > 4 })?.key else {
             throw Unavailable(description: "unexpected inputs or outputs")
         }
-        // One practice prediction here, so the slow first one never lands in a check (task 81).
-        let side = NSNumber(value: RFDETRVentModel.inputSide)
-        let practice = try MLMultiArray(shape: [1, 3, side, side], dataType: .float32)
+        // One practice prediction here, so the slow first one never lands in a check (task 81). Task 102: on a plain mid
+        // grey picture. Core ML leaves a new MLMultiArray's memory as it was ("The contents of the object are left
+        // uninitialized; the client must initialize it."), and on Eli's iPad (build 97) the practice on that leftover
+        // memory gave no usable answer, so the model counted as failed for the whole launch.
+        let practice = try RFDETRPracticeInput.make()
+        waitForTheCamera(before: "the practice prediction")
         let answer = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
         // A model whose practice answer isn't usable must not judge pictures (review of 2026-11-24).
-        guard let logits = answer.featureValue(for: scores)?.multiArrayValue,
-              PicturePersonRule.bestPersonConfidence(personLogits: SyncRFDETRPeopleCheck.personLogits(of: logits)) != nil else {
-            throw Unavailable(description: "the practice prediction gave no usable answer")
+        guard let logits = answer.featureValue(for: scores)?.multiArrayValue else {
+            throw Unavailable(description: "the practice prediction gave no person scores")
+        }
+        if let reason = PicturePersonRule.unusableAnswer(personLogits: SyncRFDETRPeopleCheck.personLogits(of: logits)) {
+            throw Unavailable(description: "the practice prediction gave no usable answer: \(reason)")
         }
         return Loaded(model: model, input: input, scores: scores)
+    }
+
+    /// Task 102: holds this background load while a camera screen shows.
+    private static func waitForTheCamera(before step: String) {
+        guard cameraGate.cameraRuns else { return }
+        AppLog.record("sync", "people check model waits for the camera to stop before \(step)")
+        cameraGate.waitUntilTheCameraIsOff()
     }
 }
 

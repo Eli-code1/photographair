@@ -161,7 +161,8 @@ struct RoomDetailView: View {
                         flushPendingSave()
                         showsPictureReview = true
                     }
-                    // Task 88: usable once every picture has its answer, so the grid opens ready.
+                    // Task 88: usable once the pictures are counted. Task 102: also while they're being checked; Review
+                    // Pictures then gives the checks 5 more seconds.
                     .disabled(!(pictureChecks?.opens ?? false))
                     .pictureCheckTestValue(pictureChecks)
                     .accessibilityIdentifier("room.checkPictures")

@@ -91,12 +91,13 @@ extension View {
 
 extension View {
     /// Task 88, UI tests of `-seedPictureReview` only: a place that opens Review Pictures says "ready" or "checking" (a
-    /// greyed button reads as enabled to the test runner of Xcode 27.1). Nothing everywhere else.
+    /// greyed button reads as enabled to the test runner of Xcode 27.1). Nothing everywhere else. Task 102: "checking"
+    /// while the pictures are being checked (the button opens then too), "ready" otherwise.
     @ViewBuilder
     func pictureCheckTestValue(_ state: PictureCheckReadiness.State?) -> some View {
         #if DEBUG
         if PictureReviewSeeder.isRequested {
-            accessibilityValue(state?.opens == true ? "ready" : "checking")
+            accessibilityValue(Self.testValue(state))
         } else {
             self
         }
@@ -104,4 +105,13 @@ extension View {
         self
         #endif
     }
+
+    #if DEBUG
+    private static func testValue(_ state: PictureCheckReadiness.State?) -> String {
+        switch state {
+        case .ready?, .couldNotCheck?: return "ready"
+        case .checking?, nil: return "checking"
+        }
+    }
+    #endif
 }

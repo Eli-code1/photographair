@@ -14,6 +14,13 @@ public protocol SyncPeopleChecking: Sendable {
     func showsPeople(imageAt url: URL) async throws -> Bool
 }
 
+/// Task 102: what a people check throws when its model isn't there yet (still loading, or failed and to be tried
+/// again). Not the picture's fault: the picture keeps no answer and is looked at again, and it never counts as a
+/// picture no check could read. Build 97 counted all 56 of Eli's pictures that way.
+public struct PeopleCheckNotReady: Error, Sendable, Equatable {
+    public init() {}
+}
+
 /// The owner, 2026-10-31: private information in pictures, not only people. Papers, screens,
 /// whiteboards and badges carry it, so a picture with readable text is held back the same way.
 public protocol SyncTextChecking: Sendable {
@@ -416,18 +423,29 @@ public enum PictureReview {
     /// The checks a picture still needs, run on it. A check that throws leaves its answer nil.
     static func look(at picture: ReviewPicture, known: PictureLook, checker: any SyncPeopleChecking,
                      textChecker: any SyncTextChecking, stopOnHold: Bool = false) async -> PictureLook {
+        await lookNotingTheModel(at: picture, known: known, checker: checker, textChecker: textChecker, stopOnHold: stopOnHold).look
+    }
+
+    /// The same, and (task 102) whether the people check only waited for its model (`PeopleCheckNotReady`).
+    static func lookNotingTheModel(at picture: ReviewPicture, known: PictureLook, checker: any SyncPeopleChecking,
+                                   textChecker: any SyncTextChecking, stopOnHold: Bool = false) async -> (look: PictureLook, modelNotReady: Bool) {
         var look = known
-        if stopOnHold && (look.verdict == .showsPeople || (look.textBoxes ?? 0) > 0) { return look }
-        if look.verdict == nil, let shows = try? await checker.showsPeople(imageAt: picture.url) {
-            look.verdict = shows ? .showsPeople : .noPeople
+        var modelNotReady = false
+        if stopOnHold && (look.verdict == .showsPeople || (look.textBoxes ?? 0) > 0) { return (look, false) }
+        if look.verdict == nil {
+            do {
+                look.verdict = try await checker.showsPeople(imageAt: picture.url) ? .showsPeople : .noPeople
+            } catch is PeopleCheckNotReady {
+                modelNotReady = true
+            } catch {}
         }
         // Deliver a finished hold before the foreground timer can interrupt the text check. Task 88: a people check
         // that couldn't answer keeps the picture on the iPad whatever the text check says, so the screen skips it.
-        if stopOnHold && look.verdict != .noPeople { return look }
+        if stopOnHold && look.verdict != .noPeople { return (look, modelNotReady) }
         if !Task.isCancelled, look.textBoxes == nil, let count = try? await textChecker.textBoxCount(imageAt: picture.url) {
             look.textBoxes = count
         }
-        return look
+        return (look, modelNotReady)
     }
 
     /// One picture file of the room, as Check Pictures lists it, without reading it.
@@ -468,6 +486,8 @@ public enum PictureReview {
         /// Pictures no check could read: the next pass of this launch skips them (review M5). The book keeps no answer, so
         /// Check Pictures still looks and keeps them on the iPad.
         public var failed: Set<String> = []
+        /// Task 102: pictures whose people check only waited for its model. Not failures: the next pass looks again.
+        public var waitingForTheModel: Set<String> = []
         /// `mayGoOn` said no, so the pass ends.
         public var stopped = false
     }
@@ -502,12 +522,13 @@ public enum PictureReview {
             guard PicturePrecheckRule.needsALook(sha256: sha, book: book) else { continue }
             let picture = ReviewPicture(relativePath: file.relativePath, url: file.url, sha256: sha, kind: file.kind, turnDegrees: 0)
             let known = PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
-            let found = await look(at: picture, known: known, checker: checker, textChecker: textChecker)
+            let (found, modelNotReady) = await lookNotingTheModel(at: picture, known: known, checker: checker, textChecker: textChecker)
             result.looked += 1
             // The bytes looked at must be the bytes hashed.
             guard hashes.stamp(of: file.url) == stamp else { continue }
-            let failed = found.verdict == nil || found.textBoxes == nil
-            if failed { result.failed.insert(sha) }
+            // Task 102: a people check that only waited for its model is not a picture no check could read.
+            let failed = (found.verdict == nil && !modelNotReady) || found.textBoxes == nil
+            if failed { result.failed.insert(sha) } else if found.verdict == nil { result.waitingForTheModel.insert(sha) }
             guard found != known else {
                 await onLooked(sha, failed)
                 continue
@@ -563,6 +584,18 @@ public enum PictureReview {
         return Done(decisions: decisions, chosenByThePerson: chosen, leftWaiting: waiting)
     }
 
+    /// Task 102 (review should-fix 2): the notice over the grid ("The iPad didn't finish checking some pictures...") shows
+    /// once the 5 seconds are up or the screen's own check ended, while a picture nobody tapped has no answer, and goes
+    /// once every one has.
+    public static func showsUnfinishedNotice(timeIsUp: Bool, checkEnded: Bool, withoutAnAnswer: Int) -> Bool {
+        (timeIsUp || checkEnded) && withoutAnAnswer > 0
+    }
+
+    /// Task 102: the tiles whose checks have no answer yet (shown as not checked over the grid once the screen looked).
+    public static func withoutAnAnswer(tiles: [String], book: SyncPeopleBook) -> Set<String> {
+        Set(tiles.filter { book.decisions[$0] == nil && checkedMark(sha256: $0, book: book) == nil })
+    }
+
     /// The mark of the picture's finished checks, nil while an answer is missing.
     static func checkedMark(sha256 sha: String, book: SyncPeopleBook) -> PictureDecision? {
         if book.verdicts[sha] == .showsPeople || (book.textBoxCounts[sha] ?? 0) > 0 { return .stays }
@@ -614,6 +647,33 @@ public enum PictureReview {
             tapped.insert(sha)
             if checkedMark(sha256: sha, book: book) == nil { tappedBeforeAnAnswer.insert(sha) } else { tappedBeforeAnAnswer.remove(sha) }
         }
+
+        /// Task 102: Select All or Deselect All, the person's own tap on every picture (`allButton`).
+        public mutating func setAll(by button: AllButton, tiles: [String], book: SyncPeopleBook) {
+            for sha in tiles { tap(sha, to: button.decision, book: book) }
+        }
+    }
+
+    /// Task 102, Eli on 2026-11-25: "Select all should mark every one as stays on this iPad. Deselect all should remove
+    /// marks from everything making it available to upload." And: "No clearing one at a time. We have approval for this."
+    /// A picture marked to stay on this iPad is the selected one on the grid.
+    public enum AllButton: Equatable, Sendable {
+        case selectAll, deselectAll
+
+        /// What a tap marks every picture with. No exceptions: Deselect All also clears the marks the checks set for a
+        /// person or writing, and the pictures without an answer (the owner's decision of 2026-11-25, docs/SYNC.md).
+        public var decision: PictureDecision {
+            switch self {
+            case .selectAll: return .stays
+            case .deselectAll: return .send
+            }
+        }
+    }
+
+    /// Task 102: the one button over the grid, as in Photos: Deselect All while any picture is marked to stay on this
+    /// iPad (a picture without a mark shows as staying), Select All when none is.
+    public static func allButton(tiles: [String], marks: [String: PictureDecision]) -> AllButton {
+        tiles.contains { (marks[$0] ?? markWithoutAnAnswer) == .stays } ? .deselectAll : .selectAll
     }
 
     /// Task 88: the screen's marks with the answers the checks have found since (the look ahead, or the screen's own

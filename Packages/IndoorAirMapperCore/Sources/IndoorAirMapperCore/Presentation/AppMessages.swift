@@ -171,8 +171,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomChangesNotSaved, reviewTapMissed, reviewPlacingHints, reviewSeenCandidate
     // Task 99 (audit PRES-12): what the forms say until a field is answered, shown in red; nothing is saved before.
     case roomFormIssues, annotateFormIssues, reviewPositionIssues
-    // Task 99 (audit PRES-12): the scan-finished screen's line of what the scan found.
-    case scanFound
     // Review 2 of task 101 (minor 4): the placement advisor's line under Suggested Spots on Review, and the notes and
     // fixed sentences of a suggested spot.
     case reviewPlacementSummary, reviewPlacementSpotNotes
@@ -223,8 +221,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 99.
         case .roomFormIssues, .annotateFormIssues, .reviewPositionIssues:
             return .mustAct
-        case .scanFound:
-            return .information
         // Review 2 of task 101 (minor 4): what the search for spots found, or why it found none, under the list as a
         // plain line; the person decides what to do with it.
         case .reviewPlacementSummary, .reviewPlacementSpotNotes:
@@ -355,8 +351,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .reviewPositionIssues:
             return .review
-        case .scanFound:
-            return .scanCompletion
         case .reviewPlacementSummary, .reviewPlacementSpotNotes:
             return .review
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
@@ -713,10 +707,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
-        // Task 99 (audit PRES-12): what the scan found.
-        case .scanFound:
-            return [ScanFoundLine.text(walls: 4, doors: 0, openings: 0, windows: 0), ScanFoundLine.text(walls: 1, doors: 1, openings: 0, windows: 0),
-                   ScanFoundLine.text(walls: 4, doors: 1, openings: 1, windows: 2), ScanFoundLine.text(walls: 6, doors: 2, openings: 2, windows: 1)].compactMap { $0 }
         // Review 2 of task 101 (minor 4).
         case .reviewPlacementSummary: return PlacementGuidanceText.everySummary
         case .reviewPlacementSpotNotes: return PlacementGuidanceText.everySpotNote
