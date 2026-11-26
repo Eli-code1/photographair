@@ -250,7 +250,7 @@ import Observation
             try? CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.8, z: -2), placedAt: Date(), scanCapturedAt: capturedAt).save(to: directory)
         }
         #endif
-        spotFromTheScan = directory.flatMap { CO2SensorSpotFromTheScan.waiting(CO2SensorSpotFromTheScan.load(from: $0), scanCapturedAt: roomGeometry?.capturedAt) }
+        refreshSpotFromTheScan()
         guard listens, stillWanted() else { return }
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
         updateScanning()
@@ -782,7 +782,8 @@ import Observation
                                            geometry: roomGeometry, vents: roomVents)
     }
 
-    /// Review of task 111: a scan or a camera screen of the room closed, so the scan is read again.
+    /// Review of task 111: a scan or a camera screen of the room closed, so the scan is read again, and with it the spot
+    /// placed at the end of the scan (a scan started from the room screen ends after this model loaded).
     func reloadTheScan() async {
         await refreshRoomVolume()
     }
@@ -798,6 +799,18 @@ import Observation
         if volume != roomVolume { roomVolume = volume }
         let isRough = volume != nil && geometry?.dimensions?.volumeIsApproximate == true
         if isRough != roomVolumeIsRough { roomVolumeIsRough = isRough }
+        // Review of task 111: the spot is read with the scan, so one saved after this model loaded reaches the next
+        // reading, and a newer scan of the room clears the spot of the scan it replaced.
+        refreshSpotFromTheScan()
+    }
+
+    /// Task 111: the spot placed on the Room Scanned screen of the room's scan as it is now, that no reading has started
+    /// from yet (`CO2SensorSpotFromTheScan.waiting`).
+    private func refreshSpotFromTheScan() {
+        let waiting = directory.flatMap { CO2SensorSpotFromTheScan.waiting(CO2SensorSpotFromTheScan.load(from: $0), scanCapturedAt: roomGeometry?.capturedAt) }
+        guard waiting != spotFromTheScan else { return }
+        AppLog.record("sensor", "co2 sensor spot from the scan \(waiting == nil ? "none for this scan" : "waits") room=\(roomID.uuidString)")
+        spotFromTheScan = waiting
     }
 
     /// b87b: the scanned floor's height in the room's scan, the floor `MonitorPlacementCheck` reads, for the start

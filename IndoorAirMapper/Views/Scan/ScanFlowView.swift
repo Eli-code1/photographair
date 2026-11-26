@@ -170,7 +170,12 @@ struct ScanFlowView: View {
                         }
                     }
                 },
-                onScanAgain: { model.scanAgain() },
+                onScanAgain: {
+                    // Review of task 111: the new scan has no spot and its own green.
+                    co2SpotIsSaved = false
+                    co2HasGreenSpot = false
+                    model.scanAgain()
+                },
                 onTryAgain: { model.startPositionCheck() },
                 onClose: {
                     model.closeAfterCompletion()
@@ -181,9 +186,13 @@ struct ScanFlowView: View {
             .task(id: model.roomID) {
                 picturesWaiting = await environment.picturesWaiting.waiting(projectID: projectID, roomID: model.roomID, sendsToLab: environment.syncEngine.sendsToLab)
             }
-            // Task 111: whether the room has green for the CO2 sensor, worked out once the screen shows.
-            .task(id: model.roomID) {
-                co2HasGreenSpot = await CO2ScanEndPlacing.hasGreenSpot(store: environment.projectStore, projectID: projectID, roomID: model.roomID)
+            // Task 111: whether the room has green for the CO2 sensor, worked out once the screen shows. Review of task
+            // 111: keyed on the scan on screen, not the room (Scan Again keeps the room), and whether its spot is saved.
+            .task(id: co2ScanKey(model)) {
+                co2HasGreenSpot = false
+                let roomID = model.roomID
+                co2SpotIsSaved = await CO2ScanEndPlacing.spotIsSaved(store: environment.projectStore, projectID: projectID, roomID: roomID)
+                co2HasGreenSpot = await CO2ScanEndPlacing.hasGreenSpot(store: environment.projectStore, projectID: projectID, roomID: roomID)
             }
             .fullScreenCover(isPresented: $isPlacingCO2Sensor, onDismiss: { model.cameraScreenClosedBackHere() }) {
                 placeCO2SensorScreen(for: model)
@@ -221,12 +230,20 @@ struct ScanFlowView: View {
         }, returnsToTheScan: true)
     }
 
-    /// Task 111: Place Here saved the spot for the room's next reading; the line says so once the file is written.
+    /// Review of task 111: the scan on the Room Scanned screen, its room and when it was captured.
+    private func co2ScanKey(_ model: ScanFlowModel) -> String {
+        "\(model.roomID.uuidString) \(model.lastSummary?.geometry.capturedAt.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// Task 111: Place Here saved the spot for the room's next reading; the line says so once the file is written, and
+    /// sync is told the room changed (review of task 111: the file is written beside the store).
     private func co2SensorPlaced(at position: CodableVector3, roomID: UUID) {
         let store = environment.projectStore
+        let syncEngine = environment.syncEngine
         co2SpotIsSaved = true
         Task {
-            co2SpotIsSaved = await CO2ScanEndPlacing.saveSpot(position, store: store, projectID: projectID, roomID: roomID, roomChanged: {})
+            co2SpotIsSaved = await CO2ScanEndPlacing.saveSpot(position, store: store, projectID: projectID, roomID: roomID,
+                                                              roomChanged: { syncEngine.roomChanged() })
         }
     }
 

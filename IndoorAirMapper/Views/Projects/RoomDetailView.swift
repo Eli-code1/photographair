@@ -232,6 +232,8 @@ struct RoomDetailView: View {
             }
             Task {
                 await load()
+                // Review of task 111: the CO2 model was made before this scan; the spot placed at its end comes with it.
+                await sensors?.reloadTheScan()
                 await countWaitingPictures()
                 openCheckAskedForByTheScan()
             }
