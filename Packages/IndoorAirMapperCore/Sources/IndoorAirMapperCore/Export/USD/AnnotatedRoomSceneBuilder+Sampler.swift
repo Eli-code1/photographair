@@ -26,8 +26,9 @@ extension AnnotatedRoomSceneBuilder {
            let description = SamplerCatalog.description(for: plan, samplerType: sampler.samplerType) {
             let turn = simd_float4x4(simd_quatf(angle: plan.yawRadians, axis: SIMD3(0, 1, 0)))
             // As in the review: turned about the recorded position, then moved so that the air
-            // intake of the model is at the recorded position, raised onto its surface if needed.
-            let model = turn * translation(SIMD3(0, plan.raiseMeters, 0) - description.intakePoint)
+            // intake of the model is at the recorded position, raised onto its surface if needed, or
+            // stepped onto the wall it hangs on.
+            let model = translation(plan.drawnOffset) * turn * translation(-description.intakePoint)
             children.append(USDNode(
                 name: "Model",
                 displayName: "\(sampler.samplerID) (\(description.displayName))",
@@ -71,6 +72,7 @@ extension AnnotatedRoomSceneBuilder {
         case .onStand: return "onStand"
         case .free: return "free"
         case .aboveSurface: return "aboveSurface"
+        case .onWall: return "onWall"
         }
     }
 

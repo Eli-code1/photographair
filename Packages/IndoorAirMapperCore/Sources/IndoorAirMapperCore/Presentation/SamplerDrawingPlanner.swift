@@ -21,12 +21,17 @@ public struct SamplerDrawingPlan: Equatable, Sendable {
         /// A type that cannot go on a tripod (an AerosolSense), stored well above the surface below,
         /// for example by an earlier build: drawn at its stored position without a pole.
         case aboveSurface
+        /// Hung on a wall (review of task 105): saved facing out of a wall or another steep surface
+        /// that is right behind its back. Drawn with its back against it, no stand and no pole, for
+        /// every type. `support` names what it hangs on.
+        case onWall
     }
 
     public var stance: Stance
     public var support: SamplerSupport?
     public var storedPosition: SIMD3<Float>
-    /// The air intake as drawn, world coordinates. Only its height can differ from the stored one.
+    /// The air intake as drawn, world coordinates. Its height can differ from the stored one; on a wall
+    /// it also moves along the wall's normal, at most `wallSearchMeters`, so its back touches the wall.
     public var drawnIntake: SIMD3<Float>
     public var drawnBaseY: Float
     /// Radians about world +Y that turn the model's front (+Z) to the way it faces.
@@ -42,6 +47,8 @@ public struct SamplerDrawingPlan: Equatable, Sendable {
     public var drawsStand: Bool { stance == .onStand }
     /// Drawn intake height minus stored height. Positive when drawn higher than marked.
     public var raiseMeters: Float { drawnIntake.y - storedPosition.y }
+    /// Drawn intake minus stored position, world coordinates: the raise, and on a wall the step onto it.
+    public var drawnOffset: SIMD3<Float> { drawnIntake - storedPosition }
 }
 
 public enum SamplerDrawingPlanner {
@@ -52,6 +59,8 @@ public enum SamplerDrawingPlanner {
     public static let supportSearchMeters: Float = 0.10
     /// A drawn position that differs from the stored one by more than this is explained in the inspector.
     public static let noticeableShiftMeters: Float = 0.05
+    /// A wall at most this far behind the back of a sampler saved facing out of it is the wall it hangs on.
+    public static let wallSearchMeters: Float = 0.10
 
     /// Nil for sampler types without a model; those keep the generic marker at the stored position.
     /// Audit H12: `tops` are the drawn tops placing uses (the review builds them once); left out, each object under the
@@ -60,7 +69,7 @@ public enum SamplerDrawingPlanner {
         guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)) else { return nil }
         let stored = sampler.transform.position
         let intakeAboveBase = description.intakePoint.y
-        let support = self.support(below: stored, geometry: geometry, tops: tops)
+        var support = self.support(below: stored, geometry: geometry, tops: tops)
 
         var stance = SamplerDrawingPlan.Stance.free
         var baseY = stored.y - intakeAboveBase
@@ -71,6 +80,14 @@ public enum SamplerDrawingPlanner {
             } else {
                 stance = PlacementGuidance.generalGuidance.canStandOnAStand(sampler.samplerType) ? .onStand : .aboveSurface
             }
+        }
+        // Review of task 105: one that doesn't stand on the surface below and faces out of a wall right
+        // behind it hangs on that wall, whatever its type: no tripod, no pole, its back on the wall.
+        var shift = SIMD3<Float>.zero
+        if stance != .standingOnSurface, let geometry, let wall = wallBehind(sampler, description: description, geometry: geometry) {
+            stance = .onWall
+            support = SamplerSupport(name: wall.name, topY: baseY)
+            shift = wall.shift
         }
         // On a stand the intake stays where it was marked and the device is drawn on its tripod
         // mount, so its base is the bottom of the mount.
@@ -84,13 +101,39 @@ public enum SamplerDrawingPlanner {
             stance: stance,
             support: support,
             storedPosition: stored,
-            drawnIntake: SIMD3(stored.x, intakeY, stored.z),
+            drawnIntake: SIMD3(stored.x, intakeY, stored.z) + shift,
             drawnBaseY: baseY,
             markedHeightMeters: geometry?.floorY.map { stored.y - $0 },
             drawnIntakeHeightMeters: geometry?.floorY.map { intakeY - $0 },
             yawRadians: facing.yaw,
             facingIsSet: facing.isSet
         )
+    }
+
+    /// The wall (or other steep surface, or the side of furniture) a sampler hangs on: it was saved facing
+    /// out of a steep surface (`SamplerMount.Mounting.onBack`), and straight behind it, along that facing,
+    /// a surface is at most `wallSearchMeters` beyond the back of its drawn model. `shift` moves the drawn
+    /// model along the facing so its back touches that surface. A sampler aimed at from the front in the
+    /// middle of the room also has a sideways facing, but nothing is behind it.
+    static func wallBehind(_ sampler: SamplerAnnotation, description: SamplerModelDescription, geometry: RoomGeometry) -> (name: String, shift: SIMD3<Float>)? {
+        guard let normal = sampler.surfaceNormal?.simd, SpatialMath.isFinite(normal),
+              SamplerMount.mounting(forSurfaceNormal: normal) == .onBack else { return nil }
+        let flat = SIMD3<Float>(normal.x, 0, normal.z)
+        guard simd_length(flat) > 1e-4 else { return nil }
+        let out = simd_normalize(flat)
+        let stored = sampler.transform.position
+        // From the intake to the back of the drawn model, along its front.
+        let back = description.intakePoint.z - SamplerCatalog.boundingBox(of: description.parts).min.z
+        guard back.isFinite, let hit = RoomModelRaycaster.raycast(origin: stored, direction: -out, in: geometry) else { return nil }
+        let gap = hit.distance - back
+        guard gap <= wallSearchMeters else { return nil }
+        let name: String
+        switch hit.target {
+        case .surface(let kind, _) where kind != .floor: name = kind.rawValue
+        case .object(let category, _, .side): name = RoomObjectPresentation.forCategory(category).displayName.lowercased()
+        default: return nil
+        }
+        return (name, -out * gap)
     }
 
     /// The highest floor or object top straight below `point`, or at most `supportSearchMeters`

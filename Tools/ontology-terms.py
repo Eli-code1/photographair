@@ -181,7 +181,8 @@ VALUES = {
     "airChangeQuality": {"property": "hasAirChangeEstimateQuality", "class": "AirChangeEstimateQuality"},
     "samplerModel": {
         "property": "hasSamplerModel", "class": "AirSamplerUnit",
-        "values": {"AerosolSense": "ThemoFisherAerosolSampler", "Apollo": "InBioApolloSampler"},
+        # OOTA (task 105): no term in the lab's ontology yet.
+        "values": {"AerosolSense": "ThemoFisherAerosolSampler", "Apollo": "InBioApolloSampler", "OOTA": None},
     },
     "hvacOperatingState": {
         "property": "hasVentilationStatus", "class": None,

@@ -52,12 +52,12 @@ final class SamplerModelUITests: XCTestCase {
     }
 
     /// The preview opens, shows each sampler from four sides (the pictures), and closes. (Two tests
-    /// until build 83, one after the other on one launch; the last sampler shown is the AerosolSense.)
+    /// until build 83, one after the other on one launch; the last sampler shown is the OOTA, task 105.)
     func testPreviewShowsEveryViewAndCloses() {
         let app = launch()
         openPreview(in: app)
         XCTAssertTrue(app.navigationBars["Sampler Model Preview"].exists, "preview: the title")
-        for (kind, title) in [("apollo", "InBio Apollo"), ("aerosolsense", "Thermo Fisher AerosolSense")] {
+        for (kind, title) in [("apollo", "InBio Apollo"), ("aerosolsense", "Thermo Fisher AerosolSense"), ("oota", "OOTA")] {
             app.segmentedControls.buttons[title].tap()
             for view in ["front", "threeQuarter", "side", "back"] {
                 element("samplerPreview.view.\(view)", in: app).tap()
@@ -65,7 +65,8 @@ final class SamplerModelUITests: XCTestCase {
                 capture("model-\(kind)-\(view)")
             }
         }
-        XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 5), "preview: the AerosolSense model")
+        XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 5), "preview: the OOTA model")
+        XCTAssertTrue(element("samplerPreview.info", in: app).label.hasPrefix("OOTA:"), "preview: the OOTA's size line")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(element("diagnostics.list", in: app).waitUntilExists(timeout: 5), "preview: back in Diagnostics")
         XCTAssertFalse(element("samplerPreview.model", in: app).exists, "preview: closed")

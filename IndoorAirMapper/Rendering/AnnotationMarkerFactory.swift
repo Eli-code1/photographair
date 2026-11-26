@@ -36,7 +36,7 @@ enum AnnotationMarkerFactory {
     /// A tap target is never smaller than this on any side, so the 11 cm Apollo stays easy to hit.
     private static let minimumTapSide: Float = 0.10
 
-    /// For a known sampler type (AerosolSense, Apollo) exactly one object: the model at true scale,
+    /// For a known sampler type (AerosolSense, Apollo, OOTA) exactly one object: the model at true scale,
     /// upright, its front turned along the recorded surface, and its air intake exactly on the
     /// stored position, with the sampler ID above it. The same entity serves the 3D review and the
     /// live AR view. Any other type gets the spec §24 marker: a dot at the anchor, a stem, a small
@@ -62,9 +62,10 @@ enum AnnotationMarkerFactory {
         let modelRig = Entity()
         modelRig.name = trueScaleModelName
         modelRig.orientation = root.orientation.inverse * simd_quatf(angle: plan.yawRadians, axis: SIMD3<Float>(0, 1, 0))
-        let raise = SIMD3<Float>(0, plan.raiseMeters, 0)
+        // The raise onto a surface, and on a wall the step back onto it, turned into the rig's frame.
+        let offset = simd_quatf(angle: plan.yawRadians, axis: SIMD3<Float>(0, 1, 0)).inverse.act(plan.drawnOffset)
         let model = SamplerModelFactory.makeEntity(for: description)
-        model.position = raise - description.intakePoint
+        model.position = offset - description.intakePoint
         modelRig.addChild(model)
         root.addChild(modelRig)
 
