@@ -312,6 +312,26 @@ What the camera shows while placing:
 
 - A flat green patch lies on each part of a table, desk, nightstand, dresser or other level furniture top (the same
   kinds of furniture as principle 9) where every rule passes. The patch with the most room is a little stronger.
+- Task 108 (build 98, the owner: "the green box was way above the table"): the green lies on the real top the iPad
+  measures, not on the scan's furniture box. RoomPlan's boxes are rough (in the owner's bathroom the vanity's box top
+  was 9 cm under the real counter). The scan still says which parts of a top pass; the height comes from live readings
+  of level surfaces over the top's own footprint, within 20 cm of the box top: the aim, a ray from the camera to a point
+  of the green in view, or a ray straight down over it (`MonitorSpotLiveTops`). The review of task 108 made it strict:
+  only readings over the green itself count (never over a sink or stove cut out of the top); three places at least
+  15 cm apart must agree within 2 cm, at least one of them a look of the green's own (the aim alone can rest on
+  anything); and the LOWEST such group is the top, because things stand on tops: a monitor riser, a stack of books or
+  the sensor itself never sets the height once the table round it is read. A group by a sink and under the box top is
+  its basin and is left out. The green is drawn 2 cm over the group's middle height and moves only when it moves by
+  1 cm. Until a top is measured its green isn't drawn, the aim gets no check mark over it, the line says "Finding the
+  best spot" and the see-through sensor on it is grey. A real top under 0.5 m or over 1.5 m is never green, whatever
+  its box says, and the guide moves on from a spot on it; when every top is refused the guide leads nowhere and says
+  "Set the sensor on a table or shelf, then tap Place Here", and the aim is judged as in a room without green. A top
+  whose real surface isn't found after 8 seconds with its green in view (a glass top, a box far off) is drawn on its
+  box as before, and the aim on the real surface over it is judged on that green. The marked spot on a top has nine
+  points to look at. A top is looked at until it is found and each of its points was read twice, then no more. When
+  the room's position is checked again, or the origin or the true floor shift changes, the readings start again. The
+  marked spot on the floor of a room with no tops stays where it is. The ring, the pin, the see-through sensor and
+  Place Here use the green's own height, the same number, never a single reading.
 - Only tops from 0.5 m up to 1.5 m count: a person holding the iPad sees those from above and can reach them. A
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).

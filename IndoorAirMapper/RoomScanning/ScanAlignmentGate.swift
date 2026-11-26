@@ -121,16 +121,41 @@ struct ScanAlignmentGate {
         var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry, rule: rule)
         // A pose that does not settle in its time is sampled anyway, and not waited for again.
         var waitsToSettle = true
+        // Task 108: the check samples while the pose settles and decides only once it has (`PositionCheckSequence
+        // .samplesWhileThePoseSettles`), keeping only the samples of the steady run it decides in.
+        let settleStarted = ProcessInfo.processInfo.systemUptime
+        var saidItSettles = false
+        var saidItSettled = false
         while canGoOn() {
-            if waitsToSettle, !sessionManager.isPoseSettled {
-                AppLog.record("ar", "position check waits for the pose to settle \(sessionManager.sessionDescription)")
-                waitsToSettle = await sessionManager.waitForSettledPose()
-                guard canGoOn() else { break }
-                attempt.waitedToSettle(until: ProcessInfo.processInfo.systemUptime)
-                continue
-            }
             let now = ProcessInfo.processInfo.systemUptime
+            if waitsToSettle, !sessionManager.isPoseSettled {
+                guard PositionCheckSequence.samplesWhileThePoseSettles else {
+                    AppLog.record("ar", "position check waits for the pose to settle \(sessionManager.sessionDescription)")
+                    waitsToSettle = await sessionManager.waitForSettledPose()
+                    guard canGoOn() else { break }
+                    attempt.waitedToSettle(until: ProcessInfo.processInfo.systemUptime)
+                    continue
+                }
+                if now - settleStarted >= PoseSettling.longestWaitSeconds {
+                    AppLog.record("ar", "pose did not settle within \(Int(PoseSettling.longestWaitSeconds)) s, the check decides anyway \(sessionManager.sessionDescription)")
+                    waitsToSettle = false
+                    // Review S4: from now on it samples whatever tracking says, as before task 108, so a last look
+                    // with tracking not normal doesn't leave it without a sample for the rest of the attempt.
+                    attempt.stopsFollowingTheSteadyRun(at: now)
+                } else if !saidItSettles {
+                    saidItSettles = true
+                    AppLog.record("ar", "position check samples while the pose settles \(sessionManager.sessionDescription)")
+                }
+            }
+            let settled = !waitsToSettle || sessionManager.isPoseSettled
+            if settled, saidItSettles, !saidItSettled {
+                saidItSettled = true
+                AppLog.record("ar", "pose settled: steady for \(String(format: "%.1f", sessionManager.poseSteadySeconds(at: now) ?? 0)) s, waited \(String(format: "%.1f", now - settleStarted)) s, samples=\(attempt.samples.count)")
+            }
             let restartsBefore = attempt.restarts
+            if waitsToSettle, PositionCheckSequence.samplesWhileThePoseSettles {
+                attempt.poseSteady(since: sessionManager.poseSteadyRunBegan, at: now)
+            }
             // A change of the frame since the last samples throws them away and starts over.
             attempt.add(liveSamples(), at: now, stamp: sessionManager.frameStamp)
             if attempt.restarts != restartsBefore {
@@ -142,14 +167,14 @@ struct ScanAlignmentGate {
             sessionManager.frameVerificationAsks(for: attempt.request(for: result))
             // When the samples show the room clearly, only in the wrong place, the frame is
             // put back onto the room model. That is a proposal until the check confirms it.
-            if attempt.shouldTryCorrection(for: result, at: now, isEnabled: sessionManager.putsFrameBack),
+            if attempt.shouldTryCorrection(for: result, at: now, isEnabled: sessionManager.putsFrameBack, poseSettled: settled),
                let correction = putFrameBack(by: attempt.samples, geometry: geometry) {
                 attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
                 sessionManager.frameVerificationAsks(for: attempt.request(for: result))
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
-            guard let outcome = attempt.outcome(of: result, at: now) else {
+            guard let outcome = attempt.outcome(of: result, at: now, poseSettled: settled) else {
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
