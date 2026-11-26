@@ -25,7 +25,39 @@ public enum VentPlateDrawingConstants {
 /// the plate is lifted so its back rests on the drawn surface, and slid out of any wall (or below the floor) it
 /// crosses, by no more than its own size. The saved place, the export and the airflow keep the vent's own pose.
 public enum VentPlateDrawing {
+    /// Review of task 103 (should-fix 1): the room as far as drawing vents is concerned, built once per scene. The
+    /// room's vent model walks a grid over the whole floor, so building it for every vent (twice, for the plate and its
+    /// label) made each scene build on the main thread slower in a big room with many vents.
+    public struct Room {
+        let geometry: RoomGeometry?
+        let model: VentRoomModel?
+
+        public init(geometry: RoomGeometry?) {
+            self.geometry = geometry
+            model = VentRoomModel(geometry: geometry)
+        }
+    }
+
+    /// Where a vent's plate is drawn and where its label stands, from one look at the room.
+    public struct Drawn: Equatable, Sendable {
+        public var transform: SpatialTransform
+        /// See `labelAnchor(for:geometry:)`.
+        public var labelAnchor: SIMD3<Float>
+    }
+
+    public static func drawn(for vent: HVACAnnotation, in room: Room) -> Drawn {
+        let transform = transform(for: vent, geometry: room.geometry, model: room.model)
+        let matrix = transform.simdMatrix
+        let middle = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+        let top = corners(matrix, size: plateSize(of: vent)).map(\.y).max() ?? middle.y
+        return Drawn(transform: transform, labelAnchor: SIMD3(middle.x, top, middle.z))
+    }
+
     public static func transform(for vent: HVACAnnotation, geometry: RoomGeometry?) -> SpatialTransform {
+        drawn(for: vent, in: Room(geometry: geometry)).transform
+    }
+
+    private static func transform(for vent: HVACAnnotation, geometry: RoomGeometry?, model: VentRoomModel?) -> SpatialTransform {
         let drawn = VentSurfaceSnap.drawnTransform(for: vent, geometry: geometry)
         // Off every surface (or without a room model) the plate is drawn where it was saved, as before.
         guard let geometry,
@@ -44,7 +76,6 @@ public enum VentPlateDrawing {
         if behind > 0 { move(&matrix, by: flat.normal * behind) }
 
         // Out of a wall (or the floor) it runs into, sliding in its own plane.
-        let model = VentRoomModel(geometry: geometry)
         let plateNormal = simd_normalize(SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z))
         let limit = max(size.x, size.y) + VentPlateDrawingConstants.slideMarginMeters
         for _ in 0..<3 {
@@ -90,10 +121,7 @@ public enum VentPlateDrawing {
     /// (a wall vent's top edge, a floor or ceiling vent's upper face), so the label sits on its own plate in every
     /// view instead of on the saved point or the plate's middle.
     public static func labelAnchor(for vent: HVACAnnotation, geometry: RoomGeometry?) -> SIMD3<Float> {
-        let matrix = transform(for: vent, geometry: geometry).simdMatrix
-        let middle = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
-        let top = corners(matrix, size: plateSize(of: vent)).map(\.y).max() ?? middle.y
-        return SIMD3(middle.x, top, middle.z)
+        drawn(for: vent, in: Room(geometry: geometry)).labelAnchor
     }
 
     /// The label's middle above `labelAnchor`, in the units of the label's screen-scaled group (at scale 1 a label's

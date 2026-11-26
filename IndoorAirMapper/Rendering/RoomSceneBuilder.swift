@@ -56,8 +56,10 @@ enum RoomSceneBuilder {
         for sampler in annotations.samplers {
             categories["samplers"]?.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, geometry: geometry))
         }
+        // Review of task 103 (should-fix 1): the room's vent model once for every vent, not twice per vent.
+        let ventRoom = VentPlateDrawing.Room(geometry: geometry)
         for hvac in annotations.hvac {
-            categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, roomGeometry: geometry))
+            categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, room: ventRoom))
         }
         for (index, spot) in co2Sensors.enumerated() {
             categories["co2Sensors"]?.addChild(AnnotationMarkerFactory.co2SensorMarker(at: spot.position.simd, spotIndex: index))

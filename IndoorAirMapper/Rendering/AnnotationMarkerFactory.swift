@@ -152,8 +152,11 @@ enum AnnotationMarkerFactory {
     /// colored by type, with a type label a little way along the normal (local +Z, into the room).
     /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`), and task 103:
     /// wholly in front of that surface and out of any wall it runs into (`VentPlateDrawing`), so a kept vent always shows.
-    static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil) -> Entity {
-        let drawn = VentPlateDrawing.transform(for: hvac, geometry: roomGeometry).simdMatrix
+    /// Review of task 103 (should-fix 1): `room` is built once per scene (`RoomSceneBuilder`), and the plate and its
+    /// label come from one look at it.
+    static func hvacMarker(for hvac: HVACAnnotation, room: VentPlateDrawing.Room = VentPlateDrawing.Room(geometry: nil)) -> Entity {
+        let plan = VentPlateDrawing.drawn(for: hvac, in: room)
+        let drawn = plan.transform.simdMatrix
         let root = placedRoot(name: hvac.id.uuidString, matrix: drawn)
         let isSizeRecorded = VentPlateDrawing.hasRecordedSize(hvac)
         let size = VentPlateDrawing.plateSize(of: hvac)
@@ -177,7 +180,7 @@ enum AnnotationMarkerFactory {
         // Task 103: the label stands on the drawn plate's highest point (`VentPlateDrawing.labelAnchor`) and its
         // bottom stays a few points above it at any zoom, so it sits on its own vent in every view.
         let rig = uprightRig(in: root)
-        let anchor = drawn.inverse * SIMD4<Float>(VentPlateDrawing.labelAnchor(for: hvac, geometry: roomGeometry), 1)
+        let anchor = drawn.inverse * SIMD4<Float>(plan.labelAnchor, 1)
         rig.position = SIMD3<Float>(anchor.x, anchor.y, anchor.z)
         let head = screenScaledGroup(in: rig)
         // On top of the room, so furniture and walls never cut it.

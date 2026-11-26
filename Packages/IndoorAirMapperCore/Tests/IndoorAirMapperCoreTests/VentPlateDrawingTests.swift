@@ -177,6 +177,38 @@ final class VentPlateDrawingTests: XCTestCase {
         }
     }
 
+    // MARK: One look at the room for every vent (review of task 103, should-fix 1)
+
+    /// A scene builds the room's vent model once and draws every vent from it: each plate and its label land exactly
+    /// where drawing that vent alone puts them.
+    func testOneLookAtTheRoomDrawsEveryVentAsDrawingItAloneDoes() throws {
+        let geometry = try room()
+        let shared = VentPlateDrawing.Room(geometry: geometry)
+        let tilt = simd_quatf(angle: 30 * .pi / 180, axis: northward)
+        let vents = [
+            try wallFootRegister(),
+            try vent(at: world(SIMD2(0.3, 0.2), y: floorY), normal: SIMD3(0, 1, 0), along: northward),
+            try vent(at: eastWallPoint + SIMD3(0, 1.6, 0) - northward * 0.4, normal: westward, along: northward, width: 0.6, height: 0.3),
+            try vent(at: eastWallPoint + SIMD3(0, 0.03, 0), normal: westward, along: northward, width: 0.3, height: 0.12),
+            try vent(at: eastWallPoint + SIMD3(0, 1.2, 0) - northward * (1.5 - 0.25), normal: westward, along: northward, width: 0.6, height: 0.3),
+            try vent(at: world(SIMD2(0, 0), y: floorY + 1.4), normal: SIMD3(0, 1, 0), along: northward),
+            try vent(at: eastWallPoint + SIMD3(0, 1.4, 0), normal: tilt.act(westward), along: northward, width: 0.4, height: 0.2),
+        ]
+        for vent in vents {
+            let drawn = VentPlateDrawing.drawn(for: vent, in: shared)
+            XCTAssertEqual(drawn.transform, VentPlateDrawing.transform(for: vent, geometry: geometry))
+            XCTAssertEqual(drawn.labelAnchor, VentPlateDrawing.labelAnchor(for: vent, geometry: geometry))
+        }
+        let demo = DemoClassroom.make(now: date)
+        let demoRoom = VentPlateDrawing.Room(geometry: demo.geometry)
+        for vent in demo.annotations.hvac {
+            XCTAssertEqual(VentPlateDrawing.drawn(for: vent, in: demoRoom).transform, VentPlateDrawing.transform(for: vent, geometry: demo.geometry))
+        }
+        // Without a room model every plate is drawn where it was saved, as before.
+        let register = try wallFootRegister()
+        XCTAssertEqual(VentPlateDrawing.drawn(for: register, in: VentPlateDrawing.Room(geometry: nil)).transform, register.transform)
+    }
+
     // MARK: The label stands on its own drawn plate (task 103)
 
     /// The register at the foot of the wall: its label stands over the drawn plate's middle (in the room, not behind
