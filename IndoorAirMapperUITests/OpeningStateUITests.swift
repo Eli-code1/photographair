@@ -229,4 +229,41 @@ final class OpeningStateUITests: XCTestCase {
         XCTAssertTrue(drawn(in: app).hasPrefix("closed leaf=0"), drawn(in: app))
         screenshot("04-door1-drawn-closed")
     }
+
+    /// Review of task 103 (minor 5): with Door 1 answered on its own, changing the room's answer for all doors asks
+    /// whether Door 1 changes too, and on an iPad the question pops up from the Doors answer row, not from the middle
+    /// of the screen. All Doors then draws Door 1 with the room's answer.
+    func testTheAllDoorsQuestionPopsUpFromTheDoorsAnswer() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject"]
+        app.launch()
+        openReview(in: app)
+        setDoor1("open", in: app)
+        element("opening.done", in: app).tap()
+        XCTAssertTrue(drawn(in: app).hasPrefix("open leaf=80"), drawn(in: app))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 5), "back on the room screen")
+
+        let choices = element("room.doorQuestion.choices", in: app)
+        for _ in 0..<6 {
+            guard !(choices.exists && choices.isHittable) else { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(choices.waitUntilExists(timeout: 5))
+        choices.buttons["Partly Open"].tap()
+        let all = element("room.changes.roomAnswer.all", in: app)
+        XCTAssertTrue(all.waitUntilExists(timeout: 10), "the room asks about Door 1")
+        screenshot("05-all-doors-question", keep: true)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let row = element("room.doorQuestion", in: app).frame.union(choices.frame)
+            let gap = max(0, max(row.minY - all.frame.maxY, all.frame.minY - row.maxY))
+            XCTAssertLessThan(gap, 320, "pops up from the Doors answer: row \(row), button \(all.frame)")
+        }
+        all.tap()
+
+        openReview(in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value BEGINSWITH %@", "partiallyOpen"), on: doorRow(in: app), timeout: 10),
+                      "Door 1 takes the room's answer: \(drawn(in: app))")
+    }
 }

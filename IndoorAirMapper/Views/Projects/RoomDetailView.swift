@@ -197,14 +197,10 @@ struct RoomDetailView: View {
             }
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
-                RoomMetadataFields(values: Binding.pending($values, current: current), location: location,
+                RoomMetadataFields(projectID: projectID, roomID: roomID, values: Binding.pending($values, current: current), location: location,
                                    offersTurnOnLocation: TurnOnLocationRule.offers(savedLocation: location, permission: locationPermission, mode: RoomLocationRecorder.shared.launchMode))
             }
         }
-        // Task 103 (the owner): no History row; the question about doors and windows with their own answer stays.
-        .modifier(RoomAnswerQuestions(projectID: projectID, roomID: roomID, doorState: values?.doorState, windowState: values?.windowState) { target, value in
-            values?.apply(roomWideValue: value, for: target)
-        })
         .navigationTitle(values?.name ?? "")
         .overlay(alignment: .topLeading) { pictureBookReadout }
         .watchesPictureChecks(ofRoomAt: tasks.showsPictureCheck ? roomDirectory : nil, refresh: picturesWaiting, state: $pictureChecks)
@@ -663,6 +659,8 @@ struct RoomDetailView: View {
 }
 
 private struct RoomMetadataFields: View {
+    let projectID: UUID
+    let roomID: UUID
     @Binding var values: RoomMetadataFormValues
     var location: RoomLocation?
     /// Task b116: the person said no to the location question and the room has none.
@@ -714,8 +712,17 @@ private struct RoomMetadataFields: View {
         }
 
         Section {
+            // Task 103 (the owner): no History row; the question about doors and windows with their own answer stays.
+            // Review of task 103 (minor 5): each question is attached to its own answer row, so on an iPad it pops up
+            // from the Doors or Windows answer just changed, not from the middle of the screen.
             statePicker(RoomMetadataForm.doorQuestion, identifier: "room.doorQuestion", selection: $values.doorState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
+                .modifier(RoomAnswerQuestions(projectID: projectID, roomID: roomID, doorState: values.doorState, windowState: nil) { target, value in
+                    values.apply(roomWideValue: value, for: target)
+                })
             statePicker(RoomMetadataForm.windowQuestion, identifier: "room.windowQuestion", selection: $values.windowState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
+                .modifier(RoomAnswerQuestions(projectID: projectID, roomID: roomID, doorState: nil, windowState: values.windowState) { target, value in
+                    values.apply(roomWideValue: value, for: target)
+                })
             statePicker(RoomMetadataForm.hvacQuestion, identifier: "room.hvacQuestion", selection: $values.hvacOperatingState, options: RoomMetadataForm.hvacChoices, title: RoomMetadataForm.title(for:))
         } header: {
             // Design batch B (E14): no footer; "Not sure" covers what the iPad cannot tell.
