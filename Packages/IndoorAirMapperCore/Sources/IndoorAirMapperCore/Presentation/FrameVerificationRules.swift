@@ -197,6 +197,9 @@ public struct FrameVerificationAttempt: Sendable {
     /// When the attempt last started over.
     public private(set) var startedAt: TimeInterval
     public let firstStartedAt: TimeInterval
+    /// What the longest attempt (`longestAttemptSeconds`) counts from: the start, or the last take-back of a come
+    /// back's correction, after which the check of the frame as it was has its full time (review of task 110, minor 3).
+    public private(set) var longestFrom: TimeInterval
     public private(set) var restarts = 0
     /// Camera frames that had depth since the attempt last started over.
     public private(set) var framesWithDepth = 0
@@ -217,6 +220,7 @@ public struct FrameVerificationAttempt: Sendable {
         self.stamp = stamp
         startedAt = time
         firstStartedAt = time
+        longestFrom = time
     }
 
     /// Task 80: the check waited for the pose to settle (`PoseSettling`) before it took its
@@ -360,8 +364,8 @@ public struct FrameVerificationAttempt: Sendable {
     }
 
     /// Task 110: a come back's correction that was not confirmed in its time was taken back, and
-    /// the check goes on as the check of the frame as it was, with its full time. No second
-    /// correction in this attempt.
+    /// the check goes on as the check of the frame as it was, with its full time: its 10 s and the
+    /// longest attempt both count from now. No second correction in this attempt.
     public mutating func correctionWasTakenBack(at time: TimeInterval) {
         pendingCorrection = nil
         viewsOfTheEstimate = []
@@ -369,6 +373,7 @@ public struct FrameVerificationAttempt: Sendable {
         samples = []
         framesWithDepth = 0
         startedAt = time
+        longestFrom = time
     }
 
     /// Views a few degrees apart count once: comparing every new view with every sample's view
@@ -392,7 +397,7 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 108: while the pose still settles (`poseSettled` false) nothing is decided, only the longest attempt ends.
     public func outcome(of result: ScanAlignmentResult, at time: TimeInterval, poseSettled: Bool = true) -> FrameVerificationOutcome? {
         guard poseSettled else {
-            return time - firstStartedAt >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
+            return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }
         let elapsed = time - startedAt
         if pendingCorrection != nil {
@@ -406,7 +411,7 @@ public struct FrameVerificationAttempt: Sendable {
         case .passed, .failed:
             return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth, result: result)
         case .keepSampling:
-            return time - firstStartedAt >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
+            return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }
     }
 }

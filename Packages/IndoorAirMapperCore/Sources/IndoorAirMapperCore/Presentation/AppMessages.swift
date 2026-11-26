@@ -618,7 +618,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateCornerOffer: return [CornerLineUpTexts.offer]
         case .annotateTapTheCorners: return [CornerLineUpTexts.firstCorner, CornerLineUpTexts.secondCorner, CornerLineUpTexts.gettingReady, CornerLineUpTexts.checking]
         case .annotateCornersAgain:
-            return [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading].map(CornerLineUpTexts.refused)
+            return [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomModelUnreadable]
+                .map(CornerLineUpTexts.refused)
         case .annotateCornersNotPossible: return [CornerLineUpTexts.refused(.roomHasTooFewCorners)]
         case .annotateCornersCheckFailed: return [CornerLineUpTexts.checkFailed]
 

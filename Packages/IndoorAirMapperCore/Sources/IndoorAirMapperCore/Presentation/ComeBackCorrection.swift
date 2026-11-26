@@ -28,6 +28,12 @@ public enum ComeBackCorrection {
         case cannotTell
         /// More than 30 cm or 5 degrees.
         case outsideTheLimits
+        /// The session refused to move the origin at that moment (the camera stalled, the frame was being put back
+        /// onto the marker): nothing was applied (review of task 110, minor 2).
+        case sessionNotReady
+        /// The check passes by its ordinary rule on the samples of the settle already: a correction would only make it
+        /// wait for a turn or for its time (the review's observation). The size stays in the detail, for the numbers.
+        case passesWithoutIt
     }
 
     public enum Decision: Equatable, Sendable {
@@ -41,7 +47,7 @@ public enum ComeBackCorrection {
     }
 
     public static func decision(
-        estimate: FrameCorrectionEstimate, isComeBack: Bool, isEnabled: Bool, correctionsSoFar: Int
+        estimate: FrameCorrectionEstimate, isComeBack: Bool, isEnabled: Bool, correctionsSoFar: Int, checkPassesWithoutIt: Bool = false
     ) -> Decision {
         guard isEnabled else { return .none(.switchedOff, detail: "") }
         guard isComeBack else { return .none(.notAComeBack, detail: "") }
@@ -55,8 +61,17 @@ public enum ComeBackCorrection {
             guard isWithinTheLimits(correction) else {
                 return .none(.outsideTheLimits, detail: sizeText(correction))
             }
+            guard !checkPassesWithoutIt else {
+                return .none(.passesWithoutIt, detail: sizeText(correction))
+            }
             return .apply(correction)
         }
+    }
+
+    /// What was really decided once the session was asked to move the origin: a correction it refused was not applied.
+    public static func decision(_ decision: Decision, afterTheOriginMoved moved: Bool) -> Decision {
+        guard case .apply(let correction) = decision, !moved else { return decision }
+        return .none(.sessionNotReady, detail: sizeText(correction))
     }
 
     public static func isWithinTheLimits(_ correction: FrameCorrection) -> Bool {
@@ -155,5 +170,39 @@ public struct ComeBackMeasures: Equatable, Sendable {
         }
         return "come back measures: placingOpened=\(seconds(placingOpenedAfterSeconds)) s found=\(roomWasFound) "
             + "foundAfter=\(seconds(foundAfterSeconds)) s \(fix) corners=\(corners.rawValue)"
+    }
+}
+
+/// Review of task 110, minor 7: the recorder's and the self test's lines when the room is in the session again. After
+/// Line Up by Corners the marker was set on the origin the corners gave, so those lines say the corners set the room
+/// (not the saved map), and count from Line Up by Corners with the time since the come back began beside it.
+public enum ComeBackRecordLines {
+    private static func seconds(_ value: TimeInterval) -> String {
+        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    public static func markerSeen(byCorners: Bool, seconds value: TimeInterval, tracking: String) -> String {
+        byCorners
+            ? "corner line up: the marker set on the corners' origin is in the session after \(seconds(value)) s since Line Up by Corners, tracking \(tracking)"
+            : "come back: the marker of the map is in the session after \(seconds(value)) s, tracking \(tracking)"
+    }
+
+    public static func roomFound(
+        byCorners: Bool, seconds value: TimeInterval, secondsSinceTheComeBackBegan: TimeInterval?, trackingOnTheWay: String, markerOff: String
+    ) -> String {
+        guard byCorners else {
+            return "come back: ROOM FOUND after \(seconds(value)) s, tracking on the way \(trackingOnTheWay), marker off the origin by \(markerOff)"
+        }
+        return "corner line up: the room is set from the corners after \(seconds(value)) s since Line Up by Corners, "
+            + "\(secondsSinceTheComeBackBegan.map(seconds) ?? "unknown") s since the come back began, "
+            + "tracking on the way \(trackingOnTheWay), marker off the origin by \(markerOff)"
+    }
+
+    public static func selfTest(byCorners: Bool, seconds value: TimeInterval, secondsSinceTheComeBackBegan: TimeInterval?, trackingOnTheWay: String) -> String {
+        guard byCorners else {
+            return "comeBack found afterSeconds=\(seconds(value)) trackingOnTheWay=\(trackingOnTheWay)"
+        }
+        return "comeBack set by corners afterSeconds=\(seconds(value)) sinceComeBackSeconds=\(secondsSinceTheComeBackBegan.map(seconds) ?? "none") "
+            + "trackingOnTheWay=\(trackingOnTheWay)"
     }
 }

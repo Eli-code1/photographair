@@ -97,7 +97,13 @@ public enum CornerLineUp {
         case tooLittleSeen
         case noFloorReading
         case roomHasTooFewCorners
+        /// The saved room model couldn't be read (review of task 110, minor 6).
+        case roomModelUnreadable
     }
+
+    /// The taps fit, but the session refused to move the origin at that moment (the iPad wasn't sure where it was, or
+    /// the camera stalled). The corners were fine, so the line asks for a look at the walls (review of task 110, minor 5).
+    public static let refusalWhenTheSessionIsNotReady: Refusal = .tooLittleSeen
 
     public enum Outcome: Equatable, Sendable {
         /// `correction` takes the numbers of the session to the numbers of the scan, as a
@@ -238,6 +244,7 @@ public enum CornerLineUpTexts {
         case .tooLittleSeen: return "Look at the walls for a moment, then tap two corners again."
         case .noFloorReading: return "Tap right where the walls meet the floor."
         case .roomHasTooFewCorners: return "This room's scan has too few corners to line it up. Find the room by looking around, or place in Review in 3D."
+        case .roomModelUnreadable: return "The iPad couldn't open this room's scan just now. Tap two corners again, or find the room by looking around."
         }
     }
 
@@ -246,7 +253,7 @@ public enum CornerLineUpTexts {
 
     public static func kind(of refusal: CornerLineUp.Refusal) -> MessageKind {
         switch refusal {
-        case .tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading:
+        case .tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomModelUnreadable:
             return AppMessage.annotateCornersAgain.kind
         case .roomHasTooFewCorners:
             return AppMessage.annotateCornersNotPossible.kind
@@ -255,7 +262,8 @@ public enum CornerLineUpTexts {
 
     public static var every: [String] {
         [offer, offerButton, firstCorner, secondCorner, gettingReady, checking, tryAgainButton, findTheRoomButton, checkFailed]
-            + [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomHasTooFewCorners].map(refused)
+            + [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomHasTooFewCorners, .roomModelUnreadable]
+                .map(refused)
     }
 }
 
@@ -303,19 +311,24 @@ public enum CornerLineUpPhase: Equatable, Sendable {
     public var buttons: [CornerLineUpButton] {
         switch self {
         case .checkFailed: return [.tapCornersAgain, .findTheRoom]
-        case .liningUp: return []
+        // Review of task 110, minor 4: the corners may never be called set (the iPad stays unsure where it is), so
+        // the person can always go back to finding the room.
+        case .liningUp: return [.findTheRoom]
+        // Minor 6: the line names Review in 3D, so its button is on the banner too.
+        case .refused(.roomHasTooFewCorners): return [.findTheRoom, .openReview]
         case .gettingReady, .firstCorner, .secondCorner, .refused: return [.findTheRoom]
         }
     }
 }
 
 public enum CornerLineUpButton: String, Equatable, Sendable, CaseIterable {
-    case tapCornersAgain, findTheRoom
+    case tapCornersAgain, findTheRoom, openReview
 
     public var title: String {
         switch self {
         case .tapCornersAgain: return CornerLineUpTexts.tryAgainButton
         case .findTheRoom: return CornerLineUpTexts.findTheRoomButton
+        case .openReview: return AnnotateFramePresentation.openReviewTitle
         }
     }
 }

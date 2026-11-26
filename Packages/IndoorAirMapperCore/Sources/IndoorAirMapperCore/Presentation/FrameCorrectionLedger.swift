@@ -25,7 +25,18 @@ public struct FrameCorrectionLedger: Equatable, Sendable {
     /// True once the marker was set on the origin as the last correction left it.
     public private(set) var markerIsOnTheCorrectedOrigin = false
 
-    public init() {}
+    /// The frame this ledger belongs to (`scanGeneration`). Every run that starts a new frame (a scan, a come back,
+    /// Find the Room, Line Up by Corners) starts a new ledger, and the run throws away whatever the origin carried.
+    public let generation: Int
+
+    public init(generation: Int = 0) {
+        self.generation = generation
+    }
+
+    /// True when a correction made under `generation` belongs to this frame.
+    public func isOfTheFrame(_ generation: Int) -> Bool {
+        generation == self.generation
+    }
 
     public enum TakeBack: Equatable, Sendable {
         case nothingOwed
@@ -52,6 +63,17 @@ public struct FrameCorrectionLedger: Equatable, Sendable {
     /// The check after `correction` did not confirm it, and the take-back was refused.
     public mutating func mustTakeBack(_ correction: FrameCorrection) {
         owed = correction
+    }
+
+    /// The same, for a correction made under `generation`. Review of task 110, should-fix 1: a check that ends after a
+    /// new frame began (Find the Room during its sleep) never makes its correction owed in the new frame, since the run
+    /// that began it threw that correction away; taking it back there would move a frame it never moved. Returns
+    /// whether it is owed.
+    @discardableResult
+    public mutating func mustTakeBack(_ correction: FrameCorrection, madeInGeneration: Int) -> Bool {
+        guard isOfTheFrame(madeInGeneration) else { return false }
+        owed = correction
+        return true
     }
 
     public mutating func tookBack() {
