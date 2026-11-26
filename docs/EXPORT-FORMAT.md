@@ -583,6 +583,11 @@ room had a reading. Only in a room where that was done. The room's next Start a 
 chosen, and the reading keeps it in its own `placement` as any spot placed with the camera. The file stays as it was
 afterwards, with the reading that started from it, so the spot stays known whatever happens to that reading.
 
+Task 117: a spot counts for 24 hours after Place Here. After that the Start a Reading sheet opens as if nothing was
+placed, so the person places the sensor again, and the file stays (it is never deleted) with `notUsedBecause` and
+`notUsedAt` saying it was not used. A spot of an earlier scan is not marked: it was replaced, not too old. A spot
+older than 24 hours with neither key was simply not read again on the iPad (the room's screen was not opened since).
+
 | Key | Meaning |
 |---|---|
 | `schemaVersion` | 1. |
@@ -591,6 +596,8 @@ afterwards, with the reading that started from it, so the spot stays known whate
 | `scanCapturedAt` | `capturedAt` of the scan it was placed in (`room-geometry.json`). A spot whose scan is no longer the room's (the room was scanned again) is never offered to a reading. |
 | `readingID` | The `id` in `co2-sessions.json` of the reading whose sheet opened with this spot; absent until one did. |
 | `readingKeptIt` | `true` when that reading kept this spot, `false` when the person placed it again or chose Not placed; absent with `readingID`. |
+| `notUsedBecause` | Task 117. Why the spot was never used, set the first time the room's screen or CO2 page read it after that: `"tooOld"` (placed more than 24 hours before) or `"placedTimeUnknown"` (no `placedAt`, or the iPad's clock was set back more than a minute before it). Absent while the spot counts, and absent when a reading started from it. |
+| `notUsedAt` | When that was found, ISO 8601, whole seconds; absent with `notUsedBecause`. |
 
 ### `room-geometry.json`
 
