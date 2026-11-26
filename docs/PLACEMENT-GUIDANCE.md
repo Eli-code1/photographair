@@ -309,6 +309,16 @@ again. The spot needs no camera to be used, so the sheet opens placed with it ev
 the camera; only Place Again, which opens the camera, is off there (`CO2StartSheetPlace`). Saving the spot tells sync
 the room changed.
 
+Task 117 (the owner: a couple of days between placing and starting, and the person should place it again): a spot from
+the scan counts for 24 hours after Place Here (`CO2SensorSpotFromTheScan.usableSeconds`, up to and including 24 hours,
+by the iPad's own clock). After that the Start a Reading sheet opens as if nothing was placed: Place with the Camera,
+nothing checked, no height. The same holds when its age can't be told: the file has no `placedAt`, or the clock was set
+back more than a minute before it (`clockSlackSeconds`). The file is never deleted: the first time the room's model
+reads it past the limit, it is marked `notUsedBecause` (`tooOld` or `placedTimeUnknown`) and `notUsedAt`, so the
+export says why it wasn't used, and it is never offered again even if the clock comes back. Sync is told the room
+changed. The sheet asks again as it opens, so a page left open past the 24 hours doesn't offer it either. No new text:
+where the CO2 page can't place with the camera, the sheet shows what it shows in a room with no spot.
+
 | Rule | Value | Where it comes from |
 |---|---|---|
 | Height above the floor | 0.5 to 2.2 m | The sources favour head height, but a closed room's CO2 mixes within minutes, and a table is where a sensor really sits. The top is the 2.2 m wall spot (Honan et al. 2026). The floor and low shelves still fail. |
