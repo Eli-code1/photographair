@@ -163,7 +163,7 @@ If anything above fails, or behaves unexpectedly, please include:
 
 ## Review Pictures (pictures upload to LabKey only after a person's look)
 - [ ] After a scan with Save scan pictures on, the room shows "Review pictures before uploading to LabKey" (or "before sharing" with uploads off) while pictures wait.
-- [ ] Review Pictures opens with its marks on; a picture with a person, a badge, papers or a screen in it is marked "Stays on this iPad". The iPad checks every waiting picture; any it didn't finish stays, with the line saying so.
+- [ ] Review Pictures opens with its marks on; a picture with a person, a badge, papers or a screen in it is marked "Stays on this iPad". The iPad checks every waiting picture; any it didn't finish is marked for upload like the other pictures it didn't flag (the owner's decision of 2026-11-25), with the line saying so.
 - [ ] A tap changes a mark, the larger preview has Keep on This iPad and Allow Upload to LabKey, and Done saves the marks. A picture marked to stay never shows up at the lab or in an export.
 - [ ] Leave the room and come back: the marks are as you left them, and the card goes once nothing waits.
 
