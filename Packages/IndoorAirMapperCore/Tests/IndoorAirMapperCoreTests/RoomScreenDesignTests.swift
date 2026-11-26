@@ -2,8 +2,8 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Design batch B, point 2 (review D, rank 7): the room screen. The big button alone at the
-/// top, the rows under it, labelled Name and Number, no explanatory footers, one History row,
-/// no "End AR Session", no dataset counts, the line about an iPad that cannot scan once.
+/// top, the rows under it, labelled Name and Number, no explanatory footers, no History row
+/// (task 103), no "End AR Session", no dataset counts, the line about an iPad that cannot scan once.
 final class RoomScreenDesignTests: XCTestCase {
     private func layout(scanned: Bool, offers: Bool = false, lists: Bool = true) -> RoomActionsLayout {
         RoomFirstButtonRule.layout(isScanned: scanned, offersAnnotateInAR: offers, listsCandidates: lists)

@@ -1,8 +1,8 @@
 import XCTest
 
 /// Design batch B, point 2 (review D, rank 7): the room screen. The big button alone at the
-/// top, plain rows under it, labelled Name and Number, no explanatory footer, one History row,
-/// no "End AR Session", no dataset counts, and the line about an iPad that cannot scan once.
+/// top, plain rows under it, labelled Name and Number, no explanatory footer, no History row
+/// (task 103), no "End AR Session", no dataset counts, and the line about an iPad that cannot scan once.
 /// Screenshots go to DESIGN_B_SCREENSHOT_DIR when it is set (TEST_RUNNER_ in front of it on the
 /// command line), and are always attached.
 @MainActor

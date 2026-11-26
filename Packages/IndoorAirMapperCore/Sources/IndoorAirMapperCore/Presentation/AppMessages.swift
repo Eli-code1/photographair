@@ -107,7 +107,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case projectsWords, roomWords, annotationWords, reviewWords, ventListWords, settingsWords
     // Design B: the scan complete screen in three lines.
     case scanCompleteLines
-    // Design B: the room screen's labels and History row.
+    // Design B: the room screen's labels (task 103: no History row any more).
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
@@ -453,7 +453,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     /// has a name or a number in it, an example of it.
     public var texts: [String] {
         switch self {
-        // Audit CO2UI-17: the History page's errors and its correction footer.
+        // Audit CO2UI-17. Task 103: only the error of the answer for all doors or windows is left (no History page).
         case .roomChangesNotSaved: return RoomChangesText.errorTexts
         // Audit PRES-12.
         case .reviewTapMissed: return [PlacementTargetMiss.nothingHit, .outsideTheWalls, .noTopThere].map(\.message)

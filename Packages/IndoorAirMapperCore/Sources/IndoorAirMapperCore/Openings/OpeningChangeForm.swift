@@ -1,6 +1,7 @@
 import Foundation
 
-/// Something a change can be recorded for in the room screen's "Add a Change" form.
+/// Something a change can be recorded for, in what was the room screen's "Add a Change" form. Task 103 removed that
+/// form with the History page, so no screen uses this now; it is left for a later cleanup.
 public struct OpeningChangeTargetOption: Identifiable, Hashable, Sendable {
     public var target: OpeningLogTarget
     public var name: String
