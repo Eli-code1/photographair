@@ -49,4 +49,10 @@ final class AnnotateCloseRuleTests: XCTestCase {
         XCTAssertEqual(AnnotateCloseRule.actions(isRoomActive: false), [])
         XCTAssertFalse(AnnotateCloseRule.Action.allCases.map(\.rawValue).contains { $0.lowercased().contains("pause") })
     }
+
+    /// Task 111: the CO2 sensor placed from the Room Scanned screen, which shows again: its vent search goes on.
+    func testPlacingTheCO2SensorFromTheRoomScannedScreenLeavesItsVentSearchOn() {
+        XCTAssertEqual(AnnotateCloseRule.actions(isRoomActive: true, returnsToTheScan: true), [])
+        XCTAssertEqual(AnnotateCloseRule.actions(isRoomActive: true, returnsToTheScan: false), [.stopCandidateDetection])
+    }
 }

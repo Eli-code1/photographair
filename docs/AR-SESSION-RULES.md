@@ -259,6 +259,7 @@ when we are not on it. Since the scan saves its map (task 53), the saved map is 
 | Event | What happens to the session of the room |
 |---|---|
 | "Later" on the scan complete screen | ended, the camera stops |
+| Task 111: the CO2 sensor placed (or Cancel) from "Place the CO2 Sensor Now" on the scan complete screen | kept (`co2PlacingClosedBackToTheScan`): the scan complete screen shows again, a camera screen of the same session. Nothing runs, pauses or resets the session; the vent search of that screen goes on (`AnnotateCloseRule`); the map is not taken again on that close (the watch for a better map of the scan goes on). The camera view made for placing stays with the room (rule 3a), and Place Samplers and Vents shows it again |
 | The annotation screen is closed ("Done", "Open Review in 3D", "Scan Again") | ended, the camera stops |
 | The annotation screen is closed before the room was found (a come back) | ended |
 | Another screen covers the room screen (Review in 3D) | kept (there is nothing to keep: no camera screen leaves a session behind) |

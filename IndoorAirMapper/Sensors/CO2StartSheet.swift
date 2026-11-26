@@ -18,6 +18,11 @@ struct CO2StartSheet: View {
     @State private var isPlacingWithCamera = false
     /// Placing with the camera couldn't happen on the last try.
     @State private var couldNotPlace = false
+    /// Task 111: the spot placed on the Room Scanned screen that this sheet opened with.
+    @State private var offeredSpot: CO2SensorSpotFromTheScan?
+    /// Review of task 111: Not placed was chosen by the sheet itself (the camera can't place), not by the person, so a
+    /// spot from the scan that arrives a moment later still takes its place.
+    @State private var placeIsTheSheets = false
 
     private var sensor: CO2SensorInRange? {
         model.sensorsInRange.first { $0.id == sensorID }
@@ -70,7 +75,7 @@ struct CO2StartSheet: View {
                         // Build 87: the one kind of sensor the app reads, where the sensor is chosen.
                         Text(CO2SensorText.supportedSensors)
                             .accessibilityIdentifier("co2.start.supportedSensors")
-                        if !canPlaceWithCamera {
+                        if CO2StartSheetPlace.showsNeedsScanLine(canPlaceWithCamera: canPlaceWithCamera, hasSpotFromTheScan: offeredSpot != nil) {
                             Text(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: model.roomVolume != nil))
                                 .accessibilityIdentifier("co2.start.placeNeedsScan")
                         }
@@ -83,8 +88,9 @@ struct CO2StartSheet: View {
                             .plainLine()
                     }
                 }
-                // Without a scan there's nothing to choose: the sensor is Not placed by itself.
-                if canPlaceWithCamera {
+                // Without a scan there's nothing to choose: the sensor is Not placed by itself. Review of task 111: a
+                // spot placed at the end of the scan is shown even where the camera can't place; only Place Again needs it.
+                if CO2StartSheetPlace.showsPlaceRows(canPlaceWithCamera: canPlaceWithCamera, hasSpotFromTheScan: offeredSpot != nil) {
                     placeSection
                 }
                 Section {
@@ -131,9 +137,14 @@ struct CO2StartSheet: View {
                     place = .placed(CodableVector3(x: 1, y: 0.8, z: -2))
                 }
                 #endif
-                if !canPlaceWithCamera, place == .undecided { place = .notPlaced }
+                takeTheSpotFromTheScan()
+                if !canPlaceWithCamera, place == .undecided {
+                    place = .notPlaced
+                    placeIsTheSheets = true
+                }
                 chooseTheLastSensor()
             }
+            .onChange(of: model.spotFromTheScan) { takeTheSpotFromTheScan() }
             // It may be heard a moment after the sheet opens.
             .onChange(of: model.sensorsInRange.map(\.id)) { chooseTheLastSensor() }
             .fullScreenCover(isPresented: $isPlacingWithCamera) {
@@ -149,6 +160,19 @@ struct CO2StartSheet: View {
     }
 
     private var placedPosition: CodableVector3? { place.position }
+
+    /// Task 111: a spot placed on the Room Scanned screen is chosen as if this sheet's camera had placed it, with its
+    /// height, unless the person already chose. Review of task 111: also where the camera can't place (the spot needs no
+    /// camera), over the Not placed the sheet chose by itself.
+    private func takeTheSpotFromTheScan() {
+        guard offeredSpot == nil, let spot = model.spotFromTheScan,
+              CO2StartSheetPlace.takesTheSpot(current: place, choiceIsTheSheets: placeIsTheSheets) else { return }
+        place = CO2SensorSpotFromTheScan.startingPlace(.undecided, waiting: spot)
+        placeIsTheSheets = false
+        heightField.placed(at: spot.position, floorY: model.floorY)
+        offeredSpot = spot
+        AppLog.record("sensor", "co2 start sheet opens with the spot from the scan room=\(roomID.uuidString)")
+    }
 
     /// The sensor of the last session, when it is in range.
     private func chooseTheLastSensor() {
@@ -170,7 +194,7 @@ struct CO2StartSheet: View {
 
     private func start() {
         guard let sensor else { return }
-        model.start(sensor: sensor, placement: placement, notes: trimmedNotes)
+        model.start(sensor: sensor, placement: placement, notes: trimmedNotes, offeredSpot: offeredSpot)
         dismiss()
     }
 
@@ -228,9 +252,11 @@ struct CO2StartSheet: View {
                     }
                 }
             }
+            .disabled(!CO2StartSheetPlace.placeButtonIsOn(canPlaceWithCamera: canPlaceWithCamera))
             .accessibilityIdentifier("co2.start.placeWithCamera")
             Button {
                 place = .notPlaced
+                placeIsTheSheets = false
                 // Task b92: a height the camera filled was the camera spot's; a typed one stays.
                 heightField.choseNotPlaced()
             } label: {
@@ -274,7 +300,7 @@ struct CO2StartSheet: View {
         Section {
             Button(CO2SessionText.stopElsewhereAndStartHere(rooms: rooms.count)) {
                 Task {
-                    await model.stopElsewhereAndStart(sensor: sensor, placement: placement, notes: trimmedNotes)
+                    await model.stopElsewhereAndStart(sensor: sensor, placement: placement, notes: trimmedNotes, offeredSpot: offeredSpot)
                     if model.running != nil { dismiss() }
                 }
             }

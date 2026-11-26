@@ -9,7 +9,9 @@ public enum AnnotateCloseRule {
         case stopCandidateDetection
     }
 
-    public static func actions(isRoomActive: Bool) -> [Action] {
-        isRoomActive ? [.stopCandidateDetection] : []
+    /// Task 111: `returnsToTheScan` when the screen placed the CO2 sensor from the Room Scanned screen, which shows
+    /// again in the same session: the vent search of that screen goes on as it was.
+    public static func actions(isRoomActive: Bool, returnsToTheScan: Bool = false) -> [Action] {
+        isRoomActive && !returnsToTheScan ? [.stopCandidateDetection] : []
     }
 }

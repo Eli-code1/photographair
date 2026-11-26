@@ -132,6 +132,61 @@ final class RoomSensorModelTests: AppModelTestCase {
         XCTAssertTrue(names.contains { $0 != CO2SessionsFile.fileName && $0.hasPrefix("co2-sessions") }, "\(names)")
     }
 
+    /// Review of task 111 (item 1): the room screen's model is made before a scan from the room screen, so a spot
+    /// placed at the end of that scan is read when the scan is read again, not only when the model loads.
+    func testASpotSavedAfterTheModelLoadedIsReadWithTheScan() async throws {
+        let environment = environment()
+        let bundle = try await DemoClassroom.install(into: environment.projectStore)
+        let folder = try await roomFolder(bundle, in: environment)
+        let model = RoomSensorModel(projectID: bundle.project.id, roomID: bundle.room.id, store: environment.projectStore,
+                                    scanner: AranetStubScanner(), listens: false, onChange: {})
+        await model.load()
+        XCTAssertNil(model.spotFromTheScan)
+
+        let position = CodableVector3(x: 1, y: 0.75, z: -1)
+        try CO2SensorSpotFromTheScan(position: position, placedAt: Date(), scanCapturedAt: bundle.geometry.capturedAt).save(to: folder)
+        await model.reloadTheScan()
+        XCTAssertEqual(model.spotFromTheScan?.position, position, "the spot of the scan on file waits for the next reading")
+    }
+
+    /// Review of task 111 (item 1): a newer scan replaces the one the spot was placed in, so the spot is never offered
+    /// in the old scan's numbers.
+    func testANewerScanClearsTheSpotOfTheOldOne() async throws {
+        let environment = environment()
+        let bundle = try await DemoClassroom.install(into: environment.projectStore)
+        let folder = try await roomFolder(bundle, in: environment)
+        try CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.75, z: -1), placedAt: Date(), scanCapturedAt: bundle.geometry.capturedAt).save(to: folder)
+        let model = RoomSensorModel(projectID: bundle.project.id, roomID: bundle.room.id, store: environment.projectStore,
+                                    scanner: AranetStubScanner(), listens: false, onChange: {})
+        await model.load()
+        XCTAssertNotNil(model.spotFromTheScan, "the spot of the room's scan")
+
+        var rescanned = bundle.geometry
+        rescanned.capturedAt = bundle.geometry.capturedAt.addingTimeInterval(600)
+        try await environment.projectStore.saveGeometry(rescanned, projectID: bundle.project.id, roomID: bundle.room.id)
+        await model.reloadTheScan()
+        XCTAssertNil(model.spotFromTheScan, "Scan Again replaced the scan the spot was placed in")
+    }
+
+    /// Review of task 111 (item 4): the spot file is written beside the store, so saving it tells sync the room changed.
+    func testSavingTheSpotTellsSyncTheRoomChanged() async throws {
+        let environment = environment()
+        let bundle = try await DemoClassroom.install(into: environment.projectStore)
+        var changes = 0
+        let saved = await CO2ScanEndPlacing.saveSpot(CodableVector3(x: 1, y: 0.75, z: -1), store: environment.projectStore,
+                                                     projectID: bundle.project.id, roomID: bundle.room.id,
+                                                     roomChanged: { changes += 1 })
+        XCTAssertTrue(saved)
+        XCTAssertEqual(changes, 1)
+
+        try await environment.projectStore.deleteGeometry(projectID: bundle.project.id, roomID: bundle.room.id)
+        let notSaved = await CO2ScanEndPlacing.saveSpot(CodableVector3(x: 1, y: 0.75, z: -1), store: environment.projectStore,
+                                                        projectID: bundle.project.id, roomID: bundle.room.id,
+                                                        roomChanged: { changes += 1 })
+        XCTAssertFalse(notSaved, "a room with no scan keeps no spot")
+        XCTAssertEqual(changes, 1, "nothing saved, nothing to send")
+    }
+
     /// Review of task 99: a seed argument given by mistake never overwrites a room's readings on the app's own store.
     /// Second review (M2): the store in use decides. This test's store sits outside the test stores, so even with the
     /// test store's argument it keeps its readings; a test store made as the app makes it takes them.

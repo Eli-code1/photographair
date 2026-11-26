@@ -16,6 +16,11 @@ struct ScanFlowView: View {
     @State private var keptClearOfBadges: [CGRect] = []
     /// Task b114: the room's pictures that wait for a check, counted when the scan-finished screen shows.
     @State private var picturesWaiting = 0
+    /// Task 111: the camera screen that places the CO2 sensor in the scan's own session, opened from the Room Scanned
+    /// screen; whether the room has a green spot for it; and whether Place Here saved the spot.
+    @State private var isPlacingCO2Sensor = false
+    @State private var co2HasGreenSpot = false
+    @State private var co2SpotIsSaved = false
 
     init(projectID: UUID, roomID: UUID) {
         self.init(projectID: projectID, roomID: roomID, model: nil)
@@ -134,9 +139,22 @@ struct ScanFlowView: View {
                     roomID: model.roomID,
                     reloadKey: "\(String(describing: completion.verdict)) \(completion.frameIsLost) \(completion.choiceError ?? "")",
                     isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
-                    isActive: !isShowingAnnotation
+                    isActive: !isShowingAnnotation && !isPlacingCO2Sensor
                 )) : nil,
                 picturesWaiting: picturesWaiting,
+                co2CanPlaceWithCamera: canPlaceCO2SensorWithCamera(in: model),
+                co2HasGreenSpot: co2HasGreenSpot,
+                co2SpotIsSaved: co2SpotIsSaved,
+                onPlaceCO2Sensor: {
+                    AppLog.record("scan", "place the co2 sensor now tapped \(environment.arSessionManager.sessionDescription)")
+                    #if DEBUG
+                    if CO2ScanEndPlacing.placesAtOnceForUITest {
+                        co2SensorPlaced(at: CO2ScanEndPlacing.uiTestSpot, roomID: model.roomID)
+                        return
+                    }
+                    #endif
+                    isPlacingCO2Sensor = true
+                },
                 onCheckPictures: {
                     // The scan closes as with Done, and the room screen opens Check Pictures when it shows.
                     environment.picturesWaiting.askToOpenCheck(roomID: model.roomID)
@@ -152,7 +170,12 @@ struct ScanFlowView: View {
                         }
                     }
                 },
-                onScanAgain: { model.scanAgain() },
+                onScanAgain: {
+                    // Review of task 111: the new scan has no spot and its own green.
+                    co2SpotIsSaved = false
+                    co2HasGreenSpot = false
+                    model.scanAgain()
+                },
                 onTryAgain: { model.startPositionCheck() },
                 onClose: {
                     model.closeAfterCompletion()
@@ -162,6 +185,17 @@ struct ScanFlowView: View {
             .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             .task(id: model.roomID) {
                 picturesWaiting = await environment.picturesWaiting.waiting(projectID: projectID, roomID: model.roomID, sendsToLab: environment.syncEngine.sendsToLab)
+            }
+            // Task 111: whether the room has green for the CO2 sensor, worked out once the screen shows. Review of task
+            // 111: keyed on the scan on screen, not the room (Scan Again keeps the room), and whether its spot is saved.
+            .task(id: co2ScanKey(model)) {
+                co2HasGreenSpot = false
+                let roomID = model.roomID
+                co2SpotIsSaved = await CO2ScanEndPlacing.spotIsSaved(store: environment.projectStore, projectID: projectID, roomID: roomID)
+                co2HasGreenSpot = await CO2ScanEndPlacing.hasGreenSpot(store: environment.projectStore, projectID: projectID, roomID: roomID)
+            }
+            .fullScreenCover(isPresented: $isPlacingCO2Sensor, onDismiss: { model.cameraScreenClosedBackHere() }) {
+                placeCO2SensorScreen(for: model)
             }
             // Task 83: a position to confirm is checked without a tap, once per scan.
             .onAppear { model.startPositionCheckByItselfOnce() }
@@ -173,6 +207,43 @@ struct ScanFlowView: View {
         case .cancelled:
             // The flow is being dismissed. Nothing is left to show.
             Color.clear
+        }
+    }
+
+    /// Task 111: the session holds this room on an iPad that can place with the camera (a UI test takes it as so).
+    private func canPlaceCO2SensorWithCamera(in model: ScanFlowModel) -> Bool {
+        #if DEBUG
+        if CO2ScanEndPlacing.isForcedByUITest { return true }
+        #endif
+        return environment.isLiDARSupported
+            && CO2PlacementRules.canPlaceWithCamera(activeRoomID: environment.arSessionManager.activeRoomID, roomID: model.roomID, canComeBack: false)
+    }
+
+    /// Task 111: the CO2 page's own placing screen (the guide, Place Here), in the session of this scan. Place Here
+    /// saves the spot for the room's next reading; closing comes back here and the session goes on.
+    private func placeCO2SensorScreen(for model: ScanFlowModel) -> some View {
+        let roomID = model.roomID
+        return AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
+            co2SensorPlaced(at: position, roomID: roomID)
+        }, cannotPlaceCO2Sensor: {
+            AppLog.record("scan", "the co2 sensor couldn't be placed from the completion screen room=\(roomID.uuidString)")
+        }, returnsToTheScan: true)
+    }
+
+    /// Review of task 111: the scan on the Room Scanned screen, its room and when it was captured.
+    private func co2ScanKey(_ model: ScanFlowModel) -> String {
+        "\(model.roomID.uuidString) \(model.lastSummary?.geometry.capturedAt.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// Task 111: Place Here saved the spot for the room's next reading; the line says so once the file is written, and
+    /// sync is told the room changed (review of task 111: the file is written beside the store).
+    private func co2SensorPlaced(at position: CodableVector3, roomID: UUID) {
+        let store = environment.projectStore
+        let syncEngine = environment.syncEngine
+        co2SpotIsSaved = true
+        Task {
+            co2SpotIsSaved = await CO2ScanEndPlacing.saveSpot(position, store: store, projectID: projectID, roomID: roomID,
+                                                              roomChanged: { syncEngine.roomChanged() })
         }
     }
 

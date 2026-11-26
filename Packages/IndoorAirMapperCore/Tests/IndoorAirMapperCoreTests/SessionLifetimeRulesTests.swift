@@ -26,6 +26,12 @@ final class SessionLifetimeRulesTests: XCTestCase {
         }
     }
 
+    func testPlacingTheCO2SensorFromTheRoomScannedScreenKeepsTheScansSession() {
+        // Task 111: the Room Scanned screen shows again, a camera screen of the same session.
+        XCTAssertEqual(decision(.co2PlacingClosedBackToTheScan), .keep)
+        XCTAssertEqual(decision(.co2PlacingClosedBackToTheScan, sessionHoldsThisRoom: false), .keep)
+    }
+
     func testLeavingTheRoomScreenEndsTheSession() {
         XCTAssertEqual(decision(.roomScreenDisappeared(roomIsStillOnNavigationPath: false)), .end)
     }

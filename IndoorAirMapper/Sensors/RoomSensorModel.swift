@@ -26,6 +26,9 @@ import Observation
     /// Task b85j: the scan and the vents, so the sensor's spot can be checked (`MonitorPlacementCheck`). Observed,
     /// so the advice appears as soon as they're loaded.
     private var roomGeometry: RoomGeometry?
+    /// Task 111: the spot placed on the Room Scanned screen that waits for the room's next reading
+    /// (`CO2SensorSpotFromTheScan.waiting`), nil when there is none.
+    private(set) var spotFromTheScan: CO2SensorSpotFromTheScan?
     private var roomVents: [HVACAnnotation] = []
     /// The last fresh air worked out on this iPad, for Settings > Diagnostics: label and value rows.
     static var lastAirExchangeRows: [(label: String, value: String)] = []
@@ -239,6 +242,15 @@ import Observation
         stopReadingsPastTheirLimit(when: "the room opened")
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
         await refreshRoomVolume()
+        #if DEBUG
+        // Task 111: the screen test of the sheet that opens with a spot placed on the Room Scanned screen, on a test store.
+        if ProcessInfo.processInfo.arguments.contains(CO2ScanEndPlacing.uiTestSpotArgument), let directory,
+           HVACCandidateDebugStore.seedsMayWrite(arguments: ProcessInfo.processInfo.arguments, directory: directory),
+           let capturedAt = roomGeometry?.capturedAt, CO2SensorSpotFromTheScan.load(from: directory) == nil {
+            try? CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.8, z: -2), placedAt: Date(), scanCapturedAt: capturedAt).save(to: directory)
+        }
+        #endif
+        refreshSpotFromTheScan()
         guard listens, stillWanted() else { return }
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
         updateScanning()
@@ -246,8 +258,9 @@ import Observation
 
     // MARK: A session
 
-    /// Starts a spot reading with this sensor, placed or not, at the height given.
-    func start(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String) {
+    /// Starts a spot reading with this sensor, placed or not, at the height given. Task 111: `offeredSpot` is the spot
+    /// placed on the Room Scanned screen that the sheet opened with; its file then names this reading.
+    func start(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String, offeredSpot: CO2SensorSpotFromTheScan? = nil) {
         guard running == nil else { return }
         // One sensor has one running reading across all rooms. The sheet offers the way out.
         guard readingsElsewhere(on: sensor.id).isEmpty else {
@@ -260,6 +273,7 @@ import Observation
         session.startClock = CO2Clock.steadyMark()
         sessions.append(session)
         saveSessions()
+        if let offeredSpot { noteSpotFromTheScan(offeredSpot, takenBy: session) }
         choose(sensor, at: now)
         AppLog.record("sensor", "co2 session starts id=\(session.id.uuidString) sensor=\(sensor.id) room=\(roomID.uuidString) placed=\(placement.isPlaced) steadyClock=\(session.startClock != nil) height=\(placement.heightMeters.map { String($0) } ?? "none") interval=\(sensor.intervalSeconds.map(String.init) ?? "unknown")")
         lastLiveTime = nil
@@ -403,7 +417,7 @@ import Observation
     /// keeping as on its own page, then starts here. A log that can't be read now waits on that
     /// room's page, with its reading kept. Setup rewrites the sensor's log, so it only runs when
     /// those logs are safely in; otherwise the new reading starts with the interval the sensor has.
-    func stopElsewhereAndStart(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String) async {
+    func stopElsewhereAndStart(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String, offeredSpot: CO2SensorSpotFromTheScan? = nil) async {
         guard !isStoppingElsewhere, running == nil else { return }
         isStoppingElsewhere = true
         defer { isStoppingElsewhere = false }
@@ -422,7 +436,21 @@ import Observation
         } else {
             await refreshRunningReadings()
         }
-        start(sensor: sensor, placement: placement, notes: notes)
+        start(sensor: sensor, placement: placement, notes: notes, offeredSpot: offeredSpot)
+    }
+
+    /// Task 111: the spot's file keeps where it was and names the reading that started from it, so it is never offered
+    /// again and nothing of it is lost (the reading keeps the place in its own placement as before).
+    private func noteSpotFromTheScan(_ spot: CO2SensorSpotFromTheScan, takenBy session: CO2Session) {
+        spotFromTheScan = nil
+        let taken = spot.takenBy(readingID: session.id, placement: session.placement)
+        AppLog.record("sensor", "co2 sensor spot from the scan taken by session=\(session.id.uuidString) kept=\(taken.readingKeptIt == true) room=\(roomID.uuidString)")
+        guard let directory else { return }
+        do {
+            try taken.save(to: directory)
+        } catch {
+            AppLog.record("sensor", "co2-sensor-spot.json not saved room=\(roomID.uuidString): \(error.localizedDescription)")
+        }
     }
 
     // MARK: The reading goes on with the app closed
@@ -754,6 +782,12 @@ import Observation
                                            geometry: roomGeometry, vents: roomVents)
     }
 
+    /// Review of task 111: a scan or a camera screen of the room closed, so the scan is read again, and with it the spot
+    /// placed at the end of the scan (a scan started from the room screen ends after this model loaded).
+    func reloadTheScan() async {
+        await refreshRoomVolume()
+    }
+
     private func refreshRoomVolume() async {
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
         roomGeometry = geometry
@@ -765,6 +799,18 @@ import Observation
         if volume != roomVolume { roomVolume = volume }
         let isRough = volume != nil && geometry?.dimensions?.volumeIsApproximate == true
         if isRough != roomVolumeIsRough { roomVolumeIsRough = isRough }
+        // Review of task 111: the spot is read with the scan, so one saved after this model loaded reaches the next
+        // reading, and a newer scan of the room clears the spot of the scan it replaced.
+        refreshSpotFromTheScan()
+    }
+
+    /// Task 111: the spot placed on the Room Scanned screen of the room's scan as it is now, that no reading has started
+    /// from yet (`CO2SensorSpotFromTheScan.waiting`).
+    private func refreshSpotFromTheScan() {
+        let waiting = directory.flatMap { CO2SensorSpotFromTheScan.waiting(CO2SensorSpotFromTheScan.load(from: $0), scanCapturedAt: roomGeometry?.capturedAt) }
+        guard waiting != spotFromTheScan else { return }
+        AppLog.record("sensor", "co2 sensor spot from the scan \(waiting == nil ? "none for this scan" : "waits") room=\(roomID.uuidString)")
+        spotFromTheScan = waiting
     }
 
     /// b87b: the scanned floor's height in the room's scan, the floor `MonitorPlacementCheck` reads, for the start

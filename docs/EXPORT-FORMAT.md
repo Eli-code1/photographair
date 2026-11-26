@@ -84,6 +84,7 @@ IndoorAirMapper-<ProjectName>/
         ├── vent-moves.json
         ├── co2-readings.csv
         ├── co2-sessions.json
+        ├── co2-sensor-spot.json        (when the CO2 sensor was placed right after the scan)
         ├── co2-sensor-log-before-setup-<sensor>-<time>.csv   (only when the app changed a sensor's interval)
         ├── room-geometry.json          (when the room has geometry)
         ├── room.usdz                   (when the scan wrote a model)
@@ -574,6 +575,22 @@ The checks, per whole minute from the start (the first reading of the minute; st
 | gap | A minute without a reading. |
 
 A kept minute is past the settle, has a reading, and has no flag.
+
+### `co2-sensor-spot.json`
+
+Task 111. Where the CO2 sensor was placed on the Room Scanned screen, with the camera of the scan itself, before the
+room had a reading. Only in a room where that was done. The room's next Start a Reading sheet opens with this spot
+chosen, and the reading keeps it in its own `placement` as any spot placed with the camera. The file stays as it was
+afterwards, with the reading that started from it, so the spot stays known whatever happens to that reading.
+
+| Key | Meaning |
+|---|---|
+| `schemaVersion` | 1. |
+| `position` | `{x, y, z}` in meters in the room's scan, where Place Here put the sensor. |
+| `placedAt` | When Place Here was tapped, ISO 8601, whole seconds. |
+| `scanCapturedAt` | `capturedAt` of the scan it was placed in (`room-geometry.json`). A spot whose scan is no longer the room's (the room was scanned again) is never offered to a reading. |
+| `readingID` | The `id` in `co2-sessions.json` of the reading whose sheet opened with this spot; absent until one did. |
+| `readingKeptIt` | `true` when that reading kept this spot, `false` when the person placed it again or chose Not placed; absent with `readingID`. |
 
 ### `room-geometry.json`
 

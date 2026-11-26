@@ -17,9 +17,12 @@ extension RoomSessionController: CameraScreenClosing {}
 /// doesn't wait for that.
 enum AnnotateScreenClose {
     @MainActor
-    static func close(model: AnnotateModel?, controller: some CameraScreenClosing, projectID: UUID, roomID: UUID, dismiss: () -> Void) {
+    /// Task 111: `event` is `.co2PlacingClosedBackToTheScan` for the screen that placed the CO2 sensor from the Room
+    /// Scanned screen: that screen shows again in the same session, so the rules keep it.
+    static func close(model: AnnotateModel?, controller: some CameraScreenClosing, projectID: UUID, roomID: UUID,
+                      event: SessionLifetimeEvent = .annotationClosed, dismiss: () -> Void) {
         model?.close()
-        controller.beginClosingCameraScreen(.annotationClosed, projectID: projectID, roomID: roomID)
+        controller.beginClosingCameraScreen(event, projectID: projectID, roomID: roomID)
         dismiss()
     }
 }

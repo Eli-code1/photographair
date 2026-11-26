@@ -159,6 +159,10 @@ enum ExportReadme {
                                   without a reading.
               co2-sessions.json   The room's guided CO2 sessions with their placement and quality
                                   (see CO2 READINGS). An empty list for a room without one.
+              co2-sensor-spot.json Where the CO2 sensor was placed on the screen right after the scan,
+                                  before any reading: position (in the scan's numbers), placedAt,
+                                  scanCapturedAt, and the reading that started from it (readingID,
+                                  readingKeptIt). Only when the room has one.
               room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms not
                                   scanned with RoomPlan, or whose model could not be made
                                   (manifest.json says hasUSDZ false).

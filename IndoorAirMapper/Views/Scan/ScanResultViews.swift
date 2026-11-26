@@ -36,6 +36,12 @@ struct ScanCompleteView: View {
     /// Task b114: pictures of the room that wait for a check (0 shows nothing), and Check Pictures, which closes the
     /// scan and opens the check on the room screen.
     var picturesWaiting = 0
+    /// Task 111: "Place the CO2 Sensor Now" under the main button (`CO2ScanEndOffer.shows`), and the line that takes its
+    /// place once the spot is saved.
+    var co2CanPlaceWithCamera = false
+    var co2HasGreenSpot = false
+    var co2SpotIsSaved = false
+    var onPlaceCO2Sensor: () -> Void = {}
     var onCheckPictures: () -> Void = {}
     let onContinue: () -> Void
     /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
@@ -247,6 +253,7 @@ struct ScanCompleteView: View {
                     button(for: action)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
+                    co2Offer
                 } else {
                     button(for: action)
                 }
@@ -259,6 +266,50 @@ struct ScanCompleteView: View {
             }
         }
         .disabled(isCheckingPosition)
+    }
+
+    /// Task 111: one small calm button right under Place Samplers and Vents, in the tint like Later; once the spot is
+    /// saved, one plain line in its place. Review of task 111 (the late button): the green takes a moment to work out,
+    /// so the button's place is held, empty, from the moment the screen shows whenever the button could show
+    /// (`CO2ScanEndOffer.holdsItsPlace`). Nothing below it moves when it appears, and nothing moves up when the room has
+    /// no green, so a tap aimed at Later stays on Later. Empty rather than a greyed button: a button that may never turn
+    /// on (a room with no green) would have to vanish again, and an empty gap reads quieter.
+    @ViewBuilder
+    private var co2Offer: some View {
+        if co2SpotIsSaved || showsCO2Offer || holdsCO2OfferPlace {
+            ZStack {
+                // The button's own size, unseen, out of the way of taps and VoiceOver.
+                Button(CO2ScanEndOffer.buttonTitle) {}
+                    .hidden()
+                    .accessibilityHidden(true)
+                if co2SpotIsSaved {
+                    Text(CO2ScanEndOffer.placedLine)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("scan.co2SpotSaved")
+                } else if showsCO2Offer {
+                    Button(CO2ScanEndOffer.buttonTitle, action: onPlaceCO2Sensor)
+                        .accessibilityIdentifier("scan.placeCO2SensorButton")
+                }
+            }
+        }
+    }
+
+    /// The screen's actions as the offer reads them.
+    private var co2OfferActions: [ScanCompletionAction] {
+        #if DEBUG
+        // The simulator can't confirm the iPad's place, so Place Samplers and Vents is never the main button there.
+        if CO2ScanEndPlacing.isForcedByUITest { return [.continueToAnnotation] }
+        #endif
+        return actions
+    }
+
+    private var showsCO2Offer: Bool {
+        CO2ScanEndOffer.shows(actions: co2OfferActions, canPlaceWithCamera: co2CanPlaceWithCamera, hasGreenSpot: co2HasGreenSpot)
+    }
+
+    private var holdsCO2OfferPlace: Bool {
+        CO2ScanEndOffer.holdsItsPlace(actions: co2OfferActions, canPlaceWithCamera: co2CanPlaceWithCamera)
     }
 
     private func button(for action: ScanCompletionAction) -> some View {

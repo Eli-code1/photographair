@@ -147,6 +147,10 @@ struct ProjectPackager: Sendable {
         // Task 89: the room's guided CO2 sessions, an empty list for a room without one.
         let sessions = try await CO2ReadingsExport.sessionsFile(store: store, room: room, projectID: projectID)
         try write(sessions.data, to: directory.appendingPathComponent(sessions.name))
+        // Task 111: the sensor's spot placed on the Room Scanned screen, when there is one.
+        if let spot = try await CO2ReadingsExport.spotFromTheScanFile(store: store, room: room, projectID: projectID) {
+            try write(spot.data, to: directory.appendingPathComponent(spot.name))
+        }
         // The logs saved before a sensor's setup, when there are any.
         for log in try await CO2ReadingsExport.sensorLogFiles(store: store, room: room, projectID: projectID) {
             try write(log.data, to: directory.appendingPathComponent(log.name))
