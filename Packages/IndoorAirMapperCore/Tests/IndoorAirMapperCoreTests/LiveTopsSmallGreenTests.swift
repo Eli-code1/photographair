@@ -33,11 +33,12 @@ final class LiveTopsSmallGreenTests: XCTestCase {
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let boxY = floorY + 0.9
         let counterY = boxY + 0.09
-        // Third round m-1: only two bits of the real top read, at two opposite corners of the marked square 23 cm
-        // apart, so they never agree at three places but do agree at two far enough apart.
+        // Third round m-1: only two bits of the real top read, at two opposite corners of the marked spot (about 16 cm
+        // apart), so they never agree at three places but do agree at two far enough apart.
         let grid = MonitorSpotLiveTops.grid(on: marked.rectangle)
         let corners = [grid[0], grid[8]]
-        XCTAssertGreaterThan(simd_distance(SIMD2(corners[0].x, corners[0].z), SIMD2(corners[1].x, corners[1].z)), 0.2)
+        XCTAssertGreaterThanOrEqual(simd_distance(SIMD2(corners[0].x, corners[0].z), SIMD2(corners[1].x, corners[1].z)),
+                                    MonitorSpotLiveTops.apartMeters)
         let camera = SIMD3<Float>(marked.position.x, boxY + 0.8, 1.0)
         let bits = corners.map { LiveTopsRoom.Surface(y: counterY, x: ($0.x - 0.02)...($0.x + 0.02), z: ($0.z - 0.02)...($0.z + 0.02)) }
         LiveTopsRoom.look(&live, from: camera, at: bits, start: 0, seconds: 10)
