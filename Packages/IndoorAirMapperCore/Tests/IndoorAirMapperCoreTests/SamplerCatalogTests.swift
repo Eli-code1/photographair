@@ -384,7 +384,8 @@ final class SamplerCatalogTests: XCTestCase {
     /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense body height
     /// is the listing's overall height less an estimated head and feet. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
-        let sourced: Set<String> = ["apollo.body"]
+        // The OOTA's filter: the exposed diameter on Ari's research day poster (task 105).
+        let sourced: Set<String> = ["apollo.body", "oota.filter"]
         for description in known {
             for part in description.parts {
                 let key = "\(description.kind.rawValue).\(part.name)"

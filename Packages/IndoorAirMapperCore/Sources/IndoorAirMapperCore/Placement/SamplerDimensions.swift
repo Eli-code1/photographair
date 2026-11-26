@@ -38,6 +38,9 @@ public enum SamplerDimensions {
         onTripod: OnTripod(heightMeters: 0.124, intakeHeightAboveBaseMeters: 0.069)
     )
 
+    /// The OOTA (task 105) has no entry on purpose: its assembled size and intake height are not
+    /// confirmed (docs/OOTA-SAMPLER.md), so Suggest a Spot treats it as a type without measurements.
+    /// Placing and drawing it use the provisional point in `SamplerMount.body`.
     public static let all = [aerosolSense, apollo]
 
     /// Case-insensitive lookup by the stored sampler type.

@@ -576,7 +576,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Enter a sampler ID."].exists, "an error before anything was typed")
         let type = app.segmentedControls.firstMatch
         XCTAssertTrue(type.exists, "the type is a segmented choice")
-        for name in ["AerosolSense", "Apollo", "Other"] {
+        for name in ["AerosolSense", "Apollo", "OOTA", "Other"] {
             XCTAssertTrue(type.buttons[name].exists, "missing \(name)")
         }
         saveScreenshot("design-e-sampler-form")

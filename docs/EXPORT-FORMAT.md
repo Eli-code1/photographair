@@ -221,7 +221,7 @@ Present when recorded: the list `openings`. It is left out when no door or windo
 
 Always present: `id`, `samplerID` (the label a person reads, for example "AE-104"), `position` (`{x, y, z}`), `transform`, `createdAt`, `updatedAt`, `provenance`, `derivedMetrics`.
 
-Present when recorded: `samplerType` (for example "Apollo"), `surfaceNormal` (`{x, y, z}`), `notes`.
+Present when recorded: `samplerType` ("AerosolSense", "Apollo", "OOTA" since task 105, or the type typed under Other), `surfaceNormal` (`{x, y, z}`), `notes`.
 
 The app asks the user to mark the sampler at its air intake. The export names the value by what is known, the marked position. There is no intake height and no cartridge ID in the export.
 
@@ -787,7 +787,7 @@ Airflow and photos are not in the file.
 
 **What is measured and what is an illustration.** Positions and vent sizes are measured. The shapes of samplers and furniture are illustrations, and so are the poles under raised samplers. The file says this in its `doc` text and on the parts themselves.
 
-**Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball.
+**Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler hung on a wall (saved facing out of a wall or the side of furniture that is at most 10 cm behind its back) has no stand and no pole: it is drawn with its back against the wall, moved at most those 10 cm along the wall's normal, and `standsOn` names the wall (since the review of task 105; before, it was drawn as if on a tripod). A sampler of a type the app has no model of gets a plain orange ball.
 
 **Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, and every window with its pane filled in a soft blue (`#8DB6DC`, 85 percent opaque): a closed window (or one that doesn't open) with the pane flat in the wall (task b108), an open one with the same pane, without the cross of bars a closed window has and with a thin sash around its edge, tilted in at the top from a hinge at its bottom by 18 degrees, and a partly open one by 8, nothing of it reaching past the frame or out of the wall's outer face, so an open window still reads as a window and never as a hole in the wall (task b111; task 103 made it 18 and 8, from 35 and 12, and put the sash in place of the cross). These angles are the drawing's, the same for every window, and never a measurement of how far a window is open: `paneTiltDegrees` says which drawing was used, and the state itself is in `opening-states.csv`. A state that is not known is drawn closed. Each one carries its name. Which edge is the hinge and which way a door swings are guesses.
 
@@ -797,7 +797,7 @@ Attributes are written as `custom string indoorAirMapper:<name>`:
 
 | On | Attributes |
 |---|---|
-| A sampler | `samplerID`, `samplerType`, `positionIs` ("recorded"), `modelIs`, `stance` (`standingOnSurface`, `onStand`, `free`, `aboveSurface`: a type that cannot go on a tripod, stored above the surface, drawn where stored without a pole), `standsOn`, `facingIs`, `markedHeightAboveFloorMeters`, `drawnIntakeHeightAboveFloorMeters` |
+| A sampler | `samplerID`, `samplerType`, `positionIs` ("recorded"), `modelIs`, `stance` (`standingOnSurface`, `onStand`, `free`, `aboveSurface`: a type that cannot go on a tripod, stored above the surface, drawn where stored without a pole; `onWall`: hung on a wall, see above), `standsOn`, `facingIs`, `markedHeightAboveFloorMeters`, `drawnIntakeHeightAboveFloorMeters` |
 | The pole of a sampler | `poleIs` ("illustration, not recorded") |
 | A vent | `ventID`, `type`, `detectionMethod`, `sizeIs` ("recorded", or "stand-in, no size was recorded" for a vent without a size, which is drawn 0.30 m wide), `poseIs` ("flat on its wall", "flat on its floor", "flat on its ceiling", "tilted on its wall as the scan measured it" and so on, or "recorded" for a vent on no surface), `plateTiltDegrees` (only when the plate is drawn tilted, task b111) |
 | A door or window | `kind`, `surfaceID`, `widthMeters`, `heightMeters`, `state`, `stateIs`, `leafAngleDegrees` or `paneTiltDegrees`, `hingeAndSwingAre` |

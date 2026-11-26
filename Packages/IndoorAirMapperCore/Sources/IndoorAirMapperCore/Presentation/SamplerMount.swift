@@ -60,7 +60,15 @@ public enum SamplerMount {
         case .aerosolSense:
             // The intake is the top of the sampling head.
             return Body(intakeAboveBaseMeters: 0.368, intakeInFrontOfBackMeters: 0.165, size: SIMD3<Float>(0.356, 0.368, 0.330))
-        default:
+        case .oota:
+            // The air goes in through the filter in the round opening (Ari's poster). PROVISIONAL: its place,
+            // the middle of the front face half way up the body, follows the provisional size, the same point
+            // as its drawn model's `intakePoint`, so a camera aim at the filter stands it on its surface and a
+            // wall tap puts its back on the wall. Until the assembled unit is measured (docs/OOTA-SAMPLER.md).
+            let size = SamplerCatalog.ootaProvisionalSize
+            return Body(intakeAboveBaseMeters: size.y / 2, intakeInFrontOfBackMeters: size.z, size: size)
+        case .other:
+            // A type without measurements: the stored position is where it stands or hangs.
             return Body(intakeAboveBaseMeters: 0, intakeInFrontOfBackMeters: 0, size: nil)
         }
     }

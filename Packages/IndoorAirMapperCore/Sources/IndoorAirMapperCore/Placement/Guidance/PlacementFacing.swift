@@ -29,7 +29,8 @@ public struct PlacementFacingAdvice: Codable, Equatable, Sendable {
 ///   such facing meets the rest, that rule is given up.
 /// - AerosolSense (air in at the top): the side a person works at (its front) faces the free floor,
 ///   so it can be reached; the direction does not change what it samples.
-/// - Other: no facing.
+/// - OOTA and Other: no facing. Which way an OOTA's intake should face is not known yet
+///   (docs/OOTA-SAMPLER.md), so it gets the generic answer of a type without measurements.
 enum PlacementFacing {
     private static let degree = Float.pi / 180
     /// How far the "free in front" and "behind it" values are measured, and in what steps.
@@ -41,7 +42,7 @@ enum PlacementFacing {
 
     static func advise(intake: SIMD3<Float>, supportingObjectID: UUID?, samplerKind: String?, room: PlacementGeometry, guidance g: PlacementGuidance) -> PlacementFacingAdvice {
         switch SamplerCatalog.kind(forSamplerType: samplerKind) {
-        case .other:
+        case .oota, .other:
             return PlacementFacingAdvice(yawRadians: nil, sentence: "No facing is suggested for this sampler type.", measured: [], rulesGivenUp: [])
         case .aerosolSense:
             return aerosolSense(intake: intake, supportingObjectID: supportingObjectID, room: room, g)
