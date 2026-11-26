@@ -248,6 +248,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// lower level's reading by this much (one 5 cm cell); otherwise the lower level, so no strip floats in front of a
     /// riser.
     public static let levelMarginMeters: Float = 0.05
+    /// Task 116: twice the green's margin from a top's edge (`MonitorPlacementSpots.edgeMarginMeters`), so with the
+    /// real edge half way between a reading on the top and a look that saw through, the green stops that margin
+    /// before it.
+    public static let realEdgeMarginMeters: Float = 2 * MonitorPlacementSpots.edgeMarginMeters
 
     private struct Reading: Equatable, Sendable {
         var place: SIMD2<Float>
@@ -343,13 +347,23 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
 
         /// Fourth round SF-C: the probe point nearest to `place` saw straight down through to well under the green
         /// (the floor past a desk's edge, a gap between two desks under one box), nearer than any level's reading.
-        /// No top lies there: that part isn't drawn and the guide moves off it.
+        /// No top lies there: that part isn't drawn and the guide moves off it. Task 116 (the owner, build 99: no
+        /// green hanging off the table): the real edge lies somewhere between the two, so a part is drawn only while
+        /// it lies `realEdgeMarginMeters` nearer to a level's reading than to a point that saw through, which keeps
+        /// it and the sensor on it in from an edge half way between them.
+        /// Task 116 too: once anything was seen through, the real top is known only where it was read, so a part is
+        /// drawn only inside the outline round every place a level was read (on a rectangular top, all of it lies on
+        /// the top), `MonitorPlacementSpots.edgeMarginMeters` in from it, so the sensor stood there lies on the top.
         private func liesOverTheFloor(_ place: SIMD2<Float>) -> Bool {
             let through = seenThrough.keys.compactMap { probePoints.indices.contains($0) ? probePoints[$0] : nil }
                 .map { simd_distance(SIMD2($0.x, $0.z), place) }.min() ?? .infinity
             guard through.isFinite else { return false }
-            let level = (levels + stale).flatMap(\.places).map { simd_distance($0, place) }.min() ?? .infinity
-            return through < level
+            let places = (levels + stale).flatMap(\.places)
+            let level = places.map { simd_distance($0, place) }.min() ?? .infinity
+            if through < level + MonitorSpotLiveTops.realEdgeMarginMeters { return true }
+            let outline = MonitorSpotLiveTops.convexOutline(places)
+            guard outline.count >= 3 else { return false }
+            return MonitorSpotLiveTops.inside(place, outline: outline) < MonitorPlacementSpots.edgeMarginMeters - 1e-4
         }
 
         /// More than one height is drawn on this top, or a part of it is refused. Third round SF-4: a top on its box is
@@ -832,6 +846,15 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return top.height(at: SIMD2(target.position.x, target.position.z))?.refused ?? false
     }
 
+    /// Task 116: the guide moves on from a target with no place for the whole sensor on its drawn green: none of its
+    /// patch fits the sensor (part of it is left out past the top's real edge), or, with nothing of it drawn, its top
+    /// is refused (`refuses(_:)`). A target whose green is still looked for isn't refused.
+    public func refuses(_ target: MonitorPlacementTarget, shown: MonitorPlacementSpots) -> Bool {
+        if MonitorPlacementTarget.footing(of: target, in: shown) != nil { return false }
+        if let index = target.patchIndex, shown.patches.indices.contains(index), !shown.patches[index].rectangles.isEmpty { return true }
+        return refuses(target)
+    }
+
     /// Review S5: a point over the green of a top drawn on its box (no real surface found), put on the height that green
     /// is drawn at, so the aim on the real surface there is judged on the green it sees under it. Nil anywhere else.
     public func onItsBox(_ point: SIMD3<Float>) -> SIMD3<Float>? {
@@ -1160,6 +1183,42 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let world = matrix * SIMD4<Float>(Float(a) * halfX, 0, Float(b) * halfZ, 1)
             return SIMD3(world.x, world.y, world.z)
         } }
+    }
+
+    /// Task 116: the convex outline round `places`, seen from above, counterclockwise; fewer than three corners when
+    /// they lie on a line.
+    static func convexOutline(_ places: [SIMD2<Float>]) -> [SIMD2<Float>] {
+        let sorted = places.sorted { $0.x != $1.x ? $0.x < $1.x : $0.y < $1.y }
+        guard sorted.count >= 3 else { return sorted }
+        func cross(_ o: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+        var lower: [SIMD2<Float>] = []
+        for point in sorted {
+            while lower.count >= 2, cross(lower[lower.count - 2], lower[lower.count - 1], point) <= 1e-7 { lower.removeLast() }
+            lower.append(point)
+        }
+        var upper: [SIMD2<Float>] = []
+        for point in sorted.reversed() {
+            while upper.count >= 2, cross(upper[upper.count - 2], upper[upper.count - 1], point) <= 1e-7 { upper.removeLast() }
+            upper.append(point)
+        }
+        let outline = Array(lower.dropLast() + upper.dropLast())
+        // On a line: no outline with an inside.
+        guard outline.count >= 3 else { return [] }
+        return outline
+    }
+
+    /// Task 116: how far `place` lies inside a counterclockwise convex outline (negative outside).
+    static func inside(_ place: SIMD2<Float>, outline: [SIMD2<Float>]) -> Float {
+        var nearest = Float.infinity
+        for index in outline.indices {
+            let a = outline[index], b = outline[(index + 1) % outline.count]
+            let edge = b - a
+            let length = simd_length(edge)
+            guard length > 1e-6 else { continue }
+            // Left of a counterclockwise edge is inside.
+            nearest = min(nearest, (edge.x * (place.y - a.y) - edge.y * (place.x - a.x)) / length)
+        }
+        return nearest
     }
 
     /// Up to `count` points spread over `points`: the one nearest their middle first, then each time the one farthest

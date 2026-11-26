@@ -217,14 +217,17 @@ final class SensorSpotGuideTests: XCTestCase {
         XCTAssertFalse(inside.startsAtADoor)
     }
 
-    func testFromInsideAFurnitureBoxTheWayStartsAtTheNearestFreeFloor() throws {
+    /// Task 116: the way starts at the person's feet and goes on from the nearest free floor (build 99 started it at
+    /// the free floor, so the person stood off the way and it was made again every second).
+    func testFromInsideAFurnitureBoxTheWayGoesOnFromTheNearestFreeFloor() throws {
         let geometry = try flatGeometry()
         let guide = try guide()
         // In the middle of the hall's cabinet, whose box the scan made too big.
         let way = try XCTUnwrap(guide.way(from: SIMD3(2.5, 1.3, 1.5)))
-        let start = try XCTUnwrap(way.points.first)
+        XCTAssertEqual(way.points.first.map { SIMD2($0.x, $0.z) }, SIMD2(2.5, 1.5), "from the feet")
+        let next = way.points[1]
         let cabinet = try XCTUnwrap(SensorSpotGuide.footprints(in: geometry, floorY: 0).first { simd_distance($0.center, SIMD2(2.5, 1.5)) < 0.01 })
-        XCTAssertGreaterThan(cabinet.distance(to: SIMD2(start.x, start.z)), 0, "out of the box")
+        XCTAssertGreaterThan(cabinet.distance(to: SIMD2(next.x, next.z)), 0, "then out of the box")
     }
 
     func testNoWayWhenNoDoorJoinsTheRooms() throws {

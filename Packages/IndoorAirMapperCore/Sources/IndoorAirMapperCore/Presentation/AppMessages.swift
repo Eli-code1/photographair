@@ -164,6 +164,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case co2GuideFindingSpot, co2GuideNoSpot
     // Review 2 of task 104: Place Here with the see-through sensor on the spot found no top under it.
     case co2GuideAimAtTheTop
+    // Task 116: the line under the big arrow that says which way to turn, when neither the floor arrows nor the spot
+    // are on the screen.
+    case co2GuideTurnCue
     // Task b107: the callout beside the first box of a scan, once on this iPad.
     case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
@@ -337,6 +340,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Nothing was stored, and the person can do something about it: worth knowing, never a warning.
         case .co2GuideAimAtTheTop:
             return .shouldKnow
+        // Task 116: which way to turn is information, never a warning.
+        case .co2GuideTurnCue:
+            return .information
         // Task b109: a plain fact of the room.
         case .roomLocation, .roomLocationOff:
             return .information
@@ -463,7 +469,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
         case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot,
-             .co2GuideAimAtTheTop:
+             .co2GuideAimAtTheTop, .co2GuideTurnCue:
             return .annotationScreen
         // Task b109.
         case .roomLocation, .roomLocationOff:
@@ -790,6 +796,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [CO2GuideText.noSpot]
         case .co2GuideAimAtTheTop:
             return [CO2GuideText.aimAtTheTop]
+        case .co2GuideTurnCue:
+            return [CO2GuideText.arrowsThisWay, CO2GuideText.spotThisWay]
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts

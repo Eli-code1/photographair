@@ -328,7 +328,7 @@ final class IPadDriveRulesTests: XCTestCase {
         let zones = MonitorPlacementZones(geometry: geometry, vents: [vent])
         let best = try XCTUnwrap(zones.spots.best)
         XCTAssertEqual(best.objectID, layout.desk.id)
-        XCTAssertEqual(best.areaSquareMeters, 1.2 * 0.6, accuracy: 0.001, "all of the top passes")
+        XCTAssertEqual(best.areaSquareMeters, 1.1 * 0.5, accuracy: 0.001, "all of the top passes, 5 cm in from its edge (task 116)")
         XCTAssertNil(zones.spots.fallback)
         XCTAssertTrue(best.rectangles.contains { $0.contains(hit) })
         XCTAssertEqual(zones.aim(at: hit)?.line, SensorSpotText.good)

@@ -16,9 +16,21 @@ public enum GuideRibbon {
     /// live mesh doesn't hide it or make it flicker while real things hide what is behind them (fix round 1 of task
     /// b91).
     public static let liftMeters: Float = 0.02
-    /// The strip starts this far along the path ahead of the person, where an iPad held at chest height first sees
-    /// the floor.
-    public static let startAheadMeters: Float = 0.8
+    /// The strip starts this far along the path ahead of the person. Task 116: near the feet (build 99 started it
+    /// 0.8 m ahead, where a chest-high iPad first sees the floor, so on a short way only a chevron or two was left).
+    public static let startAheadMeters: Float = 0.4
+    /// Task 116: while this much or more of the way is left ahead of the person, at least this much is drawn (three
+    /// chevrons), so the strip never shrinks to a stub before the spot.
+    public static let minimumShownMeters: Float = 0.9
+
+    /// Task 116: where along the rounded path the strip starts for a person `progressMeters` along it: just ahead of
+    /// the feet, or earlier so that `minimumShownMeters` stay drawn, never behind the person. The strip always runs on
+    /// to the way's end.
+    public static func startMeters(progressMeters: Float, totalMeters: Float) -> Float {
+        guard progressMeters.isFinite, totalMeters.isFinite else { return 0 }
+        return max(0, min(progressMeters + startAheadMeters, max(progressMeters, totalMeters - minimumShownMeters)))
+    }
+
     /// Corners are rounded with up to this radius.
     public static let cornerRadiusMeters: Float = 0.3
     /// About one chevron a second toward the spot.
@@ -152,6 +164,11 @@ public struct GuideRibbonDrawing: Equatable, Sendable {
     public var lengthMeters: Float
     /// Where it starts along the rounded path.
     public var startMeters: Float
+
+    /// Task 116: the strip's middle line, from where it starts to the spot (for the big arrow, `CO2GuideTurnCue`).
+    public var middleLine: [SIMD3<Float>] {
+        stride(from: 0, to: positions.count - 1, by: 2).map { (positions[$0] + positions[$0 + 1]) / 2 }
+    }
 
     mutating func addFacingUp(_ a: UInt32, _ b: UInt32, _ c: UInt32) {
         let normal = simd_cross(positions[Int(b)] - positions[Int(a)], positions[Int(c)] - positions[Int(a)])
