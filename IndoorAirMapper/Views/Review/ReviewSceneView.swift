@@ -476,7 +476,8 @@ private struct ReviewMarkerAccessibilityLayer: View {
             }
             ForEach(model.annotations.hvac) { hvac in
                 let name = ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)
-                marker(position: hvac.transform.position, label: "\(name) vent", identifier: "review.marker.\(name)", id: hvac.id)
+                // Review of task 103 (minor 2): on the drawn plate, so a tap on the marker lands on the plate.
+                marker(position: model.drawnVentPoint(hvac), label: "\(name) vent", identifier: "review.marker.\(name)", id: hvac.id)
             }
             if model.isCategoryVisible("co2Sensors") {
                 ForEach(Array(model.co2SensorSpots.enumerated()), id: \.element.id) { index, spot in

@@ -73,6 +73,8 @@ enum ReviewAirflowStatus: Equatable {
     /// Task 33: called with a vent the user placed by hand, to keep it as an answer the detection
     /// learns from. Set by the screen; nil in tests.
     @ObservationIgnored var onVentAddedByHand: (@MainActor (UUID) async -> Void)?
+    /// Review of task 103 (minor 2): the drawn plates' middles, worked out once per scene (`drawnVentPoint`).
+    @ObservationIgnored private var drawnVentPoints: (revision: Int, points: [UUID: SIMD3<Float>])?
     /// Task 36: finds what the app saw where a vent is placed by hand, and records the answer when
     /// its picture and size are used. Set by the screen; nil in tests.
     @ObservationIgnored var answerRecorder: HVACAnswerRecorder?
@@ -278,6 +280,18 @@ enum ReviewAirflowStatus: Equatable {
     /// Normalized viewport point (-1...1, y up) of a world point, or nil when behind the camera.
     func project(_ point: SIMD3<Float>) -> SIMD2<Float>? {
         ReviewCameraFraming.project(point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection)
+    }
+
+    /// Review of task 103 (minor 2): the middle of a vent's plate as the scene draws it (`VentPlateDrawing`), for its
+    /// VoiceOver and UI test marker. A register saved at a wall's foot is drawn a few centimeters into the room, so a
+    /// tap on a marker at its saved point hit the wall or the floor beside the plate.
+    func drawnVentPoint(_ hvac: HVACAnnotation) -> SIMD3<Float> {
+        if drawnVentPoints?.revision != sceneRevision {
+            let room = VentPlateDrawing.Room(geometry: geometry)
+            let points = annotations.hvac.map { ($0.id, VentPlateDrawing.drawn(for: $0, in: room).transform.position) }
+            drawnVentPoints = (sceneRevision, Dictionary(points, uniquingKeysWith: { first, _ in first }))
+        }
+        return drawnVentPoints?.points[hvac.id] ?? hvac.transform.position
     }
 
     func ray(throughNormalized point: SIMD2<Float>) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
