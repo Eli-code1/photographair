@@ -197,6 +197,9 @@ public struct FrameVerificationAttempt: Sendable {
     private var views: [SIMD3<Float>] = []
     /// The ways the camera looked for the samples of the estimate, in the frame of now.
     private var viewsOfTheEstimate: [SIMD3<Float>] = []
+    /// Task 108: the check follows the pose's steady run (`poseSteady(since:at:)`), and when that run began.
+    private var followsTheSteadyRun = false
+    private var steadyRunBegan: TimeInterval?
 
     public init(at time: TimeInterval, stamp: FrameStamp) {
         self.stamp = stamp
@@ -211,7 +214,30 @@ public struct FrameVerificationAttempt: Sendable {
         startedAt = time
     }
 
+    /// Task 108: the check samples while the pose settles (`PoseSettling`). Every sample it judges must come from the
+    /// steady run it decides in: when the run begins anew (a correction of the origin above the quiet limits, tracking
+    /// not normal), the samples so far are thrown away and the time of the attempt counts from the new run. A run that
+    /// began before the attempt takes nothing away. While tracking is not normal (`since` nil) no sample counts.
+    public mutating func poseSteady(since: TimeInterval?, at time: TimeInterval) {
+        defer {
+            followsTheSteadyRun = true
+            steadyRunBegan = since
+        }
+        guard !followsTheSteadyRun || since != steadyRunBegan else { return }
+        if !samples.isEmpty || framesWithDepth > 0 {
+            samples = []
+            views = []
+            framesWithDepth = 0
+            restarts += 1
+        }
+        // The check of a correction has its time from the correction.
+        guard pendingCorrection == nil else { return }
+        startedAt = max(startedAt, since ?? time)
+    }
+
     public mutating func add(_ batch: DepthSampleBatch, at time: TimeInterval, stamp current: FrameStamp) {
+        // Task 108: nothing counts while tracking is not normal.
+        if followsTheSteadyRun, steadyRunBegan == nil { return }
         if current != stamp {
             samples = []
             views = []
@@ -266,8 +292,10 @@ public struct FrameVerificationAttempt: Sendable {
     /// Whether to try now to put the frame back: the samples say the frame is off and have
     /// said so for a while, or the time of the attempt is up. While too little was seen,
     /// looking around more is what helps. Never while the feature is switched off.
-    public func shouldTryCorrection(for result: ScanAlignmentResult, at time: TimeInterval, isEnabled: Bool) -> Bool {
-        guard isEnabled, corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, !result.passes else {
+    public func shouldTryCorrection(for result: ScanAlignmentResult, at time: TimeInterval, isEnabled: Bool,
+                                    poseSettled: Bool = true) -> Bool {
+        // Task 108: the frame is never put back while the pose still settles.
+        guard isEnabled, poseSettled, corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, !result.passes else {
             return false
         }
         let elapsed = time - startedAt
@@ -301,7 +329,11 @@ public struct FrameVerificationAttempt: Sendable {
     }
 
     /// How the attempt ends at `time` with `result` for its samples, nil while it goes on.
-    public func outcome(of result: ScanAlignmentResult, at time: TimeInterval) -> FrameVerificationOutcome? {
+    /// Task 108: while the pose still settles (`poseSettled` false) nothing is decided, only the longest attempt ends.
+    public func outcome(of result: ScanAlignmentResult, at time: TimeInterval, poseSettled: Bool = true) -> FrameVerificationOutcome? {
+        guard poseSettled else {
+            return time - firstStartedAt >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
+        }
         let elapsed = time - startedAt
         if pendingCorrection != nil {
             if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds {
