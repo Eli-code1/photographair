@@ -50,7 +50,8 @@ final class ARSessionManager {
     /// position check, or the marker putting it back), so the CO2 sensor's live readings start again after it.
     @ObservationIgnored private(set) var originMovesAboveTheQuietLimits = 0
     /// Review m1 of task 108: when the last position check passed, for the recorder line of a correction after it.
-    @ObservationIgnored private var positionCheckPassedAt: TimeInterval?
+    /// Third round of task 112 (m-6): the rule of when it is forgotten lives in the package, tested there.
+    @ObservationIgnored private var positionCheckPass = PositionCheckPassTime()
     /// Task 80: the record of the world map kept on disk for the room the session holds, nil
     /// when none was saved on this visit and none came with the come back.
     @ObservationIgnored private(set) var keptWorldMap: WorldMapRecord?
@@ -496,7 +497,7 @@ final class ARSessionManager {
         }
         if outcome == .passed, worldFrameState == .held {
             hasPassedPositionCheck = true
-            positionCheckPassedAt = ProcessInfo.processInfo.systemUptime
+            positionCheckPass.passed(at: ProcessInfo.processInfo.systemUptime)
             if let result {
                 let shift = TrueFloorShift.shift(after: result, inForce: trueFloorShiftMeters)
                 if shift != trueFloorShiftMeters {
@@ -1490,8 +1491,8 @@ final class ARSessionManager {
                 originMovesAboveTheQuietLimits += 1
                 // Review m1 of task 108: the check now passes after 2 s of steadiness (3.5 s before), so a correction
                 // can come after the pass; the iPad visit shows how often.
-                if let passed = positionCheckPassedAt {
-                    AppLog.record("ar", "origin put back \(String(format: "%.1f", ProcessInfo.processInfo.systemUptime - passed)) s after the pass by \(deviation.positionMeters) m")
+                if let seconds = positionCheckPass.secondsSinceThePass(at: ProcessInfo.processInfo.systemUptime) {
+                    AppLog.record("ar", "origin put back \(String(format: "%.1f", seconds)) s after the pass by \(deviation.positionMeters) m")
                 }
             }
             // The move of the origin shows as a break in the camera pose. It is no jump.
@@ -1548,7 +1549,7 @@ final class ARSessionManager {
             worldFrameState = frameMachine.state
             // Second review of task 108, m-new-5: a correction after the position is no longer confirmed is not
             // "after the pass".
-            if worldFrameState.forgetsThePassedCheck { positionCheckPassedAt = nil }
+            positionCheckPass.frameStateChanged(to: worldFrameState)
         }
         observeFrameGeneration()
         if hasGivenUpOnFrame != frameMachine.hasGivenUp {
