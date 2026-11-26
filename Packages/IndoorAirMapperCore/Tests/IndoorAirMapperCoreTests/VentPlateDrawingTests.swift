@@ -209,6 +209,45 @@ final class VentPlateDrawingTests: XCTestCase {
         XCTAssertEqual(VentPlateDrawing.drawn(for: register, in: VentPlateDrawing.Room(geometry: nil)).transform, register.transform)
     }
 
+    // MARK: A slanted face at a wall's foot (task 103 review, should-fix 4)
+
+    /// A face slanting out of the east wall at its foot (task b115), `degrees` up from level, its lower edge on the
+    /// floor and its upper edge just in front of the wall, as the scan measures such a grille.
+    private func slantedWallFootVent(degrees: Float) throws -> HVACAnnotation {
+        let angle = degrees * .pi / 180
+        let up = SIMD3<Float>(0, 1, 0)
+        let facing = westward * cos(angle) + up * sin(angle)
+        let halfHeight: Float = 0.05
+        // Up the face leads back toward the wall, so the middle is out in the room by half the face's slope.
+        let center = eastWallPoint + westward * (halfHeight * sin(angle) + 0.005) + up * (halfHeight * cos(angle) + 0.0002) + northward * 0.3
+        var slanted = try vent(at: center, normal: facing, along: northward, width: 0.30, height: 0.10)
+        slanted.plateTiltDegrees = Int(degrees)
+        return slanted
+    }
+
+    /// Before the fix the floor slid such a plate up its own slope, which is also into the wall, and the wall slid it
+    /// back down into the floor: it stopped with its back sunk in the wall. Now it is lifted straight up out of the
+    /// floor first, which never moves it toward the wall.
+    func testASlantedVentAtAWallsFootIsDrawnAboveTheFloorAndInFrontOfTheWall() throws {
+        let geometry = try room()
+        for degrees: Float in [30, 45, 60] {
+            let slanted = try slantedWallFootVent(degrees: degrees)
+            let pose = try XCTUnwrap(VentSurfaceSnap.pose(for: slanted, geometry: geometry), "\(degrees)")
+            XCTAssertEqual(pose.surface, .wall, "laid on the wall's foot at \(degrees)")
+            XCTAssertEqual(pose.tiltDegrees, Int(degrees))
+            for corner in drawnCorners(slanted, in: geometry) {
+                XCTAssertGreaterThanOrEqual(corner.y - floorY, half - 1e-5, "above the drawn floor at \(degrees): \(corner)")
+                XCTAssertGreaterThanOrEqual(simd_dot(corner - eastWallPoint, westward), half - 1e-5, "in front of the drawn wall at \(degrees): \(corner)")
+            }
+            // Still drawn with its slant, and not moved along the wall.
+            let drawn = VentPlateDrawing.transform(for: slanted, geometry: geometry)
+            let face = simd_normalize(SIMD3<Float>(drawn.simdMatrix.columns.2.x, drawn.simdMatrix.columns.2.y, drawn.simdMatrix.columns.2.z))
+            XCTAssertGreaterThan(simd_dot(face, pose.plateNormal), 0.9999, "keeps its slant at \(degrees)")
+            XCTAssertLessThan(abs(simd_dot(drawn.position - pose.transform.position, northward)), 1e-4)
+            XCTAssertLessThan(simd_distance(drawn.position, pose.transform.position), 0.06, "moved no farther than it had to be")
+        }
+    }
+
     // MARK: The label stands on its own drawn plate (task 103)
 
     /// The register at the foot of the wall: its label stands over the drawn plate's middle (in the room, not behind

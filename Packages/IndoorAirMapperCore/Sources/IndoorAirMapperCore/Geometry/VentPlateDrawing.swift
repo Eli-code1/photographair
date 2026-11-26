@@ -75,13 +75,23 @@ public enum VentPlateDrawing {
         let behind = (half - (corners(matrix, size: size).map { simd_dot($0 - surfacePoint, flat.normal) }.min() ?? half))
         if behind > 0 { move(&matrix, by: flat.normal * behind) }
 
-        // Out of a wall (or the floor) it runs into, sliding in its own plane.
+        // Out of the floor, then out of a wall it runs into, sliding in its own plane.
         let plateNormal = simd_normalize(SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z))
         let limit = max(size.x, size.y) + VentPlateDrawingConstants.slideMarginMeters
         for _ in 0..<3 {
             var moved = false
             for blocker in blockers(geometry: geometry, model: model, near: matrix, size: size) {
-                let slide = blocker.inward - simd_dot(blocker.inward, plateNormal) * plateNormal
+                let slide: SIMD3<Float>
+                if blocker.isFloor {
+                    // Review of task 103 (should-fix 4): straight up. A slanted face at a wall's foot slid up its own
+                    // slope went into the wall, and the wall slid it back down into the floor. Straight up never moves
+                    // a plate toward a wall; for a plate standing on a wall it is the same move as before. A plate on
+                    // the floor was lifted off it above.
+                    guard flat.surface != .floor else { continue }
+                    slide = blocker.inward
+                } else {
+                    slide = blocker.inward - simd_dot(blocker.inward, plateNormal) * plateNormal
+                }
                 let along = simd_dot(slide, blocker.inward)
                 // A surface the plate lies along (its own wall) is never slid out of.
                 guard along > 0.25 else { continue }
@@ -149,13 +159,17 @@ public enum VentPlateDrawing {
         var point: SIMD3<Float>
         /// Unit, toward the room.
         var inward: SIMD3<Float>
+        var isFloor = false
     }
 
-    /// The walls the plate overlaps along their length and height, and the floor under the room.
+    /// The floor under the room first, then the walls the plate overlaps along their length and height.
     private static func blockers(geometry: RoomGeometry, model: VentRoomModel?, near matrix: simd_float4x4, size: SIMD3<Float>) -> [Blocker] {
         let plate = corners(matrix, size: size)
         let center = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
         var result: [Blocker] = []
+        if let floorY = geometry.floorY {
+            result.append(Blocker(point: SIMD3(0, floorY, 0), inward: SIMD3(0, 1, 0), isFloor: true))
+        }
         for wall in geometry.surfaces where wall.kind == .wall {
             let inverse = wall.transform.simdMatrix.inverse
             let local = plate.map { inverse * SIMD4<Float>($0, 1) }
@@ -167,9 +181,6 @@ public enum VentPlateDrawing {
             let inward = model?.inwardNormal(of: wall, at: foot) ?? wall.worldNormal
             guard simd_length(inward) > 0.5 else { continue }
             result.append(Blocker(point: wall.transform.position, inward: simd_normalize(inward)))
-        }
-        if let floorY = geometry.floorY {
-            result.append(Blocker(point: SIMD3(0, floorY, 0), inward: SIMD3(0, 1, 0)))
         }
         return result
     }
