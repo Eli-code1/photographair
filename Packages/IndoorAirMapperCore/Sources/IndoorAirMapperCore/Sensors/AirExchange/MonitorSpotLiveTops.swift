@@ -50,7 +50,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// The real top is higher than a person can see and reach (over 1.5 m): never drawn.
         case tooHigh(y: Float)
         /// Review S5: no real surface was found with the green in view for `giveUpSeconds`: drawn on the scan's box
-        /// top, as before task 108.
+        /// top, as before task 108. Second review S-new-4: or, when the looks saw a level surface over the green above
+        /// the box, on the lowest such, so the green is never drawn hidden under its real top.
         case onTheBox(y: Float)
 
         /// The height the green is drawn at, nil while it isn't drawn.
@@ -403,9 +404,27 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
 
     /// The reading a probe takes: the ray from the camera to its point while that point is in view, else the one
     /// straight down over it. `cast` runs one raycast through `Raycasting` and returns what it met.
+    /// Review S-new-4: on a small green whose box lies a few cm under the real top, the camera's ray meets the real
+    /// top before the green (by the height difference times the slope of the view, 5 to 15 cm) and lands off it. Then
+    /// a ray to the green's point lifted to the height that ray met (it lands on the green, on the real top), and last
+    /// the ray straight down over the point. At most three raycasts, the extra ones only after a miss.
     public func reading(for probe: Probe, inView: (SIMD3<Float>) -> Bool, cast: (ProbeRay) -> Hit?) -> Hit? {
-        if inView(probe.point), let hit = cast(.fromTheCamera(probe.point)) { return hit }
-        return cast(.straightDown(probe.downOrigin))
+        guard let top = tops.first(where: { $0.objectID == probe.objectID }) else { return nil }
+        func counts(_ hit: Hit) -> Bool {
+            guard let normal = hit.normal, SpatialMath.isFinite(normal), simd_length(normal) > 0 else { return false }
+            return simd_normalize(normal).y >= Self.levelNormalY && top.isOver(hit.position)
+        }
+        var first: Hit?
+        if inView(probe.point), let hit = cast(.fromTheCamera(probe.point)) {
+            if counts(hit) { return hit }
+            first = hit
+            if abs(hit.position.y - top.scanTopY) <= Self.searchMeters, (hit.normal?.y ?? 0) >= Self.levelNormalY {
+                let lifted = SIMD3(probe.point.x, hit.position.y, probe.point.z)
+                if inView(lifted), let again = cast(.fromTheCamera(lifted)), counts(again) { return again }
+            }
+        }
+        guard let down = cast(.straightDown(probe.downOrigin)) else { return first }
+        return counts(down) ? down : first ?? down
     }
 
     /// A probe was taken: its reading, if any, counts for the tops, and the look counts toward the wait of its top.
@@ -434,7 +453,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         if let last = top.lastInViewAt { top.inViewSeconds += min(max(now - last, 0), 0.5) }
         top.lastInViewAt = now
         guard top.inViewSeconds >= Self.giveUpSeconds - 1e-9 else { return false }
-        top.state = .onTheBox(y: top.scanTopY)
+        // Review S-new-4: never under a real top the looks saw over the green.
+        let above = top.readings.filter { $0.source == .probe && $0.y > top.scanTopY + Self.agreeMeters }.map(\.y).min()
+        top.state = .onTheBox(y: above ?? top.scanTopY)
         return true
     }
 
@@ -510,12 +531,13 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return top.height(at: SIMD2(target.position.x, target.position.z))?.refused ?? false
     }
 
-    /// Review S5: a point over the green of a top drawn on its box (no real surface found), put on the box top, so the
-    /// aim on the real surface there is judged on the green it sees under it. Nil anywhere else.
+    /// Review S5: a point over the green of a top drawn on its box (no real surface found), put on the height that green
+    /// is drawn at, so the aim on the real surface there is judged on the green it sees under it. Nil anywhere else.
     public func onItsBox(_ point: SIMD3<Float>) -> SIMD3<Float>? {
         guard SpatialMath.isFinite(point),
-              let top = tops.first(where: { if case .onTheBox = $0.state { return $0.isOver(point) } else { return false } }) else { return nil }
-        return SIMD3(point.x, top.scanTopY, point.z)
+              let top = tops.first(where: { if case .onTheBox = $0.state { return $0.isOver(point) } else { return false } }),
+              let y = top.state.drawnY else { return nil }
+        return SIMD3(point.x, y, point.z)
     }
 
     /// The spots as the camera draws them: a patch whose top is found is lifted onto its live top (its rectangles, its

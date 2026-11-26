@@ -804,7 +804,9 @@ final class AnnotateModel {
         var changed = false
         if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal, from: .aim) || changed }
         if let underTheSpot { changed = live.read(underTheSpot.position, normal: underTheSpot.normal, from: .probe) || changed }
-        // Second review S-new-2: only tops with a point on the screen are looked at; one out of view waits.
+        // Second review S-new-2: only tops with a point on the screen are looked at; one out of view waits. S-new-4:
+        // a camera ray that lands off a small green is followed by one to the green at the height it met, then one
+        // straight down (`MonitorSpotLiveTops.reading`).
         func isInView(_ point: SIMD3<Float>) -> Bool { imagePoint(point) != nil }
         func cast(_ ray: MonitorSpotLiveTops.ProbeRay) -> MonitorSpotLiveTops.Hit? {
             switch ray {
