@@ -9,6 +9,8 @@ enum CO2ScanEndPlacing {
     /// taken as met; whether the room has green is still worked out from its saved scan.
     static let uiTestArgument = "-uiTestingScanEndPlacesCO2"
     static var isForcedByUITest: Bool { ProcessInfo.processInfo.arguments.contains(uiTestArgument) }
+    /// UI tests only: the room gets a spot as if it had been placed on the Room Scanned screen of its scan.
+    static let uiTestSpotArgument = "-uiTestingCO2SpotFromTheScan"
     #endif
 
     /// Whether the room's saved scan and vents give a green spot the sensor fits, worked out away from the main thread

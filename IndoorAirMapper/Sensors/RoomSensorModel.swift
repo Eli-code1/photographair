@@ -242,6 +242,14 @@ import Observation
         stopReadingsPastTheirLimit(when: "the room opened")
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
         await refreshRoomVolume()
+        #if DEBUG
+        // Task 111: the screen test of the sheet that opens with a spot placed on the Room Scanned screen, on a test store.
+        if ProcessInfo.processInfo.arguments.contains(CO2ScanEndPlacing.uiTestSpotArgument), let directory,
+           HVACCandidateDebugStore.seedsMayWrite(arguments: ProcessInfo.processInfo.arguments, directory: directory),
+           let capturedAt = roomGeometry?.capturedAt, CO2SensorSpotFromTheScan.load(from: directory) == nil {
+            try? CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.8, z: -2), placedAt: Date(), scanCapturedAt: capturedAt).save(to: directory)
+        }
+        #endif
         spotFromTheScan = directory.flatMap { CO2SensorSpotFromTheScan.waiting(CO2SensorSpotFromTheScan.load(from: $0), scanCapturedAt: roomGeometry?.capturedAt) }
         guard listens, stillWanted() else { return }
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
