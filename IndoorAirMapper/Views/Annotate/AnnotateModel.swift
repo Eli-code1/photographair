@@ -665,8 +665,10 @@ final class AnnotateModel {
                         imagePoint: (SIMD3<Float>) -> CGPoint? = { _ in nil }) {
         guard mode == .placingCO2Sensor, let co2Guide, canPlace else { return }
         var aimedHit: RaycastHit?
-        // Task 108: the aim's hit is a reading of the live tops too, while one is still looked for.
-        let looksForTops = liveTops.map { !$0.isSettled } ?? false
+        // Task 108: the aim's hit is a reading of the live tops too, while one is still looked for. Second review
+        // S-new-2: only while a top in view is, so a top never on the screen doesn't keep the raycasts running.
+        let cameraPosition = SIMD3<Float>(camera.cameraToWorld.columns.3.x, camera.cameraToWorld.columns.3.y, camera.cameraToWorld.columns.3.z)
+        let looksForTops = liveTops.map { !$0.isSettled(from: cameraPosition, inView: { imagePoint($0) != nil }) } ?? false
         if co2Guide.judgesTheAim || looksForTops, case .success(let hit) = raycaster.raycastFromScreenCenter() { aimedHit = hit }
         // Review S1: the guide's own reading straight down under its spot is one more look for the live tops; the
         // ring, the pin and the see-through sensor stand on the green's agreed height, never on that one reading.
@@ -675,7 +677,7 @@ final class AnnotateModel {
             co2Guide.liveTop(hit)
             underTheSpot = hit
         }
-        lookForTheLiveTops(aimedHit: aimedHit, underTheSpot: underTheSpot, now: now, imagePoint: imagePoint)
+        lookForTheLiveTops(aimedHit: aimedHit, underTheSpot: underTheSpot, now: now, camera: cameraPosition, imagePoint: imagePoint)
         if !co2Guide.judgesTheAim { aimedHit = nil }
         // Review M1: the floor under the iPad, so the chevrons lie on the real floor, not the room model's.
         if let origin = co2Guide.wantsLiveFloor(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
@@ -797,21 +799,26 @@ final class AnnotateModel {
     /// Review M1: the aim's hit counts as the aim's (it can rest on anything); review S5: a look whose point was on
     /// the screen counts toward the wait after which a top whose real surface isn't found is drawn on its box.
     private func lookForTheLiveTops(aimedHit: RaycastHit?, underTheSpot: RaycastHit?, now: TimeInterval,
-                                    imagePoint: (SIMD3<Float>) -> CGPoint?) {
+                                    camera: SIMD3<Float>, imagePoint: (SIMD3<Float>) -> CGPoint?) {
         guard var live = liveTops, let plannedSensorZones else { return }
         var changed = false
         if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal, from: .aim) || changed }
         if let underTheSpot { changed = live.read(underTheSpot.position, normal: underTheSpot.normal, from: .probe) || changed }
-        if let probe = live.nextProbe(at: now) {
-            var hit: RaycastHit?
-            let inView = imagePoint(probe.point)
-            if let point = inView, case .success(let found) = raycaster.raycast(normalizedImagePoint: point) {
-                hit = found
-            } else if case .success(let found) = raycaster.raycast(origin: probe.downOrigin, direction: SIMD3(0, -1, 0)) {
-                hit = found
+        // Second review S-new-2: only tops with a point on the screen are looked at; one out of view waits.
+        func isInView(_ point: SIMD3<Float>) -> Bool { imagePoint(point) != nil }
+        func cast(_ ray: MonitorSpotLiveTops.ProbeRay) -> MonitorSpotLiveTops.Hit? {
+            switch ray {
+            case .fromTheCamera(let point):
+                guard let image = imagePoint(point), case .success(let found) = raycaster.raycast(normalizedImagePoint: image) else { return nil }
+                return MonitorSpotLiveTops.Hit(position: found.position, normal: found.normal)
+            case .straightDown(let origin):
+                guard case .success(let found) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) else { return nil }
+                return MonitorSpotLiveTops.Hit(position: found.position, normal: found.normal)
             }
-            if let hit { changed = live.read(hit.position, normal: hit.normal, from: .probe) || changed }
-            changed = live.probeLooked(probe, inView: inView != nil, at: now) || changed
+        }
+        if let probe = live.nextProbe(at: now, from: camera, inView: isInView) {
+            let hit = live.reading(for: probe, inView: isInView, cast: cast)
+            changed = live.probed(probe, hit: hit, inView: isInView(probe.point), at: now) || changed
         }
         let before = liveTops
         liveTops = live

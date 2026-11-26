@@ -30,8 +30,11 @@ import simd
 ///
 /// The readings come from the camera screen through `Raycasting` (the Place button's raycasts): a ray from the camera
 /// to a point of the green in view, else one straight down over it, and the aim itself. A top is looked at until
-/// it is found (or refused) and each of its points was looked at `probeRounds` times, then no more (review S5). Nothing
-/// here touches the session, and nothing it reads is stored.
+/// it is found (or refused) and each of its points was looked at `probeRounds` times, then no more (review S5). The
+/// second review (S-new-2): only tops with a point in view are looked at, so a top never on the screen waits without
+/// costing a raycast and never holds up the others; tops still looked for and found tops read a second time take
+/// turns, and once every top in view is done the looks stop. Nothing here touches the session, and nothing it reads
+/// is stored.
 public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// What is known of one top.
     public enum State: Equatable, Sendable {
@@ -89,6 +92,27 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         public var point: SIMD3<Float>
         /// The start of a ray straight down through `point`, above the highest real top that still counts.
         public var downOrigin: SIMD3<Float>
+        /// Seen from above, from the camera to `point`; nil when the camera screen didn't say where it is.
+        public var distanceMeters: Float?
+    }
+
+    /// Where a raycast met a surface, and the surface's normal.
+    public struct Hit: Equatable, Sendable {
+        public var position: SIMD3<Float>
+        public var normal: SIMD3<Float>?
+
+        public init(position: SIMD3<Float>, normal: SIMD3<Float>?) {
+            self.position = position
+            self.normal = normal
+        }
+    }
+
+    /// One raycast a probe asks the camera screen for (`reading(for:inView:cast:)`).
+    public enum ProbeRay: Equatable, Sendable {
+        /// From the camera through the image point of this point.
+        case fromTheCamera(SIMD3<Float>)
+        /// Straight down from this point.
+        case straightDown(SIMD3<Float>)
     }
 
     /// Review S3: what the readings were taken in. When any of it changes during the visit, or the room's position
@@ -237,6 +261,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             rectangles.contains { $0.contains(point, heightToleranceMeters: MonitorSpotLiveTops.searchMeters + 1e-5) }
         }
 
+        /// Review S-new-2: the first of its points in view, from the one looked at next.
+        func pointInView(_ inView: (SIMD3<Float>) -> Bool) -> Int? {
+            guard !probePoints.isEmpty else { return nil }
+            return (0..<probePoints.count).map { (nextPoint + $0) % probePoints.count }.first { inView(probePoints[$0]) }
+        }
+
         /// Nothing more to look at: found or refused and every point read `probeRounds` times, or drawn on its box.
         var isDone: Bool {
             switch state {
@@ -251,6 +281,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     private let floorY: Float?
     private var lastProbeAt: TimeInterval = -.infinity
     private var nextTop = 0
+    /// Review S-new-2: whose turn the next look is, a top still looked for or a found one read again.
+    private var lookingNext = true
 
     /// `geometry` is the room the spots were found in: its floor judges whether a live top is too low or too high,
     /// and its sinks and stoves are the cut-outs whose basins never count.
@@ -306,24 +338,56 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// camera screen then takes no looks for the tops, and the aim's raycast only when the guide judges the aim.
     public var isSettled: Bool { tops.allSatisfy(\.isDone) }
 
-    /// The next look to take now, or nil while it isn't time or nothing is left to look at. Tops still looked for come
-    /// first, in turn; a found or refused top is looked at until each of its points was read `probeRounds` times, so a
-    /// table read after the riser on it still brings the green down; then no more.
-    public mutating func nextProbe(at now: TimeInterval) -> Probe? {
+    /// Review S-new-2: nothing more to look for among the tops in view: each one found or refused and read through,
+    /// or drawn on its box. The camera screen then takes no looks for the tops, and the aim's raycast only when the
+    /// guide judges the aim. A top out of view waits.
+    public func isSettled(from camera: SIMD3<Float>?, inView: (SIMD3<Float>) -> Bool) -> Bool {
+        tops.allSatisfy { $0.isDone || $0.pointInView(inView) == nil }
+    }
+
+    /// The next look to take now, or nil while it isn't time or nothing in view is left to look at. Review S-new-2: only
+    /// tops with a point in view (`inView`), and a top still looked for and a found or refused top not yet read
+    /// through take turns, so a table read after the riser on it still brings the green down while another top is
+    /// looked for; then no more. `camera` (in the scan's numbers) says how far the person is.
+    public mutating func nextProbe(at now: TimeInterval, from camera: SIMD3<Float>? = nil,
+                                   inView: (SIMD3<Float>) -> Bool = { _ in true }) -> Probe? {
         guard !tops.isEmpty, now - lastProbeAt >= Self.secondsBetweenProbes - 1e-9 else { return nil }
         let count = tops.count
         let order = (0..<count).map { (nextTop + $0) % count }
-        guard let index = order.first(where: { tops[$0].state == .looking }) ?? order.first(where: { !tops[$0].isDone }),
-              !tops[index].probePoints.isEmpty else { return nil }
+        func pick(looking: Bool) -> (index: Int, point: Int)? {
+            for index in order where (tops[index].state == .looking) == looking && !tops[index].isDone {
+                if let point = tops[index].pointInView(inView) { return (index, point) }
+            }
+            return nil
+        }
+        guard let choice = pick(looking: lookingNext) ?? pick(looking: !lookingNext) else { return nil }
         lastProbeAt = now
-        nextTop = (index + 1) % count
-        var top = tops[index]
-        let point = top.probePoints[top.nextPoint % top.probePoints.count]
-        top.nextPoint += 1
+        nextTop = (choice.index + 1) % count
+        var top = tops[choice.index]
+        lookingNext = top.state != .looking
+        let point = top.probePoints[choice.point]
+        top.nextPoint = choice.point + 1
         top.looks += 1
-        tops[index] = top
+        tops[choice.index] = top
         return Probe(objectID: top.objectID, point: point,
-                     downOrigin: SIMD3(point.x, top.scanTopY + Self.searchMeters + 0.05, point.z))
+                     downOrigin: SIMD3(point.x, top.scanTopY + Self.searchMeters + 0.05, point.z),
+                     distanceMeters: camera.map { simd_distance(SIMD2($0.x, $0.z), SIMD2(point.x, point.z)) })
+    }
+
+    /// The reading a probe takes: the ray from the camera to its point while that point is in view, else the one
+    /// straight down over it. `cast` runs one raycast through `Raycasting` and returns what it met.
+    public func reading(for probe: Probe, inView: (SIMD3<Float>) -> Bool, cast: (ProbeRay) -> Hit?) -> Hit? {
+        if inView(probe.point), let hit = cast(.fromTheCamera(probe.point)) { return hit }
+        return cast(.straightDown(probe.downOrigin))
+    }
+
+    /// A probe was taken: its reading, if any, counts for the tops, and the look counts toward the wait of its top.
+    /// Returns true when what is drawn changes.
+    @discardableResult
+    public mutating func probed(_ probe: Probe, hit: Hit?, inView: Bool, at now: TimeInterval) -> Bool {
+        var changed = false
+        if let hit { changed = read(hit.position, normal: hit.normal, from: .probe) }
+        return probeLooked(probe, inView: inView, at: now) || changed
     }
 
     /// Review S5: whether the probe's point was on the screen when it was taken. A top not found after
