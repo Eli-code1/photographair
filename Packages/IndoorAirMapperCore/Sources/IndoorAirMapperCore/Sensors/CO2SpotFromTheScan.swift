@@ -90,6 +90,13 @@ public enum CO2ScanEndOffer {
         targets.contains { !$0.isMarkedSpot }
     }
 
+    /// Review of task 111 (the late button): the green takes a moment to work out after the Room Scanned screen shows,
+    /// so the button's place is held from the start whenever everything but the green allows it. Nothing below it moves
+    /// when it appears (a tap aimed at Later stays on Later), and the place stays, empty, when the room has no green.
+    public static func holdsItsPlace(actions: [ScanCompletionAction], canPlaceWithCamera: Bool) -> Bool {
+        shows(actions: actions, canPlaceWithCamera: canPlaceWithCamera, hasGreenSpot: true)
+    }
+
     /// Review of task 111 (item 2): the saved line shows only for the scan on screen. After Scan Again the new scan has
     /// its own time, so its screen shows the button again; a new room (Scan as New Room) has no file.
     public static func spotIsSaved(_ spot: CO2SensorSpotFromTheScan?, forScanCapturedAt capturedAt: Date?) -> Bool {
