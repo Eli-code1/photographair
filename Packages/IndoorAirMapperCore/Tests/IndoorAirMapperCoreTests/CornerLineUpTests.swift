@@ -65,16 +65,17 @@ final class CornerLineUpTests: XCTestCase {
     }
 
     func testAMirroredRoomIsNotLinedUpWrongly() throws {
-        // An L-shaped room seen in a mirror: a turn and a shift can't make the mirror image, so the
-        // taps on the real corners still line it up correctly, and the mirror image never fits.
-        let points: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(0, 4), SIMD2(2, 4), SIMD2(2, 2), SIMD2(4, 2), SIMD2(4, 0)].reversed()
-        let room = MadeUpRooms.room(points, floorCenter: SIMD2(2, 2), floorSize: SIMD2(4, 4))
-        let correction = try linedUp(lineUp(room, tapping: SIMD3(0, 0, 4), SIMD3(4, 0, 0)))
+        // An L-shaped room with arms of 5 and 4 m has no mirror symmetry, so a turn and a shift can't
+        // make its mirror image: the taps on its real corners line it up, and the samples of its
+        // mirror image never fit it.
+        let points: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(0, 5), SIMD2(2, 5), SIMD2(2, 2), SIMD2(4, 2), SIMD2(4, 0)].reversed()
+        let room = MadeUpRooms.room(points, floorCenter: SIMD2(2, 2.5), floorSize: SIMD2(4, 5))
+        let correction = try linedUp(lineUp(room, tapping: SIMD3(0, 0, 5), SIMD3(4, 0, 0)))
         XCTAssertLessThan(simd_distance(MadeUpRooms.apply(correction, to: session(SIMD3(1, 1, 3))), SIMD3(1, 1, 3)), 0.02)
 
-        let mirrored = MadeUpRooms.room(points.map { SIMD2(4 - $0.x, $0.y) }.reversed(), floorCenter: SIMD2(2, 2), floorSize: SIMD2(4, 4))
+        let mirrored = MadeUpRooms.room(points.map { SIMD2(4 - $0.x, $0.y) }.reversed(), floorCenter: SIMD2(2, 2.5), floorSize: SIMD2(4, 5))
         let mirrorSamples = MadeUpRooms.inTheSession(MadeUpRooms.samples(of: mirrored), turnedDegrees: turned, shift: shift)
-        let outcome = lineUp(room, tapping: SIMD3(4, 0, 4), SIMD3(0, 0, 0), samples: mirrorSamples)
+        let outcome = lineUp(room, tapping: SIMD3(4, 0, 5), SIMD3(0, 0, 0), samples: mirrorSamples)
         if case .linedUp(_, _, _, let share, _) = outcome {
             XCTAssertLessThan(share, 0.9, "the mirror image never fits every wall")
         }

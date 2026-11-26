@@ -98,8 +98,6 @@ enum MadeUpRooms {
 
 /// Task 110: the come back slides what the depth sensor sees onto the saved room, within tight limits.
 final class ComeBackCorrectionTests: XCTestCase {
-    private let stamp = FrameStamp(scanGeneration: 4, verificationEpoch: 1, disturbance: 0)
-
     private func estimate(turned: Float, shift: SIMD3<Float>) -> (FrameCorrectionEstimate, [ScanAlignmentSample]) {
         let room = MadeUpRooms.rectangle()
         let truth = MadeUpRooms.samples(of: room)
@@ -155,33 +153,6 @@ final class ComeBackCorrectionTests: XCTestCase {
         XCTAssertTrue(FrameCorrectionFeature.isEnabledForComeBacks(arguments: ["IndoorAirMapper", "-noComeBackCorrection"], isDebugBuild: false))
         XCTAssertFalse(FrameCorrectionFeature.isEnabledForComeBacks(arguments: ["IndoorAirMapper", "-noComeBackCorrection"], isDebugBuild: true))
         XCTAssertFalse(FrameCorrectionFeature.isOnByDefault, "the correction after a failed check stays off")
-    }
-
-    // MARK: - The samples of the settle
-
-    private func batch(_ count: Int, looking degrees: Float = 0) -> DepthSampleBatch {
-        DepthSampleBatch(status: .sampled, samples: Array(repeating: ScanAlignmentSample(position: .zero, normal: SIMD3(1, 0, 0), source: .depth), count: count),
-                         cameraForward: SIMD3(cos(degrees * .pi / 180), 0, sin(degrees * .pi / 180)))
-    }
-
-    func testTheSettleKeepsItsSamplesWhileThePoseStaysSteady() {
-        var settle = SettleSamples()
-        settle.add(batch(30), stamp: stamp, steadySince: 10)
-        settle.add(batch(30, looking: 40), stamp: stamp, steadySince: 10)
-        XCTAssertEqual(settle.samples(for: stamp, steadySince: 10).count, 60)
-        XCTAssertEqual(settle.views.count, 2)
-    }
-
-    func testANewSteadyStartOrAChangeOfTheFrameDropsTheSamples() {
-        var settle = SettleSamples()
-        settle.add(batch(30), stamp: stamp, steadySince: 10)
-        XCTAssertEqual(settle.samples(for: stamp, steadySince: 11).count, 0, "the origin moved meanwhile")
-        settle.add(batch(20), stamp: stamp, steadySince: 11)
-        XCTAssertEqual(settle.samples(for: stamp, steadySince: 11).count, 20)
-        let changed = FrameStamp(scanGeneration: 4, verificationEpoch: 1, disturbance: 1)
-        XCTAssertEqual(settle.samples(for: changed, steadySince: 11).count, 0)
-        settle.add(batch(20), stamp: stamp, steadySince: nil)
-        XCTAssertEqual(settle.samples.count, 0, "tracking not normal")
     }
 
     // MARK: - The true floor shift

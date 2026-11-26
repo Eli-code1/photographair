@@ -1,5 +1,6 @@
 import ARKit
 import CoreGraphics
+import UIKit
 import IndoorAirMapperCore
 
 /// A 3D position that was actually determined by a raycast against the scanned environment.
@@ -35,6 +36,15 @@ struct CandidateHit {
 /// only candidates: they are reviewed later, and the review screen is gated by the alignment
 /// document of the room. NOTHING obtained through this protocol may be stored as the position
 /// of an annotation. Positions of annotations come from `Raycasting`.
+/// Task 110: a corner the person tapped while lining the room up by two corners, in the numbers of the session
+/// that runs without the map. A type of its own, so that the compiler refuses to store it as the position of an
+/// annotation (which takes a `RaycastHit`). `floorHeight` is the floor read live at the corner (a horizontal raycast
+/// at the same point), nil when none was found.
+struct CornerTap {
+    let position: SIMD3<Float>
+    let floorHeight: Float?
+}
+
 protocol CandidateRaycasting {
     /// Needs a running session, a verified frame, and usable tracking. Does not need the
     /// alignment check to have passed.
@@ -152,6 +162,27 @@ final class RaycastService: Raycasting, CandidateRaycasting {
             return .failure(.raycastMissed)
         }
         return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality).flatMap(inTheScan)
+    }
+
+    /// Task 110: the corner at a point of the camera view while the room is lined up by two corners
+    /// (`ARSessionManager.isLiningUpByCorners`), with tracking normal. `viewPoint` is in the view's own points; the
+    /// newest frame is read once and turns it into a point of its image. Nothing else may use this.
+    func cornerTap(viewPoint: CGPoint, viewportSize: CGSize, orientation: UIInterfaceOrientation) -> CornerTap? {
+        guard sessionManager.isLiningUpByCorners, let frame = sessionManager.currentFrameWhileRunning,
+              ARSessionStatus.condition(of: frame.camera.trackingState) == .normal,
+              viewportSize.width > 0, viewportSize.height > 0 else { return nil }
+        let normalizedView = CGPoint(x: viewPoint.x / viewportSize.width, y: viewPoint.y / viewportSize.height)
+        let imagePoint = normalizedView.applying(frame.displayTransform(for: orientation, viewportSize: viewportSize).inverted())
+        let any = frame.raycastQuery(from: imagePoint, allowing: .estimatedPlane, alignment: .any)
+        guard let nearest = sessionManager.session.raycast(any).first else { return nil }
+        let column = nearest.worldTransform.columns.3
+        let position = SIMD3<Float>(column.x, column.y, column.z)
+        guard position.x.isFinite, position.y.isFinite, position.z.isFinite else { return nil }
+        let level = frame.raycastQuery(from: imagePoint, allowing: .estimatedPlane, alignment: .horizontal)
+        let floor = sessionManager.session.raycast(level).first.map { $0.worldTransform.columns.3.y }
+        // The floor is under the corner: a level found higher than the tapped point is a table top in front of it.
+        let floorHeight = floor.flatMap { $0.isFinite && $0 <= position.y + 0.05 ? $0 : nil }
+        return CornerTap(position: position, floorHeight: floorHeight)
     }
 
     func hasSurfaceInAim() -> Bool {

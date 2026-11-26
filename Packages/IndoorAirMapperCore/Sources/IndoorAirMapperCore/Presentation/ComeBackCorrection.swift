@@ -85,51 +85,6 @@ public enum ComeBackCorrection {
     }
 }
 
-/// The depth samples taken while the pose settles before a come back's check (`PoseSettling`), so
-/// the estimate is ready when the settle ends and adds no wait. Samples from before the frame
-/// changed, or from before the pose last began to be steady, are dropped: they were taken in a
-/// frame that moved since.
-public struct SettleSamples: Sendable {
-    public private(set) var samples: [ScanAlignmentSample] = []
-    /// The ways the camera looked for them, a few degrees apart at least.
-    public private(set) var views: [SIMD3<Float>] = []
-    private var stamp: FrameStamp?
-    private var steadySince: TimeInterval?
-
-    public init() {}
-
-    /// `steadySince` is when the pose last began to be steady (`PoseSettling.steadySince`), nil
-    /// while it is not.
-    public mutating func add(_ batch: DepthSampleBatch, stamp current: FrameStamp, steadySince current0: TimeInterval?) {
-        guard let current0 else {
-            reset()
-            return
-        }
-        if current != stamp || current0 != steadySince {
-            reset()
-            stamp = current
-            steadySince = current0
-        }
-        guard batch.hadDepth, !batch.samples.isEmpty else { return }
-        samples = FrameVerificationRules.limited(samples + batch.samples)
-        if let heading = batch.heading {
-            views = FrameVerificationAttempt.distinct(views + [heading])
-        }
-    }
-
-    /// The samples, when they were taken under `current` and the settle that is still going on.
-    public func samples(for current: FrameStamp, steadySince current0: TimeInterval?) -> [ScanAlignmentSample] {
-        current == stamp && current0 == steadySince && current0 != nil ? samples : []
-    }
-
-    public mutating func reset() {
-        samples = []
-        views = []
-        stamp = nil
-        steadySince = nil
-    }
-}
-
 /// Task 110: the drawn markers are shifted by the true floor (`TrueFloorShift`) only while no
 /// correction of the frame is in force. A come back that put the frame back corrected the height
 /// from the floor itself, so nothing is shifted on top of it.
