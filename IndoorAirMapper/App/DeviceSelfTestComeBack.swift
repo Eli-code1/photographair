@@ -23,6 +23,10 @@
 //    what the capture saw, and whether the configuration still carries a map. Then the scan is
 //    cancelled, and "comeBack newScan room" says what became of the new room.
 //    "comeBack newScan verdict PASS" needs normal tracking and fresh pictures during the capture.
+// Task 110 (the review's success measures): "comeBack measures" says the time to placing, whether the room was
+//    found, the size of the come back's correction and whether it was confirmed, and the use of the two corners.
+//    With -selfTestCorners the test taps Line Up by Corners as soon as it is offered (15 s without the room) and
+//    the person taps two corners of the room where the walls meet the floor.
 
 import CoreGraphics
 import Foundation
@@ -34,6 +38,8 @@ extension DeviceSelfTest {
     static let comeBackToleranceMeters: Float = 0.05
     /// A little longer than the time after which the screen offers only the ways out.
     static let comeBackLongestSeconds = RoomFinding.giveUpAfterSeconds + 15
+    /// Task 110: the self test lines the room up by two corners when they are offered.
+    static let cornersArgument = "-selfTestCorners"
 
     func runComeBack() async throws {
         let manager = environment.arSessionManager
@@ -91,6 +97,14 @@ extension DeviceSelfTest {
             try await Task.sleep(for: .seconds(1))
             let seconds = ProcessInfo.processInfo.systemUptime - opened
             let phase = model.roomFinding?.phase
+            if ProcessInfo.processInfo.arguments.contains(Self.cornersArgument), model.offersCornerLineUp {
+                model.lineUpByCorners()
+                instruction = CornerLineUpTexts.firstCorner
+                emit("comeBack corners started afterSeconds=\(String(format: "%.1f", seconds))")
+            }
+            if let corners = model.cornerLineUp, instruction != corners.phase.line {
+                instruction = corners.phase.line
+            }
             if let found = manager.comeBackFoundAfterSeconds, !foundReported {
                 foundReported = true
                 emit("comeBack found afterSeconds=\(String(format: "%.1f", found)) trackingOnTheWay="
@@ -112,6 +126,7 @@ extension DeviceSelfTest {
             lastLine = line
             if model.isPlacementAllowedNow || manager.hasGivenUpOnFrame || phase == .notFound { break }
         }
+        emit(manager.comeBackMeasures.recordLine.replacingOccurrences(of: "come back measures:", with: "comeBack measures"))
         if let check = manager.lastFrameVerification {
             emit("comeBack check outcome=\(manager.lastFrameVerificationOutcome?.rawValue ?? "notRun") sources=\"\(check.sourceDescription)\" "
                 + "verdict=\(check.verdict.rawValue) walls=\(check.agreeingCount)/\(check.sampleCount) floorSamples=\(check.floorSampleCount)")
