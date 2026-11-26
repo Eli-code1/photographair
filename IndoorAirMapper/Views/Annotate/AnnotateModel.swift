@@ -176,6 +176,8 @@ final class AnnotateModel {
     let comesBack: Bool
     /// The search for the room while the session was started from the map, nil otherwise.
     var roomFinding: RoomFinding?
+    /// Task 110: lining the room up by two corners, nil while the person hasn't asked for it (AnnotateModel+Corners.swift).
+    var cornerLineUp: CornerLineUpState?
     /// Internal, not private, for the extensions in AnnotateModel+*.swift.
     @ObservationIgnored let environment: AppEnvironment
     /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.

@@ -258,3 +258,64 @@ public enum CornerLineUpTexts {
             + [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomHasTooFewCorners].map(refused)
     }
 }
+
+/// Where lining up by two corners stands on the camera screen, with its one line and its buttons.
+public enum CornerLineUpPhase: Equatable, Sendable {
+    /// The camera starts afresh; the iPad isn't ready for a tap yet.
+    case gettingReady
+    case firstCorner
+    case secondCorner
+    /// The taps were refused; the next tap is a first corner again.
+    case refused(CornerLineUp.Refusal)
+    /// The room was lined up and the marker is being set; the position check follows.
+    case liningUp
+    /// The position check after the corners didn't confirm the room.
+    case checkFailed
+
+    public var line: String {
+        switch self {
+        case .gettingReady: return CornerLineUpTexts.gettingReady
+        case .firstCorner: return CornerLineUpTexts.firstCorner
+        case .secondCorner: return CornerLineUpTexts.secondCorner
+        case .refused(let refusal): return CornerLineUpTexts.refused(refusal)
+        case .liningUp: return CornerLineUpTexts.checking
+        case .checkFailed: return CornerLineUpTexts.checkFailed
+        }
+    }
+
+    public var kind: MessageKind {
+        switch self {
+        case .gettingReady, .firstCorner, .secondCorner, .liningUp: return AppMessage.annotateTapTheCorners.kind
+        case .refused(let refusal): return CornerLineUpTexts.kind(of: refusal)
+        case .checkFailed: return AppMessage.annotateCornersCheckFailed.kind
+        }
+    }
+
+    /// A tap on the camera view counts as a corner now.
+    public var takesATap: Bool {
+        switch self {
+        case .firstCorner, .secondCorner: return true
+        case .refused(let refusal): return refusal != .roomHasTooFewCorners
+        case .gettingReady, .liningUp, .checkFailed: return false
+        }
+    }
+
+    public var buttons: [CornerLineUpButton] {
+        switch self {
+        case .checkFailed: return [.tapCornersAgain, .findTheRoom]
+        case .liningUp: return []
+        case .gettingReady, .firstCorner, .secondCorner, .refused: return [.findTheRoom]
+        }
+    }
+}
+
+public enum CornerLineUpButton: String, Equatable, Sendable, CaseIterable {
+    case tapCornersAgain, findTheRoom
+
+    public var title: String {
+        switch self {
+        case .tapCornersAgain: return CornerLineUpTexts.tryAgainButton
+        case .findTheRoom: return CornerLineUpTexts.findTheRoomButton
+        }
+    }
+}

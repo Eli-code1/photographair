@@ -425,6 +425,12 @@ struct AnnotateARView: UIViewRepresentable {
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let arView, recognizer.state == .ended else { return }
+            // Task 110: while the room is lined up by two corners, a tap is a corner.
+            if model.cornerLineUp?.phase.takesATap == true {
+                let orientation = arView.window?.windowScene?.interfaceOrientation ?? .landscapeRight
+                model.tapCorner(viewPoint: recognizer.location(in: arView), viewportSize: arView.bounds.size, orientation: orientation)
+                return
+            }
             selectMarker(at: recognizer.location(in: arView))
         }
 

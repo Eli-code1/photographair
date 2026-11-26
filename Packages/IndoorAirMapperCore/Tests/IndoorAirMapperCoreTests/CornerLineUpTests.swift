@@ -170,3 +170,19 @@ extension CornerLineUpTests {
         XCTAssertFalse(SessionConfigurationRules.carriesWorldMap(.lineUpByCorners, runningConfigurationHasMap: true))
     }
 }
+
+extension CornerLineUpTests {
+    func testWhatTheScreenShowsAtEachStep() {
+        XCTAssertFalse(CornerLineUpPhase.gettingReady.takesATap)
+        XCTAssertTrue(CornerLineUpPhase.firstCorner.takesATap)
+        XCTAssertTrue(CornerLineUpPhase.refused(.noCornersFit).takesATap)
+        XCTAssertFalse(CornerLineUpPhase.refused(.roomHasTooFewCorners).takesATap)
+        XCTAssertFalse(CornerLineUpPhase.liningUp.takesATap)
+        XCTAssertEqual(CornerLineUpPhase.checkFailed.buttons, [.tapCornersAgain, .findTheRoom])
+        XCTAssertEqual(CornerLineUpPhase.secondCorner.buttons, [.findTheRoom])
+        XCTAssertEqual(CornerLineUpPhase.checkFailed.kind, .shouldKnow)
+        XCTAssertEqual(CornerLineUpPhase.firstCorner.kind, .information)
+        XCTAssertEqual(CornerLineUpButton.tapCornersAgain.title, "Tap Corners Again")
+        XCTAssertEqual(CornerLineUpButton.findTheRoom.title, "Find the Room")
+    }
+}

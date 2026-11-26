@@ -35,6 +35,7 @@ extension AnnotateModel {
 
     /// Called on every refresh. When ARKit has found the room, placing is opened once.
     func watchRoomFinding() {
+        watchCornerLineUp()
         guard var finding = roomFinding, isFindingRoom, finding.phase != .notFound,
               let reading = frameSource.roomFindingReading(for: roomID) else { return }
         let before = finding.phase
@@ -48,6 +49,7 @@ extension AnnotateModel {
             guard let self else { return }
             self.resumeCandidateDetection()
             await self.openPlacing()
+            self.cornerLineUpCheckEnded()
             let step = RoomComeBackStep.of(
                 finding: finding.phase, frameState: self.sessionManager.worldFrameState,
                 isVerifyingFrame: self.frameSource.isVerifyingFrame, hasGivenUp: self.frameSource.hasGivenUpOnFrame
