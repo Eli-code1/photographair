@@ -40,6 +40,34 @@ public struct FrameMarkerKeeper: Equatable, Sendable {
 
     public init() {}
 
+    // MARK: - Review of task 114, must-fix 1: the frames right after the app's own move
+
+    /// An `ARFrame` is a snapshot, and ARKit needs a few frames to apply a new world origin
+    /// (`WorldFrameConstants.secondsBetweenCorrections`). A frame captured up to this long after the app moved the
+    /// origin (a correction, a take-back, the self test's shift, the keeper's own put-back) may still show the marker
+    /// in the numbers of before, and a keeper reading it would make the move a second time. Before task 114 a new
+    /// marker came only after the same wait, so this is the protection the old marker gave.
+    public static let staleSecondsAfterAnOriginMove: TimeInterval = FrameVerificationRules.secondsUntilTheMarkerIsSetAnew
+
+    /// Whether the keeper may read the marker from a camera frame captured at `frameTime`. `originMovedAtFrameTime` is
+    /// the time of the newest frame when the app last moved the origin, nil when it hasn't.
+    public static func isReadable(frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?) -> Bool {
+        guard let moved = originMovedAtFrameTime else { return true }
+        return frameTime > moved + staleSecondsAfterAnOriginMove
+    }
+
+    /// The reading a correction, a take-back or a shift goes from: nil when there is no marker, tracking doesn't allow
+    /// reading anchors, or the frame is from right after the app's own move. Then the keeper's own numbers stand in,
+    /// which are exact right after an app move.
+    public static func reading(
+        of marker: simd_float4x4?, frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?, trackingAllowsReading: Bool
+    ) -> simd_float4x4? {
+        guard let marker, trackingAllowsReading, isReadable(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime) else {
+            return nil
+        }
+        return marker
+    }
+
     /// The change for `setWorldOrigin(relativeTransform:)` that makes the marker read what is expected. While the
     /// keeper expects identity, that is the marker's own transform (`WorldOriginChange.ontoTheMarker`).
     public func putBack(markerReads observed: simd_float4x4) -> simd_float4x4 {
@@ -82,6 +110,34 @@ public struct FrameMarkerKeeper: Equatable, Sendable {
     /// The check after the correction passed: it stays.
     public mutating func confirmed() {
         inForce?.isConfirmed = true
+    }
+
+    /// How the session manager takes `correction` back: from the marker when the keeper holds that correction
+    /// (`takingBack`), or by its inverse when it doesn't (a debug path set a new marker since), as before task 114; the
+    /// keeper then stays as it is. Nil when the change can't be handed to the session.
+    public func takeBack(_ correction: FrameCorrection, markerReads observed: simd_float4x4?)
+        -> (change: simd_float4x4, keeper: FrameMarkerKeeper, byItsInverse: Bool)? {
+        if inForce?.correction == correction, let fromTheMarker = takingBack(markerReads: observed) {
+            return (fromTheMarker.change, fromTheMarker.keeper, false)
+        }
+        guard let change = WorldOriginChange.checked(WorldOriginChange.takingBack(correction)) else { return nil }
+        return (change, self, true)
+    }
+
+    /// Review minor 3: the recorder line at a put-back of the keeper while a correction is in force, nil without one.
+    /// It says whether the marker read where it was before the correction (ARKit went back to its saved map and dropped
+    /// the origin the app set) or somewhere else (the map moved). Recorder only.
+    public func putBackRecordLine(markerReads observed: simd_float4x4) -> String? {
+        guard let inForce, let off = WorldFrameDeviation.between(expected: inForce.markerBefore, observed: observed) else { return nil }
+        let state = inForce.isConfirmed ? "confirmed" : "not confirmed yet"
+        if off.isWithinStableTolerance {
+            return "keeper puts the corrected origin back (correction \(state)): the marker read where it was before the correction, "
+                + "so ARKit went back to its saved map"
+        }
+        let locale = Locale(identifier: "en_US_POSIX")
+        return "keeper puts the corrected origin back (correction \(state)): the marker read "
+            + String(format: "%.3f m and %.2f degrees", locale: locale, off.positionMeters, off.yawDegrees)
+            + " from where it was before the correction, so the map moved"
     }
 
     /// The change that takes the correction in force back, and the keeper once the origin has moved: afterwards the

@@ -11,11 +11,15 @@ import Foundation
 ///
 /// Now a refused take-back is owed. While it is owed no position check runs, so nothing can
 /// confirm the corrected frame, and the session manager takes it back as soon as the session
-/// allows it (`takeBack`). The marker was set on the corrected origin, and the monitor puts the
-/// origin back onto the marker after an interruption, so the same take-back still undoes it.
-/// When the corrected origin is gone (a run of the configuration before the marker was set anew,
-/// so the frame is `lost`), there is nothing left to take back. A new visit (a come back, a new
-/// scan) starts afresh.
+/// allows it (`takeBack`). A new visit (a come back, a new scan) starts afresh.
+///
+/// Task 114: the marker stays through a correction and the keeper expects it where the correction
+/// put it from the move on (`FrameMarkerKeeper`), so after an interruption or a run of the
+/// configuration the keeper puts the corrected origin back, and the take-back from the marker's
+/// reading still lands on the frame before. The app always says so
+/// (`correctionApplied(_:keptByTheMarkerKeeper: true)`), so a lost frame waits for the session. Only
+/// without it (task 110's marker set anew, kept for the tests) does a frame lost before the marker
+/// was set on the corrected origin leave nothing to take back.
 public struct FrameCorrectionLedger: Equatable, Sendable {
     /// Every correction applied on this visit, newest last, for diagnostics.
     public private(set) var applied: [FrameCorrection] = []
