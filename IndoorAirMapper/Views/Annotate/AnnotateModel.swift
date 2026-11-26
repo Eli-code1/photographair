@@ -679,10 +679,11 @@ final class AnnotateModel {
         roomGeometry = geometry
         markerRevision += 1
         let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
+        let targets = await Self.makeTargets(of: zones.spots)
         let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
         sensorZones = zones
         co2Guide?.cancel()
-        co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor)
+        co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
     }
     #endif
 
@@ -700,6 +701,7 @@ final class AnnotateModel {
         let roomID = roomID
         sensorZonesTask = Task { [weak self] in
             let zones = await Self.makeSensorZones(geometry: geometry, vents: vents)
+            let targets = await Self.makeTargets(of: zones.spots)
             let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
             let seconds = String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started)
             guard let self, !Task.isCancelled, self.mode == .placingCO2Sensor else {
@@ -708,12 +710,19 @@ final class AnnotateModel {
             }
             self.sensorZonesTask = nil
             self.sensorZones = zones
-            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor)
+            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
         }
     }
 
     /// Task b91: every grid point of every top runs the check, so a furnished room is judged away from the screen.
+    /// Review 2 of task 104, m7: where on each patch the sensor is led to, away from the main thread too.
+    private nonisolated static func makeTargets(of spots: MonitorPlacementSpots) async -> [MonitorPlacementTarget] {
+        await Task.detached(priority: .userInitiated) {
+            MonitorPlacementTarget.targets(of: spots)
+        }.value
+    }
+
     private nonisolated static func makeSensorZones(geometry: RoomGeometry?, vents: [HVACAnnotation]) async -> MonitorPlacementZones {
         await Task.detached(priority: .userInitiated) {
             MonitorPlacementZones(geometry: geometry, vents: vents)

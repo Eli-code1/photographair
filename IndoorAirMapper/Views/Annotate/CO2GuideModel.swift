@@ -69,9 +69,11 @@ final class CO2GuideModel {
     @ObservationIgnored var debugPerson: SIMD3<Float>?
     #endif
 
-    init(zones: MonitorPlacementZones, geometry: RoomGeometry?, scanFloor: ScanAlignmentResult? = nil) {
+    /// Review 2, m7: `targets` worked out away from the main thread with the zones; nil works them out here.
+    init(zones: MonitorPlacementZones, geometry: RoomGeometry?, scanFloor: ScanAlignmentResult? = nil, targets: [MonitorPlacementTarget]? = nil) {
         spots = zones.spots
-        targets = MonitorPlacementTarget.targets(of: zones.spots)
+        self.targets = targets ?? MonitorPlacementTarget.targets(of: zones.spots)
+        let targets = self.targets
         targeting = CO2GuideTargeting(targets: targets)
         self.geometry = geometry
         self.scanFloor = scanFloor
