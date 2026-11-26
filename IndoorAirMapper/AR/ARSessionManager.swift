@@ -928,7 +928,7 @@ final class ARSessionManager {
         let marker = frame.anchors.first { $0.name == Self.markerName }
         if marker != nil, !comeBackMarkerSeen {
             comeBackMarkerSeen = true
-            AppLog.record("ar", ComeBackRecordLines.markerSeen(byCorners: isLiningUpByCorners, seconds: seconds, tracking: tracking.rawValue))
+            AppLog.record("ar", ComeBackRecordLines.markerSeen(byCorners: isLiningUpByCorners, seconds: seconds) + ", tracking \(tracking.rawValue)")
         }
         guard let marker, RoomFinding.isMatched(tracking: tracking, markerSeen: true) else { return }
         comeBackFoundAfterSeconds = seconds
@@ -949,11 +949,9 @@ final class ARSessionManager {
         jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .runningTheSession)
         cameraJumpedSinceLastReading = false
         handle(.cameBackFromTheSavedMap)
-        AppLog.record("ar", ComeBackRecordLines.roomFound(
-            byCorners: byCorners, seconds: seconds, secondsSinceTheComeBackBegan: sinceTheComeBackBegan,
-            trackingOnTheWay: comeBackTrackingStates.map(\.rawValue).joined(separator: ">"),
-            markerOff: deviation.map { String(format: "%.4f m %.3f degrees", $0.positionMeters, $0.yawDegrees) } ?? "unknown"
-        ) + " \(sessionDescription)")
+        AppLog.record("ar", ComeBackRecordLines.roomFound(byCorners: byCorners, seconds: seconds, secondsSinceTheComeBackBegan: sinceTheComeBackBegan)
+            + ", tracking on the way \(comeBackTrackingStates.map(\.rawValue).joined(separator: ">")), marker off the origin by "
+            + "\(deviation.map { String(format: "%.4f m %.3f degrees", $0.positionMeters, $0.yawDegrees) } ?? "unknown") \(sessionDescription)")
     }
 
     // MARK: - The camera view of the room

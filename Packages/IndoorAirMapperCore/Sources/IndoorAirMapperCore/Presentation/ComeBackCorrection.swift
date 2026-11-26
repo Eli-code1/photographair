@@ -181,21 +181,18 @@ public enum ComeBackRecordLines {
         String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 
-    public static func markerSeen(byCorners: Bool, seconds value: TimeInterval, tracking: String) -> String {
+    /// The start of the line when the marker is in the session; the app adds what ARKit said of the camera.
+    public static func markerSeen(byCorners: Bool, seconds value: TimeInterval) -> String {
         byCorners
-            ? "corner line up: the marker set on the corners' origin is in the session after \(seconds(value)) s since Line Up by Corners, tracking \(tracking)"
-            : "come back: the marker of the map is in the session after \(seconds(value)) s, tracking \(tracking)"
+            ? "corner line up: the marker set on the corners' origin is in the session after \(seconds(value)) s since Line Up by Corners"
+            : "come back: the marker of the map is in the session after \(seconds(value)) s"
     }
 
-    public static func roomFound(
-        byCorners: Bool, seconds value: TimeInterval, secondsSinceTheComeBackBegan: TimeInterval?, trackingOnTheWay: String, markerOff: String
-    ) -> String {
-        guard byCorners else {
-            return "come back: ROOM FOUND after \(seconds(value)) s, tracking on the way \(trackingOnTheWay), marker off the origin by \(markerOff)"
-        }
+    /// The start of the line when the room is in the session again; the app adds the way there and the marker's offset.
+    public static func roomFound(byCorners: Bool, seconds value: TimeInterval, secondsSinceTheComeBackBegan: TimeInterval?) -> String {
+        guard byCorners else { return "come back: ROOM FOUND after \(seconds(value)) s" }
         return "corner line up: the room is set from the corners after \(seconds(value)) s since Line Up by Corners, "
-            + "\(secondsSinceTheComeBackBegan.map(seconds) ?? "unknown") s since the come back began, "
-            + "tracking on the way \(trackingOnTheWay), marker off the origin by \(markerOff)"
+            + "\(secondsSinceTheComeBackBegan.map(seconds) ?? "unknown") s since the come back began"
     }
 
     public static func selfTest(byCorners: Bool, seconds value: TimeInterval, secondsSinceTheComeBackBegan: TimeInterval?, trackingOnTheWay: String) -> String {

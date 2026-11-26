@@ -145,22 +145,18 @@ final class ComeBackReviewFixTests: XCTestCase {
     // MARK: - Minor 7: after the corners the lines say the corners set the room
 
     func testTheLinesAfterTheCornersSayTheCornersSetTheRoom() {
-        let marker = ComeBackRecordLines.markerSeen(byCorners: true, seconds: 4.2, tracking: "normal")
+        let marker = ComeBackRecordLines.markerSeen(byCorners: true, seconds: 4.2)
         XCTAssertFalse(marker.contains("marker of the map"))
         XCTAssertTrue(marker.contains("since Line Up by Corners"))
-        let set = ComeBackRecordLines.roomFound(
-            byCorners: true, seconds: 4.2, secondsSinceTheComeBackBegan: 31.5, trackingOnTheWay: "limited>normal", markerOff: "0.0010 m 0.020 degrees"
-        )
+        let set = ComeBackRecordLines.roomFound(byCorners: true, seconds: 4.2, secondsSinceTheComeBackBegan: 31.5)
         XCTAssertFalse(set.contains("ROOM FOUND"))
-        XCTAssertTrue(set.hasPrefix("corner line up: the room is set from the corners after 4.2 s since Line Up by Corners, 31.5 s since the come back began"))
+        XCTAssertEqual(set, "corner line up: the room is set from the corners after 4.2 s since Line Up by Corners, 31.5 s since the come back began")
         let selfTest = ComeBackRecordLines.selfTest(byCorners: true, seconds: 4.2, secondsSinceTheComeBackBegan: 31.5, trackingOnTheWay: "normal")
         XCTAssertEqual(selfTest, "comeBack set by corners afterSeconds=4.2 sinceComeBackSeconds=31.5 trackingOnTheWay=normal")
 
         // The saved map's own lines stay as they were.
-        XCTAssertEqual(ComeBackRecordLines.markerSeen(byCorners: false, seconds: 3, tracking: "normal"),
-                       "come back: the marker of the map is in the session after 3.0 s, tracking normal")
-        XCTAssertEqual(ComeBackRecordLines.roomFound(byCorners: false, seconds: 3, secondsSinceTheComeBackBegan: 3, trackingOnTheWay: "normal", markerOff: "unknown"),
-                       "come back: ROOM FOUND after 3.0 s, tracking on the way normal, marker off the origin by unknown")
+        XCTAssertEqual(ComeBackRecordLines.markerSeen(byCorners: false, seconds: 3), "come back: the marker of the map is in the session after 3.0 s")
+        XCTAssertEqual(ComeBackRecordLines.roomFound(byCorners: false, seconds: 3, secondsSinceTheComeBackBegan: 3), "come back: ROOM FOUND after 3.0 s")
         XCTAssertEqual(ComeBackRecordLines.selfTest(byCorners: false, seconds: 3, secondsSinceTheComeBackBegan: 3, trackingOnTheWay: "normal"),
                        "comeBack found afterSeconds=3.0 trackingOnTheWay=normal")
     }
