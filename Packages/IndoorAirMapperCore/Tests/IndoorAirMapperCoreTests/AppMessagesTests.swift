@@ -220,7 +220,6 @@ final class AppMessagesTests: XCTestCase {
         .roomFormIssues: .mustAct,
         .annotateFormIssues: .mustAct,
         .reviewPositionIssues: .mustAct,
-        .scanFound: .information,
         // Review 2 of task 101 (minor 4): the advisor's lines under Suggested Spots and the notes of a spot, plain facts.
         .reviewPlacementSummary: .information,
         .reviewPlacementSpotNotes: .information,

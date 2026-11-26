@@ -80,4 +80,69 @@ final class BackgroundLoadTests: XCTestCase {
         XCTAssertNil(load.loadMilliseconds)
         XCTAssertEqual(calls.value, 1)
     }
+
+    /// Task 102: on Eli's iPad the people model's load failed once (its practice ran on leftover memory) and that was
+    /// final for the launch. Its owner may now try again, up to a limit, so it never loops.
+    func testAFailedLoadCanBeTriedAgainUpToALimit() {
+        let calls = Counter()
+        let settled = Counter()
+        let load = BackgroundLoad<Int>(load: {
+            calls.add()
+            if calls.value < 3 { throw Broken() }
+            return 7
+        }, onFinish: { _, _ in settled.add() })
+        XCTAssertFalse(load.tryAgain(upTo: 3), "nothing failed yet")
+        load.start()
+        waitUntil { settled.value == 1 }
+        XCTAssertTrue(load.isFailed)
+        XCTAssertEqual(load.attempts, 1)
+        XCTAssertTrue(load.tryAgain(upTo: 3))
+        waitUntil { settled.value == 2 }
+        XCTAssertTrue(load.isFailed)
+        XCTAssertFalse(load.tryAgain(upTo: 2), "two attempts were the limit asked for")
+        XCTAssertTrue(load.tryAgain(upTo: 3))
+        waitUntil { settled.value == 3 }
+        XCTAssertEqual(load.value, 7)
+        XCTAssertEqual(load.attempts, 3)
+        XCTAssertFalse(load.tryAgain(upTo: 5), "a loaded value is never loaded again")
+        XCTAssertEqual(calls.value, 3)
+    }
+
+    func testTryingAgainWhileItLoadsDoesNothing() {
+        let release = DispatchSemaphore(value: 0)
+        let load = BackgroundLoad<Int>(load: { release.wait(); return 7 })
+        load.start()
+        XCTAssertFalse(load.tryAgain(upTo: 3))
+        XCTAssertTrue(load.isLoading)
+        release.signal()
+        waitUntil { load.value != nil }
+        XCTAssertFalse(load.isLoading)
+        XCTAssertEqual(load.attempts, 1)
+    }
+
+    private func waitUntil(_ condition: @escaping @Sendable () -> Bool) {
+        let done = expectation(description: "condition")
+        DispatchQueue.global().async {
+            while !condition() { usleep(1000) }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+    }
+
+    /// Review should-fix 3: a failed load's count can start again, so later moments may try again.
+    func testAFailedLoadsCountCanStartAgain() {
+        let calls = Counter()
+        let settled = Counter()
+        let load = BackgroundLoad<Int>(load: { calls.add(); throw Broken() }, onFinish: { _, _ in settled.add() })
+        XCTAssertFalse(load.resetAttempts(), "nothing failed yet")
+        load.start()
+        waitUntil { settled.value == 1 }
+        XCTAssertFalse(load.tryAgain(upTo: 1))
+        XCTAssertTrue(load.resetAttempts())
+        XCTAssertEqual(load.attempts, 0)
+        XCTAssertTrue(load.isFailed, "still failed until it loads")
+        XCTAssertTrue(load.tryAgain(upTo: 1))
+        waitUntil { settled.value == 2 }
+        XCTAssertEqual(calls.value, 2)
+    }
 }

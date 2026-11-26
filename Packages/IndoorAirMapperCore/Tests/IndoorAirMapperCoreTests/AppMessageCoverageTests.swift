@@ -13,6 +13,13 @@ final class AppMessageCoverageTests: XCTestCase {
         }
     }
 
+    /// Task 102 (Eli, build 97: the count of walls, doors and windows "is kind of irrelevant because you have the 3D
+    /// rendering"): the scan-finished screen no longer says what the scan found.
+    func testNoScreenCountsWhatTheScanFound() {
+        let counts = AppMessage.allCases.flatMap(\.texts).filter { $0.hasPrefix("The scan found") }
+        XCTAssertEqual(counts, [], "the scan-finished screen has no line of walls, doors and windows")
+    }
+
     func testEveryRefusalOfAPositionIsInTheTable() {
         assertInTheTable(PendingPositionRefusal.allCases.map(PendingPositionRule.message(for:)))
         XCTAssertEqual(AppMessage.annotateRefused.texts.suffix(PendingPositionRefusal.allCases.count),
@@ -56,8 +63,6 @@ final class AppMessageCoverageTests: XCTestCase {
         assertInTheTable([RoomResemblance.question(originalName: "Porch"), RoomResemblance.sameRoomTitle,
                           RoomResemblance.anotherRoomTitle, RoomResemblance.nameNotUsableMessage])
         assertInTheTable([HVACSeenCandidateText.question, HVACSeenCandidateText.use, HVACSeenCandidateText.decline, HVACSeenCandidateText.used])
-        assertInTheTable([ScanFoundLine.text(walls: 4, doors: 0, openings: 0, windows: 0),
-                          ScanFoundLine.text(walls: 4, doors: 1, openings: 1, windows: 2)])
         assertInTheTable(VentDirectionChoice.allCases.map(\.title))
         assertInTheTable(PlacementSurface.allCases.map(\.title))
         assertInTheTable([RoomModelPlacementText.adjustHint, RoomModelPlacementText.ceilingHint, RoomModelPlacementText.orbitHint]

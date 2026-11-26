@@ -74,7 +74,10 @@ struct IndoorAirMapperApp: App {
             .preferredColorScheme(Self.uiTestColorScheme)
         }
         .onChange(of: scenePhase) { _, phase in
+            // Review should-fix 3: how long the app was away decides whether a failed people model gets fresh loads.
+            if phase == .background { PersonDetectorModel.shared.leftTheFront() }
             guard phase == .active else { return }
+            PersonDetectorModel.shared.cameBackToTheFront()
             holder.buildIfReady(protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable)
             guard let environment = holder.environment else { return }
             Self.keepScreenAwake()
@@ -111,6 +114,7 @@ struct IndoorAirMapperApp: App {
                     if environment.featureFlags.ventDetector { VentDetectorModel.shared.prepare() }
                     // Task 84: the people check's model loads in the background too, before Check Pictures needs it.
                     // Task 88 (bughunt-scan-ar.md, bug 3): only with no camera screen showing; else when the camera stops.
+                    PersonDetectorModel.cameraGate.setCameraRuns(environment.arSessionManager.activeRoomID != nil)
                     if PicturePrecheckRule.startsThePeopleModelLoad(cameraRuns: environment.arSessionManager.activeRoomID != nil) {
                         PersonDetectorModel.shared.prepare()
                     }

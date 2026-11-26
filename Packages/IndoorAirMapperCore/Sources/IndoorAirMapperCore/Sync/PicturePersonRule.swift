@@ -22,11 +22,22 @@ public enum PicturePersonRule {
     public static let quarterTurns = PictureLooks.quarterTurns
 
     /// The best person confidence: the sigmoid of the largest person logit among the model's queries. Nil when the
-    /// answer can't be trusted (no queries, or any person logit that isn't a number): the caller must then treat the
+    /// answer can't be trusted (no queries, or any person logit that isn't a finite number): the caller must then treat the
     /// picture as not checked, so it stays on the iPad, never as "no people" (review of 2026-11-24).
     public static func bestPersonConfidence(personLogits: [Float]) -> Float? {
-        guard !personLogits.isEmpty, personLogits.allSatisfy(\.isFinite), let best = personLogits.max() else { return nil }
+        // Task 102: the same test as `unusableAnswer`, so the flight recorder's reason always matches.
+        guard unusableAnswer(personLogits: personLogits) == nil, let best = personLogits.max() else { return nil }
         return 1 / (1 + exp(-best))
+    }
+
+    /// Task 102: why an answer can't be used, in numbers, for the flight recorder; nil when it can. "4 of 300 person
+    /// scores were not finite (4 not a number, 0 infinite)".
+    public static func unusableAnswer(personLogits: [Float]) -> String? {
+        guard !personLogits.isEmpty else { return "the answer had no person scores" }
+        let notANumber = personLogits.filter(\.isNaN).count
+        let infinite = personLogits.filter(\.isInfinite).count
+        guard notANumber + infinite > 0 else { return nil }
+        return "\(notANumber + infinite) of \(personLogits.count) person scores were not finite (\(notANumber) not a number, \(infinite) infinite)"
     }
 
     /// True when any of the looks found a person.
