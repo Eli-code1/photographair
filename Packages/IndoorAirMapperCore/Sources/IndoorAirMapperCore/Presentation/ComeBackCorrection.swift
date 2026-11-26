@@ -85,6 +85,23 @@ public enum ComeBackCorrection {
     }
 }
 
+/// Task 110: when a position check decides the come back's correction, and which checks are a come back's.
+public extension ComeBackCorrection {
+    /// Only the checks before the visit's first pass: a later check (an interruption during the visit) changes nothing.
+    static func isAComeBackCheck(cameBackFromTheSavedMap: Bool, hasPassedAPositionCheck: Bool) -> Bool {
+        cameBackFromTheSavedMap && !hasPassedAPositionCheck
+    }
+
+    /// Once per check, the moment the pose has settled, from the samples of its settle (task 108). A check whose pose
+    /// was settled from its start has no settle samples, so it decides after its shortest time.
+    static func decidesNow(
+        isComeBack: Bool, alreadyDecided: Bool, poseSettled: Bool, sampledWhileSettling: Bool, secondsOfTheCheck: TimeInterval
+    ) -> Bool {
+        guard isComeBack, !alreadyDecided, poseSettled else { return false }
+        return sampledWhileSettling || secondsOfTheCheck >= FrameVerificationRules.minimumSeconds
+    }
+}
+
 /// Task 110: the drawn markers are shifted by the true floor (`TrueFloorShift`) only while no
 /// correction of the frame is in force. A come back that put the frame back corrected the height
 /// from the floor itself, so nothing is shifted on top of it.
