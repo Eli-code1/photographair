@@ -62,14 +62,26 @@ final class ARSessionManager {
     /// holds. A scan that was called aligned by an older rule asks for that check once.
     private(set) var hasPassedPositionCheck = false
     /// The corrections that put the frame back since the room's scan, newest last, for diagnostics.
-    @ObservationIgnored private(set) var frameCorrections: [FrameCorrection] = []
+    var frameCorrections: [FrameCorrection] { correctionLedger.applied }
+    /// Task 110, fault 1 of review 5: the corrections of this visit and the one still owed back (`FrameCorrectionLedger`).
+    @ObservationIgnored private(set) var correctionLedger = FrameCorrectionLedger()
+    /// Task 110: a confirmed correction moved the frame on this visit, so the true floor shift stays 0.
+    @ObservationIgnored private(set) var correctionInForce = false
+    /// Task 110: a come back puts the frame back within `ComeBackCorrection`'s limits (`-noComeBackCorrection` off).
+    let correctsComeBacks = FrameCorrectionFeature.isEnabledForComeBacks(arguments: ProcessInfo.processInfo.arguments, isDebugBuild: AppBuild.isDebug)
+    /// Task 110 (the review's success measures): what this come back measured.
+    @ObservationIgnored private(set) var comeBackMeasures = ComeBackMeasures()
+    /// When the come back of this visit began, also after a line up by corners started its own clock.
+    @ObservationIgnored private var comeBackFirstStartedAt: TimeInterval?
+    /// Task 110: true from Line Up by Corners until the corners found the room (or the visit ended).
+    private(set) var isLiningUpByCorners = false
     /// After the frame was put back, the marker is set anew on the origin. That waits for a
     /// camera frame that was captured after the change. This is the time of the change.
     @ObservationIgnored private var markerIsDueSince: TimeInterval?
     /// The timestamp of the camera frame that was the newest when the app last moved the
     /// world origin. Frames up to it show the room in the frame of before.
     @ObservationIgnored private var originChangedAtFrameTime: TimeInterval?
-    @ObservationIgnored private(set) var frameCorrectionsTakenBack = 0
+    var frameCorrectionsTakenBack: Int { correctionLedger.takenBack }
     /// What the app needs to see next during a position check, for `frameMessage`.
     private(set) var verificationRequest: WorldFrameTexts.Request?
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
@@ -291,7 +303,9 @@ final class ARSessionManager {
     /// Whether a position may be determined for the check of the frame itself. Such samples
     /// are compared with the saved room model and thrown away.
     func isVerificationSamplingAllowed(tracking: TrackingCondition) -> Bool {
-        PlacementPolicy.isVerificationSamplingAllowed(tracking: tracking, frameState: worldFrameState, isSessionRunning: isCameraLive)
+        // Task 110: while the room is lined up by two corners, the walls are sampled to tell the matches apart.
+        if isLiningUpByCorners { return tracking == .normal && isCameraLive }
+        return PlacementPolicy.isVerificationSamplingAllowed(tracking: tracking, frameState: worldFrameState, isSessionRunning: isCameraLive)
     }
 
     /// Only `ScanAlignmentGate.verifyFrame` calls these two.
@@ -377,20 +391,64 @@ final class ARSessionManager {
     ///
     /// This, `takeFrameCorrectionBack`, and the monitor are the only places that call
     /// `setWorldOrigin`. What they hand in comes from `WorldOriginChange` in the package.
-    func putFrameBack(_ correction: FrameCorrection) -> Bool {
-        guard putsFrameBack else { return false }
+    ///
+    /// Task 110: `forComeBack` is the come back's correction within `ComeBackCorrection`'s limits, on by default.
+    func putFrameBack(_ correction: FrameCorrection, forComeBack: Bool = false) -> Bool {
+        guard forComeBack ? correctsComeBacks : putsFrameBack else { return false }
         guard moveOrigin(by: WorldOriginChange.applying(correction), why: correction.recordLine) else { return false }
-        frameCorrections.append(correction)
+        correctionLedger.correctionApplied(correction)
+        correctionInForce = false
         return true
+    }
+
+    /// Task 110: the check after a correction passed, so it stays.
+    func frameCorrectionWasConfirmed() {
+        correctionLedger.confirmed()
+        correctionInForce = true
+        comeBackMeasures.correctionConfirmed = comeBackMeasures.correction == nil ? nil : true
+        AppLog.record("ar", "come back correction confirmed \(sessionDescription)")
+    }
+
+    /// Task 110, fault 1: no position check may judge a frame that still carries a correction nobody confirmed.
+    var owesACorrectionTakeBack: Bool {
+        correctionLedger.blocksAPositionCheck
+    }
+
+    /// Task 110, fault 1: takes an owed correction back as soon as the session is in a state for it. Called by the
+    /// monitor on every full reading and before a position check begins.
+    func takeBackOwedCorrectionIfPossible() {
+        guard let owed = correctionLedger.owed else { return }
+        switch correctionLedger.takeBack(isCameraLive: isCameraLive, frameState: worldFrameState) {
+        case .nothingOwed:
+            correctionLedger.originWasLost()
+            AppLog.record("ar", "owed correction dropped: the corrected origin is gone (frame \(worldFrameState.rawValue)) " + owed.recordLine)
+        case .waitForTheSession:
+            break
+        case .takeBackNow(let correction):
+            if moveOrigin(by: WorldOriginChange.takingBack(correction), why: "owed correction taken back: " + correction.recordLine) {
+                correctionLedger.tookBack()
+                correctionInForce = false
+            }
+        }
     }
 
     /// Puts the world origin where it was before `correction`, because the check that
     /// followed did not confirm it.
+    ///
+    /// Task 110, fault 1 of review 5: when the session refuses the take-back now (the camera is off, the frame is being
+    /// put back onto the marker), the correction is owed and taken back as soon as it can be
+    /// (`takeBackOwedCorrectionIfPossible`); no check runs meanwhile.
     @discardableResult
     func takeFrameCorrectionBack(_ correction: FrameCorrection) -> Bool {
         let line = "frame correction taken back: " + correction.recordLine
-        guard moveOrigin(by: WorldOriginChange.takingBack(correction), why: line) else { return false }
-        frameCorrectionsTakenBack += 1
+        guard moveOrigin(by: WorldOriginChange.takingBack(correction), why: line) else {
+            correctionLedger.mustTakeBack(correction)
+            AppLog.record("ar", "frame correction owed: the take-back was refused, it follows when the session allows it " + correction.recordLine)
+            return false
+        }
+        correctionLedger.tookBack()
+        correctionInForce = false
+        if comeBackMeasures.correction != nil { comeBackMeasures.correctionConfirmed = false }
         return true
     }
 
@@ -439,6 +497,7 @@ final class ARSessionManager {
         }
         markerIsDueSince = nil
         markScanFrame()
+        correctionLedger.markerWasSetAnew()
     }
 
     /// What the frame of the session is right now. Samples for a check carry it, and samples
@@ -484,12 +543,17 @@ final class ARSessionManager {
         if outcome == .passed, worldFrameState == .held {
             hasPassedPositionCheck = true
             if let result {
-                let shift = TrueFloorShift.shift(after: result, inForce: trueFloorShiftMeters)
+                let shift = TrueFloorShift.shift(after: result, inForce: trueFloorShiftMeters, frameWasCorrected: correctionInForce)
                 if shift != trueFloorShiftMeters {
                     trueFloorShiftMeters = shift
                 }
                 AppLog.record("ar", "true floor: drawn things shifted by \(String(format: "%.3f", shift)) m "
-                    + "(floor since the scan \(result.floorChangeSinceScanMeters.map { String(format: "%.3f", $0) } ?? "not compared"))")
+                    + "(floor since the scan \(result.floorChangeSinceScanMeters.map { String(format: "%.3f", $0) } ?? "not compared"), "
+                    + "frame corrected \(correctionInForce))")
+            }
+            if comeBackRoomID != nil, comeBackMeasures.placingOpenedAfterSeconds == nil, let started = comeBackFirstStartedAt {
+                comeBackMeasures.placingOpenedAfterSeconds = ProcessInfo.processInfo.systemUptime - started
+                AppLog.record("ar", comeBackMeasures.recordLine)
             }
         }
     }
@@ -571,8 +635,9 @@ final class ARSessionManager {
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
         lastFrameVerificationRule = nil
-        frameCorrections = []
-        frameCorrectionsTakenBack = 0
+        correctionLedger = FrameCorrectionLedger()
+        correctionInForce = false
+        isLiningUpByCorners = false
         recentWorldMapping = []
         endComeBack()
         originChangedAtFrameTime = nil
@@ -618,8 +683,9 @@ final class ARSessionManager {
         lastFrameVerificationOutcome = nil
         lastFrameVerificationRule = nil
         lastMarkerDeviation = nil
-        frameCorrections = []
-        frameCorrectionsTakenBack = 0
+        correctionLedger = FrameCorrectionLedger()
+        correctionInForce = false
+        isLiningUpByCorners = false
         recentWorldMapping = []
         originChangedAtFrameTime = nil
         verificationRequest = nil
@@ -631,6 +697,8 @@ final class ARSessionManager {
         beginVisit(keptWorldMap: record)
         comeBackRoomID = roomID
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
+        comeBackFirstStartedAt = comeBackStartedAt
+        comeBackMeasures = ComeBackMeasures()
 
         // Task 64: only this run carries the map. A new scan runs without it.
         let configuration = Self.configuration(for: .comeBack, continuing: session.configuration)
@@ -640,6 +708,77 @@ final class ARSessionManager {
         hasRunBefore = true
         sessionWasRun()
         startMonitoring()
+    }
+
+    // MARK: - Task 110: lining the room up by two corners
+
+    /// The person tapped Line Up by Corners while the saved map hadn't found `roomID`. The second deliberate reset,
+    /// next to the come back (docs/AR-SESSION-RULES.md, "Lining the room up by two corners"): a new annotation
+    /// configuration WITHOUT the map, `.resetTracking` and `.removeExistingAnchors`, never a pause. While ARKit looks
+    /// for the room in its map, tracking stays "relocalizing" and nothing can be measured; without the map it is
+    /// normal within about a second. The visit stays a come back (`comeBackRoomID`), so the map is never saved and
+    /// positions say `placedAfterRelocalization`. Nothing can be placed until the corners set the origin
+    /// (`lineUpByCorners(_:roomID:)`), the marker is set on it, and the position check passes.
+    func beginLineUpByCorners(_ roomID: UUID) -> Bool {
+        guard ARWorldTrackingConfiguration.isSupported, comeBackRoomID == roomID, activeRoomID == roomID else { return false }
+        AppLog.record("ar", "corner line up: the camera starts afresh without the saved map, the person tapped Line Up by Corners "
+            + "room=\(roomID.uuidString) intent=\(SessionConfigurationIntent.lineUpByCorners.rawValue) \(sessionDescription)")
+        removeFrameMarker()
+        scanGeneration += 1
+        handle(.roomEnded)
+        placementBlockMessage = RoomFindingTexts.lookAround
+        lastFrameVerification = nil
+        lastFrameVerificationOutcome = nil
+        lastFrameVerificationRule = nil
+        lastMarkerDeviation = nil
+        correctionLedger = FrameCorrectionLedger()
+        correctionInForce = false
+        recentWorldMapping = []
+        originChangedAtFrameTime = nil
+        verificationRequest = nil
+        hasPassedPositionCheck = false
+        markerIsDueSince = nil
+        isVerifyingFrame = false
+        positionCheckSequenceRuns = false
+        settling = PoseSettling()
+        if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
+        comeBackStartedAt = ProcessInfo.processInfo.systemUptime
+        comeBackFoundAfterSeconds = nil
+        comeBackMarkerSeen = false
+        comeBackLastTracking = nil
+        comeBackTrackingStates = []
+        isLiningUpByCorners = true
+        let configuration = Self.configuration(for: .lineUpByCorners, continuing: session.configuration)
+        session.run(configuration, options: Self.runOptions(for: .lineUpByCorners))
+        isRunning = true
+        hasRunBefore = true
+        sessionWasRun()
+        startMonitoring()
+        return true
+    }
+
+    /// The corners lined the room up: the origin goes where `correction` says (the same `setWorldOrigin` path as the
+    /// marker logic, `WorldOriginChange`), and the marker is set on it from a camera frame after the change
+    /// (`setMarkerAnewIfDue`). Then `watchComeBack` finds the marker with tracking normal, and it is a come back
+    /// whose room was found: the origin onto the marker, 15 stable readings, `unverified`, the position check.
+    func lineUpByCorners(_ correction: FrameCorrection, roomID: UUID) -> Bool {
+        guard isLiningUpByCorners, activeRoomID == roomID, isCameraLive, trackingCondition == .normal,
+              let checked = WorldOriginChange.checked(WorldOriginChange.applying(correction)), let frame = currentFrameWhileRunning else {
+            AppLog.record("ar", "corner line up: origin not moved, the session is not in a state for it \(sessionDescription)")
+            return false
+        }
+        removeFrameMarker()
+        session.setWorldOrigin(relativeTransform: checked)
+        originChangedAtFrameTime = frame.timestamp
+        markerIsDueSince = ProcessInfo.processInfo.systemUptime
+        jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
+        cameraJumpedSinceLastReading = false
+        AppLog.record("ar", "corner line up: origin moved by the corners, turn=\(String(format: "%.1f", correction.yawDegrees)) degrees \(sessionDescription)")
+        return true
+    }
+
+    func noteCornerUse(_ use: ComeBackMeasures.CornerUse) {
+        comeBackMeasures.corners = use
     }
 
     /// Seconds since the session was started from the map, nil without a visit.
@@ -658,6 +797,8 @@ final class ARSessionManager {
     }
 
     private func endComeBack() {
+        isLiningUpByCorners = false
+        comeBackFirstStartedAt = nil
         comeBackRoomID = nil
         comeBackStartedAt = nil
         comeBackFoundAfterSeconds = nil
@@ -745,6 +886,13 @@ final class ARSessionManager {
         }
         guard let marker, RoomFinding.isMatched(tracking: tracking, markerSeen: true) else { return }
         comeBackFoundAfterSeconds = seconds
+        if isLiningUpByCorners {
+            // Task 110: the marker set on the origin that the corners gave.
+            isLiningUpByCorners = false
+            AppLog.record("ar", "corner line up: the room is set from the corners after \(String(format: "%.1f", seconds)) s")
+        } else if let started = comeBackFirstStartedAt {
+            comeBackMeasures.foundAfterSeconds = ProcessInfo.processInfo.systemUptime - started
+        }
         frameMarker = marker
         let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform)
         lastMarkerDeviation = deviation
@@ -919,7 +1067,7 @@ final class ARSessionManager {
             base = plan.continuesTheRunningConfiguration ? current?.copy() as? ARConfiguration : nil
         case .annotate:
             base = annotationConfiguration(continuing: plan.continuesTheRunningConfiguration ? current : nil)
-        case .comeBack:
+        case .comeBack, .lineUpByCorners:
             base = annotationConfiguration(continuing: plan.continuesTheRunningConfiguration ? current : nil)
         }
         let configuration = base ?? ARWorldTrackingConfiguration()
@@ -1311,6 +1459,7 @@ final class ARSessionManager {
             watchTracking(status.trackingCondition)
             watchComeBack()
             setMarkerAnewIfDue()
+            takeBackOwedCorrectionIfPossible()
             checkWorldFrame()
             nextFullReadingTime = now + (watchesEveryFrame ? ARSessionStatus.trackingWatchSeconds : ARSessionStatus.pollingSeconds)
         }
