@@ -20,10 +20,17 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         case anotherSpot, aimRested
         /// Task 108: the live top under the spot is too low or too high for a sensor.
         case liveTopRefused
+        /// Review S2 of task 108: every spot's live top is refused, so the guide leads nowhere.
+        case everyLiveTopRefused
+        /// Review S2: a spot's live top is allowed again after every one was refused.
+        case liveTopAllowed
     }
 
     public let targets: [MonitorPlacementTarget]
     public private(set) var index = 0
+    /// Review S2 of task 108: every spot's live top was refused; the guide has no target and says to set the sensor
+    /// on a table or shelf, as in a room with no spot to lead to.
+    public private(set) var everySpotIsRefused = false
     public private(set) var phase = CO2GuidePhase()
     /// Within `closeEnterMeters` of a spot other than the target, until past `closeLeaveMeters`.
     public private(set) var isNearAnother = false
@@ -48,15 +55,18 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         self.targets = targets
     }
 
-    public var target: MonitorPlacementTarget? { targets.indices.contains(index) ? targets[index] : nil }
+    public var target: MonitorPlacementTarget? {
+        guard !everySpotIsRefused, targets.indices.contains(index) else { return nil }
+        return targets[index]
+    }
     public var stage: CO2GuidePhase.Stage { phase.stage }
 
     /// The aim marker judges the aim up close to any spot, and always in a room with no spot to lead to.
-    public var judgesTheAim: Bool { targets.isEmpty || phase.judgesTheAim || isNearAnother }
+    public var judgesTheAim: Bool { target == nil || phase.judgesTheAim || isNearAnother }
 
     /// Another Spot shows only when it would really go somewhere else (review m4).
     public var canGoToAnotherSpot: Bool {
-        targets.count > 1 && MonitorPlacementTarget.next(after: index, in: targets, person: nil) != index
+        target != nil && targets.count > 1 && MonitorPlacementTarget.next(after: index, in: targets, person: nil) != index
     }
 
     /// Seen from above, from `person` to the target.
@@ -128,21 +138,36 @@ public struct CO2GuideTargeting: Equatable, Sendable {
 
     /// Task 108: when the live top under the target was found too low or too high for a sensor
     /// (`MonitorSpotLiveTops`), the guide goes on to the next spot in Another Spot's order whose top isn't refused.
-    /// Nil when the target is fine or every other spot is refused too.
+    /// Review S2: when every spot is refused the guide has no target (`everySpotIsRefused`), never one it has just
+    /// judged wrong; once one is allowed again (the readings started again), it leads there. Nil when nothing changed.
     @discardableResult
     public mutating func leaveARefusedSpot(_ isRefused: (MonitorPlacementTarget) -> Bool, person: SIMD3<Float>?,
                                            now: TimeInterval) -> Reason? {
-        guard let target, isRefused(target) else { return nil }
+        guard targets.indices.contains(index) else { return nil }
+        if everySpotIsRefused {
+            guard let allowed = ([index] + targets.indices.filter { $0 != index }).first(where: { !isRefused(targets[$0]) }) else { return nil }
+            everySpotIsRefused = false
+            change(to: allowed, now: now, person: person ?? lastPerson)
+            return .liveTopAllowed
+        }
+        guard isRefused(targets[index]) else { return nil }
         var next = index
         for _ in targets.indices {
             next = MonitorPlacementTarget.next(after: next, in: targets, person: person)
-            guard next != index, targets.indices.contains(next) else { return nil }
+            guard next != index, targets.indices.contains(next) else { break }
             if !isRefused(targets[next]) {
                 change(to: next, now: now, person: person ?? lastPerson)
                 return .liveTopRefused
             }
         }
-        return nil
+        // `next` skips spots close to the current one: look at every spot before saying none is left.
+        if let other = targets.indices.first(where: { $0 != index && !isRefused(targets[$0]) }) {
+            change(to: other, now: now, person: person ?? lastPerson)
+            return .liveTopRefused
+        }
+        everySpotIsRefused = true
+        phase.forgetTheAim(at: now)
+        return .everyLiveTopRefused
     }
 
     private mutating func change(to next: Int, now: TimeInterval, person: SIMD3<Float>?) {
