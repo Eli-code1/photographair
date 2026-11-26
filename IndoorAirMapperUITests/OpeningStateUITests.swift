@@ -220,6 +220,10 @@ final class OpeningStateUITests: XCTestCase {
         screenshot("03-room-screen-no-history")
 
         openReview(in: app)
+        // Review of task 103 (should-fix 3): the change was written. A Review in 3D opened again reads it back from
+        // the iPad's store, so it draws the door open before anything else changes it.
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value BEGINSWITH %@", "open leaf=80"), on: doorRow(in: app), timeout: 10),
+                      "the door change was saved: \(drawn(in: app))")
         setDoor1("closed", in: app)
         element("opening.done", in: app).tap()
         XCTAssertTrue(drawn(in: app).hasPrefix("closed leaf=0"), drawn(in: app))
