@@ -121,17 +121,18 @@ final class CO2GuideModel {
     }
 
     /// The top found straight down for Place Here is where the ghost stands. Review S5 of task 108: over a top drawn on
-    /// its box (its real surface not found) the live surface counts as far from the box as the live tops look.
+    /// its box (its real surface not found) the live surface counts as far from the box as the live tops look. Third
+    /// round of task 112 (SF-5): so does a top still looked for, whose ghost stands on its box.
     func isUnderTheSpot(_ hit: RaycastHit) -> Bool {
         guard let spot = spotOnTheTop else { return false }
-        let tolerance = targetIsOnItsBox ? MonitorSpotLiveTops.searchMeters : MonitorPlacementSpots.heightToleranceMeters
+        let tolerance = targetHasNoLiveLevel ? MonitorSpotLiveTops.searchMeters : MonitorPlacementSpots.heightToleranceMeters
         return SensorGhost.isUnderTheSpot(hit.position, normalY: hit.normal?.y ?? 0, spot: spot, heightToleranceMeters: tolerance)
     }
 
     /// Review S1 of task 108: Place Here on the spot stores where the see-through sensor stands, on the green's agreed
     /// height once the target's top is found (second review S-new-1: the height of the part of the green the spot
-    /// lies on). Second review m-new-2: also while the top is still looked for or drawn on its box, the height the
-    /// see-through sensor stands at there (`MonitorSpotLiveTops.placeHere`).
+    /// lies on). Third round of task 112 (SF-5): while the top is still looked for, the real height the ray met; on a
+    /// top drawn on its box, never under a real surface the ray met (`MonitorSpotLiveTops.placeHere`).
     func onTheSpotsHeight(_ hit: RaycastHit) -> RaycastHit {
         guard let target, let liveTops else { return hit }
         let y = liveTops.placeHere(hit.position, on: target).y
@@ -143,9 +144,13 @@ final class CO2GuideModel {
                           trackingQuality: hit.trackingQuality)
     }
 
-    private var targetIsOnItsBox: Bool {
-        guard let id = target?.objectID, case .onTheBox = liveTops?.state(of: id) else { return false }
-        return true
+    /// The target's top has no live level yet: still looked for, or drawn on its box.
+    private var targetHasNoLiveLevel: Bool {
+        guard let id = target?.objectID, let state = liveTops?.state(of: id) else { return false }
+        switch state {
+        case .looking, .onTheBox: return true
+        case .found, .tooLow, .tooHigh: return false
+        }
     }
 
     func cancel() {

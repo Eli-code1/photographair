@@ -17,34 +17,44 @@ import simd
 /// a sink or a stove (`cutOutMarginMeters`) is its basin and is left out once anything higher is read on the top (the
 /// counter round it), or, with nothing higher yet, when it lies under the box top and some of the green lies away
 /// from the sink (second review m-new-1: so a counter under a box drawn too tall, all of whose green lies by the sink,
-/// is still the counter). A lower level that a higher one lies round on two opposite sides is a hole in the top, the
-/// basin of a sink the scan didn't find, and is left out too. A glass table over a shelf (second review m-new-3): the
-/// LiDAR reads through the glass, so on a table whose every level lies `glassMeters` or more under the box top while
-/// `seenThroughLooks` looks went through to the floor, the green stays on the box (a box drawn too tall over a desk
-/// that reads everywhere still goes down onto the desk).
+/// is still the counter). A small lower level (under `holeMeters`) that a higher one lies round on two opposite sides
+/// is a hole in the top, the basin of a sink the scan didn't find, and is left out too; holes are decided before
+/// anything else (third round SF-1), so a box drawn low never makes the counter "stand on" its basin. A glass table
+/// over a shelf (second review m-new-3, third round SF-4): the LiDAR reads through the glass, so on a table whose every
+/// level lies `glassMeters` or more under the box top while the looks of half its points (`seenThroughShare`) went
+/// through to well under the green, straight under it and agreeing with each other, the green is drawn on the box;
+/// the levels are kept, so a later look that reads the top undoes it. The floor seen past a desk's back edge or
+/// through a gap between two desks under one box lies under a few points only, so a box drawn too tall over them
+/// still goes down onto the desks. A glass top over a shelf as large as the glass reads exactly like a box drawn too
+/// tall over a desk (one level under the box everywhere, nothing through to the floor), so it is taken as the desk:
+/// the green lies on the shelf, a real surface seen through the glass, never floating.
 ///
 /// The second review of task 108 (S-new-1): one box can hold two real levels (a kitchen island with a raised bar, a
 /// desk with a lower return), so the height is judged per part of the green, not per top. Each agreeing group is a
 /// level of its own, unless it is a thing standing on a lower level: the lower level's readings lie round it on two
-/// opposite sides, or the lower level lies nearer the box top (RoomPlan makes its box round the furniture, not round
-/// what stands on it). So a monitor riser, a stack of books or the sensor itself never sets the height once the
-/// table round it is read, and the bar and the counter of one island each keep their own. Every part of the green
+/// opposite sides, or it is small (under `smallThingMeters`, third round SF-1) and the lower level lies nearer the
+/// box top (RoomPlan makes its box round the furniture, not round what stands on it). So a monitor riser, a stack of
+/// books or the sensor itself never sets the height once the table round it is read, and the bar and the counter of
+/// one island each keep their own wherever the box top lies between them. Every part of the green
 /// takes the level read nearest to it. Until a top is found it isn't drawn; a top found too low or too high for a
 /// sensor (`MonitorPlacementCheck.headHeightMeters.lowerBound` to `highestTopMeters` above the floor) is never drawn
 /// and is no green waiting to show (review S2). A top whose real surface can't be found (a glass top) is drawn on its
-/// box after `giveUpSeconds` with its green in view (review S5) and the person within `closeMeters` of it (second
-/// review S-new-3: from the doorway the rays meet a desk at a grazing angle and read nothing, which says nothing about
-/// it); such a top is still looked at up close, once every `boxLookSeconds`, and a live reading replaces the box. The
-/// marked spot on the floor of a
-/// room with no tops stays where it is: it lies on the floor the position check measured.
+/// box after `giveUpSeconds` with its green in view (review S5) and the person within `closeMeters` of the nearest part
+/// of its green (second review S-new-3: from the doorway the rays meet a desk at a grazing angle and read nothing,
+/// which says nothing about it; third round SF-3: the nearest part, so a long table seen from one end still falls
+/// back), or on the lowest level surface over the green above the box that two places agree on (third round m-1);
+/// such a top is still looked at up close, once every `boxLookSeconds`, and a live reading replaces the box. The marked
+/// spot on the floor of a room with no tops stays where it is: it lies on the floor the position check measured.
 ///
 /// The readings come from the camera screen through `Raycasting` (the Place button's raycasts): a ray from the camera
 /// to a point of the green in view, else one straight down over it, and the aim itself. A top is looked at until
-/// it is found (or refused) and each of its points was looked at `probeRounds` times, then no more (review S5). The
-/// second review (S-new-2): only tops with a point in view are looked at, so a top never on the screen waits without
+/// it is found (or refused) and each of its points was looked at `probeRounds` times, then no more (review S5; third
+/// round SF-2: counted per point, so a part of the green that comes into view later is still read and gets its own
+/// level). The second review (S-new-2): only points in view are looked at, so a top never on the screen waits without
 /// costing a raycast and never holds up the others; tops still looked for and found tops read a second time take
-/// turns, and once every top in view is done the looks stop. Nothing here touches the session, and nothing it reads
-/// is stored.
+/// turns, and once every top in view is done the looks stop. A top seen only from farther than `closeMeters` is
+/// looked at for `farLookSeconds` at most, then waits for the person to come closer (third round m-3). Nothing here
+/// touches the session, and nothing it reads is stored.
 public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// What is known of one top.
     public enum State: Equatable, Sendable {
@@ -105,6 +115,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         public var downOrigin: SIMD3<Float>
         /// Seen from above, from the camera to `point`; nil when the camera screen didn't say where it is.
         public var distanceMeters: Float?
+        /// Third round SF-3: seen from above, from the camera to the nearest part of the top's green; nil when the
+        /// camera screen didn't say where it is.
+        public var greenDistanceMeters: Float?
+        /// Third round SF-2 and SF-4: which of the top's probe points this is.
+        var pointIndex: Int?
     }
 
     /// Where a raycast met a surface, and the surface's normal.
@@ -173,7 +188,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public static let keptAimReadings = 6
     /// Probe points per top, spread over its green.
     public static let probePointsPerTop = 8
-    /// Review S5: a top is looked at until it is found and each of its points was looked at this many times.
+    /// Review S5: a top is looked at until it is found and each of its points was looked at this many times (third
+    /// round SF-2: counted per point, so a part of the green that comes into view later is still read).
     public static let probeRounds = 2
     /// The camera screen takes a probe at most this often.
     public static let secondsBetweenProbes: TimeInterval = 0.1
@@ -190,9 +206,20 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// are its basin or its burners. The scan's sink box is as rough as any box.
     public static let cutOutMarginMeters: Float = 0.1
     /// Review m-new-3: a table whose live levels all lie this far under its box top, and whose looks went through to
-    /// the floor this often, has a glass top.
+    /// well under its green at enough of its points, has a glass top.
     public static let glassMeters: Float = 0.08
+    /// Third round SF-4: looks through to well under the green, straight under it and agreeing with each other (the
+    /// floor or a low shelf), at this share of the top's points and at least `seenThroughLooks` of them. The floor
+    /// seen past a desk's back edge or through a gap between two desks lies under a few points only.
+    public static let seenThroughShare: Float = 0.5
     public static let seenThroughLooks = 3
+    /// Third round m-3: a top still looked for that is seen only from farther than `closeMeters` is looked at this
+    /// long at most (counted per position check); then it waits without costing a raycast until the person comes
+    /// closer.
+    public static let farLookSeconds: TimeInterval = 8
+    /// Third round m-4: the camera screen asks for the next look 15 times a second; when two asks lie further apart
+    /// than this, it stopped looking in between (the position wasn't confirmed), and that time doesn't count.
+    public static let watchGapSeconds: TimeInterval = 0.5
     /// Review S-new-1: how far beside a group, across it, a lower reading still counts as lying round it.
     public static let roundMarginMeters: Float = 0.05
     /// Third round SF-1: a group whose places reach less than this along the top's x and z is small enough to be a
@@ -241,14 +268,18 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var greenIsAllByACutOut: Bool
         /// Review m-new-3: the scan calls it a table, so its top may be glass.
         var looksLikeATable = false
-        /// Review m-new-3: looks over its green that went through to well under it.
-        var seenThrough = 0
+        /// Third round SF-4: per probe point, the height of its last look that went through to well under the green,
+        /// straight under it. A look of that point that reads the top takes it out again.
+        var seenThrough: [Int: Float] = [:]
         var probePoints: [SIMD3<Float>]
         var apartMeters: Float
         /// The top's own x and z laid level, seen from above: "round it" is judged along these.
         var axes: [SIMD2<Float>]
         var nextPoint = 0
-        var looks = 0
+        /// Third round SF-2: the looks each probe point had.
+        var pointLooks: [Int]
+        /// Third round m-3: how long it was in view, still looked for, with the person farther than `closeMeters`.
+        var farSeconds: TimeInterval = 0
         var readings: [Reading] = []
         var state: State = .looking
         /// Review S-new-1: the real levels of a found top, lowest first.
@@ -288,8 +319,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             }
         }
 
-        /// More than one height is drawn on this top, or a part of it is refused.
+        /// More than one height is drawn on this top, or a part of it is refused. Third round SF-4: a top on its box is
+        /// drawn at one height, though it keeps its levels so a later look can undo the glass rule.
         var drawsLevelsApart: Bool {
+            if case .onTheBox = state { return false }
             let all = levels + stale
             return all.count > 1 || all.contains { $0.refusal != nil }
         }
@@ -300,26 +333,71 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             rectangles.contains { $0.contains(point, heightToleranceMeters: MonitorSpotLiveTops.searchMeters + 1e-5) }
         }
 
-        /// Review S-new-2: the first of its points in view, from the one looked at next.
-        func pointInView(_ inView: (SIMD3<Float>) -> Bool) -> Int? {
-            // Review S-new-3: `inView` may also ask that the point is close.
-            guard !probePoints.isEmpty else { return nil }
-            return (0..<probePoints.count).map { (nextPoint + $0) % probePoints.count }.first { inView(probePoints[$0]) }
+        /// Third round SF-4: seen from above, the point lies over this top's green, however far under it.
+        func liesUnderTheGreen(_ point: SIMD3<Float>) -> Bool {
+            rectangles.contains { $0.contains(point, heightToleranceMeters: .greatestFiniteMagnitude) }
         }
 
-        /// Nothing more to look at: found or refused and every point read `probeRounds` times, or drawn on its box.
+        /// Third round SF-3: seen from above, how far the camera is from the nearest part of this top's green; nil
+        /// without a camera.
+        func greenDistance(from camera: SIMD3<Float>?) -> Float? {
+            guard let camera, SpatialMath.isFinite(camera) else { return nil }
+            return rectangles.compactMap { rectangle -> Float? in
+                let matrix = rectangle.transform.simdMatrix
+                guard abs(matrix.determinant) > 1e-9 else { return nil }
+                let local = matrix.inverse * SIMD4<Float>(camera.x, matrix.columns.3.y, camera.z, 1)
+                return simd_length(SIMD2(max(abs(local.x) - rectangle.width / 2, 0), max(abs(local.z) - rectangle.depth / 2, 0)))
+            }.min()
+        }
+
+        /// Third round SF-3: the person is within `closeMeters` of some part of the green (no camera counts as close).
+        func isClose(to camera: SIMD3<Float>?) -> Bool {
+            (greenDistance(from: camera) ?? 0) <= MonitorSpotLiveTops.closeMeters + 1e-5
+        }
+
+        /// Review S-new-2: the first of its points in view, from the one looked at next.
+        func pointInView(_ inView: (SIMD3<Float>) -> Bool) -> Int? {
+            firstPoint { inView(probePoints[$0]) }
+        }
+
+        /// The first of its points, from the one looked at next, that `wanted` says yes to.
+        private func firstPoint(where wanted: (Int) -> Bool) -> Int? {
+            guard !probePoints.isEmpty else { return nil }
+            return (0..<probePoints.count).map { (nextPoint + $0) % probePoints.count }.first(where: wanted)
+        }
+
+        /// Third round SF-2: the first of its points in view that still needs a look: any while it is looked for, one
+        /// with fewer than `probeRounds` looks once it is found or refused, none once it is drawn on its box.
+        func pointToLook(_ inView: (SIMD3<Float>) -> Bool) -> Int? {
+            switch state {
+            case .looking: return pointInView(inView)
+            case .onTheBox: return nil
+            case .found, .tooLow, .tooHigh:
+                return firstPoint { pointLooks[$0] < MonitorSpotLiveTops.probeRounds && inView(probePoints[$0]) }
+            }
+        }
+
+        /// Nothing more to look at: found or refused and each of its points read `probeRounds` times, or drawn on its
+        /// box.
         var isDone: Bool {
             switch state {
             case .looking: return false
             case .onTheBox: return true
-            case .found, .tooLow, .tooHigh: return looks >= MonitorSpotLiveTops.probeRounds * probePoints.count
+            case .found, .tooLow, .tooHigh: return pointLooks.allSatisfy { $0 >= MonitorSpotLiveTops.probeRounds }
             }
+        }
+
+        /// Third round m-3: still looked for, seen from afar for `farLookSeconds` already, and the person still far.
+        func waitsForThePerson(at camera: SIMD3<Float>?) -> Bool {
+            state == .looking && farSeconds >= MonitorSpotLiveTops.farLookSeconds - 1e-9 && !isClose(to: camera)
         }
     }
 
     private var tops: [Top]
     private let floorY: Float?
     private var lastProbeAt: TimeInterval = -.infinity
+    /// Third round m-4: the last time the camera screen asked for a look.
+    private var lastWatchAt: TimeInterval?
     private var nextTop = 0
     /// Review S-new-2: whose turn the next look is, a top still looked for or a found one read again.
     private var lookingNext = true
@@ -367,7 +445,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 cutOuts.contains { $0.isNear(SIMD2(point.x, point.z), margin: Self.cutOutMarginMeters) }
             }
             var top = Top(objectID: id, scanTopY: y, rectangles: green, cutOuts: cutOuts, greenIsAllByACutOut: allByACutOut,
-                          probePoints: probes, apartMeters: Self.apartMeters(for: probes), axes: axes)
+                          probePoints: probes, apartMeters: Self.apartMeters(for: probes), axes: axes,
+                          pointLooks: Array(repeating: 0, count: probes.count))
             top.looksLikeATable = objects.first { $0.id == id }.map { MonitorPlacementCheck.seatCategory(of: $0) == "table" } ?? false
             return top
         }
@@ -396,11 +475,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// camera screen then takes no looks for the tops, and the aim's raycast only when the guide judges the aim.
     public var isSettled: Bool { tops.allSatisfy(\.isDone) }
 
-    /// Review S-new-2: nothing more to look for among the tops in view: each one found or refused and read through,
-    /// or drawn on its box. The camera screen then takes no looks for the tops, and the aim's raycast only when the
-    /// guide judges the aim. A top out of view waits.
+    /// Review S-new-2: nothing more to look for among the tops in view: each one found or refused with its points in
+    /// view read through (third round SF-2), or drawn on its box. The camera screen then takes no looks for the
+    /// tops, and the aim's raycast only when the guide judges the aim. A top out of view waits, and (third round
+    /// m-3) so does a top seen from afar for `farLookSeconds` already.
     public func isSettled(from camera: SIMD3<Float>?, inView: (SIMD3<Float>) -> Bool) -> Bool {
-        tops.allSatisfy { $0.isDone || $0.pointInView(inView) == nil }
+        tops.allSatisfy { $0.isDone || $0.waitsForThePerson(at: camera) || $0.pointToLook(inView) == nil }
     }
 
     /// The next look to take now, or nil while it isn't time or nothing in view is left to look at. Review S-new-2: only
@@ -409,20 +489,18 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// looked for; then no more. `camera` (in the scan's numbers) says how far the person is.
     public mutating func nextProbe(at now: TimeInterval, from camera: SIMD3<Float>? = nil,
                                    inView: (SIMD3<Float>) -> Bool = { _ in true }) -> Probe? {
+        watch(at: now, from: camera, inView: inView)
         guard !tops.isEmpty, now - lastProbeAt >= Self.secondsBetweenProbes - 1e-9 else { return nil }
         let count = tops.count
         let order = (0..<count).map { (nextTop + $0) % count }
-        func isClose(_ point: SIMD3<Float>) -> Bool {
-            guard let camera else { return true }
-            return simd_distance(SIMD2(camera.x, camera.z), SIMD2(point.x, point.z)) <= Self.closeMeters + 1e-5
-        }
         func pick(looking: Bool) -> (index: Int, point: Int)? {
             for index in order where (tops[index].state == .looking) == looking {
                 let top = tops[index]
-                if !top.isDone, let point = top.pointInView(inView) { return (index, point) }
+                if top.waitsForThePerson(at: camera) { continue }
+                if !top.isDone, let point = top.pointToLook(inView) { return (index, point) }
                 // Review S-new-3: a top on its box, up close, once a second.
-                if case .onTheBox = top.state, now - top.lastBoxLookAt >= Self.boxLookSeconds - 1e-9,
-                   let point = top.pointInView({ inView($0) && isClose($0) }) { return (index, point) }
+                if case .onTheBox = top.state, now - top.lastBoxLookAt >= Self.boxLookSeconds - 1e-9, top.isClose(to: camera),
+                   let point = top.pointInView(inView) { return (index, point) }
             }
             return nil
         }
@@ -433,12 +511,29 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         lookingNext = top.state != .looking
         let point = top.probePoints[choice.point]
         top.nextPoint = choice.point + 1
-        top.looks += 1
+        top.pointLooks[choice.point] += 1
         if case .onTheBox = top.state { top.lastBoxLookAt = now }
         tops[choice.index] = top
         return Probe(objectID: top.objectID, point: point,
                      downOrigin: SIMD3(point.x, top.scanTopY + Self.searchMeters + 0.05, point.z),
-                     distanceMeters: camera.map { simd_distance(SIMD2($0.x, $0.z), SIMD2(point.x, point.z)) })
+                     distanceMeters: camera.map { simd_distance(SIMD2($0.x, $0.z), SIMD2(point.x, point.z)) },
+                     greenDistanceMeters: top.greenDistance(from: camera), pointIndex: choice.point)
+    }
+
+    /// Third round SF-3, m-3 and m-4: every ask for a look watches the tops still looked for. A top whose green is out
+    /// of view, or whose every part lies farther than `closeMeters`, stops its wait's clock (the next close look in
+    /// view starts it again); time in view from afar adds to `farSeconds`. When the asks stopped for a while (the
+    /// position wasn't confirmed) the clocks stop too.
+    private mutating func watch(at now: TimeInterval, from camera: SIMD3<Float>?, inView: (SIMD3<Float>) -> Bool) {
+        let gap = lastWatchAt.map { now - $0 }
+        lastWatchAt = now
+        let steady = gap.map { $0 >= 0 && $0 <= Self.watchGapSeconds + 1e-9 } ?? false
+        for index in tops.indices where tops[index].state == .looking {
+            let inSight = tops[index].pointInView(inView) != nil
+            let close = tops[index].isClose(to: camera)
+            if !steady || !inSight || !close { tops[index].lastInViewAt = nil }
+            if steady, inSight, !close, let gap { tops[index].farSeconds += gap }
+        }
     }
 
     /// The reading a probe takes: the ray from the camera to its point while that point is in view, else the one
@@ -463,49 +558,81 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             }
         }
         guard let down = cast(.straightDown(probe.downOrigin)) else { return first }
-        return counts(down) ? down : first ?? down
+        if counts(down) { return down }
+        // Third round SF-4: of two hits neither of which reads the top, the one straight under the green says what
+        // lies under it (the glass rule), unless the camera's hit lies under the green too.
+        guard let first else { return down }
+        return top.liesUnderTheGreen(first.position) || !top.liesUnderTheGreen(down.position) ? first : down
     }
 
     /// A probe was taken: its reading, if any, counts for the tops, and the look counts toward the wait of its top.
     /// Returns true when what is drawn changes.
     @discardableResult
     public mutating func probed(_ probe: Probe, hit: Hit?, inView: Bool, at now: TimeInterval) -> Bool {
+        let stateBefore = state(of: probe.objectID)
         var changed = false
         if let hit { changed = read(hit.position, normal: hit.normal, from: .probe) }
-        // Review m-new-3: the look went through the top to well under it (a glass top).
-        if let hit, let index = tops.firstIndex(where: { $0.objectID == probe.objectID }),
-           hit.position.y < tops[index].scanTopY - Self.searchMeters {
-            tops[index].seenThrough += 1
-            if tops[index].seenThrough == Self.seenThroughLooks {
-                let before = tops[index].state
-                (tops[index].state, tops[index].levels, tops[index].stale) = judged(tops[index])
-                changed = changed || before != tops[index].state
+        // Review m-new-3 and third round SF-4: whether this point's look went through the top to well under its green
+        // (a glass top), or read the top. Kept per point, so the floor seen past an edge or through a gap counts at
+        // a few points only, and a later look can undo it.
+        if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), let point = probe.pointIndex,
+           tops[index].probePoints.indices.contains(point) {
+            var top = tops[index]
+            let before = top.seenThrough
+            if let hit, hit.position.y < top.scanTopY - Self.searchMeters, top.liesUnderTheGreen(hit.position) {
+                top.seenThrough[point] = hit.position.y
+            } else if let hit, top.isOver(hit.position) {
+                top.seenThrough[point] = nil
             }
+            if top.seenThrough != before, !top.levels.isEmpty {
+                let judgedBefore = top.state
+                (top.state, top.levels, top.stale) = judged(top)
+                changed = changed || judgedBefore != top.state
+            }
+            tops[index] = top
         }
-        return probeLooked(probe, inView: inView, at: now) || changed
+        changed = probeLooked(probe, inView: inView, at: now) || changed
+        // Third round m-5: the recorder says how far the person was when the glass rule put a top on its box too.
+        if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), case .onTheBox = tops[index].state,
+           stateBefore != tops[index].state {
+            tops[index].lookMeters = probe.greenDistanceMeters ?? probe.distanceMeters
+        }
+        return changed
     }
 
     /// Review S5: whether the probe's point was on the screen when it was taken. A top not found after
-    /// `giveUpSeconds` with its green in view is drawn on its box. Returns true when that happened now. Review S-new-3:
-    /// only time with the person within `closeMeters` counts (a probe without a distance counts as close).
+    /// `giveUpSeconds` with its green in view is drawn on its box. Returns true when that happened now. Review S-new-3
+    /// and third round SF-3: only time with the person within `closeMeters` of the nearest part of the top's green
+    /// counts (a probe without a distance counts as close), so a far point of a long table doesn't stop the clock.
+    /// Third round m-4: each close look in view adds the real time since the last one, as long as the top stayed in
+    /// view and close in between (`watch`), so many tops in view don't slow the wait down.
     @discardableResult
     public mutating func probeLooked(_ probe: Probe, inView: Bool, at now: TimeInterval) -> Bool {
         guard let index = tops.firstIndex(where: { $0.objectID == probe.objectID }) else { return false }
         var top = tops[index]
         defer { tops[index] = top }
         guard top.state == .looking else { return false }
-        guard inView, (probe.distanceMeters ?? 0) <= Self.closeMeters + 1e-5 else {
+        let distance = probe.greenDistanceMeters ?? probe.distanceMeters
+        guard inView, (distance ?? 0) <= Self.closeMeters + 1e-5 else {
             top.lastInViewAt = nil
             return false
         }
-        top.lookMeters = probe.distanceMeters
-        if let last = top.lastInViewAt { top.inViewSeconds += min(max(now - last, 0), 0.5) }
+        top.lookMeters = distance
+        if let last = top.lastInViewAt { top.inViewSeconds += max(now - last, 0) }
         top.lastInViewAt = now
         guard top.inViewSeconds >= Self.giveUpSeconds - 1e-9 else { return false }
-        // Review S-new-4: never under a real top the looks saw over the green.
-        let above = top.readings.filter { $0.source == .probe && $0.y > top.scanTopY + Self.agreeMeters }.map(\.y).min()
-        top.state = .onTheBox(y: above ?? top.scanTopY)
+        top.state = .onTheBox(y: Self.agreedAbove(top) ?? top.scanTopY)
         return true
+    }
+
+    /// Review S-new-4 and third round m-1: the lowest level surface the looks saw over the green above the box top,
+    /// read at two places at least the top's `apartMeters` apart that agree, so the fallback is never under a real
+    /// top but one thing standing on a glass top (a stack of magazines) can't lift it.
+    private static func agreedAbove(_ top: Top) -> Float? {
+        let above = top.readings.filter { $0.source == .probe && $0.y > top.scanTopY + agreeMeters }
+        return above.filter { reading in
+            above.contains { abs($0.y - reading.y) <= agreeMeters + 1e-6 && simd_distance($0.place, reading.place) >= top.apartMeters - 1e-5 }
+        }.map(\.y).min()
     }
 
     /// A live reading: where a raycast met a surface and the surface's normal. It counts for the top over whose green
@@ -553,13 +680,14 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public mutating func startAgain() {
         for index in tops.indices {
             tops[index].readings = []
-            tops[index].seenThrough = 0
+            tops[index].seenThrough = [:]
             tops[index].stale += tops[index].levels
             tops[index].levels = []
-            tops[index].looks = 0
+            tops[index].pointLooks = Array(repeating: 0, count: tops[index].probePoints.count)
             tops[index].nextPoint = 0
             tops[index].inViewSeconds = 0
             tops[index].lastInViewAt = nil
+            tops[index].farSeconds = 0
         }
         lastProbeAt = -.infinity
     }
@@ -578,12 +706,23 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return position
     }
 
-    /// Review m-new-2: where Place Here on the spot stores the sensor: the point found straight down under the spot, at
-    /// the height the see-through sensor stands at (`spot(for:)`), whether the top is found, still looked for (the
-    /// grey sensor on the box) or drawn on its box. The marked spot on the floor keeps the point as found.
+    /// Review m-new-2 and third round SF-5: where Place Here on the spot stores the sensor, at the point found straight
+    /// down under the spot. On a found top, the height of the level the spot lies on (where the ring and the
+    /// see-through sensor stand). While the top is still looked for, the real height the ray met when it lies within
+    /// `searchMeters` of the box top (nothing is drawn yet, and the box can be 9 cm off), else the box. On a top
+    /// drawn on its box, the drawn height, or the real surface the ray met when that lies higher (a book on a glass
+    /// top), never a shelf seen through the glass under it. The marked spot on the floor keeps the point as found.
     public func placeHere(_ point: SIMD3<Float>, on target: MonitorPlacementTarget) -> SIMD3<Float> {
-        guard target.objectID != nil else { return point }
-        return SIMD3(point.x, spot(for: target).y, point.z)
+        guard let id = target.objectID, let top = tops.first(where: { $0.objectID == id }) else { return point }
+        let drawn = spot(for: target).y
+        let inRange = SpatialMath.isFinite(point) && abs(point.y - top.scanTopY) <= Self.searchMeters + 1e-5
+        let y: Float
+        switch top.state {
+        case .looking: y = inRange ? point.y : drawn
+        case .onTheBox: y = inRange ? max(point.y, drawn) : drawn
+        case .found, .tooLow, .tooHigh: y = drawn
+        }
+        return SIMD3(point.x, y, point.z)
     }
 
     /// Review m5: the green under the target is drawn (or the target is the marked spot on the floor, drawn at once).
@@ -665,9 +804,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         // Third round SF-1: holes are decided first, whatever the box top says, so a basin the scan missed under a box
         // drawn low never takes the counter round it away. Review m-new-1 and third round m-2: a small lower level a
         // higher one lies round on two opposite sides is a hole in the top; a desk between two risers spans more.
+        let all = candidates
         candidates.removeAll { lower in
             Self.span(lower.places, axes: top.axes) < Self.holeMeters
-                && candidates.contains { $0.y > lower.y && Self.isSurrounded(lower.places, by: $0.places, axes: top.axes) }
+                && all.contains { $0.y > lower.y && Self.isSurrounded(lower.places, by: $0.places, axes: top.axes) }
         }
         // Then the things standing on a lower level: the lower level lies round it on two opposite sides, or, for a
         // small thing only (a riser, books), the lower level lies nearer the box top. A bar, a desk or a counter
@@ -693,14 +833,25 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let stale = top.stale.filter { old in
             !levels.contains { level in level.places.contains { place in old.places.contains { simd_distance($0, place) < Self.apartMeters } } }
         }
-        // Review m-new-3: a glass table over a shelf.
-        if top.looksLikeATable, top.seenThrough >= Self.seenThroughLooks,
-           levels.allSatisfy({ $0.y <= top.scanTopY - Self.glassMeters }) {
-            return (.onTheBox(y: top.scanTopY), [], [])
+        // Review m-new-3 and third round SF-4: a glass table over a shelf. The levels stay, so a later look that
+        // reads the top undoes it.
+        if top.looksLikeATable, Self.seesThroughTheGreen(top), levels.allSatisfy({ $0.y <= top.scanTopY - Self.glassMeters }) {
+            return (.onTheBox(y: top.scanTopY), levels, stale)
         }
         let allowed = levels.filter { $0.refusal == nil }
         let main = (allowed.isEmpty ? levels : allowed).min { abs($0.y - top.scanTopY) < abs($1.y - top.scanTopY) }!
         return (main.refusal ?? .found(y: main.y), levels, stale)
+    }
+
+    /// Third round SF-4: the looks went through to well under the green, straight under it and at heights that agree,
+    /// at `seenThroughShare` of the top's points and at least `seenThroughLooks`.
+    private static func seesThroughTheGreen(_ top: Top) -> Bool {
+        let needed = max(seenThroughLooks, Int((Float(top.probePoints.count) * seenThroughShare).rounded(.up)))
+        let heights = top.seenThrough.values.sorted()
+        guard heights.count >= needed else { return false }
+        return heights.indices.contains { start in
+            heights[start...].prefix(while: { $0 - heights[start] <= agreeMeters + 1e-6 }).count >= needed
+        }
     }
 
     /// Too low or too high for a sensor, judged to the millimetre as `MonitorPlacementSpots.reachableTops` judges the box.
