@@ -835,9 +835,15 @@ What can be known during a capture is said during the capture (`ScanCaptureAdvic
 package, `ScanFlowModel.captureWarning(at:)` and `finishHint(at:)`): tracking that is lost or
 poor for longer than 1.5 seconds, and after 8 seconds what the samples have not covered yet
 (walls, walls on a second side, the floor). Only a place that is lost is shown in the look of
-a warning during a capture. Every other hint is a plain line. "Finish Room" is disabled while the capture is
-shorter than 12 seconds, and for at most 10 seconds (`ScanCaptureAdvice.longestFinishLockSeconds`) while the iPad
-has lost its place or is still getting ready. The completion screen must never be the
+a warning during a capture. Every other hint is a plain line. "Finish Room" is disabled only for at most 10 seconds
+(`ScanCaptureAdvice.longestFinishLockSeconds`) while the iPad has lost its place or is still getting ready. Task 109
+(Eli: "please remove the keep scanning timer"): there is no minimum time and no countdown any more (until build 98
+"Finish Room" stayed off for the first 12 seconds with "Keep scanning: 11 s"). What protects a scan that is too short
+is what it saw: the hint "Still missing: the walls, the floor." and the question below. A tap on "Finish Room" in the
+first 8 seconds, before the hints start, counts what was not seen too (`ScanCaptureAdvice.problems(...,
+whenFinishing: true)`), so it asks about the walls and the floor as a later tap would. The check after the scan still
+catches a model that came out turned. The look up reminder and the hint for the saved map keep their own time of 12
+seconds into the scan (`ScanLookUpReminder.earliestSeconds`, `WorldMapCaptureHint.earliestSeconds`). The completion screen must never be the
 first place where the user hears about a problem that was visible during the scan.
 
 "Finish Room" is never off for something that was hardly seen. A tap on it asks then, with

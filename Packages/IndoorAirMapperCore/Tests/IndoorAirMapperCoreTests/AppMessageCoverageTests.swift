@@ -32,7 +32,7 @@ final class AppMessageCoverageTests: XCTestCase {
             ScanCaptureAdvice.finishHint(for: [.startingUp]),
             ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: afterTheLock),
             ScanCaptureAdvice.finishHint(for: [.secondWallDirectionMissing]),
-            ScanCaptureAdvice.finishHint(for: [.tooShort(secondsLeft: 8), .floorMissing]),
+            ScanCaptureAdvice.finishHint(for: [.wallsMissing, .floorMissing]),
             ScanCaptureAdvice.finishQuestion(for: [.secondWallDirectionMissing, .floorMissing])?.message,
         ])
         let question = ScanCaptureAdvice.finishQuestion(for: [.floorMissing])
