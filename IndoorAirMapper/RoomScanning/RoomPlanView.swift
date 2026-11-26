@@ -19,6 +19,8 @@ struct RoomPlanView: UIViewRepresentable {
         recognizer.cancelsTouchesInView = false
         recognizer.delaysTouchesBegan = false
         recognizer.delaysTouchesEnded = false
+        // Review of task 115, minor 7: alongside any gesture RoomPlan's view has, never instead of it.
+        recognizer.delegate = context.coordinator
         container.addGestureRecognizer(recognizer)
         context.coordinator.onTap = onTap
         return container
@@ -34,8 +36,12 @@ struct RoomPlanView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onTap: ((CGPoint) -> Void)?
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
 
         @objc func tapped(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended else { return }

@@ -44,30 +44,40 @@ extension HVACDetectionPipeline {
             }
         }
         if !broughtUp.isEmpty {
+            // Review minor 10: the pool narrowed to the brought-up ones first, so the selection works on those only.
             let ids = Set(shown.map(\.id))
-            shown += hiddenScanCandidates(for: roomID, outlined: ids).filter { broughtUp.contains($0.id) }
+            shown += hiddenScanCandidates(for: roomID, outlined: ids, only: broughtUp)
         }
         let infos = shown.compactMap { writtenThumbnailInfos[$0.id].map(withLook) }
         return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
     }
 
-    /// Task 115: every candidate this session knows for the room but the outlined ones: the tracker's, stable or not
-    /// (also those only the rectangle search saw), and those carried from the file. Not those dismissed during the scan,
-    /// rejected (the tracker let them go), or of a saved vent (task 65), and through the room rules as the outlines are
-    /// (a window or a door stays out). Repeated taps on one spot bring up one of them (`ScanTapBringUpRule`).
-    func hiddenScanCandidates(for roomID: UUID, outlined: Set<UUID>) -> [HVACCandidate] {
+    /// Task 115: the candidates the scan keeps hidden that repeated taps may bring up, by the package's rule
+    /// (`HVACHiddenCandidatePool`, review S5): not dismissed, outlined, rejected or of a saved vent; windows and doors
+    /// kept out by the room model on a scan again, by RoomPlan's live room on a first one (`LiveRoomOpenings`, review
+    /// S4), and with neither only what the vent model saw.
+    func hiddenScanCandidates(for roomID: UUID, outlined: Set<UUID>, only: Set<UUID>? = nil) -> [HVACCandidate] {
         guard let roomMemory = memory[roomID] else { return [] }
-        let dismissed = Set(roomMemory.dismissed.map(\.id))
-        let pool = HVACBroughtUpByTaps.stamp(roomMemory.carried + roomMemory.tracker.candidates, with: roomMemory.broughtUpByTaps)
-            .filter { !dismissed.contains($0.id) && !outlined.contains($0.id) }
-        let kept = HVACConfirmedVentJoin.split(pool, spots: roomMemory.ventSpots).kept
-        return HVACCandidateSelection.select(kept, rules: roomMemory.rules).kept
+        return HVACHiddenCandidatePool.candidates(
+            carried: roomMemory.carried, tracked: roomMemory.tracker.candidates, dismissed: Set(roomMemory.dismissed.map(\.id)),
+            outlined: outlined, ventSpots: roomMemory.ventSpots, rules: roomMemory.rules, liveOpenings: LiveRoomOpenings.current,
+            broughtUp: roomMemory.broughtUpByTaps, only: only
+        )
     }
 
-    /// Task 115: taps brought up the candidate's outline. Kept for this session, so every copy of it says so.
+    /// Task 115: taps brought up the candidate's outline. Kept for this session, so every copy of it says so; review
+    /// S3: and held by the tracker for the rest of the capture (still tracking, so offered after the scan only if kept).
     func bringUpByTaps(_ id: UUID, roomID: UUID) {
         guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
         roomMemory.broughtUpByTaps.insert(id)
+        _ = roomMemory.tracker.hold(candidateID: id)
+        memory[roomID] = roomMemory
+    }
+
+    /// Review of task 115, S3: the capture ended, so what taps brought up is no longer held.
+    func releaseTapHolds(roomID: UUID) {
+        guard var roomMemory = memory[roomID] else { return }
+        roomMemory.tracker.releaseHolds()
         memory[roomID] = roomMemory
     }
 

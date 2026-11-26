@@ -17,6 +17,9 @@ struct VentHighlightOverlay: View {
     var safeArea = EdgeInsets()
     /// Task 58, during the scan: the X on an outline. Without it no badge is drawn.
     var onDismiss: ((UUID) -> Void)?
+    /// Review of task 115, M1: the check on a marked outline, when it does something other than a tap inside it (it
+    /// always takes the mark back). Without it the check is a tap inside the outline, as before.
+    var onCheck: ((UUID) -> Void)?
     /// Task 58 fix 1: the frames of the screen's own controls, in this overlay's points. A badge
     /// never meets one: it moves to another corner, or is not drawn. Empty on the annotation screen.
     var keptClear: [CGRect] = []
@@ -72,7 +75,7 @@ struct VentHighlightOverlay: View {
             Button {
                 switch badge {
                 case .dismiss: onDismiss(highlight.candidateID)
-                case .check: onTap(highlight.candidateID)
+                case .check: (onCheck ?? onTap)(highlight.candidateID)
                 }
             } label: {
                 Image(systemName: badge.symbolName)

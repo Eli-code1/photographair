@@ -53,6 +53,27 @@ final class ScanVentTapBringUpUITests: XCTestCase {
         save("t115-kept")
     }
 
+    /// Review of task 115, M1: the owner taps "a bunch". Every quick tap after the one that kept it keeps it; the check
+    /// still takes the mark back.
+    func testMoreQuickTapsOnTheBroughtUpOutlineKeepItAndTheCheckTakesItBack() {
+        let app = launch()
+        let outline = element("ventHighlight.\(hiddenID)", in: app)
+        let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.14))
+        spot.tap()
+        spot.tap()
+        XCTAssertTrue(outline.waitUntilExists(timeout: 5), "two taps bring up its outline")
+        // Taps 3, 4 and 5 on the same spot, now on its outline.
+        spot.tap()
+        spot.tap()
+        spot.tap()
+        let check = element("ventBadge.check.\(hiddenID)", in: app)
+        XCTAssertTrue(check.waitUntilExists(timeout: 5), "still kept after five taps")
+        XCTAssertEqual(element("harness.readout", in: app).label, "marked=1 dismissed=0 shown=3")
+        check.tap()
+        XCTAssertTrue(element("ventBadge.dismiss.\(hiddenID)", in: app).waitUntilExists(timeout: 5), "the check takes the mark back")
+        XCTAssertEqual(element("harness.readout", in: app).label, "marked=0 dismissed=0 shown=3")
+    }
+
     func testRepeatedTapsWhereNothingIsChangeNothing() {
         let app = launch()
         let empty = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.75))

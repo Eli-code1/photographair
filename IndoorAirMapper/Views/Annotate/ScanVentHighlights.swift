@@ -21,8 +21,10 @@ final class ScanVentHighlights {
     private(set) var markedIDs: [UUID] = []
     /// Design A (review D, change 22): the outline whose small type chooser is open, at most one.
     private(set) var chooserID: UUID?
-    /// Task 115: the hidden candidates whose outline repeated taps brought up in this capture.
-    private(set) var broughtUpIDs: Set<UUID> = []
+    /// Task 115: the hidden candidates whose outline repeated taps brought up in this capture, each with the time it was
+    /// last touched, so quick taps on it only keep it (review M1).
+    private(set) var broughtUp = ScanBroughtUpOutlines()
+    var broughtUpIDs: Set<UUID> { broughtUp.ids }
     /// Task b107: the callout beside the first box, once on this iPad. A tap on any box or its X ends it.
     let hint = VentBoxHintModel()
     @ObservationIgnored private let sessionManager: ARSessionManager
@@ -73,7 +75,7 @@ final class ScanVentHighlights {
         guard task == nil else { return }
         markedIDs = []
         chooserID = nil
-        broughtUpIDs = []
+        broughtUp = ScanBroughtUpOutlines()
         offOutlineTaps = []
         lastCamera = nil
         #if DEBUG
@@ -97,14 +99,29 @@ final class ScanVentHighlights {
         chooserID = nil
         offOutlineTaps = []
         lastCamera = nil
+        // Review of task 115, S3: what taps brought up was held for this capture only.
+        pipeline.releaseTapHolds(roomID: roomID())
         #if DEBUG
         if Self.running === self { Self.running = nil }
         #endif
     }
 
+    /// A tap inside an outline. Review of task 115, M1: on one taps brought up, a quick tap only keeps it
+    /// (`ScanBroughtUpOutlines`); every other tap toggles as before.
     func tap(_ id: UUID) {
         hint.outlineTouched()
-        markedIDs = VentHighlightPlanner.toggled(markedIDs, id)
+        apply(broughtUp.tap(on: id, marked: markedIDs, at: ProcessInfo.processInfo.systemUptime), for: id)
+    }
+
+    /// The check badge on a marked outline: it takes the mark back, brought up or not.
+    func takeBack(_ id: UUID) {
+        hint.outlineTouched()
+        apply(ScanBroughtUpOutlines.takeBack(id, marked: markedIDs), for: id)
+    }
+
+    private func apply(_ marks: [UUID], for id: UUID) {
+        guard marks != markedIDs else { return }
+        markedIDs = marks
         // Task 60, fix round 1: a mark keeps the candidate (stable from the tap on), so an early
         // outline of the detector is offered after the scan too. Taking the mark back leaves it a
         // candidate in the list.
@@ -143,7 +160,7 @@ final class ScanVentHighlights {
         hint.outlineTouched()
         guard let candidate = lastScan.candidates.first(where: { $0.id == id }) else { return }
         markedIDs.removeAll { $0 == id }
-        broughtUpIDs.remove(id)
+        broughtUp.forget(id)
         highlights.removeAll { $0.candidateID == id }
         chooserID = ScanTypeChooserRule.stillOpen(chooserID, shown: highlights.map(\.candidateID))
         #if DEBUG
@@ -163,10 +180,19 @@ final class ScanVentHighlights {
         guard task != nil, let camera = lastCamera else { return }
         let local = SIMD2(Float(point.x - layerOrigin.x), Float(point.y - layerOrigin.y))
         guard local.x >= 0, local.y >= 0, local.x <= camera.viewportSize.x, local.y <= camera.viewportSize.y else { return }
+        // Review of task 115, minor 8: a tap just beside an outline taps brought up is a tap on it, so the next tap
+        // keeps it even when it came up beside the finger.
+        if let id = ScanTapBringUpRule.broughtUpOutline(at: local, among: highlights, broughtUp: broughtUpIDs) {
+            tap(id)
+            return
+        }
         // Where the tap lands in the room, so taps on one spot count together when the iPad turned between them. A
-        // raycast reads the session; it changes nothing in it.
+        // raycast reads the session; it changes nothing in it. Review minor 6: in the scan's numbers, as the candidates
+        // are (the floor shift of a position check taken out, as the vent search does).
+        let shift = sessionManager.trueFloorShiftMeters
         let roomPoint = camera.ray(through: local).flatMap { ray in
-            try? pipeline.raycaster.candidateRaycast(origin: ray.origin, direction: ray.direction).get().position
+            (try? pipeline.raycaster.candidateRaycast(origin: ray.origin, direction: ray.direction).get().position)
+                .map { TrueFloorShift.ventSearch(position: $0, shiftMeters: shift) }
         }
         let room = roomID()
         let outlined = Set(highlights.map(\.candidateID))
@@ -177,7 +203,7 @@ final class ScanVentHighlights {
         )
         offOutlineTaps = outcome.taps
         if let id = outcome.broughtUp, let candidate = hidden.first(where: { $0.id == id }) {
-            broughtUpIDs.insert(id)
+            broughtUp.bringUp(id, at: ProcessInfo.processInfo.systemUptime)
             pipeline.bringUpByTaps(id, roomID: room)
             AppLog.record("hvac", ScanTapBringUpRule.recorderLine(candidate, taps: outcome.repeatedTaps))
             refresh()
@@ -234,6 +260,7 @@ struct ScanVentHighlightLayer: View {
             VentHighlightOverlay(
                 highlights: highlights.highlights, style: .scan, safeArea: geometry.safeAreaInsets,
                 onDismiss: { highlights.dismiss($0) },
+                onCheck: { highlights.takeBack($0) },
                 keptClear: clear
             ) { highlights.tap($0) }
                 .overlay {

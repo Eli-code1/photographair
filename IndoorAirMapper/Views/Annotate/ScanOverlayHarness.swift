@@ -70,7 +70,8 @@ private struct ScanOverlayHarnessView: View {
     @State private var hint = VentBoxHintModel(startsOver: ScanOverlayHarness.startsWithoutHint)
     /// Task 115: the taps where no outline is, and whether they brought up the hidden candidate.
     @State private var offOutlineTaps: [ScanTap] = []
-    @State private var broughtUp = false
+    @State private var broughtUpOutlines = ScanBroughtUpOutlines()
+    private var broughtUp: Bool { broughtUpOutlines.ids.contains(ScanOverlayHarness.hiddenID) }
     @State private var repeatedWithNothing = 0
 
     var body: some View {
@@ -98,12 +99,12 @@ private struct ScanOverlayHarnessView: View {
                         marked.removeAll { $0 == id }
                         answers[id] = nil
                         chooser = ScanTypeChooserRule.stillOpen(chooser, shown: shown.map(\.candidateID).filter { $0 != id })
-                    }
+                    },
+                    // Review of task 115, M1: the check always takes the mark back.
+                    onCheck: { id in apply(ScanBroughtUpOutlines.takeBack(id, marked: marked), for: id) }
                 ) { id in
-                    hint.outlineTouched()
-                    marked = VentHighlightPlanner.toggled(marked, id)
-                    if !marked.contains(id) { answers[id] = nil }
-                    chooser = ScanTypeChooserRule.afterTap(on: id, isMarkedNow: marked.contains(id), open: chooser)
+                    // Review of task 115, M1: quick taps on a brought-up outline only keep it.
+                    apply(broughtUpOutlines.tap(on: id, marked: marked, at: ProcessInfo.processInfo.systemUptime), for: id)
                 }
                 .overlay {
                     VentBoxHintCallout(model: hint, highlights: shown, safeArea: geometry.safeAreaInsets, size: geometry.size)
@@ -147,7 +148,22 @@ private struct ScanOverlayHarnessView: View {
     private static let space = "scanOverlayHarness"
 
     /// Task 115: the real rule on the made-up hidden candidate, as `ScanVentHighlights.tapOffOutline` runs it.
+    /// As `ScanVentHighlights.apply`: nothing happens when the marks didn't change.
+    private func apply(_ marks: [UUID], for id: UUID) {
+        hint.outlineTouched()
+        guard marks != marked else { return }
+        marked = marks
+        if !marked.contains(id) { answers[id] = nil }
+        chooser = ScanTypeChooserRule.afterTap(on: id, isMarkedNow: marked.contains(id), open: chooser)
+    }
+
     private func tappedOffOutline(at location: CGPoint, hidden: VentHighlight, shown: [VentHighlight]) {
+        let point = SIMD2(Float(location.x), Float(location.y))
+        // Review minor 8: a tap just beside a brought-up outline is a tap on it.
+        if let id = ScanTapBringUpRule.broughtUpOutline(at: point, among: shown, broughtUp: broughtUpOutlines.ids) {
+            apply(broughtUpOutlines.tap(on: id, marked: marked, at: ProcessInfo.processInfo.systemUptime), for: id)
+            return
+        }
         let options = broughtUp || dismissed.contains(hidden.candidateID) ? [] : [
             ScanTapOption(
                 candidateID: hidden.candidateID, screenCorners: hidden.screenCorners, screenCenter: hidden.center,
@@ -155,12 +171,12 @@ private struct ScanOverlayHarnessView: View {
             ),
         ]
         let outcome = ScanTapBringUpRule.after(
-            ScanTap(time: ProcessInfo.processInfo.systemUptime, screenPoint: SIMD2(Float(location.x), Float(location.y))),
+            ScanTap(time: ProcessInfo.processInfo.systemUptime, screenPoint: point),
             earlier: offOutlineTaps, options: options
         )
         offOutlineTaps = outcome.taps
         if outcome.broughtUp == hidden.candidateID {
-            broughtUp = true
+            broughtUpOutlines.bringUp(hidden.candidateID, at: ProcessInfo.processInfo.systemUptime)
         } else if outcome.repeatedTaps == ScanTapBringUpConstants.tapsNeeded {
             repeatedWithNothing += 1
         }
