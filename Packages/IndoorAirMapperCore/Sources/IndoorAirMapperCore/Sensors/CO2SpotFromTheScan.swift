@@ -89,4 +89,40 @@ public enum CO2ScanEndOffer {
     public static func hasGreenSpot(_ targets: [MonitorPlacementTarget]) -> Bool {
         targets.contains { !$0.isMarkedSpot }
     }
+
+    /// Review of task 111 (item 2): the saved line shows only for the scan on screen. After Scan Again the new scan has
+    /// its own time, so its screen shows the button again; a new room (Scan as New Room) has no file.
+    public static func spotIsSaved(_ spot: CO2SensorSpotFromTheScan?, forScanCapturedAt capturedAt: Date?) -> Bool {
+        CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: capturedAt) != nil
+    }
+}
+
+/// Review of task 111 (item 3, the controller's decision): the Start a Reading sheet's rows of where the sensor sits.
+/// A spot placed at the end of the scan needs no camera to be used, so the sheet opens placed with it even where the CO2
+/// page can't place with the camera; only Place Again needs the camera.
+public enum CO2StartSheetPlace {
+    /// Placed with the camera and Not placed show where the camera can place, or when a spot from the scan waits.
+    public static func showsPlaceRows(canPlaceWithCamera: Bool, hasSpotFromTheScan: Bool) -> Bool {
+        canPlaceWithCamera || hasSpotFromTheScan
+    }
+
+    /// Place with the Camera (or Place Again) opens the camera, so it is on only where the camera can place.
+    public static func placeButtonIsOn(canPlaceWithCamera: Bool) -> Bool {
+        canPlaceWithCamera
+    }
+
+    /// The line that says to scan first shows only when there is nothing to choose.
+    public static func showsNeedsScanLine(canPlaceWithCamera: Bool, hasSpotFromTheScan: Bool) -> Bool {
+        !showsPlaceRows(canPlaceWithCamera: canPlaceWithCamera, hasSpotFromTheScan: hasSpotFromTheScan)
+    }
+
+    /// The sheet takes a waiting spot while nothing is chosen, or over the Not placed it chose by itself because the
+    /// camera can't place (the spot may arrive a moment after the sheet opens); never over the person's own choice.
+    public static func takesTheSpot(current: CO2PlaceChoice, choiceIsTheSheets: Bool) -> Bool {
+        switch current {
+        case .undecided: return true
+        case .notPlaced: return choiceIsTheSheets
+        case .placed: return false
+        }
+    }
 }
