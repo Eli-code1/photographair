@@ -826,7 +826,18 @@ come between ARKit's move and the keeper's, the frame would have ended 0.11 m of
 | A correction is applied | The marker stays; the keeper expects it where the correction put it, from the move on, so it never puts the origin back over the correction. When ARKit drops the corrected origin, the keeper puts the corrected one back |
 | The correction is confirmed | Stays expected for the rest of the visit |
 | The correction is taken back | The origin moves from what the marker reads now to what it read the moment before the correction: exactly the frame before, whatever ARKit or the keeper did meanwhile. Without a reading (tracking not normal) the keeper's own numbers stand in, which is the inverse of the correction |
-| The check of a correction starts over because the frame changed | Only a restart that throws away the confirmation's new evidence gives it its 10 s again (`FrameVerificationAttempt`); the longest attempt (30 s from the start of the check) still ends it, so the keeper's put-backs can't restart it for ever. The correction's own move of the origin is no restart any more |
+| The check of a correction starts over because the frame changed | A restart that throws away the confirmation's new evidence gives back only the time that evidence covered, from its first sample with a new view to the restart, at most 10 s in all (`FrameVerificationAttempt`, review should-fix 2). The correction's own move of the origin is no restart any more |
+| A camera frame from up to 0.2 s after the app moved the origin (a correction, a take-back, the self test's shift, the keeper's own put-back) | Not read by the keeper (`FrameMarkerKeeper.isReadable`, `staleSecondsAfterAnOriginMove`): ARKit needs a few frames to apply a new origin, and a frame of before would make the keeper move the origin a second time (review must-fix 1). A correction, take-back or shift in that window goes from the keeper's own numbers, which are exact right after an app move |
+| The keeper puts the origin back while a correction is in force | One recorder line says whether the marker read where it was before the correction ("ARKit went back to its saved map") or elsewhere ("the map moved", with how far) |
+
+How long a come back's check can take, at worst: the correction comes once the pose has settled (at most about 12 s
+into the check), its confirmation ends at most 20 s after it (10 s plus at most 10 s given back for evidence that was
+thrown away) and never later than 30 s into the check (the longest attempt), and after a take-back the check of the
+frame as it was has its full 30 s. That is about 60 s against about 52 s before task 114, and only when the frame
+keeps changing under the confirmation. In the build 99 sequence
+the restarts give back 2.5 and 1.5 s: a correction that could not be confirmed would be taken back at 57.9 s instead
+of 54.0 s (placing about 4 s later than build 99's 16.5 s); one that is confirmed on the views after the restarts
+opens placing sooner than build 99 did.
 
 The two corners and the true floor shift don't fight the keeper: the corners move the origin while the session has no
 marker and set the marker on the lined-up origin afterwards, so a fresh keeper holds it; the true floor shift moves
