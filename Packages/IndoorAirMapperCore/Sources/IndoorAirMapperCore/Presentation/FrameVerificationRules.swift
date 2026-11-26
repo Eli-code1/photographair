@@ -20,8 +20,9 @@ public enum FrameVerificationRules {
     /// When the samples have said for this long that the frame is off, the app tries to put
     /// the frame back, instead of waiting for the attempt to fail.
     public static let correctionAfterSeconds: TimeInterval = 4
-    /// After the frame was put back, the marker is set on the new origin once a camera frame
-    /// has arrived that is this much younger than the change.
+    /// After the corners lined the room up, the marker is set on the new origin once a camera frame
+    /// has arrived that is this much younger than the change. Task 114: a correction no longer sets a new marker
+    /// (`FrameMarkerKeeper`).
     public static let secondsUntilTheMarkerIsSetAnew: TimeInterval = 0.2
     /// The frame is put back at most this often in one attempt. A correction that is not
     /// confirmed is taken back, and the attempt ends.
@@ -240,14 +241,16 @@ public struct FrameVerificationAttempt: Sendable {
             steadyRunBegan = since
         }
         guard !followsTheSteadyRun || since != steadyRunBegan else { return }
+        let threwAwayEvidence = !samples.isEmpty
         if !samples.isEmpty || framesWithDepth > 0 {
             samples = []
             sampleViews = []
             framesWithDepth = 0
             restarts += 1
         }
-        // The check of a correction has its time from the correction.
-        guard pendingCorrection == nil else { return }
+        // The check of a correction has its time from the correction, and again from a new run that threw its new
+        // evidence away (task 114).
+        guard pendingCorrection == nil || threwAwayEvidence else { return }
         startedAt = max(startedAt, since ?? time)
     }
 
@@ -267,12 +270,16 @@ public struct FrameVerificationAttempt: Sendable {
         // Task 108: nothing counts while tracking is not normal.
         if followsTheSteadyRun, steadyRunBegan == nil { return }
         if current != stamp {
+            let threwAwayEvidence = !samples.isEmpty
             samples = []
             sampleViews = []
             framesWithDepth = 0
             stamp = current
-            // The check of a correction has its time from the correction, whatever follows.
-            if pendingCorrection == nil {
+            // The check of a correction has its time from the correction. Task 114: a change of the frame that throws
+            // away the new evidence it had (ARKit moving its frame, the keeper putting the origin back) gives it its
+            // time again from now, so the correction isn't taken back only because the frame kept changing under it.
+            // The longest attempt still ends it (`outcome`), so this never goes on for ever.
+            if pendingCorrection == nil || threwAwayEvidence {
                 startedAt = time
             }
             restarts += 1
@@ -339,16 +346,22 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 110, fault 3: only the views of the samples the estimate rested on
     /// (`FrameCorrection.usedSampleIndices`, places in `samples`), not every view since the
     /// attempt began: a person who looked all around the room first had no view left that counted.
-    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval) {
+    ///
+    /// Task 114: `stamp` is the frame after the correction's own move of the origin, so the first samples in it are no
+    /// restart (the log said "starts over" right after every correction). Nil keeps the stamp of before.
+    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval, stamp now: FrameStamp? = nil) {
         let used = correction.usedSampleIndices.filter { sampleViews.indices.contains($0) }
         let views = used.isEmpty ? sampleViews : used.map { sampleViews[$0] }
-        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time)
+        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time, stamp: now)
     }
 
     /// The same for a correction estimated from samples the attempt doesn't hold (the come back's
     /// settle, `ComeBackCorrection`): `views` are the ways the camera looked for them, in the frame
     /// of before the correction.
-    public mutating func correctionWasApplied(_ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval) {
+    public mutating func correctionWasApplied(
+        _ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval, stamp now: FrameStamp? = nil
+    ) {
+        if let now { stamp = now }
         corrections += 1
         pendingCorrection = correction
         viewsOfTheEstimate = views.map { view in
@@ -404,7 +417,10 @@ public struct FrameVerificationAttempt: Sendable {
             if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds {
                 return .passed
             }
-            return elapsed >= FrameVerificationRules.timeLimitSeconds ? .correctionTakenBack : nil
+            // Task 114: restarts give the confirmation its time again, the longest attempt ends it.
+            let isOver = elapsed >= FrameVerificationRules.timeLimitSeconds
+                || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
+            return isOver ? .correctionTakenBack : nil
         }
         let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {

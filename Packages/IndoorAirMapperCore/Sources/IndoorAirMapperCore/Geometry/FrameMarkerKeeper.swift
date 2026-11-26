@@ -1,0 +1,100 @@
+import Foundation
+import simd
+
+/// Task 114: where the marker of the frame should read, so the marker keeper and a come back correction agree.
+///
+/// Before, a correction removed the marker, moved the origin, and set a new marker on the moved origin 0.2 s later; a
+/// take-back moved the origin by the inverse of the correction. Found on the owner's iPad with build 99: after the
+/// correction ARKit lined its frame up with the saved map again (a camera jump of 0.155 m), the keeper put the origin
+/// back by 0.110 m, and the take-back then moved by the inverse. Moving by the inverse lands on the frame before the
+/// correction only when nothing else moved the origin meanwhile; had the take-back come between ARKit's move and the
+/// keeper's, it would have landed 0.11 m the other way. And between the move and the new marker, the keeper held
+/// nothing at all.
+///
+/// Now the marker stays for the whole visit (the scan's, the saved map's, or the one set on the corners), and what
+/// moves is where the keeper expects it:
+///
+/// | Moment | The keeper expects the marker |
+/// |---|---|
+/// | a new marker, a new visit | on the origin (identity), as before task 114 |
+/// | a correction C is applied | where it reads after the move: inverse(C) times what it read the moment before |
+/// | the correction is confirmed | still there, for the rest of the visit |
+/// | the correction is taken back | where it expected it before the correction; the take-back moves the origin so the marker reads exactly what it read the moment before the correction, from what it reads now, whatever ARKit or the keeper did to the origin meanwhile |
+///
+/// The keeper's own put-back moves the origin so the marker reads what is expected (`putBack`), and how far the marker
+/// is off is the size of that move (`deviation`), the same numbers as before while it expects identity.
+public struct FrameMarkerKeeper: Equatable, Sendable {
+    /// The correction the origin carries.
+    public struct Correction: Equatable, Sendable {
+        public let correction: FrameCorrection
+        /// What the marker read the moment before the correction: a take-back goes back exactly there.
+        public let markerBefore: simd_float4x4
+        /// What the keeper expected before the correction.
+        public let expectedBefore: simd_float4x4
+        public internal(set) var isConfirmed: Bool
+    }
+
+    /// Where the marker should read in the frame the app keeps.
+    public private(set) var expected: simd_float4x4 = matrix_identity_float4x4
+    public private(set) var inForce: Correction?
+
+    public init() {}
+
+    /// The change for `setWorldOrigin(relativeTransform:)` that makes the marker read what is expected. While the
+    /// keeper expects identity, that is the marker's own transform (`WorldOriginChange.ontoTheMarker`).
+    public func putBack(markerReads observed: simd_float4x4) -> simd_float4x4 {
+        expected == matrix_identity_float4x4 ? WorldOriginChange.ontoTheMarker(at: observed) : observed * expected.inverse
+    }
+
+    /// How far the origin is from where the keeper keeps it: the size of the move `putBack` would make. Nil when a
+    /// number is not a number.
+    public func deviation(markerReads observed: simd_float4x4) -> WorldFrameDeviation? {
+        WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: putBack(markerReads: observed))
+    }
+
+    /// The app moves the origin by `change` on purpose and keeps it there (the self test's known shift). `observed`
+    /// is what the marker reads the moment before, nil when it can't be read (the keeper's numbers stand in).
+    public func moving(by change: simd_float4x4, markerReads observed: simd_float4x4?) -> FrameMarkerKeeper {
+        var next = self
+        let inverse = change.inverse
+        next.expected = inverse * (observed ?? expected)
+        if let inForce {
+            next.inForce = Correction(
+                correction: inForce.correction, markerBefore: inverse * inForce.markerBefore,
+                expectedBefore: inverse * inForce.expectedBefore, isConfirmed: inForce.isConfirmed
+            )
+        }
+        return next
+    }
+
+    /// The change that applies `correction`, and the keeper once the origin has moved. Nil when the change can't be
+    /// handed to the session (`WorldOriginChange.checked`). `observed` as in `moving(by:markerReads:)`.
+    public func applying(_ correction: FrameCorrection, markerReads observed: simd_float4x4?) -> (change: simd_float4x4, keeper: FrameMarkerKeeper)? {
+        guard let change = WorldOriginChange.checked(WorldOriginChange.applying(correction)) else { return nil }
+        let before = observed ?? expected
+        var next = self
+        next.inForce = Correction(correction: correction, markerBefore: before, expectedBefore: expected, isConfirmed: false)
+        // The inverse of the change is the correction's own transform.
+        next.expected = WorldOriginChange.takingBack(correction) * before
+        return (change, next)
+    }
+
+    /// The check after the correction passed: it stays.
+    public mutating func confirmed() {
+        inForce?.isConfirmed = true
+    }
+
+    /// The change that takes the correction in force back, and the keeper once the origin has moved: afterwards the
+    /// marker reads exactly what it read the moment before the correction. Nil when nothing is in force or the change
+    /// can't be handed to the session. `observed` is what the marker reads now; when it can't be read, the keeper's
+    /// numbers stand in, and the change is the inverse of the correction.
+    public func takingBack(markerReads observed: simd_float4x4?) -> (change: simd_float4x4, keeper: FrameMarkerKeeper)? {
+        guard let inForce else { return nil }
+        let now = observed ?? expected
+        guard let change = WorldOriginChange.checked(now * inForce.markerBefore.inverse) else { return nil }
+        var next = self
+        next.expected = inForce.expectedBefore
+        next.inForce = nil
+        return (change, next)
+    }
+}

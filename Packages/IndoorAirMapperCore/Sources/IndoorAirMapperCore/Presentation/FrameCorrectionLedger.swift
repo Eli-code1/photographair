@@ -46,9 +46,12 @@ public struct FrameCorrectionLedger: Equatable, Sendable {
         case takeBackNow(FrameCorrection)
     }
 
-    public mutating func correctionApplied(_ correction: FrameCorrection) {
+    /// Task 114: `keptByTheMarkerKeeper` is true when the keeper expects the marker where the correction put it from
+    /// the move on (`FrameMarkerKeeper`), so the corrected origin is never lost while the marker is there: a frame
+    /// that is lost then waits for the session instead of dropping the take-back.
+    public mutating func correctionApplied(_ correction: FrameCorrection, keptByTheMarkerKeeper: Bool = false) {
         applied.append(correction)
-        markerIsOnTheCorrectedOrigin = false
+        markerIsOnTheCorrectedOrigin = keptByTheMarkerKeeper
     }
 
     public mutating func markerWasSetAnew() {
