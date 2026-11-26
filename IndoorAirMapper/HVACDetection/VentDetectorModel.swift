@@ -78,10 +78,24 @@ final class VentDetectorModel: @unchecked Sendable {
         // Task 81: one practice prediction here, in the background. On an M1 iPad Pro the first prediction after a load
         // took 5.0 s (the system prepares the model for its chips), as long as the 5 s detection timer; after it,
         // a prediction takes well under a second.
-        let side = NSNumber(value: RFDETRVentModel.inputSide)
-        let practice = try MLMultiArray(shape: [1, 3, side, side], dataType: .float32)
+        // Task 102: on a plain mid grey picture, never on the leftover memory of a new MLMultiArray (Core ML doesn't fill
+        // it; the people model's practice on such memory gave no usable answer on Eli's iPad).
+        let practice = try RFDETRPracticeInput.make()
         _ = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
         return Loaded(model: model, input: input, boxes: boxes, scores: scores)
+    }
+}
+
+/// Task 102: the input of both RF-DETR models' practice prediction, a plain mid grey picture filled the way a real
+/// picture is (`RFDETRVentModel.fillPracticeInput`). Core ML leaves a new MLMultiArray's memory as it was.
+enum RFDETRPracticeInput {
+    static func make() throws -> MLMultiArray {
+        let side = RFDETRVentModel.inputSide
+        let practice = try MLMultiArray(shape: [1, 3, NSNumber(value: side), NSNumber(value: side)], dataType: .float32)
+        RFDETRVentModel.fillPracticeInput(
+            UnsafeMutableBufferPointer(start: practice.dataPointer.assumingMemoryBound(to: Float.self), count: practice.count), side: side
+        )
+        return practice
     }
 }
 
