@@ -5,9 +5,10 @@ import XCTest
 /// Task 88, the bug hunt of 2026-11-24 (bughunt-pictures-sync.md, item 1): on build 96 Review Pictures turned every
 /// picture its checks hadn't finished into "Will upload" after 5 seconds, read the look ahead's answers only at opening,
 /// and Done wrote every tile's mark as the person's decision, defaults included. Six pictures that had to stay (two with
-/// Eli's arm, four with text) went to the lab. Now an unchecked picture never becomes send, answers that come while the
-/// screen is open are picked up, Done records only a finished check's mark or the person's own tap, and the checks'
-/// answers hold a picture even under a send decision unless the person tapped that picture.
+/// Eli's arm, four with text) went to the lab. Answers that come while the screen is open are picked up, Done keeps the
+/// person's own taps apart from the defaults, and the checks' answers hold a picture even under a send decision unless the
+/// person tapped that picture. Task 107 (the owner's decision of 2026-11-25): an unchecked picture is marked to upload,
+/// and Done saves it so; a late flag still holds it (PictureUploadByDefaultTests).
 final class PictureDoneTests: XCTestCase {
     private func book(_ build: (inout SyncPeopleBook) -> Void) -> SyncPeopleBook {
         var book = SyncPeopleBook()
@@ -31,13 +32,14 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertTrue(held.lets(sha256: "sign"))
     }
 
-    func testASendDecisionWithoutAFinishedCheckIsHeldUntilTheChecksFindNothing() {
+    /// Task 107: a "send" Done saved before the checks answered goes, unless a check flags the picture first.
+    func testASendDecisionWithoutAFinishedCheckGoesUnlessACheckFlagsIt() {
         var unchecked = book { $0.decisions["new"] = .send }
-        XCTAssertFalse(unchecked.lets(sha256: "new"), "build 96's defaults: send without a check")
+        XCTAssertTrue(unchecked.lets(sha256: "new"), "the owner's default: marked to upload")
         unchecked.verdicts["new"] = .noPeople
-        XCTAssertFalse(unchecked.lets(sha256: "new"), "the text check is still missing")
-        unchecked.textBoxCounts["new"] = 0
-        XCTAssertTrue(unchecked.lets(sha256: "new"), "both checks found nothing, and Done said send")
+        XCTAssertTrue(unchecked.lets(sha256: "new"), "the text check is still missing, and nothing flagged it")
+        unchecked.textBoxCounts["new"] = 2
+        XCTAssertFalse(unchecked.lets(sha256: "new"), "the text check found writing")
     }
 
     func testAStaysDecisionNeverGoesWhateverTheChecksSay() {
@@ -46,8 +48,7 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertTrue(kept.keepsOnThisIPad(sha256: "wall"))
     }
 
-    /// The look ahead checks a picture whose send decision isn't trusted yet, so it goes once both checks find nothing,
-    /// and stays when one finds something.
+    /// The look ahead checks a picture whose send decision isn't confirmed yet, so a flag can still hold it.
     func testAnUntrustedSendDecisionNeedsALookAndATrustedOneDoesNot() {
         var book = book { $0.decisions["new"] = .send }
         XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "new", book: book))
@@ -68,23 +69,23 @@ final class PictureDoneTests: XCTestCase {
         let older = Data(#"{"schemaVersion":2,"verdicts":{},"decisions":{"a":"send"},"textBoxCounts":{}}"#.utf8)
         let read = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: older)
         XCTAssertEqual(read.chosenByThePerson, [], "build 96 couldn't tell a tap from a default")
-        XCTAssertFalse(read.lets(sha256: "a"), "so its send decisions wait for the checks")
+        XCTAssertNil(read.decisions["a"], "so its send decisions are asked again")
+        XCTAssertFalse(read.lets(sha256: "a"))
     }
 
     // MARK: What Done records
 
-    func testDoneRecordsAFinishedChecksMarkAndThePersonsTapsOnly() {
+    func testDoneRecordsTheDefaultMarksAndThePersonsTaps() {
         let book = book {
             $0.verdicts["wall"] = .noPeople; $0.textBoxCounts["wall"] = 0
             $0.verdicts["arm"] = .showsPeople
             $0.verdicts["sign"] = .noPeople; $0.textBoxCounts["sign"] = 2
         }
-        let shown: [String: PictureDecision] = ["wall": .send, "arm": .stays, "sign": .stays, "slow": .stays, "tapped": .send]
+        let shown: [String: PictureDecision] = ["wall": .send, "arm": .stays, "sign": .stays, "slow": .send, "tapped": .send]
         let done = PictureReview.done(tiles: ["wall", "arm", "sign", "slow", "tapped"], shown: shown, tapped: ["tapped"], book: book)
-        XCTAssertEqual(done.decisions, ["wall": .send, "arm": .stays, "sign": .stays, "tapped": .send])
-        XCTAssertNil(done.decisions["slow"], "no check finished and nobody tapped it: it stays undecided and waits")
-        XCTAssertEqual(done.chosenByThePerson, ["tapped"])
-        XCTAssertEqual(done.leftWaiting, 1)
+        XCTAssertEqual(done.decisions, ["wall": .send, "arm": .stays, "sign": .stays, "slow": .send, "tapped": .send])
+        XCTAssertEqual(done.chosenByThePerson, ["tapped"], "the default marks are not the person's taps")
+        XCTAssertEqual(done.sentBeforeTheirChecks, 1, "the slow picture went before its checks answered")
     }
 
     /// A check that finished after the screen last drew its mark still counts: the book's answer is newest.
@@ -94,13 +95,12 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertEqual(done.decisions["late"], .stays)
     }
 
-    /// Review D: a tile the grid showed as "Stays" is never saved as "send" by a check that finished just before Done; it
-    /// waits. A check that holds a picture shown as "send" still saves "stays".
+    /// Review D: a tile the grid showed as "Stays" is never saved as "send" by a check that finished just before Done.
+    /// A check that holds a picture shown as "send" still saves "stays".
     func testDoneNeverSavesSendForATileShownAsStays() {
         let clean = book { $0.verdicts["late"] = .noPeople; $0.textBoxCounts["late"] = 0 }
         let done = PictureReview.done(tiles: ["late"], shown: ["late": .stays], tapped: [], book: clean)
-        XCTAssertNil(done.decisions["late"], "it waits for the next look")
-        XCTAssertEqual(done.leftWaiting, 1)
+        XCTAssertEqual(done.decisions["late"], .stays, "what the grid showed")
         XCTAssertEqual(PictureReview.done(tiles: ["late"], shown: ["late": .send], tapped: [], book: clean).decisions["late"], .send)
     }
 
@@ -111,16 +111,16 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertEqual(done.chosenByThePerson, ["arm"])
     }
 
-    func testRecordingDoneKeepsTheTapsAndLeavesTheRestWaiting() throws {
+    func testRecordingDoneKeepsTheTapsApartFromTheDefaults() throws {
         let directory = try SyncTestFixtures.temporaryDirectory("done")
         try SyncPeopleBook.update(inDirectory: directory) { $0.verdicts["arm"] = .showsPeople; $0.textBoxCounts["arm"] = 0 }
-        let done = PictureReview.done(tiles: ["arm", "slow"], shown: ["arm": .send, "slow": .stays], tapped: ["arm"], book: SyncPeopleBook.load(fromDirectory: directory))
+        let done = PictureReview.done(tiles: ["arm", "slow"], shown: ["arm": .send, "slow": .send], tapped: ["arm"], book: SyncPeopleBook.load(fromDirectory: directory))
         try PictureReview.record(done, directory: directory)
         let saved = SyncPeopleBook.load(fromDirectory: directory)
         XCTAssertTrue(saved.lets(sha256: "arm"))
-        XCTAssertNil(saved.decisions["slow"])
+        XCTAssertEqual(saved.decisions["slow"], .send, "task 107: marked to upload by default")
         XCTAssertEqual(saved.chosenByThePerson, ["arm"])
-        XCTAssertEqual(PictureReview.doneLine(done), "picture marks saved: stays=0 send=1 chosenByThePerson=1 leftWaiting=1")
+        XCTAssertEqual(PictureReview.doneLine(done), "picture marks saved: stays=0 send=2 chosenByThePerson=1 sentBeforeTheirChecks=1")
     }
 
     // MARK: What the screen shows while it is open
@@ -139,8 +139,8 @@ final class PictureDoneTests: XCTestCase {
         XCTAssertEqual(marks["late"], .stays)
         XCTAssertEqual(marks["clean"], .send)
         XCTAssertEqual(marks["tapped"], .send, "the person's tap stays")
-        XCTAssertNil(marks["slow"], "still no answer: the screen shows it as staying")
-        XCTAssertEqual(PictureReview.markWithoutAnAnswer, .stays)
+        XCTAssertNil(marks["slow"], "still no answer: the screen shows it as marked to upload (task 107)")
+        XCTAssertEqual(PictureReview.markWithoutAnAnswer, .send)
     }
 
     /// Review E: a tap to send made before the picture's answer came. When the answer then says "stays" (a person or text),

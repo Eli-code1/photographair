@@ -4,13 +4,13 @@ import UIKit
 
 /// The live capture with its top bar (spec §13), and the processing state that follows.
 /// Design batch B (F4): no standing hint at the bottom; the hints that come when something is
-/// missing (walls, floor, look up, keep scanning) stay.
+/// missing (walls, floor, look up) stay. Task 109: no countdown, and no minimum time before "Finish Room".
 struct ScanCaptureView: View {
     static let processingText = "Processing room scan..."
 
     let captureView: UIView?
     let isProcessing: Bool
-    /// False until the capture has run for the minimum time, and before it has started.
+    /// False before the capture has started, and for a short while when the iPad has lost its place.
     let isFinishAllowed: (Date) -> Bool
     let trackingMessage: String?
     /// What the user should know about the capture now, with what to do. Nil for nothing.
@@ -18,7 +18,7 @@ struct ScanCaptureView: View {
     /// True when the warning is one the user must act on now (the iPad lost its place). Every
     /// other one is a hint in the plain look (task 39).
     var warningIsUrgent: (Date) -> Bool = { _ in false }
-    /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
+    /// What "Finish Room" still needs: what has not been seen yet ("Still missing: the floor.").
     let finishHint: (Date) -> String?
     /// What a tap on "Finish Room" asks first, when something was hardly seen. Nil for nothing.
     var finishQuestion: (Date) -> ScanFinishQuestion? = { _ in nil }
@@ -42,9 +42,9 @@ struct ScanCaptureView: View {
                 RoomPlanView(captureView: captureView)
                     .ignoresSafeArea()
             }
-            // Redrawn every second so the countdown to "Finish Room" moves.
+            // Redrawn every second so the hints follow what the iPad has seen.
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let keepScanning = isProcessing ? nil : finishHint(timeline.date)
+                let stillMissing = isProcessing ? nil : finishHint(timeline.date)
                 VStack(spacing: 12) {
                     // Task 58 fix 1: no vent badge is drawn over the bars and lines of this screen.
                     topBar(isFinishEnabled: !isProcessing && isFinishAllowed(timeline.date))
@@ -70,9 +70,9 @@ struct ScanCaptureView: View {
                         if isProcessing {
                             processingIndicator
                         } else {
-                            if let keepScanning {
-                                banner(keepScanning)
-                                    .accessibilityIdentifier("scan.keepScanningHint")
+                            if let stillMissing {
+                                banner(stillMissing)
+                                    .accessibilityIdentifier("scan.finishHint")
                             }
                             if showsPrivacyNote {
                                 ScanPrivacyLine()
@@ -171,9 +171,9 @@ struct ScanCaptureView: View {
     ScanCaptureView(
         captureView: nil,
         isProcessing: false,
-        isFinishAllowed: { _ in false },
+        isFinishAllowed: { _ in true },
         trackingMessage: nil,
-        finishHint: { _ in "Keep scanning: 8 s" },
+        finishHint: { _ in ScanCaptureAdvice.finishHint(for: [.wallsMissing, .floorMissing]) },
         onCancel: {},
         onFinish: {}
     )

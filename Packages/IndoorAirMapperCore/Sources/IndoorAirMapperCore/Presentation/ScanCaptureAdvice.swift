@@ -8,8 +8,6 @@ public enum ScanCaptureProblem: Equatable, Sendable {
     case startingUp
     case movingTooFast
     case tooLittleDetail
-    /// The capture has not run for the minimum time yet.
-    case tooShort(secondsLeft: Int)
     case wallsMissing
     case secondWallDirectionMissing
     case floorMissing
@@ -18,7 +16,9 @@ public enum ScanCaptureProblem: Equatable, Sendable {
 /// What is said during a capture, and what "Finish Room" still needs.
 ///
 /// Everything here can be known while the capture runs: how well the iPad knows its place, how long the capture
-/// has run, and what the samples taken so far cover. Whether the room model lines up with the
+/// has run, and what the samples taken so far cover. Task 109 (Eli: "please remove the keep scanning timer"): no
+/// minimum time locks "Finish Room" and nothing counts seconds; a tap that comes before the walls and the floor were
+/// seen asks first (`finishQuestion`). Whether the room model lines up with the
 /// camera can only be known after RoomPlan has made the model.
 public enum ScanCaptureAdvice {
     /// Trouble for up to this long is not mentioned: it happens all the time while walking.
@@ -32,15 +32,18 @@ public enum ScanCaptureAdvice {
     /// the only way out, and Cancel throws the capture away.
     public static let longestFinishLockSeconds: TimeInterval = 10
 
-    /// The problems of the capture, the most urgent first.
+    /// The problems of the capture, the most urgent first. `whenFinishing` is for a tap on "Finish Room" and the
+    /// recording of the end: what was not seen counts from the first second then, so a tap in the first seconds asks
+    /// about the walls and the floor too (task 109). Only the hints wait for `coverageGraceSeconds`.
     public static func problems(
         tracking: TrackingCondition,
         secondsTrackingNotNormal: TimeInterval,
         coverage: ScanCoverage,
-        elapsedSeconds: TimeInterval
+        elapsedSeconds: TimeInterval,
+        whenFinishing: Bool = false
     ) -> [ScanCaptureProblem] {
         var problems: [ScanCaptureProblem] = []
-        let hasStarted = elapsedSeconds >= coverageGraceSeconds
+        let hasStarted = whenFinishing || elapsedSeconds >= coverageGraceSeconds
         // What is said, and when, is decided in one place for all screens.
         if PositionSensingAdvice.message(for: tracking, lastingSeconds: secondsTrackingNotNormal) != nil {
             switch tracking {
@@ -57,10 +60,6 @@ public enum ScanCaptureAdvice {
             }
         }
 
-        let secondsLeft = ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: elapsedSeconds)
-        if secondsLeft > 0 {
-            problems.append(.tooShort(secondsLeft: secondsLeft))
-        }
         guard hasStarted else { return problems }
         if !coverage.hasEnoughWalls {
             problems.append(.wallsMissing)
@@ -91,8 +90,6 @@ public enum ScanCaptureAdvice {
                 return "Point the iPad at the walls on another side of the room too."
             case .floorMissing:
                 return "Point the iPad at the floor too."
-            case .tooShort:
-                continue
             }
         }
         return nil
@@ -104,8 +101,6 @@ public enum ScanCaptureAdvice {
     public static func isFinishAllowed(with problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> Bool {
         !problems.contains { problem in
             switch problem {
-            case .tooShort:
-                return true
             case .positionLost, .startingUp:
                 return troubleSeconds <= longestFinishLockSeconds
             case .movingTooFast, .tooLittleDetail, .wallsMissing, .secondWallDirectionMissing, .floorMissing:
@@ -117,7 +112,6 @@ public enum ScanCaptureAdvice {
     /// What "Finish Room" still needs, shown next to the button. Nil when nothing is missing.
     public static func finishHint(for problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> String? {
         var missing: [String] = []
-        var keepScanning: String?
         let lockIsOver = troubleSeconds > longestFinishLockSeconds
         for problem in problems {
             switch problem {
@@ -126,11 +120,7 @@ public enum ScanCaptureAdvice {
             case .startingUp where !lockIsOver:
                 return "Give the iPad a moment to get ready before you finish."
             case .positionLost, .startingUp:
-                if !problems.contains(where: { if case .tooShort = $0 { return true } else { return false } }) {
-                    return "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards)."
-                }
-            case .tooShort(let secondsLeft):
-                keepScanning = "Keep scanning: \(secondsLeft) s"
+                return "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards)."
             case .wallsMissing:
                 missing.append("the walls")
             case .secondWallDirectionMissing:
@@ -141,11 +131,8 @@ public enum ScanCaptureAdvice {
                 break
             }
         }
-        guard !missing.isEmpty else { return keepScanning }
+        guard !missing.isEmpty else { return nil }
         let list = "Still missing: " + missing.joined(separator: ", ") + "."
-        if let keepScanning {
-            return keepScanning + ". " + list
-        }
         // Without the floor the check goes by the walls. Without the walls it cannot be made.
         if problems.contains(.wallsMissing) || problems.contains(.secondWallDirectionMissing) {
             return list + " Without them the scan can't be checked."
@@ -252,7 +239,7 @@ public struct ScanCaptureRecord: Sendable {
             case .wallsMissing: return "walls"
             case .secondWallDirectionMissing: return "second side of walls"
             case .floorMissing: return "floor"
-            case .positionLost, .startingUp, .movingTooFast, .tooLittleDetail, .tooShort: return nil
+            case .positionLost, .startingUp, .movingTooFast, .tooLittleDetail: return nil
             }
         }
         return names.isEmpty ? "nothing" : names.joined(separator: ", ")

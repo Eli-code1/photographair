@@ -58,7 +58,7 @@ final class SyncAuditLowTests: XCTestCase {
         let directory = try SyncTestFixtures.temporaryDirectory("unreadable-book")
         let book = directory.appendingPathComponent(SyncPeopleBook.fileName)
         try Data("not json".utf8).write(to: book)
-        let done = PictureReview.Done(decisions: ["a": .stays], chosenByThePerson: ["a"], leftWaiting: 0)
+        let done = PictureReview.Done(decisions: ["a": .stays], chosenByThePerson: ["a"])
         let setAside = try PictureReview.record(done, directory: directory)
         XCTAssertNotNil(setAside, "the unreadable book is kept under another name")
         XCTAssertEqual(try Data(contentsOf: try XCTUnwrap(setAside)), Data("not json".utf8))

@@ -341,8 +341,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
         case .scanPicturesWait, .projectPicturesWait:
             return .shouldKnow
-        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check stay, worth
-        // knowing before Done.
+        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check are worth a
+        // close look before Done (task 107: they're marked to upload).
         case .picturesBeingChecked:
             return .information
         case .picturesNotChecked:
@@ -495,9 +495,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .captureHardlySeen:
             return [[ScanCaptureProblem.wallsMissing], [.secondWallDirectionMissing], [.floorMissing]].compactMap(ScanCaptureAdvice.warning(for:))
         case .captureFinishHint:
-            // Task 99 (audit PRES-12): the slow start, the lock that ended and walls on one side too.
-            return [[ScanCaptureProblem.tooShort(secondsLeft: 8)], [.floorMissing], [.wallsMissing], [.positionLost], [.startingUp],
-                    [.secondWallDirectionMissing], [.tooShort(secondsLeft: 8), .floorMissing]]
+            // Task 99 (audit PRES-12): the slow start, the lock that ended and walls on one side too. Task 109: no
+            // countdown ("Keep scanning: 8 s") any more.
+            return [[ScanCaptureProblem.floorMissing], [.wallsMissing], [.positionLost], [.startingUp],
+                    [.secondWallDirectionMissing], [.wallsMissing, .floorMissing]]
                 .compactMap { ScanCaptureAdvice.finishHint(for: $0) }
                 + [ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: ScanCaptureAdvice.longestFinishLockSeconds + 1)].compactMap { $0 }
         case .captureLookUp: return [ScanLookUpReminder.text]
@@ -853,11 +854,7 @@ public extension ScanCaptureAdvice {
     /// hint that the user acts on while he scans.
     static func notice(for problems: [ScanCaptureProblem]) -> (text: String, kind: MessageKind)? {
         guard let text = warning(for: problems) else { return nil }
-        let first = problems.first { problem in
-            if case .tooShort = problem { return false }
-            return true
-        }
-        return (text, first == .positionLost ? AppMessage.capturePlaceLost.kind : AppMessage.captureHardlySeen.kind)
+        return (text, problems.first == .positionLost ? AppMessage.capturePlaceLost.kind : AppMessage.captureHardlySeen.kind)
     }
 }
 

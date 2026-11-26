@@ -46,6 +46,11 @@ final class ARSessionManager {
     /// Task 80: the vertical shift of what the camera view draws, in meters, up when positive
     /// (`TrueFloorShift`). Zero until a position check finds the floor off since the scan.
     private(set) var trueFloorShiftMeters: Double = 0
+    /// Review S3 of task 108: how often the origin was moved by more than the quiet limits (a correction of the
+    /// position check, or the marker putting it back), so the CO2 sensor's live readings start again after it.
+    @ObservationIgnored private(set) var originMovesAboveTheQuietLimits = 0
+    /// Review m1 of task 108: when the last position check passed, for the recorder line of a correction after it.
+    @ObservationIgnored private var positionCheckPassedAt: TimeInterval?
     /// Task 80: the record of the world map kept on disk for the room the session holds, nil
     /// when none was saved on this visit and none came with the come back.
     @ObservationIgnored private(set) var keptWorldMap: WorldMapRecord?
@@ -344,6 +349,13 @@ final class ARSessionManager {
         settling.isSettled(at: ProcessInfo.processInfo.systemUptime)
     }
 
+    /// Task 108: when the pose's steady run of now began, nil while tracking is not normal. The position check samples
+    /// while the pose settles and keeps only the samples of this run.
+    var poseSteadyRunBegan: TimeInterval? { settling.steadyRunBegan }
+
+    /// Task 108: how long the pose has been steady, for the recording.
+    func poseSteadySeconds(at time: TimeInterval) -> TimeInterval? { settling.steadySeconds(at: time) }
+
     /// Suspends until the pose is settled. Returns false when it did not settle within
     /// `PoseSettling.longestWaitSeconds`, or when the session moved on meanwhile (another room,
     /// a new scan, the frame no longer unverified, the camera off).
@@ -463,6 +475,7 @@ final class ARSessionManager {
         removeFrameMarker()
         session.setWorldOrigin(relativeTransform: checked)
         originChangedAtFrameTime = frame.timestamp
+        originMovesAboveTheQuietLimits += 1
         markerIsDueSince = ProcessInfo.processInfo.systemUptime
         jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
         cameraJumpedSinceLastReading = false
@@ -542,6 +555,7 @@ final class ARSessionManager {
         }
         if outcome == .passed, worldFrameState == .held {
             hasPassedPositionCheck = true
+            positionCheckPassedAt = ProcessInfo.processInfo.systemUptime
             if let result {
                 let shift = TrueFloorShift.shift(after: result, inForce: trueFloorShiftMeters, frameWasCorrected: correctionInForce)
                 if shift != trueFloorShiftMeters {
@@ -1626,6 +1640,14 @@ final class ARSessionManager {
             originChangedAtFrameTime = frame.timestamp
             // Task 80: a correction above the quiet limits starts the settle wait again.
             settling.originCorrected(by: deviation, at: ProcessInfo.processInfo.systemUptime)
+            if PoseSettling.isAboveQuietLimits(deviation) {
+                originMovesAboveTheQuietLimits += 1
+                // Review m1 of task 108: the check now passes after 2 s of steadiness (3.5 s before), so a correction
+                // can come after the pass; the iPad visit shows how often.
+                if let passed = positionCheckPassedAt {
+                    AppLog.record("ar", "origin put back \(String(format: "%.1f", ProcessInfo.processInfo.systemUptime - passed)) s after the pass by \(deviation.positionMeters) m")
+                }
+            }
             // The move of the origin shows as a break in the camera pose. It is no jump.
             jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
             cameraJumpedSinceLastReading = false

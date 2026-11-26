@@ -177,6 +177,13 @@ public struct MonitorPlacementZones: Equatable, Sendable {
         spots = MonitorPlacementSpots.find(geometry: geometry, vents: vents)
     }
 
+    /// Task 108: the same zones with the spots as the camera draws them, on the live tops (`MonitorSpotLiveTops.shown`).
+    public func showing(_ spots: MonitorPlacementSpots) -> MonitorPlacementZones {
+        var zones = self
+        zones.spots = spots
+        return zones
+    }
+
     /// The marker's verdict for the aimed point, nil when there's no point to judge. Runs the same check as after
     /// the reading, with no stated height: a room without a floor judges no height. Over the one marked spot of a
     /// room where no top passes (task b91), it says so, whatever the check gives there. A point that passes off the
@@ -198,7 +205,8 @@ public struct MonitorPlacementZones: Equatable, Sendable {
             // Review S5 of task 104: green with a check mark only where green is drawn. A point that passes the check
             // off every patch (a sink's basin, a patch too small for the sensor, a top the scan didn't see) gets no
             // verdict, so the marker and the green never disagree. A room with nothing drawn judges as before.
-            if spots.isDrawn, spots.fallback?.contains(point) != true,
+            // Task 108: green waiting for its live top counts too, so nothing gets a check mark before it shows.
+            if spots.hasGreen, spots.fallback?.contains(point) != true,
                !spots.patches.contains(where: { $0.rectangles.contains { $0.contains(point) } }) { return nil }
             return MonitorAim(look: .good, check: check, nearestZoneID: nil,
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.good)

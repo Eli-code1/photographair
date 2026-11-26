@@ -100,6 +100,8 @@ extension IPadDrive {
         let model = AnnotateModel(projectID: room.project.id, roomID: room.room.id, environment: environment)
         model.placesCO2Sensor = { _ in }
         model.mode = .placingCO2Sensor
+        // Task 108: the made-up desk has no real top for the iPad to measure, so its green stays on the scan's box.
+        model.debugGreenOnTheScanTops = true
         show(AnnotateView(projectID: room.project.id, roomID: room.room.id, model: model))
         let open = await wait(upTo: 30) { !model.isPreparing && model.isPlacementAllowedNow }
         check(open, "placing opens for the shot", "status=\"\(model.placementStatusMessage ?? "none")\"")

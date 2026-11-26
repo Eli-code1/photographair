@@ -20,8 +20,8 @@ import IndoorAirMapperCore
     /// Fix round 1 (review I1): each picture's hash by its size and change date, for the launch. Task b114: shared with
     /// the count of pictures that wait (`PicturesWaiting`).
     @ObservationIgnored private let hashes: PictureHashCache
-    /// Fix round 1 (review M5): pictures no check could read this launch. Task 88: they stay on the iPad, and Review
-    /// Pictures marks them so at once (`PictureReview.firstMarks(skipping:)`).
+    /// Fix round 1 (review M5): pictures no check could read this launch. Review Pictures marks them at once with no
+    /// second try (`PictureReview.firstMarks(skipping:)`; task 107: marked to upload, like every picture no check flagged).
     private(set) var failed: Set<String> = []
     /// Task 88: goes up after each picture looked at and at the end of each pass, so the places that open Review Pictures
     /// count again.
@@ -52,7 +52,8 @@ import IndoorAirMapperCore
         if PersonDetectorModel.shared.isLoaded { nudge(.peopleModelLoaded) }
     }
 
-    /// Task 88: the people model could not load at all, so pictures without an answer stay on the iPad. Not in the UI
+    /// Task 88: the people model could not load at all, so the places say the iPad couldn't check pictures without an
+    /// answer (task 107: they're marked to upload, and the line asks for a close look). Not in the UI
     /// tests of `-seedPictureReview`, whose made-up room has its own check. Task 102: only once the iPad gave up on it
     /// (`PicturePrecheckRule.peopleModelGaveUp`: Review Pictures' latest try failed too), never while it loads or will be
     /// tried again. Not for the whole launch: after 5 minutes away the loads start again (`cameBackToTheFront`).

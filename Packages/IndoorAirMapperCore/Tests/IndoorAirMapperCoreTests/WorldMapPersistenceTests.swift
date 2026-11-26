@@ -128,12 +128,12 @@ final class WorldMapPersistenceTests: XCTestCase {
 
     // MARK: - The hint during the scan
 
-    func testTheHintComesOnceWhenTheScanCouldBeFinishedAndTheMapIsStillLimited() {
+    func testTheHintComesOnceAfterItsEarliestTimeWhileTheMapIsStillLimited() {
         var hint = WorldMapCaptureHint()
         hint.observe(status: .limited, elapsedSeconds: 5)
-        XCTAssertFalse(hint.isShown(elapsedSeconds: 5), "not before the scan could be finished")
-        hint.observe(status: .limited, elapsedSeconds: ScanRules.minimumCaptureSeconds)
-        XCTAssertTrue(hint.isShown(elapsedSeconds: ScanRules.minimumCaptureSeconds))
+        XCTAssertFalse(hint.isShown(elapsedSeconds: 5), "not before its earliest time")
+        hint.observe(status: .limited, elapsedSeconds: WorldMapCaptureHint.earliestSeconds)
+        XCTAssertTrue(hint.isShown(elapsedSeconds: WorldMapCaptureHint.earliestSeconds))
         hint.observe(status: .mapped, elapsedSeconds: 14)
         XCTAssertFalse(hint.isShown(elapsedSeconds: 14), "it goes once the map is good")
         hint.observe(status: .limited, elapsedSeconds: 16)

@@ -61,8 +61,9 @@ final class PictureCheckReadinessTests: XCTestCase {
     }
 
     func testTheLineForPicturesNobodyCouldCheckIsCalm() {
-        XCTAssertEqual(PictureCheckReadiness.couldNotCheckLine(pictures: 3), "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them.")
-        XCTAssertEqual(PictureCheckReadiness.couldNotCheckLine(pictures: 1), "The iPad couldn't check 1 picture, so it stays on this iPad unless you allow it.")
+        // Task 107: they're marked to upload like every picture no check flagged, so the line asks for a close look.
+        XCTAssertEqual(PictureCheckReadiness.couldNotCheckLine(pictures: 3), "The iPad couldn't check 3 pictures, so look at them closely before you tap Done.")
+        XCTAssertEqual(PictureCheckReadiness.couldNotCheckLine(pictures: 1), "The iPad couldn't check 1 picture, so look at it closely before you tap Done.")
         XCTAssertEqual(PictureCheckReadiness.State.couldNotCheck(pictures: 3).line, PictureCheckReadiness.couldNotCheckLine(pictures: 3))
     }
 
@@ -137,16 +138,20 @@ final class PictureCheckReadinessTests: XCTestCase {
         XCTAssertEqual(PictureReview.withoutAnAnswer(tiles: [wall, person, sign], book: book), [])
     }
 
-    /// Build 92 marked a picture the checks hadn't finished after 5 seconds for upload. With the entries waiting for the
-    /// checks, a picture reaches the grid without an answer only when no check could read it or it came in just then, so
-    /// it stays on the iPad until the person allows it.
-    func testAPictureWithoutAnAnswerStaysOnTheIPad() {
-        XCTAssertEqual(PictureReview.markWithoutAnAnswer, .stays)
-        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("stay on this iPad"), PictureReviewText.incompleteChecks)
+    /// Task 107, the owner's decision of 2026-11-25: a picture that reaches the grid without an answer (no check could read
+    /// it, or it came in just then) is marked to upload, and the notice says so and how to keep one on this iPad.
+    func testAPictureWithoutAnAnswerIsMarkedToUpload() {
+        XCTAssertEqual(PictureReview.markWithoutAnAnswer, .send)
+        let sending = PictureReviewText.incompleteChecks(sendingToLab: true)
+        XCTAssertTrue(sending.contains("marked for upload to LabKey"), sending)
+        XCTAssertTrue(sending.contains("keep them on this iPad"), sending)
+        let sharing = PictureReviewText.incompleteChecks(sendingToLab: false)
+        XCTAssertTrue(sharing.contains("allowed to share"), sharing)
+        XCTAssertFalse(sharing.contains("LabKey"), sharing)
     }
 
-    /// Task 88: a picture no check could read this launch gets its mark (stays) on the screen at once, with no second try,
-    /// so the screen opens ready.
+    /// Task 88: a picture no check could read this launch gets its mark on the screen at once, with no second try, so the
+    /// screen opens ready. Task 107: marked to upload, as no check flagged it.
     func testTheScreenDoesNotLookAgainAtAPictureNoCheckCouldRead() async throws {
         let directory = try makeRoom()
         let result = await PictureReview.lookAhead(inRoomDirectory: directory, checker: PicturePrecheckTests.CountingPeople(),
@@ -155,20 +160,23 @@ final class PictureCheckReadinessTests: XCTestCase {
         let marks = await PictureReview.firstMarks(for: PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: directory)), directory: directory,
                                                    checker: people, textChecker: PicturePrecheckTests.CountingText(), skipping: result.failed)
         XCTAssertTrue(people.looks.isEmpty, "\(people.looks)")
-        XCTAssertEqual(marks[hash("broken", in: directory)], .stays)
+        XCTAssertEqual(marks[hash("broken", in: directory)], .send)
         XCTAssertEqual(marks[hash("wall", in: directory)], .send)
     }
 
-    /// Task 88: when the people check can't answer (its model didn't load), the picture stays whatever the text check says,
-    /// so the screen doesn't run the text check on it.
-    func testThePeopleCheckFailingKeepsThePictureWithoutTheTextCheck() async throws {
+    /// Task 107: when the people check can't answer (its model didn't load), the picture is marked to upload unless the
+    /// text check finds writing, so the screen still runs the text check on it.
+    func testThePeopleCheckFailingStillLooksForWriting() async throws {
         let directory = try makeRoom()
         let text = PicturePrecheckTests.CountingText()
         let marks = await PictureReview.firstMarks(for: PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: directory)), directory: directory,
                                                    checker: NoModel(), textChecker: text)
-        XCTAssertEqual(text.looks, 0)
-        XCTAssertEqual(Set(marks.values), [.stays])
+        XCTAssertEqual(text.looks, 4)
         XCTAssertEqual(marks.count, 4)
+        XCTAssertEqual(marks[hash("sign", in: directory)], .stays, "the text check found writing")
+        XCTAssertEqual(marks[hash("wall", in: directory)], .send)
+        XCTAssertEqual(marks[hash("person", in: directory)], .send, "no check flagged it")
+        XCTAssertEqual(marks[hash("broken", in: directory)], .send)
     }
 
     private struct NoModel: SyncPeopleChecking {
