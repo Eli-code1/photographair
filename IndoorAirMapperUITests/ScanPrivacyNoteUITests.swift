@@ -73,8 +73,10 @@ final class ScanPrivacyNoteUITests: XCTestCase {
     func testTheNoteStaysAlongTheBottomDuringTheScan() {
         let app = launch(["-uiTestingTemporaryDiskStore", "-scanCaptureHarness"])
         let shown = assertPlainLine(in: app)
-        let hint = element("scan.keepScanningHint", in: app)
+        // Task 109: the hint of what is still missing (the countdown went).
+        let hint = element("scan.finishHint", in: app)
         XCTAssertTrue(hint.exists)
+        XCTAssertEqual(hint.label, "Still missing: the walls, the floor. Without them the scan can't be checked.")
         XCTAssertGreaterThanOrEqual(shown.frame.minY, hint.frame.maxY, "under the other hint, not over it")
         XCTAssertGreaterThan(shown.frame.minY, app.frame.height * 0.8, "the middle of the picture stays clear")
         XCTAssertLessThanOrEqual(shown.frame.maxY, app.frame.maxY)
