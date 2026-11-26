@@ -20,7 +20,9 @@ final class CO2GuideModel {
         var look: Look
     }
 
-    let spots: MonitorPlacementSpots
+    /// Task 108: the spots as the camera draws them, on the live tops (`MonitorSpotLiveTops.shown`): a patch whose real
+    /// top isn't found yet has nothing to aim at. The list keeps the scan's order, so the targets' patches stay theirs.
+    @ObservationIgnored private(set) var spots: MonitorPlacementSpots
     let targets: [MonitorPlacementTarget]
     private(set) var targetIndex = 0
     private(set) var stage: CO2GuidePhase.Stage = .far
@@ -54,8 +56,12 @@ final class CO2GuideModel {
     /// Seen from above, from the person to the spot.
     @ObservationIgnored private(set) var distanceMeters: Float?
     @ObservationIgnored private(set) var ghost: Ghost?
-    /// The live surface under the spot, read at most once a second while close.
-    @ObservationIgnored private var liveTopY: Float?
+    /// The live surface under the spot, read at most once a second, for the recorder only. Review S1 of task 108: the
+    /// spot stands on the green's agreed height (`MonitorSpotLiveTops.spot(for:)`), never on this one reading, which
+    /// goes to the live tops as one more look.
+    @ObservationIgnored private var loggedLiveTopY: Float?
+    /// Task 108: the live tops of the green (`MonitorSpotLiveTops`), read by the camera screen.
+    @ObservationIgnored private var liveTops: MonitorSpotLiveTops?
     @ObservationIgnored private var liveTopReadAt: TimeInterval = -.infinity
     @ObservationIgnored private var spokenSide: EdgePointer.Side?
     /// Review S3: the side waiting to be spoken while the pacing holds it back, the newest one.
@@ -82,10 +88,22 @@ final class CO2GuideModel {
         makeGuide()
     }
 
-    var target: MonitorPlacementTarget? { targets.indices.contains(targetIndex) ? targets[targetIndex] : nil }
-    /// Review S4: a room with no spot to lead to says to set the sensor on a table or shelf.
-    var hint: String { CO2GuidePhase.hint(for: stage, target: target) }
-    var hintKind: MessageKind { CO2GuidePhase.message(for: stage, target: target).kind }
+    /// Review S2 of task 108: every spot's live top was refused, so the guide leads nowhere, as in a room with no spot.
+    private(set) var leadsNowhere = false
+    var target: MonitorPlacementTarget? {
+        guard !leadsNowhere, targets.indices.contains(targetIndex) else { return nil }
+        return targets[targetIndex]
+    }
+    /// Review S4: a room with no spot to lead to says to set the sensor on a table or shelf. Review m2 of task 108:
+    /// "Finding the best spot" while the green under the target isn't drawn yet.
+    var hint: String { message.texts[0] }
+    var hintKind: MessageKind { message.kind }
+    private var message: AppMessage { CO2GuidePhase.message(for: stage, target: target, greenIsShown: greenIsShownUnderTheTarget) }
+    /// Review m2 and m5: the green under the target is drawn (always without live tops, and for the floor's spot).
+    var greenIsShownUnderTheTarget: Bool {
+        guard let target, let liveTops else { return true }
+        return liveTops.showsGreen(under: target)
+    }
     /// Another Spot shows only when it would go to another spot (review m4).
     var showsAnotherSpot: Bool { targeting.canGoToAnotherSpot && !isPlaced }
     /// Up close to any spot the aim marker judges the aim; far away the person follows the arrows. Always in a room
@@ -102,10 +120,28 @@ final class CO2GuideModel {
         return spot + SIMD3(0, 0.3, 0)
     }
 
-    /// The top found straight down for Place Here is where the ghost stands.
+    /// The top found straight down for Place Here is where the ghost stands. Review S5 of task 108: over a top drawn on
+    /// its box (its real surface not found) the live surface counts as far from the box as the live tops look.
     func isUnderTheSpot(_ hit: RaycastHit) -> Bool {
         guard let spot = spotOnTheTop else { return false }
-        return SensorGhost.isUnderTheSpot(hit.position, normalY: hit.normal?.y ?? 0, spot: spot)
+        let tolerance = targetIsOnItsBox ? MonitorSpotLiveTops.searchMeters : MonitorPlacementSpots.heightToleranceMeters
+        return SensorGhost.isUnderTheSpot(hit.position, normalY: hit.normal?.y ?? 0, spot: spot, heightToleranceMeters: tolerance)
+    }
+
+    /// Review S1 of task 108: Place Here on the spot stores where the see-through sensor stands, on the green's agreed
+    /// height once the target's top is found; on a top drawn on its box, the live surface under the spot (S5).
+    func onTheSpotsHeight(_ hit: RaycastHit) -> RaycastHit {
+        guard let target, let id = target.objectID, case .found(let y) = liveTops?.state(of: id) else { return hit }
+        var matrix = hit.transform.simdMatrix
+        matrix.columns.3.y = y
+        guard let transform = try? SpatialTransform(validating: matrix) else { return hit }
+        return RaycastHit(transform: transform, position: SIMD3(hit.position.x, y, hit.position.z), normal: hit.normal,
+                          trackingQuality: hit.trackingQuality)
+    }
+
+    private var targetIsOnItsBox: Bool {
+        guard let id = target?.objectID, case .onTheBox = liveTops?.state(of: id) else { return false }
+        return true
     }
 
     func cancel() {
@@ -126,12 +162,12 @@ final class CO2GuideModel {
         targetChanged(reason: CO2GuideTargeting.Reason.anotherSpot.rawValue)
     }
 
-    private func targetChanged(reason: String) {
+    private func targetChanged(reason: String, evenTheSame: Bool = false) {
         let index = targeting.index
-        guard index != targetIndex, targets.indices.contains(index) else { return }
+        guard index != targetIndex || evenTheSame, targets.indices.contains(index) else { return }
         targetIndex = index
         stage = targeting.stage
-        liveTopY = nil
+        loggedLiveTopY = nil
         liveTopReadAt = -.infinity
         AppLog.record("sensor", "co2 guide target \(index + 1) of \(targets.count) reason=\(reason) " + Self.facts(targets[index]))
         makeGuide()
@@ -325,21 +361,51 @@ final class CO2GuideModel {
             ghost = nil
         case .atTheAim:
             guard let hit = levelHit else { return }
-            // Review 2, m5: the fit along the top under the aim, and the ghost drawn square to it.
-            let fit = SensorGhost.fit(at: hit.position, in: spots)
-            let fits = fit?.fits == true || (target.isMarkedSpot && spots.fallback?.contains(hit.position) == true)
+            // Review 2, m5: the fit along the top under the aim, and the ghost drawn square to it. Review S5 of task
+            // 108: over a top drawn on its box, judged on the green under the real surface the aim meets.
+            let judged = liveTops?.onItsBox(hit.position) ?? hit.position
+            let fit = SensorGhost.fit(at: judged, in: spots)
+            let fits = fit?.fits == true || (target.isMarkedSpot && spots.fallback?.contains(judged) == true)
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: hit.position, to: person), alongX: fit?.alongX ?? target.alongX)
             ghost = Ghost(position: hit.position, facing: facing, look: fits ? .green : .grey)
         case .atTheSpot:
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: target.position, to: person), alongX: target.alongX)
-            ghost = Ghost(position: spotOnTheLiveTop(target), facing: facing, look: .green)
+            // Review m5 of task 108: grey, like the ghost off the green, until the top's green shows.
+            ghost = Ghost(position: spotOnTheLiveTop(target), facing: facing, look: greenIsShownUnderTheTarget ? .green : .grey)
         }
     }
 
+    /// Review S1 of task 108: the height the green of that top is drawn at (its agreed live height, or its box until
+    /// then), the same number for the ring, the pin, the see-through sensor and Place Here.
     private func spotOnTheLiveTop(_ target: MonitorPlacementTarget) -> SIMD3<Float> {
-        var position = target.position
-        if let liveTopY { position.y = liveTopY }
-        return position
+        liveTops?.spot(for: target) ?? target.position
+    }
+
+    /// Task 108: the green moved onto a live top, or a top was refused. The ghost, the ring and the pin follow; a target
+    /// whose top is too low or too high for a sensor gives way to the next spot that isn't.
+    /// Review S2: when every spot's top is refused the guide leads nowhere (no arrow, pin, ring or see-through
+    /// sensor) and says to set the sensor on a table or shelf; once a top is allowed again it leads there.
+    func liveTopsChanged(_ live: MonitorSpotLiveTops, shown: MonitorPlacementSpots) {
+        liveTops = live
+        spots = shown
+        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ target in
+            target.objectID.map { live.state(of: $0).isRefused } ?? false
+        }, person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        switch reason {
+        case .everyLiveTopRefused:
+            leadsNowhere = true
+            stage = targeting.stage
+            ghost = nil
+            ghostPlace = .none
+            arrow = nil
+            makeGuide()
+            AppLog.record("sensor", "co2 guide every live top refused: no spot to lead to")
+        case .liveTopAllowed:
+            leadsNowhere = false
+            targetChanged(reason: reason.rawValue, evenTheSame: true)
+        case .liveTopRefused, .anotherSpot, .aimRested:
+            targetChanged(reason: reason.rawValue)
+        }
     }
 
     /// The ghost, the ring and the pin stand on the real table, not on the scan's box: the live surface under the
@@ -351,13 +417,15 @@ final class CO2GuideModel {
         return target.position + SIMD3(0, 0.3, 0)
     }
 
+    /// For the recorder: the reading under the spot, within 10 cm of the box top again (review S1). The reading itself
+    /// goes to the live tops as one look; the spot's height is the green's.
     func liveTop(_ hit: RaycastHit?) {
         guard let target, let hit, let normal = hit.normal, normal.y > 0.9,
               abs(hit.position.y - target.position.y) <= MonitorPlacementSpots.heightToleranceMeters else { return }
-        if liveTopY.map({ abs($0 - hit.position.y) > 0.005 }) ?? true {
+        if loggedLiveTopY.map({ abs($0 - hit.position.y) > 0.005 }) ?? true {
             AppLog.record("sensor", "co2 guide live top dy=\(String(format: "%.3f", hit.position.y - target.position.y))")
         }
-        liveTopY = hit.position.y
+        loggedLiveTopY = hit.position.y
     }
 
     // MARK: - Placed

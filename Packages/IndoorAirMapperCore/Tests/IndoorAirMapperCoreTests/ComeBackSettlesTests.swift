@@ -96,13 +96,15 @@ final class ComeBackSettlesTests: XCTestCase {
         XCTAssertLessThan(PositionCheckSequence.quietChecks, WorldFrameConstants.maximumVerificationAttempts, "Try again is offered once before placing closes for the visit")
     }
 
+    /// Task 108: the sequence as it was while the check took no samples before the pose had settled
+    /// (`samplesWhileSettling: false`); today the check samples while it settles (`PositionCheckWhileSettlingTests`).
     func testTheSequenceOfTheFieldLog() {
         // Found, not yet steady: settle first.
-        XCTAssertEqual(PositionCheckSequence.step(found: true, settled: false, checksRun: 0, lastOutcome: nil), .settle)
+        XCTAssertEqual(PositionCheckSequence.step(found: true, settled: false, checksRun: 0, lastOutcome: nil, samplesWhileSettling: false), .settle)
         // Steady: the first check.
         XCTAssertEqual(PositionCheckSequence.step(found: true, settled: true, checksRun: 0, lastOutcome: nil), .check)
         // It failed: settle again, then check again quietly. No Try again yet.
-        XCTAssertEqual(PositionCheckSequence.step(found: true, settled: false, checksRun: 1, lastOutcome: .failed), .settle)
+        XCTAssertEqual(PositionCheckSequence.step(found: true, settled: false, checksRun: 1, lastOutcome: .failed, samplesWhileSettling: false), .settle)
         XCTAssertEqual(PositionCheckSequence.step(found: true, settled: true, checksRun: 1, lastOutcome: .failed), .check)
         // The second check passed: done.
         XCTAssertEqual(PositionCheckSequence.step(found: true, settled: true, checksRun: 2, lastOutcome: .passed), .done)

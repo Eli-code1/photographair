@@ -66,6 +66,10 @@ public struct PoseSettling: Equatable, Sendable {
     public func steadySeconds(at time: TimeInterval) -> TimeInterval? {
         steadySince.map { time - $0 }
     }
+
+    /// Task 108: when the steady run of now began, nil while tracking is not normal. The check samples while the pose
+    /// settles and keeps only the samples of this run (`FrameVerificationAttempt.poseSteady(since:at:)`).
+    public var steadyRunBegan: TimeInterval? { steadySince }
 }
 
 /// How the checks run once the room was found, and when the screen offers Try again.
@@ -91,6 +95,11 @@ public enum PositionCheckSequence {
         min(max(failedAttempts, 0), quietChecks - 1)
     }
 
+    /// Task 108 (build 97 log: 1.8 s of settling with no sample, then the check's 1.5 s): the check runs while the
+    /// pose settles, keeps only the samples of the steady run, and decides only once the pose is settled, so the wait
+    /// and the sampling overlap. The check accepts what it accepted before.
+    public static let samplesWhileThePoseSettles = true
+
     public enum Step: String, Equatable, Sendable {
         /// ARKit has not found the room in its map yet. Nothing to check.
         case findTheRoom
@@ -106,7 +115,8 @@ public enum PositionCheckSequence {
 
     /// `checksRun` counts the checks that counted as attempts in this sequence. `lastOutcome`
     /// is how the last of them ended, nil before the first.
-    public static func step(found: Bool, settled: Bool, checksRun: Int, lastOutcome: FrameVerificationOutcome?) -> Step {
+    public static func step(found: Bool, settled: Bool, checksRun: Int, lastOutcome: FrameVerificationOutcome?,
+                            samplesWhileSettling: Bool = samplesWhileThePoseSettles) -> Step {
         guard found else { return .findTheRoom }
         switch lastOutcome {
         case .passed:
@@ -119,6 +129,6 @@ public enum PositionCheckSequence {
             break
         }
         guard checksRun < quietChecks else { return .offerTryAgain }
-        return settled ? .check : .settle
+        return settled || samplesWhileSettling ? .check : .settle
     }
 }
