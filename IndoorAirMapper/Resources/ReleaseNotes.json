@@ -1,5 +1,37 @@
 [
   {
+    "build": 98,
+    "date": "2026-11-25",
+    "title": "Find the CO2 spot, see every vent",
+    "lines": [
+      "Arrows on the floor lead you to the best spot for the CO2 sensor, and a see-through sensor shows where to set it.",
+      "Green spots for the CO2 sensor are only on real tables, shelves and counters, never over a sink.",
+      "The picture check works again after a scan, and Review Pictures gives it 5 seconds once you open it.",
+      "Review Pictures has Select All, which keeps every picture of the scan on this iPad, and Deselect All, which marks every picture to upload.",
+      "In Review in 3D every vent is easy to see, an open window is one tilted pane, and Add a Vent takes you straight there.",
+      "Vents in the camera view sit where they are in Review in 3D.",
+      "The scan finished screen and the room screen are shorter, and the history of changes still uploads to LabKey.",
+      "Many smaller fixes from a full review of the app."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows to the CO2 spot",
+        "text": "Arrows on the floor lead you to the best spot, and a see-through sensor shows where to set it."
+      },
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Select All and Deselect All",
+        "text": "Keep every picture of a scan on this iPad, or mark them all to upload, in one tap."
+      },
+      {
+        "image": "whatsnew-window-glass",
+        "title": "Clearer vents and windows",
+        "text": "Every vent is easy to see in Review in 3D, and an open window is one pane tilted in."
+      }
+    ]
+  },
+  {
     "build": 97,
     "date": "2026-11-25",
     "title": "Steadier scans, surer vents, safer pictures",
