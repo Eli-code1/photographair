@@ -136,6 +136,16 @@ public enum WorldFrameState: String, Sendable, CaseIterable {
     case unverified
     /// The frame of the scan could not be put back. Positions would not line up with the room.
     case lost
+
+    /// Second review of task 108, m-new-5: the passed position check no longer stands once the position isn't
+    /// confirmed any more, so the recorder's "origin put back N s after the pass" doesn't name an old pass. The marker
+    /// putting the origin back (`restoring`) is what that line reports, so it keeps the pass.
+    public var forgetsThePassedCheck: Bool {
+        switch self {
+        case .notEstablished, .unverified, .lost: return true
+        case .held, .restoring: return false
+        }
+    }
 }
 
 /// How far an observed pose is from the expected one.

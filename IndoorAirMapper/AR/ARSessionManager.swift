@@ -1546,6 +1546,9 @@ final class ARSessionManager {
             AppLog.ar.info("World frame: \(self.worldFrameState.rawValue, privacy: .public) to \(self.frameMachine.state.rawValue, privacy: .public)")
             AppLog.record("ar", "world frame \(worldFrameState.rawValue) to \(frameMachine.state.rawValue) on \(String(describing: event).prefix(260))")
             worldFrameState = frameMachine.state
+            // Second review of task 108, m-new-5: a correction after the position is no longer confirmed is not
+            // "after the pass".
+            if worldFrameState.forgetsThePassedCheck { positionCheckPassedAt = nil }
         }
         observeFrameGeneration()
         if hasGivenUpOnFrame != frameMachine.hasGivenUp {
