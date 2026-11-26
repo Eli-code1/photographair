@@ -29,17 +29,18 @@ final class LiveTopsSmallGreenTests: XCTestCase {
         let shelf = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.3, width: 1, depth: 0.08, height: 0.9)
         let geometry = try LiveTopsRoom.room([shelf])
         let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
-        let marked = try XCTUnwrap(spots.fallback?.position)
+        let marked = try XCTUnwrap(spots.fallback)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let boxY = floorY + 0.9
         let counterY = boxY + 0.09
-        // Third round m-1: only two strips of the real top read, at the marked spot's two ends 16 cm apart, so they
-        // never agree at three places but do agree at two far enough apart.
-        let camera = SIMD3<Float>(marked.x, boxY + 0.8, 1.0)
-        let across = (marked.z - 0.02)...(marked.z + 0.02)
-        let strips = [LiveTopsRoom.Surface(y: counterY, x: (marked.x - 0.1)...(marked.x - 0.06), z: across),
-                      LiveTopsRoom.Surface(y: counterY, x: (marked.x + 0.06)...(marked.x + 0.1), z: across)]
-        LiveTopsRoom.look(&live, from: camera, at: strips, start: 0, seconds: 10)
+        // Third round m-1: only two bits of the real top read, at two opposite corners of the marked square 23 cm
+        // apart, so they never agree at three places but do agree at two far enough apart.
+        let grid = MonitorSpotLiveTops.grid(on: marked.rectangle)
+        let corners = [grid[0], grid[8]]
+        XCTAssertGreaterThan(simd_distance(SIMD2(corners[0].x, corners[0].z), SIMD2(corners[1].x, corners[1].z)), 0.2)
+        let camera = SIMD3<Float>(marked.position.x, boxY + 0.8, 1.0)
+        let bits = corners.map { LiveTopsRoom.Surface(y: counterY, x: ($0.x - 0.02)...($0.x + 0.02), z: ($0.z - 0.02)...($0.z + 0.02)) }
+        LiveTopsRoom.look(&live, from: camera, at: bits, start: 0, seconds: 10)
         guard case .onTheBox(let y) = live.state(of: shelf.id) else { return XCTFail("falls back after 8 s close by") }
         XCTAssertEqual(y, counterY, accuracy: 0.004, "on the real top it saw, not 9 cm under it")
     }
