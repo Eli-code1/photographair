@@ -29,7 +29,8 @@ extension ScanAlignmentGate {
         AppLog.record("ar", ComeBackCorrection.recordLine(decision, settleSamples: settleSamples))
         sessionManager.comeBackDecided(decision)
         guard let correction = decision.correction else { return nil }
-        attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
+        // Task 114: the samples after the correction's own move of the origin are no restart.
+        attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
         sessionManager.frameVerificationAsks(for: .toLookAround)
         return correction
     }

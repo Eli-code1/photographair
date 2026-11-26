@@ -200,7 +200,7 @@ struct ScanAlignmentGate {
             // put back onto the room model. That is a proposal until the check confirms it.
             if attempt.shouldTryCorrection(for: result, at: now, isEnabled: sessionManager.putsFrameBack, poseSettled: settled),
                let correction = putFrameBack(by: attempt.samples, geometry: geometry, scan: scan) {
-                attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
+                attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
                 sessionManager.frameVerificationAsks(for: attempt.request(for: result))
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
