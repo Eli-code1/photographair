@@ -166,6 +166,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// A new reading this close to a kept one of the same kind, seen from above, takes its place: the aim resting on
     /// one spot is one place.
     public static let sameSpotMeters: Float = 0.03
+    /// Review m-new-6: a reading that takes the place of one this close in height changes nothing to judge.
+    public static let sameHeightMeters: Float = 0.002
     /// The newest readings of a top kept: its own looks, and the aim's (fewer, so the aim can't push its looks out).
     public static let keptProbeReadings = 18
     public static let keptAimReadings = 6
@@ -313,6 +315,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     private var nextTop = 0
     /// Review S-new-2: whose turn the next look is, a top still looked for or a found one read again.
     private var lookingNext = true
+    /// Review m-new-6: how often the agreement search ran, for the tests.
+    private(set) var judgements = 0
 
     /// `geometry` is the room the spots were found in: its floor judges whether a live top is too low or too high,
     /// and its sinks and stoves are the cut-outs whose basins never count.
@@ -508,13 +512,25 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         guard let index = candidates.min(by: { abs(position.y - tops[$0].scanTopY) < abs(position.y - tops[$1].scanTopY) }) else { return false }
         var top = tops[index]
         let place = SIMD2(position.x, position.z)
+        let replaced = top.readings.filter { $0.source == source && simd_distance($0.place, place) < Self.sameSpotMeters }
+        let agreesWithAnother = top.readings.contains { abs($0.y - position.y) <= Self.agreeMeters + 1e-6 && !replaced.contains($0) }
         top.readings.removeAll { $0.source == source && simd_distance($0.place, place) < Self.sameSpotMeters }
         top.readings.append(Reading(place: place, y: position.y, source: source))
         let kept = source == .probe ? Self.keptProbeReadings : Self.keptAimReadings
+        var dropped = false
         while top.readings.filter({ $0.source == source }).count > kept,
               let oldest = top.readings.firstIndex(where: { $0.source == source }) {
             top.readings.remove(at: oldest)
+            dropped = true
         }
+        // Review m-new-6: the same place read again at the same height, or a new place no other reading agrees with,
+        // can't change the answer, so the search for agreeing places doesn't run.
+        let samePlaceAgain = replaced.count == 1 && abs(replaced[0].y - position.y) <= Self.sameHeightMeters
+        if !dropped, samePlaceAgain || (replaced.isEmpty && !agreesWithAnother) {
+            tops[index] = top
+            return false
+        }
+        judgements += 1
         let before = top
         (top.state, top.levels, top.stale) = judged(top)
         tops[index] = top
