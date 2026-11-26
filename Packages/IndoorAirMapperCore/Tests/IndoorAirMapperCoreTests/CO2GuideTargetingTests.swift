@@ -33,8 +33,9 @@ final class CO2GuideTargetingTests: XCTestCase {
         XCTAssertEqual(targeting.index, 1)
         now = look(&targeting, person: person, aim: .green, patch: 0, from: now, seconds: 3)
         XCTAssertEqual(targeting.index, 1, "the aim still on the desk's green doesn't take the target back")
-        // The aim leaves the desk and comes back to rest on it: that is a choice, and the guide follows it.
-        now = look(&targeting, person: person, aim: .none, patch: nil, from: now, seconds: 0.3)
+        // The aim leaves the desk for half a second and comes back to rest on it: that is a choice, and the guide
+        // follows it.
+        now = look(&targeting, person: person, aim: .none, patch: nil, from: now, seconds: 0.6)
         now = look(&targeting, person: person, aim: .green, patch: 0, from: now, seconds: 0.3)
         XCTAssertEqual(targeting.index, 1, "not before half a second on it")
         look(&targeting, person: person, aim: .green, patch: 0, from: now, seconds: 0.4)
@@ -49,11 +50,75 @@ final class CO2GuideTargetingTests: XCTestCase {
         XCTAssertEqual(targeting.index, 1)
         now = look(&targeting, person: person, aim: .green, patch: 2, from: now, seconds: 0.3)
         XCTAssertEqual(targeting.index, 1, "the aim was on the third spot before the change: held off until it leaves")
-        now = look(&targeting, person: person, aim: .none, patch: nil, from: now, seconds: 0.2)
+        now = look(&targeting, person: person, aim: .none, patch: nil, from: now, seconds: 0.6)
         now = look(&targeting, person: person, aim: .green, patch: 2, from: now, seconds: 0.4)
         XCTAssertEqual(targeting.index, 1, "a rest under half a second")
         look(&targeting, person: person, aim: .green, patch: 2, from: now, seconds: 0.2)
         XCTAssertEqual(targeting.index, 2)
+    }
+
+    /// Review 2, S1: one stray look off the old spot (the tap itself jolts the iPad) ended the hold.
+    func testOneStrayLookOffTheOldSpotDoesNotEndTheHold() {
+        var targeting = CO2GuideTargeting(targets: [target(0, patch: 0, best: true), target(1.5, patch: 1)])
+        let person = SIMD3<Float>(0, 1.3, 0.5)
+        var now = look(&targeting, person: person, aim: .green, patch: 0, from: 0, seconds: 1)
+        XCTAssertTrue(targeting.anotherSpot(person: person, now: now))
+        now = look(&targeting, person: person, aim: .none, patch: nil, from: now, seconds: 1.0 / 15)
+        look(&targeting, person: person, aim: .green, patch: 0, from: now, seconds: 3)
+        XCTAssertEqual(targeting.index, 1, "one look off the desk is no choice")
+    }
+
+    /// Review 2, S2: walking down an aisle past desks with green, the cross crossing each desk's green for over half
+    /// a second, keeps the target.
+    func testWalkingPastThreeDesksKeepsTheTarget() {
+        // The best desk at the front, three desks beside the aisle.
+        var targeting = CO2GuideTargeting(targets: [target(0, -7, patch: 0, best: true), target(1, -1, patch: 1),
+                                                    target(1, -2.5, patch: 2), target(1, -4, patch: 3)])
+        var now: TimeInterval = 0
+        var z: Float = 0
+        for patch in [1, 2, 3] {
+            // 0.9 s toward the next desk, then 0.6 s with the cross on its green, walking 1 m a second all along.
+            for (seconds, aimed) in [(0.9, nil), (0.6, Optional(patch))] {
+                let end = now + seconds
+                while now < end - 1e-9 {
+                    targeting.update(person: SIMD3(0, 1.3, z), aim: aimed == nil ? .none : .green, aimedPatch: aimed, now: now)
+                    now += 1.0 / 15
+                    z -= 1.0 / 15
+                }
+            }
+        }
+        XCTAssertEqual(targeting.index, 0, "the best desk stays the target")
+    }
+
+    /// Review 2, S2: a spot is taken by the aim only up close to it, not by a sweep over a dresser across the room.
+    func testASweepOverASpotAcrossTheRoomKeepsTheTarget() {
+        var targeting = CO2GuideTargeting(targets: [target(0, patch: 0, best: true), target(3, patch: 1)])
+        let atTheDesk = SIMD3<Float>(0, 1.3, 0.8)
+        look(&targeting, person: atTheDesk, aim: .green, patch: 1, from: 0, seconds: 2)
+        XCTAssertEqual(targeting.index, 0, "the dresser is 3 m away")
+    }
+
+    /// Review 2, m3: while placing isn't allowed the guide gets no looks; the first look after the pause starts the
+    /// rest again.
+    func testAPauseInTheLooksStartsTheRestAgain() {
+        var targeting = CO2GuideTargeting(targets: [target(0, patch: 0, best: true), target(1.2, patch: 1)])
+        let person = SIMD3<Float>(1.0, 1.3, 0.6)
+        var now = look(&targeting, person: person, aim: .green, patch: 1, from: 0, seconds: 0.3)
+        now += 2
+        now = look(&targeting, person: person, aim: .green, patch: 1, from: now, seconds: 1.0 / 15)
+        XCTAssertEqual(targeting.index, 0, "no half second rest since the pause")
+        look(&targeting, person: person, aim: .green, patch: 1, from: now, seconds: 0.5)
+        XCTAssertEqual(targeting.index, 1)
+    }
+
+    /// Review 2, m4: after Another Spot to a spot 3 m away the stage is far at once, not close for one look.
+    func testAChangeOfSpotMeasuresTheStageFromTheNewSpot() {
+        var targeting = CO2GuideTargeting(targets: [target(0, patch: 0, best: true), target(3, patch: 1)])
+        let person = SIMD3<Float>(0, 1.3, 0.5)
+        let now = look(&targeting, person: person, aim: .none, patch: nil, from: 0, seconds: 0.5)
+        XCTAssertEqual(targeting.stage, .close)
+        XCTAssertTrue(targeting.anotherSpot(person: person, now: now))
+        XCTAssertEqual(targeting.stage, .far)
     }
 
     func testAPersonFarFromTheTargetTakesTheSpotTheyAimAtUpClose() {

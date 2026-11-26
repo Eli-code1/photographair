@@ -338,7 +338,7 @@ The design is co2-placement-ar-design.md in the task folder. Leading with the ro
 | Far (until 1.6 m from the spot) | chevrons on the real floor (the floor the scan's check found, or read under the iPad) along a walking path round furniture and through doors, a green pin 45 cm over the spot | an arrow at the screen's edge while the spot is off the screen (below Done, above the panel), "Go to the green spot", the plain cross |
 | Close (until past 2.0 m again) | a ring on the real top round the spot that closes as you come nearer, a see-through sensor at its true size where the aim meets a level surface (on the spot while it meets none) | "Set the sensor on the green" ("Set it on something table high here" for a spot on the floor) |
 | Aim rested on the green | the see-through sensor at the aim, green when all of it is on green, grey otherwise | the check mark, no line |
-| Near another spot | the aim is judged there too; resting it half a second on that spot's green makes it the spot | the check mark |
+| Near another spot | the aim is judged there too; standing still within 1.6 m of it with the aim resting half a second on its green makes it the spot (walking past keeps the spot) | the check mark |
 | Placed | the see-through sensor turns white for half a second | then the CO2 page |
 
 The rules are in the package: `MonitorPlacementTarget` (the point with the most room on a patch, Another Spot's

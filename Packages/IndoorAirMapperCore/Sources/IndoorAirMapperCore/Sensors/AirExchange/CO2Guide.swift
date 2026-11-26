@@ -378,11 +378,19 @@ public struct CO2GuidePhase: Equatable, Sendable {
 
     /// Review M2: the aim the stage showed is forgotten (the target changed), so a new rest of half a second is
     /// needed before the stage follows the aim again.
-    public mutating func forgetTheAim(at now: TimeInterval) {
+    /// Review 2, m4: `distanceMeters` is the new spot's, so the stage is measured from it at once, with no carry over
+    /// of the old spot's close range.
+    public mutating func forgetTheAim(at now: TimeInterval, distanceMeters: Float? = nil) {
         shownAim = .none
         newestAim = .none
         newestSince = now
-        if isClose { stage = .close }
+        if let distanceMeters, distanceMeters.isFinite { isClose = distanceMeters <= CO2GuideConstants.closeEnterMeters }
+        stage = isClose ? .close : .far
+    }
+
+    /// Review 2, m3: after a pause in the looks the newest aim's rest starts again now, what is shown stays.
+    public mutating func restartTheRest(at now: TimeInterval) {
+        newestSince = now
     }
 
     /// The one hint line of the screen.
