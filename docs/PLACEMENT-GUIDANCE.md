@@ -301,6 +301,16 @@ What the camera shows while placing:
 
 - A flat green patch lies on each part of a table, desk, nightstand, dresser or other level furniture top (the same
   kinds of furniture as principle 9) where every rule passes. The patch with the most room is a little stronger.
+- Task 108 (build 98, the owner: "the green box was way above the table"): the green lies on the real top the iPad
+  measures, not on the scan's furniture box. RoomPlan's boxes are rough (in the owner's bathroom the vanity's box top
+  was 9 cm under the real counter). The scan still says which parts of a top pass; the height comes from live readings
+  of level surfaces over the top's own footprint, within 20 cm of the box top: the aim, a ray from the camera to a point
+  of the green in view, or a ray straight down over it (`MonitorSpotLiveTops`). Two places 5 cm apart or more must agree
+  within 2 cm (one book on a table can't set its height); the green is drawn 2 cm over their middle height and moves
+  only when the readings move by 1 cm. Until a top is measured its green isn't drawn and the aim gets no check mark
+  over it. A real top under 0.5 m or over 1.5 m is never green, whatever its box says, and the guide moves on from a
+  spot on it. The marked spot on the floor of a room with no tops stays where it is. The ring, the pin and the
+  see-through sensor stand on the same live top.
 - Only tops from 0.5 m up to 1.5 m count: a person holding the iPad sees those from above and can reach them. A
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).
