@@ -310,6 +310,15 @@ final class AnnotateModel {
     /// Task b89: what the sensor should keep away from, and (task b91) its good spots on furniture tops, made once
     /// per placing visit from the room's scan and vents. Nil outside the placing of the CO2 sensor.
     private(set) var sensorZones: MonitorPlacementZones?
+    /// Task 108: the zones as the scan found them, the green on the scan's furniture boxes. `sensorZones` is these with
+    /// the green moved onto the real tops the iPad measures (`MonitorSpotLiveTops`), and without the green whose real
+    /// top isn't found yet or is too low or too high for a sensor.
+    @ObservationIgnored private var plannedSensorZones: MonitorPlacementZones?
+    @ObservationIgnored private var liveTops: MonitorSpotLiveTops?
+    #if DEBUG
+    /// The iPad drive's made-up desk has no real top to measure: its green is drawn on the scan's box.
+    @ObservationIgnored var debugGreenOnTheScanTops = false
+    #endif
     /// Task b89: the aim marker's verdict on the point in the middle of the screen, from the same check that runs
     /// after the reading. Nil while there's no point to judge (the marker is the plain cross then).
     private(set) var sensorAim: MonitorAim?
@@ -519,6 +528,7 @@ final class AnnotateModel {
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
         co2Guide?.cancel()
+        liveTops = nil
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -644,10 +654,15 @@ final class AnnotateModel {
     /// Task 104, the guide's first version: called by the AR view at most 15 times a second while the sensor is placed
     /// and the iPad's place is confirmed. `camera` is in the scan's numbers. Only looks: the raycasts here are the
     /// Place button's (`Raycasting`), and nothing they find is stored.
-    func updateCO2Guide(camera: ViewCamera, now: TimeInterval, reduceMotion: Bool) {
+    func updateCO2Guide(camera: ViewCamera, now: TimeInterval, reduceMotion: Bool,
+                        imagePoint: (SIMD3<Float>) -> CGPoint? = { _ in nil }) {
         guard mode == .placingCO2Sensor, let co2Guide, canPlace else { return }
         var aimedHit: RaycastHit?
-        if co2Guide.judgesTheAim, case .success(let hit) = raycaster.raycastFromScreenCenter() { aimedHit = hit }
+        // Task 108: the aim's hit is a reading of the live tops too, while one is still looked for.
+        let looksForTops = liveTops.map { !$0.isSettled } ?? false
+        if co2Guide.judgesTheAim || looksForTops, case .success(let hit) = raycaster.raycastFromScreenCenter() { aimedHit = hit }
+        lookForTheLiveTops(aimedHit: aimedHit, now: now, imagePoint: imagePoint)
+        if !co2Guide.judgesTheAim { aimedHit = nil }
         if let origin = co2Guide.wantsLiveTop(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
             co2Guide.liveTop(hit)
         }
@@ -681,9 +696,7 @@ final class AnnotateModel {
         let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
         let targets = await Self.makeTargets(of: zones.spots)
         let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
-        sensorZones = zones
-        co2Guide?.cancel()
-        co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
+        startShowing(zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
     }
     #endif
 
@@ -709,10 +722,73 @@ final class AnnotateModel {
                 return
             }
             self.sensorZonesTask = nil
-            self.sensorZones = zones
-            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
+            self.startShowing(zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
         }
+    }
+
+    /// Task 108: the green waits for the real tops under it. Until the iPad has measured a top, its green isn't drawn
+    /// and nothing over it gets a check mark; the guide leads to the spots meanwhile.
+    private func startShowing(_ zones: MonitorPlacementZones, geometry: RoomGeometry?, scanFloor: ScanAlignmentResult?,
+                              targets: [MonitorPlacementTarget]) {
+        plannedSensorZones = zones
+        var live: MonitorSpotLiveTops? = MonitorSpotLiveTops(spots: zones.spots, geometry: geometry)
+        #if DEBUG
+        if debugGreenOnTheScanTops { live = nil }
+        #endif
+        liveTops = live
+        co2Guide?.cancel()
+        co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
+        showTheLiveTops()
+        if let live {
+            let boxes = live.objectIDs.compactMap { id in zones.spots.patches.first { $0.objectID == id }.map { String(format: "%.3f", $0.topY - (roomFloorY ?? 0)) } }
+            AppLog.record("sensor", "co2 sensor green waits for the real tops tops=\(live.objectIDs.count) boxTopsAboveFloor=\(boxes.joined(separator: ","))")
+        }
+    }
+
+    /// Task 108: the zones and the guide with the green where the live tops put it.
+    private func showTheLiveTops() {
+        guard let plannedSensorZones else { return }
+        guard let liveTops else {
+            sensorZones = plannedSensorZones
+            return
+        }
+        let shown = liveTops.shown(plannedSensorZones.spots)
+        sensorZones = plannedSensorZones.showing(shown)
+        co2Guide?.liveTopsChanged(liveTops, shown: shown)
+    }
+
+    /// Task 108: one look for the live tops of the green, at most ten a second: the aim's own hit, then a ray from the
+    /// camera to a point of the green in view (`imagePoint` gives its place in the camera image, nil off the screen),
+    /// else a ray straight down over it. All through `Raycasting`, as Place Here's; nothing found is stored.
+    private func lookForTheLiveTops(aimedHit: RaycastHit?, now: TimeInterval, imagePoint: (SIMD3<Float>) -> CGPoint?) {
+        guard var live = liveTops, let plannedSensorZones else { return }
+        var changed = false
+        if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal) || changed }
+        if let probe = live.nextProbe(at: now) {
+            var hit: RaycastHit?
+            if let point = imagePoint(probe.point), case .success(let found) = raycaster.raycast(normalizedImagePoint: point) {
+                hit = found
+            } else if case .success(let found) = raycaster.raycast(origin: probe.downOrigin, direction: SIMD3(0, -1, 0)) {
+                hit = found
+            }
+            if let hit { changed = live.read(hit.position, normal: hit.normal) || changed }
+        }
+        let before = liveTops
+        liveTops = live
+        guard changed else { return }
+        for id in live.objectIDs where before?.state(of: id) != live.state(of: id) {
+            let state = live.state(of: id)
+            let box = plannedSensorZones.spots.patches.first { $0.objectID == id }?.topY
+                ?? plannedSensorZones.spots.fallback?.position.y ?? .nan
+            let y: Float
+            switch state {
+            case .looking: y = .nan
+            case .found(let found), .tooLow(let found), .tooHigh(let found): y = found
+            }
+            AppLog.record("sensor", "co2 sensor green live top \(state.name) dy=\(String(format: "%.3f", y - box)) aboveFloor=\(String(format: "%.3f", y - (roomFloorY ?? .nan)))")
+        }
+        showTheLiveTops()
     }
 
     /// Task b91: every grid point of every top runs the check, so a furnished room is judged away from the screen.
@@ -979,7 +1055,9 @@ final class AnnotateModel {
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
         // Review S4 of task 104: while the spots are worked out the line says so, not "Go to the green spot".
-        case .placingCO2Sensor: return co2Guide?.hint ?? CO2GuideText.findingSpot
+        // Task 108: while the iPad's place is still checked nothing is drawn yet, so the line doesn't send the person
+        // to a green spot they can't see; the banner above says the walls are being checked.
+        case .placingCO2Sensor: return frameVerifiedNow ? (co2Guide?.hint ?? CO2GuideText.findingSpot) : CO2GuideText.findingSpot
         }
     }
 

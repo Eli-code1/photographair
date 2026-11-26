@@ -492,10 +492,32 @@ struct AnnotateARView: UIViewRepresentable {
                 matrix.columns.3.y -= Float(model.sessionManager.trueFloorShiftMeters)
                 let camera = ViewCamera(cameraToWorld: matrix, verticalFOVRadians: fov,
                                         viewportSize: SIMD2(Float(arView.bounds.width), Float(arView.bounds.height)))
-                model.updateCO2Guide(camera: camera, now: now, reduceMotion: reduceMotion)
+                model.updateCO2Guide(camera: camera, now: now, reduceMotion: reduceMotion,
+                                     imagePoint: { [weak self] point in self?.imagePoint(ofScanPoint: point) })
             }
             co2GuideRenderer.sync(guide, under: markerAnchor, now: now, reduceMotion: reduceMotion,
                                   reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
+        }
+
+        /// Task 108: where a point in the scan's numbers lies in the camera image (normalized, as the Place button's
+        /// raycast takes it), so a ray from the camera can read the real top under the green. Nil while the point is
+        /// behind the iPad or off the screen. The frame is read through the session manager and used only here.
+        private func imagePoint(ofScanPoint point: SIMD3<Float>) -> CGPoint? {
+            guard let arView, let frame = model.sessionManager.currentFrameWhileRunning,
+                  let orientation = arView.window?.windowScene?.interfaceOrientation,
+                  arView.bounds.width > 0, arView.bounds.height > 0 else { return nil }
+            var world = point
+            world.y += Float(model.sessionManager.trueFloorShiftMeters)
+            let camera = arView.cameraTransform.matrix
+            let forward = -SIMD3<Float>(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z)
+            let position = SIMD3<Float>(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+            guard simd_dot(world - position, forward) > 0.1, let viewPoint = arView.project(world) else { return nil }
+            let size = arView.bounds.size
+            // A margin, so a ray at the very edge of the picture isn't taken.
+            guard viewPoint.x >= size.width * 0.05, viewPoint.x <= size.width * 0.95,
+                  viewPoint.y >= size.height * 0.05, viewPoint.y <= size.height * 0.95 else { return nil }
+            let normalized = CGPoint(x: viewPoint.x / size.width, y: viewPoint.y / size.height)
+            return normalized.applying(frame.displayTransform(for: orientation, viewportSize: size).inverted())
         }
 
         private func updateViewCamera(of arView: ARView) {

@@ -330,6 +330,13 @@ final class ARSessionManager {
         settling.isSettled(at: ProcessInfo.processInfo.systemUptime)
     }
 
+    /// Task 108: when the pose's steady run of now began, nil while tracking is not normal. The position check samples
+    /// while the pose settles and keeps only the samples of this run.
+    var poseSteadyRunBegan: TimeInterval? { settling.steadyRunBegan }
+
+    /// Task 108: how long the pose has been steady, for the recording.
+    func poseSteadySeconds(at time: TimeInterval) -> TimeInterval? { settling.steadySeconds(at: time) }
+
     /// Suspends until the pose is settled. Returns false when it did not settle within
     /// `PoseSettling.longestWaitSeconds`, or when the session moved on meanwhile (another room,
     /// a new scan, the frame no longer unverified, the camera off).
