@@ -102,10 +102,12 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
         let zones = MonitorPlacementZones(geometry: room.geometry, vents: [])
         var live = MonitorSpotLiveTops(spots: zones.spots, geometry: room.geometry)
         let points = zones.spots.patches[0].points
+        let spread = MonitorSpotLiveTops.spread(points, count: 3)
         let realY = room.boxTopY + 0.09
-        XCTAssertFalse(live.read(SIMD3(points[0].x, realY, points[0].z), normal: up), "one place is not enough")
+        XCTAssertFalse(live.read(SIMD3(spread[0].x, realY, spread[0].z), normal: up), "one place is not enough")
+        XCTAssertFalse(live.read(SIMD3(spread[1].x, realY + 0.004, spread[1].z), normal: up), "review M1: nor two")
         XCTAssertEqual(live.state(of: room.vanity.id), .looking)
-        XCTAssertTrue(live.read(SIMD3(points.last!.x, realY + 0.004, points.last!.z), normal: up))
+        XCTAssertTrue(live.read(SIMD3(spread[2].x, realY + 0.002, spread[2].z), normal: up))
         guard case .found(let y) = live.state(of: room.vanity.id) else { return XCTFail("the counter is found") }
         XCTAssertEqual(y, realY + 0.002, accuracy: 1e-4)
 
@@ -175,8 +177,10 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
         let realY = room.boxTopY + 0.09
         live.read(SIMD3(points[0].x, realY, points[0].z), normal: up)
         live.read(SIMD3(points[1].x, realY, points[1].z), normal: up)
+        live.read(SIMD3(points[2].x, realY, points[2].z), normal: up)
         XCTAssertEqual(live.state(of: room.vanity.id), .found(y: realY))
-        XCTAssertFalse(live.read(SIMD3(points[2].x, realY + 0.006, points[2].z), normal: up), "6 mm: drawn where it was")
+        live.read(SIMD3(points[3].x, realY + 0.006, points[3].z), normal: up)
+        XCTAssertFalse(live.read(SIMD3(points[0].x, realY + 0.006, points[0].z), normal: up), "6 mm: drawn where it was")
         XCTAssertEqual(live.state(of: room.vanity.id), .found(y: realY))
     }
 
@@ -192,12 +196,12 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
         XCTAssertTrue(spots.patches.contains { $0.objectID == shelf.id }, "the scan's box says green")
         XCTAssertTrue(spots.patches.contains { $0.objectID == low.id }, "the scan's box says green")
         var live = MonitorSpotLiveTops(spots: spots, geometry: room.geometry)
-        func readTwice(_ object: RoomObject, at y: Float) {
-            let points = MonitorSpotLiveTops.spread(spots.patches.filter { $0.objectID == object.id }.flatMap(\.points), count: 2)
+        func readThrice(_ object: RoomObject, at y: Float) {
+            let points = MonitorSpotLiveTops.spread(spots.patches.filter { $0.objectID == object.id }.flatMap(\.points), count: 3)
             for point in points { live.read(SIMD3(point.x, y, point.z), normal: up) }
         }
-        readTwice(shelf, at: floorY + 1.6)
-        readTwice(low, at: floorY + 0.44)
+        readThrice(shelf, at: floorY + 1.6)
+        readThrice(low, at: floorY + 0.44)
         XCTAssertEqual(live.state(of: shelf.id), .tooHigh(y: floorY + 1.6))
         XCTAssertEqual(live.state(of: low.id), .tooLow(y: floorY + 0.44))
         XCTAssertTrue(live.state(of: shelf.id).isRefused)
@@ -207,7 +211,7 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
 
     // MARK: - Looks
 
-    func testProbesLookStraightDownOverTheGreenAtMostTenTimesASecond() throws {
+    func testProbesLookOverTheGreenAtMostTenTimesASecond() throws {
         let room = try bathroom()
         let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: [])
         var live = MonitorSpotLiveTops(spots: spots, geometry: room.geometry)
@@ -219,12 +223,9 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
         XCTAssertNil(live.nextProbe(at: 10.05))
         guard let second = live.nextProbe(at: 10.1) else { return XCTFail("the next look") }
         XCTAssertNotEqual(second.point, first.point, "the looks go round the green")
-        // Once found, the top is read again once a second.
-        live.read(SIMD3(first.point.x, room.boxTopY + 0.09, first.point.z), normal: up)
-        live.read(SIMD3(second.point.x, room.boxTopY + 0.09, second.point.z), normal: up)
-        XCTAssertNil(live.nextProbe(at: 10.5))
-        XCTAssertNotNil(live.nextProbe(at: 11.1))
-        XCTAssertTrue(live.isSettled)
+        // Review S5: once found, a top is looked at until each of its points was read twice, then no more
+        // (`MonitorSpotLiveTopsReviewTests`).
+        XCTAssertFalse(live.isSettled)
     }
 
     func testTheMarkedSpotOnTheFloorStaysWhereItIs() throws {
@@ -249,6 +250,8 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
         XCTAssertNil(targeting.leaveARefusedSpot({ _ in false }, person: nil, now: 0))
         XCTAssertEqual(targeting.leaveARefusedSpot({ $0.objectID == first }, person: nil, now: 1), .liveTopRefused)
         XCTAssertNotEqual(targeting.target?.objectID, first)
-        XCTAssertNil(targeting.leaveARefusedSpot({ _ in true }, person: nil, now: 2), "nowhere better to go")
+        // Review S2: nowhere better to go, so the guide leads nowhere rather than to a refused top.
+        XCTAssertEqual(targeting.leaveARefusedSpot({ _ in true }, person: nil, now: 2), .everyLiveTopRefused)
+        XCTAssertNil(targeting.target)
     }
 }

@@ -67,17 +67,19 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     public private(set) var patches: [MonitorPlacementPatch]
     public private(set) var fallback: Fallback?
 
-    /// Task 108: patches (and the marked spot on a top) not drawn yet because the live top under them isn't found,
-    /// or was refused (`MonitorSpotLiveTops.shown`). Zero for the spots as the scan finds them.
-    public private(set) var hiddenUntilTheirTopIsSeen = 0
+    /// Task 108: patches (and the marked spot on a top) not drawn yet because the live top under them isn't found yet
+    /// (`MonitorSpotLiveTops.shown`). Review S2: a refused top doesn't count, it will never show. Zero for the spots as
+    /// the scan finds them.
+    public private(set) var waitingForTheirTop = 0
 
     public var best: MonitorPlacementPatch? { patches.first(where: \.isBest) }
     /// The camera draws something: a patch or the marked spot. Task 108: a patch with nothing to draw (its live top
     /// isn't found) doesn't count.
     public var isDrawn: Bool { patches.contains { !$0.rectangles.isEmpty } || fallback != nil }
     /// Task 108: the room has green, drawn or waiting for its live top, so the aim gets a check mark only on drawn
-    /// green.
-    public var hasGreen: Bool { isDrawn || hiddenUntilTheirTopIsSeen > 0 }
+    /// green. Review S2: refused tops are no green; a room whose every top is refused judges the aim as a room
+    /// without green.
+    public var hasGreen: Bool { isDrawn || waitingForTheirTop > 0 }
 
     /// A grid cell is at most this wide along each side of a top: fine enough to follow a metre's curve.
     public static let gridSpacingMeters: Float = 0.05
@@ -109,10 +111,10 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     /// tested), so the real table's live mesh doesn't hide it or make it flicker while occlusion is on.
     public static let drawingLiftMeters: Float = 0.02
 
-    public init(patches: [MonitorPlacementPatch], fallback: Fallback?, hiddenUntilTheirTopIsSeen: Int = 0) {
+    public init(patches: [MonitorPlacementPatch], fallback: Fallback?, waitingForTheirTop: Int = 0) {
         self.patches = patches
         self.fallback = fallback
-        self.hiddenUntilTheirTopIsSeen = hiddenUntilTheirTopIsSeen
+        self.waitingForTheirTop = waitingForTheirTop
     }
 
     /// The good patches of the room, or the one fallback spot when there are none. Empty for a room without a scan.
