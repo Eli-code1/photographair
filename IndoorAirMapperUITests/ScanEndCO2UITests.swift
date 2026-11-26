@@ -120,6 +120,12 @@ final class ScanEndCO2UITests: XCTestCase {
 
     /// Later on the Room Scanned screen, then the room screen.
     private func laterToTheRoomScreen(_ app: XCUIApplication) {
+        // The offer (or its saved line) shows once the green is worked out and moves Later down, so a tap before it
+        // can land on Scan Again (seen in a run of this class).
+        let settled = QuickWait.until(timeout: 15) {
+            element("scan.placeCO2SensorButton", in: app).exists || element("scan.co2SpotSaved", in: app).exists
+        }
+        XCTAssertTrue(settled, "the Room Scanned screen shows its CO2 offer or line before Later")
         element("scan.completeCloseButton", in: app).tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("scan.completeTitle", in: app), timeout: 15))
         XCTAssertTrue(element("room.co2", in: app).waitUntilExists(timeout: 15), "the room screen, with its CO2 row")
