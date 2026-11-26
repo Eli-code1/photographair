@@ -30,12 +30,6 @@ struct CandidateHit {
     }
 }
 
-/// The entry point of the HVAC detection pipeline (Task 13), and of nothing else.
-///
-/// It works during a capture and while placing is locked, because what the pipeline gathers are
-/// only candidates: they are reviewed later, and the review screen is gated by the alignment
-/// document of the room. NOTHING obtained through this protocol may be stored as the position
-/// of an annotation. Positions of annotations come from `Raycasting`.
 /// Task 110: a corner the person tapped while lining the room up by two corners, in the numbers of the session
 /// that runs without the map. A type of its own, so that the compiler refuses to store it as the position of an
 /// annotation (which takes a `RaycastHit`). `floorHeight` is the floor read live at the corner (a horizontal raycast
@@ -45,6 +39,12 @@ struct CornerTap {
     let floorHeight: Float?
 }
 
+/// The entry point of the HVAC detection pipeline (Task 13), and of nothing else.
+///
+/// It works during a capture and while placing is locked, because what the pipeline gathers are
+/// only candidates: they are reviewed later, and the review screen is gated by the alignment
+/// document of the room. NOTHING obtained through this protocol may be stored as the position
+/// of an annotation. Positions of annotations come from `Raycasting`.
 protocol CandidateRaycasting {
     /// Needs a running session, a verified frame, and usable tracking. Does not need the
     /// alignment check to have passed.

@@ -8,6 +8,10 @@ extension SessionManagerFrameSource {
         environment.arSessionManager.beginLineUpByCorners(roomID)
     }
 
+    func findTheRoomAgain(projectID: UUID, roomID: UUID) async -> Bool {
+        await RoomSessionController(environment: environment).beginComeBack(projectID: projectID, roomID: roomID, again: true)
+    }
+
     var isLiningUpByCorners: Bool {
         environment.arSessionManager.isLiningUpByCorners
     }

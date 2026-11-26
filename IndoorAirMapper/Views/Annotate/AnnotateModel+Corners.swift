@@ -23,7 +23,8 @@ struct CornerLineUpState: Equatable {
 extension AnnotateModel {
     /// The quiet question with its button: shown from 15 s into a come back while the room isn't found.
     var offersCornerLineUp: Bool {
-        guard comesBack, isFindingRoom, cornerLineUp == nil,
+        // After 180 s the search offers only its ways out (Open Review in 3D, Scan Again).
+        guard comesBack, isFindingRoom, cornerLineUp == nil, roomFinding?.phase != .notFound,
               let reading = frameSource.roomFindingReading(for: roomID) else { return false }
         return CornerLineUpTexts.isOffered(secondsSinceStart: reading.secondsSinceStart, roomFound: reading.isFound)
     }
@@ -40,11 +41,32 @@ extension AnnotateModel {
         logFrame("corner line up: started, the person tapped the button")
     }
 
-    /// "Find the Room": a new come back with the saved map.
+    /// "Find the Room": the same visit starts from the saved map once more.
     func findTheRoomAgain() async {
         cornerLineUp = nil
         logFrame("corner line up: the person went back to finding the room")
-        await startComingBack()
+        let started = await frameSource.findTheRoomAgain(projectID: projectID, roomID: roomID)
+        logFrame("come back started again=\(started)")
+        guard started else { return }
+        roomFinding = RoomFinding()
+    }
+
+    /// While the room is lined up by corners the banner of the corners shows, so the search's own 60 s and 180 s
+    /// steps (with their buttons) don't apply: the room is found when the corners set it.
+    var isLiningUpTheRoom: Bool {
+        cornerLineUp != nil
+    }
+
+    /// The corner banner shows from Line Up by Corners until the corners set the room, and again when the check
+    /// after them didn't confirm it. While that check runs, the usual line says what it needs.
+    var showsCornerBanner: Bool {
+        guard let phase = cornerLineUp?.phase else { return false }
+        switch phase {
+        case .liningUp: return isFindingRoom
+        // A check that starts again by itself shows its own line.
+        case .checkFailed: return !sessionManager.isConfirmingPosition
+        case .gettingReady, .firstCorner, .secondCorner, .refused: return true
+        }
     }
 
     /// Called on every refresh while lining up: samples of the walls while the person taps.
@@ -52,6 +74,13 @@ extension AnnotateModel {
         if offersCornerLineUp, frameSource.comeBackMeasures.corners == .notOffered {
             frameSource.noteCornerUse(.offered)
             logFrame("corner line up: offered")
+        }
+        // A later check (Try Again, or one that starts by itself) may confirm the room after the corners.
+        if let phase = cornerLineUp?.phase, phase == .liningUp || phase == .checkFailed, !isFindingRoom, frameSource.isFrameVerified(for: roomID) {
+            cornerLineUp = nil
+            frameSource.noteCornerUse(.linedUp)
+            logFrame("corner line up: placing opened after the corners")
+            return
         }
         guard var state = cornerLineUp, state.phase == .gettingReady || state.phase.takesATap else { return }
         let batch = frameSource.lineUpSamples()
@@ -120,7 +149,7 @@ extension AnnotateModel {
     /// After the position check that followed the corners: placing opened, or the check didn't confirm the room.
     func cornerLineUpCheckEnded() {
         guard let state = cornerLineUp, state.phase == .liningUp, !isFindingRoom else { return }
-        if isFrameVerified {
+        if frameSource.isFrameVerified(for: roomID) {
             cornerLineUp = nil
             frameSource.noteCornerUse(.linedUp)
             logFrame("corner line up: placing opened after the corners")

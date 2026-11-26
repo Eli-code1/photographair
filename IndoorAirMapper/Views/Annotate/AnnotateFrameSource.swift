@@ -60,6 +60,8 @@ protocol AnnotateFrameSource: AnyObject {
     // Task 110: lining the room up by two corners when the saved map hasn't found it.
     /// Starts the camera afresh without the map (`ARSessionManager.beginLineUpByCorners`). False when it can't.
     func beginLineUpByCorners(roomID: UUID) -> Bool
+    /// Find the Room after Line Up by Corners: the same visit starts from the saved map once more. False when it can't.
+    func findTheRoomAgain(projectID: UUID, roomID: UUID) async -> Bool
     var isLiningUpByCorners: Bool { get }
     /// Depth samples of what the camera sees now, in the numbers of the session without the map.
     func lineUpSamples() -> DepthSampleBatch
@@ -98,6 +100,7 @@ extension AnnotateFrameSource {
     var failedPositionChecks: Int { 0 }
     func co2Sessions(projectID: UUID, roomID: UUID) async -> [CO2Session] { [] }
     func beginLineUpByCorners(roomID: UUID) -> Bool { false }
+    func findTheRoomAgain(projectID: UUID, roomID: UUID) async -> Bool { false }
     var isLiningUpByCorners: Bool { false }
     func lineUpSamples() -> DepthSampleBatch { DepthSampleBatch(status: .notAllowed, samples: []) }
     func cornerTap(viewPoint: CGPoint, viewportSize: CGSize, orientation: UIInterfaceOrientation) -> CornerTap? { nil }

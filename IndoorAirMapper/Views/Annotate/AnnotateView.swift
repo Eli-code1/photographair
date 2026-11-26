@@ -210,7 +210,7 @@ struct AnnotateScreen: View {
                         .accessibilityIdentifier("annotate.done")
                     Spacer()
                     VStack(spacing: 8) {
-                        if let corners = model.cornerLineUp {
+                        if model.showsCornerBanner, let corners = model.cornerLineUp {
                             CornerLineUpBanner(
                                 phase: corners.phase, onTapCornersAgain: model.lineUpByCorners,
                                 onFindTheRoom: { Task { await model.findTheRoomAgain() } }
