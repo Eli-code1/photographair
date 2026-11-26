@@ -14,6 +14,11 @@ public enum SessionConfigurationIntent: String, Sendable, CaseIterable {
     case annotate
     /// Coming back to a room with the map that was saved with its scan.
     case comeBack
+    /// Task 110: the person tapped Line Up by Corners while the saved map hadn't found the room.
+    /// A new annotation configuration without the map, so tracking starts afresh and is normal
+    /// within about a second; the two corners then set the origin (`CornerLineUp`). The second
+    /// deliberate reset next to the come back, and only when the person asks for it.
+    case lineUpByCorners
 }
 
 /// Which saved map a run carries.
@@ -43,6 +48,8 @@ public enum SessionConfigurationRules {
             SessionConfigurationPlan(worldMap: .asTheSessionHasIt, resetsTracking: false, removesExistingAnchors: false, continuesTheRunningConfiguration: true)
         case .comeBack:
             SessionConfigurationPlan(worldMap: .theSavedMap, resetsTracking: true, removesExistingAnchors: true, continuesTheRunningConfiguration: false)
+        case .lineUpByCorners:
+            SessionConfigurationPlan(worldMap: .none, resetsTracking: true, removesExistingAnchors: true, continuesTheRunningConfiguration: false)
         }
     }
 

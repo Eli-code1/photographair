@@ -62,6 +62,12 @@ public struct PoseSettling: Equatable, Sendable {
         return time - steadySince >= Self.settleSeconds
     }
 
+    /// When the pose last began to be steady, nil while it is not. Task 110: samples taken since
+    /// then are in the frame the check will judge (`SettleSamples`).
+    public var steadyStart: TimeInterval? {
+        steadySince
+    }
+
     /// How long the pose has been steady, nil while tracking is not normal. For the recording.
     public func steadySeconds(at time: TimeInterval) -> TimeInterval? {
         steadySince.map { time - $0 }
@@ -111,7 +117,7 @@ public enum PositionCheckSequence {
         switch lastOutcome {
         case .passed:
             return .done
-        case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff:
+        case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff, .correctionStillToTakeBack:
             // No depth in any frame, the person looks elsewhere, or the session moved on: another
             // quiet check right now cannot help (`PositionCheckAuto` tries again after a pause).
             return .offerTryAgain

@@ -140,15 +140,26 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
     /// The frame is where it was before the correction.
     case correctionTakenBack
 
+    /// Task 110, fault 2 of review 5: the correction was not confirmed, and the session refused
+    /// to take it back (the camera off, the frame being put back onto the marker). It is owed
+    /// (`FrameCorrectionLedger`) and taken back as soon as the session allows it; no check
+    /// judges the frame meanwhile. Before, this was called `correctionTakenBack`.
+    case correctionStillToTakeBack
+
     /// True when the frame has to go back to where it was before the correction.
     public var undoesTheCorrection: Bool {
-        self == .correctionTakenBack
+        self == .correctionTakenBack || self == .correctionStillToTakeBack
+    }
+
+    /// How an attempt that planned `planned` really ended, once the take-back was asked for.
+    public static func afterTheTakeBack(of planned: FrameVerificationOutcome, wasTakenBack: Bool) -> FrameVerificationOutcome {
+        planned == .correctionTakenBack && !wasTakenBack ? .correctionStillToTakeBack : planned
     }
 
     /// Only what the user could influence counts toward the limit of attempts.
     public var countsAsAttempt: Bool {
         switch self {
-        case .passed, .failed, .correctionTakenBack:
+        case .passed, .failed, .correctionTakenBack, .correctionStillToTakeBack:
             return true
         case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff:
             return false
@@ -193,8 +204,9 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var corrections = 0
     /// The correction that was applied and is not confirmed yet.
     public private(set) var pendingCorrection: FrameCorrection?
-    /// The ways the camera looked for the samples kept now.
-    private var views: [SIMD3<Float>] = []
+    /// The way the camera looked for each sample kept now, in step with `samples` (nil when not
+    /// known). Task 110, fault 3: a view whose samples were dropped is no view of the estimate.
+    private var sampleViews: [SIMD3<Float>?] = []
     /// The ways the camera looked for the samples of the estimate, in the frame of now.
     private var viewsOfTheEstimate: [SIMD3<Float>] = []
 
@@ -214,7 +226,7 @@ public struct FrameVerificationAttempt: Sendable {
     public mutating func add(_ batch: DepthSampleBatch, at time: TimeInterval, stamp current: FrameStamp) {
         if current != stamp {
             samples = []
-            views = []
+            sampleViews = []
             framesWithDepth = 0
             stamp = current
             // The check of a correction has its time from the correction, whatever follows.
@@ -227,10 +239,9 @@ public struct FrameVerificationAttempt: Sendable {
             framesWithDepth += 1
         }
         guard isNewEvidence(batch) else { return }
-        if let heading = batch.heading {
-            views.append(heading)
-        }
+        let heading = batch.heading
         samples = FrameVerificationRules.limited(samples + batch.samples)
+        sampleViews = Array((sampleViews + Array(repeating: heading, count: batch.samples.count)).suffix(samples.count))
     }
 
     /// Before a correction every view counts. After it, only a view that is turned away from
@@ -243,9 +254,10 @@ public struct FrameVerificationAttempt: Sendable {
         return viewsOfTheEstimate.allSatisfy { simd_dot($0, heading) <= limit + 1e-4 }
     }
 
-    /// The rule for the samples kept now.
-    public func rule(basedOn rule: ScanAlignmentRule) -> ScanAlignmentRule {
-        pendingCorrection == nil ? rule : .afterACorrection
+    /// The rule for the samples kept now. `scan` is the result of the scan's own check: after a
+    /// correction the strict rule is compared with it (task 110, fault 4).
+    public func rule(basedOn rule: ScanAlignmentRule, scan: ScanAlignmentResult? = nil) -> ScanAlignmentRule {
+        pendingCorrection == nil ? rule : .afterACorrection(after: scan)
     }
 
     /// What the app needs to see next, for the text on screen.
@@ -279,7 +291,20 @@ public struct FrameVerificationAttempt: Sendable {
 
     /// The frame was put back. Samples from before say nothing about the frame now, and the
     /// views they were taken from are the ones that do not count as new evidence.
+    ///
+    /// Task 110, fault 3: only the views of the samples the estimate rested on
+    /// (`FrameCorrection.usedSampleIndices`, places in `samples`), not every view since the
+    /// attempt began: a person who looked all around the room first had no view left that counted.
     public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval) {
+        let used = correction.usedSampleIndices.filter { sampleViews.indices.contains($0) }
+        let views = used.isEmpty ? sampleViews : used.map { sampleViews[$0] }
+        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time)
+    }
+
+    /// The same for a correction estimated from samples the attempt doesn't hold (the come back's
+    /// settle, `ComeBackCorrection`): `views` are the ways the camera looked for them, in the frame
+    /// of before the correction.
+    public mutating func correctionWasApplied(_ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval) {
         corrections += 1
         pendingCorrection = correction
         viewsOfTheEstimate = views.map { view in
@@ -288,10 +313,33 @@ public struct FrameVerificationAttempt: Sendable {
             let length = simd_length(flat)
             return length > 0 ? flat / length : view
         }
-        views = []
+        sampleViews = []
         samples = []
         framesWithDepth = 0
         startedAt = time
+    }
+
+    /// Task 110: a come back's correction that was not confirmed in its time was taken back, and
+    /// the check goes on as the check of the frame as it was, with its full time. No second
+    /// correction in this attempt.
+    public mutating func correctionWasTakenBack(at time: TimeInterval) {
+        pendingCorrection = nil
+        viewsOfTheEstimate = []
+        sampleViews = []
+        samples = []
+        framesWithDepth = 0
+        startedAt = time
+    }
+
+    /// Views a few degrees apart count once: comparing every new view with every sample's view
+    /// would be slow and says nothing more.
+    static func distinct(_ views: [SIMD3<Float>]) -> [SIMD3<Float>] {
+        let same = cos(Float(1) * .pi / 180)
+        var kept: [SIMD3<Float>] = []
+        for view in views where !kept.contains(where: { simd_dot($0, view) >= same }) {
+            kept.append(view)
+        }
+        return kept
     }
 
     /// Whether the correction of this attempt has to be taken back when the attempt ends
