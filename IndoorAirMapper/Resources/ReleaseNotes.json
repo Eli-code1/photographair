@@ -1,5 +1,31 @@
 [
   {
+    "build": 99,
+    "date": "2026-11-26",
+    "title": "The CO2 spot on the real table",
+    "lines": [
+      "The green spot for the CO2 sensor sits on the real table, desk or counter, on each level of it, and never floats above it or sits in a sink.",
+      "Right after a scan you can place the CO2 sensor while you are still in the room, and the next reading starts with that spot.",
+      "Coming back to a room is quicker, and if the room is hard to find you can line it up by tapping two corners.",
+      "Place Here saves the sensor at the height of the real top.",
+      "Pictures start marked to upload, and only the ones the picture check flags stay on this iPad.",
+      "Finish Room works from the start of a scan, with no timer to wait for.",
+      "Many smaller fixes from reviews of each change."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Green on the real table",
+        "text": "The spot for the CO2 sensor sits right on the table, desk or counter, on each level of it."
+      },
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "Place it right after the scan",
+        "text": "Set the CO2 sensor's spot while you are still in the room, and the next reading starts with it."
+      }
+    ]
+  },
+  {
     "build": 98,
     "date": "2026-11-25",
     "title": "Find the CO2 spot, see every vent",
