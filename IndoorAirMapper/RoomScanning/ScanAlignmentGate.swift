@@ -188,7 +188,9 @@ struct ScanAlignmentGate {
                 sampledWhileSettling: saidItSettles, secondsOfTheCheck: now - attempt.startedAt
             ) {
                 comeBackCorrectionDecided = true
-                if let correction = putComeBackFrameBack(&attempt, geometry: geometry, scan: scan, roomID: roomID, passesWithoutIt: result.passes) {
+                // Whether the check passes now without it: the step it ends with, so never before its shortest time.
+                let passesNow = ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: now - attempt.startedAt)
+                if let correction = putComeBackFrameBack(&attempt, geometry: geometry, scan: scan, roomID: roomID, passesWithoutIt: passesNow) {
                     comeBackCorrection = correction
                     try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                     continue

@@ -9,9 +9,10 @@ extension ScanAlignmentGate {
     /// nil when none was (outside the limits, not needed, too little seen, switched off, not a come back, the check
     /// passes without it, or the session refused to move the origin).
     ///
-    /// Review of task 110: `passesWithoutIt` is whether the samples of the settle pass by the ordinary rule already; then
-    /// a correction would only make the come back wait for a turn or its time. The line and the measures say "applied"
-    /// only once the origin really moved.
+    /// Review of task 110: `passesWithoutIt` is whether the check passes now without a correction
+    /// (`ComeBackCorrection.checkPassesNow`). Only a small correction (at most 5 cm and 1 degree) is skipped then;
+    /// accuracy of the placed positions wins over speed. The line and the measures say "applied" only once the origin
+    /// really moved.
     func putComeBackFrameBack(
         _ attempt: inout FrameVerificationAttempt, geometry: RoomGeometry, scan: ScanAlignmentResult?, roomID: UUID, passesWithoutIt: Bool
     ) -> FrameCorrection? {

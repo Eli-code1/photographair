@@ -27,11 +27,18 @@ extension AnnotateModel {
         // offers only its ways out (Open Review in 3D, Scan Again).
         guard isFindingRoom, cornerLineUp == nil, roomFinding?.phase != .notFound,
               let reading = frameSource.roomFindingReading(for: roomID) else { return false }
-        return CornerLineUpTexts.isOffered(secondsSinceStart: reading.secondsSinceStart, roomFound: reading.isFound)
+        return CornerLineUpTexts.isOffered(
+            secondsSinceStart: reading.secondsSinceStart, roomFound: reading.isFound, mapIsBeingRead: isStartingTheSearchAgain
+        )
     }
 
     /// "Line Up by Corners", and "Tap Corners Again".
     func lineUpByCorners() {
+        // Never under Find the Room's map read: the map's run would start on top of the corners' (second review, minor 2).
+        guard CornerLineUpTexts.mayStartTheCorners(mapIsBeingRead: isStartingTheSearchAgain) else {
+            logFrame("corner line up: not started, the saved map is being read")
+            return
+        }
         guard frameSource.beginLineUpByCorners(roomID: roomID) else {
             logFrame("corner line up: the camera could not start afresh")
             return
@@ -45,14 +52,16 @@ extension AnnotateModel {
     /// "Find the Room": the same visit starts from the saved map once more.
     func findTheRoomAgain() async {
         guard !isStartingTheSearchAgain else { return }
-        cornerLineUp = nil
         logFrame("corner line up: the person went back to finding the room")
         // Busy until the session runs from the map, so no check starts by itself during the read (review should-fix 1).
+        // The corner banner stays meanwhile (its taps are ignored), so the search's offer and its clock don't flash
+        // up, and it goes only once the map's run has started (second review, minor 2).
         isStartingTheSearchAgain = true
         let started = await frameSource.findTheRoomAgain(projectID: projectID, roomID: roomID)
         isStartingTheSearchAgain = false
         logFrame("come back started again=\(started)")
         guard started else { return }
+        cornerLineUp = nil
         roomFinding = RoomFinding()
     }
 
@@ -97,7 +106,7 @@ extension AnnotateModel {
 
     /// A tap on the camera view while lining up. `viewPoint` is in the view's points.
     func tapCorner(viewPoint: CGPoint, viewportSize: CGSize, orientation: UIInterfaceOrientation) {
-        guard var state = cornerLineUp, state.phase.takesATap else { return }
+        guard var state = cornerLineUp, state.phase.takesATap, !isStartingTheSearchAgain else { return }
         guard let tap = frameSource.cornerTap(viewPoint: viewPoint, viewportSize: viewportSize, orientation: orientation),
               tap.floorHeight != nil else {
             state.phase = .refused(.noFloorReading)
@@ -134,7 +143,8 @@ extension AnnotateModel {
         AppLog.record("annotate", CornerLineUp.recordLine(outcome, tapsApartMeters: apart, wallSamples: samples.filter { $0.isOnVerticalSurface == true }.count))
         switch outcome {
         case .linedUp(let correction, _, _, _, _):
-            guard cornerLineUp?.phase == .liningUp else { return }
+            // Find the Room tapped meanwhile: the map's run replaces the corners' run.
+            guard cornerLineUp?.phase == .liningUp, !isStartingTheSearchAgain else { return }
             // The corners fit; the session wasn't ready to move the origin at that moment (review minor 5).
             if !frameSource.applyCornerLineUp(correction, roomID: roomID) {
                 refuseCorners(CornerLineUp.refusalWhenTheSessionIsNotReady, line: "corner line up: the corners fit, the session was not ready to move the origin")
