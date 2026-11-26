@@ -71,6 +71,27 @@ final class RoomFindingUITests: XCTestCase {
         waitForReadout("events", "openReview")
     }
 
+    /// Task 110: when the stand-in hasn't found the room after 15 s (here 60 s), the screen adds one quiet question
+    /// with its button, and after 180 s only the ways out stay.
+    func testWhileTheStandInSearchesTheScreenOffersToLineUpByCornersUntilItGivesUp() {
+        element("harness.comeBack").tap()
+        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
+        XCTAssertFalse(element("annotate.cornerOffer").exists, "no offer at the start")
+
+        element("harness.findingPlus60").tap()
+        waitForLine("The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead.")
+        XCTAssertTrue(element("annotate.cornerOffer").waitUntilExists(timeout: 5))
+        XCTAssertEqual(element("annotate.cornerOffer").label, "Can't find the room yet? Tap two of its corners to line it up.")
+        XCTAssertEqual(element("annotate.cornerOffer.lineUp").label, "Line Up by Corners")
+
+        element("annotate.findingRoom.keepLooking").tap()
+        element("harness.findingPlus60").tap()
+        element("harness.findingPlus60").tap()
+        waitForLine("The iPad couldn't find this room. Place in Review in 3D, or scan the room again.")
+        XCTAssertFalse(element("annotate.cornerOffer").exists, "after 180 s only the ways out")
+        XCTAssertFalse(element("annotate.cornerOffer.lineUp").exists)
+    }
+
     func testWhenTheStandInFindsTheRoomPlacingOpensAndTheSamplerSaysItWasPlacedAfterComingBack() {
         element("harness.comeBack").tap()
         waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
