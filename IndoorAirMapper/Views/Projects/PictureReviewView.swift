@@ -7,7 +7,8 @@ import IndoorAirMapperCore
 /// The owner, 2026-10-27: no picture with people in it goes to the lab; 2026-10-31: nor one with
 /// someone's information. The room's pictures that nobody has looked at yet, in a grid; the checks
 /// on the iPad have already marked the ones with people or readable text as "Stays on this iPad"
-/// (the screen doesn't say why). A tap changes a mark. A larger preview is available for each picture.
+/// (the screen doesn't say why), and task 107 (the owner, 2026-11-25) marks every other picture to upload, also one
+/// whose checks haven't finished. A tap changes a mark. A larger preview is available for each picture.
 /// Done saves the marks for the whole grid.
 struct PictureReviewView: View {
     let directory: URL
@@ -27,8 +28,8 @@ struct PictureReviewView: View {
     @State private var timeIsUp = false
     @State private var checkEnded = false
     @State private var checking: Task<Void, Never>?
-    /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Only
-    /// these, and the marks of finished checks, become decisions at Done.
+    /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Done
+    /// saves these as the person's own choice, and every other picture by its default mark (task 107).
     @State private var tapped: Set<String> = []
     /// Review E: tapped before their checks answered, so a hold that comes later shows on the grid before Done.
     @State private var tappedBeforeAnAnswer: Set<String> = []
@@ -51,7 +52,7 @@ struct PictureReviewView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     if didReachCheckLimit {
-                        Label(PictureReviewText.incompleteChecks, systemImage: "info.circle")
+                        Label(PictureReviewText.incompleteChecks(sendingToLab: sendingToLab), systemImage: "info.circle")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("pictureReview.incompleteChecks")
@@ -116,7 +117,7 @@ struct PictureReviewView: View {
             }
             .task { await load() }
             // Task 88: the 5 seconds count from the listing, and the checks go on after them: their answers keep
-            // coming into the grid, and what they haven't finished shows as staying. Task 102 (Eli, build 97: "if it
+            // coming into the grid, and what they haven't finished shows as marked to upload (task 107). Task 102 (Eli, build 97: "if it
             // doesn't load in 5 seconds then timeout and fail"): these are the only 5 seconds; nothing counts as not
             // checked before Review Pictures opens.
             .task(id: hasListedPictures) {
@@ -154,7 +155,8 @@ struct PictureReviewView: View {
     }
 
     private func mark(for picture: ReviewPicture) -> PictureDecision {
-        // Task 88: a picture without an answer of the checks stays here until the person allows it.
+        // Task 107: a picture without an answer of the checks is marked to upload until a check flags it or the person
+        // keeps it on this iPad.
         marks[picture.sha256] ?? PictureReview.markWithoutAnAnswer
     }
 
@@ -179,7 +181,7 @@ struct PictureReviewView: View {
         marks = cached
         hasListedPictures = true
         // Task 88 (bughunt item 1): the screen's own check runs even when the 5 seconds passed during the listing (no
-        // `guard isLooking` here any more). What no check could read this launch stays, with no second try.
+        // `guard isLooking` here any more). What no check could read this launch gets its mark with no second try.
         let couldNotCheck = environment.picturePrecheck.failed
         checking = Task { @MainActor in
             _ = await PictureReview.firstMarks(
@@ -266,8 +268,8 @@ struct PictureReviewView: View {
         updateNotice(book: book)
     }
 
-    /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps and the marks of finished checks,
-    /// read from the newest book. A picture no check finished for and nobody tapped stays undecided and waits.
+    /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps, and for every other picture its
+    /// default mark from the newest book (task 107: to upload unless a check flagged it).
     private func finish() {
         let done = PictureReview.done(tiles: tiles.map(\.sha256), shown: Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) }),
                                       tapped: tapped, book: SyncPeopleBook.load(fromDirectory: directory))

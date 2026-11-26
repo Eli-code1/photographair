@@ -139,10 +139,10 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertFalse(PicturePrecheckRule.hasItsAnswer(sha256: "d", book: book), "the people check is still missing")
         book.decisions["e"] = .send
         XCTAssertTrue(PicturePrecheckRule.hasItsAnswer(sha256: "e", book: book))
+        // Task 107: the screen opens with a mark on every picture, an answer or not (`PictureReview.defaultMark`).
         for sha in ["a", "b", "c", "d", "e"] {
             let picture = ReviewPicture(relativePath: sha, url: URL(fileURLWithPath: "/" + sha), sha256: sha, kind: .photo, turnDegrees: 0)
-            XCTAssertEqual(PicturePrecheckRule.hasItsAnswer(sha256: sha, book: book), PictureReview.cachedMarks(for: [picture], book: book)[sha] != nil,
-                           "the same pictures as the marks the screen opens with: \(sha)")
+            XCTAssertNotNil(PictureReview.cachedMarks(for: [picture], book: book)[sha], sha)
         }
     }
 
@@ -219,7 +219,7 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertEqual(marks[hash("wall", in: directory)], .send)
         XCTAssertEqual(marks[hash("person", in: directory)], .stays)
         XCTAssertEqual(marks[hash("sign", in: directory)], .stays)
-        XCTAssertEqual(marks[hash("broken", in: directory)], .stays)
+        XCTAssertEqual(marks[hash("broken", in: directory)], .send, "task 107: no check could read it, so it is marked to upload")
     }
 
     /// Task 88: the entries to Review Pictures count down while the look ahead works, so it says each picture it looked at.

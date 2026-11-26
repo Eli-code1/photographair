@@ -17,9 +17,11 @@ final class OlderPeopleCheckTests: XCTestCase {
         let book = try JSONCoding.decoder().decode(SyncPeopleBook.self, from: older)
         XCTAssertNil(book.verdicts["waits"], "looked at again by today's check")
         XCTAssertNil(book.verdicts["held"], "Apple's person outline held plain walls: looked at again")
-        XCTAssertNil(book.verdicts["sent"], "a send nobody tapped goes only after today's check")
+        XCTAssertNil(book.verdicts["sent"], "a send nobody tapped is looked at again by today's check")
         XCTAssertEqual(book.decisions["sent"], .send)
-        XCTAssertFalse(book.lets(sha256: "sent"))
+        // Task 107: nothing flagged it, so it may go meanwhile; today's check still looks and a flag holds it.
+        XCTAssertTrue(book.lets(sha256: "sent"))
+        XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "sent", book: book))
         XCTAssertEqual(book.verdicts["kept"], .noPeople, "a stay never goes; its answer stays")
         XCTAssertEqual(book.peopleCheckModel, SyncPeopleBook.currentPeopleCheckModel)
         XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "waits", book: book))

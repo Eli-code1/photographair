@@ -11,8 +11,14 @@ public enum PictureReviewText {
     public static let screenHint = "Look through the grid. Tap a picture to keep it on this iPad if it shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information."
     public static let looking = "Looking through the pictures"
     public static let loadingPictures = "Loading pictures"
-    /// Task 88: what the iPad didn't finish stays here (`PictureReview.markWithoutAnAnswer`).
-    public static let incompleteChecks = "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look."
+    /// Task 88: the notice over the grid when the iPad didn't finish checking. Task 107: those pictures are marked to
+    /// upload (`PictureReview.markWithoutAnAnswer`), so it says so and how to keep one on this iPad.
+    public static func incompleteChecks(sendingToLab: Bool) -> String {
+        sendingToLab
+            ? "The iPad didn't finish checking some pictures for people or text, so they're marked for upload to LabKey. Tap any that show someone or their information to keep them on this iPad."
+            : "The iPad didn't finish checking some pictures for people or text, so they're allowed to share. Tap any that show someone or their information to keep them on this iPad."
+    }
+    static var incompleteChecksTexts: [String] { [incompleteChecks(sendingToLab: true), incompleteChecks(sendingToLab: false)] }
     public static let confirmUpload = "Done approves every picture marked for upload to LabKey."
     /// Task 94 (code audit SYNC-11): the same approval lets a picture upload to LabKey once uploads are on, so it says so.
     /// Task 102 (Eli): "is uploaded to the lab later", never "goes to the lab later".
@@ -65,7 +71,7 @@ public enum PictureReviewText {
 
     public static var allTexts: [String] {
         [cardTitle(sendingToLab: true), cardTitle(sendingToLab: false), cardButton, screenTitle, screenHint,
-         looking, loadingPictures, incompleteChecks, confirmUpload, confirmSharing,
+         looking, loadingPictures] + incompleteChecksTexts + [confirmUpload, confirmSharing,
          staysBadge, uploadLabel, shareLabel, doneButton, laterButton,
          cardDetail(waiting: 1), cardDetail(waiting: 36), tally(stays: 1, approved: 1, sendingToLab: true), tally(stays: 4, approved: 32, sendingToLab: true),
          tally(stays: 4, approved: 32, sendingToLab: false), openPreview, previewTitle, closePreview, keepPicture,
