@@ -66,10 +66,12 @@ struct LiveTopsRoom {
     }
 
     /// Runs the camera screen's looks for `seconds`, ten a second, with the camera at `camera` and every ray met by
-    /// `surfaces`. Returns whether any look happened.
+    /// `surfaces`. Returns how many looks happened. With `castsStraightDown` false every ray straight down meets
+    /// nothing, so only the camera's rays read.
     @discardableResult
     static func look(_ live: inout MonitorSpotLiveTops, from camera: SIMD3<Float>, at surfaces: [Surface],
-                     start: TimeInterval, seconds: TimeInterval, inView: (SIMD3<Float>) -> Bool = { _ in true }) -> Int {
+                     start: TimeInterval, seconds: TimeInterval, inView: (SIMD3<Float>) -> Bool = { _ in true },
+                     castsStraightDown: Bool = true) -> Int {
         var looks = 0
         var now = start
         while now < start + seconds - 1e-9 {
@@ -78,7 +80,9 @@ struct LiveTopsRoom {
                 let hit = live.reading(for: probe, inView: inView) { ray in
                     switch ray {
                     case .fromTheCamera(let point): return cast(from: camera, toward: point, surfaces: surfaces)
-                    case .straightDown(let origin): return cast(from: origin, toward: origin - SIMD3(0, 1, 0), surfaces: surfaces)
+                    case .straightDown(let origin):
+                        guard castsStraightDown else { return nil }
+                        return cast(from: origin, toward: origin - SIMD3(0, 1, 0), surfaces: surfaces)
                     }
                 }
                 live.probed(probe, hit: hit, inView: inView(probe.point), at: now)

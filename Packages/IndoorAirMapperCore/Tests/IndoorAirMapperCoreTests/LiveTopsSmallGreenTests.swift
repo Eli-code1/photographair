@@ -33,12 +33,44 @@ final class LiveTopsSmallGreenTests: XCTestCase {
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let boxY = floorY + 0.9
         let counterY = boxY + 0.09
-        // Only a small strip of the real top through the marked spot's middle reads (one place), so it never agrees
-        // at three.
+        // Third round m-1: only two strips of the real top read, at the marked spot's two ends 16 cm apart, so they
+        // never agree at three places but do agree at two far enough apart.
         let camera = SIMD3<Float>(marked.x, boxY + 0.8, 1.0)
-        let strip = LiveTopsRoom.Surface(y: counterY, x: (marked.x - 0.03)...(marked.x + 0.03), z: 0.2...0.4)
-        LiveTopsRoom.look(&live, from: camera, at: [strip], start: 0, seconds: 10)
+        let across = (marked.z - 0.02)...(marked.z + 0.02)
+        let strips = [LiveTopsRoom.Surface(y: counterY, x: (marked.x - 0.1)...(marked.x - 0.06), z: across),
+                      LiveTopsRoom.Surface(y: counterY, x: (marked.x + 0.06)...(marked.x + 0.1), z: across)]
+        LiveTopsRoom.look(&live, from: camera, at: strips, start: 0, seconds: 10)
         guard case .onTheBox(let y) = live.state(of: shelf.id) else { return XCTFail("falls back after 8 s close by") }
         XCTAssertEqual(y, counterY, accuracy: 0.004, "on the real top it saw, not 9 cm under it")
+    }
+
+    func testOneThingReadOverTheGreenDoesNotLiftTheFallback() throws {
+        // Third round m-1: a 4 cm stack of magazines, 12 cm across, on a glass top reads at one place only; the green
+        // stays on the box.
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let geometry = try LiveTopsRoom.room([table])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let box = try XCTUnwrap(spots.patches.first { $0.objectID == table.id }).topY
+        let middle = MonitorSpotLiveTops.spread(spots.patches.filter { $0.objectID == table.id }.flatMap(\.points), count: 1)[0]
+        let magazines = LiveTopsRoom.Surface(y: box + 0.04, x: (middle.x - 0.06)...(middle.x + 0.06), z: (middle.z - 0.06)...(middle.z + 0.06))
+        LiveTopsRoom.look(&live, from: SIMD3(1.5, floorY + 1.4, 0.6), at: [magazines], start: 0, seconds: 10)
+        XCTAssertEqual(live.state(of: table.id), .onTheBox(y: box), "one place can't set a height")
+    }
+
+    func testTheLiftedRayAloneFindsTheCounterOverANarrowSpot() throws {
+        // Third round m-6: with every ray straight down meeting nothing, only the camera's ray to the green lifted to
+        // the height the first one met can read the counter.
+        let shelf = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.3, width: 1, depth: 0.08, height: 0.9)
+        let geometry = try LiveTopsRoom.room([shelf])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let boxY = floorY + 0.9
+        let counterY = boxY + 0.09
+        let camera = SIMD3<Float>(1.5, boxY + 1.0, 1.3)
+        LiveTopsRoom.look(&live, from: camera, at: [LiveTopsRoom.Surface(y: counterY, x: 1.0...2.0, z: 0.2...0.4)], start: 0, seconds: 10,
+                          castsStraightDown: false)
+        guard case .found(let y) = live.state(of: shelf.id) else { return XCTFail("found by the lifted ray") }
+        XCTAssertEqual(y, counterY, accuracy: 1e-4)
     }
 }

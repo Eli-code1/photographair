@@ -80,4 +80,56 @@ final class LiveTopsTwoLevelTests: XCTestCase {
                        "the spot over the riser stands on the desk, not on the riser")
         XCTAssertFalse(isDrawn(live.shown(spots), at: SIMD3(1.45, riserY, 1.7)))
     }
+
+    // MARK: - Third round SF-1 and m-2: a box top between two levels
+
+    func testAnIslandWhoseBoxTopLiesNearerTheCounterStillKeepsTheBar() throws {
+        // The box top 9 cm under the bar (the vanity's error), so 6 cm over the counter.
+        let island = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.8, depth: 0.9, height: 0.96)
+        let geometry = try LiveTopsRoom.room([island])
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        XCTAssertTrue(zones.spots.patches.contains { $0.objectID == island.id }, "the island has green")
+        var live = MonitorSpotLiveTops(spots: zones.spots, geometry: geometry)
+        let barY = floorY + 1.05
+        let counterY = floorY + 0.90
+        for x: Float in [0.9, 1.5, 2.1] { live.read(SIMD3(x, barY, 1.8), normal: up) }
+        for x: Float in [0.9, 1.5, 2.1] { live.read(SIMD3(x, counterY, 1.3), normal: up) }
+        XCTAssertEqual(live.spot(for: try target(zones.spots, id: island.id, at: 1.5, 1.85)).y, barY, accuracy: 0.004,
+                       "the bar keeps its own level")
+        XCTAssertEqual(live.spot(for: try target(zones.spots, id: island.id, at: 1.5, 1.2)).y, counterY, accuracy: 0.004)
+        let shown = live.shown(zones.spots)
+        XCTAssertTrue(isDrawn(shown, at: SIMD3(1.5, barY, 1.85)))
+        XCTAssertFalse(isDrawn(shown, at: SIMD3(1.5, counterY, 1.85)), "not 15 cm inside the bar")
+    }
+
+    func testADeskWhoseBoxTopLiesNearerItsReturnStillKeepsTheDesk() throws {
+        // Desk 0.76 m, return 0.70 m, the box top at 0.72 m: 2 cm over the return, 4 cm under the desk.
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.4, depth: 0.6, height: 0.72)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.76
+        let returnY = floorY + 0.70
+        for (x, z) in [(0.9, 1.3), (1.2, 1.7), (1.5, 1.3)] as [(Float, Float)] { live.read(SIMD3(x, deskY, z), normal: up) }
+        for (x, z) in [(1.85, 1.3), (2.1, 1.5), (1.85, 1.7)] as [(Float, Float)] { live.read(SIMD3(x, returnY, z), normal: up) }
+        XCTAssertEqual(live.spot(for: try target(spots, id: desk.id, at: 1.2, 1.5)).y, deskY, accuracy: 0.004,
+                       "Place Here on the desk stores the desk, not 6 cm inside it")
+        XCTAssertEqual(live.spot(for: try target(spots, id: desk.id, at: 2.0, 1.5)).y, returnY, accuracy: 0.004)
+        XCTAssertTrue(isDrawn(live.shown(spots), at: SIMD3(1.2, deskY, 1.5)))
+    }
+
+    func testADeskBetweenTwoRisersOfOneHeightStaysADesk() throws {
+        // The box is drawn round the two risers at the desk's ends (12 cm over the desk); the desk reads between them.
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.87)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.75
+        let riserY = deskY + 0.12
+        for (x, z) in [(1.22, 1.62), (1.55, 1.7), (1.88, 1.6)] as [(Float, Float)] { live.read(SIMD3(x, deskY, z), normal: up) }
+        for (x, z) in [(0.97, 1.6), (1.1, 1.75), (2.0, 1.65)] as [(Float, Float)] { live.read(SIMD3(x, riserY, z), normal: up) }
+        XCTAssertEqual(live.spot(for: try target(spots, id: desk.id, at: 1.5, 1.4)).y, deskY, accuracy: 0.004,
+                       "the desk between the risers is no hole")
+        XCTAssertFalse(isDrawn(live.shown(spots), at: SIMD3(1.5, riserY, 1.4)), "not floating at the risers' height")
+    }
 }

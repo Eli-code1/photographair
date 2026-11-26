@@ -39,4 +39,20 @@ final class LiveTopsBasinTests: XCTestCase {
         for z: Float in [0.3, 0.5, 0.75] { live.read(SIMD3(1.73, counterY, z), normal: up) }
         XCTAssertEqual(live.state(of: vanity.id), .found(y: counterY), "the counter by the sink is no basin")
     }
+
+    func testABasinTheScanMissedUnderABoxNineCentimetresLowIsStillAHole() throws {
+        // Third round SF-1: the box top 9 cm under the counter, the basin 15 cm under it, so 6 cm under the box.
+        let vanity = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.525, width: 0.9, depth: 0.55, height: 0.76)
+        let geometry = try LiveTopsRoom.room([vanity])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let counterY = floorY + 0.85
+        let basinY = counterY - 0.15
+        for (x, z) in [(1.15, 0.4), (1.4, 0.45), (1.25, 0.65)] as [(Float, Float)] { live.read(SIMD3(x, basinY, z), normal: up) }
+        for (x, z) in [(1.08, 0.5), (1.6, 0.5), (1.9, 0.4)] as [(Float, Float)] { live.read(SIMD3(x, counterY, z), normal: up) }
+        var spot = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == vanity.id })
+        spot.position = SIMD3(1.3, spot.position.y, 0.55)
+        XCTAssertEqual(live.spot(for: spot).y, counterY, accuracy: 0.004, "the counter, not the basin")
+        XCTAssertEqual(live.state(of: vanity.id).drawnY ?? 0, counterY, accuracy: 0.004)
+    }
 }

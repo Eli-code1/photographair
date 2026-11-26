@@ -34,4 +34,50 @@ final class LiveTopsFallbackTests: XCTestCase {
         LiveTopsRoom.look(&live, from: close, at: [LiveTopsRoom.Surface(y: realY, x: 0.9...2.1, z: 1.2...1.8)], start: 9, seconds: 6)
         XCTAssertEqual(live.state(of: desk.id).drawnY ?? 0, realY, accuracy: 0.004)
     }
+
+    // MARK: - Third round
+
+    func testALongGlassTableSeenFromOneEndFallsBackToItsBox() throws {
+        // SF-3: a 2.4 m glass dining table, the person at one end looking along it. Its far half is over 2 m away.
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 2.4, depth: 0.8, height: 0.75)
+        let geometry = try LiveTopsRoom.room([table])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let box = try XCTUnwrap(spots.patches.first { $0.objectID == table.id }).topY
+        let atOneEnd = SIMD3<Float>(0.1, floorY + 1.4, 1.5)
+        LiveTopsRoom.look(&live, from: atOneEnd, at: [], start: 0, seconds: 9)
+        XCTAssertEqual(live.state(of: table.id), .onTheBox(y: box), "close to its near end for 8 s: on its box")
+    }
+
+    func testFromTheDoorwayTheLooksStopAfterAWhileAndStartAgainUpClose() throws {
+        // m-3: the raycasts for a top seen only from afar end after a bounded time.
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let doorway = SIMD3<Float>(1.5, floorY + 1.4, -3.5)
+        XCTAssertGreaterThan(LiveTopsRoom.look(&live, from: doorway, at: [], start: 0, seconds: 10), 0)
+        XCTAssertEqual(LiveTopsRoom.look(&live, from: doorway, at: [], start: 10, seconds: 10), 0, "no more raycasts from afar")
+        XCTAssertTrue(live.isSettled(from: doorway, inView: { _ in true }), "nor the aim's raycast for it")
+        XCTAssertEqual(live.state(of: desk.id), .looking)
+        let close = SIMD3<Float>(1.5, floorY + 1.4, 0.6)
+        XCTAssertFalse(live.isSettled(from: close, inView: { _ in true }))
+        XCTAssertGreaterThan(LiveTopsRoom.look(&live, from: close, at: [], start: 20, seconds: 1), 0, "looked at again up close")
+    }
+
+    func testTheEightSecondsDoNotSlowDownWithManyTopsInView() throws {
+        // m-4: eight glass side tables round the person, every one within 2 m and on the screen.
+        var tables: [RoomObject] = []
+        for (x, z) in [(0.6, 0.6), (1.5, 0.6), (2.4, 0.6), (0.6, 1.5), (2.4, 1.5), (0.6, 2.4), (1.5, 2.4), (2.4, 2.4)] as [(Float, Float)] {
+            tables.append(try LiveTopsRoom.standing("table", x: x, z: z, width: 0.5, depth: 0.5, height: 0.75))
+        }
+        let geometry = try LiveTopsRoom.room(tables)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        XCTAssertGreaterThanOrEqual(live.objectIDs.count, 6, "most tables have green")
+        LiveTopsRoom.look(&live, from: SIMD3(1.5, floorY + 1.4, 1.5), at: [], start: 0, seconds: 10)
+        for id in live.objectIDs {
+            guard case .onTheBox = live.state(of: id) else { return XCTFail("every table on its box within about 8 s, not 16") }
+        }
+    }
 }

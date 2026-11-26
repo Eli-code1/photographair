@@ -2,23 +2,54 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Second review of task 108, m-new-2: Place Here on the spot stores where the see-through sensor stands, also while
-/// the top is still looked for (the grey sensor on the box) or drawn on its box.
+/// Second review of task 108, m-new-2, and its third round SF-5: Place Here on the spot stores the real height the ray
+/// straight down met whenever it lies within the range the live tops look in, never the box height over a real
+/// reading. A found top stores its level (the ring's height); a top drawn on its box never stores a height under a real
+/// surface the ray met, nor the shelf seen through a glass top under the box.
 final class LiveTopsPlaceHereTests: XCTestCase {
     private let floorY = LiveTopsRoom.floorY
+    private let up = LiveTopsRoom.up
 
-    func testPlaceHereOnATopStillLookedForOrOnItsBoxStoresTheSensorsHeight() throws {
+    func testPlaceHereWhileTheTopIsStillLookedForStoresTheRealHeightTheRayMet() throws {
+        // The owner's vanity: the box 9 cm under the real counter, Place Here before the counter is agreed.
+        let vanity = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.525, width: 0.9, depth: 0.55, height: 0.76)
+        let geometry = try LiveTopsRoom.room([vanity])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == vanity.id })
+        let live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        XCTAssertEqual(live.state(of: vanity.id), .looking)
+        let counter = target.position + SIMD3(0, 0.09, 0)
+        XCTAssertEqual(live.placeHere(counter, on: target).y, counter.y, accuracy: 1e-5, "the real counter, not 9 cm inside it")
+        XCTAssertEqual(live.placeHere(counter, on: target).x, counter.x)
+        let farUnder = target.position - SIMD3(0, 0.5, 0)
+        XCTAssertEqual(live.placeHere(farUnder, on: target).y, live.spot(for: target).y, accuracy: 1e-5,
+                       "a hit outside the range the tops are looked for in is no top")
+    }
+
+    func testPlaceHereOnATopOnItsBoxNeverStoresUnderARealSurface() throws {
         let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
         let geometry = try LiveTopsRoom.room([desk])
         let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
         let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
-        // A book on the spot: the ray straight down meets it 7 cm over the box.
-        let book = target.position + SIMD3(0, 0.07, 0)
-        XCTAssertEqual(live.placeHere(book, on: target).y, live.spot(for: target).y, accuracy: 1e-5, "still looked for")
         LiveTopsRoom.look(&live, from: SIMD3(1.5, floorY + 1.4, 0.6), at: [], start: 0, seconds: 9)
-        guard case .onTheBox = live.state(of: desk.id) else { return XCTFail("on its box") }
-        XCTAssertEqual(live.placeHere(book, on: target).y, live.spot(for: target).y, accuracy: 1e-5, "on its box")
-        XCTAssertEqual(live.placeHere(book, on: target).x, book.x)
+        guard case .onTheBox(let box) = live.state(of: desk.id) else { return XCTFail("on its box") }
+        let book = target.position + SIMD3(0, 0.07, 0)
+        XCTAssertEqual(live.placeHere(book, on: target).y, book.y, accuracy: 1e-5, "on the book the sensor stands on")
+        let shelfUnderTheGlass = target.position - SIMD3(0, 0.14, 0)
+        XCTAssertEqual(live.placeHere(shelfUnderTheGlass, on: target).y, box, accuracy: 1e-5, "the glass, not the shelf seen through it")
+    }
+
+    func testPlaceHereOnAFoundTopStoresItsLevel() throws {
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.78
+        for (x, z) in [(1.0, 1.3), (1.3, 1.7), (1.9, 1.35)] as [(Float, Float)] { live.read(SIMD3(x, deskY, z), normal: up) }
+        let onTheDesk = SIMD3(target.position.x, deskY + 0.004, target.position.z)
+        XCTAssertEqual(live.placeHere(onTheDesk, on: target).y, live.spot(for: target).y, accuracy: 1e-5, "the ring's height")
+        XCTAssertEqual(live.spot(for: target).y, deskY, accuracy: 0.004)
     }
 }

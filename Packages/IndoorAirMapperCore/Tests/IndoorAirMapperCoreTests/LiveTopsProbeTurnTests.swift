@@ -56,4 +56,27 @@ final class LiveTopsProbeTurnTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(deskLooks, 5, "every other look goes to the found desk")
     }
+
+    func testAReturnThatComesIntoViewAfterTheDeskWasReadGetsItsOwnLevel() throws {
+        // Third round SF-2: the person faces the main desk first; its lower return at the right is off the screen.
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.4, depth: 0.6, height: 0.76)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.76
+        let returnY = floorY + 0.70
+        let surfaces = [LiveTopsRoom.Surface(y: deskY, x: 0.8...1.75, z: 1.2...1.8),
+                        LiveTopsRoom.Surface(y: returnY, x: 1.75...2.2, z: 1.2...1.8)]
+        let facingTheDesk = SIMD3<Float>(1.2, floorY + 1.4, 0.7)
+        let onlyTheDesk: (SIMD3<Float>) -> Bool = { $0.x < 1.7 }
+        LiveTopsRoom.look(&live, from: facingTheDesk, at: surfaces, start: 0, seconds: 5, inView: onlyTheDesk)
+        XCTAssertEqual(live.state(of: desk.id).drawnY ?? 0, deskY, accuracy: 0.004)
+        XCTAssertTrue(live.isSettled(from: facingTheDesk, inView: onlyTheDesk), "the part in view is read through")
+        XCTAssertFalse(live.isSettled, "the return's part still waits for its looks")
+        // The person turns to the return.
+        LiveTopsRoom.look(&live, from: SIMD3(1.9, floorY + 1.4, 0.8), at: surfaces, start: 5, seconds: 5)
+        var onTheReturn = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == desk.id })
+        onTheReturn.position = SIMD3(2.05, onTheReturn.position.y, 1.5)
+        XCTAssertEqual(live.spot(for: onTheReturn).y, returnY, accuracy: 0.004, "the return's green lies on the return, not 6 cm over it")
+    }
 }
