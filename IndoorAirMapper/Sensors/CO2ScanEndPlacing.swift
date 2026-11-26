@@ -42,9 +42,9 @@ enum CO2ScanEndPlacing {
     /// Place Here on the screen opened from the Room Scanned screen: the spot waits in `co2-sensor-spot.json` for the
     /// room's next reading. Returns false when it couldn't be saved (the flight recorder says why). Review of task 111:
     /// the file is written beside the store, so `roomChanged` tells sync after a save.
-    @discardableResult
+    @discardableResult @MainActor
     static func saveSpot(_ position: CodableVector3, store: any ProjectStoring, projectID: UUID, roomID: UUID, now: Date = Date(),
-                         roomChanged: @MainActor () -> Void) async -> Bool {
+                         roomChanged: () -> Void) async -> Bool {
         guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else {
             AppLog.record("sensor", "co2 sensor spot from the scan not saved room=\(roomID.uuidString): the store keeps no files")
             return false
@@ -57,7 +57,7 @@ enum CO2ScanEndPlacing {
         do {
             try spot.save(to: directory)
             AppLog.record("sensor", "co2 sensor spot from the scan saved room=\(roomID.uuidString) x=\(position.x) y=\(position.y) z=\(position.z)")
-            await roomChanged()
+            roomChanged()
             return true
         } catch {
             AppLog.record("sensor", "co2-sensor-spot.json not saved room=\(roomID.uuidString): \(error.localizedDescription)")
