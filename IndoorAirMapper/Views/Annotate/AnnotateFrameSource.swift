@@ -56,6 +56,21 @@ protocol AnnotateFrameSource: AnyObject {
     /// For the offer to scan. A file that can't be read counts as nothing here: the scan flow itself
     /// refuses then.
     func co2Sessions(projectID: UUID, roomID: UUID) async -> [CO2Session]
+
+    // Task 110: lining the room up by two corners when the saved map hasn't found it.
+    /// Starts the camera afresh without the map (`ARSessionManager.beginLineUpByCorners`). False when it can't.
+    func beginLineUpByCorners(roomID: UUID) -> Bool
+    /// Find the Room after Line Up by Corners: the same visit starts from the saved map once more. False when it can't.
+    func findTheRoomAgain(projectID: UUID, roomID: UUID) async -> Bool
+    var isLiningUpByCorners: Bool { get }
+    /// Depth samples of what the camera sees now, in the numbers of the session without the map.
+    func lineUpSamples() -> DepthSampleBatch
+    func cornerTap(viewPoint: CGPoint, viewportSize: CGSize, orientation: UIInterfaceOrientation) -> CornerTap?
+    /// Moves the origin by `correction` and sets the marker on it; from there it is a come back whose room was found.
+    func applyCornerLineUp(_ correction: FrameCorrection, roomID: UUID) -> Bool
+    /// What the come back measured so far (the self test, the drive, the recorder).
+    var comeBackMeasures: ComeBackMeasures { get }
+    func noteCornerUse(_ use: ComeBackMeasures.CornerUse)
 }
 
 /// One look at the search for the room (task 53).
@@ -84,6 +99,14 @@ extension AnnotateFrameSource {
     var isTrackingNormal: Bool { false }
     var failedPositionChecks: Int { 0 }
     func co2Sessions(projectID: UUID, roomID: UUID) async -> [CO2Session] { [] }
+    func beginLineUpByCorners(roomID: UUID) -> Bool { false }
+    func findTheRoomAgain(projectID: UUID, roomID: UUID) async -> Bool { false }
+    var isLiningUpByCorners: Bool { false }
+    func lineUpSamples() -> DepthSampleBatch { DepthSampleBatch(status: .notAllowed, samples: []) }
+    func cornerTap(viewPoint: CGPoint, viewportSize: CGSize, orientation: UIInterfaceOrientation) -> CornerTap? { nil }
+    func applyCornerLineUp(_ correction: FrameCorrection, roomID: UUID) -> Bool { false }
+    var comeBackMeasures: ComeBackMeasures { ComeBackMeasures() }
+    func noteCornerUse(_ use: ComeBackMeasures.CornerUse) {}
 
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
@@ -109,7 +132,7 @@ extension AnnotateFrameSource {
 final class SessionManagerFrameSource: AnnotateFrameSource {
     static let checkingMessage = "Checking the iPad's position in the room. Look around slowly at the walls and the floor."
 
-    private let environment: AppEnvironment
+    let environment: AppEnvironment
     private var sessionManager: ARSessionManager { environment.arSessionManager }
 
     var frameGeneration: FrameGenerationState { sessionManager.frameGeneration }

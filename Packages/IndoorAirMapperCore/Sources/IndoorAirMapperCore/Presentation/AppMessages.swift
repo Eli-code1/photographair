@@ -181,6 +181,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Review 2 of task 101 (minor 4): the placement advisor's line under Suggested Spots on Review, and the notes and
     // fixed sentences of a suggested spot.
     case reviewPlacementSummary, reviewPlacementSpotNotes
+    // Task 110: lining the room up by two of its corners when the saved map hasn't found it.
+    case annotateCornerOffer, annotateTapTheCorners, annotateCornersAgain, annotateCornersNotPossible, annotateCornersCheckFailed
 
     public var kind: MessageKind {
         switch self {
@@ -236,6 +238,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanMapNeedsALook, .annotateNothingToMeasureInAim:
             return .shouldKnow
         case .annotateRoomNotFoundYet, .annotateRoomNotFound:
+            return .shouldKnow
+        // Task 110: a question with a button, then what to tap, as plain lines; a refusal says what to do again.
+        case .annotateCornerOffer, .annotateTapTheCorners:
+            return .information
+        case .annotateCornersAgain, .annotateCornersNotPossible, .annotateCornersCheckFailed:
             return .shouldKnow
         // Task 58.
         case .captureVentOutline, .ventsDismissedDuringScan:
@@ -392,6 +399,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateNothingToMeasureInAim:
             return .annotationScreen
         case .annotateFindingTheRoom, .annotateRoomNotFoundYet, .annotateRoomNotFound:
+            return .annotationScreen
+        case .annotateCornerOffer, .annotateTapTheCorners, .annotateCornersAgain, .annotateCornersNotPossible, .annotateCornersCheckFailed:
             return .annotationScreen
         // Task 58.
         case .captureVentOutline, .captureVentBoxHint:
@@ -606,6 +615,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateFindingTheRoom: return [RoomFindingTexts.lookAround]
         case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet, RoomFindingTexts.sensorNotFoundYet]
         case .annotateRoomNotFound: return [RoomFindingTexts.notFound, RoomFindingTexts.sensorNotFound]
+        case .annotateCornerOffer: return [CornerLineUpTexts.offer]
+        case .annotateTapTheCorners: return [CornerLineUpTexts.firstCorner, CornerLineUpTexts.secondCorner, CornerLineUpTexts.gettingReady, CornerLineUpTexts.checking]
+        case .annotateCornersAgain:
+            return [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomModelUnreadable]
+                .map(CornerLineUpTexts.refused)
+        case .annotateCornersNotPossible: return [CornerLineUpTexts.refused(.roomHasTooFewCorners)]
+        case .annotateCornersCheckFailed: return [CornerLineUpTexts.checkFailed]
 
         // Task 58.
         case .captureVentOutline:
