@@ -97,33 +97,4 @@ final class ScanRulesTests: XCTestCase {
         )
     }
 
-    // MARK: - Minimum capture time
-
-    func testMinimumCaptureTimeIsTwelveSeconds() {
-        XCTAssertEqual(ScanRules.minimumCaptureSeconds, 12)
-    }
-
-    func testSecondsUntilFinishCountsDownInWholeSeconds() {
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: 0), 12)
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: 0.2), 12)
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: 1), 11)
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: 11.01), 1)
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: 12), 0)
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: 300), 0)
-    }
-
-    func testANonsenseElapsedTimeNeverAllowsFinishing() {
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: -5), 12)
-        XCTAssertEqual(ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: .nan), 12)
-    }
-
-    func testFinishIsAllowedOnlyAfterTheMinimum() {
-        XCTAssertFalse(ScanRules.isFinishAllowed(elapsedSeconds: 11.9))
-        XCTAssertTrue(ScanRules.isFinishAllowed(elapsedSeconds: 12))
-    }
-
-    func testFinishHint() {
-        XCTAssertEqual(ScanRules.finishHint(elapsedSeconds: 4), "Keep scanning: 8 s")
-        XCTAssertNil(ScanRules.finishHint(elapsedSeconds: 12))
-    }
 }

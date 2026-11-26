@@ -300,7 +300,6 @@ final class AppMessagesTests: XCTestCase {
             XCTAssertEqual(notice?.text, ScanCaptureAdvice.warning(for: problems))
         }
         XCTAssertNil(ScanCaptureAdvice.notice(for: []))
-        XCTAssertNil(ScanCaptureAdvice.notice(for: [.tooShort(secondsLeft: 3)]))
     }
 
     // MARK: - The scan completion screen

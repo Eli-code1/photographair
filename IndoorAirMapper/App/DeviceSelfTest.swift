@@ -273,9 +273,8 @@ final class DeviceSelfTest {
         let model = try await startScan(of: room)
         try await Task.sleep(for: .seconds(5))
 
+        // Task 109: no minimum time, so Finish Room is on by now (the scan isn't finished here: it's cancelled).
         emit("finishAllowedAfter5Seconds=\(model.isFinishAllowed(at: Date())) hint=\"\(model.finishHint(at: Date()) ?? "none")\"")
-        model.finish()
-        emit("finishTappedTooEarly phase=\(SelfTestText.describe(model.phase))")
         model.cancel()
         emit("scanCancelled phase=\(SelfTestText.describe(model.phase))")
         try await Task.sleep(for: .seconds(3))
@@ -387,8 +386,8 @@ final class DeviceSelfTest {
         emit("roomPlanConfiguration \(SelfTestText.describe(session.configuration))")
 
         let finishAllowed = model.isFinishAllowed(at: Date())
-        // Short captures are measured on purpose, so the minimum capture time is bypassed here.
-        model.finish(ignoringMinimumDuration: true)
+        // The self test finishes on its own schedule, so the short lock while the iPad finds its place is bypassed.
+        model.finish(ignoringTheLock: true)
         emit("roomCaptureStopped pauseARSession=false finishButtonWasEnabled=\(finishAllowed)")
         let finished = await wait(upTo: Self.processingLimitSeconds) {
             switch model.phase {

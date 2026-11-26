@@ -307,7 +307,7 @@ final class UserTextWordsTests: XCTestCase {
         XCTAssertTrue(Self.looksLikeARecordingLine(#"[isRunning=\(isRunning) frameAge=\(age)s tracking=\(tracking)]"#))
         XCTAssertTrue(Self.looksLikeARecordingLine("worldFrameState=held placementAllowed=true"))
         XCTAssertFalse(Self.looksLikeARecordingLine("Tracking quality reduced."))
-        XCTAssertFalse(Self.looksLikeARecordingLine("Keep scanning: 8 s"))
+        XCTAssertFalse(Self.looksLikeARecordingLine("Still missing: the floor."))
     }
 
     func testKeysAndNamesOfFilesAreKnownByTheirForm() {
@@ -338,8 +338,8 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testTextInsideAnInsertedValueIsRead() {
-        let texts = Self.pieces(of: #"return "Keep scanning: \(seconds) s""#).map(\.text)
-        XCTAssertEqual(texts, [#"Keep scanning: \(seconds) s"#])
+        let texts = Self.pieces(of: #"return "Still missing: \(list).""#).map(\.text)
+        XCTAssertEqual(texts, [#"Still missing: \(list)."#])
     }
 
     // MARK: - The texts of the app
@@ -434,9 +434,7 @@ final class UserTextWordsTests: XCTestCase {
     func testTheTextsThatAreBuiltWhileTheAppRunsAreCheckedToo() {
         // Texts with numbers in them, as they come out.
         var texts: [String?] = []
-        for seconds in [1, 12] {
-            texts.append(ScanCaptureAdvice.finishHint(for: [.tooShort(secondsLeft: seconds), .floorMissing, .secondWallDirectionMissing]))
-        }
+        texts.append(ScanCaptureAdvice.finishHint(for: [.floorMissing, .secondWallDirectionMissing]))
         for request in [WorldFrameTexts.Request.forTheFloor, .toLookAround] {
             texts.append(WorldFrameTexts.verifyingMessage(asking: request))
         }

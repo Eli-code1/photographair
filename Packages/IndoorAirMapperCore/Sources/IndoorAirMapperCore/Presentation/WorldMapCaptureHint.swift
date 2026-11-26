@@ -1,13 +1,16 @@
 import Foundation
 
 /// Task 53: the map that the app saves with a scan finds the room again on a later visit only
-/// when ARKit has mapped enough of it. So once the scan could be finished and the map is still
-/// weak, the capture hint says once to move a little more. It is information: it never blocks
+/// when ARKit has mapped enough of it. So once the scan has run for `earliestSeconds` and the map is
+/// still weak, the capture hint says once to move a little more. It is information: it never blocks
 /// finishing, and finishing with a weak map is fine (the map is saved anyway). It goes when the
 /// map is good, or after `longestShownSeconds`, and it does not come back.
 public struct WorldMapCaptureHint: Equatable, Sendable {
     public static let text = "Move a little more so the app can find this room again later."
     public static let longestShownSeconds: TimeInterval = 15
+    /// The hint comes no earlier than this into the scan, when the map has had a moment to grow. Until task 109 this
+    /// was the time "Finish Room" unlocked; the timer went, the time of this hint stayed.
+    public static let earliestSeconds: TimeInterval = 12
     /// Build 78: on the completion screen, while the map can still get better.
     public static let completionText = "Look around the room for a moment so the iPad can find it again later."
 
@@ -29,7 +32,7 @@ public struct WorldMapCaptureHint: Equatable, Sendable {
     public mutating func observe(status: WorldMappingStatus, elapsedSeconds: TimeInterval) {
         guard elapsedSeconds.isFinite else { return }
         mapIsGood = status.isGoodForComingBack
-        if shownSinceSeconds == nil, !mapIsGood, ScanRules.isFinishAllowed(elapsedSeconds: elapsedSeconds) {
+        if shownSinceSeconds == nil, !mapIsGood, elapsedSeconds >= Self.earliestSeconds {
             shownSinceSeconds = elapsedSeconds
         }
         if mapIsGood, shownSinceSeconds != nil {
