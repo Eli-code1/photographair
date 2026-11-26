@@ -2,8 +2,8 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Design batch B, point 2 (review D, rank 7): the room screen. The big button alone at the
-/// top, the rows under it, labelled Name and Number, no explanatory footers, one History row,
-/// no "End AR Session", no dataset counts, the line about an iPad that cannot scan once.
+/// top, the rows under it, labelled Name and Number, no explanatory footers, no History row
+/// (task 103), no "End AR Session", no dataset counts, the line about an iPad that cannot scan once.
 final class RoomScreenDesignTests: XCTestCase {
     private func layout(scanned: Bool, offers: Bool = false, lists: Bool = true) -> RoomActionsLayout {
         RoomFirstButtonRule.layout(isScanned: scanned, offersAnnotateInAR: offers, listsCandidates: lists)
@@ -26,13 +26,6 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheFormLabels() {
         XCTAssertEqual(RoomScreenText.nameLabel, "Name")
         XCTAssertEqual(RoomScreenText.numberLabel, "Number")
-        XCTAssertEqual(RoomScreenText.historyTitle, "History")
-    }
-
-    func testTheHistoryRowSaysHowManyChanges() {
-        XCTAssertEqual(RoomScreenText.historyValue(count: 0), "No changes")
-        XCTAssertEqual(RoomScreenText.historyValue(count: 1), "1 change")
-        XCTAssertEqual(RoomScreenText.historyValue(count: 3), "3 changes")
     }
 
     func testTheSessionLinesInPlainWords() {
@@ -49,12 +42,11 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheLinesAreInTheTable() {
         XCTAssertEqual(AppMessage.roomScreenLines.kind, .information)
         XCTAssertEqual(AppMessage.roomScreenLines.place, .roomScreen)
-        XCTAssertEqual(Array(AppMessage.roomScreenLines.texts.prefix(7)), ["Name", "Number", RoomScreenText.scanFirstLine, "History", "No changes", "3 changes", RoomScreenText.historyFooter])
-        // Audit CO2UI-17: then the form's headers and the History page's labels.
+        // Task 103 (the owner: "hide the history from the public view"): no History row, page or footer. Audit CO2UI-17: then
+        // the form's headers and the OK of the changes' alert.
+        XCTAssertEqual(Array(AppMessage.roomScreenLines.texts.prefix(3)), ["Name", "Number", RoomScreenText.scanFirstLine])
         XCTAssertEqual(AppMessage.roomScreenLines.texts, RoomScreenText.allTexts + RoomChangesText.pageTexts)
-        // Polish pass 2026-11-16: the History page's footer says what a person can do, with contractions or none needed.
-        XCTAssertEqual(RoomScreenText.historyFooter, "Every change of a door, a window, or the heating answer is kept for good. To correct a wrong entry, open it.")
-        XCTAssertFalse(RoomScreenText.historyFooter.contains("cannot"))
+        XCTAssertFalse(AppMessage.roomScreenLines.texts.contains("History"))
         for message in [AppMessage.roomScreenLines, .roomSessionEnded] {
             for text in message.texts {
                 for word in ["ar session", "annotat", "ar placing", "feature", "\u{2014}", "!"] {

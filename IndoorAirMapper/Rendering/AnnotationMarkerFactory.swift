@@ -19,9 +19,11 @@ import IndoorAirMapperCore
 enum AnnotationMarkerFactory {
     static let screenScaledName = "screenScaled"
     static let labelName = "label"
+    /// Task 103: a vent's plate, so Review in 3D keeps the vent's label clear of it on screen.
+    static let ventPlateName = "ventPlate"
 
     /// Vents with no recorded size are drawn at this placeholder size, with a lighter look.
-    static let placeholderVentSideMeters: Float = 0.4
+    static let placeholderVentSideMeters: Float = VentPlateDrawing.placeholderSideMeters
 
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
@@ -148,19 +150,25 @@ enum AnnotationMarkerFactory {
 
     /// A flat rectangle of the recorded vent size in the local XY plane of the stored transform,
     /// colored by type, with a type label a little way along the normal (local +Z, into the room).
-    /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`).
-    static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil) -> Entity {
-        let root = placedRoot(name: hvac.id.uuidString, matrix: VentSurfaceSnap.drawnTransform(for: hvac, geometry: roomGeometry).simdMatrix)
-        let recorded = recordedSize(of: hvac)
-        let isSizeRecorded = recorded != nil
-        let (safeWidth, safeHeight) = recorded ?? (placeholderVentSideMeters, placeholderVentSideMeters)
+    /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`), and task 103:
+    /// wholly in front of that surface and out of any wall it runs into (`VentPlateDrawing`), so a kept vent always shows.
+    /// Review of task 103 (should-fix 1): `room` is built once per scene (`RoomSceneBuilder`), and the plate and its
+    /// label come from one look at it.
+    static func hvacMarker(for hvac: HVACAnnotation, room: VentPlateDrawing.Room = VentPlateDrawing.Room(geometry: nil)) -> Entity {
+        let plan = VentPlateDrawing.drawn(for: hvac, in: room)
+        let drawn = plan.transform.simdMatrix
+        let root = placedRoot(name: hvac.id.uuidString, matrix: drawn)
+        let isSizeRecorded = VentPlateDrawing.hasRecordedSize(hvac)
+        let size = VentPlateDrawing.plateSize(of: hvac)
+        let (safeWidth, safeHeight) = (size.x, size.y)
 
         let color = RenderStyle.hvacColor(hvac.type)
         let plate = ModelEntity(
-            mesh: .generateBox(width: safeWidth, height: safeHeight, depth: 0.03),
+            mesh: .generateBox(width: safeWidth, height: safeHeight, depth: size.z),
             materials: [RenderStyle.unlit(color, opacity: isSizeRecorded ? 0.95 : 0.4)]
         )
         plate.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 0))
+        plate.name = ventPlateName
         root.addChild(plate)
         if !isSizeRecorded {
             addOutline(to: root, width: safeWidth, height: safeHeight, color: color)
@@ -169,11 +177,15 @@ enum AnnotationMarkerFactory {
         // Above the vent in world space, so a ceiling vent's own plate never hides its label from a
         // camera looking down into the room.
         // The plate keeps its recorded size; only the label is screen scaled.
+        // Task 103: the label stands on the drawn plate's highest point (`VentPlateDrawing.labelAnchor`) and its
+        // bottom stays a few points above it at any zoom, so it sits on its own vent in every view.
         let rig = uprightRig(in: root)
+        let anchor = drawn.inverse * SIMD4<Float>(plan.labelAnchor, 1)
+        rig.position = SIMD3<Float>(anchor.x, anchor.y, anchor.z)
         let head = screenScaledGroup(in: rig)
         // On top of the room, so furniture and walls never cut it.
         let label = RenderStyle.label(ReviewInspectorFormatter.markerLabel(for: hvac.type), drawsOnTop: true)
-        label.position = SIMD3<Float>(0, 0.22, 0)
+        label.position = SIMD3<Float>(0, VentPlateDrawing.labelMiddleAboveAnchor, 0)
         head.addChild(label)
         makeGroupTappable(head)
 
@@ -271,13 +283,6 @@ enum AnnotationMarkerFactory {
         guard bounds.extents.x.isFinite, bounds.extents.max() > 0 else { return }
         let shape = ShapeResource.generateBox(size: simd_max(bounds.extents, SIMD3<Float>(repeating: 0.05))).offsetBy(translation: bounds.center)
         group.components.set(CollisionComponent(shapes: [shape]))
-    }
-
-    /// Nil when either side is missing or not a drawable length, so the vent gets the placeholder look.
-    private static func recordedSize(of hvac: HVACAnnotation) -> (Float, Float)? {
-        guard let width = hvac.widthMeters.map(Float.init), let height = hvac.heightMeters.map(Float.init),
-              width.isFinite, height.isFinite, width > 0.01, height > 0.01 else { return nil }
-        return (width, height)
     }
 
     private static func placedRoot(name: String, matrix: simd_float4x4) -> Entity {

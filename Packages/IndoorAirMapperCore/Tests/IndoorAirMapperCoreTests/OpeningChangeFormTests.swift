@@ -49,6 +49,26 @@ final class OpeningChangeFormTests: XCTestCase {
         XCTAssertEqual(OpeningChangeForm.choices(for: wrong), ["open", "partiallyOpen", "closed", "unknown"])
     }
 
+    /// Task 103 (the owner: "hide the history from the public view; that should be in the background that we can see
+    /// on LabKey but NOT on the frontend for users"): the room screen has no History row, and a changed answer is still
+    /// written to the room's change file, which the export carries (and the lab gets with the room).
+    func testAChangedAnswerIsStillWrittenAndExportedWithNoHistoryOnTheRoomScreen() async throws {
+        XCTAssertFalse(AppMessage.roomScreenLines.texts.contains { $0.contains("History") || $0.hasSuffix("changes") || $0 == "No changes" })
+        let store = InMemoryProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "P", date: start))
+        let room = try await store.createRoom(projectID: project.id, name: "R")
+        var updated = room
+        updated.windowState = .partiallyOpen
+        let editor = OpeningStateEditor(store: store, projectID: project.id, roomID: room.id)
+        let recorded = try await editor.recordRoomWideChanges(from: room, to: updated, at: start)
+        XCTAssertEqual(recorded.count, 1)
+        let stored = try await store.loadOpeningStateLog(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(stored.entries.map(\.newValue), ["partiallyOpen"])
+        let files = try await OpeningStateExport.files(store: store, room: updated, projectID: project.id, folderName: "R", geometry: nil, annotations: RoomAnnotations(roomID: room.id))
+        let csv = String(decoding: try XCTUnwrap(files.first { $0.name == OpeningStateExport.csvFileName }).data, as: UTF8.self)
+        XCTAssertTrue(csv.contains("partiallyOpen"), csv)
+    }
+
     func testTheEditorLogsRoomAnswersOnceAndScanValuesOnce() async throws {
         let store = InMemoryProjectStore()
         let project = try await store.createProject(ProjectDraft(name: "P", date: start))
