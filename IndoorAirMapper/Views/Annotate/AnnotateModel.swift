@@ -756,7 +756,9 @@ final class AnnotateModel {
         showTheLiveTops()
         if let live {
             let boxes = live.objectIDs.compactMap { id in zones.spots.patches.first { $0.objectID == id }.map { String(format: "%.3f", $0.topY - (roomFloorY ?? 0)) } }
-            AppLog.record("sensor", "co2 sensor green waits for the real tops tops=\(live.objectIDs.count) boxTopsAboveFloor=\(boxes.joined(separator: ","))")
+            // Second review m-new-1: whether the scan found a sink or stove set into each top.
+            let cutOuts = live.objectIDs.map { String(live.cutOutCount(of: $0)) }.joined(separator: ",")
+            AppLog.record("sensor", "co2 sensor green waits for the real tops tops=\(live.objectIDs.count) boxTopsAboveFloor=\(boxes.joined(separator: ",")) cutOuts=\(cutOuts)")
         }
     }
 

@@ -14,7 +14,11 @@ import simd
 /// The review of task 108 (M1): things stand on tops, nothing real lies under a top inside its own green. So a height
 /// counts only when readings agree within `agreeMeters` at `placesToAgree` places at least `apartMeters` apart by
 /// distance, at least one of them a look of this type's own (the aim alone can rest on anything). A group that lies by
-/// a sink or a stove (`cutOutMarginMeters`) and under the box top is the basin and is left out.
+/// a sink or a stove (`cutOutMarginMeters`) is its basin and is left out once anything higher is read on the top (the
+/// counter round it), or, with nothing higher yet, when it lies under the box top and some of the green lies away
+/// from the sink (second review m-new-1: so a counter under a box drawn too tall, all of whose green lies by the sink,
+/// is still the counter). A lower level that a higher one lies round on two opposite sides is a hole in the top, the
+/// basin of a sink the scan didn't find, and is left out too.
 ///
 /// The second review of task 108 (S-new-1): one box can hold two real levels (a kitchen island with a raised bar, a
 /// desk with a lower return), so the height is judged per part of the green, not per top. Each agreeing group is a
@@ -216,6 +220,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// The green of this top, on its box top.
         var rectangles: [MonitorPlacementPatch.Rectangle]
         var cutOuts: [CutOut]
+        /// Review m-new-1: every part of this top's green lies by a sink or a stove.
+        var greenIsAllByACutOut: Bool
         var probePoints: [SIMD3<Float>]
         var apartMeters: Float
         /// The top's own x and z laid level, seen from above: "round it" is judged along these.
@@ -334,8 +340,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let turn = green[0].transform.simdMatrix
             let axes = [SIMD2(turn.columns.0.x, turn.columns.0.z), SIMD2(turn.columns.2.x, turn.columns.2.z)]
                 .map { simd_length($0) > 1e-6 ? simd_normalize($0) : $0 }
-            return Top(objectID: id, scanTopY: y, rectangles: green, cutOuts: cutOuts, probePoints: probes,
-                       apartMeters: Self.apartMeters(for: probes), axes: axes)
+            let allByACutOut = !cutOuts.isEmpty && (points[id] ?? []).allSatisfy { point in
+                cutOuts.contains { $0.isNear(SIMD2(point.x, point.z), margin: Self.cutOutMarginMeters) }
+            }
+            return Top(objectID: id, scanTopY: y, rectangles: green, cutOuts: cutOuts, greenIsAllByACutOut: allByACutOut,
+                       probePoints: probes, apartMeters: Self.apartMeters(for: probes), axes: axes)
         }
     }
 
@@ -343,6 +352,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// top of `objectID`. For the recorder only.
     public func lookMeters(of objectID: UUID) -> Float? {
         tops.first { $0.objectID == objectID }?.lookMeters
+    }
+
+    /// Review m-new-1: how many sinks or stoves the scan found set into the top of `objectID`. For the recorder only.
+    public func cutOutCount(of objectID: UUID) -> Int {
+        tops.first { $0.objectID == objectID }?.cutOuts.count ?? 0
     }
 
     /// What is known of the top of `objectID`; `.looking` for one this doesn't follow.
@@ -578,7 +592,13 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// no group qualifies.
     private func judged(_ top: Top) -> (State, [Level], [Level]) {
         var levels: [Level] = []
-        for group in agreeingGroups(top) {
+        let groups = agreeingGroups(top)
+        for group in groups {
+            // Review M1 and m-new-1: the basin of a sink set into the top, or a stove's burners.
+            if !top.cutOuts.isEmpty, group.places.allSatisfy({ place in top.cutOuts.contains { $0.isNear(place, margin: Self.cutOutMarginMeters) } }) {
+                let somethingHigher = groups.contains { $0.y > group.y + Self.agreeMeters }
+                if somethingHigher || (group.y < top.scanTopY - Self.agreeMeters && !top.greenIsAllByACutOut) { continue }
+            }
             // Two groups closer than this are one level read a little apart.
             if let index = levels.lastIndex(where: { group.y - $0.y <= 2 * Self.agreeMeters }) {
                 levels[index].places += group.places
@@ -589,6 +609,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                     || abs(lower.y - top.scanTopY) < abs(group.y - top.scanTopY)
             }
             if standsOnALowerLevel { continue }
+            // Review m-new-1: a lower level this one lies round is a hole in the top, a basin the scan didn't find.
+            levels.removeAll { Self.isSurrounded($0.places, by: group.places, axes: top.axes) }
             levels.append(Level(y: group.y, places: group.places))
         }
         guard !levels.isEmpty else { return (top.state, top.levels, top.stale) }
@@ -722,12 +744,6 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var isFound = false
         if case .found = top.state { isFound = true }
         guard isFound || group.contains(where: { $0.source == .probe }) else { return false }
-        // The basin of a sink set into the top, or a stove's burners.
-        let middle = group[group.count / 2].y
-        if !top.cutOuts.isEmpty, middle < top.scanTopY - Self.agreeMeters,
-           group.allSatisfy({ reading in top.cutOuts.contains { $0.isNear(reading.place, margin: Self.cutOutMarginMeters) } }) {
-            return false
-        }
         return Self.hasPlacesApart(group.map(\.place), apart: top.apartMeters, count: Self.placesToAgree)
     }
 
