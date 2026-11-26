@@ -57,9 +57,10 @@ struct ScanCompleteHarnessGate<Content: View>: View {
             ScanCaptureView(
                 captureView: ScanCompleteHarness.brightWall,
                 isProcessing: false,
-                isFinishAllowed: { _ in false },
+                isFinishAllowed: { _ in true },
                 trackingMessage: nil,
-                finishHint: { _ in "Keep scanning: 8 s" },
+                // Task 109: the hint of what is still missing, in place of the countdown that went.
+                finishHint: { _ in ScanCaptureAdvice.finishHint(for: [.wallsMissing, .floorMissing]) },
                 onCancel: {},
                 onFinish: {}
             )

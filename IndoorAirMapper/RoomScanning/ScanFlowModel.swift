@@ -81,7 +81,7 @@ final class ScanFlowModel {
     }
     /// True when the room already has a scan that the new one will replace.
     private(set) var replacesExistingScan = false
-    /// When the running capture started. Drives the "Keep scanning" hint.
+    /// When the running capture started.
     private(set) var captureStartedAt: Date?
     /// Details of the last save, for diagnostics.
     private(set) var lastSummary: ScanSaveSummary?
@@ -569,22 +569,24 @@ final class ScanFlowModel {
         // A capture that ended before the first look at it still has its first state in the recording.
         watchTrackingDuringCapture(at: ProcessInfo.processInfo.systemUptime)
         AppLog.record("scan", ScanCaptureRecord.endLine(
-            after: captureElapsedSeconds, coverage: captureCoverage, problems: captureProblems(at: now)
+            after: captureElapsedSeconds, coverage: captureCoverage, problems: captureProblems(at: now, whenFinishing: true)
         ))
     }
 
     /// What a tap on "Finish Room" asks first. Nil when it finishes right away.
     func finishQuestion(at date: Date) -> ScanFinishQuestion? {
         guard phase == .capturing, captureStartedAt != nil else { return nil }
+        // Task 109: Finish Room works from the first second, so the question also counts what was not seen in the
+        // first seconds, before the hints start.
         return ScanCaptureAdvice.finishQuestion(
-            for: captureProblems(at: date),
+            for: captureProblems(at: date, whenFinishing: true),
             troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
         )
     }
 
     /// The question is on screen.
     func recordFinishQuestion() {
-        AppLog.record("scan", ScanCaptureRecord.questionLine(for: captureProblems(at: Date()), coverage: captureCoverage))
+        AppLog.record("scan", ScanCaptureRecord.questionLine(for: captureProblems(at: Date(), whenFinishing: true), coverage: captureCoverage))
     }
 
     /// "Keep Scanning" or "Finish Anyway".
@@ -600,15 +602,17 @@ final class ScanFlowModel {
         captureClock?.elapsedSeconds(atUptime: ProcessInfo.processInfo.systemUptime) ?? 0
     }
 
-    /// What is known about the running capture right now (`ScanCaptureAdvice`).
-    func captureProblems(at date: Date) -> [ScanCaptureProblem] {
+    /// What is known about the running capture right now (`ScanCaptureAdvice`). `whenFinishing` is for a tap on
+    /// "Finish Room" and the end of the capture: what was not seen counts from the first second then.
+    func captureProblems(at date: Date, whenFinishing: Bool = false) -> [ScanCaptureProblem] {
         guard phase == .capturing, captureStartedAt != nil else { return [] }
         let notNormalFor = captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
         return ScanCaptureAdvice.problems(
             tracking: sessionManager.trackingCondition,
             secondsTrackingNotNormal: notNormalFor,
             coverage: captureCoverage,
-            elapsedSeconds: captureElapsedSeconds
+            elapsedSeconds: captureElapsedSeconds,
+            whenFinishing: whenFinishing
         )
     }
 
@@ -628,8 +632,8 @@ final class ScanFlowModel {
         ScanCaptureAdvice.notice(for: captureProblems(at: date))?.kind == .mustAct
     }
 
-    /// True once the capture has run for the minimum time (`ScanRules.minimumCaptureSeconds`)
-    /// and while tracking is not lost.
+    /// True while the capture runs, except for a short while when the iPad has lost its place
+    /// (`ScanCaptureAdvice.longestFinishLockSeconds`). Task 109: no minimum time.
     func isFinishAllowed(at date: Date) -> Bool {
         guard phase == .capturing, captureStartedAt != nil else { return false }
         return ScanCaptureAdvice.isFinishAllowed(
@@ -638,7 +642,7 @@ final class ScanFlowModel {
         )
     }
 
-    /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
+    /// What "Finish Room" still needs: what has not been seen yet ("Still missing: the floor.").
     func finishHint(at date: Date) -> String? {
         guard phase == .capturing, captureStartedAt != nil else { return nil }
         return ScanCaptureAdvice.finishHint(
@@ -647,10 +651,11 @@ final class ScanFlowModel {
         )
     }
 
-    /// `ignoringMinimumDuration` exists for the device self test, which measures short scans on purpose.
-    func finish(ignoringMinimumDuration: Bool = false) {
+    /// `ignoringTheLock` exists for the device self test, which finishes on its own schedule, also while the iPad
+    /// is still finding its place.
+    func finish(ignoringTheLock: Bool = false) {
         guard phase == .capturing else { return }
-        guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
+        guard ignoringTheLock || isFinishAllowed(at: Date()) else { return }
         // Review 2 of task 100, finding B: the watch after a short inactive moment gets its last look before RoomPlan
         // stops, and before the place of the capture is noted, so what it finds is part of that.
         sessionManager.endInactiveMomentWatch()

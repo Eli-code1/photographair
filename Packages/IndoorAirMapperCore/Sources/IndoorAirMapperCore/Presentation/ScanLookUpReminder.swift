@@ -4,7 +4,7 @@ import simd
 /// Task 47: the search for vents during the scan sees only what the camera looks at, and people
 /// scan the walls and do not look up. RoomPlan has no ceiling. So during a scan that searches for
 /// vents, the capture hint asks once to look up at the ceiling, when the camera has not looked up
-/// for `lookedUpSecondsNeeded` in all by the time the scan could be finished. It is information:
+/// for `lookedUpSecondsNeeded` in all by `earliestSeconds` into the scan. It is information:
 /// it never blocks finishing. It goes when the camera has looked up long enough, or after
 /// `longestShownSeconds`, and it does not come back.
 public struct ScanLookUpReminder: Equatable, Sendable {
@@ -12,6 +12,9 @@ public struct ScanLookUpReminder: Equatable, Sendable {
     public static let pitchDegreesUp: Double = 35
     public static let lookedUpSecondsNeeded: TimeInterval = 3
     public static let longestShownSeconds: TimeInterval = 15
+    /// The reminder comes no earlier than this into the scan. Until task 109 this was the time "Finish Room"
+    /// unlocked; the timer went, the time of the reminder stayed.
+    public static let earliestSeconds: TimeInterval = 12
     /// Readings further apart than this (no camera frame in between) count this much at most.
     static let longestReadingGapSeconds: TimeInterval = 1
     public static let text = "Look up at the ceiling once so the app can find the vents up there."
@@ -43,7 +46,7 @@ public struct ScanLookUpReminder: Equatable, Sendable {
         lastReadingSeconds = elapsedSeconds
         lastReadingWasUp = pitchDegrees.map { $0.isFinite && $0 >= Self.pitchDegreesUp } ?? false
         if searchesForVents, shownSinceSeconds == nil, lookedUpSeconds < Self.lookedUpSecondsNeeded,
-           ScanRules.isFinishAllowed(elapsedSeconds: elapsedSeconds),
+           elapsedSeconds >= Self.earliestSeconds,
            wallsCovered || elapsedSeconds >= Self.latestSecondsWithoutWalls {
             shownSinceSeconds = elapsedSeconds
         }

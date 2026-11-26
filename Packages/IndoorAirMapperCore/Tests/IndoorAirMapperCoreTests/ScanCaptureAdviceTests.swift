@@ -113,21 +113,21 @@ final class ScanCaptureAdviceTests: XCTestCase {
         // The iPad gets ready, and nothing has been seen yet.
         let nothing = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
         let atStart = problems(tracking: .initializing, notNormalFor: 3, coverage: nothing, elapsed: 3)
-        XCTAssertEqual(atStart, [.tooShort(secondsLeft: 9)])
+        XCTAssertEqual(atStart, [])
         XCTAssertNil(ScanCaptureAdvice.warning(for: atStart))
     }
 
     func testGettingReadyForLongerThanThreeSecondsIsSaid() {
         let nothing = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
         let slowStart = problems(tracking: .initializing, notNormalFor: 3.5, coverage: nothing, elapsed: 4)
-        XCTAssertEqual(slowStart, [.startingUp, .tooShort(secondsLeft: 8)])
+        XCTAssertEqual(slowStart, [.startingUp])
         XCTAssertEqual(ScanCaptureAdvice.warning(for: slowStart), "Getting ready. Move the iPad slowly from side to side.")
     }
 
     func testWhatIsStillMissingIsReportedOnceTheCaptureHasRunForAWhile() {
         let noFloor = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 0)
-        XCTAssertEqual(problems(coverage: noFloor, elapsed: 5), [.tooShort(secondsLeft: 7)])
-        XCTAssertEqual(problems(coverage: noFloor, elapsed: 8), [.tooShort(secondsLeft: 4), .floorMissing])
+        XCTAssertEqual(problems(coverage: noFloor, elapsed: 5), [])
+        XCTAssertEqual(problems(coverage: noFloor, elapsed: 8), [.floorMissing])
         XCTAssertEqual(problems(coverage: noFloor, elapsed: 30), [.floorMissing])
 
         let oneSide = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 24)
@@ -147,17 +147,11 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(ScanCaptureAdvice.warning(for: [.floorMissing]), "Point the iPad at the floor too.")
         XCTAssertEqual(ScanCaptureAdvice.warning(for: [.secondWallDirectionMissing]), "Point the iPad at the walls on another side of the room too.")
         XCTAssertEqual(ScanCaptureAdvice.warning(for: [.wallsMissing]), "Point the iPad at the walls.")
-        XCTAssertNil(ScanCaptureAdvice.warning(for: [.tooShort(secondsLeft: 4)]))
     }
 
     // MARK: - What "Finish Room" still needs
 
     func testTheFinishHintSaysWhatIsStillMissing() {
-        XCTAssertEqual(ScanCaptureAdvice.finishHint(for: [.tooShort(secondsLeft: 8)]), "Keep scanning: 8 s")
-        XCTAssertEqual(
-            ScanCaptureAdvice.finishHint(for: [.tooShort(secondsLeft: 4), .floorMissing]),
-            "Keep scanning: 4 s. Still missing: the floor."
-        )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.secondWallDirectionMissing, .floorMissing]),
             "Still missing: walls on a second side, the floor. Without them the scan can't be checked."
@@ -174,8 +168,7 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(ScanCaptureAdvice.finishHint(for: [.startingUp]), "Give the iPad a moment to get ready before you finish.")
     }
 
-    func testFinishingIsNotAllowedWhileThePlaceIsLostOrTheCaptureIsTooShort() {
-        XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.tooShort(secondsLeft: 1)]))
+    func testFinishingIsNotAllowedWhileThePlaceIsLost() {
         XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost]))
         XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.startingUp]))
         // What is missing does not lock the button: a room can have no floor in sight.
@@ -254,8 +247,6 @@ extension ScanCaptureAdviceTests {
         XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost], troubleSeconds: limit))
         XCTAssertTrue(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost], troubleSeconds: limit + 0.1))
         XCTAssertTrue(ScanCaptureAdvice.isFinishAllowed(with: [.startingUp], troubleSeconds: limit + 0.1))
-        // The minimum time of a capture is not touched by that.
-        XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost, .tooShort(secondsLeft: 2)], troubleSeconds: limit + 5))
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: limit + 0.1),
             "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards)."
