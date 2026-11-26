@@ -195,6 +195,14 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public static let seenThroughLooks = 3
     /// Review S-new-1: how far beside a group, across it, a lower reading still counts as lying round it.
     public static let roundMarginMeters: Float = 0.05
+    /// Third round SF-1: a group whose places reach less than this along the top's x and z is small enough to be a
+    /// thing standing on a lower level (a monitor riser, a stack of books, a speaker, the sensor), so only then does
+    /// the box top break the tie. The review named about 40 cm; a riser read from end to end reaches that. A guess
+    /// about furniture, not tuned to a room.
+    public static let smallThingMeters: Float = 0.45
+    /// Third round SF-1 and m-2: a lower group a higher one lies round is a hole (a basin the scan missed) only when
+    /// its places reach less than this; a basin is under about 60 cm, a desk between two risers reaches farther.
+    public static let holeMeters: Float = 0.6
 
     private struct Reading: Equatable, Sendable {
         var place: SIMD2<Float>
@@ -639,8 +647,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// real levels and the things standing on them, with whether each level suits a sensor. What was known stays while
     /// no group qualifies.
     private func judged(_ top: Top) -> (State, [Level], [Level]) {
-        var levels: [Level] = []
         let groups = agreeingGroups(top)
+        var candidates: [Level] = []
         for group in groups {
             // Review M1 and m-new-1: the basin of a sink set into the top, or a stove's burners.
             if !top.cutOuts.isEmpty, group.places.allSatisfy({ place in top.cutOuts.contains { $0.isNear(place, margin: Self.cutOutMarginMeters) } }) {
@@ -648,18 +656,31 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 if somethingHigher || (group.y < top.scanTopY - Self.agreeMeters && !top.greenIsAllByACutOut) { continue }
             }
             // Two groups closer than this are one level read a little apart.
-            if let index = levels.lastIndex(where: { group.y - $0.y <= 2 * Self.agreeMeters }) {
-                levels[index].places += group.places
+            if let index = candidates.lastIndex(where: { group.y - $0.y <= 2 * Self.agreeMeters }) {
+                candidates[index].places += group.places
                 continue
             }
+            candidates.append(Level(y: group.y, places: group.places))
+        }
+        // Third round SF-1: holes are decided first, whatever the box top says, so a basin the scan missed under a box
+        // drawn low never takes the counter round it away. Review m-new-1 and third round m-2: a small lower level a
+        // higher one lies round on two opposite sides is a hole in the top; a desk between two risers spans more.
+        candidates.removeAll { lower in
+            Self.span(lower.places, axes: top.axes) < Self.holeMeters
+                && candidates.contains { $0.y > lower.y && Self.isSurrounded(lower.places, by: $0.places, axes: top.axes) }
+        }
+        // Then the things standing on a lower level: the lower level lies round it on two opposite sides, or, for a
+        // small thing only (a riser, books), the lower level lies nearer the box top. A bar, a desk or a counter
+        // spans more, so a box drawn low never removes it: a level kept wrongly puts the green on a real surface, a
+        // level dropped would put it inside the furniture.
+        var levels: [Level] = []
+        for candidate in candidates {
             let standsOnALowerLevel = levels.contains { lower in
-                Self.isSurrounded(group.places, by: lower.places, axes: top.axes)
-                    || abs(lower.y - top.scanTopY) < abs(group.y - top.scanTopY)
+                Self.isSurrounded(candidate.places, by: lower.places, axes: top.axes)
+                    || Self.span(candidate.places, axes: top.axes) < Self.smallThingMeters
+                    && abs(lower.y - top.scanTopY) < abs(candidate.y - top.scanTopY)
             }
-            if standsOnALowerLevel { continue }
-            // Review m-new-1: a lower level this one lies round is a hole in the top, a basin the scan didn't find.
-            levels.removeAll { Self.isSurrounded($0.places, by: group.places, axes: top.axes) }
-            levels.append(Level(y: group.y, places: group.places))
+            if !standsOnALowerLevel { levels.append(candidate) }
         }
         guard !levels.isEmpty else { return (top.state, top.levels, top.stale) }
         // The drawn height moves only when the readings move by `redrawMeters`.
@@ -717,6 +738,15 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             start = end + 1
         }
         return groups
+    }
+
+    /// Third round SF-1: how far the places reach along the top's x or its z, whichever is more.
+    static func span(_ places: [SIMD2<Float>], axes: [SIMD2<Float>]) -> Float {
+        guard !places.isEmpty else { return 0 }
+        return axes.map { axis in
+            let along = places.map { simd_dot($0, axis) }
+            return along.max()! - along.min()!
+        }.max() ?? 0
     }
 
     /// Review S-new-1: readings of `outer` lie round `inner` on two opposite sides, along the top's x or its z, beside
