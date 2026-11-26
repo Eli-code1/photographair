@@ -121,17 +121,23 @@ final class CO2GuideModel {
     }
 
     /// The top found straight down for Place Here is where the ghost stands. Review S5 of task 108: over a top drawn on
-    /// its box (its real surface not found) the live surface counts as far from the box as the live tops look.
+    /// its box (its real surface not found) the live surface counts as far from the box as the live tops look. Third
+    /// round of task 112 (SF-5): so does a top still looked for, whose ghost stands on its box.
     func isUnderTheSpot(_ hit: RaycastHit) -> Bool {
         guard let spot = spotOnTheTop else { return false }
-        let tolerance = targetIsOnItsBox ? MonitorSpotLiveTops.searchMeters : MonitorPlacementSpots.heightToleranceMeters
+        let tolerance = targetHasNoLiveLevel ? MonitorSpotLiveTops.searchMeters : MonitorPlacementSpots.heightToleranceMeters
         return SensorGhost.isUnderTheSpot(hit.position, normalY: hit.normal?.y ?? 0, spot: spot, heightToleranceMeters: tolerance)
     }
 
     /// Review S1 of task 108: Place Here on the spot stores where the see-through sensor stands, on the green's agreed
-    /// height once the target's top is found; on a top drawn on its box, the live surface under the spot (S5).
+    /// height once the target's top is found (second review S-new-1: the height of the part of the green the spot
+    /// lies on), or a real surface the ray met a little higher (a book). Third round of task 112 (SF-5): while the top
+    /// is still looked for, the real height the ray met over the box, or under it when another place agrees; on a top
+    /// drawn on its box, never under a real surface the ray met (`MonitorSpotLiveTops.placeHere`).
     func onTheSpotsHeight(_ hit: RaycastHit) -> RaycastHit {
-        guard let target, let id = target.objectID, case .found(let y) = liveTops?.state(of: id) else { return hit }
+        guard let target, let liveTops else { return hit }
+        let y = liveTops.placeHere(hit.position, on: target).y
+        guard y != hit.position.y else { return hit }
         var matrix = hit.transform.simdMatrix
         matrix.columns.3.y = y
         guard let transform = try? SpatialTransform(validating: matrix) else { return hit }
@@ -139,9 +145,13 @@ final class CO2GuideModel {
                           trackingQuality: hit.trackingQuality)
     }
 
-    private var targetIsOnItsBox: Bool {
-        guard let id = target?.objectID, case .onTheBox = liveTops?.state(of: id) else { return false }
-        return true
+    /// The target's top has no live level yet: still looked for, or drawn on its box.
+    private var targetHasNoLiveLevel: Bool {
+        guard let id = target?.objectID, let state = liveTops?.state(of: id) else { return false }
+        switch state {
+        case .looking, .onTheBox: return true
+        case .found, .tooLow, .tooHigh: return false
+        }
     }
 
     func cancel() {
@@ -388,9 +398,8 @@ final class CO2GuideModel {
     func liveTopsChanged(_ live: MonitorSpotLiveTops, shown: MonitorPlacementSpots) {
         liveTops = live
         spots = shown
-        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ target in
-            target.objectID.map { live.state(of: $0).isRefused } ?? false
-        }, person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ live.refuses($0) },
+                                                                person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
         switch reason {
         case .everyLiveTopRefused:
             leadsNowhere = true

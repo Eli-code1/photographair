@@ -327,19 +327,63 @@ What the camera shows while placing:
   of the green in view, or a ray straight down over it (`MonitorSpotLiveTops`). The review of task 108 made it strict:
   only readings over the green itself count (never over a sink or stove cut out of the top); three places at least
   15 cm apart must agree within 2 cm, at least one of them a look of the green's own (the aim alone can rest on
-  anything); and the LOWEST such group is the top, because things stand on tops: a monitor riser, a stack of books or
-  the sensor itself never sets the height once the table round it is read. A group by a sink and under the box top is
-  its basin and is left out. The green is drawn 2 cm over the group's middle height and moves only when it moves by
-  1 cm. Until a top is measured its green isn't drawn, the aim gets no check mark over it, the line says "Finding the
-  best spot" and the see-through sensor on it is grey. A real top under 0.5 m or over 1.5 m is never green, whatever
-  its box says, and the guide moves on from a spot on it; when every top is refused the guide leads nowhere and says
-  "Set the sensor on a table or shelf, then tap Place Here", and the aim is judged as in a room without green. A top
-  whose real surface isn't found after 8 seconds with its green in view (a glass top, a box far off) is drawn on its
-  box as before, and the aim on the real surface over it is judged on that green. The marked spot on a top has nine
-  points to look at. A top is looked at until it is found and each of its points was read twice, then no more. When
-  the room's position is checked again, or the origin or the true floor shift changes, the readings start again. The
-  marked spot on the floor of a room with no tops stays where it is. The ring, the pin, the see-through sensor and
-  Place Here use the green's own height, the same number, never a single reading.
+  anything). The second review of task 108 judges the height per part of the green, not per top, because one box can
+  hold two real levels (a kitchen island with a raised bar, a desk with a lower return): each agreeing group is a level
+  of its own, and every part of the green lies on the level read nearest to it (a higher level only when its reading
+  is nearer by 5 cm or more, so no strip of desk floats in front of a riser). Holes come first (third and fourth
+  rounds of task 112): a lower level that a higher one lies round on two opposite sides is a hole, the basin of a sink
+  the scan missed, whatever the box top says, when the higher one also lies beside it on a third side (the counter in
+  front of or behind a sink) or reaches more than two and a half times as far along that line (a 25 cm basin in an
+  82 cm counter). It is judged against the level round it, never by a fixed size, so a big kitchen sink or a washroom
+  trough is a hole too. Then a group is a thing standing on a top, never a level, when
+  a lower level lies round it on two opposite sides, or when it is under 45 cm across (a monitor riser, a stack of
+  books, a speaker, the sensor itself) and the lower level lies nearer the box top (RoomPlan makes its box round the
+  furniture). So a riser or books never set the height once the table round it is read, while a bar, a desk or a
+  counter keeps its level even when the box is drawn low (in the owner's bathroom it was 9 cm low): a level kept
+  wrongly puts the green on a real surface, a level dropped would put it inside the furniture. A desk read between two
+  risers at its ends is no hole: the risers lie on two sides only and reach less than two and a half times as far. A group by a sink or stove is its basin once anything higher is
+  read on the top, or, with nothing higher yet, when it lies under the box top and some of the green lies away from
+  the sink. Only a look whose hit lies within 5 cm of its point, seen from above, says what lies under that point. A
+  table whose live levels all lie 8 cm or more under its box, while the looks at half of its points went through to
+  well under the green (straight under it, at heights that agree: the floor or a low shelf) and the level lies beside
+  those points on one side at most (as round a shelf under part of the glass), has a glass top, and its green is drawn on the box; its levels are kept, so a later look that reads the top undoes it, and
+  a top that goes onto its box or off it is read again. The floor seen past a desk's back edge, through a gap between
+  two desks under one box lies under fewer points, and the empty corner of an L-shaped desk has the desk beside it
+  on two sides, so a box drawn too tall over them still goes down onto the desks, and the green nearest a point that saw the floor isn't drawn and the
+  guide moves off it: nothing floats over the floor. A known limit: a glass top over a shelf under more than about
+  half of its points reads like a box drawn too tall over a desk (one level under the box, little through to the floor);
+  it is taken as the desk, so the green lies on the shelf, a real surface seen through the glass, and Place Here there
+  stores the shelf. On the iPad the sign is a `co2 sensor green live top found` line on a table with `dy` 8 cm or more
+  under the box. The green is drawn 2 cm over each level's middle height and moves only when it moves by 1 cm. Until a top is measured its green isn't drawn, the aim gets no check mark over it, the line says
+  "Finding the best spot" and the see-through sensor on it is grey. A real top (or a part of one) under 0.5 m or over
+  1.5 m is never green, whatever its box says, and the guide moves on from a spot on it; when every top is refused
+  the guide leads nowhere and says "Set the sensor on a table or shelf, then tap Place Here", and the aim is judged as
+  in a room without green. Only points on the screen are looked at (a top out of view waits and costs no raycast);
+  tops still looked for and found tops read a second time take turns, and the looks stop once every top in view is
+  found and each of its points in view was read twice. The looks are counted per point, so a part of the green that
+  comes into view later (a desk's return seen after the desk) is still read and gets its own level. A top seen only
+  from farther than 2 m is looked at for 8 seconds at most, then waits until the person comes closer. A top whose real
+  surface isn't found after 8 seconds with a point of its green on the screen within 2 m of the person (the guide's
+  close range; from farther the rays meet a top at a grazing angle; any point, so a long glass table seen from one
+  end still counts, but not its far end alone) is drawn on its box, or on the lowest real surface its looks saw over
+  the green above the box at two places that agree, read at two different points, so it is never hidden under its
+  real top and one thing standing on it can't lift it; it is still read once a second up close, a second place read
+  later still lifts it, and a live reading replaces the box. A top with only far points on the screen is looked at
+  for 8 seconds at most too. The 8 seconds are
+  real time with the green in view, however many tops share the looks. A camera ray that lands off
+  a small green (its box a few cm under the real top) is followed by one to the green at the height it met, then one
+  straight down. The marked spot on a top has nine points to look at. When the room's position is checked again, or
+  the origin or the true floor shift changes, the readings start again, and what is drawn stays until new readings
+  agree, so a small correction doesn't make the green blink out. The marked spot on the floor of a room with no tops
+  stays where it is. The ring, the pin and the see-through sensor use the height of the part of the green the spot
+  lies on, never a single reading, and Place Here on the spot of a found top stores that same number, or the real
+  surface the ray straight down met when that lies up to 10 cm higher (the sensor on a book or a riser). While the top
+  is still looked for (nothing drawn, the see-through sensor grey on the box), Place Here stores the real height the
+  ray straight down under the spot met when it lies within 20 cm over the box top, since that is where the sensor sits
+  and the box can be 9 cm off; under the box only when another place of the top agrees with it (a desk under a box
+  drawn too tall, never a lone shelf under glass or a bench under the box's overhang), else the box. On a top drawn on
+  its box it stores the drawn height, or the real surface the ray met when that lies higher (a book on a glass top),
+  never a shelf seen through the glass.
 - Only tops from 0.5 m up to 1.5 m count: a person holding the iPad sees those from above and can reach them. A
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).
