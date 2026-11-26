@@ -110,9 +110,10 @@ final class OldRoomFolderTests: XCTestCase {
     }
 
     /// Review of task 99: today's send plan of build 96's room. The picture marked to stay on the iPad is left out. The
-    /// scan picture build 96's book says "send" for (nobody's tap, the checks of build 96) waits until today's checks
-    /// look at it again (task 88, after six pictures reached the lab on 2026-11-24). Of what build 96 already sent,
-    /// only the vent list goes again, once, without the feature prints of candidate pictures (build 97).
+    /// scan picture build 96's book says "send" for (nobody's tap, the checks of build 96) is looked at again by today's
+    /// checks; task 107 (the owner's decision of 2026-11-25): nothing flagged it, so it goes as marked, and a flag found
+    /// before it uploads holds it. Of what build 96 already sent, only the vent list goes again, once, without the feature
+    /// prints of candidate pictures (build 97), and the scan picture goes for the first time.
     func testBuild96sPictureMarkedToStayIsLeftOutOfTheSend() async throws {
         let root = try copy("room-folder-build-96")
         let store = ProjectStore(rootDirectory: root)
@@ -120,15 +121,16 @@ final class OldRoomFolderTests: XCTestCase {
         let room = try XCTUnwrap(plan.projects.first?.rooms.first)
         let planned = room.manifest.map(\.relativePath)
         XCTAssertFalse(planned.contains("photos/001.jpg"), "the picture stays on the iPad")
-        XCTAssertFalse(planned.contains { $0.hasPrefix(DatasetFrames.folderName) }, "the scan picture waits for today's checks")
-        XCTAssertEqual(room.picturesKeptBack, 2)
+        XCTAssertTrue(planned.contains("dataset-frames/frame-0001.jpg"), "the scan picture goes as marked")
+        XCTAssertEqual(room.picturesKeptBack, 1)
         let book = try XCTUnwrap(SyncPeopleBook.loadIfReadable(fromDirectory: room.directory))
         let frameSHA = try SyncManifest.sha256(ofFileAt: room.directory.appendingPathComponent("dataset-frames/frame-0001.jpg"))
-        XCTAssertFalse(book.lets(sha256: frameSHA))
+        XCTAssertTrue(book.lets(sha256: frameSHA))
+        XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: frameSHA, book: book), "today's checks still look at it")
         let sentBefore = Set(SendRecord.load(fromDirectory: room.directory).entries.map(\.labKeyPath))
         XCTAssertFalse(sentBefore.isEmpty)
         XCTAssertTrue(room.unsent.allSatisfy { !sentBefore.contains($0.labKeyPath) })
-        XCTAssertEqual(room.unsent.map(\.relativePath), [RoomArtifact.hvacCandidates.fileName],
+        XCTAssertEqual(room.unsent.map(\.relativePath), [RoomArtifact.hvacCandidates.fileName, "dataset-frames/frame-0001.jpg", "dataset-frames/frame-0001.json"],
                        "nothing else build 96 sent goes again")
     }
 

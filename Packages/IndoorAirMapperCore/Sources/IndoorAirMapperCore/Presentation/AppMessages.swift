@@ -334,8 +334,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
         case .scanPicturesWait, .projectPicturesWait:
             return .shouldKnow
-        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check stay, worth
-        // knowing before Done.
+        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check are worth a
+        // close look before Done (task 107: they're marked to upload).
         case .picturesBeingChecked:
             return .information
         case .picturesNotChecked:

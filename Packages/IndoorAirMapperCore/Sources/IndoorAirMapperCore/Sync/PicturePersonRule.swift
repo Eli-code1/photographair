@@ -23,7 +23,7 @@ public enum PicturePersonRule {
 
     /// The best person confidence: the sigmoid of the largest person logit among the model's queries. Nil when the
     /// answer can't be trusted (no queries, or any person logit that isn't a finite number): the caller must then treat the
-    /// picture as not checked, so it stays on the iPad, never as "no people" (review of 2026-11-24).
+    /// picture as not checked (no answer), never as "no people" (review of 2026-11-24).
     public static func bestPersonConfidence(personLogits: [Float]) -> Float? {
         // Task 102: the same test as `unusableAnswer`, so the flight recorder's reason always matches.
         guard unusableAnswer(personLogits: personLogits) == nil, let best = personLogits.max() else { return nil }

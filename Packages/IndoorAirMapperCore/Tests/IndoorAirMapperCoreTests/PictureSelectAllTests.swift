@@ -17,13 +17,13 @@ final class PictureSelectAllTests: XCTestCase {
     }
 
     /// The marks the grid opens with: the checks hold the person and the writing, the unchecked picture has no mark
-    /// (shown as staying), the clean one may upload.
+    /// (task 107: shown as marked to upload), the clean one may upload.
     private var opening: [String: PictureDecision] { ["clean": .send, "person": .stays, "writing": .stays] }
 
     func testTheButtonSaysDeselectAllWhileAnyPictureIsMarkedToStay() {
         XCTAssertEqual(PictureReview.allButton(tiles: tiles, marks: opening), .deselectAll)
         XCTAssertEqual(PictureReview.allButton(tiles: ["clean"], marks: opening), .selectAll)
-        XCTAssertEqual(PictureReview.allButton(tiles: ["clean", "unchecked"], marks: opening), .deselectAll, "no mark shows as staying")
+        XCTAssertEqual(PictureReview.allButton(tiles: ["clean", "unchecked"], marks: opening), .selectAll, "task 107: no mark shows as marked to upload")
         XCTAssertEqual(PictureReview.allButton(tiles: [], marks: [:]), .selectAll)
         XCTAssertEqual(PictureReviewText.allButtonTitle(.selectAll), "Select All")
         XCTAssertEqual(PictureReviewText.allButtonTitle(.deselectAll), "Deselect All")
