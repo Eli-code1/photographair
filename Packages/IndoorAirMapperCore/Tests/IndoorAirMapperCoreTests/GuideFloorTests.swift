@@ -42,6 +42,16 @@ final class GuideFloorTests: XCTestCase {
         XCTAssertEqual(GuideFloor.y(modelFloorY: 0, scan: nil, liveFloorY: -0.04), -0.04, accuracy: 1e-6, "the live floor alone, near the model's")
     }
 
+    /// Review 2, m2: a reading over a bed or a desk didn't agree and replaced the last good one, so the strip jumped
+    /// to the scan's floor and back. Only readings that agree are kept.
+    func testAReadingOnFurnitureKeepsTheLastGoodFloor() {
+        let found = scan(found: 0.03)
+        XCTAssertEqual(GuideFloor.kept(reading: 0.035, last: nil, modelFloorY: 0, scan: found), 0.035)
+        XCTAssertEqual(GuideFloor.kept(reading: 0.5, last: 0.035, modelFloorY: 0, scan: found), 0.035, "the bed is no floor")
+        XCTAssertNil(GuideFloor.kept(reading: 0.75, last: nil, modelFloorY: 0, scan: found), "a desk, with no good reading yet")
+        XCTAssertEqual(GuideFloor.kept(reading: 0.02, last: 0.035, modelFloorY: 0, scan: found), 0.02, "a newer good reading")
+    }
+
     func testTheStripWithoutARealFloorStaysWhereTheWayIs() throws {
         let points: [SIMD3<Float>] = [SIMD3(0, 0.2, 0), SIMD3(2, 0.2, 0)]
         let ribbon = try XCTUnwrap(GuideRibbon.drawing(along: points, fromMeters: 0))

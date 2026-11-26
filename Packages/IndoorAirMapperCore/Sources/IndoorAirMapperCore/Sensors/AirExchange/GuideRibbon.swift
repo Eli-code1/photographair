@@ -127,6 +127,13 @@ public enum GuideFloor {
         return modelFloorY + Float(found)
     }
 
+    /// Review 2, m2: the live reading to keep after a new one. A reading that doesn't agree with the scan's floor (the
+    /// ray down met a bed or a desk) leaves the last good one as it was.
+    public static func kept(reading: Float, last: Float?, modelFloorY: Float, scan: ScanAlignmentResult?) -> Float? {
+        guard reading.isFinite, abs(reading - scanFloorY(modelFloorY: modelFloorY, scan: scan)) <= liveAgreementMeters else { return last }
+        return reading
+    }
+
     /// The floor the strip lies on: the live reading when it agrees with the scan's floor, else the scan's floor.
     public static func y(modelFloorY: Float, scan: ScanAlignmentResult?, liveFloorY: Float?) -> Float {
         let scanY = scanFloorY(modelFloorY: modelFloorY, scan: scan)

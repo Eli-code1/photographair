@@ -214,7 +214,8 @@ final class CO2GuideModel {
 
     func liveFloor(_ hit: RaycastHit?) {
         guard let hit, let normal = hit.normal, normal.y > 0.9 else { return }
-        liveFloorY = hit.position.y
+        // Review 2, m2: a reading on a bed or a desk keeps the last good one.
+        if let guide { liveFloorY = GuideFloor.kept(reading: hit.position.y, last: liveFloorY, modelFloorY: guide.floorY, scan: scanFloor) }
         updateStripFloor()
     }
 
