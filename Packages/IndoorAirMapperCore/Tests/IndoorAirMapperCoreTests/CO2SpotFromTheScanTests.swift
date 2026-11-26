@@ -74,7 +74,7 @@ final class CO2SpotFromTheScanTests: XCTestCase {
 
     func testTheNextSheetOpensWithTheSpotOfThisScan() {
         let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt.addingTimeInterval(30), scanCapturedAt: scanAt)
-        let waiting = CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt.addingTimeInterval(0.4))
+        let waiting = CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt.addingTimeInterval(0.4), now: scanAt.addingTimeInterval(60))
         XCTAssertEqual(waiting, spot)
         XCTAssertEqual(CO2SensorSpotFromTheScan.startingPlace(.undecided, waiting: waiting), .placed(spotPosition))
     }
@@ -90,8 +90,8 @@ final class CO2SpotFromTheScanTests: XCTestCase {
     func testASpotOfAnotherScanIsNeverOffered() {
         // Scan Again after placing: the new scan has numbers of its own.
         let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt, scanCapturedAt: scanAt)
-        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt.addingTimeInterval(120)))
-        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: nil))
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt.addingTimeInterval(120), now: scanAt))
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: nil, now: scanAt))
     }
 
     func testASpotAReadingStartedFromIsKeptWithItAndNotOfferedAgain() {
@@ -101,14 +101,14 @@ final class CO2SpotFromTheScanTests: XCTestCase {
         XCTAssertEqual(kept.readingID, reading)
         XCTAssertEqual(kept.readingKeptIt, true)
         XCTAssertEqual(kept.position, spotPosition, "where it was stays in the file")
-        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(kept, scanCapturedAt: scanAt))
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(kept, scanCapturedAt: scanAt, now: scanAt))
         let moved = spot.takenBy(readingID: reading, placement: .notPlaced(heightMeters: nil))
         XCTAssertEqual(moved.readingKeptIt, false)
     }
 
     func testASpotThatIsNotANumberIsNeverOffered() {
         let spot = CO2SensorSpotFromTheScan(position: CodableVector3(x: .nan, y: 0.7, z: 0), placedAt: scanAt, scanCapturedAt: scanAt)
-        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt))
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: scanAt))
     }
 
     func testTheFileRoundTripsAndAMissingOrBrokenOneIsNoSpot() throws {
@@ -121,7 +121,7 @@ final class CO2SpotFromTheScanTests: XCTestCase {
         let loaded = try XCTUnwrap(CO2SensorSpotFromTheScan.load(from: directory))
         XCTAssertEqual(loaded, spot)
         XCTAssertEqual(loaded.schemaVersion, 1)
-        XCTAssertNotNil(CO2SensorSpotFromTheScan.waiting(loaded, scanCapturedAt: scanAt))
+        XCTAssertNotNil(CO2SensorSpotFromTheScan.waiting(loaded, scanCapturedAt: scanAt, now: scanAt.addingTimeInterval(60)))
         try Data("not json".utf8).write(to: directory.appendingPathComponent(CO2SensorSpotFromTheScan.fileName))
         XCTAssertNil(CO2SensorSpotFromTheScan.load(from: directory))
     }
@@ -132,10 +132,10 @@ final class CO2SpotFromTheScanTests: XCTestCase {
     /// has its own time, so the line goes and the button comes back.
     func testTheSavedLineBelongsToTheScanOnScreen() {
         let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt.addingTimeInterval(40), scanCapturedAt: scanAt)
-        XCTAssertTrue(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: scanAt))
-        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: scanAt.addingTimeInterval(90)), "Scan Again")
-        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(nil, forScanCapturedAt: scanAt), "a new room after Scan as New Room has no file")
-        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: nil))
+        XCTAssertTrue(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: scanAt, now: scanAt.addingTimeInterval(41)))
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: scanAt.addingTimeInterval(90), now: scanAt.addingTimeInterval(91)), "Scan Again")
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(nil, forScanCapturedAt: scanAt, now: scanAt), "a new room after Scan as New Room has no file")
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: nil, now: scanAt))
     }
 
     /// Item 3 (the controller's decision): the spot placed at the end of the scan needs no camera to be used, so the
@@ -177,5 +177,107 @@ final class CO2SpotFromTheScanTests: XCTestCase {
                 }
             }
         }
+    }
+    // MARK: - Task 117: a spot from the scan counts for 24 hours
+
+    /// The owner: "if there's just like a couple days go between after you placed it on that screen and then when you
+    /// start the reading, the user should still have to replace it again." The controller: 24 hours from Place Here.
+    private var placedAt: Date { scanAt.addingTimeInterval(30) }
+    private var spot: CO2SensorSpotFromTheScan {
+        CO2SensorSpotFromTheScan(position: spotPosition, placedAt: placedAt, scanCapturedAt: scanAt)
+    }
+    private let hour: TimeInterval = 3600
+
+    func testTheLimitIs24Hours() {
+        XCTAssertEqual(CO2SensorSpotFromTheScan.usableSeconds, 24 * hour)
+    }
+
+    func testASpotJustPlacedIsUsed() {
+        XCTAssertEqual(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: placedAt), spot)
+        XCTAssertNil(spot.notUsedReason(now: placedAt))
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt, now: placedAt), "nothing to write")
+    }
+
+    func testASpotPlaced23HoursAgoIsUsed() {
+        let now = placedAt.addingTimeInterval(23 * hour)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: now), spot)
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt, now: now))
+    }
+
+    func testASpotPlacedExactly24HoursAgoStillCounts() {
+        let now = placedAt.addingTimeInterval(24 * hour)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: now), spot)
+    }
+
+    func testASpotPlaced24HoursAndOneMinuteAgoIsNotUsedAndTheFileSaysItWasTooOld() throws {
+        let now = placedAt.addingTimeInterval(24 * hour + 60)
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: now), "the sheet opens as if nothing was placed")
+        XCTAssertEqual(spot.notUsedReason(now: now), .tooOld)
+        let marked = try XCTUnwrap(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt, now: now.addingTimeInterval(0.6)))
+        XCTAssertEqual(marked.notUsedBecause, .tooOld)
+        XCTAssertEqual(marked.notUsedAt, now, "to the whole second, as placedAt")
+        // The file stays a record: where and when it was placed, and its scan, are kept as they were.
+        XCTAssertEqual(marked.position, spot.position)
+        XCTAssertEqual(marked.placedAt, spot.placedAt)
+        XCTAssertEqual(marked.scanCapturedAt, spot.scanCapturedAt)
+        XCTAssertNil(marked.readingID)
+    }
+
+    func testASpotSetAsideStaysSetAsideEvenIfTheClockComesBack() throws {
+        let marked = try XCTUnwrap(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt, now: placedAt.addingTimeInterval(30 * hour)))
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(marked, scanCapturedAt: scanAt, now: placedAt), "never offered again")
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(marked, scanCapturedAt: scanAt, now: placedAt.addingTimeInterval(40 * hour)),
+                     "written once: the first time it was found too old stays")
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(marked, forScanCapturedAt: scanAt, now: placedAt))
+    }
+
+    /// The iPad's clock set back after Place Here: how old the spot is can't be told, so the person places it again.
+    /// A small move (the clock put right by a few seconds) keeps it.
+    func testAClockSetBackMeansTheSpotIsPlacedAgain() throws {
+        let now = placedAt.addingTimeInterval(-2 * hour)
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: now))
+        XCTAssertEqual(spot.notUsedReason(now: now), .placedTimeUnknown)
+        let marked = try XCTUnwrap(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt, now: now))
+        XCTAssertEqual(marked.notUsedBecause, .placedTimeUnknown)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.clockSlackSeconds, 60)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: placedAt.addingTimeInterval(-20)), spot)
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt, now: placedAt.addingTimeInterval(-61)))
+    }
+
+    /// A file without `placedAt` (written by hand, or damaged) still reads, so it stays a record and is marked, but
+    /// its age can't be told, so it is never used.
+    func testAMissingPlacedTimeMeansTheSpotIsPlacedAgain() throws {
+        let json = """
+        {"schemaVersion": 1, "position": {"x": 0.4, "y": 0.76, "z": 0.1}, "scanCapturedAt": "2027-01-15T08:00:00Z"}
+        """
+        let loaded = try JSONCoding.decoder().decode(CO2SensorSpotFromTheScan.self, from: Data(json.utf8))
+        XCTAssertNil(loaded.placedAt)
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(loaded, scanCapturedAt: loaded.scanCapturedAt, now: loaded.scanCapturedAt))
+        XCTAssertEqual(loaded.notUsedReason(now: loaded.scanCapturedAt), .placedTimeUnknown)
+        let marked = try XCTUnwrap(CO2SensorSpotFromTheScan.setAside(loaded, scanCapturedAt: loaded.scanCapturedAt, now: loaded.scanCapturedAt))
+        XCTAssertEqual(marked.notUsedBecause, .placedTimeUnknown)
+        XCTAssertEqual(marked.position, loaded.position)
+    }
+
+    /// Only a spot the sheet would have offered is marked: one of another scan (it was replaced, not too old), one a
+    /// reading already started from, or no file at all is left as it is.
+    func testOnlyASpotThatWouldHaveBeenOfferedIsMarked() {
+        let late = placedAt.addingTimeInterval(48 * hour)
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt.addingTimeInterval(600), now: late))
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: nil, now: late))
+        let taken = spot.takenBy(readingID: UUID(), placement: CO2SensorPlacement(position: spotPosition, heightMeters: 0.76))
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(taken, scanCapturedAt: scanAt, now: late))
+        XCTAssertNil(CO2SensorSpotFromTheScan.setAside(nil, scanCapturedAt: scanAt, now: late))
+    }
+
+    func testAMarkedFileRoundTrips() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("co2-spot-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let marked = try XCTUnwrap(CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: scanAt, now: placedAt.addingTimeInterval(25 * hour)))
+        try marked.save(to: directory)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.load(from: directory), marked)
+        let text = try String(contentsOf: directory.appendingPathComponent(CO2SensorSpotFromTheScan.fileName), encoding: .utf8)
+        XCTAssertTrue(text.contains("\"notUsedBecause\" : \"tooOld\""), text)
     }
 }
