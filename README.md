@@ -51,7 +51,7 @@ The ordinary workflow, from opening the app to exporting your data:
 1. On the Projects screen, tap **New Project**. Fill in a name (required), and optionally the building or site, the investigator's name, and notes. Tap Create.
 2. Open the project, tap **Scan Another Room**, and give the room a name (for example "Room 214"). On a LiDAR iPad the scan guidance opens at once. A room that is not scanned yet has a **Scan Room** button on its row in the project and one big **Scan Room** button at the top of its screen.
 3. Read the scan guidance (below), then scan the room.
-4. Tap **Finish Room** when you are done walking the room (this button is disabled for the first 12 seconds of every scan; see the safety box below).
+4. Tap **Finish Room** when you are done walking the room. If the iPad has barely seen the walls or the floor, it asks first, so you can keep scanning or finish anyway (see the safety box below).
 5. The app builds the room's geometry from the scan. While you scan, if automatic HVAC detection is turned on, it looks for vents. A vent it is fairly sure of gets a thin outline over the camera picture. Tap inside an outline to keep that vent. Tap its X to dismiss it.
 6. After the scan, the vents you kept wait at the top of **HVAC Candidates**, under "Marked during the scan". Each has one question: does air come out of it, or go in? Four pictures, one tap ("Air comes out", "Air goes in", "I can't tell", "The system is off"). The other candidates are listed below; confirm or reject each one with the same question. "More" opens the finer types (supply, return, exhaust, unknown).
 7. Tap **Annotate in AR** (the big button at the top of a scanned room, when the app can place in the room). Point the iPad at a sampler, tap to place a marker, and enter the sampler's ID, its type, and notes. Repeat for every sampler and for any HVAC vents you want to add by hand. The app marks the sampler at its air intake; the export does not carry a typed intake height or a cartridge ID.
@@ -79,7 +79,7 @@ A scanned room has **Scan Again** as a plain row on its screen. When the room al
 
 > **Three scan safety rules**
 >
-> 1. **Scan slowly, and really walk around the room.** The Finish Room button stays disabled for the first 12 seconds of every scan on purpose: short scans measurably produce room models that come out rotated and wrong (see Known Limitations).
+> 1. **Scan slowly, and really walk around the room.** Short scans measurably produce room models that come out rotated and wrong (see Known Limitations). There is no timer: while you scan, the screen says what is still missing (the walls, the floor), and Finish Room asks first when the iPad has barely seen them. The check after the scan catches a model that came out turned.
 > 2. **If the app says the room model may not line up with the camera view, scan the room again.** Do not continue placing samplers or vents in a room the app has flagged this way unless you deliberately choose to continue anyway, knowing positions may be off.
 > 3. **A room that already has samplers or vents placed in it cannot be rescanned in place.** Rescanning creates a new coordinate frame, which would silently move every existing annotation to the wrong spot. Use **Scan as New Room** instead, and start annotating the new scan from scratch.
 
