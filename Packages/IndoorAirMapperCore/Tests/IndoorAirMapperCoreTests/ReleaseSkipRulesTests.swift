@@ -14,6 +14,7 @@ final class ReleaseSkipRulesTests: XCTestCase {
         "VentRectangleFromCornersTests.swift": 1, // after XCTFail
         "WorldOriginChangeTests.swift": 1, // after XCTFail
         "SitOnFurnitureTests.swift": 1, // after XCTFail
+        "CornerLineUpTests.swift": 1, // after XCTFail (task 110)
     ]
 
     private var testsFolder: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent() }

@@ -410,3 +410,94 @@ final class FrameCorrectionEstimatorTests: XCTestCase {
         XCTAssertEqual(FrameCorrectionConstants.largestConditionNumber, 10)
     }
 }
+
+/// Task 110, fault 4 of review 5 and the height of the scan: the estimate compares with what the
+/// scan's own check found, as the position check does, in made-up rooms.
+extension FrameCorrectionEstimatorTests {
+    /// Samples of a room with things in front of its walls: `clutterShare` of the wall samples lie
+    /// 0.2 to 0.7 m in front of their wall, facing the same way (shelves, a sofa back).
+    private func clutteredSamples(_ model: RoomGeometry, clutterShare: Float) -> [ScanAlignmentSample] {
+        var noise = Noise(state: 0x2545F4914F6CDD1D)
+        return samplesOnModel(model, perWall: 60, floorCount: 60).map { sample in
+            guard sample.isOnVerticalSurface == true, let normal = sample.normal,
+                  (noise.next() + 1) / 2 < clutterShare else { return sample }
+            let inFront = 0.2 + (noise.next() + 1) / 2 * 0.5
+            return ScanAlignmentSample(position: sample.position + normal * inFront, normal: normal, source: .depth, viewpoint: sample.viewpoint)
+        }
+    }
+
+    /// The scan's own check of a room: its samples in the frame of the scan.
+    private func scanCheck(of samples: [ScanAlignmentSample], model: RoomGeometry) -> ScanAlignmentResult {
+        ScanAlignmentCheck.evaluate(samples: samples, geometry: model)
+    }
+
+    func testACorrectionInAClutteredRoomComparesWithTheShareOfTheScan() throws {
+        // Fault 4: 80 percent within 5 cm, asked of every room, can't be reached where the scan
+        // itself had about half of its wall samples on its walls.
+        let model = classroom()
+        let truth = clutteredSamples(model, clutterShare: 0.45)
+        let scan = scanCheck(of: truth, model: model)
+        let scanShare = Double(scan.agreeingCount) / Double(scan.sampleCount)
+        XCTAssertLessThan(scanShare, 0.7, "the made-up room is cluttered")
+        let live = seenInAFrame(shiftedBy: SIMD3(0.12, 0, -0.08), truth)
+
+        XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: model), .cannotTell(.samplesDoNotAgree),
+                       "without the scan's numbers the fixed strict share stays")
+        let found = try correction(FrameCorrectionEstimator.estimate(samples: live, geometry: model, scan: scan))
+        XCTAssertEqual(found.shift.x, -0.12, accuracy: 0.02)
+        XCTAssertEqual(found.shift.z, 0.08, accuracy: 0.02)
+        XCTAssertEqual(found.yawDegrees, 0, accuracy: 0.3)
+    }
+
+    func testAFrameOffInAClutteredRoomStillDoesNotPassWithTheScansShare() {
+        // Comparing with the scan is not a free pass: a fit that leaves far less on the walls
+        // than the scan had is refused.
+        let model = classroom()
+        let truth = clutteredSamples(model, clutterShare: 0.45)
+        let scan = scanCheck(of: truth, model: model)
+        // A scan that had nearly everything on its walls.
+        var clean = scan
+        clean.agreeingCount = clean.sampleCount
+        clean.directions = clean.directions.map { var direction = $0; direction.agreeingCount = direction.sampleCount; return direction }
+        let live = seenInAFrame(shiftedBy: SIMD3(0.12, 0, -0.08), truth)
+        XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: model, scan: clean), .cannotTell(.samplesDoNotAgree))
+    }
+
+    func testTheShareAskedAfterACorrection() {
+        XCTAssertEqual(FrameCorrectionConstants.requiredShare(whereTheScanHad: nil), 0.8, accuracy: 1e-6)
+        XCTAssertEqual(FrameCorrectionConstants.requiredShare(whereTheScanHad: 1), 0.8, accuracy: 1e-6)
+        XCTAssertEqual(FrameCorrectionConstants.requiredShare(whereTheScanHad: 0.55), 0.44, accuracy: 1e-6)
+        XCTAssertEqual(FrameCorrectionConstants.requiredShare(whereTheScanHad: 0.2), 0.25, accuracy: 1e-6, "never less than a quarter")
+    }
+
+    func testTheHeightGoesToTheFloorOfTheScanNotTheFloorOfTheModel() throws {
+        // The scan's check found the floor 4 cm above the floor of the room model (a glossy
+        // floor reads further off still), and everything placed at the scan sits on that floor. A frame that is only
+        // shifted sideways must keep its height.
+        let model = classroom()
+        let floorY = model.floorY ?? 0
+        let truth = samplesOnModel(model).map { sample -> ScanAlignmentSample in
+            guard sample.isOnUpFacingSurface == true, abs(sample.position.y - floorY) < 0.01 else { return sample }
+            return ScanAlignmentSample(position: sample.position + SIMD3(0, 0.04, 0), normal: sample.normal, source: .depth, viewpoint: sample.viewpoint)
+        }
+        let scan = scanCheck(of: truth, model: model)
+        XCTAssertEqual(scan.floorFoundMeters ?? 0, 0.04, accuracy: 0.01)
+        let live = seenInAFrame(shiftedBy: SIMD3(0.2, 0, 0), truth)
+
+        let found = try correction(FrameCorrectionEstimator.estimate(samples: live, geometry: model, scan: scan))
+        XCTAssertEqual(found.shift.y, 0, accuracy: 0.005, "today it is lowered by 4 cm onto the model's floor")
+        XCTAssertEqual(found.shift.x, -0.2, accuracy: 0.02)
+    }
+
+    func testTheSamplesTheEstimateUsedAreNamed() throws {
+        // Fault 3 needs to know which samples the estimate rested on.
+        let model = classroom()
+        let truth = samplesOnModel(model)
+        let anchors = (0..<10).map { _ in ScanAlignmentSample(position: SIMD3(0, 1, 0), normal: SIMD3(1, 0, 0), source: .anchor) }
+        let live = anchors + seenInAFrame(shiftedBy: SIMD3(0.23, 0, 0), truth)
+        let found = try correction(FrameCorrectionEstimator.estimate(samples: live, geometry: model))
+        XCTAssertFalse(found.usedSampleIndices.isEmpty)
+        XCTAssertTrue(found.usedSampleIndices.allSatisfy { $0 >= anchors.count && $0 < live.count })
+        XCTAssertTrue(found.usedSampleIndices.allSatisfy { live[$0].isOnVerticalSurface == true })
+    }
+}

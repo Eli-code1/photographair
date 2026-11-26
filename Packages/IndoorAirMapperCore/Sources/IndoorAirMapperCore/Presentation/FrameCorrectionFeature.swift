@@ -15,4 +15,14 @@ public enum FrameCorrectionFeature {
     public static func isEnabled(arguments: [String], isDebugBuild: Bool) -> Bool {
         isOnByDefault || (isDebugBuild && arguments.contains(launchArgument))
     }
+
+    /// Task 110: a come back puts the frame back within the tight limits of `ComeBackCorrection`
+    /// (at most 30 cm and 5 degrees), from the samples of the settle, and the check that follows
+    /// confirms it on fresh views or it is taken back. On by default; this launch argument
+    /// switches it off in a debug build, to compare.
+    public static let comeBackLaunchArgumentOff = "-noComeBackCorrection"
+
+    public static func isEnabledForComeBacks(arguments: [String], isDebugBuild: Bool) -> Bool {
+        !(isDebugBuild && arguments.contains(comeBackLaunchArgumentOff))
+    }
 }
