@@ -1,0 +1,49 @@
+import Foundation
+import IndoorAirMapperCore
+
+/// Task 111: the Room Scanned screen's offer to place the CO2 sensor right then, in the scan's own session. The rules are
+/// `CO2ScanEndOffer` and `CO2SensorSpotFromTheScan` in the package; this reads the room and writes the spot.
+enum CO2ScanEndPlacing {
+    #if DEBUG
+    /// UI tests only: the simulator has no camera to confirm the iPad's place, so the offer's other two conditions are
+    /// taken as met; whether the room has green is still worked out from its saved scan.
+    static let uiTestArgument = "-uiTestingScanEndPlacesCO2"
+    static var isForcedByUITest: Bool { ProcessInfo.processInfo.arguments.contains(uiTestArgument) }
+    #endif
+
+    /// Whether the room's saved scan and vents give a green spot the sensor fits, worked out away from the main thread
+    /// as the placing screen does (`MonitorPlacementZones`, `MonitorPlacementTarget`).
+    static func hasGreenSpot(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> Bool {
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let vents = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID))?.hvac ?? []
+        let started = ProcessInfo.processInfo.systemUptime
+        let found = await Task.detached(priority: .userInitiated) {
+            CO2ScanEndOffer.hasGreenSpot(MonitorPlacementTarget.targets(of: MonitorPlacementZones(geometry: geometry, vents: vents).spots))
+        }.value
+        AppLog.record("sensor", "co2 sensor offer after the scan room=\(roomID.uuidString) green=\(found) seconds=\(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started))")
+        return found
+    }
+
+    /// Place Here on the screen opened from the Room Scanned screen: the spot waits in `co2-sensor-spot.json` for the
+    /// room's next reading. Returns false when it couldn't be saved (the flight recorder says why).
+    @discardableResult
+    static func saveSpot(_ position: CodableVector3, store: any ProjectStoring, projectID: UUID, roomID: UUID, now: Date = Date()) async -> Bool {
+        guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else {
+            AppLog.record("sensor", "co2 sensor spot from the scan not saved room=\(roomID.uuidString): the store keeps no files")
+            return false
+        }
+        guard let capturedAt = (try? await store.loadGeometry(projectID: projectID, roomID: roomID))?.capturedAt else {
+            AppLog.record("sensor", "co2 sensor spot from the scan not saved room=\(roomID.uuidString): the room has no scan")
+            return false
+        }
+        let spot = CO2SensorSpotFromTheScan(position: position, placedAt: now, scanCapturedAt: capturedAt)
+        do {
+            try spot.save(to: directory)
+            AppLog.record("sensor", "co2 sensor spot from the scan saved room=\(roomID.uuidString) x=\(position.x) y=\(position.y) z=\(position.z)")
+            return true
+        } catch {
+            AppLog.record("sensor", "co2-sensor-spot.json not saved room=\(roomID.uuidString): \(error.localizedDescription)")
+            return false
+        }
+    }
+}

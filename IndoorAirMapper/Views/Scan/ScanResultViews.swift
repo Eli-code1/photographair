@@ -37,6 +37,12 @@ struct ScanCompleteView: View {
     /// scan and opens the check on the room screen.
     var picturesWaiting = 0
     var onCheckPictures: () -> Void = {}
+    /// Task 111: "Place the CO2 Sensor Now" under the main button (`CO2ScanEndOffer.shows`), and the line that takes its
+    /// place once the spot is saved.
+    var co2CanPlaceWithCamera = false
+    var co2HasGreenSpot = false
+    var co2SpotIsSaved = false
+    var onPlaceCO2Sensor: () -> Void = {}
     let onContinue: () -> Void
     /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
     let onContinueWithChoice: () -> Void
@@ -247,6 +253,7 @@ struct ScanCompleteView: View {
                     button(for: action)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
+                    co2Offer
                 } else {
                     button(for: action)
                 }
@@ -259,6 +266,30 @@ struct ScanCompleteView: View {
             }
         }
         .disabled(isCheckingPosition)
+    }
+
+    /// Task 111: one small calm button right under Place Samplers and Vents, in the tint like Later; once the spot is
+    /// saved, one plain line in its place.
+    @ViewBuilder
+    private var co2Offer: some View {
+        if co2SpotIsSaved {
+            Text(CO2ScanEndOffer.placedLine)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("scan.co2SpotSaved")
+        } else if showsCO2Offer {
+            Button(CO2ScanEndOffer.buttonTitle, action: onPlaceCO2Sensor)
+                .accessibilityIdentifier("scan.placeCO2SensorButton")
+        }
+    }
+
+    private var showsCO2Offer: Bool {
+        var actions = self.actions
+        #if DEBUG
+        // The simulator can't confirm the iPad's place, so Place Samplers and Vents is never the main button there.
+        if CO2ScanEndPlacing.isForcedByUITest { actions = [.continueToAnnotation] }
+        #endif
+        return CO2ScanEndOffer.shows(actions: actions, canPlaceWithCamera: co2CanPlaceWithCamera, hasGreenSpot: co2HasGreenSpot)
     }
 
     private func button(for action: ScanCompletionAction) -> some View {

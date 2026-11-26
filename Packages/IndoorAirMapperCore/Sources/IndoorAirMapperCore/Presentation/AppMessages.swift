@@ -783,7 +783,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanPicturesWait:
             return PictureCheckReminder.scanTexts
         case .scanPlaceCO2SensorNow:
-            return [CO2ScanEndOffer.buttonTitle]
+            return [CO2ScanEndOffer.buttonTitle, CO2ScanEndOffer.placedLine]
         case .projectPicturesWait:
             return PictureCheckReminder.projectTexts
         // Task 88.

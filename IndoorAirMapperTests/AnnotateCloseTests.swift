@@ -44,4 +44,23 @@ final class AnnotateCloseTests: XCTestCase {
         XCTAssertEqual(controller.events.first?.2, roomID)
         XCTAssertEqual(dismissed, 1)
     }
+
+    /// Task 111: the screen that placed the CO2 sensor from the Room Scanned screen reports that it goes back there, so
+    /// the scan's session goes on; its model leaves the vent search of that screen on.
+    func testPlacingFromTheRoomScannedScreenGoesBackThereAndKeepsTheVentSearch() {
+        let environment = AppEnvironment(projectStore: InMemoryProjectStore(), featureFlags: .defaults, isLiDARSupported: false)
+        let projectID = UUID()
+        let roomID = UUID()
+        environment.arSessionManager.beginRoom(roomID)
+        defer { environment.arSessionManager.endRoom() }
+        let model = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
+        model.returnsToTheScan = true
+        let controller = RecordingController()
+        var dismissed = 0
+        AnnotateScreenClose.close(model: model, controller: controller, projectID: projectID, roomID: roomID, event: .co2PlacingClosedBackToTheScan) { dismissed += 1 }
+        XCTAssertEqual(controller.events.map(\.0), [.co2PlacingClosedBackToTheScan])
+        XCTAssertEqual(model.debugCloseActions, [], "the vent search of the Room Scanned screen goes on")
+        XCTAssertEqual(dismissed, 1)
+        XCTAssertEqual(SessionLifetimeRules.decision(for: .co2PlacingClosedBackToTheScan, sessionHoldsThisRoom: true), .keep)
+    }
 }

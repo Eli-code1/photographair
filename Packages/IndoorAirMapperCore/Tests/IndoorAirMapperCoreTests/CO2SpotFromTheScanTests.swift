@@ -59,11 +59,13 @@ final class CO2SpotFromTheScanTests: XCTestCase {
     func testTheButtonIsCalmTitleCaseAndSaysNoForbiddenWord() {
         let title = CO2ScanEndOffer.buttonTitle
         XCTAssertEqual(title, "Place the CO2 Sensor Now")
-        XCTAssertFalse(title.contains("\u{2014}"))
-        for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "!", "please"] {
-            XCTAssertFalse(title.lowercased().contains(word), word)
+        for text in [title, CO2ScanEndOffer.placedLine] {
+            XCTAssertFalse(text.contains("\u{2014}"))
+            for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "!", "please"] {
+                XCTAssertFalse(text.lowercased().contains(word), word)
+            }
         }
-        XCTAssertTrue(AppMessage.scanPlaceCO2SensorNow.texts.contains(title))
+        XCTAssertEqual(AppMessage.scanPlaceCO2SensorNow.texts, [title, CO2ScanEndOffer.placedLine])
         XCTAssertEqual(AppMessage.scanPlaceCO2SensorNow.kind, .information)
         XCTAssertEqual(AppMessage.scanPlaceCO2SensorNow.place, .scanCompletion)
     }

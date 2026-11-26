@@ -890,6 +890,26 @@ final class ScanFlowModel {
         phase = .complete(completion)
     }
 
+    /// Task 111: the CO2 sensor was placed from this screen with the scan's own session, which goes on. The screen
+    /// shows the iPad's place as the session has it now (a lock of the screen during placing, say), with no check of
+    /// its own: Check Position, or the next camera screen, confirms it as before.
+    func cameraScreenClosedBackHere() {
+        guard case .complete(var completion) = phase else { return }
+        let held = sessionManager.worldFrameState == .held
+        let position = ScanRules.completionPosition(
+            frameHeld: held, hasGivenUp: sessionManager.hasGivenUpOnFrame, holdsRoom: sessionManager.activeRoomID == roomID
+        )
+        AppLog.record("scan", "back on the completion screen after placing the co2 sensor held=\(held) holdsRoom=\(sessionManager.activeRoomID == roomID) \(sessionManager.sessionDescription)")
+        guard completion.frameIsLost == held || completion.offersTryAgain != position.offersCheckPosition else { return }
+        completion.frameIsLost = !held
+        completion.offersTryAgain = position.offersCheckPosition
+        completion.warnings.removeAll { Self.frameMessages.contains($0) }
+        if position.placingIsOver {
+            completion.warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
+        }
+        phase = .complete(completion)
+    }
+
     private static let frameMessages = [
         WorldFrameTexts.lostMessage, WorldFrameTexts.unverifiedMessage, WorldFrameTexts.givenUpMessage,
         WorldFrameTexts.verifyingMessage, ScanRules.completionMessageWhenPlacingIsOver,

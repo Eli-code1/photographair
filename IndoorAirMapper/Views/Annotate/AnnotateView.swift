@@ -17,6 +17,9 @@ struct AnnotateView: View {
     /// Build 75: placing the CO2 sensor can't happen on this visit. The sheet says so and the
     /// sensor counts as not placed.
     var cannotPlaceCO2Sensor: (() -> Void)?
+    /// Task 111: opened from the Room Scanned screen to place the CO2 sensor in the scan's own session. Closing goes
+    /// back to that screen, and the session goes on (`SessionLifetimeEvent.co2PlacingClosedBackToTheScan`).
+    var returnsToTheScan = false
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(AppRouter.self) private var router
@@ -24,12 +27,14 @@ struct AnnotateView: View {
     /// Task 53: true once it is known whether the room can be found again with its saved map.
     @State private var hasLookedForTheMap = false
 
-    init(projectID: UUID, roomID: UUID, onScanAgain: (() -> Void)? = nil, placesCO2Sensor: ((CodableVector3) -> Void)? = nil, cannotPlaceCO2Sensor: (() -> Void)? = nil) {
+    init(projectID: UUID, roomID: UUID, onScanAgain: (() -> Void)? = nil, placesCO2Sensor: ((CodableVector3) -> Void)? = nil, cannotPlaceCO2Sensor: (() -> Void)? = nil,
+         returnsToTheScan: Bool = false) {
         self.projectID = projectID
         self.roomID = roomID
         self.onScanAgain = onScanAgain
         self.placesCO2Sensor = placesCO2Sensor
         self.cannotPlaceCO2Sensor = cannotPlaceCO2Sensor
+        self.returnsToTheScan = returnsToTheScan
     }
 
     #if DEBUG
@@ -70,7 +75,9 @@ struct AnnotateView: View {
             guard !Task.isCancelled else { return }
             // Task 53: a room whose session has ended is found again with its saved map.
             let mapIsThere = sessionHoldsRoom ? false : await canComeBack()
-            let comesBack = !sessionHoldsRoom && mapIsThere
+            // Task 111: opened from the Room Scanned screen, the scan's own session is the only way; it is never reset
+            // for a come back from here.
+            let comesBack = !sessionHoldsRoom && mapIsThere && !returnsToTheScan
             // Build 75: nothing to come back to, so there's no way to place the sensor.
             if !sessionHoldsRoom, !comesBack, let cannotPlaceCO2Sensor {
                 AppLog.record("sensor", "co2 sensor can't be placed room=\(roomID.uuidString): no session and no map")
@@ -84,6 +91,7 @@ struct AnnotateView: View {
             guard sessionHoldsRoom || comesBack else { return }
             let current = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment, comesBack: comesBack)
             current.canScanFromHere = onScanAgain != nil
+            current.returnsToTheScan = returnsToTheScan
             if let placesCO2Sensor {
                 current.placesCO2Sensor = placesCO2Sensor
                 current.cannotPlaceCO2Sensor = cannotPlaceCO2Sensor
@@ -137,7 +145,8 @@ struct AnnotateView: View {
     /// which a unit test runs (audit TEST-4, ANNO-10).
     private func close() {
         AnnotateScreenClose.close(
-            model: model, controller: RoomSessionController(environment: environment), projectID: projectID, roomID: roomID
+            model: model, controller: RoomSessionController(environment: environment), projectID: projectID, roomID: roomID,
+            event: returnsToTheScan ? .co2PlacingClosedBackToTheScan : .annotationClosed
         ) { dismiss() }
     }
 

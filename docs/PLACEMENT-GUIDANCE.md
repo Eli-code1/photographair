@@ -290,6 +290,17 @@ answers can be compared with the guidance. It is not shown in the normal screens
 The CO2 sensor for the air exchange reading is placed with the camera, from the CO2 page. Its rules are not the
 sampler's: they are `MonitorPlacementCheck` in the package, the same check that runs after the reading.
 
+Task 111: it can also be placed right at the end of the scan, while the scan's own session runs and the room is still
+lined up, so nothing has to be found again. The Room Scanned screen shows "Place the CO2 Sensor Now" right under Place
+Samplers and Vents when that is the main button (the scan is fine or has small findings only, and the iPad's place is
+confirmed), the session holds the room on a LiDAR iPad, and the room has a green patch the sensor fits (the marked
+square of a room where no top passes doesn't count) (`CO2ScanEndOffer`). The button opens the same placing screen and
+guide as the CO2 page. Place Here saves the spot in `co2-sensor-spot.json` (`CO2SensorSpotFromTheScan`), and the
+screen goes back to Room Scanned, where one line takes the button's place: "The CO2 sensor's spot is saved for this
+room's next reading." The room's next Start a Reading sheet opens with "Placed with the camera" chosen and the height
+filled from the spot, as if its own camera had placed it; the reading keeps the spot in its placement, and the file
+names that reading. A spot of an earlier scan of the room is never offered. Placing from the CO2 page works as before.
+
 | Rule | Value | Where it comes from |
 |---|---|---|
 | Height above the floor | 0.5 to 2.2 m | The sources favour head height, but a closed room's CO2 mixes within minutes, and a table is where a sensor really sits. The top is the 2.2 m wall spot (Honan et al. 2026). The floor and low shelves still fail. |

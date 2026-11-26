@@ -295,6 +295,9 @@ final class AnnotateModel {
     private var co2SessionsOfTheRoom: [CO2Session] = []
     /// A scan flow opens behind this screen when it closes for a new scan.
     var canScanFromHere = false
+    /// Task 111: opened from the Room Scanned screen to place the CO2 sensor, which shows again when this closes, in the
+    /// same session of the scan. The vent search of that screen goes on (`AnnotateCloseRule`).
+    @ObservationIgnored var returnsToTheScan = false
     /// Harness readout: whether the AR view would draw markers now.
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
@@ -525,7 +528,7 @@ final class AnnotateModel {
         endVisitIfTheRoomWasNotFound()
         // Done during the outline search: the search stops with the screen (review A, M3).
         cancelOutline()
-        let actions = AnnotateCloseRule.actions(isRoomActive: isRoomActive)
+        let actions = AnnotateCloseRule.actions(isRoomActive: isRoomActive, returnsToTheScan: returnsToTheScan)
         for action in actions {
             switch action {
             case .stopCandidateDetection: environment.hvacPipeline.stop()

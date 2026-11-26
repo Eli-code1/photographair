@@ -74,6 +74,8 @@ public struct CO2SensorSpotFromTheScan: Codable, Equatable, Sendable {
 public enum CO2ScanEndOffer {
     /// The button, beside Place Samplers and Vents and Later.
     public static let buttonTitle = "Place the CO2 Sensor Now"
+    /// In the button's place once Place Here saved the spot: one plain line, nothing to act on.
+    public static let placedLine = "The CO2 sensor's spot is saved for this room's next reading."
 
     /// Only where placing is open as it is (Place Samplers and Vents is the main button: the scan is fine or has small
     /// findings, and the iPad's place is confirmed), the camera can place in this room now (a LiDAR iPad whose session
