@@ -285,7 +285,9 @@ final class MonitorSpotLiveTopsReviewTests: XCTestCase {
         XCTAssertEqual(live.state(of: desk.id), .onTheBox(y: box), "drawn on the box as before")
         XCTAssertFalse(live.shown(spots).drawings.isEmpty)
         XCTAssertTrue(live.isSettled)
-        XCTAssertNil(live.nextProbe(at: now + 5), "no more looks for it")
+        // Second review S-new-3: from afar no more looks for it; up close it is still read once a second.
+        XCTAssertNil(live.nextProbe(at: now + 5, from: SIMD3(1.5, 0, -3.5)), "no more looks for it from afar")
+        XCTAssertNotNil(live.nextProbe(at: now + 5, from: SIMD3(1.5, 0, 0.6)), "read again up close")
         // The aim on the real top 12 cm above the box is judged on the green under it.
         let aimed = SIMD3<Float>(1.5, box + 0.12, 1.5)
         XCTAssertEqual(live.onItsBox(aimed)?.y ?? 0, box, accuracy: 1e-5)

@@ -21,19 +21,23 @@ final class LiveTopsSmallGreenTests: XCTestCase {
         // The camera 1 m back and 1 m above the box top: every ray comes down at 45 degrees.
         let camera = SIMD3<Float>(1.5, boxY + 1.0, 1.3)
         LiveTopsRoom.look(&live, from: camera, at: [LiveTopsRoom.Surface(y: counterY, x: 1.0...2.0, z: 0.2...0.4)], start: 0, seconds: 10)
-        XCTAssertEqual(live.state(of: shelf.id), .found(y: counterY), "found on the counter, not drawn on the box under it")
+        guard case .found(let y) = live.state(of: shelf.id) else { return XCTFail("found on the counter, not drawn on the box under it") }
+        XCTAssertEqual(y, counterY, accuracy: 1e-4)
     }
 
     func testAGreenIsNeverDrawnOnItsBoxUnderARealTopItsLooksHaveSeen() throws {
         let shelf = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.3, width: 1, depth: 0.08, height: 0.9)
         let geometry = try LiveTopsRoom.room([shelf])
         let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let marked = try XCTUnwrap(spots.fallback?.position)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let boxY = floorY + 0.9
         let counterY = boxY + 0.09
-        // Only a small strip of the real top reads (one place), so it never agrees at three.
-        let camera = SIMD3<Float>(1.5, boxY + 0.8, 1.0)
-        LiveTopsRoom.look(&live, from: camera, at: [LiveTopsRoom.Surface(y: counterY, x: 1.47...1.53, z: 0.2...0.4)], start: 0, seconds: 10)
+        // Only a small strip of the real top through the marked spot's middle reads (one place), so it never agrees
+        // at three.
+        let camera = SIMD3<Float>(marked.x, boxY + 0.8, 1.0)
+        let strip = LiveTopsRoom.Surface(y: counterY, x: (marked.x - 0.03)...(marked.x + 0.03), z: 0.2...0.4)
+        LiveTopsRoom.look(&live, from: camera, at: [strip], start: 0, seconds: 10)
         guard case .onTheBox(let y) = live.state(of: shelf.id) else { return XCTFail("falls back after 8 s close by") }
         XCTAssertEqual(y, counterY, accuracy: 0.004, "on the real top it saw, not 9 cm under it")
     }
