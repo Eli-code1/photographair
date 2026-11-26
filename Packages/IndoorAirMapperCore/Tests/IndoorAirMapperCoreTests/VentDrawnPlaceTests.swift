@@ -75,6 +75,13 @@ final class VentDrawnPlaceTests: XCTestCase {
             XCTAssertEqual(simd_distance(matrix[column], review[column]), 0, accuracy: 1e-4, "turned as Review in 3D turns it, flat to the wall")
         }
         XCTAssertEqual(VentSurfaceSnap.cameraTransform(for: wallReturn, geometry: nil), wallReturn.transform, "no room model: as saved")
+        // With task 103's plate drawing: the camera keeps the saved place (no slide out of the model's slabs, which the
+        // camera doesn't draw), and the label stands on that plate's top edge, as in Review in 3D.
+        let inTheCamera = VentPlateDrawing.drawnInTheCamera(for: wallReturn, in: VentPlateDrawing.Room(geometry: geometry))
+        XCTAssertEqual(inTheCamera.transform, camera)
+        XCTAssertEqual(inTheCamera.labelAnchor.x, saved.x, accuracy: 1e-4)
+        XCTAssertEqual(inTheCamera.labelAnchor.z, saved.z, accuracy: 1e-4)
+        XCTAssertEqual(inTheCamera.labelAnchor.y, saved.y + 0.05, accuracy: 0.002, "the top of a 10 cm high plate square to the wall")
     }
 
     func testAFloorRegisterAndACeilingReturnAreDrawnOnTheirSurfaces() throws {

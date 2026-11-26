@@ -274,7 +274,6 @@ public enum HVACCandidateText {
     public static func candidateTitle(_ number: Int) -> String {
         "Vent \(number)"
     }
-    public static let manualNoteTitle = "Add a Vent by Hand"
     /// Design E (review D, N1, N2): the title says what failed; the text is one paragraph.
     public static let errorTitle = AlertTitles.changeNotSaved
     public static let saveFailedMessage = "Couldn't save that change; try again. Your project is still saved."
@@ -305,10 +304,6 @@ public enum HVACCandidateText {
     }
     /// Task 58: the folded group of what the X dismissed during the scan.
     public static let dismissedSection = "Dismissed during the scan"
-    /// Only points to Annotate in AR while that is offered, which is while the session holds the room.
-    public static func manualPlacementNote(sessionHoldsRoom: Bool) -> String {
-        sessionHoldsRoom ? "Use Place Samplers and Vents to place a vent by hand." : "To place a vent by hand, use Review in 3D."
-    }
     public static let alignmentWarning = "The room model may not line up with the camera view, so the possible vents from this scan may sit in the wrong place."
 
     public static let typeChoices: [Choice<HVACType>] = [

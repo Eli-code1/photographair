@@ -317,8 +317,9 @@ struct AnnotateARView: UIViewRepresentable {
             // Task 104: turned with the room model, as Review in 3D draws them, at their saved place (review S7), and
             // over real things while they hide what they cover, as the labels are.
             let overRealThings = isOcclusionOn
+            let ventRoom = VentPlateDrawing.Room(geometry: model.roomGeometry)
             for hvac in annotations.hvac {
-                markerAnchor.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, roomGeometry: model.roomGeometry, drawnOverRealThings: overRealThings,
+                markerAnchor.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, room: ventRoom, drawnOverRealThings: overRealThings,
                                                                          inTheCamera: true))
             }
             for measurement in annotations.measurements { markerAnchor.addChild(AnnotationMarkerFactory.measurementMarker(for: measurement)) }

@@ -137,7 +137,9 @@ enum AnnotatedRoomSceneBuilder {
 
     /// Fix round 2 (review finding 1): drawn exactly as Review in 3D draws it (`VentSurfaceSnap`): flat on the
     /// surface it lies on, or tilted as the scan measured it, or at its recorded pose when it lies on no surface.
-    /// `poseIs` says which; the recorded pose is in annotations.json.
+    /// `poseIs` says which; the recorded pose is in annotations.json. Task 103: on screen Review in 3D also lifts the
+    /// plate clear of its 2 cm surface slab and slides it out of a wall it runs into (`VentPlateDrawing`), only so it
+    /// shows; the export keeps the pose on the surface, the plate on its room side as before.
     private static func vent(_ vent: HVACAnnotation, number: Int, geometry: RoomGeometry?) -> USDNode {
         let pose = VentSurfaceSnap.pose(for: vent, geometry: geometry)
         let poseIs: String = {

@@ -78,28 +78,10 @@ final class ViewLabelTextTests: XCTestCase {
         }
     }
 
-    func testTheHistoryPageWords() {
-        XCTAssertEqual(RoomChangesText.addChangeTitle, "Add a Change")
-        XCTAssertEqual(RoomChangesText.whatChangedLabel, "What changed")
-        XCTAssertEqual(RoomChangesText.newStateLabel, "New state")
-        XCTAssertEqual(RoomChangesText.whenLabel, "When")
-        XCTAssertEqual(RoomChangesText.noteHeader, "Note")
-        XCTAssertEqual(RoomChangesText.optionalPlaceholder, "Optional")
-        XCTAssertEqual(RoomChangesText.cancelButton, "Cancel")
-        XCTAssertEqual(RoomChangesText.saveButton, "Save")
-        XCTAssertEqual(RoomChangesText.entryTitle, "Change")
-        XCTAssertEqual(RoomChangesText.closeButton, "Close")
-        XCTAssertEqual(RoomChangesText.notePlaceholder, "Note")
-        XCTAssertEqual(RoomChangesText.addNoteButton, "Add Note")
-        XCTAssertEqual(RoomChangesText.addNoteSection, "Add a note")
-        XCTAssertEqual(RoomChangesText.reallyWasLabel, "It was really")
-        XCTAssertEqual(RoomChangesText.whyPlaceholder, "Why (optional)")
-        XCTAssertEqual(RoomChangesText.saveCorrectionButton, "Save Correction")
+    func testTheChangesWords() {
+        // Task 103: no History page or sheets on the screens; the answer for all doors or windows keeps its error and OK.
+        XCTAssertEqual(RoomChangesText.notSaved, "Try again to save this change: the iPad couldn't save it just now.")
         XCTAssertEqual(RoomChangesText.okButton, "OK")
-        for text in [RoomChangesText.addChangeTitle, RoomChangesText.whatChangedLabel, RoomChangesText.newStateLabel, RoomChangesText.whenLabel,
-                     RoomChangesText.optionalPlaceholder, RoomChangesText.entryTitle, RoomChangesText.addNoteButton, RoomChangesText.addNoteSection,
-                     RoomChangesText.reallyWasLabel, RoomChangesText.whyPlaceholder, RoomChangesText.saveCorrectionButton] {
-            XCTAssertTrue(RoomChangesText.allTexts.contains(text), text)
-        }
+        XCTAssertEqual(RoomChangesText.allTexts, [RoomChangesText.notSaved, RoomChangesText.okButton])
     }
 }

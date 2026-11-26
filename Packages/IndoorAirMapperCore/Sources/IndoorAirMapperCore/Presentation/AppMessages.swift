@@ -107,7 +107,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case projectsWords, roomWords, annotationWords, reviewWords, ventListWords, settingsWords
     // Design B: the scan complete screen in three lines.
     case scanCompleteLines
-    // Design B: the room screen's labels and History row.
+    // Design B: the room screen's labels (task 103: no History row any more).
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
@@ -469,7 +469,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     /// has a name or a number in it, an example of it.
     public var texts: [String] {
         switch self {
-        // Audit CO2UI-17: the History page's errors and its correction footer.
+        // Audit CO2UI-17. Task 103: only the error of the answer for all doors or windows is left (no History page).
         case .roomChangesNotSaved: return RoomChangesText.errorTexts
         // Audit PRES-12.
         case .reviewTapMissed: return [PlacementTargetMiss.nothingHit, .outsideTheWalls, .noTopThere].map(\.message)
@@ -712,9 +712,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
                     HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,
                     HVACCandidateText.roomViewTitle, HVACCandidateText.noRoomModel, HVACCandidateText.candidateTitle(2),
-                    HVACCandidateText.manualNoteTitle, HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
+                    HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
                     HVACCandidateText.addFeature, HVACCandidateText.addMissedFeature,
-                    HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), HVACCandidateText.manualPlacementNote(sessionHoldsRoom: false),
                     AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
                 + HVACCandidateText.typeChoices.map(\.title)
         case .settingsWords:
@@ -728,7 +727,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewPlacementSummary: return PlacementGuidanceText.everySummary
         case .reviewPlacementSpotNotes: return PlacementGuidanceText.everySpotNote
         case .roomScreenLines:
-            // Audit CO2UI-17: the form's headers and the History page's labels too.
+            // Audit CO2UI-17: the form's headers. Task 103: no History page, so only the alert's OK from the changes.
             return RoomScreenText.allTexts + RoomChangesText.pageTexts
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)

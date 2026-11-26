@@ -62,6 +62,7 @@ struct RootView: View {
             await HVACCandidateSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, environment: environment)
             await CO2SensorSpotSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, store: environment.projectStore)
             await TiltedVentSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, store: environment.projectStore)
+            await WallFootFloorVentSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, store: environment.projectStore)
             #endif
             // Task 33b: answers given before the answers file existed count. Runs once, in the background.
             let store = environment.projectStore
@@ -92,6 +93,8 @@ struct RootView: View {
             RoomDetailView(projectID: projectID, roomID: roomID)
         case .review(let projectID, let roomID):
             RoomReviewView(projectID: projectID, roomID: roomID)
+        case .reviewAddingVent(let projectID, let roomID):
+            RoomReviewView(projectID: projectID, roomID: roomID, startsAddingVent: true)
         case .hvacCandidates(let projectID, let roomID):
             HVACCandidateReviewView(projectID: projectID, roomID: roomID)
         case .export(let projectID):
