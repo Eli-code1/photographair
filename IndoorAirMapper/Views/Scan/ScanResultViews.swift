@@ -36,13 +36,13 @@ struct ScanCompleteView: View {
     /// Task b114: pictures of the room that wait for a check (0 shows nothing), and Check Pictures, which closes the
     /// scan and opens the check on the room screen.
     var picturesWaiting = 0
-    var onCheckPictures: () -> Void = {}
     /// Task 111: "Place the CO2 Sensor Now" under the main button (`CO2ScanEndOffer.shows`), and the line that takes its
     /// place once the spot is saved.
     var co2CanPlaceWithCamera = false
     var co2HasGreenSpot = false
     var co2SpotIsSaved = false
     var onPlaceCO2Sensor: () -> Void = {}
+    var onCheckPictures: () -> Void = {}
     let onContinue: () -> Void
     /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
     let onContinueWithChoice: () -> Void
