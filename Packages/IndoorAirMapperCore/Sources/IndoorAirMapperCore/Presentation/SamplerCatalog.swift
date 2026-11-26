@@ -92,7 +92,8 @@ public struct SamplerModelDescription: Equatable, Sendable {
     /// True while the device's assembled size and how it is supported are not confirmed (the OOTA,
     /// task 105; the open questions are in docs/OOTA-SAMPLER.md). Its intake part is known, but where its
     /// `intakePoint` sits follows the provisional size (for the OOTA the middle of the filter, the same
-    /// point as in `SamplerMount.body`). The 3D export says so.
+    /// point as in `SamplerMount.body`). A mark for the code and docs/OOTA-SAMPLER.md only: the owner wants
+    /// users to see such a model like any other, so no screen and no export text says it.
     public var measurementsAreProvisional: Bool
 
     public init(

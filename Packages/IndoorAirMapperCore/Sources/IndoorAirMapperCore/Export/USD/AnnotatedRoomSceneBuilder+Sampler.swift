@@ -39,10 +39,7 @@ extension AnnotatedRoomSceneBuilder {
                 children.append(pole)
             }
             attributes += [
-                // Task 105: a model whose size is not confirmed yet (the OOTA) says so.
-                USDAttribute(name: "modelIs", value: description.measurementsAreProvisional
-                    ? "illustration, size provisional, shapes simplified"
-                    : "illustration, true to scale, shapes simplified"),
+                USDAttribute(name: "modelIs", value: "illustration, true to scale, shapes simplified"),
                 USDAttribute(name: "stance", value: stanceName(plan.stance)),
                 USDAttribute(name: "facingIs", value: plan.facingIsSet ? "recorded" : "not set, drawn facing the room"),
             ]

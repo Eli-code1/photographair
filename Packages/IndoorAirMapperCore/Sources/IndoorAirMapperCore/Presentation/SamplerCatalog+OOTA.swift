@@ -1,32 +1,33 @@
 import Foundation
 import simd
 
-// The OOTA air sampler, designed by Ari Machtinger (task 105). A simplified drawing from the notes on
-// the Onshape workspace OOTA V1.1 (codex-oota-sampler-handoff.md), a photo of the lab's first OOTA test
-// and Ari's research day poster (2026-11-25). Nobody has measured an assembled unit.
-// PROVISIONAL: every size but the filter's is an estimate; docs/OOTA-SAMPLER.md lists what is not known yet.
-// - The deeper back shell: its rim 126 by 126 mm and 104 mm deep (CAD reference edges), white, with a
-//   recessed square mesh panel on its back face, drawn as a dark square with a grid of light wires.
-// - The shallow front shell: 38 mm through its thickness (a CAD reference edge), the same 126 by 126 mm
-//   face assumed, navy blue (the photo; red ones exist too). In about the middle of its face the bright
-//   blue twist ring with three tabs holds the filter, a light grey disc 39.5 mm across where it is exposed
-//   (the poster). A smaller round hole sits on the right narrow side, where the power cable comes out.
-//   The photo shows "OOTA" in light grey letters at the top right; it is left out (no lettering on models).
-// - The two halves slide together; the overlap at the joint is not known, so none is assumed and the
-//   drawing is 142 mm deep. The photo suggests it is thinner, about 6 to 8 cm; not measured.
-// - The air goes in through the filter in the round opening (the poster), so the filter is the intake
-//   part and the stored position is the middle of the filter on the front face, the same point in
-//   `SamplerMount.body`. Its height and depth follow the provisional size. It stands on a narrow edge
-//   with the opening facing the room (the photo), or hangs on a wall or a door (the poster); facing
-//   advice and the guidance's size stay generic: none in `PlacementFacing`, no entry in `SamplerDimensions`.
+// The OOTA air sampler, designed by Ari Machtinger (task 105). Reference: Ari's research day poster,
+// 2026-10-22 ("Fourth draft.png", the newest found). The June 2026 first-test photo (2026-06-30, in
+// #air-sampling-general) is an older version; where the two differ, the poster wins. The Onshape workspace
+// OOTA V1.1 was seen only by another assistant (codex-oota-sampler-handoff.md), not by us. The design may
+// keep changing, and nobody has measured an assembled unit, so the model is PROVISIONAL: every size but
+// the filter's is an estimate. docs/OOTA-SAMPLER.md lists what is not known yet.
+// - The body: 126 by 126 mm (the CAD rim edges) and about 70 mm deep, about 55 percent of the width,
+//   estimated from the side views (not measured; the earlier 142 mm added both shells' CAD edges with no
+//   overlap). The front shell, 38 mm through its thickness (a CAD edge), is navy blue; the back half is
+//   white (red bodies exist too), with a recessed square mesh panel on its back, drawn as a dark square with
+//   a grid of light wires.
+// - In about the middle of the front face the bright blue twist ring with three tabs, and a small drip
+//   shaped tab at its bottom, holds the filter, a light grey disc 39.5 mm across where it is exposed. The
+//   power jack is a small black round connector low on the right of the front. The poster shows "OOTA" in
+//   light grey letters at the top right; it is left out (no lettering on models). One hung on a door frame
+//   has a cream ring; the blue one is drawn.
+// - The air goes in through the filter (the poster), so the filter is the intake part and the stored
+//   position is the middle of the filter on the front face, the same point in `SamplerMount.body`. It
+//   stands upright on a table with the opening facing the room, or hangs on a bracket at the top of a door
+//   frame (the drawing's wall rule covers that). Facing advice and the guidance's size stay generic: none
+//   in `PlacementFacing`, no entry in `SamplerDimensions`.
 extension SamplerCatalog {
-    /// The back shell's rim and depth, from the CAD reference edges. Provisional.
-    static let ootaBackShellSize = SIMD3<Float>(0.126, 0.126, 0.104)
     /// The front shell through its thickness, from a CAD reference edge. Provisional.
     static let ootaFrontShellDepth: Float = 0.038
-    /// The assembled body as drawn: the back shell with the front shell in front of it, no overlap
-    /// assumed at the slide joint. Provisional until the assembled unit is measured.
-    static let ootaProvisionalSize = SIMD3<Float>(0.126, 0.126, ootaBackShellSize.z + ootaFrontShellDepth)
+    /// The assembled body as drawn: 126 by 126 mm from the CAD rim edges, 70 mm deep estimated from the
+    /// poster's side views. Provisional until a unit is measured.
+    static let ootaProvisionalSize = SIMD3<Float>(0.126, 0.126, 0.070)
     /// The filter's exposed diameter, from Ari's research day poster.
     static let ootaFilterDiameter: Float = 0.0395
 
@@ -35,7 +36,7 @@ extension SamplerCatalog {
         static let frontShell = "#1F2B4A"
         static let ring = "#1E7FE0"
         static let filter = "#D6D8D9"
-        static let hole = "#15171A"
+        static let jack = "#121315"
         static let meshBack = "#2A2C2F"
         static let meshWire = "#A3A7AA"
     }
@@ -63,10 +64,14 @@ extension SamplerCatalog {
             part("filter", .cylinder(radius: ootaFilterDiameter / 2, height: 0.002),
                  at: SIMD3(0, centerY, front + 0.0005), rotation: facingFront, color: OOTAColor.filter, roughness: 0.9,
                  isIntake: true, estimated: false),
-            // On the right narrow side of the front shell, facing +X, where the power cable comes out.
-            part("sideHole", .cylinder(radius: 0.005, height: 0.001),
-                 at: SIMD3(size.x / 2 + shellGrow, centerY + 0.025, front - ootaFrontShellDepth / 2),
-                 rotation: simd_quatf(angle: -.pi / 2, axis: SIMD3(0, 0, 1)), color: OOTAColor.hole, roughness: 0.9),
+            // A small drip shaped tab at the bottom of the ring: a round drop just below it, joined by a short neck.
+            part("dripTab", .cylinder(radius: 0.0045, height: 0.002),
+                 at: SIMD3(0, centerY - ringRadius - 0.004, front), rotation: facingFront, color: OOTAColor.ring, roughness: 0.5),
+            part("dripNeck", .box(size: SIMD3(0.004, 0.005, 0.002), cornerRadius: 0),
+                 at: SIMD3(0, centerY - ringRadius - 0.0005, front), color: OOTAColor.ring, roughness: 0.5),
+            // The power jack, low on the right of the front face.
+            part("powerJack", .cylinder(radius: 0.0045, height: 0.001),
+                 at: SIMD3(0.045, 0.016, front + 0.0008), rotation: facingFront, color: OOTAColor.jack, roughness: 0.6),
         ]
         // The ring's three tabs, a third of a turn apart, standing out from its edge.
         let tabRadius = ringRadius + 0.003
@@ -99,6 +104,7 @@ extension SamplerCatalog {
             intakePoint: SIMD3(0, centerY, front),
             boundingSize: bounds.max - bounds.min,
             aimHint: genericAimHint,
+            // Provisional in code only: users see it like any other sampler (the owner, 2026-11-25).
             measurementsAreProvisional: true
         )
     }

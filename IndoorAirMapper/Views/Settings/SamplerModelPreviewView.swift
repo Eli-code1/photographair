@@ -87,9 +87,7 @@ struct SamplerModelPreviewView: View {
                     .accessibilityLabel(description.displayName)
                     .accessibilityIdentifier("samplerPreview.model")
                 let size = description.boundingSize * 100
-                Text(String(format: "%@: %.1f x %.1f x %.1f cm (w x h x d)%@, %d triangles", description.displayName, size.x, size.y, size.z,
-                            description.measurementsAreProvisional ? ", size provisional" : "",
-                            SamplerModelFactory.triangleCount(of: SamplerModelFactory.makeEntity(for: description))))
+                Text(String(format: "%@: %.1f x %.1f x %.1f cm (w x h x d), %d triangles", description.displayName, size.x, size.y, size.z, SamplerModelFactory.triangleCount(of: SamplerModelFactory.makeEntity(for: description))))
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("samplerPreview.info")

@@ -36,7 +36,7 @@ enum AnnotationMarkerFactory {
     /// A tap target is never smaller than this on any side, so the 11 cm Apollo stays easy to hit.
     private static let minimumTapSide: Float = 0.10
 
-    /// For a known sampler type (AerosolSense, Apollo, OOTA) exactly one object: the model at true scale (the OOTA's size provisional),
+    /// For a known sampler type (AerosolSense, Apollo, OOTA) exactly one object: the model at true scale,
     /// upright, its front turned along the recorded surface, and its air intake exactly on the
     /// stored position, with the sampler ID above it. The same entity serves the 3D review and the
     /// live AR view. Any other type gets the spec §24 marker: a dot at the anchor, a stem, a small
