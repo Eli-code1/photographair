@@ -8,12 +8,17 @@ import simd
 /// while the iPad's place isn't confirmed (rule 11) and carries the true floor shift, as the green does.
 ///
 /// - The chevron strip on the floor: one mesh from `GuideRibbon`, an unlit chevron picture repeating along it, its
-///   texture offset moved every frame (still with Reduce Motion). Faint up close.
+///   texture offset moved every frame (still with Reduce Motion). Faint up close. Task 116: from just ahead of the feet
+///   on to the way's end (`CO2GuideModel.stripStartMeters`), and a faint copy of it that real things don't hide
+///   (`hiddenStripOpacity`), so a rug, a chair or the live mesh never cuts it off and its way on behind a wall or
+///   through a door still shows.
 /// - The pin over the spot, seen from anywhere in the room: a thin line 45 cm up and a green dot, its slow glow still
 ///   with Reduce Motion. Far only.
-/// - The ring lying on the top round the spot up close, closing as the person comes nearer (`GuideRing`).
-/// - The see-through sensor at its true size, green, grey off the green, solid white once placed, with a soft
-///   contact shadow under it.
+/// - The ring lying on the top round the spot up close, closing as the person comes nearer (`GuideRing`), only while no
+///   sensor stands at the spot (task 116).
+/// - The sensor at its true size: since task 116 a mostly solid body tinted green on the green and grey off it, with a
+///   dark screen face toward the person (`SensorGhost.bodyOpacity`, `screenBrightness`), solid white once placed, with
+///   a soft contact shadow under it.
 @MainActor
 final class CO2GuideRenderer {
     static let rootName = "co2Guide"
@@ -21,14 +26,19 @@ final class CO2GuideRenderer {
     static let pinName = "co2Guide-pin"
     static let ringName = "co2Guide-ring"
     static let ghostName = "co2Guide-ghost"
+    static let hiddenChevronsName = "co2Guide-chevrons-hidden"
+    /// Task 116: the faint copy of the strip that real things don't hide (low: tune by eye).
+    static let hiddenStripOpacity: Float = 0.3
 
     private var root: Entity?
     private var chevrons: ModelEntity?
+    private var hiddenChevrons: ModelEntity?
     private var pin: Entity?
     private var pinDot: ModelEntity?
     private var ring: ModelEntity?
     private var ghost: Entity?
     private var ghostBox: ModelEntity?
+    private var ghostScreen: ModelEntity?
     private var ghostLook: CO2GuideModel.Ghost.Look?
     /// Review m2: the Reduce Transparency boost the ghost, the ring and the pin were made with.
     private var madeWithExtra: Float?
@@ -58,24 +68,32 @@ final class CO2GuideRenderer {
             ring?.removeFromParent()
             ring = nil
             ghostLook = nil
+            // Task 116: the sensor's screen is solid either way; its body is made again with the new opacity.
         }
         let stage = guide.stage
         let isClose = stage != .far
         // Review S8: the ring and the pin stand on the real top, as the ghost does.
         let spot = guide.spotOnTheTop ?? target.position
 
-        // The strip, rebuilt when the way changes or the person has walked on along it.
-        let start = guide.progressMeters + GuideRibbon.startAheadMeters
+        // The strip, rebuilt when the way changes or the person has walked on along it. Task 116: from just ahead of
+        // the feet, always on to the way's end.
+        let start = guide.stripStartMeters
         if guide.wayRevision != drawnRevision || (abs(start - drawnStart) >= 0.15 && now - lastStripAt >= 0.25) {
             drawnRevision = guide.wayRevision
             drawnStart = start
             lastStripAt = now
             rebuildStrip(guide.way, from: start, floorY: guide.stripFloorY, under: root)
         }
+        let offset = reduceMotion ? 0 : GuideRibbon.textureOffset(atSeconds: now - (startedAt ?? now))
         if let chevrons {
             chevrons.isEnabled = stripShown && !guide.isPlaced
             chevrons.components.set(OpacityComponent(opacity: min(1, (isClose ? 0.25 : 0.9) + extra)))
-            moveChevrons(chevrons, offset: reduceMotion ? 0 : GuideRibbon.textureOffset(atSeconds: now - (startedAt ?? now)))
+            moveChevrons(chevrons, offset: offset)
+        }
+        if let hiddenChevrons {
+            hiddenChevrons.isEnabled = stripShown && !guide.isPlaced && !isClose
+            hiddenChevrons.components.set(OpacityComponent(opacity: min(1, Self.hiddenStripOpacity + extra / 2)))
+            moveChevrons(hiddenChevrons, offset: offset)
         }
 
         // The pin, far away only.
@@ -89,7 +107,8 @@ final class CO2GuideRenderer {
 
         // The ring up close, closing as the person comes nearer.
         let ring = ensureRing(under: root, extra: extra)
-        ring.isEnabled = isClose && !guide.isPlaced
+        // Task 116: never a circle round the sensor.
+        ring.isEnabled = GuideRing.isShown(stage: stage, ghostIsShown: guide.ghost != nil, isPlaced: guide.isPlaced)
         ring.position = spot + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
         let diameter = GuideRing.diameter(distanceMeters: guide.distanceMeters ?? CO2GuideConstants.ringFarMeters)
         ring.scale = SIMD3(diameter, 1, diameter)
@@ -102,7 +121,8 @@ final class CO2GuideRenderer {
             ghost.orientation = simd_quatf(angle: atan2(state.facing.x, state.facing.z), axis: SIMD3(0, 1, 0))
             if state.look != ghostLook {
                 ghostLook = state.look
-                ghostBox?.model?.materials = [Self.ghostMaterial(state.look, extra: extra)]
+                ghostBox?.model?.materials = Self.ghostBodyMaterials(state.look, reduceTransparency: reduceTransparency)
+                ghostScreen?.isEnabled = state.look != .placed
             }
         } else {
             ghost?.isEnabled = false
@@ -114,11 +134,13 @@ final class CO2GuideRenderer {
         root?.removeFromParent()
         root = nil
         chevrons = nil
+        hiddenChevrons = nil
         pin = nil
         pinDot = nil
         ring = nil
         ghost = nil
         ghostBox = nil
+        ghostScreen = nil
         ghostLook = nil
         madeWithExtra = nil
         stripShown = false
@@ -137,12 +159,14 @@ final class CO2GuideRenderer {
         parent.addChild(made)
         root = made
         chevrons = nil
+        hiddenChevrons = nil
         stripShown = false
         pin = nil
         pinDot = nil
         ring = nil
         ghost = nil
         ghostBox = nil
+        ghostScreen = nil
         ghostLook = nil
         drawnRevision = -1
         return made
@@ -155,19 +179,27 @@ final class CO2GuideRenderer {
               let mesh = Self.mesh(for: drawing) else {
             stripShown = false
             chevrons?.isEnabled = false
+            hiddenChevrons?.isEnabled = false
             return
         }
         stripShown = true
-        if let chevrons, chevrons.parent === root {
+        if let chevrons, chevrons.parent === root, let hiddenChevrons, hiddenChevrons.parent === root {
             chevrons.model?.mesh = mesh
+            hiddenChevrons.model?.mesh = mesh
             return
         }
         chevrons?.removeFromParent()
+        hiddenChevrons?.removeFromParent()
         guard let texture = Self.chevronTexture else { return }
         let entity = ModelEntity(mesh: mesh, materials: [Self.chevronMaterial(texture)])
         entity.name = Self.chevronsName
         root.addChild(entity)
         chevrons = entity
+        // Task 116: the faint copy real things don't hide.
+        let hidden = ModelEntity(mesh: mesh, materials: [Self.chevronMaterial(texture, overRealThings: true)])
+        hidden.name = Self.hiddenChevronsName
+        root.addChild(hidden)
+        hiddenChevrons = hidden
     }
 
     private func moveChevrons(_ entity: ModelEntity, offset: Float) {
@@ -226,14 +258,36 @@ final class CO2GuideRenderer {
 
     private func ensureGhost(under root: Entity) -> Entity {
         if let ghost { return ghost }
+        let parts = Self.makeSensor()
+        root.addChild(parts.sensor)
+        ghost = parts.sensor
+        ghostBox = parts.body
+        ghostScreen = parts.screen
+        // Review m2: nil, so the first look sets its material with the Reduce Transparency setting.
+        ghostLook = nil
+        return parts.sensor
+    }
+
+    /// Task 116: the sensor as the camera draws it, also used by the guide's test screen: the Aranet4 at its true
+    /// size, standing upright on the surface, its screen (local +z) turned to the person. A body, a dark screen on its
+    /// front with a rim of the body round it, and a soft shadow under it.
+    static func makeSensor(look: CO2GuideModel.Ghost.Look = .green, reduceTransparency: Bool = false) -> (sensor: Entity, body: ModelEntity, screen: ModelEntity) {
         let made = Entity()
         made.name = Self.ghostName
         let width = CO2GuideConstants.sensorWidthMeters
         let thickness = CO2GuideConstants.sensorThicknessMeters
-        // The Aranet4 at its true size, standing upright on the surface, its screen (local +z) turned to the person.
-        let box = ModelEntity(mesh: .generateBox(width: width, height: width, depth: thickness, cornerRadius: 0.006),
-                              materials: [Self.ghostMaterial(.green, extra: 0)])
+        let box = ModelEntity(mesh: .generateBox(width: width, height: width, depth: thickness, cornerRadius: 0.006, splitFaces: true),
+                              materials: Self.ghostBodyMaterials(look, reduceTransparency: reduceTransparency))
         box.position = SIMD3(0, width / 2, 0)
+        let inset = SensorGhost.screenInsetMeters
+        let screenWidth = width - 2 * inset
+        let screenHeight = width * 0.55
+        let screenMaterial = RenderStyle.unlit(UIColor(white: CGFloat(SensorGhost.screenBrightness), alpha: 1), opacity: SensorGhost.screenOpacity)
+        let screen = ModelEntity(mesh: .generateBox(width: screenWidth, height: screenHeight, depth: 0.001, cornerRadius: 0.002),
+                                 materials: [screenMaterial])
+        // On the front face, in its upper part, as the real one's screen sits above its button.
+        screen.position = SIMD3(0, width - inset - screenHeight / 2, thickness / 2 + 0.0006)
+        screen.isEnabled = look != .placed
         var shadowMaterial = UnlitMaterial()
         if let texture = Self.shadowTexture {
             shadowMaterial.color = .init(tint: .black, texture: .init(texture))
@@ -245,24 +299,28 @@ final class CO2GuideRenderer {
         shadow.position = SIMD3(0, 0.001, 0)
         made.addChild(shadow)
         made.addChild(box)
-        root.addChild(made)
-        ghost = made
-        ghostBox = box
-        // Review m2: nil, so the first look sets its material with the Reduce Transparency boost.
-        ghostLook = nil
-        return made
+        made.addChild(screen)
+        return (made, box, screen)
     }
 
-    private static func ghostMaterial(_ look: CO2GuideModel.Ghost.Look, extra: Float) -> UnlitMaterial {
-        let opacity = min(1, CO2GuideConstants.ghostOpacity + extra)
+    /// Task 116: mostly solid, so it reads as the real sensor, not a see-through box; tinted to say good spot or not.
+    /// One shade per face (the box's faces in RealityKit's order: front, top, back, bottom, right, left), lit from
+    /// above, so its shape reads without the room's light.
+    static func ghostBodyMaterials(_ look: CO2GuideModel.Ghost.Look, reduceTransparency: Bool) -> [UnlitMaterial] {
+        let opacity: Float = look == .placed ? 1 : SensorGhost.bodyOpacity(reduceTransparency: reduceTransparency)
+        let base: (red: CGFloat, green: CGFloat, blue: CGFloat)
         switch look {
-        case .green: return RenderStyle.unlit(UIColor(red: 0.55, green: 0.92, blue: 0.62, alpha: 1), opacity: opacity)
-        case .grey: return RenderStyle.unlit(UIColor(white: 0.78, alpha: 1), opacity: opacity)
-        case .placed: return RenderStyle.unlit(.white)
+        case .green: base = (0.46, 0.80, 0.54)
+        case .grey: base = (0.74, 0.74, 0.74)
+        case .placed: base = (0.94, 0.94, 0.94)
+        }
+        return [1.0, 1.15, 0.8, 0.6, 0.78, 0.9].map { (shade: CGFloat) in
+            RenderStyle.unlit(UIColor(red: min(base.red * shade, 1), green: min(base.green * shade, 1), blue: min(base.blue * shade, 1), alpha: 1),
+                              opacity: opacity)
         }
     }
 
-    private static func mesh(for drawing: GuideRibbonDrawing) -> MeshResource? {
+    static func mesh(for drawing: GuideRibbonDrawing) -> MeshResource? {
         guard !drawing.triangles.isEmpty, drawing.positions.count == drawing.textureCoordinates.count,
               drawing.positions.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { return nil }
         var descriptor = MeshDescriptor(name: chevronsName)
@@ -273,7 +331,8 @@ final class CO2GuideRenderer {
         return try? MeshResource.generate(from: [descriptor])
     }
 
-    private static func chevronMaterial(_ texture: TextureResource) -> UnlitMaterial {
+    /// Task 116: `overRealThings` draws it over what the camera sees in front of it (no depth test), for the faint copy.
+    static func chevronMaterial(_ texture: TextureResource, overRealThings: Bool = false) -> UnlitMaterial {
         var material = UnlitMaterial()
         var sampler = MaterialParameters.Texture.Sampler()
         sampler.modify { descriptor in
@@ -284,6 +343,10 @@ final class CO2GuideRenderer {
         }
         material.color = .init(tint: .white, texture: .init(texture, sampler: sampler))
         material.blending = .transparent(opacity: .init(floatLiteral: 1))
+        if overRealThings {
+            material.readsDepth = false
+            material.writesDepth = false
+        }
         return material
     }
 
@@ -291,7 +354,7 @@ final class CO2GuideRenderer {
 
     /// One chevron period: a dark green ">" with a thin white rim over the first half, clear after it, pointing
     /// along +u (toward the spot).
-    private static let chevronTexture: TextureResource? = {
+    static let chevronTexture: TextureResource? = {
         let width = 120, height = 48
         let half = CGFloat(width) * CGFloat(GuideRibbon.chevronMeters / GuideRibbon.periodMeters)
         let format = UIGraphicsImageRendererFormat()

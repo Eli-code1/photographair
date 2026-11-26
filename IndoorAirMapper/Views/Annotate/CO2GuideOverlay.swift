@@ -29,16 +29,71 @@ struct CO2GuideEdgeArrow: View {
     }
 }
 
+/// Task 116 (the owner, build 99: "something bigger that really clues someone in, like this is, you need to look this
+/// way"): the big arrow at the screen's edge while neither the floor arrows nor the spot are on the screen
+/// (`CO2GuideTurnCue` in the package), with one calm line under it. It fades in, grows into place once (not with Reduce
+/// Motion), and fades out as soon as the arrows or the spot come into view. Status, not a button: taps go through.
+struct CO2GuideTurnCueView: View {
+    let cue: CO2GuideTurnCue.Cue
+    var reduceMotionOverride = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var hasGrown = false
+
+    private static let size = CGFloat(CO2GuideTurnCue.diameterPoints)
+    private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Circle().fill(.black.opacity(0.62))
+                Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2.5)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 44, weight: .bold))
+                    .foregroundStyle(.white)
+                    .rotationEffect(.radians(Double(cue.pointer.angle)))
+            }
+            .frame(width: Self.size, height: Self.size)
+            .shadow(color: .black.opacity(0.45), radius: 6)
+            .scaleEffect(hasGrown || reduceMotion ? 1 : 0.8)
+            Text(CO2GuideTurnCue.line(for: cue.kind))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.6), in: Capsule())
+                .fixedSize()
+                .accessibilityIdentifier("annotate.co2Guide.turnCue.line")
+        }
+        // The disc's middle on the pointer, its line under it.
+        .position(x: CGFloat(cue.pointer.position.x), y: CGFloat(cue.pointer.position.y) + CGFloat(CO2GuideTurnCue.lineHeightPoints) / 2 + 4)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(CO2GuideTurnCue.line(for: cue.kind)))
+        .accessibilityValue(Text(CO2GuideText.direction(cue.pointer.side)))
+        .accessibilityIdentifier("annotate.co2Guide.turnCue")
+        .onAppear {
+            // One gentle grow into place when it first shows, never a flash or a repeat.
+            guard !reduceMotion else { return }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { hasGrown = true }
+        }
+    }
+}
+
 /// Reads only the arrow, so a turning iPad redraws the arrow and not the whole screen (as `AnnotateHighlightLayer`).
+/// Task 116: the big arrow takes the small one's place while it shows.
 struct CO2GuideArrowLayer: View {
     let guide: CO2GuideModel
 
     var body: some View {
         ZStack {
-            if let pointer = guide.arrow {
+            if let cue = guide.turnCue {
+                CO2GuideTurnCueView(cue: cue)
+                    .transition(.opacity)
+            } else if let pointer = guide.arrow {
                 CO2GuideEdgeArrow(pointer: pointer)
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: guide.turnCue?.kind)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .allowsHitTesting(false)
