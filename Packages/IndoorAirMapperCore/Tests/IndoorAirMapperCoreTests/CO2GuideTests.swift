@@ -140,6 +140,54 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(SensorGhost.place(stage: .close, aimIsOnALevelSurface: false), .atTheSpot, "aimed at a wall: it shows where to go")
     }
 
+    /// Review 2, M1: whenever the ghost is shown, Place Here stores where it stands. Up close with the cross on a wall
+    /// the ghost stands on the spot, so Place Here takes the top straight down under it, never the wall.
+    func testPlaceHereStoresWhereTheGhostStands() {
+        for stage in CO2GuidePhase.Stage.allCases {
+            for level in [true, false] {
+                let ghost = SensorGhost.place(stage: stage, aimIsOnALevelSurface: level)
+                let takes = SensorGhost.placeHereTakes(ghost)
+                switch ghost {
+                case .atTheSpot: XCTAssertEqual(takes, .theTopUnderTheSpot, "\(stage) \(level)")
+                case .atTheAim, .none: XCTAssertEqual(takes, .theAim, "\(stage) \(level)")
+                }
+            }
+        }
+        let wall = SensorGhost.place(stage: .close, aimIsOnALevelSurface: false)
+        XCTAssertEqual(wall, .atTheSpot)
+        XCTAssertNotEqual(SensorGhost.placeHereTakes(wall), .theAim, "never the wall behind the desk")
+    }
+
+    /// Review 2, M1: the top found straight down under the spot counts only where the ghost stands: level, under it,
+    /// at the top's height.
+    func testTheTopUnderTheSpotCountsOnlyUnderTheGhost() {
+        let spot = SIMD3<Float>(1, 0.75, 2)
+        XCTAssertTrue(SensorGhost.isUnderTheSpot(SIMD3(1.005, 0.77, 2), normalY: 0.99, spot: spot))
+        XCTAssertFalse(SensorGhost.isUnderTheSpot(SIMD3(1, 0.77, 2), normalY: 0.5, spot: spot), "a slope")
+        XCTAssertFalse(SensorGhost.isUnderTheSpot(SIMD3(1, 0.3, 2), normalY: 1, spot: spot), "the floor under the desk")
+        XCTAssertFalse(SensorGhost.isUnderTheSpot(SIMD3(1.1, 0.75, 2), normalY: 1, spot: spot), "10 cm to the side")
+    }
+
+    /// Review 2, m5: the ghost's fit was tested along the target's top, not the top under the aim. On a table turned
+    /// 45 degrees a point 4.5 cm in from its edge holds the sensor square to that table.
+    func testTheGhostFitsAlongTheTopUnderItAndIsDrawnSquareToIt() throws {
+        let turned = RoomObject(category: "table", transform: try transform(0, 0.375, 0).rotatedAboutWorldY(radians: .pi / 4),
+                                dimensions: CodableVector3(x: 0.5, y: 0.75, z: 0.5))
+        let patch = try XCTUnwrap(patches(on: turned) { _, _ in true }.first)
+        let matrix = turned.transform.simdMatrix
+        let axis = simd_normalize(SIMD3(matrix.columns.0.x, 0, matrix.columns.0.z))
+        let point = SIMD3<Float>(0, 0.75, 0) + axis * 0.205
+        XCTAssertFalse(SensorGhost.fits(at: point, alongX: SIMD3(1, 0, 0), in: patch), "turned the room's way, a corner hangs over")
+        let spots = MonitorPlacementSpots(patches: [patch], fallback: nil)
+        let fit = try XCTUnwrap(SensorGhost.fit(at: point, in: spots))
+        XCTAssertTrue(fit.fits, "square to the table under it")
+        XCTAssertEqual(abs(simd_dot(fit.alongX, axis)), 1, accuracy: 1e-4)
+        let facing = SensorGhost.squareFacing(toward: simd_normalize(SIMD3<Float>(0.2, 0, 1)), alongX: fit.alongX)
+        XCTAssertTrue(abs(simd_dot(facing, axis)) < 1e-4 || abs(abs(simd_dot(facing, axis)) - 1) < 1e-4, "square to the table")
+        XCTAssertGreaterThan(simd_dot(facing, simd_normalize(SIMD3<Float>(0.2, 0, 1))), 0.7, "its screen still toward the person")
+        XCTAssertNil(SensorGhost.fit(at: SIMD3(3, 0.75, 3), in: spots), "off every patch")
+    }
+
     // MARK: - GuideRing
 
     func testTheRingClosesFrom30CmAt1Point6MToTheFootprintAt0Point6M() {
@@ -325,6 +373,12 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertFalse(CO2GuideConstants.playsSounds, "Eli's open question: no sound in the first version")
         XCTAssertEqual(CO2GuideText.findingSpot, "Finding the best spot")
         XCTAssertEqual(CO2GuideText.noSpot, "Set the sensor on a table or shelf, then tap Place Here")
+        XCTAssertEqual(CO2GuideText.aimAtTheTop, "Aim at the top the sensor is on")
+        XCTAssertEqual(AppMessage.co2GuideAimAtTheTop.kind, .shouldKnow)
+        XCTAssertEqual(AppMessage.co2GuideAimAtTheTop.place, .annotationScreen)
+        for word in PositionSensingAdviceTests.forbiddenWords + ["frame", "coordinate"] {
+            XCTAssertFalse(CO2GuideText.aimAtTheTop.lowercased().contains(word))
+        }
         let messages: [AppMessage] = [.co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot]
         for message in messages {
             XCTAssertEqual(message.kind, .information, message.rawValue)

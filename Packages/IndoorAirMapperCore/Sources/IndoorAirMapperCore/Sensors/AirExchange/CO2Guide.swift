@@ -243,6 +243,51 @@ public enum SensorGhost {
         spots.patches.contains { fits(at: center, alongX: alongX, in: $0) }
     }
 
+    /// What Place Here stores.
+    public enum PlaceHere: String, Equatable, Sendable {
+        /// Where the cross meets a surface (the ghost stands there, or no ghost is shown).
+        case theAim
+        /// The top straight down under the spot, where the ghost stands.
+        case theTopUnderTheSpot
+    }
+
+    /// Review 2, M1: whenever the ghost is shown, Place Here stores where it stands, which is where the person set the
+    /// sensor. With the ghost on the spot (the cross on a wall, a monitor, or nothing), the top straight down under
+    /// the spot; never the cross.
+    public static func placeHereTakes(_ place: Place) -> PlaceHere {
+        switch place {
+        case .none, .atTheAim: return .theAim
+        case .atTheSpot: return .theTopUnderTheSpot
+        }
+    }
+
+    /// The top found straight down under the spot counts only where the ghost stands: level, within 2 cm of the spot
+    /// seen from above, and at the top's height (`MonitorPlacementSpots.heightToleranceMeters`).
+    public static func isUnderTheSpot(_ point: SIMD3<Float>, normalY: Float, spot: SIMD3<Float>) -> Bool {
+        guard SpatialMath.isFinite(point), normalY > 0.9 else { return false }
+        return simd_distance(SIMD2(point.x, point.z), SIMD2(spot.x, spot.z)) <= 0.02
+            && abs(point.y - spot.y) <= MonitorPlacementSpots.heightToleranceMeters
+    }
+
+    /// Review 2, m5: the fit on the patch under `center`, tested along that patch's own top (a second table may be
+    /// turned), with that top's x for drawing the ghost square to it. Nil off every patch.
+    public static func fit(at center: SIMD3<Float>, in spots: MonitorPlacementSpots) -> (fits: Bool, alongX: SIMD3<Float>)? {
+        guard let patch = spots.patches.first(where: { $0.rectangles.contains { $0.contains(center) } }),
+              let first = patch.rectangles.first else { return nil }
+        let matrix = first.transform.simdMatrix
+        let alongX = MonitorPlacementTarget.level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z))
+        return (fits(at: center, alongX: alongX, in: patch), alongX)
+    }
+
+    /// The ghost's screen turned to the person but square to its top: of the top's four level ways, the one nearest
+    /// to `facing`.
+    public static func squareFacing(toward facing: SIMD3<Float>, alongX: SIMD3<Float>) -> SIMD3<Float> {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        let ways = [x, -x, z, -z]
+        return ways.max { simd_dot($0, facing) < simd_dot($1, facing) } ?? facing
+    }
+
     private static func samples(at center: SIMD3<Float>, alongX: SIMD3<Float>, halfMeters: Float, steps: [Float]) -> [SIMD3<Float>] {
         let x = MonitorPlacementTarget.level(alongX)
         let z = SIMD3<Float>(-x.z, 0, x.x)
@@ -370,6 +415,8 @@ public enum CO2GuideText {
     public static let findingSpot = "Finding the best spot"
     /// Review S4: a room with no spot to lead to (no scan to work one out from).
     public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
+    /// Review 2, M1: Place Here with the see-through sensor on the spot, and no top found under it.
+    public static let aimAtTheTop = "Aim at the top the sensor is on"
     /// Button titles, in Title Case.
     public static let placeHere = "Place Here"
     public static let anotherSpot = "Another Spot"

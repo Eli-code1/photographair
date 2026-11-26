@@ -1008,6 +1008,20 @@ final class AnnotateModel {
             message = placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage
             return
         }
+        // Review 2 of task 104, M1: whenever the CO2 sensor's ghost is shown, Place Here stores where it stands. With the
+        // ghost on the spot (the cross on a wall or on nothing), that is the top straight down under the spot, through
+        // the same raycaster and checks as every position, and only where the ghost stands.
+        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, let origin = co2Guide.placeHereOriginUnderTheSpot {
+            switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            case .success(let hit) where co2Guide.isUnderTheSpot(hit):
+                AppLog.record("sensor", "co2 sensor place here took the top under the spot")
+                handle(hit)
+            case .success, .failure:
+                AppLog.record("sensor", "co2 sensor place here found no top under the spot")
+                message = CO2GuideText.aimAtTheTop
+            }
+            return
+        }
         let result = normalizedImagePoint.map { raycaster.raycast(normalizedImagePoint: $0) }
             ?? raycaster.raycastFromScreenCenter()
         switch result {

@@ -91,6 +91,20 @@ final class CO2GuideModel {
     var judgesTheAim: Bool { targeting.judgesTheAim }
     /// Review S8: the spot on the real top (the live surface under it once read), where the ring and the pin stand.
     var spotOnTheTop: SIMD3<Float>? { target.map(spotOnTheLiveTop) }
+    /// Review 2, M1: where the ghost stands now, so Place Here stores that point and no other.
+    @ObservationIgnored private(set) var ghostPlace: SensorGhost.Place = .none
+    var placeHereTakes: SensorGhost.PlaceHere { SensorGhost.placeHereTakes(ghost == nil ? .none : ghostPlace) }
+    /// Review 2, M1: the ray straight down onto the top under the spot, for Place Here while the ghost stands there.
+    var placeHereOriginUnderTheSpot: SIMD3<Float>? {
+        guard placeHereTakes == .theTopUnderTheSpot, let spot = spotOnTheTop else { return nil }
+        return spot + SIMD3(0, 0.3, 0)
+    }
+
+    /// The top found straight down for Place Here is where the ghost stands.
+    func isUnderTheSpot(_ hit: RaycastHit) -> Bool {
+        guard let spot = spotOnTheTop else { return false }
+        return SensorGhost.isUnderTheSpot(hit.position, normalY: hit.normal?.y ?? 0, spot: spot)
+    }
 
     func cancel() {
         guideTask?.cancel()
@@ -298,20 +312,25 @@ final class CO2GuideModel {
 
     /// Review S6: up close the ghost stands where the aim meets a level surface from the first look, which is where
     /// Place Here puts the sensor (the same raycast at the middle of the screen); green only when all of it is on
-    /// green. While the aim meets no level surface it stands on the spot to show where to go.
+    /// green. While the aim meets no level surface it stands on the spot to show where to go, and Place Here then
+    /// takes the top straight down under the spot (review 2, M1), so it always stores where the ghost stands.
     private func updateGhost(aimedHit: RaycastHit?, person: SIMD3<Float>) {
-        guard let target else { ghost = nil; return }
+        guard let target else { ghost = nil; ghostPlace = .none; return }
         let levelHit = aimedHit.flatMap { hit in (hit.normal?.y ?? 0) > 0.9 ? hit : nil }
-        switch SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil) {
+        ghostPlace = SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil)
+        switch ghostPlace {
         case .none:
             ghost = nil
         case .atTheAim:
             guard let hit = levelHit else { return }
-            let fits = SensorGhost.fits(at: hit.position, alongX: target.alongX, in: spots)
-                || (target.isMarkedSpot && spots.fallback?.contains(hit.position) == true)
-            ghost = Ghost(position: hit.position, facing: Self.facing(from: hit.position, to: person), look: fits ? .green : .grey)
+            // Review 2, m5: the fit along the top under the aim, and the ghost drawn square to it.
+            let fit = SensorGhost.fit(at: hit.position, in: spots)
+            let fits = fit?.fits == true || (target.isMarkedSpot && spots.fallback?.contains(hit.position) == true)
+            let facing = SensorGhost.squareFacing(toward: Self.facing(from: hit.position, to: person), alongX: fit?.alongX ?? target.alongX)
+            ghost = Ghost(position: hit.position, facing: facing, look: fits ? .green : .grey)
         case .atTheSpot:
-            ghost = Ghost(position: spotOnTheLiveTop(target), facing: Self.facing(from: target.position, to: person), look: .green)
+            let facing = SensorGhost.squareFacing(toward: Self.facing(from: target.position, to: person), alongX: target.alongX)
+            ghost = Ghost(position: spotOnTheLiveTop(target), facing: facing, look: .green)
         }
     }
 
