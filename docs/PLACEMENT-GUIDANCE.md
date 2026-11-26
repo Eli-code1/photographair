@@ -301,6 +301,14 @@ room's next reading." The room's next Start a Reading sheet opens with "Placed w
 filled from the spot, as if its own camera had placed it; the reading keeps the spot in its placement, and the file
 names that reading. A spot of an earlier scan of the room is never offered. Placing from the CO2 page works as before.
 
+Review of task 111: the room's CO2 model reads the spot again whenever it reads the scan again (when a scan or placing
+screen of the room closes, and when the CO2 page opens), so a spot placed after a scan started from the room screen
+reaches the next reading, and a newer scan clears the spot of the scan it replaced. The Room Scanned screen's saved
+line belongs to the scan on screen (`CO2ScanEndOffer.spotIsSaved`): after Scan Again the new scan shows the button
+again. The spot needs no camera to be used, so the sheet opens placed with it even where the CO2 page can't place with
+the camera; only Place Again, which opens the camera, is off there (`CO2StartSheetPlace`). Saving the spot tells sync
+the room changed.
+
 | Rule | Value | Where it comes from |
 |---|---|---|
 | Height above the floor | 0.5 to 2.2 m | The sources favour head height, but a closed room's CO2 mixes within minutes, and a table is where a sensor really sits. The top is the 2.2 m wall spot (Honan et al. 2026). The floor and low shelves still fail. |
