@@ -268,31 +268,72 @@ struct ReviewSceneView: View {
     private func spreadLabels(cameraTransform: Transform) {
         let size = model.viewportSize
         guard size.width > 0, size.height > 0 else { return }
-        var entries: [(label: Entity, rect: CGRect, depth: Float)] = []
+        var entries: [(label: Entity, rect: CGRect, depth: Float, lift: CGFloat)] = []
         for label in cache.labels {
             if let base = cache.labelPositions[ObjectIdentifier(label)] { label.position = base }
             guard label.isEnabledInHierarchy else { continue }
-            let bounds = label.visualBounds(relativeTo: nil)
+            // Task 103: the label's own four corners (it faces the camera), not the world box around it, which seen
+            // from above is much taller than the label and made labels move away from ones they did not cover.
+            let local = label.visualBounds(relativeTo: label)
             var corners: [CGPoint] = []
-            for x in [bounds.min.x, bounds.max.x] {
-                for y in [bounds.min.y, bounds.max.y] {
-                    for z in [bounds.min.z, bounds.max.z] {
-                        guard let point = model.project(SIMD3<Float>(x, y, z)) else { continue }
-                        corners.append(CGPoint(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height))
-                    }
+            for x in [local.min.x, local.max.x] {
+                for y in [local.min.y, local.max.y] {
+                    let world = label.convert(position: SIMD3<Float>(x, y, local.center.z), to: nil)
+                    guard let point = model.project(world) else { continue }
+                    corners.append(CGPoint(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height))
                 }
             }
-            guard corners.count == 8, let minX = corners.map(\.x).min(), let maxX = corners.map(\.x).max(),
+            guard corners.count == 4, let minX = corners.map(\.x).min(), let maxX = corners.map(\.x).max(),
                   let minY = corners.map(\.y).min(), let maxY = corners.map(\.y).max() else { continue }
-            entries.append((label, CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY), simd_distance(cameraTransform.translation, bounds.center)))
+            let center = label.convert(position: local.center, to: nil)
+            var rect = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            // Task 103: a vent's label clears its own plate as drawn on screen first.
+            var lift: CGFloat = 0
+            if let plate = Self.ventPlate(of: label), let plateRect = screenRect(of: plate, size: size) {
+                lift = ReviewLabelSpread.liftAboveOwnMark(label: rect, mark: plateRect)
+                rect = rect.offsetBy(dx: 0, dy: -lift)
+            }
+            entries.append((label, rect, simd_distance(cameraTransform.translation, center), lift))
         }
-        entries.sort { $0.depth < $1.depth }
+        // Task 103: vent labels keep their place, just above their own plates; the other labels move around them.
+        let ventIDs = Set(model.annotations.hvac.map(\.id))
+        let order = ReviewLabelSpread.placingOrder(depths: entries.map(\.depth), keepsPlace: entries.map { SceneCache.annotationID(above: $0.label).map(ventIDs.contains) ?? false })
+        entries = order.map { entries[$0] }
         let shifts = ReviewLabelSpread.upwardShifts(for: entries.map(\.rect))
         let up = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
-        for (entry, shift) in zip(entries, shifts) where shift > 0 {
+        for (entry, spreadShift) in zip(entries, shifts) where spreadShift + entry.lift > 0 {
+            let shift = spreadShift + entry.lift
             let metersPerPoint = ReviewCameraFraming.metersPerPoint(atDistance: entry.depth, camera: model.camera, viewportHeightPoints: Float(size.height), verticalFOVRadians: RoomReviewModel.verticalFOVRadians, projection: model.projection)
             entry.label.setPosition(entry.label.position(relativeTo: nil) + up * Float(shift) * metersPerPoint, relativeTo: nil)
         }
+    }
+
+    /// The plate of the vent a label belongs to, or nil for any other label.
+    private static func ventPlate(of label: Entity) -> Entity? {
+        var current = label.parent
+        while let candidate = current {
+            if UUID(uuidString: candidate.name) != nil {
+                return candidate.children.first { $0.name == AnnotationMarkerFactory.ventPlateName }
+            }
+            current = candidate.parent
+        }
+        return nil
+    }
+
+    /// An entity's box (its own eight corners) on screen, in points, y down.
+    private func screenRect(of entity: Entity, size: CGSize) -> CGRect? {
+        let local = entity.visualBounds(relativeTo: entity)
+        var points: [CGPoint] = []
+        for x in [local.min.x, local.max.x] {
+            for y in [local.min.y, local.max.y] {
+                for z in [local.min.z, local.max.z] {
+                    guard let point = model.project(entity.convert(position: SIMD3<Float>(x, y, z), to: nil)) else { return nil }
+                    points.append(CGPoint(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height))
+                }
+            }
+        }
+        guard let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(), let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
     /// Stand poles under saved samplers with a gap below them. Kept out of the room scene, which
@@ -411,7 +452,7 @@ struct ReviewSceneView: View {
     }
 
     /// The nearest ancestor named with an annotation UUID, which is the marker root.
-    private static func annotationID(above entity: Entity) -> UUID? {
+    static func annotationID(above entity: Entity) -> UUID? {
         var current = entity.parent
         while let candidate = current {
             if let id = UUID(uuidString: candidate.name) { return id }
@@ -435,7 +476,8 @@ private struct ReviewMarkerAccessibilityLayer: View {
             }
             ForEach(model.annotations.hvac) { hvac in
                 let name = ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)
-                marker(position: hvac.transform.position, label: "\(name) vent", identifier: "review.marker.\(name)", id: hvac.id)
+                // Review of task 103 (minor 2): on the drawn plate, so a tap on the marker lands on the plate.
+                marker(position: model.drawnVentPoint(hvac), label: "\(name) vent", identifier: "review.marker.\(name)", id: hvac.id)
             }
             if model.isCategoryVisible("co2Sensors") {
                 ForEach(Array(model.co2SensorSpots.enumerated()), id: \.element.id) { index, spot in

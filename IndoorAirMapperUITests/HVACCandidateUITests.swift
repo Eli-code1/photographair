@@ -124,7 +124,9 @@ final class HVACCandidateUITests: XCTestCase {
         let addMissed = element("hvacReview.addMissedFeatureButton", in: app)
         XCTAssertTrue(addMissed.waitUntilExists(timeout: 5), "add missed: the button")
         addMissed.tap()
-        XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitUntilExists(timeout: 5), "add missed: the line")
+        // Task 103 (the owner): Add a Vent opens Review in 3D for the room, not a message.
+        XCTAssertTrue(element("review.resetButton", in: app).waitUntilExists(timeout: 10), "add missed: Review in 3D")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "no message")
     }
 
     /// Spec §139 text verbatim, and the manual fallback is always offered (spec §36).
@@ -136,10 +138,17 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You can add them by hand."].exists)
         attachScreenshot("hvac-review-empty", of: app)
 
+        // Task 103 (the owner: "the add a vent button in the possible vents screen should redirect to the review in 3D
+        // page"): until build 97 it showed "Add a Vent by Hand" with one OK, which read as an error. Now Review in 3D
+        // opens for the room, already placing a vent, and Back leads to the room screen.
         element("hvacReview.addFeatureButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitUntilExists(timeout: 5))
-        app.alerts.buttons["OK"].tap()
-        app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Possible Vents")).firstMatch.assertCloses("empty state: OK closes Possible Vents", staysGoneFor: 2)
+        XCTAssertTrue(element("review.resetButton", in: app).waitUntilExists(timeout: 10), "Review in 3D shows")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "no message")
+        XCTAssertTrue(element("review.place.cancel", in: app).waitUntilExists(timeout: 5), "ready to place a vent")
+        attachScreenshot("hvac-review-add-a-vent-opens-review", of: app)
+        element("review.place.cancel", in: app).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 5), "Back leads to the room screen")
     }
 
     /// A scan whose room model may not line up (and no "Continue Anyway"): warning, no Confirm, Reject still works.

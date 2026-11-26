@@ -90,9 +90,10 @@ final class PictureReviewUITests: XCTestCase {
     }
 
     /// Task 88 (the owner, build 96: "before you click review pictures the tool should be READY!"): while the iPad still
-    /// checks a picture, the card says so with a small line and its button waits; once every picture has its answer, the
-    /// button opens the grid at once with every mark on. The made-up check takes 30 seconds on the wall picture.
-    func testWhileThePicturesAreCheckedTheCardWaitsThenOpensReady() {
+    /// checks a picture, the card says so with a small line, never "couldn't check" (task 102: the button opens then too,
+    /// and Review Pictures gives the checks 5 more seconds); once every picture has its answer, the button opens the grid
+    /// at once with every mark on. The made-up check takes 30 seconds on the wall picture.
+    func testWhileThePicturesAreCheckedTheCardSaysSoThenOpensReady() {
         let app = openRoom(extra: ["-seedPictureReviewSlowCheck"])
         let check = element("room.checkPictures", in: app)
         XCTAssertTrue(check.waitUntilExists(timeout: 10))
@@ -100,7 +101,8 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(checking.waitUntilExists(timeout: 10), "a small line while the iPad checks")
         XCTAssertTrue(checking.label.hasPrefix("Checking "), checking.label)
         XCTAssertTrue(checking.label.hasSuffix(" picture") || checking.label.hasSuffix(" pictures"), checking.label)
-        XCTAssertEqual(check.value as? String, "checking", "the button waits for the checks")
+        XCTAssertEqual(check.value as? String, "checking", "the card says the pictures are being checked")
+        XCTAssertFalse(element("room.picturesNotChecked", in: app).exists, "nothing is \"couldn't check\" before Review Pictures opens")
         save("picture-review-checking")
 
         XCTAssertTrue(PictureCheckWait.untilReady(check), "ready once the slow check is done: \(check.value ?? "none")")
@@ -135,6 +137,60 @@ final class PictureReviewUITests: XCTestCase {
         let card = element("room.picturesWaiting", in: app)
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS '1 picture waits'"), on: card, timeout: 10),
                       "Done decided only what a check finished: \(card.label)")
+    }
+
+    /// Task 102, second review should-fix 1: the notice follows the person's taps too. With the wall picture's check still
+    /// waiting, the notice says the pictures stay on this iPad; after Deselect All every picture is marked for upload,
+    /// so the notice goes at once and the screen never says two things about where the pictures go.
+    func testDeselectAllTakesAwayTheUnfinishedNotice() {
+        let app = openRoom(extra: ["-seedPictureReviewStuckCheck", "-seedPictureReviewOpensAtOnce"])
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check, timeout: 10))
+        check.tap()
+        let notice = element("pictureReview.incompleteChecks", in: app)
+        XCTAssertTrue(notice.waitUntilExists(timeout: 15), "the grid opens after five seconds")
+        let all = element("pictureReview.allButton", in: app)
+        XCTAssertTrue(all.waitUntilExists(timeout: 5))
+        XCTAssertEqual(all.label, "Deselect All", "the unchecked wall and the sign are marked to stay on this iPad")
+        all.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '0 stay on this iPad, 3 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: notice, timeout: 5),
+                      "every picture is marked for upload, so the notice goes: \(notice.label)")
+        save("picture-review-notice-after-deselect-all")
+    }
+
+    /// Task 102 (Eli, 2026-11-25): one button, as in Photos. Deselect All while any picture is marked to stay on this
+    /// iPad marks every one for sharing, the sign the check held included ("We have approval for this"); Select All then
+    /// keeps every one on this iPad; a single tap still changes one picture, and Done saves.
+    func testSelectAllAndDeselectAllToggleEveryPicture() {
+        let app = openRoom()
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(PictureCheckWait.untilReady(check), "every picture has its answer: \(check.value ?? "none")")
+        check.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(tally.waitUntilExists(timeout: PictureCheckWait.tally))
+        XCTAssertEqual(tally.label, "1 stays on this iPad, 2 allowed to share.")
+        let all = element("pictureReview.allButton", in: app)
+        XCTAssertEqual(all.label, "Deselect All", "the sign is marked to stay on this iPad")
+        save("picture-review-6-before-deselect-all")
+
+        all.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '0 stay on this iPad, 3 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).count, 0)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Select All'"), on: all, timeout: 5), all.label)
+        save("picture-review-7-after-deselect-all")
+
+        all.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '3 stay on this iPad, 0 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Deselect All'"), on: all, timeout: 5), all.label)
+        save("picture-review-8-after-select-all")
+
+        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == '2 stay on this iPad, 1 allowed to share.'"), on: tally, timeout: 5), tally.label)
+        element("pictureReview.done", in: app).tap()
+        let book = element("room.debug.pictureBook", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == 'stays 2, send 1'"), on: book, timeout: 10), "saved: \(book.value ?? "nothing")")
     }
 
     /// The same bytes are one tile on the screen, so the card counts them once too.

@@ -35,8 +35,6 @@ struct RoomDetailView: View {
     @State private var scanState: (status: ScanStatus, source: GeometrySource?) = (.notScanned, nil)
     /// IDs that more than one sampler of this room shares (older rooms may have them).
     @State private var duplicateSamplerLines: [String] = []
-    /// Task 30: bumped after a changed answer was logged, so the Changes list reloads.
-    @State private var changesRevision = 0
     /// Task 53: the room has the map of its scan (world-map.arworldmap).
     @State private var hasWorldMap = false
     /// Task 53: "Scan Again" on the annotation screen, when the room was not found.
@@ -163,7 +161,8 @@ struct RoomDetailView: View {
                         flushPendingSave()
                         showsPictureReview = true
                     }
-                    // Task 88: usable once every picture has its answer, so the grid opens ready.
+                    // Task 88: usable once the pictures are counted. Task 102: also while they're being checked; Review
+                    // Pictures then gives the checks 5 more seconds.
                     .disabled(!(pictureChecks?.opens ?? false))
                     .pictureCheckTestValue(pictureChecks)
                     .accessibilityIdentifier("room.checkPictures")
@@ -198,11 +197,8 @@ struct RoomDetailView: View {
             }
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
-                RoomMetadataFields(values: Binding.pending($values, current: current), location: location,
+                RoomMetadataFields(projectID: projectID, roomID: roomID, values: Binding.pending($values, current: current), location: location,
                                    offersTurnOnLocation: TurnOnLocationRule.offers(savedLocation: location, permission: locationPermission, mode: RoomLocationRecorder.shared.launchMode))
-            }
-            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision, doorState: values?.doorState, windowState: values?.windowState) { target, value in
-                values?.apply(roomWideValue: value, for: target)
             }
         }
         .navigationTitle(values?.name ?? "")
@@ -648,9 +644,9 @@ struct RoomDetailView: View {
             guard let update = try await RoomMetadataSaving.save(values, baseline: baseline, store: store, projectID: projectID, roomID: roomID, now: Date()) else { return false }
             guard update.changed else { return true }
             environment.diagnostics.recordSave(succeeded: true, what: "room")
-            if await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: update.before, updated: update.after) {
-                changesRevision += 1
-            }
+            // Task 103: every change is still written to the room's change file (the export and the lab get it); the
+            // room screen just no longer lists them.
+            _ = await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: update.before, updated: update.after)
             return true
         } catch {
             AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
@@ -663,6 +659,8 @@ struct RoomDetailView: View {
 }
 
 private struct RoomMetadataFields: View {
+    let projectID: UUID
+    let roomID: UUID
     @Binding var values: RoomMetadataFormValues
     var location: RoomLocation?
     /// Task b116: the person said no to the location question and the room has none.
@@ -714,8 +712,17 @@ private struct RoomMetadataFields: View {
         }
 
         Section {
+            // Task 103 (the owner): no History row; the question about doors and windows with their own answer stays.
+            // Review of task 103 (minor 5): each question is attached to its own answer row, so on an iPad it pops up
+            // from the Doors or Windows answer just changed, not from the middle of the screen.
             statePicker(RoomMetadataForm.doorQuestion, identifier: "room.doorQuestion", selection: $values.doorState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
+                .modifier(RoomAnswerQuestions(projectID: projectID, roomID: roomID, doorState: values.doorState, windowState: nil) { target, value in
+                    values.apply(roomWideValue: value, for: target)
+                })
             statePicker(RoomMetadataForm.windowQuestion, identifier: "room.windowQuestion", selection: $values.windowState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
+                .modifier(RoomAnswerQuestions(projectID: projectID, roomID: roomID, doorState: nil, windowState: values.windowState) { target, value in
+                    values.apply(roomWideValue: value, for: target)
+                })
             statePicker(RoomMetadataForm.hvacQuestion, identifier: "room.hvacQuestion", selection: $values.hvacOperatingState, options: RoomMetadataForm.hvacChoices, title: RoomMetadataForm.title(for:))
         } header: {
             // Design batch B (E14): no footer; "Not sure" covers what the iPad cannot tell.

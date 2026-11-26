@@ -388,7 +388,7 @@ struct VentRoomModel {
 
     /// The wall's normal on the room's side: the side that is inside the walls, or else the one toward the
     /// middle of the floor.
-    private func inwardNormal(of wall: RoomSurface, at point: SIMD3<Float>) -> SIMD3<Float> {
+    func inwardNormal(of wall: RoomSurface, at point: SIMD3<Float>) -> SIMD3<Float> {
         var normal = wall.worldNormal
         normal.y = 0
         guard let unit = VentDirectionFrame.unit(normal) else {

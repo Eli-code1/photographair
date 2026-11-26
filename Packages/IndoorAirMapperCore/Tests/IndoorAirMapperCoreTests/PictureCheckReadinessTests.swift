@@ -11,10 +11,14 @@ final class PictureCheckReadinessTests: XCTestCase {
 
     // MARK: When the entry opens
 
-    func testItWaitsWhileTheCheckRunsAndAPictureHasNoAnswerYet() {
+    /// Task 102 (Eli, build 97: "It should check, not do a timeout until it's open, and then if it doesn't load in 5
+    /// seconds then timeout and fail"): while the check runs, the place says the pictures are being checked, and it
+    /// opens; Review Pictures then gives the checks 5 more seconds.
+    func testWhileTheCheckRunsThePlaceSaysSoAndStillOpens() {
         let state = PictureCheckReadiness.state(Count(waiting: 37, unchecked: 12, couldNotCheck: 0), checkRuns: true, modelUnavailable: false)
         XCTAssertEqual(state, .checking(pictures: 12))
-        XCTAssertFalse(state.opens, "not usable until every picture has its answer")
+        XCTAssertTrue(state.opens, "opening starts the 5 seconds")
+        XCTAssertEqual(PictureReviewText.automaticCheckLimit, .seconds(5))
     }
 
     func testItIsReadyAtOnceWhenEveryPictureHasItsAnswer() {
@@ -117,6 +121,21 @@ final class PictureCheckReadinessTests: XCTestCase {
     }
 
     // MARK: The screen never lets a picture without an answer go
+
+    /// Task 102: once Review Pictures has looked, the pictures still without an answer show as not checked (the notice
+    /// over the grid), also when the screen's own check ended before the 5 seconds (the model wasn't there).
+    func testTheScreenKnowsWhichPicturesStillHaveNoAnswer() throws {
+        let directory = try makeRoom()
+        var book = SyncPeopleBook()
+        let wall = hash("wall", in: directory), person = hash("person", in: directory), sign = hash("sign", in: directory)
+        book.verdicts[wall] = .noPeople
+        book.textBoxCounts[wall] = 0
+        book.verdicts[person] = .showsPeople
+        book.verdicts[sign] = .noPeople
+        XCTAssertEqual(PictureReview.withoutAnAnswer(tiles: [wall, person, sign], book: book), [sign])
+        book.textBoxCounts[sign] = 4
+        XCTAssertEqual(PictureReview.withoutAnAnswer(tiles: [wall, person, sign], book: book), [])
+    }
 
     /// Build 92 marked a picture the checks hadn't finished after 5 seconds for upload. With the entries waiting for the
     /// checks, a picture reaches the grid without an answer only when no check could read it or it came in just then, so

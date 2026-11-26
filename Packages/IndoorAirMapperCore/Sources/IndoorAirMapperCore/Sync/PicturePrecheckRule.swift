@@ -58,13 +58,17 @@ public enum PicturePrecheckRule {
         order(left, waitedFor: waitedFor).first
     }
 
-    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits.
+    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits. Task 102 (Eli,
+    /// build 97: "It should check, not do a timeout until it's open"): after it the pictures are still being checked,
+    /// never "couldn't check"; the pass leaves them for the next one, which starts when the model is there. Only a model
+    /// the iPad gave up on counts as unavailable (`peopleModelGaveUp`).
     public static let longestModelWaitSeconds: Double = 120
 
-    /// Review A: the model failed, or it hasn't loaded after the longest wait. The places then open with "couldn't check"
-    /// and the pictures stay; a load that ends later counts again.
-    public static func peopleModelUnavailable(loaded: Bool, failed: Bool, waitedTooLong: Bool) -> Bool {
-        !loaded && (failed || waitedTooLong)
+    /// Task 102, review must-fix 1: after the longest wait the look ahead's checks answer at once that the model is missing
+    /// (so a pass doesn't wait 120 s on every picture). A check from Review Pictures itself never does: it waits for the
+    /// model, and the screen's own 5 seconds free the grid.
+    public static func answersAtOnceThatTheModelIsMissing(waitedTooLong: Bool, forReviewPictures: Bool) -> Bool {
+        waitedTooLong && !forReviewPictures
     }
 
     /// Task 88: the rooms someone waits for first, in the order asked, then the others in their own order.
@@ -109,5 +113,126 @@ public enum PicturePrecheckRule {
     /// (the scan's "Processing room scan"), so its load starts only with the camera off.
     public static func startsThePeopleModelLoad(cameraRuns: Bool) -> Bool {
         !cameraRuns
+    }
+
+    /// Task 102. Build 97 on Eli's iPad: the people model's load failed once and that was final for the launch, so every
+    /// picture became "couldn't check". A failed load is tried again at these moments.
+    public enum PeopleModelMoment: String, CaseIterable, Sendable {
+        case cameraStopped, passStarts, reviewPicturesOpened
+    }
+
+    /// Task 102: the people model's loads in one launch, the first included, so a load that can never work doesn't loop.
+    public static let peopleModelLoadAttempts = 3
+
+    /// Task 102: a failed load is tried again at `moment`, with no camera screen showing, while fewer than
+    /// `peopleModelLoadAttempts` loads were started. Review should-fix 3: opening Review Pictures always gets its own try
+    /// (a person's tap each time, so it can't loop), since the three loads by themselves can all go in the minute after a
+    /// scan.
+    public static func triesThePeopleModelAgain(at moment: PeopleModelMoment, failed: Bool, attempts: Int, cameraRuns: Bool) -> Bool {
+        guard failed, !cameraRuns else { return false }
+        return moment == .reviewPicturesOpened || attempts < peopleModelLoadAttempts
+    }
+
+    /// Task 102: the iPad gave up on the people model: Review Pictures' own try failed too. Only then do the places say
+    /// the pictures couldn't be checked; before anyone opened Review Pictures, or while the model loads or will be tried
+    /// again, they're being checked (review should-fix 3).
+    public static func peopleModelGaveUp(loaded: Bool, failed: Bool, triedFromReviewPictures: Bool) -> Bool {
+        !loaded && failed && triedFromReviewPictures
+    }
+
+    /// Second review minor 1: whether Review Pictures' try still stands after `moment`. Opening Review Pictures makes a
+    /// try when it starts a load or a load runs (or is about to start, from its own check); a failed model with no new
+    /// load (a camera screen shows) is no try. A load the iPad starts by itself (the camera stopping, a pass) is a new
+    /// round, so "couldn't check" never speaks of an older Review Pictures try.
+    public static func reviewPicturesTried(at moment: PeopleModelMoment, before: Bool, startedALoad: Bool, loaded: Bool, failed: Bool) -> Bool {
+        guard moment == .reviewPicturesOpened else { return startedALoad ? false : before }
+        if startedALoad { return true }
+        return before || (!loaded && !failed)
+    }
+
+    /// Review minor 2: a check is going on, for the places' "Checking" line: a pass runs, the people model loads, or it
+    /// failed and will be tried again (Review Pictures always tries). Only a model given up on stops it.
+    public static func checkGoesOn(passRuns: Bool, modelLoads: Bool, modelFailed: Bool, gaveUp: Bool) -> Bool {
+        passRuns || modelLoads || (modelFailed && !gaveUp)
+    }
+
+    /// Review should-fix 3: the iPad keeps the app alive for days, so a failed model's count starts again when the app
+    /// comes back to the front after this long away.
+    public static let freshLoadsAfterSecondsAway: Double = 300
+
+    /// Review should-fix 3: nil when the app never left the front.
+    public static func startsAFreshRoundOfLoads(secondsAway: Double?) -> Bool {
+        guard let secondsAway else { return false }
+        return secondsAway >= freshLoadsAfterSecondsAway
+    }
+}
+
+/// Task 102, review must-fix 1: how long a pass has waited for the people model, without the time a camera screen showed.
+/// The model's practice holds while the camera runs (`CameraOffGate`), so a scan of a few minutes must not use up the
+/// longest wait: in Eli's build 97 flow it did, and Review Pictures then said "didn't finish checking" the moment it opened.
+/// Second review minor 2: nor the time the app spent in the background (`AwayTime`), when the load is held too.
+/// Second review minor 3: each load has its own wait; when the count of loads changes, the clock starts again.
+public struct ModelWaitClock: Sendable {
+    public private(set) var countedSeconds: Double = 0
+    private var last: Date
+    private var lastAwaySeconds: Double
+    private var attempt: Int
+
+    /// `awaySeconds`: `AwayTime.seconds(at:)` now; `attempt`: the loads started so far.
+    public init(start: Date, awaySeconds: Double = 0, attempt: Int = 0) {
+        last = start
+        lastAwaySeconds = awaySeconds
+        self.attempt = attempt
+    }
+
+    /// The time since the last tick counts unless a camera screen shows now, less the time the app was away meanwhile.
+    /// A new load (`attempt` changed) starts the count again from now.
+    public mutating func tick(now: Date, cameraRuns: Bool, awaySeconds: Double? = nil, attempt: Int? = nil) {
+        let away = awaySeconds ?? lastAwaySeconds
+        defer {
+            last = now
+            lastAwaySeconds = away
+        }
+        if let attempt, attempt != self.attempt {
+            self.attempt = attempt
+            countedSeconds = 0
+            return
+        }
+        guard !cameraRuns else { return }
+        countedSeconds += max(0, now.timeIntervalSince(last) - max(0, away - lastAwaySeconds))
+    }
+
+    public var isPastTheLongestWait: Bool {
+        countedSeconds > PicturePrecheckRule.longestModelWaitSeconds
+    }
+}
+
+/// Second review minor 2: how long the app has been in the background in all, the stretch going on now included. The
+/// wait loops are held while the app is away, so the first look after coming back sees the whole gap; this is the part
+/// of it that mustn't count.
+public struct AwayTime: Sendable {
+    private var finishedSeconds: Double = 0
+    private var leftAt: Date?
+
+    public init() {}
+
+    /// The app went to the background. A second call before coming back keeps the first time.
+    public mutating func left(at date: Date) {
+        if leftAt == nil { leftAt = date }
+    }
+
+    /// Back at the front: how long this stretch away lasted, nil when the app wasn't away.
+    @discardableResult
+    public mutating func cameBack(at date: Date) -> Double? {
+        guard let leftAt else { return nil }
+        let stretch = max(0, date.timeIntervalSince(leftAt))
+        finishedSeconds += stretch
+        self.leftAt = nil
+        return stretch
+    }
+
+    /// Every second away so far, at `now`.
+    public func seconds(at now: Date) -> Double {
+        finishedSeconds + (leftAt.map { max(0, now.timeIntervalSince($0)) } ?? 0)
     }
 }

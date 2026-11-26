@@ -27,17 +27,20 @@ public enum PictureCheckReadiness {
     public enum State: Equatable, Sendable {
         /// Every picture has its answer: the entry opens Review Pictures with every mark on.
         case ready
-        /// The iPad is checking; the entry waits.
+        /// The iPad is checking (task 102: the entry opens all the same).
         case checking(pictures: Int)
-        /// The iPad couldn't check these (the people model didn't load, or the pictures couldn't be read): the entry
-        /// opens, and the screen keeps them on the iPad unless the person allows them.
+        /// The iPad couldn't check these (task 102: the iPad gave up on the people model for this launch, or the pictures
+        /// couldn't be read; never because a check is still waiting): the screen keeps them on the iPad unless the person
+        /// allows them.
         case couldNotCheck(pictures: Int)
 
-        /// The entry can be used.
+        /// The entry can be used. Task 102 (Eli, build 97: "It should check, not do a timeout until it's open, and then if
+        /// it doesn't load in 5 seconds then timeout and fail"): also while the pictures are being checked. Opening
+        /// Review Pictures gives the checks 5 more seconds (`PictureReviewText.automaticCheckLimit`); what has no answer
+        /// then shows as not checked and stays on this iPad unless tapped, and the checks go on.
         public var opens: Bool {
             switch self {
-            case .ready, .couldNotCheck: return true
-            case .checking: return false
+            case .ready, .couldNotCheck, .checking: return true
             }
         }
 
@@ -60,8 +63,9 @@ public enum PictureCheckReadiness {
         }
     }
 
-    /// `checkRuns`: a pass of the look ahead runs (or waits for the people model). When none runs, nothing would ever
-    /// finish the count, so the entry opens and the screen looks at what is left, as it always has.
+    /// `checkRuns`: a pass of the look ahead runs, or the people model loads. When none runs, nothing would ever finish
+    /// the count, so the entry shows nothing and the screen looks at what is left, as it always has. Task 102:
+    /// `modelUnavailable` is only a model the iPad gave up on (`PicturePrecheckRule.peopleModelGaveUp`).
     public static func state(_ count: Count, checkRuns: Bool, modelUnavailable: Bool) -> State {
         let withoutAnAnswer = count.unchecked + count.couldNotCheck
         guard withoutAnAnswer > 0 else { return .ready }

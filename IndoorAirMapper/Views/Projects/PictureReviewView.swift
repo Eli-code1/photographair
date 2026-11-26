@@ -23,6 +23,9 @@ struct PictureReviewView: View {
     @State private var isLooking = true
     @State private var hasListedPictures = false
     @State private var didReachCheckLimit = false
+    /// Review should-fix 2: the 5 seconds are up, and the screen's own check has ended (`PictureReview.showsUnfinishedNotice`).
+    @State private var timeIsUp = false
+    @State private var checkEnded = false
     @State private var checking: Task<Void, Never>?
     /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Only
     /// these, and the marks of finished checks, become decisions at Done.
@@ -61,9 +64,19 @@ struct PictureReviewView: View {
                         }
                         .accessibilityIdentifier(isLooking ? "pictureReview.looking" : "pictureReview.loading")
                     } else {
-                        Text(PictureReviewText.tally(stays: count(.stays), approved: count(.send), sendingToLab: sendingToLab))
-                            .font(.subheadline.weight(.medium))
-                            .accessibilityIdentifier("pictureReview.tally")
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(PictureReviewText.tally(stays: count(.stays), approved: count(.send), sendingToLab: sendingToLab))
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityIdentifier("pictureReview.tally")
+                            Spacer(minLength: 0)
+                            // Task 102 (Eli, 2026-11-25): one small button, as in Photos. Selected is "stays on this iPad".
+                            let all = PictureReview.allButton(tiles: tiles.map(\.sha256), marks: marks)
+                            Button(PictureReviewText.allButtonTitle(all)) { setAll(by: all) }
+                                .font(.subheadline)
+                                .buttonStyle(.borderless)
+                                .accessibilityHint(PictureReviewText.allButtonHint(all, sendingToLab: sendingToLab))
+                                .accessibilityIdentifier("pictureReview.allButton")
+                        }
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(group.kind.title)
@@ -103,7 +116,9 @@ struct PictureReviewView: View {
             }
             .task { await load() }
             // Task 88: the 5 seconds count from the listing, and the checks go on after them: their answers keep
-            // coming into the grid, and what they haven't finished shows as staying.
+            // coming into the grid, and what they haven't finished shows as staying. Task 102 (Eli, build 97: "if it
+            // doesn't load in 5 seconds then timeout and fail"): these are the only 5 seconds; nothing counts as not
+            // checked before Review Pictures opens.
             .task(id: hasListedPictures) {
                 guard hasListedPictures, isLooking else { return }
                 do {
@@ -112,7 +127,8 @@ struct PictureReviewView: View {
                     return
                 }
                 guard !Task.isCancelled, isLooking else { return }
-                didReachCheckLimit = true
+                timeIsUp = true
+                updateNotice(book: SyncPeopleBook.load(fromDirectory: directory))
                 isLooking = false
             }
             // Task 88: answers the look ahead writes while the screen is open come into the grid.
@@ -144,6 +160,8 @@ struct PictureReviewView: View {
 
     private func load() async {
         guard !hasListedPictures else { return }
+        // Task 102: a people model load that failed is tried again as someone opens Review Pictures.
+        PersonDetectorModel.shared.tryAgain(at: .reviewPicturesOpened, cameraRuns: environment.arSessionManager.activeRoomID != nil)
         let directory = directory
         let hashes = environment.picturesWaiting.hashes
         let listing = Task.detached(priority: .userInitiated) {
@@ -176,6 +194,10 @@ struct PictureReviewView: View {
             }
             guard !Task.isCancelled else { return }
             isLooking = false
+            // Task 102: the screen's check ended, maybe before the 5 seconds with pictures still without an answer, so
+            // they show as not checked here too. Review should-fix 2: and when it answered every one, the notice goes.
+            checkEnded = true
+            updateNotice(book: SyncPeopleBook.load(fromDirectory: directory))
         }
         await checking?.value
         checking = nil
@@ -185,7 +207,8 @@ struct PictureReviewView: View {
         #if DEBUG
         if PictureReviewSeeder.isRequested { return PictureReviewSeeder.peopleCheck }
         #endif
-        return SyncRFDETRPeopleCheck()
+        // Review must-fix 1: it waits for the model; the 5 seconds free the grid.
+        return SyncRFDETRPeopleCheck(forReviewPictures: true)
     }
 
     private var textCheck: any SyncTextChecking {
@@ -199,15 +222,32 @@ struct PictureReviewView: View {
     /// (review E) a hold for a picture tapped before its answer.
     private func takeNewAnswers() {
         let book = SyncPeopleBook.load(fromDirectory: directory)
-        apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book))
+        // Task 102: the notice goes once every picture nobody tapped has its answer (the same book, read once).
+        apply(PictureReview.marksWithNewAnswers(grid, tiles: tiles, book: book), book: book)
+    }
+
+    /// Task 102, review should-fix 2: the notice over the grid follows the pictures nobody tapped whose checks have no
+    /// answer yet, once the 5 seconds are up or the screen's own check ended.
+    private func updateNotice(book: SyncPeopleBook) {
+        let without = PictureReview.withoutAnAnswer(tiles: tiles.map(\.sha256), book: book).subtracting(tapped)
+        didReachCheckLimit = PictureReview.showsUnfinishedNotice(timeIsUp: timeIsUp, checkEnded: checkEnded, withoutAnAnswer: without.count)
+    }
+
+    /// Task 102: Select All or Deselect All, the person's own tap on every picture of the grid.
+    private func setAll(by button: PictureReview.AllButton) {
+        let book = SyncPeopleBook.load(fromDirectory: directory)
+        var next = grid
+        next.setAll(by: button, tiles: tiles.map(\.sha256), book: book)
+        apply(next, book: book)
     }
 
     /// The person's tap on a tile or in the preview: it decides (review E: remembered as made before an answer when the
     /// picture has none yet).
     private func tap(_ sha: String, to decision: PictureDecision) {
+        let book = SyncPeopleBook.load(fromDirectory: directory)
         var next = grid
-        next.tap(sha, to: decision, book: SyncPeopleBook.load(fromDirectory: directory))
-        apply(next)
+        next.tap(sha, to: decision, book: book)
+        apply(next, book: book)
     }
 
     private var grid: PictureReview.GridMarks {
@@ -217,10 +257,13 @@ struct PictureReviewView: View {
         return grid
     }
 
-    private func apply(_ grid: PictureReview.GridMarks) {
+    /// Second review should-fix 1: the notice is worked out again with every change of the grid, the person's taps
+    /// included, from the book the change already read, so after Deselect All it never says the pictures stay.
+    private func apply(_ grid: PictureReview.GridMarks, book: SyncPeopleBook) {
         marks = grid.marks
         tapped = grid.tapped
         tappedBeforeAnAnswer = grid.tappedBeforeAnAnswer
+        updateNotice(book: book)
     }
 
     /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps and the marks of finished checks,

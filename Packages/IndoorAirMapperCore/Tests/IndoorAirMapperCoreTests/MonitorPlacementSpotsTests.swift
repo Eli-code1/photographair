@@ -337,6 +337,76 @@ final class MonitorPlacementSpotsTests: XCTestCase {
 
     /// Two tables pushed together, their scanned boxes overlapping 10 cm at nearly one height: each cell is green
     /// once, on the larger table.
+    /// Task 104 (the owner's bathroom, build 97: the one patch was a vanity top, and 53 of its 120 cells lay over the
+    /// sink basin, which the scan reports as a box of its own flush with the counter). Green over a basin floats over a
+    /// hole: a sensor can't stand there. A made-up vanity: 0.9 m wide, 0.55 m deep, its top at 0.85 m, a sink set into
+    /// its left half.
+    func testNoGreenOverASinkSetIntoACounter() throws {
+        let vanity = RoomObject(category: "storage", transform: try transform(2.0, 0.425, 2.25), dimensions: CodableVector3(x: 0.9, y: 0.85, z: 0.55))
+        // x 1.55 to 2.05, its rim flush with the counter at 0.85 m.
+        let sink = RoomObject(category: "sink", transform: try transform(1.8, 0.75, 2.25), dimensions: CodableVector3(x: 0.5, y: 0.2, z: 0.4))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [vanity, sink], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let patch = try XCTUnwrap(spots.best)
+        XCTAssertEqual(patch.objectID, vanity.id)
+        // Over the basin: a little under the counter's height lies inside the sink's box.
+        func overTheBasin(_ point: SIMD3<Float>, _ box: RoomObject) -> Bool {
+            MonitorPlacementCheck.distance(from: point - SIMD3(0, 0.01, 0), toBox: box.transform, size: box.dimensions.simd) == 0
+        }
+        for point in patch.points {
+            XCTAssertFalse(overTheBasin(point, sink), "green over the basin at \(point)")
+            XCTAssertEqual(point.y, 0.85, accuracy: 1e-4, "on the counter, at its height")
+        }
+        // Every cell of the counter around the basin is green, and only those.
+        let counter = MonitorPlacementSpots.gridPoints(on: vanity).filter { !overTheBasin($0, sink) }
+        XCTAssertLessThan(counter.count, MonitorPlacementSpots.gridPoints(on: vanity).count)
+        XCTAssertEqual(spots.patches.flatMap(\.points).count, counter.count)
+        XCTAssertGreaterThanOrEqual(patch.areaSquareMeters, 0.4 * 0.55 - 1e-3, "the counter beside the basin, 0.4 m by 0.55 m, at least")
+        // A stove top set into a counter is no place for a sensor either.
+        let stove = RoomObject(category: "stove", transform: try transform(1.8, 0.75, 2.25), dimensions: CodableVector3(x: 0.5, y: 0.2, z: 0.4))
+        let kitchen = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [vanity, stove], capturedAt: date)
+        for point in try XCTUnwrap(MonitorPlacementSpots.find(geometry: kitchen, vents: []).best).points {
+            XCTAssertFalse(overTheBasin(point, stove))
+        }
+    }
+
+    /// Review S5 of task 104: the marker's check mark and the drawn green never disagree. The bottom of the basin of a
+    /// made-up vanity passes every rule of the check (a level surface 0.65 m up), but no green is drawn there, so the
+    /// marker shows no verdict; on the counter beside it, where green is drawn, it shows "Good spot".
+    func testTheMarkerSaysGoodSpotOnlyWhereGreenIsDrawn() throws {
+        let vanity = RoomObject(category: "storage", transform: try transform(2.0, 0.425, 2.25), dimensions: CodableVector3(x: 0.9, y: 0.85, z: 0.55))
+        let sink = RoomObject(category: "sink", transform: try transform(1.8, 0.75, 2.25), dimensions: CodableVector3(x: 0.5, y: 0.2, z: 0.4))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [vanity, sink], capturedAt: date)
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        let basin = SIMD3<Float>(1.8, 0.65, 2.25)
+        XCTAssertEqual(MonitorPlacementCheck.check(position: CodableVector3(basin), statedHeightMeters: nil, geometry: geometry, vents: []).verdict,
+                       .fine, "the basin's bottom passes the check itself")
+        XCTAssertNil(zones.aim(at: basin), "no check mark in the sink")
+        let counter = SIMD3<Float>(2.3, 0.85, 2.25)
+        XCTAssertEqual(zones.aim(at: counter)?.look, .good, "on the drawn green")
+        // A room with nothing drawn at all (no scan) judges as before.
+        XCTAssertNil(MonitorPlacementZones(geometry: nil, vents: []).spots.fallback)
+    }
+
+    /// Task 104: a table with a chair pushed under it keeps its green: only what sits in a top (a sink, a stove) or
+    /// is no top at all (a toilet, a bathtub) takes cells away, not what stands under it.
+    func testAChairPushedUnderATableTakesNoGreenAway() throws {
+        // x 0.5 to 3.5, the chair under its right end.
+        let table = RoomObject(category: "table", transform: try transform(2.0, 0.375, 2.25), dimensions: CodableVector3(x: 3.0, y: 0.75, z: 0.8))
+        let tucked = RoomObject(category: "chair", transform: try transform(3.2, 0.36, 2.4), dimensions: CodableVector3(x: 0.45, y: 0.72, z: 0.45))
+        let alone = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [table], capturedAt: date)
+        let withTheChair = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [table, tucked], capturedAt: date)
+        let cells = MonitorPlacementSpots.find(geometry: alone, vents: []).patches.flatMap(\.points).count
+        XCTAssertGreaterThan(cells, 0)
+        // The chair's own metre takes the green away (the people rule), not the chair under the top as a surface.
+        let check = { (point: SIMD3<Float>) in
+            MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: withTheChair, vents: []).verdict == .fine
+        }
+        let expected = MonitorPlacementSpots.gridPoints(on: table).filter(check).count
+        XCTAssertGreaterThan(expected, 0)
+        XCTAssertEqual(MonitorPlacementSpots.find(geometry: withTheChair, vents: []).patches.flatMap(\.points).count, expected)
+    }
+
     func testOverlappingTopsAtOneHeightDrawEachCellOnce() throws {
         // x 0.9 to 2.1, top at 0.75; and x 2.0 to 2.8, top at 0.76.
         let large = RoomObject(category: "table", transform: try transform(1.5, 0.375, 2.0), dimensions: CodableVector3(x: 1.2, y: 0.75, z: 0.8))
@@ -505,7 +575,7 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(SensorSpotText.bestInRoom, "Best spot in this room")
         XCTAssertEqual(SensorSpotText.higher, "Put it on a table or shelf")
         XCTAssertEqual(SensorSpotText.lower, "A little lower")
-        XCTAssertEqual(SensorSpotText.good, "Good spot, place it here")
+        XCTAssertEqual(SensorSpotText.good, "Good spot")
         XCTAssertTrue(AppMessage.annotateSensorSpotGood.texts.contains(SensorSpotText.bestInRoom))
         XCTAssertTrue(AppMessage.annotateSensorSpotMove.texts.contains(SensorSpotText.higher))
         let banned = ["tracking", "frame", "coordinate", "relocalize", "features", "score", "point", "detector", "zone"]

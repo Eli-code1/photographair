@@ -145,6 +145,8 @@ extension IPadDrive {
         } else {
             fail("the aim marker over the green patch", "the made-up desk has no patch, so co2-placement-good wasn't taken")
         }
+        // Task 104: the guide's moments on the made-up desk's spot.
+        await shootTheGuide(model: model, keptView: keptView)
         // A made-up point 0.75 m above the made-up chair, inside its metre: the marker says what to move from.
         if case .grownBox(let chair, _, _)? = model.sensorZones?.zones.first(where: { $0.thing == .chair })?.shape {
             model.debugAimPoint = chair.position + SIMD3(0, 0.75, 0)
@@ -185,11 +187,50 @@ extension IPadDrive {
             // Task b96: nor any of their dashed outlines.
             let outlinesLeft = Self.entities(named: SensorZoneRenderer.outlinePrefix, in: keptView.scene.anchors.compactMap { $0 as? Entity })
             check(outlinesLeft == 0, "no spot outlines left after the screen closes", "left=\(outlinesLeft)")
+            // Task 104: nor anything of the guide.
+            let guideLeft = Self.entities(named: CO2GuideRenderer.rootName, in: keptView.scene.anchors.compactMap { $0 as? Entity })
+            check(guideLeft == 0, "nothing of the CO2 sensor guide left after the screen closes", "left=\(guideLeft)")
             let occlusionAfter = keptView.environment.sceneUnderstanding.options.contains(.occlusion)
             note("occlusion of the sensor spots", "whilePlacing=\(occlusionWhilePlacing.map(String.init) ?? "view not found") afterTheScreenClosed=\(occlusionAfter)")
         } else {
             note("no sensor spots left after the screen closes", "the camera view wasn't found, so not counted")
         }
+    }
+
+    /// Task 104, the guide's first version (co2-placement-ar-design.md): far (the pin and the chevrons), close (the
+    /// ring and the see-through sensor on the spot) and the aim resting on the spot (the ghost on the green). The
+    /// person is made up for the shots (debug builds only: 3 m and then 1 m from the spot), as the aim is; what is drawn
+    /// is the real guide's.
+    private func shootTheGuide(model: AnnotateModel, keptView: ARView?) async {
+        guard let guide = model.co2Guide, let target = guide.target else {
+            fail("the CO2 sensor guide", "no guide or no spot: \(model.sensorZones.map { AnnotateModel.spotFacts($0.spots) } ?? "no spots")")
+            return
+        }
+        let anchors = { keptView.map { $0.scene.anchors.compactMap { $0 as? Entity } } ?? [] }
+        func enabled(_ name: String) -> Bool? { Self.entity(named: name, in: anchors()).map(\.isEnabledInHierarchy) }
+        func facts() -> String {
+            "stage=\(guide.stage.rawValue) distance=\(guide.distanceMeters.map { String(format: "%.2f", $0) } ?? "none") way=\(guide.way.map { String(format: "%.2f", $0.lengthMeters) } ?? "none") "
+                + "pin=\(enabled(CO2GuideRenderer.pinName).map(String.init) ?? "none") chevrons=\(enabled(CO2GuideRenderer.chevronsName).map(String.init) ?? "none") "
+                + "ring=\(enabled(CO2GuideRenderer.ringName).map(String.init) ?? "none") ghost=\(enabled(CO2GuideRenderer.ghostName).map(String.init) ?? "none") "
+                + "ghostLook=\(guide.ghost?.look.rawValue ?? "none") arrow=\(guide.arrow?.side.rawValue ?? "none") hint=\"\(model.hint ?? "none")\""
+        }
+        guide.debugPerson = SIMD3(target.position.x, 1.3, target.position.z + 3)
+        await pause(2)
+        check(guide.stage == .far && enabled(CO2GuideRenderer.pinName) == true, "co2-guide-far: the pin stands over the spot", facts())
+        note("co2-guide-far: the chevrons on the floor", facts())
+        await cameraShot("co2-guide-far")
+        guide.debugPerson = SIMD3(target.position.x, 1.3, target.position.z + 1)
+        await pause(2)
+        check(guide.stage != .far && enabled(CO2GuideRenderer.ringName) == true && enabled(CO2GuideRenderer.ghostName) == true,
+              "co2-guide-close: the ring and the see-through sensor on the spot", facts())
+        await cameraShot("co2-guide-close")
+        model.debugAimPoint = target.position
+        await pause(2)
+        check(guide.stage == .onGreen && guide.ghost?.look == .green, "co2-guide-ghost: the aim rests on the green", facts())
+        await cameraShot("co2-guide-ghost")
+        model.debugAimPoint = nil
+        guide.debugPerson = nil
+        note("the CO2 sensor guide", "supportsHaptics=\(PlacementFeel.shared.supportsHaptics)")
     }
 
     /// Every drawn patch of the spots, anywhere under `entities`.

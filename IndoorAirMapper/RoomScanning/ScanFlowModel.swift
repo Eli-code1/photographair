@@ -286,12 +286,6 @@ final class ScanFlowModel {
     /// Build 78: the line of the completion screen while the map of the scan is weak. Looking
     /// around saves a better one by itself (`RoomSessionController.watchWorldMapImprovement`), and
     /// the line goes then. Read once a second: nothing here is observable.
-    /// Task 83: "The scan found 4 walls, 1 door and 2 windows." under the title of the scan-finished screen.
-    var foundLine: String? {
-        guard let counts = lastSummary?.elementCounts else { return nil }
-        return ScanFoundLine.text(walls: counts.walls, doors: counts.doors, openings: counts.openings, windows: counts.windows)
-    }
-
     var weakMapLine: String? {
         WorldMapCaptureHint.completionLine(kept: sessionManager.keptWorldMap?.mappingStatus, frameIsHeld: sessionManager.worldFrameState == .held)
     }

@@ -107,7 +107,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case projectsWords, roomWords, annotationWords, reviewWords, ventListWords, settingsWords
     // Design B: the scan complete screen in three lines.
     case scanCompleteLines
-    // Design B: the room screen's labels and History row.
+    // Design B: the room screen's labels (task 103: no History row any more).
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
@@ -157,6 +157,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task b89: the line under the aim marker while the CO2 sensor is placed, also its VoiceOver label: a good
     // spot (task b91: or the best spot in a room where no top passes), and a nudge to move (fix round 1).
     case annotateSensorSpotGood, annotateSensorSpotMove
+    // Task 104, the CO2 sensor's guide: the one line of the walk to the spot, the line up close, the line for a marked
+    // spot on the floor, and the edge arrow's VoiceOver label.
+    case co2GuideGoToSpot, co2GuideSetOnGreen, co2GuideNoTopHere, co2GuideDirection
+    // Review S4 of task 104: while the spots are worked out, and in a room with no spot to lead to.
+    case co2GuideFindingSpot, co2GuideNoSpot
+    // Review 2 of task 104: Place Here with the see-through sensor on the spot found no top under it.
+    case co2GuideAimAtTheTop
     // Task b107: the callout beside the first box of a scan, once on this iPad.
     case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
@@ -171,8 +178,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomChangesNotSaved, reviewTapMissed, reviewPlacingHints, reviewSeenCandidate
     // Task 99 (audit PRES-12): what the forms say until a field is answered, shown in red; nothing is saved before.
     case roomFormIssues, annotateFormIssues, reviewPositionIssues
-    // Task 99 (audit PRES-12): the scan-finished screen's line of what the scan found.
-    case scanFound
     // Review 2 of task 101 (minor 4): the placement advisor's line under Suggested Spots on Review, and the notes and
     // fixed sentences of a suggested spot.
     case reviewPlacementSummary, reviewPlacementSpotNotes
@@ -223,8 +228,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 99.
         case .roomFormIssues, .annotateFormIssues, .reviewPositionIssues:
             return .mustAct
-        case .scanFound:
-            return .information
         // Review 2 of task 101 (minor 4): what the search for spots found, or why it found none, under the list as a
         // plain line; the person decides what to do with it.
         case .reviewPlacementSummary, .reviewPlacementSpotNotes:
@@ -319,6 +322,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         case .annotateSensorSpotMove:
             return .shouldKnow
+        // Task 104: the guide only says where to go and what to do there; nothing in it is a warning.
+        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot:
+            return .information
+        // Nothing was stored, and the person can do something about it: worth knowing, never a warning.
+        case .co2GuideAimAtTheTop:
+            return .shouldKnow
         // Task b109: a plain fact of the room.
         case .roomLocation, .roomLocationOff:
             return .information
@@ -355,8 +364,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .reviewPositionIssues:
             return .review
-        case .scanFound:
-            return .scanCompletion
         case .reviewPlacementSummary, .reviewPlacementSpotNotes:
             return .review
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
@@ -441,6 +448,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
+        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot,
+             .co2GuideAimAtTheTop:
+            return .annotationScreen
         // Task b109.
         case .roomLocation, .roomLocationOff:
             return .roomScreen
@@ -459,7 +469,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     /// has a name or a number in it, an example of it.
     public var texts: [String] {
         switch self {
-        // Audit CO2UI-17: the History page's errors and its correction footer.
+        // Audit CO2UI-17. Task 103: only the error of the answer for all doors or windows is left (no History page).
         case .roomChangesNotSaved: return RoomChangesText.errorTexts
         // Audit PRES-12.
         case .reviewTapMissed: return [PlacementTargetMiss.nothingHit, .outsideTheWalls, .noTopThere].map(\.message)
@@ -702,9 +712,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
                     HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,
                     HVACCandidateText.roomViewTitle, HVACCandidateText.noRoomModel, HVACCandidateText.candidateTitle(2),
-                    HVACCandidateText.manualNoteTitle, HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
+                    HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
                     HVACCandidateText.addFeature, HVACCandidateText.addMissedFeature,
-                    HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), HVACCandidateText.manualPlacementNote(sessionHoldsRoom: false),
                     AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
                 + HVACCandidateText.typeChoices.map(\.title)
         case .settingsWords:
@@ -714,15 +723,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton, ScanCompletionVents.keptLabel]
-        // Task 99 (audit PRES-12): what the scan found.
-        case .scanFound:
-            return [ScanFoundLine.text(walls: 4, doors: 0, openings: 0, windows: 0), ScanFoundLine.text(walls: 1, doors: 1, openings: 0, windows: 0),
-                   ScanFoundLine.text(walls: 4, doors: 1, openings: 1, windows: 2), ScanFoundLine.text(walls: 6, doors: 2, openings: 2, windows: 1)].compactMap { $0 }
         // Review 2 of task 101 (minor 4).
         case .reviewPlacementSummary: return PlacementGuidanceText.everySummary
         case .reviewPlacementSpotNotes: return PlacementGuidanceText.everySpotNote
         case .roomScreenLines:
-            // Audit CO2UI-17: the form's headers and the History page's labels too.
+            // Audit CO2UI-17: the form's headers. Task 103: no History page, so only the alert's OK from the changes.
             return RoomScreenText.allTexts + RoomChangesText.pageTexts
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
@@ -746,6 +751,21 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return SensorSpotText.goodTexts
         case .annotateSensorSpotMove:
             return SensorSpotText.moveTexts
+        // Task 104.
+        case .co2GuideGoToSpot:
+            return [CO2GuideText.goToSpot]
+        case .co2GuideSetOnGreen:
+            return [CO2GuideText.setOnGreen]
+        case .co2GuideNoTopHere:
+            return [CO2GuideText.noTopHere]
+        case .co2GuideDirection:
+            return CO2GuideText.directionTexts
+        case .co2GuideFindingSpot:
+            return [CO2GuideText.findingSpot]
+        case .co2GuideNoSpot:
+            return [CO2GuideText.noSpot]
+        case .co2GuideAimAtTheTop:
+            return [CO2GuideText.aimAtTheTop]
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts

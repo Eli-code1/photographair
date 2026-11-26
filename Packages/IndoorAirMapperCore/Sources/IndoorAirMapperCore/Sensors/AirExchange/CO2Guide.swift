@@ -1,0 +1,443 @@
+import Foundation
+import simd
+
+/// Task 104, the guide's first version (co2-placement-ar-design.md in the task folder): every number of the guide in
+/// one table, each marked with how sure it is. Facts about people, furniture and the Aranet4, not tuned to any room.
+public enum CO2GuideConstants {
+    /// The close phase starts this near the spot, seen from above (medium: arm's length plus a step, where the table
+    /// fills the view), and ends only past `closeLeaveMeters` (medium: enough gap to stop flicker).
+    public static let closeEnterMeters: Float = 1.6
+    public static let closeLeaveMeters: Float = 2.0
+    /// The aim must rest this long on a surface before the phase follows it (medium).
+    public static let aimRestSeconds: Double = 0.5
+    /// The Aranet4 (high): about 7 by 7 cm and 2.4 cm thick.
+    public static let sensorWidthMeters: Float = 0.07
+    public static let sensorThicknessMeters: Float = 0.024
+    /// A patch must hold the footprint with this much to spare all round (medium).
+    public static let footprintMarginMeters: Float = 0.015
+    /// The ring (low: tune by eye): this wide at `ringFarMeters`, closing to the footprint with its margin at
+    /// `ringNearMeters`.
+    public static let ringFarDiameterMeters: Float = 0.30
+    public static let ringFarMeters: Float = 1.6
+    public static let ringNearMeters: Float = 0.6
+    /// The pin over the spot (low: tune by eye).
+    public static let pinHeightMeters: Float = 0.45
+    public static let pinLineMeters: Float = 0.005
+    public static let pinDotMeters: Float = 0.06
+    /// The see-through sensor (low: tune by eye), and the more it gets with Reduce Transparency.
+    public static let ghostOpacity: Float = 0.45
+    public static let reduceTransparencyBoost: Float = 0.2
+    /// The ghost follows the aim at most this often (medium).
+    public static let ghostLooksPerSecond: Double = 15
+    /// The path is made again once the person is this far off it, at most once in `pathRemakeSeconds` (medium).
+    public static let pathRemakeOffMeters: Float = 0.5
+    public static let pathRemakeSeconds: Double = 1
+    /// Another Spot skips spots this close to the current one (medium).
+    public static let anotherSpotSkipMeters: Float = 0.5
+    /// The edge arrow: a disc this wide, its middle this far in from the screen's edge.
+    public static let arrowDiameterPoints: Float = 44
+    public static let edgeInsetPoints: Float = 40
+    /// At the bottom the arrow stays this far up, above the hint and Place Here, which sit at the bottom middle.
+    public static let panelClearancePoints: Float = 220
+    /// At the top the arrow stays this far down, below Done and the status line (review m8, medium).
+    public static let topClearancePoints: Float = 110
+    /// A spot within this angle of straight behind puts the arrow at the bottom middle, pointing down and around.
+    public static let behindHalfAngleRadians: Float = .pi / 6
+    /// Eli's open question 1 (co2-placement-ar-design.md, "Two questions for Eli"). Until he answers, Another Spot
+    /// goes to the next best spot. His answer is this one line.
+    public static let anotherSpotOrder: AnotherSpotOrder = .nextBest
+    /// Eli's open question 2: a soft sound on entering the green and on Place Here. Not in the first version.
+    public static let playsSounds = false
+}
+
+/// Which spot Another Spot goes to next.
+public enum AnotherSpotOrder: String, Sendable, CaseIterable {
+    /// The next in the order of the spots, best first, and round to the best again.
+    case nextBest
+    /// The one nearest to the person, then the next nearest.
+    case nearestToPerson
+}
+
+/// Where on one green patch the sensor is led to: the point with the most room around it (not the patch's average,
+/// which can fall outside an L), and only when the sensor's footprint with its margin fits there. The marked spot of
+/// a room with no green is a target too.
+public struct MonitorPlacementTarget: Equatable, Sendable {
+    /// On the top (or the floor), in the room's scan.
+    public var position: SIMD3<Float>
+    /// The top's own x laid level, so the ghost stands square on it.
+    public var alongX: SIMD3<Float>
+    /// The furniture; nil for the marked spot on the floor.
+    public var objectID: UUID?
+    /// Its patch in `MonitorPlacementSpots.patches`; nil for the marked spot.
+    public var patchIndex: Int?
+    /// How far the target is from the patch's edge, measured square along the top.
+    public var roomMeters: Float
+    public var areaSquareMeters: Double
+    public var isBest: Bool
+
+    public init(position: SIMD3<Float>, alongX: SIMD3<Float>, objectID: UUID?, patchIndex: Int?, roomMeters: Float, areaSquareMeters: Double, isBest: Bool) {
+        self.position = position
+        self.alongX = alongX
+        self.objectID = objectID
+        self.patchIndex = patchIndex
+        self.roomMeters = roomMeters
+        self.areaSquareMeters = areaSquareMeters
+        self.isBest = isBest
+    }
+
+    /// The one spot marked in a room with no green.
+    public var isMarkedSpot: Bool { patchIndex == nil }
+    /// The marked spot lies on the floor (the room has no top at all).
+    public var isOnTheFloor: Bool { isMarkedSpot && objectID == nil }
+
+    /// Half the footprint with its margin: the room a target needs.
+    public static var neededRoomMeters: Float {
+        CO2GuideConstants.sensorWidthMeters / 2 + CO2GuideConstants.footprintMarginMeters
+    }
+
+    /// The patch's point with the most room around it, nil when the footprint with its margin fits nowhere. Room is
+    /// measured square along the top (the patch's cells are square to it), so it says exactly whether a square
+    /// footprint fits. Ties go to the one nearest the middle of the tied points, then the first.
+    public static func target(in patch: MonitorPlacementPatch, index: Int) -> MonitorPlacementTarget? {
+        guard let first = patch.rectangles.first, !patch.points.isEmpty else { return nil }
+        let matrix = first.transform.simdMatrix
+        guard abs(matrix.determinant) > 1e-9 else { return nil }
+        let inverse = matrix.inverse
+        func local(_ point: SIMD3<Float>) -> SIMD2<Float> {
+            let value = inverse * SIMD4<Float>(point, 1)
+            return SIMD2(value.x, value.z)
+        }
+        var edges: [(SIMD2<Float>, SIMD2<Float>)] = []
+        for loop in patch.outline where loop.count >= 2 {
+            let corners = loop.map(local)
+            for index in corners.indices { edges.append((corners[index], corners[(index + 1) % corners.count])) }
+        }
+        guard !edges.isEmpty else { return nil }
+        let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse)
+        let rooms = candidates.map { point in edges.map { Self.squareDistance(local(point), to: $0) }.min() ?? 0 }
+        guard let most = rooms.max() else { return nil }
+        let tied = candidates.indices.filter { rooms[$0] >= most - 1e-4 }
+        let middle = tied.map { candidates[$0] }.reduce(SIMD3<Float>(repeating: 0), +) / Float(tied.count)
+        guard let pick = tied.min(by: { simd_distance(candidates[$0], middle) < simd_distance(candidates[$1], middle) }),
+              most >= neededRoomMeters - 1e-4 else { return nil }
+        return MonitorPlacementTarget(position: candidates[pick], alongX: Self.level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
+                                      objectID: patch.objectID, patchIndex: index, roomMeters: most,
+                                      areaSquareMeters: patch.areaSquareMeters, isBest: patch.isBest)
+    }
+
+    /// Review m3: where the sensor's middle may go. The cells' middles, and the points half a cell along and across
+    /// from them that lie on the patch (the cells' shared edges and corners), so a patch two cells across (10 cm,
+    /// the footprint with its margin) holds the sensor on the line between them.
+    static func candidates(in patch: MonitorPlacementPatch, matrix: simd_float4x4, inverse: simd_float4x4) -> [SIMD3<Float>] {
+        let locals = patch.points.map { inverse * SIMD4<Float>($0, 1) }
+        func halfStep(_ values: [Float]) -> Float? {
+            let sorted = Set(values.map { ($0 * 10_000).rounded() / 10_000 }).sorted()
+            let gaps = zip(sorted, sorted.dropFirst()).map { $1 - $0 }.filter { $0 > 1e-3 }
+            return gaps.min().map { $0 / 2 }
+        }
+        let alongX = [Float(0)] + (halfStep(locals.map(\.x)).map { [$0] } ?? [])
+        let alongZ = [Float(0)] + (halfStep(locals.map(\.z)).map { [$0] } ?? [])
+        var result = patch.points
+        for local in locals {
+            for dx in alongX {
+                for dz in alongZ where dx != 0 || dz != 0 {
+                    let world = matrix * SIMD4<Float>(local.x + dx, local.y, local.z + dz, 1)
+                    let point = SIMD3(world.x, world.y, world.z)
+                    if patch.rectangles.contains(where: { $0.contains(point) }) { result.append(point) }
+                }
+            }
+        }
+        return result
+    }
+
+    /// Every target of the room: the best patch first, then the rest by area (the scan's order for equal ones), or
+    /// the one marked spot.
+    public static func targets(of spots: MonitorPlacementSpots) -> [MonitorPlacementTarget] {
+        let found = spots.patches.enumerated().compactMap { target(in: $0.element, index: $0.offset) }
+        if !found.isEmpty {
+            return found.enumerated().sorted { lhs, rhs in
+                if lhs.element.isBest != rhs.element.isBest { return lhs.element.isBest }
+                if lhs.element.areaSquareMeters != rhs.element.areaSquareMeters { return lhs.element.areaSquareMeters > rhs.element.areaSquareMeters }
+                return lhs.offset < rhs.offset
+            }.map(\.element)
+        }
+        guard let fallback = spots.fallback else { return [] }
+        let matrix = fallback.rectangle.transform.simdMatrix
+        return [MonitorPlacementTarget(position: fallback.position, alongX: level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
+                                       objectID: fallback.objectID, patchIndex: nil, roomMeters: 0, areaSquareMeters: 0, isBest: true)]
+    }
+
+    /// The target Another Spot goes to after `current`: the next in `order`, skipping spots within
+    /// `anotherSpotSkipMeters` of the current one, and round to the best again. The same one when there is no other.
+    public static func next(after current: Int, in targets: [MonitorPlacementTarget], person: SIMD3<Float>?,
+                            order: AnotherSpotOrder = CO2GuideConstants.anotherSpotOrder) -> Int {
+        guard targets.indices.contains(current), targets.count > 1 else { return targets.isEmpty ? 0 : min(max(current, 0), targets.count - 1) }
+        let here = targets[current].position
+        func far(_ index: Int) -> Bool {
+            simd_distance(SIMD2(targets[index].position.x, targets[index].position.z), SIMD2(here.x, here.z)) > CO2GuideConstants.anotherSpotSkipMeters
+        }
+        let later = (1..<targets.count).map { (current + $0) % targets.count }
+        switch order {
+        case .nextBest:
+            return later.first(where: far) ?? (current == 0 ? current : 0)
+        case .nearestToPerson:
+            guard let person else { return later.first(where: far) ?? 0 }
+            let open = later.filter(far)
+            return open.min { simd_distance(targets[$0].position, person) < simd_distance(targets[$1].position, person) } ?? 0
+        }
+    }
+
+    /// The distance from a point to a segment, measured square (the larger of the two sideways distances) for a
+    /// segment along x or z, and straight for any other.
+    static func squareDistance(_ point: SIMD2<Float>, to segment: (SIMD2<Float>, SIMD2<Float>)) -> Float {
+        let (a, b) = segment
+        let low = simd_min(a, b), high = simd_max(a, b)
+        if abs(a.x - b.x) < 1e-4 || abs(a.y - b.y) < 1e-4 {
+            let dx = max(low.x - point.x, 0, point.x - high.x)
+            let dy = max(low.y - point.y, 0, point.y - high.y)
+            return max(dx, dy)
+        }
+        return SensorSpotGuide.distance(point, toSegment: segment)
+    }
+
+    static func level(_ vector: SIMD3<Float>) -> SIMD3<Float> {
+        let flat = SIMD3<Float>(vector.x, 0, vector.z)
+        return simd_length(flat) > 1e-6 ? simd_normalize(flat) : SIMD3(1, 0, 0)
+    }
+}
+
+/// The see-through sensor: where its footprint's corners lie, and whether the whole footprint is on the green.
+public enum SensorGhost {
+    /// The four corners of the footprint around `center`, square to `alongX`.
+    public static func corners(at center: SIMD3<Float>, alongX: SIMD3<Float>, halfMeters: Float = CO2GuideConstants.sensorWidthMeters / 2) -> [SIMD3<Float>] {
+        samples(at: center, alongX: alongX, halfMeters: halfMeters, steps: [-1, 1])
+    }
+
+    /// The whole footprint lies on the patch: its corners, the middles of its sides and its middle (no hole of a
+    /// cell can hide between them).
+    public static func fits(at center: SIMD3<Float>, alongX: SIMD3<Float>, in patch: MonitorPlacementPatch) -> Bool {
+        samples(at: center, alongX: alongX, halfMeters: CO2GuideConstants.sensorWidthMeters / 2, steps: [-1, 0, 1])
+            .allSatisfy { point in patch.rectangles.contains { $0.contains(point) } }
+    }
+
+    /// Where the see-through sensor stands.
+    public enum Place: String, Equatable, Sendable {
+        /// Far away: no ghost.
+        case none
+        /// Where the aim meets a level surface: exactly where Place Here would put the sensor.
+        case atTheAim
+        /// On the spot, while the aim meets no level surface.
+        case atTheSpot
+    }
+
+    /// Review S6 of task 104: up close the ghost stands where the aim meets a level surface from the first look, not
+    /// only once the aim has rested, so a sensor set in the ghost is where Place Here stores it. Only while the aim
+    /// meets no level surface does it stand on the spot to show where to go.
+    public static func place(stage: CO2GuidePhase.Stage, aimIsOnALevelSurface: Bool) -> Place {
+        guard stage != .far else { return .none }
+        return aimIsOnALevelSurface ? .atTheAim : .atTheSpot
+    }
+
+    /// The footprint lies on one of the room's patches.
+    public static func fits(at center: SIMD3<Float>, alongX: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Bool {
+        spots.patches.contains { fits(at: center, alongX: alongX, in: $0) }
+    }
+
+    /// What Place Here stores.
+    public enum PlaceHere: String, Equatable, Sendable {
+        /// Where the cross meets a surface (the ghost stands there, or no ghost is shown).
+        case theAim
+        /// The top straight down under the spot, where the ghost stands.
+        case theTopUnderTheSpot
+    }
+
+    /// Review 2, M1: whenever the ghost is shown, Place Here stores where it stands, which is where the person set the
+    /// sensor. With the ghost on the spot (the cross on a wall, a monitor, or nothing), the top straight down under
+    /// the spot; never the cross.
+    public static func placeHereTakes(_ place: Place) -> PlaceHere {
+        switch place {
+        case .none, .atTheAim: return .theAim
+        case .atTheSpot: return .theTopUnderTheSpot
+        }
+    }
+
+    /// The top found straight down under the spot counts only where the ghost stands: level, within 2 cm of the spot
+    /// seen from above, and at the top's height (`MonitorPlacementSpots.heightToleranceMeters`).
+    public static func isUnderTheSpot(_ point: SIMD3<Float>, normalY: Float, spot: SIMD3<Float>) -> Bool {
+        guard SpatialMath.isFinite(point), normalY > 0.9 else { return false }
+        return simd_distance(SIMD2(point.x, point.z), SIMD2(spot.x, spot.z)) <= 0.02
+            && abs(point.y - spot.y) <= MonitorPlacementSpots.heightToleranceMeters
+    }
+
+    /// Review 2, m5: the fit on the patch under `center`, tested along that patch's own top (a second table may be
+    /// turned), with that top's x for drawing the ghost square to it. Nil off every patch.
+    public static func fit(at center: SIMD3<Float>, in spots: MonitorPlacementSpots) -> (fits: Bool, alongX: SIMD3<Float>)? {
+        guard let patch = spots.patches.first(where: { $0.rectangles.contains { $0.contains(center) } }),
+              let first = patch.rectangles.first else { return nil }
+        let matrix = first.transform.simdMatrix
+        let alongX = MonitorPlacementTarget.level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z))
+        return (fits(at: center, alongX: alongX, in: patch), alongX)
+    }
+
+    /// The ghost's screen turned to the person but square to its top: of the top's four level ways, the one nearest
+    /// to `facing`.
+    public static func squareFacing(toward facing: SIMD3<Float>, alongX: SIMD3<Float>) -> SIMD3<Float> {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        let ways = [x, -x, z, -z]
+        return ways.max { simd_dot($0, facing) < simd_dot($1, facing) } ?? facing
+    }
+
+    private static func samples(at center: SIMD3<Float>, alongX: SIMD3<Float>, halfMeters: Float, steps: [Float]) -> [SIMD3<Float>] {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        return steps.flatMap { a in steps.map { b in center + x * (a * halfMeters) + z * (b * halfMeters) } }
+    }
+}
+
+/// The ring lying round the spot up close: it closes as the person comes nearer.
+public enum GuideRing {
+    /// The footprint with its margin: the ring's smallest.
+    public static var nearDiameterMeters: Float {
+        CO2GuideConstants.sensorWidthMeters + 2 * CO2GuideConstants.footprintMarginMeters
+    }
+
+    public static func diameter(distanceMeters: Float) -> Float {
+        let far = CO2GuideConstants.ringFarMeters, near = CO2GuideConstants.ringNearMeters
+        guard distanceMeters.isFinite else { return CO2GuideConstants.ringFarDiameterMeters }
+        let t = min(max((distanceMeters - near) / (far - near), 0), 1)
+        return nearDiameterMeters + (CO2GuideConstants.ringFarDiameterMeters - nearDiameterMeters) * t
+    }
+}
+
+/// What the aim in the middle of the screen is on, for the phase.
+public enum CO2GuideAimState: String, Equatable, Sendable {
+    /// No surface the iPad can measure.
+    case none
+    case green
+    /// The one spot marked in a room with no green.
+    case markedSpot
+    case notGreen
+
+    public init(_ aim: MonitorAim?) {
+        switch aim?.look {
+        case nil: self = .none
+        case .good?: self = .green
+        case .bestInRoom?: self = .markedSpot
+        case .advice?: self = .notGreen
+        }
+    }
+}
+
+/// The phase of the walk to the spot: far (follow the arrows), close (within 1.6 m until past 2.0 m), on the green
+/// and off it (the aim rested half a second). Far away nothing under the camera is judged at all.
+public struct CO2GuidePhase: Equatable, Sendable {
+    public enum Stage: String, Equatable, Sendable, CaseIterable {
+        case far, close, onGreen, offGreen
+    }
+
+    public private(set) var stage: Stage = .far
+    private var isClose = false
+    /// The aim state the stage shows, and the newest one with when it began.
+    private var shownAim: CO2GuideAimState = .none
+    private var newestAim: CO2GuideAimState = .none
+    private var newestSince: TimeInterval = 0
+
+    public init() {}
+
+    /// Up close the aim marker judges the aim and shows its line.
+    public var judgesTheAim: Bool { stage != .far }
+
+    @discardableResult
+    public mutating func update(distanceMeters: Float?, aim: CO2GuideAimState, now: TimeInterval) -> Stage {
+        if let distance = distanceMeters, distance.isFinite {
+            if !isClose, distance <= CO2GuideConstants.closeEnterMeters { isClose = true }
+            if isClose, distance > CO2GuideConstants.closeLeaveMeters { isClose = false }
+        }
+        guard isClose else {
+            shownAim = .none
+            newestAim = .none
+            newestSince = now
+            stage = .far
+            return stage
+        }
+        if aim != newestAim {
+            newestAim = aim
+            newestSince = now
+        }
+        if newestAim != shownAim, now - newestSince >= CO2GuideConstants.aimRestSeconds - 1e-9 {
+            shownAim = newestAim
+        }
+        switch shownAim {
+        case .none: stage = .close
+        case .green, .markedSpot: stage = .onGreen
+        case .notGreen: stage = .offGreen
+        }
+        return stage
+    }
+
+    /// Review M2: the aim the stage showed is forgotten (the target changed), so a new rest of half a second is
+    /// needed before the stage follows the aim again.
+    /// Review 2, m4: `distanceMeters` is the new spot's, so the stage is measured from it at once, with no carry over
+    /// of the old spot's close range.
+    public mutating func forgetTheAim(at now: TimeInterval, distanceMeters: Float? = nil) {
+        shownAim = .none
+        newestAim = .none
+        newestSince = now
+        if let distanceMeters, distanceMeters.isFinite { isClose = distanceMeters <= CO2GuideConstants.closeEnterMeters }
+        stage = isClose ? .close : .far
+    }
+
+    /// Review 2, m3: after a pause in the looks the newest aim's rest starts again now, what is shown stays.
+    public mutating func restartTheRest(at now: TimeInterval) {
+        newestSince = now
+    }
+
+    /// The one hint line of the screen.
+    public static func hint(for stage: Stage, target: MonitorPlacementTarget?) -> String {
+        message(for: stage, target: target).texts[0]
+    }
+
+    public static func message(for stage: Stage, target: MonitorPlacementTarget?) -> AppMessage {
+        // Review S4: a room with no spot to lead to is not told to go to one.
+        guard let target else { return .co2GuideNoSpot }
+        switch stage {
+        case .far: return .co2GuideGoToSpot
+        case .close, .onGreen, .offGreen: return target.isOnTheFloor ? .co2GuideNoTopHere : .co2GuideSetOnGreen
+        }
+    }
+
+    /// The marker's line shows only off the green and over the marked spot; on the green the check mark says it.
+    public static func showsLine(of aim: MonitorAim) -> Bool {
+        if case .good = aim.look { return false }
+        return true
+    }
+}
+
+/// The guide's words. Every one is in an `AppMessage`.
+public enum CO2GuideText {
+    public static let goToSpot = "Go to the green spot"
+    public static let setOnGreen = "Set the sensor on the green"
+    public static let noTopHere = "Set it on something table high here"
+    /// Review S4: while the spots are worked out (a few seconds in a furnished room).
+    public static let findingSpot = "Finding the best spot"
+    /// Review S4: a room with no spot to lead to (no scan to work one out from).
+    public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
+    /// Review 2, M1: Place Here with the see-through sensor on the spot, and no top found under it.
+    public static let aimAtTheTop = "Aim at the top the sensor is on"
+    /// Button titles, in Title Case.
+    public static let placeHere = "Place Here"
+    public static let anotherSpot = "Another Spot"
+
+    /// The edge arrow's VoiceOver label.
+    public static func direction(_ side: EdgePointer.Side) -> String {
+        switch side {
+        case .ahead: return "Green spot ahead"
+        case .left: return "Green spot to your left"
+        case .right: return "Green spot to your right"
+        case .behind: return "Green spot behind you"
+        }
+    }
+
+    public static var directionTexts: [String] { EdgePointer.Side.allCases.map(direction) }
+}

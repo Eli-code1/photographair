@@ -190,6 +190,16 @@ final class AppMessagesTests: XCTestCase {
         // nudge to move is worth knowing (fix round 1).
         .annotateSensorSpotGood: .information,
         .annotateSensorSpotMove: .shouldKnow,
+        // Task 104: the CO2 sensor's guide says where to go and what to do there, all information.
+        .co2GuideGoToSpot: .information,
+        .co2GuideSetOnGreen: .information,
+        .co2GuideNoTopHere: .information,
+        .co2GuideDirection: .information,
+        // Review S4 of task 104: while the spots are worked out, and in a room with none.
+        .co2GuideFindingSpot: .information,
+        .co2GuideNoSpot: .information,
+        // Review 2 of task 104: Place Here found no top under the see-through sensor; nothing was stored.
+        .co2GuideAimAtTheTop: .shouldKnow,
         // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
         .settingsDeviceID: .information,
         // Task b107: the callout beside the first box of the scan, once on this iPad.
@@ -212,7 +222,6 @@ final class AppMessagesTests: XCTestCase {
         .roomFormIssues: .mustAct,
         .annotateFormIssues: .mustAct,
         .reviewPositionIssues: .mustAct,
-        .scanFound: .information,
         // Review 2 of task 101 (minor 4): the advisor's lines under Suggested Spots and the notes of a spot, plain facts.
         .reviewPlacementSummary: .information,
         .reviewPlacementSpotNotes: .information,

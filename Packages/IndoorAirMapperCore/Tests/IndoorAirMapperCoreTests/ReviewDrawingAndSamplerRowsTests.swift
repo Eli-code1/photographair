@@ -128,8 +128,8 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
         }
         XCTAssertGreaterThan(try window(.open).paneTiltDegrees, try window(.partiallyOpen).paneTiltDegrees, "open more, partly open less")
         XCTAssertEqual(try window(.closed).drawnDescription, "closed pane=0 glass=filled plate=Window")
-        XCTAssertEqual(try window(.open).drawnDescription, "open pane=35 glass=filled plate=Window")
-        XCTAssertEqual(try window(.partiallyOpen).drawnDescription, "partiallyOpen pane=12 glass=filled plate=Window")
+        XCTAssertEqual(try window(.open).drawnDescription, "open pane=18 glass=filled plate=Window")
+        XCTAssertEqual(try window(.partiallyOpen).drawnDescription, "partiallyOpen pane=8 glass=filled plate=Window")
     }
 
     /// The tilted pane is the closed pane turned: the same size and thickness, so it reads as the same glass.

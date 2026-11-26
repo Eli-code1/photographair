@@ -56,8 +56,10 @@ enum RoomSceneBuilder {
         for sampler in annotations.samplers {
             categories["samplers"]?.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, geometry: geometry))
         }
+        // Review of task 103 (should-fix 1): the room's vent model once for every vent, not twice per vent.
+        let ventRoom = VentPlateDrawing.Room(geometry: geometry)
         for hvac in annotations.hvac {
-            categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, roomGeometry: geometry))
+            categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, room: ventRoom))
         }
         for (index, spot) in co2Sensors.enumerated() {
             categories["co2Sensors"]?.addChild(AnnotationMarkerFactory.co2SensorMarker(at: spot.position.simd, spotIndex: index))
@@ -106,7 +108,12 @@ enum RoomSceneBuilder {
         if surface.kind == .door || surface.kind == .window {
             return OpeningRenderer.entity(for: surface, openings: openings, depth: depth)
         }
-        let entity = ModelEntity(mesh: .generateBox(width: width, height: height, depth: depth), materials: [RenderStyle.lit(color, opacity: opacity)])
+        var material = RenderStyle.lit(color, opacity: opacity)
+        // Task 103: a see-through wall no longer writes depth. Drawn first, it kept every see-through thing behind it
+        // from being drawn at all: an open window's pane tilted into the room vanished from outside, leaving only its
+        // bars, and the part of a vent plate behind a wall was cut off. Solid things are drawn before it either way.
+        if opacity < 1 { material.writesDepth = false }
+        let entity = ModelEntity(mesh: .generateBox(width: width, height: height, depth: depth), materials: [material])
         // Task b112: the see-through walls and openings go first in the shared draw order, so what is drawn over
         // them (window panes, vent plates, facing arrows, labels) is never veiled by a wall drawn after it. Behind the
         // near wall the demo's window pane and a suggested spot's arrow lost a third of their contrast that way.
