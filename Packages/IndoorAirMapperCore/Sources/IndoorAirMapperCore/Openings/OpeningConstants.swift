@@ -5,12 +5,13 @@ public enum OpeningConstants {
     /// Leaf turn of an open and a partly open door, about its hinge edge.
     public static let openDoorDegrees: Float = 80
     public static let partlyOpenDoorDegrees: Float = 30
-    /// A tilt-in window: the pane turns about its bottom edge, the top leaning into the room. Easy to
-    /// read from any side and from above, where a sliding pane would look almost closed.
-    /// Task 103 (the owner, build 97: "the open window drawings look HORRIBLE, like a cross weirdly sticking out"):
-    /// a real tilt-in window opens about as far as these, so the pane stays close to its frame (35 and 12 before).
-    public static let openWindowDegrees: Float = 18
-    public static let partlyOpenWindowDegrees: Float = 8
+    /// Task 106 (the owner: "focus on US windows"): an open window is drawn as a double hung window with its lower
+    /// sash raised, the most common kind in the US. These are the share of the window's inner height left open under
+    /// the raised sash: open is the lower sash raised all the way (half the height), partly open about a fifth. They
+    /// belong to the drawing, the same for every window, and never measure how far a window is open. (Task 103 drew a
+    /// pane tilted in from its bottom by 18 and 8 degrees, a European window.)
+    public static let openWindowGapShare: Float = 0.5
+    public static let partlyOpenWindowGapShare: Float = 0.2
     /// Two hinge edges closer to their nearest wall corners than this are a tie.
     static let hingeTieMeters: Float = 0.01
     /// Walls within this many meters of each other count as the same length when numbering.

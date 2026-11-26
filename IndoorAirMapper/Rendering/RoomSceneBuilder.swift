@@ -110,7 +110,7 @@ enum RoomSceneBuilder {
         }
         var material = RenderStyle.lit(color, opacity: opacity)
         // Task 103: a see-through wall no longer writes depth. Drawn first, it kept every see-through thing behind it
-        // from being drawn at all: an open window's pane tilted into the room vanished from outside, leaving only its
+        // from being drawn at all: an open window's pane on the room side vanished from outside, leaving only its
         // bars, and the part of a vent plate behind a wall was cut off. Solid things are drawn before it either way.
         if opacity < 1 { material.writesDepth = false }
         let entity = ModelEntity(mesh: .generateBox(width: width, height: height, depth: depth), materials: [material])

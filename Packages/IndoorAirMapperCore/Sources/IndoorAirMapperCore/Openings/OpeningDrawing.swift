@@ -7,18 +7,23 @@ import simd
 /// will likely be all sealed or kinda open ... probably not just huge holes in the wall"): an open or partly open
 /// window shows the same filled pane, tilted in at the top, so it never reads as a hole in the wall.
 /// Task 103 (the owner, build 97: "the open window drawings look HORRIBLE, like a cross weirdly sticking out"): the
-/// tilted pane drops the cross of bars, which stuck out of the frame on both faces once turned, and carries a thin
-/// sash around its edge instead, so it reads as one glass pane opened inward from its bottom hinge.
+/// open pane dropped the cross of bars and got a thin sash around its edge instead.
+/// Task 106 (the owner: "focus on US windows"): an open window is drawn as a double hung window, the most common kind
+/// in the US. The upper sash stays at the top on the outer side, and the lower sash on the room side is raised in
+/// front of it, so the lower part of the opening is a clear gap (half the height open, a fifth partly open). The scan
+/// can't tell what kind of window it is, so every window is drawn this way; the gap is the drawing's, not a measurement.
 public struct OpeningDrawingPlan: Equatable, Sendable {
     public var surfaceID: UUID
     public var kind: SurfaceKind
     public var state: SurfaceOpeningState
     /// -1 when the hinge is the local -X edge, +1 for the local +X edge.
     public var hingeSign: Float
-    /// +1 when the door swings (or the window pane tilts) toward local +Z, -1 toward local -Z.
+    /// +1 when the door swings toward local +Z (for a window: when the room, and its lower sash, is on that side),
+    /// -1 toward local -Z.
     public var swingSign: Float
     public var leafAngleDegrees: Float
-    public var paneTiltDegrees: Float
+    /// Task 106: the share of the window's inner height left open under the raised lower sash (0 closed).
+    public var openGapShare: Float
     /// Task b85: every door and window carries a small plate with its name as the Doors and
     /// windows list shows it, whatever its state (it replaced the "?" of a not known state).
     public var namePlate: String
@@ -29,7 +34,7 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
     /// What is drawn, for UI tests (read through an accessibility value, never shown).
     public var drawnDescription: String {
         let angle = kind == .window
-            ? "pane=\(Int(paneTiltDegrees.rounded())) glass=\(parts.contains { $0.material == .closedPane } ? "filled" : "clear")"
+            ? "gap=\(Int((openGapShare * 100).rounded())) glass=\(parts.contains { $0.material == .closedPane } ? "filled" : "clear")"
             : "leaf=\(Int(leafAngleDegrees.rounded()))"
         return "\(state.rawValue) \(angle) plate=\(namePlate)"
     }
@@ -37,11 +42,12 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 
 public enum OpeningDrawing {
     static let doorParts: Set<String> = ["leaf", "handle"]
-    static let paneParts: Set<String> = Set(["glass", "barVertical", "barHorizontal"]).union(sashParts)
-    /// Task 103: the thin border around an open pane, in the frame's paint.
-    static let sashParts: Set<String> = ["sashTop", "sashBottom", "sashLeft", "sashRight"]
-    /// The cross of bars of a closed window, left out of an open one.
-    static let crossParts: Set<String> = ["barVertical", "barHorizontal"]
+    /// Task 106: the two sashes of an open window, each a glass pane with rails in the frame's paint around it. The
+    /// upper one sits on the outer side, the lower one on the room side.
+    static let upperSashParts: Set<String> = ["upperGlass", "upperSashTop", "upperSashBottom", "upperSashLeft", "upperSashRight"]
+    static let lowerSashParts: Set<String> = ["lowerGlass", "lowerSashTop", "lowerSashBottom", "lowerSashLeft", "lowerSashRight"]
+    /// The closed window's one pane and its cross of bars, left out of an open one.
+    static let closedPaneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
     /// The filled pane's thickness as a share of the opening's depth (the bars take 0.5, clear glass 0.2).
     static let closedPaneDepthShare: Float = 0.45
 
@@ -53,9 +59,18 @@ public enum OpeningDrawing {
         let swing = intoRoomSign(for: surface, in: geometry) * (details?.swingFlipped == true ? -1 : 1)
         let isWindow = surface.kind == .window
         let degrees: Float = {
+            guard !isWindow else { return 0 }
             switch state {
-            case .open: return isWindow ? OpeningConstants.openWindowDegrees : OpeningConstants.openDoorDegrees
-            case .partiallyOpen: return isWindow ? OpeningConstants.partlyOpenWindowDegrees : OpeningConstants.partlyOpenDoorDegrees
+            case .open: return OpeningConstants.openDoorDegrees
+            case .partiallyOpen: return OpeningConstants.partlyOpenDoorDegrees
+            case .closed, .doesNotOpen, .unknown: return 0
+            }
+        }()
+        let gapShare: Float = {
+            guard isWindow else { return 0 }
+            switch state {
+            case .open: return OpeningConstants.openWindowGapShare
+            case .partiallyOpen: return OpeningConstants.partlyOpenWindowGapShare
             case .closed, .doesNotOpen, .unknown: return 0
             }
         }()
@@ -83,17 +98,15 @@ public enum OpeningDrawing {
                 return filled
             }
         }
-        if degrees > 0 {
-            if isWindow {
-                parts = parts.filter { !crossParts.contains($0.name) } + sash(around: parts, depth: depth, frame: frameWidth(width: width, height: height))
-                parts = tiltPane(parts, bottomY: -height / 2 + frameWidth(width: width, height: height), radians: swing * radians)
-            } else {
-                parts = swingLeaf(parts, hingeX: hinge * (width / 2 - frameWidth(width: width, height: height)), radians: hinge * swing * radians)
-            }
+        if gapShare > 0 {
+            parts = parts.filter { !closedPaneParts.contains($0.name) }
+                + doubleHungSashes(width: width, height: height, depth: depth, gapShare: gapShare, roomSide: swing)
+        } else if degrees > 0 {
+            parts = swingLeaf(parts, hingeX: hinge * (width / 2 - frameWidth(width: width, height: height)), radians: hinge * swing * radians)
         }
         return OpeningDrawingPlan(
             surfaceID: surface.id, kind: surface.kind, state: state, hingeSign: hinge, swingSign: swing,
-            leafAngleDegrees: isWindow ? 0 : degrees, paneTiltDegrees: isWindow ? degrees : 0,
+            leafAngleDegrees: degrees, openGapShare: gapShare,
             namePlate: plateName(name, kind: surface.kind),
             namePlatePosition: SIMD3(0, 0, swing * (max(depth, 0) / 2 + 0.04)),
             parts: parts
@@ -149,37 +162,40 @@ public enum OpeningDrawing {
         }
     }
 
-    /// Task 103: four thin bars along the inside of the pane's edge, a little thicker than the pane so they cover its
-    /// edges, and never outside it. Empty when there is no pane.
-    private static func sash(around parts: [FurniturePart], depth: Float, frame: Float) -> [FurniturePart] {
-        guard let glass = parts.first(where: { $0.name == "glass" }), case let .box(size, _) = glass.shape else { return [] }
-        let half = SIMD2<Float>(size.x, size.y) / 2
-        let bar = min(frame * 0.5, half.x / 2, half.y / 2)
-        let z = max(depth, 0) * 0.25
-        let center = glass.position
-        func part(_ name: String, _ low: SIMD2<Float>, _ high: SIMD2<Float>) -> FurniturePart {
-            FurnitureDesigner.part(name, from: center + SIMD3(low, -z), to: center + SIMD3(high, z), .painted)
+    /// Task 106: the two sashes of a double hung window inside the frame, each half the inner height. The upper sash
+    /// stays at the top, on the outer side of the opening's depth. The lower sash, on the room side, is raised by
+    /// `gapShare` of the inner height, so it overlaps the upper one and leaves a clear gap above the bottom of the frame.
+    /// Both stay inside the frame: never past its edges, never out of its depth on either face.
+    private static func doubleHungSashes(width: Float, height: Float, depth: Float, gapShare: Float, roomSide: Float) -> [FurniturePart] {
+        let frame = frameWidth(width: width, height: height)
+        let halfWidth = max(width, 0) / 2 - frame
+        let bottom = -max(height, 0) / 2 + frame
+        let inner = max(max(height, 0) - frame * 2, 0)
+        let sashHeight = inner / 2
+        guard halfWidth > 0, sashHeight > 0 else { return [] }
+        let rail = min(frame * 0.6, halfWidth / 2, sashHeight / 4)
+        let halfDepth = max(depth, 0) / 2
+        // Along the depth, as shares of half the opening's depth: the rails cover the glass's edges, and the glass
+        // stands out of the review's thin wall (0.4 of half the depth) on its own side.
+        let railDepth = (near: halfDepth * 0.1, far: halfDepth * 0.9)
+        let glassDepth = (near: halfDepth * 0.2, far: halfDepth * 0.8)
+        func sash(_ prefix: String, lowY: Float, side: Float) -> [FurniturePart] {
+            let highY = lowY + sashHeight
+            func z(_ span: (near: Float, far: Float)) -> (Float, Float) { (side * span.near, side * span.far) }
+            let (railA, railB) = z(railDepth)
+            let (glassA, glassB) = z(glassDepth)
+            func box(_ name: String, _ x0: Float, _ y0: Float, _ x1: Float, _ y1: Float, _ za: Float, _ zb: Float, _ material: FurnitureMaterial) -> FurniturePart {
+                FurnitureDesigner.part(prefix + name, from: SIMD3(x0, y0, za), to: SIMD3(x1, y1, zb), material)
+            }
+            return [
+                box("Glass", -halfWidth, lowY, halfWidth, highY, glassA, glassB, .closedPane),
+                box("SashTop", -halfWidth, highY - rail, halfWidth, highY, railA, railB, .painted),
+                box("SashBottom", -halfWidth, lowY, halfWidth, lowY + rail, railA, railB, .painted),
+                box("SashLeft", -halfWidth, lowY + rail, -halfWidth + rail, highY - rail, railA, railB, .painted),
+                box("SashRight", halfWidth - rail, lowY + rail, halfWidth, highY - rail, railA, railB, .painted),
+            ]
         }
-        return [
-            part("sashTop", SIMD2(-half.x, half.y - bar), SIMD2(half.x, half.y)),
-            part("sashBottom", SIMD2(-half.x, -half.y), SIMD2(half.x, -half.y + bar)),
-            part("sashLeft", SIMD2(-half.x, -half.y + bar), SIMD2(-half.x + bar, half.y - bar)),
-            part("sashRight", SIMD2(half.x - bar, -half.y + bar), SIMD2(half.x, half.y - bar)),
-        ]
-    }
-
-    /// Turns the pane and its bars about the horizontal line at the top of the bottom frame.
-    private static func tiltPane(_ parts: [FurniturePart], bottomY: Float, radians: Float) -> [FurniturePart] {
-        // A positive turn about +X takes +Y toward +Z, so the top leans toward +Z for a positive angle.
-        let rotation = simd_quatf(angle: radians, axis: SIMD3(1, 0, 0))
-        let pivot = SIMD3<Float>(0, bottomY, 0)
-        return parts.map { part in
-            guard paneParts.contains(part.name) else { return part }
-            var turned = part
-            turned.position = pivot + rotation.act(part.position - pivot)
-            turned.rotationAxis = SIMD3(1, 0, 0)
-            turned.rotationRadians = radians
-            return turned
-        }
+        let raised = min(max(gapShare, 0), 0.5) * inner
+        return sash("upper", lowY: bottom + sashHeight, side: -roomSide) + sash("lower", lowY: bottom + raised, side: roomSide)
     }
 }

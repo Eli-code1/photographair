@@ -110,35 +110,43 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
     }
 
     /// Task b111 (the owner: "Windows will likely be all sealed or kinda open ... probably not just huge holes in
-    /// the wall"): every window shows the same soft blue pane. Closed, it lies flat in the wall; open and partly
-    /// open, it tilts in at the top, open more, partly open less, so an open window never reads as a hole.
-    func testEveryWindowShowsItsGlassAndAnOpenOneTiltsIn() throws {
+    /// the wall"): every window shows the same soft blue glass. Closed, one pane lies flat in the wall. Task 106 (the
+    /// owner: "focus on US windows"): open and partly open, the lower sash is raised in front of the upper one, open
+    /// more, partly open less, so an open window never reads as a hole.
+    func testEveryWindowShowsItsGlassAndAnOpenOneHasItsLowerSashRaised() throws {
         for state in [SurfaceOpeningState.closed, .doesNotOpen, .unknown] {
             let closed = try window(state)
             XCTAssertEqual(try glass(closed).material, .closedPane, "\(state)")
-            XCTAssertEqual(closed.paneTiltDegrees, 0, "\(state)")
+            XCTAssertEqual(closed.openGapShare, 0, "\(state)")
             XCTAssertTrue(closed.drawnDescription.contains("glass=filled"), closed.drawnDescription)
         }
         for state in [SurfaceOpeningState.open, .partiallyOpen] {
             let open = try window(state)
-            XCTAssertEqual(try glass(open).material, .closedPane, "\(state): the same soft blue pane")
-            XCTAssertGreaterThan(open.paneTiltDegrees, 0, "\(state)")
+            for name in ["upperGlass", "lowerGlass"] {
+                XCTAssertEqual(try XCTUnwrap(open.parts.first { $0.name == name }).material, .closedPane, "\(state) \(name): the same soft blue")
+            }
+            XCTAssertGreaterThan(open.openGapShare, 0, "\(state)")
             XCTAssertTrue(open.drawnDescription.contains("glass=filled"), open.drawnDescription)
-            XCTAssertEqual(try glass(open).rotationAxis, SIMD3(1, 0, 0), "\(state): turned about its bottom edge, so the top tilts in")
         }
-        XCTAssertGreaterThan(try window(.open).paneTiltDegrees, try window(.partiallyOpen).paneTiltDegrees, "open more, partly open less")
-        XCTAssertEqual(try window(.closed).drawnDescription, "closed pane=0 glass=filled plate=Window")
-        XCTAssertEqual(try window(.open).drawnDescription, "open pane=18 glass=filled plate=Window")
-        XCTAssertEqual(try window(.partiallyOpen).drawnDescription, "partiallyOpen pane=8 glass=filled plate=Window")
+        XCTAssertGreaterThan(try window(.open).openGapShare, try window(.partiallyOpen).openGapShare, "open more, partly open less")
+        XCTAssertEqual(try window(.closed).drawnDescription, "closed gap=0 glass=filled plate=Window")
+        XCTAssertEqual(try window(.open).drawnDescription, "open gap=50 glass=filled plate=Window")
+        XCTAssertEqual(try window(.partiallyOpen).drawnDescription, "partiallyOpen gap=20 glass=filled plate=Window")
     }
 
-    /// The tilted pane is the closed pane turned: the same size and thickness, so it reads as the same glass.
-    func testTheOpenPaneIsTheClosedPaneTurned() throws {
+    /// Each sash's glass is as wide as the closed pane and as thick as it is, give or take, so it reads as the same glass.
+    func testTheSashGlassIsLikeTheClosedPane() throws {
         let closed = try glass(try window(.closed))
+        guard case let .box(closedSize, _) = closed.shape else { return XCTFail("a box") }
         for state in [SurfaceOpeningState.open, .partiallyOpen] {
-            let open = try glass(try window(state))
-            XCTAssertEqual(open.shape, closed.shape, "\(state)")
-            XCTAssertEqual(open.material, closed.material, "\(state)")
+            for name in ["upperGlass", "lowerGlass"] {
+                let part = try XCTUnwrap(try window(state).parts.first { $0.name == name })
+                guard case let .box(size, _) = part.shape else { return XCTFail("a box") }
+                XCTAssertEqual(size.x, closedSize.x, accuracy: 1e-5, "\(state) \(name): as wide")
+                XCTAssertEqual(size.y, closedSize.y / 2, accuracy: 1e-5, "\(state) \(name): half as tall")
+                XCTAssertEqual(size.z, closedSize.z, accuracy: 0.01, "\(state) \(name)")
+                XCTAssertEqual(part.material, closed.material, "\(state) \(name)")
+            }
         }
     }
 

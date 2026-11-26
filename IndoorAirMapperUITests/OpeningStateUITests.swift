@@ -161,9 +161,10 @@ final class OpeningStateUITests: XCTestCase {
 
     /// Task b108 (the owner): a closed window has a filled glass pane; VoiceOver says each row's own state, and the
     /// key under the list is gone. Task b111 (the owner: "Windows will likely be all sealed or kinda open ...
-    /// probably not just huge holes in the wall"): an open or partly open window shows the same soft blue pane,
-    /// tilted in at the top, open more and partly open less. Light and dark.
-    func testEveryWindowShowsItsGlassAndAnOpenOneTiltsIn() {
+    /// probably not just huge holes in the wall"): an open or partly open window shows the same soft blue glass. Task 106
+    /// (the owner: "focus on US windows"): its lower sash is raised in front of the upper one, leaving a gap at the
+    /// bottom, half the opening when open and a fifth partly open. Light and dark.
+    func testEveryWindowShowsItsGlassAndAnOpenOneHasItsLowerSashRaised() {
         checkWindowStates(dark: false)
     }
 
@@ -182,8 +183,8 @@ final class OpeningStateUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "In the drawing")).firstMatch.exists, "no key text")
         let look = dark ? "dark" : "light"
         // The demo's windows start closed, and tapping the current state records nothing, so closed comes last.
-        let expected = [("open", "Open", "open pane=18 glass=filled"), ("partiallyOpen", "Partly Open", "partiallyOpen pane=8 glass=filled"),
-                        ("closed", "Closed", "closed pane=0 glass=filled")]
+        let expected = [("open", "Open", "open gap=50 glass=filled"), ("partiallyOpen", "Partly Open", "partiallyOpen gap=20 glass=filled"),
+                        ("closed", "Closed", "closed gap=0 glass=filled")]
         for (state, title, drawing) in expected {
             openingRow("Window 1", in: app).tap()
             XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
