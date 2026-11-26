@@ -24,8 +24,11 @@ import simd
 /// table round it is read, and the bar and the counter of one island each keep their own. Every part of the green
 /// takes the level read nearest to it. Until a top is found it isn't drawn; a top found too low or too high for a
 /// sensor (`MonitorPlacementCheck.headHeightMeters.lowerBound` to `highestTopMeters` above the floor) is never drawn
-/// and is no green waiting to show (review S2). A top whose real surface can't be found (a glass top, a box far off)
-/// is drawn on its box after `giveUpSeconds` with its green in view (review S5). The marked spot on the floor of a
+/// and is no green waiting to show (review S2). A top whose real surface can't be found (a glass top) is drawn on its
+/// box after `giveUpSeconds` with its green in view (review S5) and the person within `closeMeters` of it (second
+/// review S-new-3: from the doorway the rays meet a desk at a grazing angle and read nothing, which says nothing about
+/// it); such a top is still looked at up close, once every `boxLookSeconds`, and a live reading replaces the box. The
+/// marked spot on the floor of a
 /// room with no tops stays where it is: it lies on the floor the position check measured.
 ///
 /// The readings come from the camera screen through `Raycasting` (the Place button's raycasts): a ray from the camera
@@ -166,6 +169,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public static let secondsBetweenProbes: TimeInterval = 0.1
     /// Review S5: a top not found after this long with its green in view is drawn on its box.
     public static let giveUpSeconds: TimeInterval = 8
+    /// Review S-new-3: the wait counts only while the person is this close to the green, seen from above: the guide's
+    /// close range, where the person stands to place the sensor and the LiDAR reads a top well.
+    public static let closeMeters: Float = CO2GuideConstants.closeLeaveMeters
+    /// Review S-new-3: a top drawn on its box is still looked at up close, once in this long.
+    public static let boxLookSeconds: TimeInterval = 1
     /// The drawn height moves only when the readings move this much, so the green doesn't shimmer.
     public static let redrawMeters: Float = 0.01
     /// Review M1: readings this close to a sink or a stove set into the top, seen from above, and under the box top
@@ -222,6 +230,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var stale: [Level] = []
         var inViewSeconds: TimeInterval = 0
         var lastInViewAt: TimeInterval?
+        /// Review S-new-3: how far the person was at the last look in view, for the recorder.
+        var lookMeters: Float?
+        var lastBoxLookAt: TimeInterval = -.infinity
 
         static func == (lhs: Top, rhs: Top) -> Bool {
             lhs.objectID == rhs.objectID && lhs.state == rhs.state && lhs.readings == rhs.readings
@@ -263,6 +274,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
 
         /// Review S-new-2: the first of its points in view, from the one looked at next.
         func pointInView(_ inView: (SIMD3<Float>) -> Bool) -> Int? {
+            // Review S-new-3: `inView` may also ask that the point is close.
             guard !probePoints.isEmpty else { return nil }
             return (0..<probePoints.count).map { (nextPoint + $0) % probePoints.count }.first { inView(probePoints[$0]) }
         }
@@ -326,6 +338,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         }
     }
 
+    /// Review S-new-3: how far the person was, seen from above, at the last look that counted toward the wait of the
+    /// top of `objectID`. For the recorder only.
+    public func lookMeters(of objectID: UUID) -> Float? {
+        tops.first { $0.objectID == objectID }?.lookMeters
+    }
+
     /// What is known of the top of `objectID`; `.looking` for one this doesn't follow.
     public func state(of objectID: UUID) -> State {
         tops.first { $0.objectID == objectID }?.state ?? .looking
@@ -354,9 +372,17 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         guard !tops.isEmpty, now - lastProbeAt >= Self.secondsBetweenProbes - 1e-9 else { return nil }
         let count = tops.count
         let order = (0..<count).map { (nextTop + $0) % count }
+        func isClose(_ point: SIMD3<Float>) -> Bool {
+            guard let camera else { return true }
+            return simd_distance(SIMD2(camera.x, camera.z), SIMD2(point.x, point.z)) <= Self.closeMeters + 1e-5
+        }
         func pick(looking: Bool) -> (index: Int, point: Int)? {
-            for index in order where (tops[index].state == .looking) == looking && !tops[index].isDone {
-                if let point = tops[index].pointInView(inView) { return (index, point) }
+            for index in order where (tops[index].state == .looking) == looking {
+                let top = tops[index]
+                if !top.isDone, let point = top.pointInView(inView) { return (index, point) }
+                // Review S-new-3: a top on its box, up close, once a second.
+                if case .onTheBox = top.state, now - top.lastBoxLookAt >= Self.boxLookSeconds - 1e-9,
+                   let point = top.pointInView({ inView($0) && isClose($0) }) { return (index, point) }
             }
             return nil
         }
@@ -368,6 +394,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let point = top.probePoints[choice.point]
         top.nextPoint = choice.point + 1
         top.looks += 1
+        if case .onTheBox = top.state { top.lastBoxLookAt = now }
         tops[choice.index] = top
         return Probe(objectID: top.objectID, point: point,
                      downOrigin: SIMD3(point.x, top.scanTopY + Self.searchMeters + 0.05, point.z),
@@ -391,17 +418,19 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     }
 
     /// Review S5: whether the probe's point was on the screen when it was taken. A top not found after
-    /// `giveUpSeconds` with its green in view is drawn on its box. Returns true when that happened now.
+    /// `giveUpSeconds` with its green in view is drawn on its box. Returns true when that happened now. Review S-new-3:
+    /// only time with the person within `closeMeters` counts (a probe without a distance counts as close).
     @discardableResult
     public mutating func probeLooked(_ probe: Probe, inView: Bool, at now: TimeInterval) -> Bool {
         guard let index = tops.firstIndex(where: { $0.objectID == probe.objectID }) else { return false }
         var top = tops[index]
         defer { tops[index] = top }
         guard top.state == .looking else { return false }
-        guard inView else {
+        guard inView, (probe.distanceMeters ?? 0) <= Self.closeMeters + 1e-5 else {
             top.lastInViewAt = nil
             return false
         }
+        top.lookMeters = probe.distanceMeters
         if let last = top.lastInViewAt { top.inViewSeconds += min(max(now - last, 0), 0.5) }
         top.lastInViewAt = now
         guard top.inViewSeconds >= Self.giveUpSeconds - 1e-9 else { return false }

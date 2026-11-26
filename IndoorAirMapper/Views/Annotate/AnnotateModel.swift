@@ -832,7 +832,9 @@ final class AnnotateModel {
             case .looking: y = .nan
             case .found(let found), .tooLow(let found), .tooHigh(let found), .onTheBox(let found): y = found
             }
-            AppLog.record("sensor", "co2 sensor green live top \(state.name) dy=\(String(format: "%.3f", y - box)) aboveFloor=\(String(format: "%.3f", y - (roomFloorY ?? .nan)))")
+            // Second review S-new-3: how far the person stood when a top fell back to its box.
+            let from = state.name == "onTheBox" ? live.lookMeters(of: id).map { " from=" + String(format: "%.1f", $0) + "m" } ?? "" : ""
+            AppLog.record("sensor", "co2 sensor green live top \(state.name) dy=\(String(format: "%.3f", y - box)) aboveFloor=\(String(format: "%.3f", y - (roomFloorY ?? .nan)))" + from)
         }
         showTheLiveTops()
     }
