@@ -274,8 +274,9 @@ final class AnnotateModel {
     var markedRow: HVACCandidateRow?
     /// Task 66: the floor of the room model, for the likely answer of a vent placed by hand.
     var roomFloorY: Float?
-    /// Task 104: the room model, read once per visit. The camera draws every vent with it, as Review in 3D does
-    /// (`VentSurfaceSnap.drawnTransform`), so a vent is drawn at the same place on both.
+    /// Task 104: the room model, read once per visit. The camera turns every vent with it as Review in 3D does, and
+    /// draws it at its saved place (`VentSurfaceSnap.cameraTransform`, review S7), while Review in 3D lays it on the
+    /// model's surface (`drawnTransform`).
     @ObservationIgnored private(set) var roomGeometry: RoomGeometry?
     /// Task 66: the candidates tapped as vents during the scan and not saved yet.
     var scanMarkIDs: [UUID] = []
