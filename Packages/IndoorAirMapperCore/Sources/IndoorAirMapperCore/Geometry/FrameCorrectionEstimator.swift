@@ -33,6 +33,18 @@ public enum FrameCorrectionConstants {
     /// A frame that is off by less than both needs no correction.
     public static let smallestShiftMeters: Float = 0.02
     public static let smallestTurnDegrees: Float = 0.3
+
+    /// Task 110, fault 4 of review 5: the share of the samples that must lie within
+    /// `residualLimitMeters` of their walls after a correction, of all together and of every
+    /// direction. Compared with what the scan's own check found (`share`, nil without it), as the
+    /// position check does: 0.8 times that, never more than `minimumShareWithinResidual`, never
+    /// less than a quarter. A room with shelves along its walls had about half of its samples on
+    /// its walls in its own scan, and a correct correction can't do better than the scan.
+    public static func requiredShare(whereTheScanHad share: Double?) -> Float {
+        guard let share, share.isFinite else { return minimumShareWithinResidual }
+        let scaled = Float(ScanAlignmentConstants.positionCheckShareOfTheScan * share)
+        return max(Float(ScanAlignmentConstants.positionCheckSmallestShare), min(minimumShareWithinResidual, scaled))
+    }
 }
 
 /// The turn about the vertical axis and the shift that bring what the camera sees onto the
@@ -49,6 +61,11 @@ public struct FrameCorrection: Equatable, Sendable {
     public var residualMeters: Float
     /// Share of the matched samples within `residualLimitMeters` after the correction.
     public var shareWithinResidualLimit: Float
+    /// Task 110, fault 3: the places in the list of samples handed to the estimate of the wall
+    /// samples it rested on in the end. Only their views do not count as new evidence afterwards
+    /// (`FrameVerificationAttempt`). Empty when not known: then every view of the kept samples is
+    /// the estimate's.
+    public var usedSampleIndices: [Int] = []
 
     public var movedMeters: Float {
         simd_length(shift)
@@ -334,11 +351,18 @@ public enum FrameCorrectionEstimator {
         var facing: SIMD3<Float>
         var distance: Float
         var axisAngle: Float
+        /// Where the sample is in the list of wall samples.
+        var offset = 0
     }
 
-    public static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry) -> FrameCorrectionEstimate {
+    /// `scan` is the result of the scan's own check (`scan-alignment.json`), nil when there is
+    /// none: the height goes to where that check found the floor, and the share asked of the fit
+    /// is compared with its share (task 110).
+    public static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult? = nil) -> FrameCorrectionEstimate {
         let samples = all.filter { $0.source == .depth }
-        let vertical = samples.filter { $0.isOnVerticalSurface == true }
+        let verticalIndices = all.indices.filter { all[$0].source == .depth && all[$0].isOnVerticalSurface == true }
+        let vertical = verticalIndices.map { all[$0] }
+        let required = FrameCorrectionConstants.requiredShare(whereTheScanHad: scanShare(scan))
         guard vertical.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
             return .cannotTell(.tooFewWallSamples)
         }
@@ -350,7 +374,10 @@ public enum FrameCorrectionEstimator {
         guard floor.isSeen, floor.sampleCount >= FrameCorrectionConstants.minimumFloorSamples, let floorHeight = floor.height else {
             return .cannotTell(.floorNotSeen)
         }
-        let lift = modelFloor - floorHeight
+        // Task 110: everything placed at the scan sits on the floor as the scan's check found it,
+        // not on the floor of the room model, so that is where the floor goes.
+        let floorOfTheScan = Float(ScanAlignmentRule.floorOfTheScan(scan) ?? 0)
+        let lift = modelFloor + floorOfTheScan - floorHeight
         guard abs(lift) <= FrameCorrectionConstants.largestHeightShiftMeters else {
             // What was taken for the floor is a table or a seat, or the frame is off by more
             // than is plausible. Either way the floor has to be looked at.
@@ -372,16 +399,24 @@ public enum FrameCorrectionEstimator {
                     return .cannotTell(.tooFarOff)
                 }
                 if abs(update.turn) < 0.0001, simd_length(update.shift) < 0.0005 {
-                    return result(pose: pose, lift: lift, vertical: vertical, planes: planes)
+                    return result(pose: pose, lift: lift, vertical: vertical, indices: verticalIndices, planes: planes, required: required)
                 }
             }
         }
-        return result(pose: pose, lift: lift, vertical: vertical, planes: planes)
+        return result(pose: pose, lift: lift, vertical: vertical, indices: verticalIndices, planes: planes, required: required)
+    }
+
+    /// The share of the scan's own check, nil when it has no numbers to compare with (as
+    /// `ScanAlignmentRule.forThePositionCheck`).
+    static func scanShare(_ scan: ScanAlignmentResult?) -> Double? {
+        guard let scan, scan.depthSampleCount > 0, scan.sampleCount >= ScanAlignmentConstants.minimumSampleCount,
+              scan.agreeingCount >= ScanAlignmentConstants.minimumAgreeingCount else { return nil }
+        return Double(scan.agreeingCount) / Double(scan.sampleCount)
     }
 
     private static func matched(_ vertical: [ScanAlignmentSample], pose: Pose, lift: Float, planes: [ModelPlane]) -> [Match] {
         let normalLimit = FrameCorrectionConstants.largestTurnDegrees + FrameCorrectionConstants.normalSlackDegrees
-        return vertical.compactMap { sample -> Match? in
+        return vertical.enumerated().compactMap { offset, sample -> Match? in
             guard let normal = sample.normal else { return nil }
             var position = pose.apply(sample.position)
             position.y += lift
@@ -393,7 +428,7 @@ public enum FrameCorrectionEstimator {
             }
             // What lies on furniture of the room model says nothing about the walls.
             guard !planes[found.index].isFurniture else { return nil }
-            return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: planes[found.index].axisAngle)
+            return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: planes[found.index].axisAngle, offset: offset)
         }
     }
 
@@ -457,7 +492,9 @@ public enum FrameCorrectionEstimator {
         return .success(Update(turn: Float(solution.x), shift: SIMD2(Float(solution.y), Float(solution.z)), pivot: pivot))
     }
 
-    private static func result(pose: Pose, lift: Float, vertical: [ScanAlignmentSample], planes: [ModelPlane]) -> FrameCorrectionEstimate {
+    private static func result(
+        pose: Pose, lift: Float, vertical: [ScanAlignmentSample], indices: [Int], planes: [ModelPlane], required: Float
+    ) -> FrameCorrectionEstimate {
         let matches = matched(vertical, pose: pose, lift: lift, planes: planes)
         guard matches.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
             return .cannotTell(.tooFewWallSamples)
@@ -483,9 +520,9 @@ public enum FrameCorrectionEstimator {
             return .cannotTell(.wallsOfOneDirectionOnly)
         }
         let everyAxisAgrees = judged.allSatisfy {
-            Float($0.close) / Float($0.all) >= FrameCorrectionConstants.minimumShareWithinResidual
+            Float($0.close) / Float($0.all) >= required
         }
-        guard share >= FrameCorrectionConstants.minimumShareWithinResidual, everyAxisAgrees else {
+        guard share >= required, everyAxisAgrees else {
             return .cannotTell(.samplesDoNotAgree)
         }
 
@@ -510,7 +547,8 @@ public enum FrameCorrectionEstimator {
             shift: shift,
             matchedWallSamples: matches.count,
             residualMeters: distances[distances.count / 2],
-            shareWithinResidualLimit: share
+            shareWithinResidualLimit: share,
+            usedSampleIndices: matches.filter { abs($0.distance) <= limit }.map { indices[$0.offset] }
         ))
     }
 }

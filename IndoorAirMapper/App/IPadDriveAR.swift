@@ -278,6 +278,8 @@ extension IPadDrive {
             }
             reportPositionCheck(hasModel: room.hasModel, model: model)
         }
+        // Task 110 (the review's success measures): time to placing, found, the correction, the two corners.
+        note("come back measures", manager.comeBackMeasures.recordLine)
 
         // A come back doesn't write the map, at any moment.
         check(manager.worldMapSession == .comeBack, "the session counts as a come back", "session=\(manager.worldMapSession.rawValue)")

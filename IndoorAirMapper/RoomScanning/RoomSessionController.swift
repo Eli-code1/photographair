@@ -78,15 +78,19 @@ struct RoomSessionController {
     /// that ARKit can find the room again. Returns false when the room has no map that can be
     /// read. A session that holds another room ends first, as when a scan of another room begins.
     /// Call from the screen that shows the camera: the user has to look around.
-    func beginComeBack(projectID: UUID, roomID: UUID) async -> Bool {
-        guard !holdsSession(of: roomID) else { return true }
+    ///
+    /// Task 110: `again` is Find the Room after Line Up by Corners: the session holds the room without its map, and
+    /// starts from the map once more (`ARSessionManager.beginComeBack(_:map:record:again:)`).
+    func beginComeBack(projectID: UUID, roomID: UUID, again: Bool = false) async -> Bool {
+        let startsAgain = again && sessionManager.cameBackFromTheSavedMap(for: roomID)
+        guard startsAgain || !holdsSession(of: roomID) else { return true }
         guard let onDisk = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID),
               let map = ARSessionManager.loadWorldMap(from: onDisk.mapURL) else {
             AppLog.record("ar", "come back: the room has no readable world map with a scan origin marker")
             return false
         }
         guard !Task.isCancelled else { return false }
-        if let held = sessionManager.activeRoomID {
+        if let held = sessionManager.activeRoomID, !startsAgain {
             handle(.scanOfAnotherRoomBegan, roomID: held)
         }
         AppLog.record("ar", "come back: map of the scan status=\(onDisk.record?.mappingStatus.rawValue ?? "unknown") "
@@ -94,7 +98,7 @@ struct RoomSessionController {
             + "savedOn=\(onDisk.record?.savedOn.rawValue ?? "unknown") "
             + "session=\(onDisk.record?.session?.rawValue ?? "unknown")")
         // A come back keeps the map of the scan, so nothing here watches for a better one.
-        sessionManager.beginComeBack(roomID, map: map, record: onDisk.record)
+        sessionManager.beginComeBack(roomID, map: map, record: onDisk.record, again: startsAgain)
         return true
     }
 

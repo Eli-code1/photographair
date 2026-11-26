@@ -121,7 +121,7 @@ public enum PositionCheckSequence {
         switch lastOutcome {
         case .passed:
             return .done
-        case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff:
+        case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff, .correctionStillToTakeBack:
             // No depth in any frame, the person looks elsewhere, or the session moved on: another
             // quiet check right now cannot help (`PositionCheckAuto` tries again after a pause).
             return .offerTryAgain

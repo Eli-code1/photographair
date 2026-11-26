@@ -271,6 +271,40 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         needsTheFloor: true
     )
 
+    /// Task 110, fault 4 of review 5: the rule after a correction compared with what the scan's
+    /// own check found, as the position check is. Within 5 cm as before, but the share is 0.8
+    /// times the scan's (at most 0.8, at least a quarter; every direction with its own share of
+    /// the scan where the scan has one), and the median may be the scan's median and 2 cm (at
+    /// least 5 cm). In a room with shelves along its walls the scan itself had about half of its
+    /// samples on its walls, and 80 percent of everything could never be reached. Without the
+    /// scan's numbers the fixed strict rule stays (`afterACorrection`).
+    public static func afterACorrection(after scan: ScanAlignmentResult?) -> ScanAlignmentRule {
+        guard let share = FrameCorrectionEstimator.scanShare(scan), let scan,
+              let median = scan.medianDistanceMeters, median.isFinite else {
+            var fixed = afterACorrection
+            fixed.floorOfTheScanMeters = floorOfTheScan(scan)
+            fixed.floorOfTheScanHasALevelUnderIt = floorOfTheScanHasALevelUnderIt(scan)
+            return fixed
+        }
+        let residual = Double(FrameCorrectionConstants.residualLimitMeters)
+        return ScanAlignmentRule(
+            toleranceMeters: residual,
+            minimumShare: Double(FrameCorrectionConstants.requiredShare(whereTheScanHad: share)),
+            largestMedianMeters: max(residual, median + afterACorrectionMedianSlackMeters),
+            directionShares: scan.directions.compactMap { direction in
+                direction.share.map {
+                    DirectionShare(facingDegrees: direction.facingDegrees, minimumShare: Double(FrameCorrectionConstants.requiredShare(whereTheScanHad: $0)))
+                }
+            },
+            needsTheFloor: true,
+            floorOfTheScanMeters: floorOfTheScan(scan),
+            floorOfTheScanHasALevelUnderIt: floorOfTheScanHasALevelUnderIt(scan)
+        )
+    }
+
+    /// After a correction the median may be this much above the scan's own.
+    public static let afterACorrectionMedianSlackMeters = 0.02
+
     /// The rule for a position check. Its question is "is the frame still the one of the
     /// scan", so it compares with what the scan's own check found: 0.8 times its share, its
     /// median plus 5 cm. A room with many things that are not in the room model has a low

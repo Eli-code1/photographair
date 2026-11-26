@@ -219,11 +219,17 @@ struct AnnotateScreen: View {
                         .accessibilityIdentifier("annotate.done")
                     Spacer()
                     VStack(spacing: 8) {
-                        if model.isFindingRoom, let finding = model.roomFinding {
+                        if model.showsCornerBanner, let corners = model.cornerLineUp {
+                            CornerLineUpBanner(
+                                phase: corners.phase, onTapCornersAgain: model.lineUpByCorners,
+                                onFindTheRoom: { Task { await model.findTheRoomAgain() } }, onOpenReview: onOpenReview
+                            )
+                        } else if model.isFindingRoom, let finding = model.roomFinding {
                             RoomFindingBanner(
                                 finding: finding, line: model.findingLine, buttons: model.findingButtons,
                                 onKeepLooking: model.keepLooking, onOpenReview: onOpenReview, onScanAgain: onScanAgain,
-                                onBackToTheReading: model.goBackToTheReading
+                                onBackToTheReading: model.goBackToTheReading,
+                                offersCorners: model.offersCornerLineUp, onLineUpByCorners: model.lineUpByCorners
                             )
                         } else {
                             AnnotateStatusBanner(model: model, onOpenReview: onOpenReview, onScanAgain: onScanAgain)

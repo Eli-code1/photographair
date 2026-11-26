@@ -176,6 +176,8 @@ final class AnnotateModel {
     let comesBack: Bool
     /// The search for the room while the session was started from the map, nil otherwise.
     var roomFinding: RoomFinding?
+    /// Task 110: lining the room up by two corners, nil while the person hasn't asked for it (AnnotateModel+Corners.swift).
+    var cornerLineUp: CornerLineUpState?
     /// Internal, not private, for the extensions in AnnotateModel+*.swift.
     @ObservationIgnored let environment: AppEnvironment
     /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.
@@ -353,6 +355,9 @@ final class AnnotateModel {
     @ObservationIgnored private var automaticChecksInARow = 0
     /// One `openPlacing` at a time: the search for the room, a tap and the automatic check all call it.
     @ObservationIgnored private var isOpeningPlacing = false
+    /// Review of task 110, should-fix 1: Find the Room reads the saved map before the session starts from it. No check
+    /// starts by itself meanwhile, so none can put a frame back that the new run is about to replace.
+    @ObservationIgnored var isStartingTheSearchAgain = false
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
@@ -876,7 +881,7 @@ final class AnnotateModel {
     private func startPositionCheckIfOneWaits() {
         guard automaticCheck == nil, PositionCheckAuto.shouldStart(
             waitsForCheck: frameSource.waitsForPositionCheck(for: roomID),
-            isBusy: isPreparing || isSaving || sheet != nil || isFindingRoom || isOpeningPlacing,
+            isBusy: isPreparing || isSaving || sheet != nil || isFindingRoom || isOpeningPlacing || isStartingTheSearchAgain,
             trackingIsNormal: frameSource.isTrackingNormal,
             lastOutcome: frameSource.lastPositionCheckOutcome,
             secondsSinceLastCheckEnded: lastCheckEndedAt.map { ProcessInfo.processInfo.systemUptime - $0 },

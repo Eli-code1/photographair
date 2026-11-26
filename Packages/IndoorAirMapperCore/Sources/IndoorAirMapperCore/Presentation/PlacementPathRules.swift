@@ -23,7 +23,7 @@ public enum PositionCheckAuto {
     ) -> Bool {
         guard waitsForCheck, trackingIsNormal, failedAttempts == 0, automaticChecksInARow < mostChecksInARowWithoutATap else { return false }
         switch lastOutcome {
-        case .failed, .correctionTakenBack, .couldNotRun, .sawTooLittleButItDisagrees:
+        case .failed, .correctionTakenBack, .correctionStillToTakeBack, .couldNotRun, .sawTooLittleButItDisagrees:
             return false
         case .passed, .sawTooLittle, .brokenOff, nil:
             return true

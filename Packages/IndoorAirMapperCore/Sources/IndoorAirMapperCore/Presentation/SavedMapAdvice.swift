@@ -40,7 +40,7 @@ public enum SavedMapAdvice {
     public static func sequenceFailed(lastOutcome: FrameVerificationOutcome?, isFrameVerified: Bool) -> Bool {
         guard !isFrameVerified else { return false }
         switch lastOutcome {
-        case .failed, .correctionTakenBack:
+        case .failed, .correctionTakenBack, .correctionStillToTakeBack:
             return true
         case .passed, .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff, nil:
             return false

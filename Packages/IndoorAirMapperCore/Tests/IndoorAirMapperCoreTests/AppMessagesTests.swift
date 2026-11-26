@@ -227,6 +227,13 @@ final class AppMessagesTests: XCTestCase {
         // Review 2 of task 101 (minor 4): the advisor's lines under Suggested Spots and the notes of a spot, plain facts.
         .reviewPlacementSummary: .information,
         .reviewPlacementSpotNotes: .information,
+        // Task 110: the offer to line the room up by two corners and what to tap, plain lines; a refusal or a check
+        // that didn't confirm the room says what to do again.
+        .annotateCornerOffer: .information,
+        .annotateTapTheCorners: .information,
+        .annotateCornersAgain: .shouldKnow,
+        .annotateCornersNotPossible: .shouldKnow,
+        .annotateCornersCheckFailed: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {

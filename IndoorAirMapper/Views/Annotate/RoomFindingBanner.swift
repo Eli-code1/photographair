@@ -14,6 +14,9 @@ struct RoomFindingBanner: View {
     let onOpenReview: () -> Void
     let onScanAgain: () -> Void
     var onBackToTheReading: () -> Void = {}
+    /// Task 110: the quiet question with its button, from 15 s into a come back.
+    var offersCorners = false
+    var onLineUpByCorners: () -> Void = {}
 
     var body: some View {
         if let line {
@@ -25,6 +28,17 @@ struct RoomFindingBanner: View {
                 Text(line)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.findingRoom")
+                if offersCorners {
+                    Text(CornerLineUpTexts.offer)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("annotate.cornerOffer")
+                    Button(CornerLineUpTexts.offerButton, action: onLineUpByCorners)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("annotate.cornerOffer.lineUp")
+                }
                 if !buttons.isEmpty {
                     HStack(spacing: 12) {
                         ForEach(buttons, id: \.self) { button in
@@ -48,5 +62,45 @@ struct RoomFindingBanner: View {
         case .scanAgain: return onScanAgain
         case .backToTheReading: return onBackToTheReading
         }
+    }
+}
+
+/// Task 110: what the camera screen shows while the room is lined up by two corners: one calm
+/// line that says what to tap, and Find the Room (or, after a check that didn't confirm the room,
+/// Tap Corners Again too, and when the scan has too few corners, Open Review in 3D).
+struct CornerLineUpBanner: View {
+    let phase: CornerLineUpPhase
+    let onTapCornersAgain: () -> Void
+    let onFindTheRoom: () -> Void
+    var onOpenReview: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if phase == .gettingReady || phase == .liningUp {
+                ProgressView()
+                    .accessibilityIdentifier("annotate.corners.progress")
+            }
+            Text(phase.line)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("annotate.corners")
+            if !phase.buttons.isEmpty {
+                HStack(spacing: 12) {
+                    ForEach(phase.buttons, id: \.self) { button in
+                        Button(button.title) {
+                            switch button {
+                            case .tapCornersAgain: onTapCornersAgain()
+                            case .findTheRoom: onFindTheRoom()
+                            case .openReview: onOpenReview()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("annotate.corners.\(button.rawValue)")
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: 560)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 }
