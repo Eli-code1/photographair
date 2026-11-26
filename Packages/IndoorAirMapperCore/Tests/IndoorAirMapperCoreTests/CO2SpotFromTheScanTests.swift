@@ -161,4 +161,21 @@ final class CO2SpotFromTheScanTests: XCTestCase {
         XCTAssertFalse(CO2StartSheetPlace.takesTheSpot(current: .notPlaced, choiceIsTheSheets: false))
         XCTAssertFalse(CO2StartSheetPlace.takesTheSpot(current: .placed(CodableVector3(x: 1, y: 1, z: 1)), choiceIsTheSheets: false))
     }
+
+    /// Review of task 111, the late button: the offer's place is held from the moment the Room Scanned screen shows
+    /// whenever everything but the green allows it (the green takes a moment to work out), so nothing below it moves
+    /// when the button appears, and nothing moves up when the room turns out to have no green.
+    func testTheOffersPlaceIsHeldFromTheStartWheneverItCouldShow() {
+        XCTAssertTrue(CO2ScanEndOffer.holdsItsPlace(actions: [.continueToAnnotation, .done], canPlaceWithCamera: true))
+        XCTAssertFalse(CO2ScanEndOffer.holdsItsPlace(actions: [.continueToAnnotation, .done], canPlaceWithCamera: false))
+        XCTAssertFalse(CO2ScanEndOffer.holdsItsPlace(actions: [.checkPosition, .done, .scanAgain], canPlaceWithCamera: true))
+        // Wherever the button can show, its place was held first.
+        for actions: [ScanCompletionAction] in [[.continueToAnnotation, .done], [.checkPosition, .done], [.done, .scanAgain]] {
+            for camera in [true, false] {
+                if CO2ScanEndOffer.shows(actions: actions, canPlaceWithCamera: camera, hasGreenSpot: true) {
+                    XCTAssertTrue(CO2ScanEndOffer.holdsItsPlace(actions: actions, canPlaceWithCamera: camera), "\(actions)")
+                }
+            }
+        }
+    }
 }

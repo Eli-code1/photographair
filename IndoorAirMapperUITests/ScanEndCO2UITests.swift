@@ -202,4 +202,26 @@ final class ScanEndCO2UITests: XCTestCase {
         XCTAssertFalse(element("scan.co2SpotSaved", in: app).exists, "the earlier scan's spot isn't this scan's")
         save("review-2-scan-again-shows-the-button", of: app)
     }
+
+    /// Review of task 111, the late button: the offer is decided a moment after the Room Scanned screen shows (here held
+    /// back 4 seconds with `-uiTestingCO2GreenDelay`). Its place is held from the start, so Later doesn't move when the
+    /// button appears, and a tap aimed at Later before that lands on Later, never on Scan Again or the offer.
+    func testATapOnLaterAsTheOfferAppearsIsLater() {
+        let app = scanToTheRoomScannedScreen(forcingTheOffer: true, extra: ["-uiTestingCO2GreenDelay", "4"])
+        let later = element("scan.completeCloseButton", in: app)
+        XCTAssertTrue(later.waitUntilExists(timeout: 5))
+        XCTAssertFalse(element("scan.placeCO2SensorButton", in: app).exists, "the offer isn't decided yet")
+        let aimedAt = later.frame
+        save("late-button-before", of: app)
+
+        XCTAssertTrue(element("scan.placeCO2SensorButton", in: app).waitUntilExists(timeout: 15), "the offer appears")
+        XCTAssertEqual(later.frame.midY, aimedAt.midY, accuracy: 1, "Later stays where it was")
+        save("late-button-after", of: app)
+
+        // The tap a person aimed at Later before the button appeared.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: aimedAt.midX, dy: aimedAt.midY)).tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("scan.completeTitle", in: app), timeout: 15),
+                      "Later closed the scan")
+        XCTAssertFalse(element("scan.startButton", in: app).exists, "not Scan Again")
+    }
 }

@@ -16,6 +16,14 @@ enum CO2ScanEndPlacing {
     static let uiTestPlacesAtOnceArgument = "-uiTestingScanEndSavesCO2Spot"
     static var placesAtOnceForUITest: Bool { ProcessInfo.processInfo.arguments.contains(uiTestPlacesAtOnceArgument) }
     static let uiTestSpot = CodableVector3(x: 1, y: 0.75, z: -1)
+    /// UI tests only: `-uiTestingCO2GreenDelay <seconds>` holds the green's answer back, so a test sees the Room Scanned
+    /// screen before the offer is decided, as on a slow iPad.
+    static let uiTestGreenDelayArgument = "-uiTestingCO2GreenDelay"
+    static var uiTestGreenDelay: Double? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: uiTestGreenDelayArgument), index + 1 < arguments.count else { return nil }
+        return Double(arguments[index + 1])
+    }
     #endif
 
     /// Whether the room's saved scan and vents give a green spot the sensor fits, worked out away from the main thread
@@ -27,6 +35,9 @@ enum CO2ScanEndPlacing {
         let found = await Task.detached(priority: .userInitiated) {
             CO2ScanEndOffer.hasGreenSpot(MonitorPlacementTarget.targets(of: MonitorPlacementZones(geometry: geometry, vents: vents).spots))
         }.value
+        #if DEBUG
+        if let delay = uiTestGreenDelay { try? await Task.sleep(for: .seconds(delay)) }
+        #endif
         AppLog.record("sensor", "co2 sensor offer after the scan room=\(roomID.uuidString) green=\(found) seconds=\(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started))")
         return found
     }
