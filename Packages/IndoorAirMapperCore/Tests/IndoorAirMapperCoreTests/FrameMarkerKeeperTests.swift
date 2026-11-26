@@ -337,7 +337,9 @@ final class FrameMarkerKeeperTests: XCTestCase {
         XCTAssertEqual(attempt.restarts, 0, "the log said 'starts over' at 44.385 for the correction's own move")
     }
 
-    func testRestartsDuringTheConfirmationGiveItItsTimeAgain() {
+    /// Review should-fix 2: a restart gives back only the time its thrown-away evidence covered, from the first sample
+    /// with a new view to the restart, not a fresh 10 s.
+    func testRestartsDuringTheConfirmationGiveBackTheTimeOfTheirEvidence() {
         var attempt = checkOfTheLogCorrected()
         attempt.poseSteady(since: 43.882, at: 43.9)
         // 46.4 to 48.7: new views, 90 degrees from the estimate's.
@@ -351,11 +353,16 @@ final class FrameMarkerKeeperTests: XCTestCase {
         attempt.add(batch(lookingDegrees: 95), at: 48.931, stamp: stamp(3))
         attempt.add(batch(lookingDegrees: 100), at: 50.447, stamp: stamp(4))
         XCTAssertEqual(attempt.restarts, 2)
-        // At 53.995 the correction was taken back in build 99; its time now counts from the last restart.
+        // Evidence from 46.408 to the restart at 48.931, and from 48.931 to the restart at 50.447, comes back.
+        let givenBack = (48.931 - 46.408) + (50.447 - 48.931)
+        let takeBack = 43.882 + FrameVerificationRules.timeLimitSeconds + givenBack
+        XCTAssertEqual(takeBack, 57.921, accuracy: 0.001)
+        // At 53.995 the correction was taken back in build 99; now it still waits for its views.
         XCTAssertNil(attempt.outcome(of: result(.suspect), at: 53.995))
         XCTAssertNotNil(attempt.pendingCorrection)
-        XCTAssertNil(attempt.outcome(of: result(.suspect), at: 50.447 + FrameVerificationRules.timeLimitSeconds - 0.1))
-        XCTAssertEqual(attempt.outcome(of: result(.suspect), at: 50.447 + FrameVerificationRules.timeLimitSeconds), .correctionTakenBack)
+        XCTAssertNil(attempt.outcome(of: result(.suspect), at: takeBack - 0.01))
+        XCTAssertEqual(attempt.outcome(of: result(.suspect), at: takeBack + 0.01), .correctionTakenBack)
+        XCTAssertLessThan(takeBack, 50.447 + FrameVerificationRules.timeLimitSeconds, "sooner than a fresh 10 s")
         // With the views it has after the last restart the correction can be confirmed.
         XCTAssertEqual(attempt.outcome(of: result(.aligned), at: 52.5), .passed)
     }
@@ -368,7 +375,9 @@ final class FrameMarkerKeeperTests: XCTestCase {
         XCTAssertEqual(attempt.outcome(of: result(.suspect), at: 43.882 + FrameVerificationRules.timeLimitSeconds), .correctionTakenBack)
     }
 
-    func testRestartsNeverKeepTheConfirmationGoingPastTheLongestAttempt() {
+    /// Review should-fix 2: at most one confirmation's time (10 s) is given back, so a frame that keeps changing ends
+    /// the confirmation at most 20 s after the correction.
+    func testRestartsGiveBackAtMostTheTimeOfOneConfirmation() {
         var attempt = checkOfTheLogCorrected()
         var time = 44.0
         var disturbance = 2
@@ -381,10 +390,11 @@ final class FrameMarkerKeeperTests: XCTestCase {
             time += 0.5
         }
         XCTAssertEqual(outcome, .correctionTakenBack)
-        XCTAssertLessThanOrEqual(time, 41.847 + FrameVerificationRules.longestAttemptSeconds + 1)
+        XCTAssertLessThanOrEqual(time, 43.882 + 2 * FrameVerificationRules.timeLimitSeconds + 1)
+        XCTAssertGreaterThan(time, 43.882 + FrameVerificationRules.timeLimitSeconds + 5, "the restarts did give time back")
     }
 
-    func testRestartsWhileThePoseSettlesAfterTheCorrectionGiveItItsTimeAgain() {
+    func testRestartsWhileThePoseSettlesAfterTheCorrectionGiveBackTheTimeOfTheirEvidence() {
         var attempt = checkOfTheLogCorrected()
         attempt.poseSteady(since: 43.882, at: 43.9)
         attempt.add(batch(lookingDegrees: 90), at: 46.5, stamp: stamp(2))
@@ -392,7 +402,9 @@ final class FrameMarkerKeeperTests: XCTestCase {
         // A correction of the origin above the quiet limits begins a new steady run at 48.9.
         attempt.poseSteady(since: 48.9, at: 49)
         XCTAssertTrue(attempt.samples.isEmpty)
-        XCTAssertNil(attempt.outcome(of: result(.suspect), at: 53.995))
-        XCTAssertEqual(attempt.outcome(of: result(.suspect), at: 48.9 + FrameVerificationRules.timeLimitSeconds), .correctionTakenBack)
+        // Evidence from 46.5 to the restart at 49.
+        let takeBack = 43.882 + FrameVerificationRules.timeLimitSeconds + (49 - 46.5)
+        XCTAssertNil(attempt.outcome(of: result(.suspect), at: takeBack - 0.01))
+        XCTAssertEqual(attempt.outcome(of: result(.suspect), at: takeBack + 0.01), .correctionTakenBack)
     }
 }
