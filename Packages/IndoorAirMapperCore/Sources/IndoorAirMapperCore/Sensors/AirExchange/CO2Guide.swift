@@ -262,11 +262,13 @@ public enum SensorGhost {
     }
 
     /// The top found straight down under the spot counts only where the ghost stands: level, within 2 cm of the spot
-    /// seen from above, and at the top's height (`MonitorPlacementSpots.heightToleranceMeters`).
-    public static func isUnderTheSpot(_ point: SIMD3<Float>, normalY: Float, spot: SIMD3<Float>) -> Bool {
+    /// seen from above, and at the top's height (`MonitorPlacementSpots.heightToleranceMeters`; review S5 of task 108:
+    /// farther over a top drawn on its box, whose real surface wasn't found).
+    public static func isUnderTheSpot(_ point: SIMD3<Float>, normalY: Float, spot: SIMD3<Float>,
+                                      heightToleranceMeters: Float = MonitorPlacementSpots.heightToleranceMeters) -> Bool {
         guard SpatialMath.isFinite(point), normalY > 0.9 else { return false }
         return simd_distance(SIMD2(point.x, point.z), SIMD2(spot.x, spot.z)) <= 0.02
-            && abs(point.y - spot.y) <= MonitorPlacementSpots.heightToleranceMeters
+            && abs(point.y - spot.y) <= heightToleranceMeters
     }
 
     /// Review 2, m5: the fit on the patch under `center`, tested along that patch's own top (a second table may be
@@ -396,6 +398,13 @@ public struct CO2GuidePhase: Equatable, Sendable {
     /// The one hint line of the screen.
     public static func hint(for stage: Stage, target: MonitorPlacementTarget?) -> String {
         message(for: stage, target: target).texts[0]
+    }
+
+    /// Review m2 of task 108: while the green under the target isn't drawn yet (its live top not found), the line
+    /// doesn't send the person to a green they can't see.
+    public static func message(for stage: Stage, target: MonitorPlacementTarget?, greenIsShown: Bool) -> AppMessage {
+        guard target != nil, !greenIsShown else { return message(for: stage, target: target) }
+        return .co2GuideFindingSpot
     }
 
     public static func message(for stage: Stage, target: MonitorPlacementTarget?) -> AppMessage {
