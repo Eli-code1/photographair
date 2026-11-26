@@ -18,6 +18,8 @@ import simd
 public struct CO2GuideTargeting: Equatable, Sendable {
     public enum Reason: String, Equatable, Sendable {
         case anotherSpot, aimRested
+        /// Task 108: the live top under the spot is too low or too high for a sensor.
+        case liveTopRefused
     }
 
     public let targets: [MonitorPlacementTarget]
@@ -122,6 +124,25 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         offTheHeldPatchSince = nil
         change(to: next, now: now, person: person ?? lastPerson)
         return true
+    }
+
+    /// Task 108: when the live top under the target was found too low or too high for a sensor
+    /// (`MonitorSpotLiveTops`), the guide goes on to the next spot in Another Spot's order whose top isn't refused.
+    /// Nil when the target is fine or every other spot is refused too.
+    @discardableResult
+    public mutating func leaveARefusedSpot(_ isRefused: (MonitorPlacementTarget) -> Bool, person: SIMD3<Float>?,
+                                           now: TimeInterval) -> Reason? {
+        guard let target, isRefused(target) else { return nil }
+        var next = index
+        for _ in targets.indices {
+            next = MonitorPlacementTarget.next(after: next, in: targets, person: person)
+            guard next != index, targets.indices.contains(next) else { return nil }
+            if !isRefused(targets[next]) {
+                change(to: next, now: now, person: person ?? lastPerson)
+                return .liveTopRefused
+            }
+        }
+        return nil
     }
 
     private mutating func change(to next: Int, now: TimeInterval, person: SIMD3<Float>?) {
