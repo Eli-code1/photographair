@@ -46,11 +46,15 @@ public struct VentDetectionRecord: Codable, Hashable, Sendable {
     public var boxSource: HVACBoxSource?
     /// The candidate it was saved from (as in hvac-candidates.json and the answers).
     public var candidateID: UUID?
+    /// Task 115: true when taps again and again on its spot during the scan brought up the candidate's outline
+    /// (`HVACCandidate.broughtUpByTaps`). Missing otherwise and in files written before.
+    public var broughtUpByTaps: Bool?
 
-    public init(source: HVACCandidateSource, boxSource: HVACBoxSource? = nil, candidateID: UUID? = nil) {
+    public init(source: HVACCandidateSource, boxSource: HVACBoxSource? = nil, candidateID: UUID? = nil, broughtUpByTaps: Bool? = nil) {
         self.source = source
         self.boxSource = boxSource
         self.candidateID = candidateID
+        self.broughtUpByTaps = broughtUpByTaps == true ? true : nil
     }
 }
 

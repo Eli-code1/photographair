@@ -70,13 +70,16 @@ public enum VentHighlightPlanner {
 
     /// During the scan: the candidates the app is sure of (task 56, solid) first, then the likely
     /// ones (task 58, dashed, clearer with every sighting), at most `maximumShown` in all. A marked
-    /// one stays drawn when it stops being either, so its mark can still be taken back.
+    /// one stays drawn when it stops being either, so its mark can still be taken back. Task 115: one
+    /// in `broughtUp` (taps again and again on its spot, `ScanTapBringUpRule`) is drawn as a likely
+    /// one, fully, whatever the rules say, so one more tap keeps it.
     public static func scanHighlights(
         candidates: [HVACCandidate],
         context: RoomSpatialContext,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         camera: ViewCamera,
-        marked: [UUID]
+        marked: [UUID],
+        broughtUp: Set<UUID> = []
     ) -> [VentHighlight] {
         var levels: [UUID: HVACConfidenceLevel] = [:]
         for candidate in candidates { levels[candidate.id] = scorer.score(candidate, context: context).level }
@@ -85,7 +88,8 @@ public enum VentHighlightPlanner {
             isSure: { HVACSureCandidateRule.isSure($0, level: levels[$0.id] ?? .low) },
             level: { levels[$0.id] ?? .low },
             camera: camera,
-            marked: marked
+            marked: marked,
+            broughtUp: broughtUp
         )
     }
 
@@ -95,20 +99,23 @@ public enum VentHighlightPlanner {
         isSure: (HVACCandidate) -> Bool,
         level: (HVACCandidate) -> HVACConfidenceLevel,
         camera: ViewCamera,
-        marked: [UUID]
+        marked: [UUID],
+        broughtUp: Set<UUID> = []
     ) -> [VentHighlight] {
         let sure = candidates.filter(isSure)
         let sureIDs = Set(sure.map(\.id))
         let likely = candidates.filter { candidate in
             !sureIDs.contains(candidate.id)
-                && (HVACLikelyCandidateRule.isLikely(candidate, level: level(candidate)) || marked.contains(candidate.id))
+                && (HVACLikelyCandidateRule.isLikely(candidate, level: level(candidate)) || marked.contains(candidate.id)
+                    || broughtUp.contains(candidate.id))
         }
         let sightings = Dictionary(candidates.map { ($0.id, $0.observationCount) }, uniquingKeysWith: { first, _ in first })
         let drawnSure = highlights(candidates: sure, camera: camera, marked: marked)
         let drawnLikely = highlights(candidates: likely, camera: camera, marked: marked).map { highlight -> VentHighlight in
             var copy = highlight
             copy.style = .likely
-            copy.opacity = HVACLikelyCandidateRule.opacity(sightings: sightings[highlight.candidateID] ?? 0)
+            // Task 115: one that taps brought up is drawn fully: the person asked for it.
+            copy.opacity = broughtUp.contains(highlight.candidateID) ? 1 : HVACLikelyCandidateRule.opacity(sightings: sightings[highlight.candidateID] ?? 0)
             return copy
         }
         return Array(oneOutlinePerSpot(drawnSure + drawnLikely, candidates: candidates, marked: marked).prefix(maximumShown))
