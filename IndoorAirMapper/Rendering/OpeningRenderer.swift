@@ -4,7 +4,7 @@ import simd
 import IndoorAirMapperCore
 
 /// Draws one door or window in its current state from the package's drawing plan: a door swung
-/// open about its hinge edge, a window pane tilted in, or both closed in the frame, with a small
+/// open about its hinge edge, a window with its lower sash raised, or both closed in the frame, with a small
 /// plate carrying its name. The entity keeps the surface's stored transform; only its children
 /// move, so the scanned position is never changed (spec §176).
 @MainActor
@@ -23,15 +23,15 @@ enum OpeningRenderer {
         entity.transform = Transform(matrix: surface.transform.simdMatrix)
         for part in plan.parts {
             guard let child = FurnitureRenderer.entity(for: part) else { continue }
-            // Task b111: a window's soft blue pane is drawn with the see-through walls and after them, as the vent
-            // plates are, so a pane tilted in at the top still shows from outside the wall it is in.
+            // Task b111: a window's soft blue glass is drawn with the see-through walls and after them, as the vent
+            // plates are, so both sashes of an open window show from inside and outside the wall it is in.
             if part.material == .closedPane {
                 child.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 0))
             }
             entity.addChild(child)
         }
         // Screen scaled like the other plates, so it stays readable from across the room. On top
-        // of the room, so a swung leaf or a tilted pane never hides it.
+        // of the room, so a swung leaf or a sash never hides it.
         let group = Entity()
         group.name = AnnotationMarkerFactory.screenScaledName
         group.position = plan.namePlatePosition
