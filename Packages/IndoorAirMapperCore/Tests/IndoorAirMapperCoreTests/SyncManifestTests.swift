@@ -49,6 +49,20 @@ final class SyncManifestTests: XCTestCase {
         XCTAssertFalse(paths.contains { $0.contains("unreadable") || $0 == "local-preferences.json" })
     }
 
+    /// Task 111: the CO2 sensor's spot placed on the Room Scanned screen goes to the lab with its own bytes: nothing in
+    /// it stays on the iPad.
+    func testTheSpotPlacedAfterTheScanGoesAsItIs() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("spot"))
+        let spot = CO2SensorSpotFromTheScan(position: CodableVector3(x: 0.4, y: 0.76, z: 0.1), placedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                                            scanCapturedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        try spot.save(to: room)
+        let bytes = try Data(contentsOf: room.appendingPathComponent(CO2SensorSpotFromTheScan.fileName))
+        let file = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.relativePath == CO2SensorSpotFromTheScan.fileName })
+        XCTAssertEqual(file.kind, .roomFile)
+        XCTAssertNil(SyncManifest.keysKeptOnTheIPad[CO2SensorSpotFromTheScan.fileName], "nothing to strip")
+        XCTAssertEqual(file.bytes, Int64(bytes.count), "sent with its own bytes")
+    }
+
     /// Task 88: a name a person can read in the lab's file browser, the original name with 12 of the
     /// hash before the extension, so a second send of the same bytes still lands on the same name.
     func testEveryFileKeepsItsNameWithTwelveOfTheHashUnderTheRoomFolder() throws {

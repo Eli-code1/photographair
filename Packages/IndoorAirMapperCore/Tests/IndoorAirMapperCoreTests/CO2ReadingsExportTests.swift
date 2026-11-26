@@ -54,6 +54,33 @@ final class CO2ReadingsExportTests: ExportServiceTestCase {
         XCTAssertEqual(try JSONCoding.decoder().decode(CO2SessionsDocument.self, from: emptyData).sessions, [])
     }
 
+    /// Task 111: the sensor's spot placed on the Room Scanned screen goes with the room as the iPad keeps it, listed in
+    /// the manifest; a room without one has no such file.
+    func testTheSpotPlacedAfterTheScanGoesWithTheRoom() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeSyntheticProject(store)
+        let directoryURL = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
+        let directory = try XCTUnwrap(directoryURL)
+        let spot = CO2SensorSpotFromTheScan(position: CodableVector3(x: 0.4, y: 0.76, z: 0.1), placedAt: CO2ReadingsTests.t0, scanCapturedAt: CO2ReadingsTests.t0)
+            .takenBy(readingID: UUID(), placement: CO2SensorPlacement(position: CodableVector3(x: 0.4, y: 0.76, z: 0.1), heightMeters: 0.76))
+        try spot.save(to: directory)
+        let result = try await makeService(store).exportProject(id: project.id)
+        XCTAssertTrue(result.report.passed, result.report.failureDetails.joined(separator: "\n"))
+        let data = Data(try text(result, "rooms/room-214/" + CO2SensorSpotFromTheScan.fileName).utf8)
+        XCTAssertEqual(try JSONCoding.decoder().decode(CO2SensorSpotFromTheScan.self, from: data), spot)
+        let manifest = try jsonObject(result, "manifest.json")
+        let rooms = try XCTUnwrap(manifest["rooms"] as? [[String: Any]])
+        let files = try XCTUnwrap(rooms.first?["files"] as? [[String: Any]])
+        XCTAssertTrue(files.contains { $0["path"] as? String == CO2SensorSpotFromTheScan.fileName })
+        XCTAssertTrue(try text(result, "README.txt").contains(CO2SensorSpotFromTheScan.fileName))
+
+        let bare = makeStore()
+        let (bareProject, _) = try await makeSyntheticProject(bare)
+        let none = try await makeService(bare).exportProject(id: bareProject.id)
+        XCTAssertTrue(none.report.passed, none.report.failureDetails.joined(separator: "\n"))
+        XCTAssertThrowsError(try text(none, "rooms/room-214/" + CO2SensorSpotFromTheScan.fileName))
+    }
+
     /// Task 89: a readings file of build 72 goes out with the session column, its rows marked.
     func testAnOlderReadingsFileGoesOutMarked() async throws {
         let store = makeStore()

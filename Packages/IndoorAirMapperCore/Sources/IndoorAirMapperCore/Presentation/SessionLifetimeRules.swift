@@ -14,6 +14,10 @@ public enum SessionLifetimeEvent: Equatable, Sendable {
     /// Task 53: the annotation screen of a visit that came back with the saved map was closed
     /// before ARKit found the room. Nothing about the frame is known, so the visit ends.
     case annotationClosedBeforeTheRoomWasFound
+    /// Task 111: the camera screen that placed the CO2 sensor from the Room Scanned screen closed, and the Room Scanned
+    /// screen shows again. That screen is a camera screen of the scan's own session, so the session goes on as it was:
+    /// nothing is run, paused or reset, and Place Samplers and Vents still needs no finding again.
+    case co2PlacingClosedBackToTheScan
 }
 
 public enum SessionLifetimeDecision: Equatable, Sendable {
@@ -82,6 +86,8 @@ public enum SessionLifetimeRules {
             return .end
         case .appBackgrounded:
             return .keepAndVerifyFrameAgain
+        case .co2PlacingClosedBackToTheScan:
+            return .keep
         }
     }
 

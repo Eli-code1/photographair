@@ -196,6 +196,8 @@ public enum SyncManifest {
     private static let roomJSONFiles = Set([
         "room.json", "annotations.json", "room-geometry.json", "airflow.json",
         CO2SessionsFile.fileName, OpeningStateLog.fileName, HVACAnswerLog.fileName, VentMoveLog.fileName,
+        // Task 111: the CO2 sensor's spot placed on the Room Scanned screen; nothing in it stays on the iPad.
+        CO2SensorSpotFromTheScan.fileName,
     ] + RoomArtifact.allCases.map(\.fileName).filter { $0.hasSuffix(".json") })
 
     /// Task 88 (code audit PIPE-2): the files that hold Vision's feature prints of candidate pictures. Those pictures never

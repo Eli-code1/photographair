@@ -1,0 +1,126 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 111: the Room Scanned screen offers to place the CO2 sensor right then, in the scan's own session, and the spot
+/// waits in `co2-sensor-spot.json` for the room's next Start a Reading sheet.
+final class CO2SpotFromTheScanTests: XCTestCase {
+    private let scanAt = Date(timeIntervalSince1970: 1_800_000_000)
+    private let spotPosition = CodableVector3(x: 0.4, y: 0.76, z: 0.1)
+
+    private func target(patch: Int?) -> MonitorPlacementTarget {
+        MonitorPlacementTarget(position: SIMD3(0.4, 0.76, 0.1), alongX: SIMD3(1, 0, 0), objectID: UUID(), patchIndex: patch,
+                               roomMeters: 0.1, areaSquareMeters: 0.3, isBest: true)
+    }
+
+    // MARK: - When the button shows
+
+    func testTheButtonShowsBesidePlaceSamplersAndVentsWhenTheCameraCanPlaceAndTheRoomHasGreen() {
+        XCTAssertTrue(CO2ScanEndOffer.shows(actions: [.continueToAnnotation, .done], canPlaceWithCamera: true, hasGreenSpot: true))
+    }
+
+    func testNoButtonWithoutGreenOrWithoutTheCamera() {
+        XCTAssertFalse(CO2ScanEndOffer.shows(actions: [.continueToAnnotation, .done], canPlaceWithCamera: true, hasGreenSpot: false))
+        XCTAssertFalse(CO2ScanEndOffer.shows(actions: [.continueToAnnotation, .done], canPlaceWithCamera: false, hasGreenSpot: true))
+    }
+
+    func testNoButtonWhilePlacingIsNotOpenAsItIs() {
+        // The position to confirm first, a serious finding, a scan that couldn't be checked, a scan not saved.
+        let closed: [[ScanCompletionAction]] = [
+            [.checkPosition, .done, .scanAgain], [.done, .scanAgain],
+            [.scanAgain, .continueAnyway, .done], [.continueUnchecked, .scanAgain, .done], [.scanAgain, .done],
+        ]
+        for actions in closed {
+            XCTAssertFalse(CO2ScanEndOffer.shows(actions: actions, canPlaceWithCamera: true, hasGreenSpot: true), "\(actions)")
+        }
+    }
+
+    func testTheButtonFollowsTheScreensOwnActions() {
+        // A scan that is fine, and one with small findings only: Place Samplers and Vents is the main button.
+        let fine = ScanRules.completionActions(verdict: .aligned, frameIsVerified: true, canCheckPosition: true)
+        let small = ScanRules.completionActions(verdict: .suspect, frameIsVerified: true, canCheckPosition: true, findingKind: .small)
+        let lost = ScanRules.completionActions(verdict: .aligned, frameIsVerified: false, canCheckPosition: true)
+        XCTAssertTrue(CO2ScanEndOffer.shows(actions: fine, canPlaceWithCamera: true, hasGreenSpot: true))
+        XCTAssertTrue(CO2ScanEndOffer.shows(actions: small, canPlaceWithCamera: true, hasGreenSpot: true))
+        XCTAssertFalse(CO2ScanEndOffer.shows(actions: lost, canPlaceWithCamera: true, hasGreenSpot: true))
+    }
+
+    func testAGreenSpotIsAPatchTheSensorFitsNotTheMarkedSquare() {
+        XCTAssertTrue(CO2ScanEndOffer.hasGreenSpot([target(patch: 0)]))
+        XCTAssertTrue(CO2ScanEndOffer.hasGreenSpot([target(patch: nil), target(patch: 2)]))
+        XCTAssertFalse(CO2ScanEndOffer.hasGreenSpot([target(patch: nil)]))
+        XCTAssertFalse(CO2ScanEndOffer.hasGreenSpot([]))
+    }
+
+    func testARoomWithoutAModelHasNoGreenSpot() {
+        let zones = MonitorPlacementZones(geometry: nil, vents: [])
+        XCTAssertFalse(CO2ScanEndOffer.hasGreenSpot(MonitorPlacementTarget.targets(of: zones.spots)))
+    }
+
+    func testTheButtonIsCalmTitleCaseAndSaysNoForbiddenWord() {
+        let title = CO2ScanEndOffer.buttonTitle
+        XCTAssertEqual(title, "Place the CO2 Sensor Now")
+        XCTAssertFalse(title.contains("\u{2014}"))
+        for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "!", "please"] {
+            XCTAssertFalse(title.lowercased().contains(word), word)
+        }
+        XCTAssertTrue(AppMessage.scanPlaceCO2SensorNow.texts.contains(title))
+        XCTAssertEqual(AppMessage.scanPlaceCO2SensorNow.kind, .information)
+        XCTAssertEqual(AppMessage.scanPlaceCO2SensorNow.place, .scanCompletion)
+    }
+
+    // MARK: - The spot waits for the next reading
+
+    func testTheNextSheetOpensWithTheSpotOfThisScan() {
+        let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt.addingTimeInterval(30), scanCapturedAt: scanAt)
+        let waiting = CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt.addingTimeInterval(0.4))
+        XCTAssertEqual(waiting, spot)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.startingPlace(.undecided, waiting: waiting), .placed(spotPosition))
+    }
+
+    func testAChoiceAlreadyMadeStays() {
+        let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt, scanCapturedAt: scanAt)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.startingPlace(.notPlaced, waiting: spot), .notPlaced)
+        let other = CodableVector3(x: 1, y: 1, z: 1)
+        XCTAssertEqual(CO2SensorSpotFromTheScan.startingPlace(.placed(other), waiting: spot), .placed(other))
+        XCTAssertEqual(CO2SensorSpotFromTheScan.startingPlace(.undecided, waiting: nil), .undecided)
+    }
+
+    func testASpotOfAnotherScanIsNeverOffered() {
+        // Scan Again after placing: the new scan has numbers of its own.
+        let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt, scanCapturedAt: scanAt)
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt.addingTimeInterval(120)))
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: nil))
+    }
+
+    func testASpotAReadingStartedFromIsKeptWithItAndNotOfferedAgain() {
+        let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt, scanCapturedAt: scanAt)
+        let reading = UUID()
+        let kept = spot.takenBy(readingID: reading, placement: CO2SensorPlacement(position: spotPosition, heightMeters: 0.76))
+        XCTAssertEqual(kept.readingID, reading)
+        XCTAssertEqual(kept.readingKeptIt, true)
+        XCTAssertEqual(kept.position, spotPosition, "where it was stays in the file")
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(kept, scanCapturedAt: scanAt))
+        let moved = spot.takenBy(readingID: reading, placement: .notPlaced(heightMeters: nil))
+        XCTAssertEqual(moved.readingKeptIt, false)
+    }
+
+    func testASpotThatIsNotANumberIsNeverOffered() {
+        let spot = CO2SensorSpotFromTheScan(position: CodableVector3(x: .nan, y: 0.7, z: 0), placedAt: scanAt, scanCapturedAt: scanAt)
+        XCTAssertNil(CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: scanAt))
+    }
+
+    func testTheFileRoundTripsAndAMissingOrBrokenOneIsNoSpot() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("co2-spot-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertNil(CO2SensorSpotFromTheScan.load(from: directory))
+        let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt.addingTimeInterval(12.7), scanCapturedAt: scanAt)
+        try spot.save(to: directory)
+        let loaded = try XCTUnwrap(CO2SensorSpotFromTheScan.load(from: directory))
+        XCTAssertEqual(loaded, spot)
+        XCTAssertEqual(loaded.schemaVersion, 1)
+        XCTAssertNotNil(CO2SensorSpotFromTheScan.waiting(loaded, scanCapturedAt: scanAt))
+        try Data("not json".utf8).write(to: directory.appendingPathComponent(CO2SensorSpotFromTheScan.fileName))
+        XCTAssertNil(CO2SensorSpotFromTheScan.load(from: directory))
+    }
+}

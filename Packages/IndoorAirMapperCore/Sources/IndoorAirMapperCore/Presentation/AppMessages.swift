@@ -172,6 +172,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomLocationOff
     // Task b114: pictures wait for a check, on the scan-finished screen and on the project screen, with Check Pictures.
     case scanPicturesWait, projectPicturesWait
+    // Task 111: the Room Scanned screen's button that places the CO2 sensor in the scan's own session.
+    case scanPlaceCO2SensorNow
     // Task 88: beside every place that opens Review Pictures, while its pictures are checked, and when some couldn't be.
     case picturesBeingChecked, picturesNotChecked
     // Audit PRES-12: texts the package made that had no case, so no kind and no word check of the table.
@@ -334,6 +336,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b114: going on is fine, and the person would want to know before the pictures are forgotten.
         case .scanPicturesWait, .projectPicturesWait:
             return .shouldKnow
+        // Task 111: a choice offered beside the others, nothing to act on.
+        case .scanPlaceCO2SensorNow:
+            return .information
         // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check stay, worth
         // knowing before Done.
         case .picturesBeingChecked:
@@ -456,6 +461,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         // Task b114. The project screen's words live with the first screen's (`projectsWords`).
         case .scanPicturesWait:
+            return .scanCompletion
+        case .scanPlaceCO2SensorNow:
             return .scanCompletion
         case .projectPicturesWait:
             return .firstScreen
@@ -774,6 +781,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b114.
         case .scanPicturesWait:
             return PictureCheckReminder.scanTexts
+        case .scanPlaceCO2SensorNow:
+            return [CO2ScanEndOffer.buttonTitle]
         case .projectPicturesWait:
             return PictureCheckReminder.projectTexts
         // Task 88.

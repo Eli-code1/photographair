@@ -210,6 +210,8 @@ final class AppMessagesTests: XCTestCase {
         // Task b114: pictures wait for a check, on the scan-finished screen and the project screen.
         .scanPicturesWait: .shouldKnow,
         .projectPicturesWait: .shouldKnow,
+        // Task 111: the Room Scanned screen's button that places the CO2 sensor in the scan's own session.
+        .scanPlaceCO2SensorNow: .information,
         // Task 89: the line while the camera starts.
         .captureCameraStarting: .information,
         // Task 91: before a new scan, the vents tapped in the scan it replaces are renewed; after it, that they were.

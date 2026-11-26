@@ -39,6 +39,21 @@ enum CO2ReadingsExport {
         }
     }
 
+    /// Task 111: `co2-sensor-spot.json`, the sensor's spot placed on the Room Scanned screen, as the iPad keeps it, only
+    /// when the room has one. A file that exists but cannot be read fails the room's export.
+    static func spotFromTheScanFile(store: any ProjectStoring, room: RoomRecord, projectID: UUID) async throws -> (name: String, data: Data)? {
+        let name = CO2SensorSpotFromTheScan.fileName
+        guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else { return nil }
+        let url = directory.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        do {
+            return (name, try Data(contentsOf: url))
+        } catch {
+            AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(name, privacy: .public) could not be read")
+            throw ExportError.roomFileUnreadable(roomName: room.name, file: name)
+        }
+    }
+
     /// The logs saved before a sensor's setup (`CO2SensorLogFile`), byte for byte, by their own
     /// names. A file that exists but cannot be read fails the room's export.
     static func sensorLogFiles(store: any ProjectStoring, room: RoomRecord, projectID: UUID) async throws -> [(name: String, data: Data)] {

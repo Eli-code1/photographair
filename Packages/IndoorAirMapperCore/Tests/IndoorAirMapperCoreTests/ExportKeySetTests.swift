@@ -66,6 +66,11 @@ final class ExportKeySetTests: ExportServiceTestCase {
         XCTAssertTrue(written.contains("clockMovedSeconds"), written)
     }
 
+    /// Task 111: the CO2 sensor's spot placed on the Room Scanned screen, written as the iPad keeps it.
+    func testCO2SensorSpotKeys() async throws {
+        try await assertKeys(of: Self.room + CO2SensorSpotFromTheScan.fileName, Self.co2SensorSpot)
+    }
+
     /// Copied as they are from internal types (`ProjectPackager.copiedArtifacts`), so pinned like the others.
     func testScanAlignmentKeys() async throws {
         try await assertKeys(of: Self.room + "scan-alignment.json", Self.scanAlignment)
@@ -93,6 +98,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
             "room-geometry.json": (Self.roomGeometry, try read(RoomGeometry.self, Self.room + "room-geometry.json")),
             "opening-states.json": (Self.openingStates, try read(ExportOpeningStatesDocument.self, Self.room + "opening-states.json")),
             "co2-sessions.json": (Self.co2Sessions, try read(CO2SessionsDocument.self, Self.room + "co2-sessions.json")),
+            "co2-sensor-spot.json": (Self.co2SensorSpot, try read(CO2SensorSpotFromTheScan.self, Self.room + CO2SensorSpotFromTheScan.fileName)),
             "vent-moves.json": (Self.ventMoves, try read(VentMoveLog.self, Self.room + "vent-moves.json")),
             "scan-alignment.json": (Self.scanAlignment, try read(ScanAlignmentDocument.self, Self.room + "scan-alignment.json")),
             "world-map.json": (Self.worldMapRecord, try read(WorldMapRecord.self, Self.room + "world-map.json")),
@@ -147,7 +153,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         guard FileManager.default.fileExists(atPath: url.path) else { throw ReleaseSkipRules.cannotRun("docs/EXPORT-FORMAT.md is not next to the package") }
         let doc = try String(contentsOf: url, encoding: .utf8)
         let lists: [Set<String>] = [Self.manifest, Self.project, Self.hvacAnswers, Self.roomFile, Self.annotations, Self.airflow, Self.roomGeometry,
-                                    Self.openingStates, Self.co2Sessions, Self.ventMoves, Self.scanAlignment, Self.worldMapRecord]
+                                    Self.openingStates, Self.co2Sessions, Self.co2SensorSpot, Self.ventMoves, Self.scanAlignment, Self.worldMapRecord]
         // Every word written in backticks (`{x, y, z}` and `"transform": {"matrix": [16 numbers]}` name their keys too).
         var named: Set<String> = []
         for (index, part) in doc.components(separatedBy: "`").enumerated() where index % 2 == 1 {
@@ -380,6 +386,9 @@ final class ExportKeySetTests: ExportServiceTestCase {
         let exchange = session.air?.exchange
         session.air?.fallAnswer = exchange
         try CO2SessionsFile.save([session], to: directory)
+        // Task 111: the spot placed on the Room Scanned screen, taken by the demo's reading, so every key is there.
+        try CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 1.1, z: -1), placedAt: now, scanCapturedAt: now)
+            .takenBy(readingID: session.id, placement: session.placement).save(to: directory)
         try SyncOffChoice.keep(roomDirectory: directory, at: now)
         _ = try CO2ReadingsFile.append(demoReading.readings, to: directory)
 
@@ -712,6 +721,10 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "sessions[].quality.minutesRun", "sessions[].quality.moved", "sessions[].quality.settling",
         "sessions[].quality.stuck", "sessions[].roomID", "sessions[].sensorID", "sessions[].sensorIntervalSeconds",
         "sessions[].startedAt", "sessions[].stoppedAt", "sessions[].stoppedBySensorLimit"
+    ]
+    static let co2SensorSpot: Set<String> = [
+        "schemaVersion", "position", "position.x", "position.y", "position.z", "placedAt", "scanCapturedAt", "readingID",
+        "readingKeptIt"
     ]
     static let ventMoves: Set<String> = [
         "records", "records[].appBuild", "records[].detectionMethod", "records[].distanceMeters", "records[].far",
