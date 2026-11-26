@@ -220,8 +220,8 @@ final class ScanEndCO2UITests: XCTestCase {
 
         // The tap a person aimed at Later before the button appeared.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: aimedAt.midX, dy: aimedAt.midY)).tap()
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("scan.completeTitle", in: app), timeout: 15),
-                      "Later closed the scan")
+        XCTAssertTrue(element("room.co2", in: app).waitUntilExists(timeout: 15), "Later closed the scan: the room screen shows")
         XCTAssertFalse(element("scan.startButton", in: app).exists, "not Scan Again")
+        XCTAssertFalse(element("annotate.place", in: app).exists, "not the offer")
     }
 }
