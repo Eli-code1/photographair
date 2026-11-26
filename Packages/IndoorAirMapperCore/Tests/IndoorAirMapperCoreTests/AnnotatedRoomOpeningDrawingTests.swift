@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Doors and windows in the exported 3D model are drawn as the 3D review of the app draws them:
-/// an open door with its leaf swung open, an open window with its pane tilted. Both ask
+/// an open door with its leaf swung open, an open window with its lower sash raised. Both ask
 /// `OpeningDrawing`.
 final class AnnotatedRoomOpeningDrawingTests: XCTestCase {
     private typealias Drawing = AnnotatedRoomSceneBuilder.Drawing
@@ -92,12 +92,13 @@ final class AnnotatedRoomOpeningDrawingTests: XCTestCase {
 
         let window = try node(for: OpeningTestRooms.eastWindowID, in: nodes)
         XCTAssertEqual(attribute("state", of: window), "open")
-        XCTAssertEqual(attribute("paneTiltDegrees", of: window), "18")
+        XCTAssertEqual(attribute("openGapShare", of: window), "0.5")
+        XCTAssertNil(attribute("paneTiltDegrees", of: window), "no tilt any more")
         try assertDrawnLikeTheReview(window, surfaceID: OpeningTestRooms.eastWindowID, openings: openings, geometry: geometry)
 
         let fixed = try node(for: OpeningTestRooms.westWindowID, in: nodes)
         XCTAssertEqual(attribute("state", of: fixed), "doesNotOpen")
-        XCTAssertEqual(attribute("paneTiltDegrees", of: fixed), "0")
+        XCTAssertEqual(attribute("openGapShare", of: fixed), "0")
     }
 
     func testStateThatIsNotKnownIsDrawnClosedAndSaysThatItIsNotKnown() throws {
@@ -105,7 +106,7 @@ final class AnnotatedRoomOpeningDrawingTests: XCTestCase {
         // The window of the scan has no state, and nobody set one.
         let window = try node(for: OpeningTestRooms.westWindowID, in: nodes)
         XCTAssertEqual(attribute("state", of: window), "unknown")
-        XCTAssertEqual(attribute("paneTiltDegrees", of: window), "0")
+        XCTAssertEqual(attribute("openGapShare", of: window), "0")
         // The scan saw this door open.
         let door = try node(for: OpeningTestRooms.northDoorID, in: nodes)
         XCTAssertEqual(attribute("state", of: door), "open")

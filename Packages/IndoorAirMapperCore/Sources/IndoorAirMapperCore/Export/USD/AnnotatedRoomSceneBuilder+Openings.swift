@@ -18,7 +18,7 @@ extension AnnotatedRoomSceneBuilder {
             USDAttribute(name: "stateIs", value: stateSource(item, surface: surface)),
         ]
         if surface.kind == .window {
-            attributes.append(USDAttribute(name: "paneTiltDegrees", value: USDAWriter.number(plan.paneTiltDegrees)))
+            attributes.append(USDAttribute(name: "openGapShare", value: USDAWriter.number(plan.openGapShare)))
         } else {
             attributes.append(USDAttribute(name: "leafAngleDegrees", value: USDAWriter.number(plan.leafAngleDegrees)))
         }
