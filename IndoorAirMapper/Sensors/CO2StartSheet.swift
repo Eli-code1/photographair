@@ -137,6 +137,8 @@ struct CO2StartSheet: View {
                     place = .placed(CodableVector3(x: 1, y: 0.8, z: -2))
                 }
                 #endif
+                // Task 117: a spot from the scan counts for 24 hours; asked again here, as the page may have stayed open.
+                model.refreshSpotFromTheScan()
                 takeTheSpotFromTheScan()
                 if !canPlaceWithCamera, place == .undecided {
                     place = .notPlaced

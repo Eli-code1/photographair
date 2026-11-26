@@ -247,7 +247,10 @@ import Observation
         if ProcessInfo.processInfo.arguments.contains(CO2ScanEndPlacing.uiTestSpotArgument), let directory,
            HVACCandidateDebugStore.seedsMayWrite(arguments: ProcessInfo.processInfo.arguments, directory: directory),
            let capturedAt = roomGeometry?.capturedAt, CO2SensorSpotFromTheScan.load(from: directory) == nil {
-            try? CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.8, z: -2), placedAt: Date(), scanCapturedAt: capturedAt).save(to: directory)
+            // Task 117: `-uiTestingCO2SpotFromTheScanIsOld` places it 25 hours ago, past the 24 hours it counts for.
+            let isOld = ProcessInfo.processInfo.arguments.contains(CO2ScanEndPlacing.uiTestOldSpotArgument)
+            let placedAt = Date().addingTimeInterval(isOld ? -25 * 60 * 60 : 0)
+            try? CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.8, z: -2), placedAt: placedAt, scanCapturedAt: capturedAt).save(to: directory)
         }
         #endif
         refreshSpotFromTheScan()
@@ -805,9 +808,23 @@ import Observation
     }
 
     /// Task 111: the spot placed on the Room Scanned screen of the room's scan as it is now, that no reading has started
-    /// from yet (`CO2SensorSpotFromTheScan.waiting`).
-    private func refreshSpotFromTheScan() {
-        let waiting = directory.flatMap { CO2SensorSpotFromTheScan.waiting(CO2SensorSpotFromTheScan.load(from: $0), scanCapturedAt: roomGeometry?.capturedAt) }
+    /// from yet (`CO2SensorSpotFromTheScan.waiting`). Task 117: only for 24 hours after it was placed (the iPad's own
+    /// clock, not the test clock of the CO2 page); a spot found older is marked in its file, which stays as a record, and
+    /// the Start a Reading sheet opens as if nothing was placed. The sheet asks again as it opens, so a page left open
+    /// past the 24 hours doesn't offer it.
+    func refreshSpotFromTheScan(now: Date = Date()) {
+        let spot = directory.flatMap { CO2SensorSpotFromTheScan.load(from: $0) }
+        let capturedAt = roomGeometry?.capturedAt
+        if let directory, let marked = CO2SensorSpotFromTheScan.setAside(spot, scanCapturedAt: capturedAt, now: now) {
+            do {
+                try marked.save(to: directory)
+                AppLog.record("sensor", "co2 sensor spot from the scan not used reason=\(marked.notUsedBecause?.rawValue ?? "none") placedAt=\(marked.placedAt.map { ISO8601DateFormatter().string(from: $0) } ?? "none") room=\(roomID.uuidString)")
+                onChange()
+            } catch {
+                AppLog.record("sensor", "co2-sensor-spot.json not saved room=\(roomID.uuidString): \(error.localizedDescription)")
+            }
+        }
+        let waiting = CO2SensorSpotFromTheScan.waiting(spot, scanCapturedAt: capturedAt, now: now)
         guard waiting != spotFromTheScan else { return }
         AppLog.record("sensor", "co2 sensor spot from the scan \(waiting == nil ? "none for this scan" : "waits") room=\(roomID.uuidString)")
         spotFromTheScan = waiting
