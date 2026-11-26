@@ -112,6 +112,9 @@ final class ARSessionManager {
     @ObservationIgnored private var comeBackStartedAt: TimeInterval?
     /// When ARKit found the room, in seconds since the start. Nil while it looks.
     @ObservationIgnored private(set) var comeBackFoundAfterSeconds: TimeInterval?
+    /// Review of task 110, minor 7: set when the corners set the room (not the saved map), with the seconds since the
+    /// come back began, for the self test.
+    @ObservationIgnored private(set) var cornersSetTheRoomSinceComeBackSeconds: TimeInterval?
     /// True once a frame of the visit contained the marker of the map.
     @ObservationIgnored private(set) var comeBackMarkerSeen = false
     @ObservationIgnored private var comeBackLastTracking: TrackingCondition?
@@ -453,11 +456,22 @@ final class ARSessionManager {
     /// Task 110, fault 1 of review 5: when the session refuses the take-back now (the camera is off, the frame is being
     /// put back onto the marker), the correction is owed and taken back as soon as it can be
     /// (`takeBackOwedCorrectionIfPossible`); no check runs meanwhile.
+    ///
+    /// Review of task 110, should-fix 1: `generation` is the frame the correction was made in. A check that ends after a
+    /// new frame began (Find the Room, Line Up by Corners) has nothing left to take back: the run that began the new
+    /// frame threw its correction away. Then nothing moves, nothing is owed, and this returns true (the frame no longer
+    /// carries it).
     @discardableResult
-    func takeFrameCorrectionBack(_ correction: FrameCorrection) -> Bool {
+    func takeFrameCorrectionBack(_ correction: FrameCorrection, madeInGeneration generation: Int) -> Bool {
+        guard correctionLedger.isOfTheFrame(generation) else {
+            AppLog.record("ar", "frame correction not taken back: a new run of the session began a new frame since "
+                + "(generation \(generation), now \(scanGeneration)), so nothing carries it " + correction.recordLine)
+            if comeBackMeasures.correction == correction, comeBackMeasures.correctionConfirmed == nil { comeBackMeasures.correctionConfirmed = false }
+            return true
+        }
         let line = "frame correction taken back: " + correction.recordLine
         guard moveOrigin(by: WorldOriginChange.takingBack(correction), why: line) else {
-            correctionLedger.mustTakeBack(correction)
+            correctionLedger.mustTakeBack(correction, madeInGeneration: generation)
             AppLog.record("ar", "frame correction owed: the take-back was refused, it follows when the session allows it " + correction.recordLine)
             return false
         }
@@ -652,7 +666,7 @@ final class ARSessionManager {
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
         lastFrameVerificationRule = nil
-        correctionLedger = FrameCorrectionLedger()
+        correctionLedger = FrameCorrectionLedger(generation: scanGeneration)
         correctionInForce = false
         isLiningUpByCorners = false
         recentWorldMapping = []
@@ -708,7 +722,7 @@ final class ARSessionManager {
         lastFrameVerificationOutcome = nil
         lastFrameVerificationRule = nil
         lastMarkerDeviation = nil
-        correctionLedger = FrameCorrectionLedger()
+        correctionLedger = FrameCorrectionLedger(generation: scanGeneration)
         correctionInForce = false
         isLiningUpByCorners = false
         recentWorldMapping = []
@@ -756,7 +770,7 @@ final class ARSessionManager {
         lastFrameVerificationOutcome = nil
         lastFrameVerificationRule = nil
         lastMarkerDeviation = nil
-        correctionLedger = FrameCorrectionLedger()
+        correctionLedger = FrameCorrectionLedger(generation: scanGeneration)
         correctionInForce = false
         recentWorldMapping = []
         originChangedAtFrameTime = nil
@@ -769,6 +783,7 @@ final class ARSessionManager {
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
         comeBackFoundAfterSeconds = nil
+        cornersSetTheRoomSinceComeBackSeconds = nil
         comeBackMarkerSeen = false
         comeBackLastTracking = nil
         comeBackTrackingStates = []
@@ -828,6 +843,7 @@ final class ARSessionManager {
 
     private func endComeBack() {
         isLiningUpByCorners = false
+        cornersSetTheRoomSinceComeBackSeconds = nil
         comeBackFirstStartedAt = nil
         comeBackRoomID = nil
         comeBackStartedAt = nil
@@ -912,17 +928,19 @@ final class ARSessionManager {
         let marker = frame.anchors.first { $0.name == Self.markerName }
         if marker != nil, !comeBackMarkerSeen {
             comeBackMarkerSeen = true
-            AppLog.record("ar", "come back: the marker of the map is in the session after \(String(format: "%.1f", seconds)) s, tracking \(tracking.rawValue)")
+            AppLog.record("ar", ComeBackRecordLines.markerSeen(byCorners: isLiningUpByCorners, seconds: seconds, tracking: tracking.rawValue))
         }
         guard let marker, RoomFinding.isMatched(tracking: tracking, markerSeen: true) else { return }
         comeBackFoundAfterSeconds = seconds
-        if isLiningUpByCorners {
+        let sinceTheComeBackBegan = comeBackFirstStartedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
+        let byCorners = isLiningUpByCorners
+        if byCorners {
             // Task 110: the marker set on the origin that the corners gave.
             isLiningUpByCorners = false
             comeBackMeasures.corners = .linedUp
-            AppLog.record("ar", "corner line up: the room is set from the corners after \(String(format: "%.1f", seconds)) s")
-        } else if let started = comeBackFirstStartedAt {
-            comeBackMeasures.foundAfterSeconds = ProcessInfo.processInfo.systemUptime - started
+            cornersSetTheRoomSinceComeBackSeconds = sinceTheComeBackBegan
+        } else if let sinceTheComeBackBegan {
+            comeBackMeasures.foundAfterSeconds = sinceTheComeBackBegan
         }
         frameMarker = marker
         let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform)
@@ -931,9 +949,11 @@ final class ARSessionManager {
         jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .runningTheSession)
         cameraJumpedSinceLastReading = false
         handle(.cameBackFromTheSavedMap)
-        AppLog.record("ar", "come back: ROOM FOUND after \(String(format: "%.1f", seconds)) s, tracking on the way "
-            + "\(comeBackTrackingStates.map(\.rawValue).joined(separator: ">")), marker off the origin by "
-            + "\(deviation.map { String(format: "%.4f m %.3f degrees", $0.positionMeters, $0.yawDegrees) } ?? "unknown") \(sessionDescription)")
+        AppLog.record("ar", ComeBackRecordLines.roomFound(
+            byCorners: byCorners, seconds: seconds, secondsSinceTheComeBackBegan: sinceTheComeBackBegan,
+            trackingOnTheWay: comeBackTrackingStates.map(\.rawValue).joined(separator: ">"),
+            markerOff: deviation.map { String(format: "%.4f m %.3f degrees", $0.positionMeters, $0.yawDegrees) } ?? "unknown"
+        ) + " \(sessionDescription)")
     }
 
     // MARK: - The camera view of the room

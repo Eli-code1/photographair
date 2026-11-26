@@ -44,9 +44,13 @@ extension AnnotateModel {
 
     /// "Find the Room": the same visit starts from the saved map once more.
     func findTheRoomAgain() async {
+        guard !isStartingTheSearchAgain else { return }
         cornerLineUp = nil
         logFrame("corner line up: the person went back to finding the room")
+        // Busy until the session runs from the map, so no check starts by itself during the read (review should-fix 1).
+        isStartingTheSearchAgain = true
         let started = await frameSource.findTheRoomAgain(projectID: projectID, roomID: roomID)
+        isStartingTheSearchAgain = false
         logFrame("come back started again=\(started)")
         guard started else { return }
         roomFinding = RoomFinding()
@@ -116,7 +120,7 @@ extension AnnotateModel {
     private func lineUp(first: CornerTap, second: CornerTap, samples: [ScanAlignmentSample]) async {
         let store = environment.projectStore
         guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) else {
-            refuseCorners(.roomHasTooFewCorners, line: "corner line up: the room model could not be read")
+            refuseCorners(.roomModelUnreadable, line: "corner line up: the room model could not be read")
             return
         }
         let gate = ScanAlignmentGate(store: store, sessionManager: sessionManager, sampler: DepthSampler(sessionManager: sessionManager))
@@ -131,8 +135,9 @@ extension AnnotateModel {
         switch outcome {
         case .linedUp(let correction, _, _, _, _):
             guard cornerLineUp?.phase == .liningUp else { return }
+            // The corners fit; the session wasn't ready to move the origin at that moment (review minor 5).
             if !frameSource.applyCornerLineUp(correction, roomID: roomID) {
-                refuseCorners(.doesNotFit, line: "corner line up: the origin could not be moved")
+                refuseCorners(CornerLineUp.refusalWhenTheSessionIsNotReady, line: "corner line up: the corners fit, the session was not ready to move the origin")
             }
         case .refused(let refusal):
             refuseCorners(refusal, line: "corner line up: refused \(refusal.rawValue)")

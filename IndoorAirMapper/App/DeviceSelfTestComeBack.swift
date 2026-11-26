@@ -107,8 +107,12 @@ extension DeviceSelfTest {
             }
             if let found = manager.comeBackFoundAfterSeconds, !foundReported {
                 foundReported = true
-                emit("comeBack found afterSeconds=\(String(format: "%.1f", found)) trackingOnTheWay="
-                    + "\(manager.comeBackTrackingStates.map(\.rawValue).joined(separator: ">"))")
+                // After Line Up by Corners the corners set the room, not the saved map (review of task 110, minor 7).
+                emit(ComeBackRecordLines.selfTest(
+                    byCorners: manager.cornersSetTheRoomSinceComeBackSeconds != nil, seconds: found,
+                    secondsSinceTheComeBackBegan: manager.cornersSetTheRoomSinceComeBackSeconds,
+                    trackingOnTheWay: manager.comeBackTrackingStates.map(\.rawValue).joined(separator: ">")
+                ))
             }
             if heldAfter == nil, manager.isFrameVerified(for: roomID) {
                 heldAfter = seconds

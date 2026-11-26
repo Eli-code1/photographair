@@ -67,11 +67,12 @@ struct RoomFindingBanner: View {
 
 /// Task 110: what the camera screen shows while the room is lined up by two corners: one calm
 /// line that says what to tap, and Find the Room (or, after a check that didn't confirm the room,
-/// Tap Corners Again too).
+/// Tap Corners Again too, and when the scan has too few corners, Open Review in 3D).
 struct CornerLineUpBanner: View {
     let phase: CornerLineUpPhase
     let onTapCornersAgain: () -> Void
     let onFindTheRoom: () -> Void
+    var onOpenReview: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 10) {
@@ -89,6 +90,7 @@ struct CornerLineUpBanner: View {
                             switch button {
                             case .tapCornersAgain: onTapCornersAgain()
                             case .findTheRoom: onFindTheRoom()
+                            case .openReview: onOpenReview()
                             }
                         }
                         .buttonStyle(.bordered)

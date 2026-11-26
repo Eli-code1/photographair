@@ -6,16 +6,28 @@ import IndoorAirMapperCore
 /// back and the check goes on as before. docs/AR-SESSION-RULES.md, "Putting the frame back".
 extension ScanAlignmentGate {
     /// Called once, the moment the pose is settled in a come back's check. Returns the correction that was applied,
-    /// nil when none was (outside the limits, not needed, too little seen, switched off, not a come back).
-    func putComeBackFrameBack(_ attempt: inout FrameVerificationAttempt, geometry: RoomGeometry, scan: ScanAlignmentResult?, roomID: UUID) -> FrameCorrection? {
+    /// nil when none was (outside the limits, not needed, too little seen, switched off, not a come back, the check
+    /// passes without it, or the session refused to move the origin).
+    ///
+    /// Review of task 110: `passesWithoutIt` is whether the samples of the settle pass by the ordinary rule already; then
+    /// a correction would only make the come back wait for a turn or its time. The line and the measures say "applied"
+    /// only once the origin really moved.
+    func putComeBackFrameBack(
+        _ attempt: inout FrameVerificationAttempt, geometry: RoomGeometry, scan: ScanAlignmentResult?, roomID: UUID, passesWithoutIt: Bool
+    ) -> FrameCorrection? {
         guard sessionManager.cameBackFromTheSavedMap(for: roomID), attempt.pendingCorrection == nil else { return nil }
         let estimate = FrameCorrectionEstimator.estimate(samples: attempt.samples, geometry: geometry, scan: scan)
-        let decision = ComeBackCorrection.decision(
-            estimate: estimate, isComeBack: true, isEnabled: sessionManager.correctsComeBacks, correctionsSoFar: attempt.corrections
+        var decision = ComeBackCorrection.decision(
+            estimate: estimate, isComeBack: true, isEnabled: sessionManager.correctsComeBacks, correctionsSoFar: attempt.corrections,
+            checkPassesWithoutIt: passesWithoutIt
         )
-        AppLog.record("ar", ComeBackCorrection.recordLine(decision, settleSamples: attempt.samples.count))
+        let settleSamples = attempt.samples.count
+        if let correction = decision.correction {
+            decision = ComeBackCorrection.decision(decision, afterTheOriginMoved: sessionManager.putFrameBack(correction, forComeBack: true))
+        }
+        AppLog.record("ar", ComeBackCorrection.recordLine(decision, settleSamples: settleSamples))
         sessionManager.comeBackDecided(decision)
-        guard let correction = decision.correction, sessionManager.putFrameBack(correction, forComeBack: true) else { return nil }
+        guard let correction = decision.correction else { return nil }
         attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
         sessionManager.frameVerificationAsks(for: .toLookAround)
         return correction
@@ -23,10 +35,11 @@ extension ScanAlignmentGate {
 
     /// The come back's correction was not confirmed in its time. True when it was taken back and the check goes on as
     /// the check of the frame as it was; false when the session refused the take-back (it is owed, fault 1).
-    func takeComeBackCorrectionBack(_ attempt: inout FrameVerificationAttempt, correction: FrameCorrection) -> Bool {
-        guard sessionManager.takeFrameCorrectionBack(correction) else { return false }
+    func takeComeBackCorrectionBack(_ attempt: inout FrameVerificationAttempt, correction: FrameCorrection, generation: Int) -> Bool {
+        guard sessionManager.takeFrameCorrectionBack(correction, madeInGeneration: generation) else { return false }
         attempt.correctionWasTakenBack(at: ProcessInfo.processInfo.systemUptime)
-        AppLog.record("ar", "come back correction taken back, not confirmed in \(Int(FrameVerificationRules.timeLimitSeconds)) s; the check goes on as before")
+        AppLog.record("ar", "come back correction taken back, not confirmed in \(Int(FrameVerificationRules.timeLimitSeconds)) s; "
+            + "the check goes on as before, with its full time")
         return true
     }
 }

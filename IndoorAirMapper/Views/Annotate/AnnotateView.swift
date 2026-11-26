@@ -213,7 +213,7 @@ struct AnnotateScreen: View {
                         if model.showsCornerBanner, let corners = model.cornerLineUp {
                             CornerLineUpBanner(
                                 phase: corners.phase, onTapCornersAgain: model.lineUpByCorners,
-                                onFindTheRoom: { Task { await model.findTheRoomAgain() } }
+                                onFindTheRoom: { Task { await model.findTheRoomAgain() } }, onOpenReview: onOpenReview
                             )
                         } else if model.isFindingRoom, let finding = model.roomFinding {
                             RoomFindingBanner(
