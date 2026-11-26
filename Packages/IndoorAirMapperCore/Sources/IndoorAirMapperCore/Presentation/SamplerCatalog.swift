@@ -89,10 +89,10 @@ public struct SamplerModelDescription: Equatable, Sendable {
     /// True for the drawing of a device on a tripod (an Apollo then has its tripod mount instead of
     /// its rubber feet). Each kind has at most one drawing of each.
     public var isOnTripod: Bool
-    /// True while the device's assembled size, which opening takes in room air and how it is supported
-    /// are not confirmed (the OOTA, task 105; the open questions are in docs/OOTA-SAMPLER.md). Such a
-    /// model has no intake part, and its `intakePoint` is a guess (for the OOTA the middle of its round
-    /// opening, the same point as in `SamplerMount.body`). The 3D export says so.
+    /// True while the device's assembled size and how it is supported are not confirmed (the OOTA,
+    /// task 105; the open questions are in docs/OOTA-SAMPLER.md). Its intake part is known, but where its
+    /// `intakePoint` sits follows the provisional size (for the OOTA the middle of the filter, the same
+    /// point as in `SamplerMount.body`). The 3D export says so.
     public var measurementsAreProvisional: Bool
 
     public init(
