@@ -131,8 +131,9 @@ final class CO2GuideModel {
 
     /// Review S1 of task 108: Place Here on the spot stores where the see-through sensor stands, on the green's agreed
     /// height once the target's top is found (second review S-new-1: the height of the part of the green the spot
-    /// lies on). Third round of task 112 (SF-5): while the top is still looked for, the real height the ray met; on a
-    /// top drawn on its box, never under a real surface the ray met (`MonitorSpotLiveTops.placeHere`).
+    /// lies on), or a real surface the ray met a little higher (a book). Third round of task 112 (SF-5): while the top
+    /// is still looked for, the real height the ray met over the box, or under it when another place agrees; on a top
+    /// drawn on its box, never under a real surface the ray met (`MonitorSpotLiveTops.placeHere`).
     func onTheSpotsHeight(_ hit: RaycastHit) -> RaycastHit {
         guard let target, let liveTops else { return hit }
         let y = liveTops.placeHere(hit.position, on: target).y
