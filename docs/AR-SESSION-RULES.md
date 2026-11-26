@@ -775,7 +775,7 @@ passing or failing it.
 | The estimate is within 30 cm and 5 degrees (`ComeBackCorrection.largestShiftMeters`, `largestTurnDegrees`) | The origin is moved by it (`ARSessionManager.putFrameBack(_:forComeBack:)`, `setWorldOrigin`, the marker set anew 0.2 s later). The check that follows is its confirmation: the strict rule compared with the scan, on views at least 30 degrees from the views the estimate used |
 | The confirmation doesn't pass in 10 s | The correction is taken back and the same check goes on as the check of the frame as it was, with its full time (its 10 s and the 30 s of the longest attempt both count from the take-back, `FrameVerificationAttempt.longestFrom`), and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
 | Outside the limits, less than 2 cm and 0.3 degrees, or the settle saw too little | No correction: the existing behavior, the true floor shift included |
-| The samples of the settle pass by the ordinary rule already | No correction (`passesWithoutIt`, its size in the line): a correction would only make the come back wait for a turn or 10 s more |
+| The correction is small (at most 5 cm and 1 degree, `ComeBackCorrection.isTooSmallToWaitFor`) and the check passes now without it (`checkPassesNow`: the check's own step, so never before its 1.5 s) | No correction (`passesWithoutIt`, its size in the line): it would only make the come back wait for a turn or 10 s more. Anything larger is applied even when the check would pass: accuracy of the placed positions wins over speed (the controller's decision, second review of the app side) |
 | The session refuses to move the origin at that moment (the camera stalled) | No correction (`sessionNotReady`); the line and the measures say "applied" only once the origin moved (`ComeBackCorrection.decision(_:afterTheOriginMoved:)`) |
 | A new frame began while a check slept (Find the Room, Line Up by Corners) | That check's correction went with the old frame: it is never owed in the new one (`FrameCorrectionLedger.generation`, `takeFrameCorrectionBack(_:madeInGeneration:)`). No check starts by itself while Find the Room reads the map |
 | A correction was confirmed | The true floor shift is 0 for the visit (`TrueFloorShift.shift(after:inForce:frameWasCorrected:)`): the height was corrected from the floor itself, so nothing is shifted on top |
@@ -841,7 +841,10 @@ nothing can be measured or placed then, so the taps need a session of their own:
    around." with Tap Corners Again and Find the Room. Find the Room starts the same visit from the saved map once
    more (`RoomSessionController.beginComeBack(projectID:roomID:again:)`): the camera view that shows stays, the visit
    keeps its measures. Find the Room shows also while the room is being lined up, so a person whose iPad stays
-   unsure where it is is never stuck there. While the check after the corners runs, the screen shows its usual line ("Checking the walls",
+   unsure where it is is never stuck there. While Find the Room reads the saved map, the corner banner stays (its
+   taps and buttons do nothing), the offer of the corners doesn't show, and Line Up by Corners can't start
+   (`CornerLineUpTexts.isOffered(...mapIsBeingRead:)`, `mayStartTheCorners`), so the corners' run never starts
+   under the map's. While the check after the corners runs, the screen shows its usual line ("Checking the walls",
    or what it needs), not the corners' line, and a later check that passes (Try Again, or one that starts by itself)
    ends the corners too.
 
