@@ -95,12 +95,12 @@ final class OOTASamplerTests: XCTestCase {
         }
     }
 
-    /// The CAD reference edges: the back shell's rim 126 by 126 mm and 104 mm deep, the front shell 38 mm
-    /// through its thickness. The overlap at the slide joint is not known, so none is assumed.
-    func testTheProvisionalSizeComesFromTheCADReferenceEdges() throws {
-        XCTAssertEqual(SamplerCatalog.ootaBackShellSize, SIMD3<Float>(0.126, 0.126, 0.104))
+    /// 126 by 126 mm from the CAD rim edges; 70 mm deep, about 55 percent of the width, estimated from the
+    /// side views on Ari's poster and the first test photo (the earlier 142 mm added both shells' edges with
+    /// no overlap). The front shell's 38 mm is a CAD edge. All provisional until a unit is measured.
+    func testTheProvisionalSizeIs126By126By70() throws {
         XCTAssertEqual(SamplerCatalog.ootaFrontShellDepth, 0.038)
-        XCTAssertEqual(SamplerCatalog.ootaProvisionalSize, SIMD3<Float>(0.126, 0.126, 0.142))
+        XCTAssertEqual(SamplerCatalog.ootaProvisionalSize, SIMD3<Float>(0.126, 0.126, 0.070))
         let model = try oota()
         let body = try XCTUnwrap(model.parts.first { $0.name == "body" })
         guard case let .roundedPrism(size, _, _, _, backHole) = body.shape else { return XCTFail("the body is a rounded prism") }
@@ -109,7 +109,7 @@ final class OOTASamplerTests: XCTestCase {
         XCTAssertEqual(backHole, .zero, "the back is closed by the mesh panel")
         XCTAssertEqual(model.boundingSize.x, 0.126, accuracy: 0.002)
         XCTAssertEqual(model.boundingSize.y, 0.126, accuracy: 0.002)
-        XCTAssertEqual(model.boundingSize.z, 0.142, accuracy: 0.003)
+        XCTAssertEqual(model.boundingSize.z, 0.070, accuracy: 0.003)
         // The front shell is drawn over the front 38 mm of the body, a hair larger, so it shows in its own color.
         let shell = try XCTUnwrap(model.parts.first { $0.name == "frontShell" })
         guard case let .roundedPrism(shellSize, _, _, _, _) = shell.shape else { return XCTFail("the front shell is a rounded prism") }
@@ -147,10 +147,23 @@ final class OOTASamplerTests: XCTestCase {
             XCTAssertGreaterThan(tab.position.z, front - 0.004, "\(tab.name) on the front")
             XCTAssertEqual(tab.colorHex, ring.colorHex, "\(tab.name) part of the ring")
         }
-        let side = try XCTUnwrap(model.parts.first { $0.name == "sideHole" })
-        XCTAssertGreaterThan(side.position.x, SamplerCatalog.ootaProvisionalSize.x / 2, "on the right narrow side, where the power cable comes out")
-        XCTAssertGreaterThan(side.position.z, front - SamplerCatalog.ootaFrontShellDepth, "on the front shell")
-        for removed in ["seam", "openingBevel", "filterHolder", "retainerNotch0"] {
+        // A small drip shaped tab at the bottom of the ring, in the ring's color.
+        let drip = try XCTUnwrap(model.parts.first { $0.name == "dripTab" })
+        XCTAssertEqual(drip.colorHex, ring.colorHex)
+        XCTAssertEqual(drip.position.x, 0, accuracy: 1e-5)
+        XCTAssertLessThan(drip.position.y, openingHeight - ringRadius + 0.002, "below the ring")
+        XCTAssertGreaterThan(drip.position.y, openingHeight - ringRadius - 0.012, "just below it")
+        XCTAssertGreaterThan(drip.position.z, front - 0.004, "on the front")
+        // The power jack: a small dark round connector low on the right of the front face.
+        let jack = try XCTUnwrap(model.parts.first { $0.name == "powerJack" })
+        guard case let .cylinder(jackRadius, _) = jack.shape else { return XCTFail("the jack is round") }
+        XCTAssertLessThan(jackRadius, 0.008, "small")
+        XCTAssertGreaterThan(jack.position.x, ringRadius, "on the right, clear of the ring")
+        XCTAssertLessThan(jack.position.x + jackRadius, SamplerCatalog.ootaProvisionalSize.x / 2, "on the face")
+        XCTAssertLessThan(jack.position.y, openingHeight - ringRadius, "low")
+        XCTAssertGreaterThan(jack.position.z, front, "on the front face")
+        XCTAssertLessThan(try XCTUnwrap(ColorHex.rgb(jack.colorHex)).max(), 0.15, "black")
+        for removed in ["seam", "openingBevel", "filterHolder", "retainerNotch0", "sideHole"] {
             XCTAssertFalse(model.parts.contains { $0.name == removed }, removed)
         }
     }
@@ -161,7 +174,7 @@ final class OOTASamplerTests: XCTestCase {
         let panel = try XCTUnwrap(model.parts.first { $0.name == "meshPanel" })
         guard case let .box(size, _) = panel.shape else { return XCTFail("the panel is a box") }
         XCTAssertEqual(size.x, size.y, accuracy: 1e-6, "square")
-        XCTAssertLessThan(size.x, SamplerCatalog.ootaBackShellSize.x - 0.01, "inside the rim")
+        XCTAssertLessThan(size.x, SamplerCatalog.ootaProvisionalSize.x - 0.01, "inside the rim")
         XCTAssertLessThan(panel.position.z, back + 0.001)
         let wires = model.parts.filter { $0.name.hasPrefix("meshWire") }
         XCTAssertGreaterThanOrEqual(wires.count, 10, "a grid that reads as mesh")
@@ -200,11 +213,11 @@ final class OOTASamplerTests: XCTestCase {
     // MARK: Intake, support and facing
 
     /// The mount reads the same provisional point as the drawing: the opening 63 mm above the base and
-    /// 142 mm in front of the back. Facing and the guidance's size stay generic.
+    /// 70 mm in front of the back. Facing and the guidance's size stay generic.
     func testTheMountUsesTheOpeningAndFacingStaysGeneric() throws {
         let body = SamplerMount.body(forSamplerType: "OOTA")
         XCTAssertEqual(body.intakeAboveBaseMeters, openingHeight, accuracy: 1e-6)
-        XCTAssertEqual(body.intakeInFrontOfBackMeters, 0.142, accuracy: 1e-6)
+        XCTAssertEqual(body.intakeInFrontOfBackMeters, 0.070, accuracy: 1e-6)
         XCTAssertEqual(body.size, SamplerCatalog.ootaProvisionalSize)
         XCTAssertNil(body.intakeAboveTripodBaseMeters)
         let model = try oota()
@@ -222,7 +235,7 @@ final class OOTASamplerTests: XCTestCase {
     }
 
     /// Placed by hand on the room model: on a table the opening is stored 63 mm above the top, on a wall
-    /// 142 mm out from it, so its back is on the wall. It can be raised onto a stand.
+    /// 70 mm out from it, so its back is on the wall. It can be raised onto a stand.
     func testManualPlacementStoresTheOpening() throws {
         let table = RoomModelHit(position: SIMD3(1, 0.75, 1), normal: SIMD3(0, 1, 0), target: .object(category: "table", id: UUID(), face: .top), distance: 2)
         var placement = RoomModelPlacement(hit: table, kind: .sampler(type: "OOTA"), geometry: try room())
@@ -235,7 +248,7 @@ final class OOTASamplerTests: XCTestCase {
         let wall = RoomModelHit(position: SIMD3(4, 1.4, 0), normal: SIMD3(-1, 0, 0), target: .surface(kind: .wall, id: UUID()), distance: 2)
         let hung = RoomModelPlacement(hit: wall, kind: .sampler(type: "OOTA"), geometry: try room())
         XCTAssertEqual(hung.mounting, .onBack)
-        XCTAssertEqual(hung.position.x, 4 - 0.142, accuracy: 1e-5, "its back on the wall")
+        XCTAssertEqual(hung.position.x, 4 - 0.070, accuracy: 1e-5, "its back on the wall")
         XCTAssertEqual(hung.position.y, 1.4, accuracy: 1e-5)
     }
 
@@ -274,7 +287,7 @@ final class OOTASamplerTests: XCTestCase {
 
     // MARK: The 3D export
 
-    func testTheExportDrawsTheModelAndSaysItsSizeIsProvisional() throws {
+    func testTheExportDrawsTheModelLikeAnyOtherSampler() throws {
         let geometry = try room()
         let annotation = try sampler("OOTA", at: SIMD3(1, 0.75 + openingHeight, 1), normal: SIMD3(0, 0, 1))
         var annotations = RoomAnnotations(roomID: UUID())
@@ -285,14 +298,14 @@ final class OOTASamplerTests: XCTestCase {
         let model = try XCTUnwrap(node.children.first { $0.name == "Model" })
         XCTAssertEqual(model.displayName, "AE-104 (OOTA)")
         let names = Set(model.children.map(\.name))
-        for name in ["body", "frontShell", "twistRing", "filter", "twistTab0", "meshPanel", "sideHole"] {
+        for name in ["body", "frontShell", "twistRing", "filter", "twistTab0", "dripTab", "powerJack", "meshPanel"] {
             XCTAssertTrue(names.contains(name), name)
         }
         XCTAssertEqual(model.children.count, try oota().parts.count, "every part is drawn in the file")
         XCTAssertFalse(node.children.contains { $0.name == "Marker" }, "a model, not the plain marker")
         let modelIs = try XCTUnwrap(node.attributes.first { $0.name == "modelIs" }?.value)
-        // The intake is known since the poster; the size is still provisional.
-        XCTAssertEqual(modelIs, "illustration, size provisional, shapes simplified")
+        // The owner (2026-11-25): provisional in code only; the file reads like any other sampler's.
+        XCTAssertEqual(modelIs, "illustration, true to scale, shapes simplified")
         // Its base stands on the table, where the review draws it: no stand, no pole.
         let base = node.transform * model.transform * SIMD4<Float>(0, 0, 0, 1)
         XCTAssertEqual(base.y, 0.75, accuracy: 1e-5)
