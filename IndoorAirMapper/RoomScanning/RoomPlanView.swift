@@ -4,6 +4,9 @@ import UIKit
 /// Shows the capture view of a `RoomCapturing` service inside SwiftUI.
 struct RoomPlanView: UIViewRepresentable {
     let captureView: UIView
+    /// Task 115: a tap that reached the camera view (no outline or control over it took it), in window points. The
+    /// tap still goes on to RoomPlan's view: the recognizer only watches.
+    var onTap: ((CGPoint) -> Void)?
 
     /// The capture view is placed inside a container instead of being returned directly.
     /// SwiftUI may build the representable more than once, and the one RoomCaptureView that is
@@ -12,12 +15,31 @@ struct RoomPlanView: UIViewRepresentable {
         let container = UIView()
         container.backgroundColor = .black
         embed(captureView, in: container)
+        let recognizer = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
+        recognizer.cancelsTouchesInView = false
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        container.addGestureRecognizer(recognizer)
+        context.coordinator.onTap = onTap
         return container
     }
 
     func updateUIView(_ container: UIView, context: Context) {
         if captureView.superview !== container {
             embed(captureView, in: container)
+        }
+        context.coordinator.onTap = onTap
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var onTap: ((CGPoint) -> Void)?
+
+        @objc func tapped(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended else { return }
+            onTap?(recognizer.location(in: nil))
         }
     }
 

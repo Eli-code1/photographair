@@ -11,6 +11,9 @@ import UIKit
 /// Task 66: a tap is stored at once as a mark in the room's files (`HVACScanMarkStore`), so the
 /// list after the scan opens with "Marked during the scan". The vent itself is saved there, with
 /// its type, through the candidate review's checks (the stored alignment result, task 10).
+///
+/// Task 115: taps again and again on one spot of the camera view where no outline is bring up the outline of the
+/// candidate the scan keeps hidden there (`ScanTapBringUpRule`), drawn as a found vent is, so one more tap keeps it.
 @MainActor
 @Observable
 final class ScanVentHighlights {
@@ -18,6 +21,8 @@ final class ScanVentHighlights {
     private(set) var markedIDs: [UUID] = []
     /// Design A (review D, change 22): the outline whose small type chooser is open, at most one.
     private(set) var chooserID: UUID?
+    /// Task 115: the hidden candidates whose outline repeated taps brought up in this capture.
+    private(set) var broughtUpIDs: Set<UUID> = []
     /// Task b107: the callout beside the first box, once on this iPad. A tap on any box or its X ends it.
     let hint = VentBoxHintModel()
     @ObservationIgnored private let sessionManager: ARSessionManager
@@ -30,6 +35,11 @@ final class ScanVentHighlights {
     @ObservationIgnored private var lastScan: (candidates: [HVACCandidate], context: RoomSpatialContext) = ([], RoomSpatialContext())
     /// The size of the overlay, which covers RoomPlan's capture view exactly.
     @ObservationIgnored var viewportSize: CGSize = .zero
+    /// Task 115: where the overlay sits on the screen, in global points, so a tap the camera view saw lands on it.
+    @ObservationIgnored var layerOrigin: CGPoint = .zero
+    /// Task 115: the camera of the newest refresh, and the taps where no outline is, kept for the next one.
+    @ObservationIgnored private var lastCamera: ViewCamera?
+    @ObservationIgnored private var offOutlineTaps: [ScanTap] = []
     /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
     private static let refreshInterval: Duration = .milliseconds(66)
     /// The near and far planes only shape the projection matrix; the field of view comes from it.
@@ -63,6 +73,9 @@ final class ScanVentHighlights {
         guard task == nil else { return }
         markedIDs = []
         chooserID = nil
+        broughtUpIDs = []
+        offOutlineTaps = []
+        lastCamera = nil
         #if DEBUG
         dismissCount = 0
         chooserCount = 0
@@ -82,6 +95,8 @@ final class ScanVentHighlights {
         task = nil
         highlights = []
         chooserID = nil
+        offOutlineTaps = []
+        lastCamera = nil
         #if DEBUG
         if Self.running === self { Self.running = nil }
         #endif
@@ -128,6 +143,7 @@ final class ScanVentHighlights {
         hint.outlineTouched()
         guard let candidate = lastScan.candidates.first(where: { $0.id == id }) else { return }
         markedIDs.removeAll { $0 == id }
+        broughtUpIDs.remove(id)
         highlights.removeAll { $0.candidateID == id }
         chooserID = ScanTypeChooserRule.stillOpen(chooserID, shown: highlights.map(\.candidateID))
         #if DEBUG
@@ -140,6 +156,36 @@ final class ScanVentHighlights {
         }
     }
 
+    /// Task 115: a tap on the camera view where no outline, X or chooser is (the camera view underneath saw it), in
+    /// global points. Taps again and again on one spot bring up the hidden candidate there; with nothing there, nothing
+    /// changes on the screen. A tap on an outline never comes here: the outline takes it (`tap`).
+    func tapOffOutline(atGlobal point: CGPoint) {
+        guard task != nil, let camera = lastCamera else { return }
+        let local = SIMD2(Float(point.x - layerOrigin.x), Float(point.y - layerOrigin.y))
+        guard local.x >= 0, local.y >= 0, local.x <= camera.viewportSize.x, local.y <= camera.viewportSize.y else { return }
+        // Where the tap lands in the room, so taps on one spot count together when the iPad turned between them. A
+        // raycast reads the session; it changes nothing in it.
+        let roomPoint = camera.ray(through: local).flatMap { ray in
+            try? pipeline.raycaster.candidateRaycast(origin: ray.origin, direction: ray.direction).get().position
+        }
+        let room = roomID()
+        let outlined = Set(highlights.map(\.candidateID))
+        let hidden = pipeline.hiddenScanCandidates(for: room, outlined: outlined)
+        let options = ScanTapBringUpRule.options(candidates: hidden, camera: camera, excluding: outlined)
+        let outcome = ScanTapBringUpRule.after(
+            ScanTap(time: ProcessInfo.processInfo.systemUptime, screenPoint: local, roomPoint: roomPoint), earlier: offOutlineTaps, options: options
+        )
+        offOutlineTaps = outcome.taps
+        if let id = outcome.broughtUp, let candidate = hidden.first(where: { $0.id == id }) {
+            broughtUpIDs.insert(id)
+            pipeline.bringUpByTaps(id, roomID: room)
+            AppLog.record("hvac", ScanTapBringUpRule.recorderLine(candidate, taps: outcome.repeatedTaps))
+            refresh()
+        } else if outcome.repeatedTaps == ScanTapBringUpConstants.tapsNeeded {
+            AppLog.record("hvac", ScanTapBringUpRule.nothingThereLine(taps: outcome.repeatedTaps))
+        }
+    }
+
     /// The camera of the view on screen from the newest frame. The frame is used only here.
     /// Through `currentFrameWhileRunning` (rule 8a): a camera that stalls gives no outlines, not
     /// outlines frozen on an old pose (review A, M7).
@@ -147,10 +193,10 @@ final class ScanVentHighlights {
         guard viewportSize.width > 0, viewportSize.height > 0,
               let frame = sessionManager.currentFrameWhileRunning,
               let orientation = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.interfaceOrientation }).first
-        else { return }
+        else { lastCamera = nil; return }
         let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: viewportSize, zNear: Self.projectionNearMeters, zFar: Self.projectionFarMeters)
         let yScale = projection.columns.1.y
-        guard yScale.isFinite, yScale > 0 else { return }
+        guard yScale.isFinite, yScale > 0 else { lastCamera = nil; return }
         let camera = ViewCamera(
             cameraToWorld: frame.camera.viewMatrix(for: orientation).inverse,
             verticalFOVRadians: 2 * atan(1 / yScale),
@@ -158,9 +204,12 @@ final class ScanVentHighlights {
         )
         // Task 56: of the candidates task 36 offers, those the app is sure of, and since task 58
         // the likely ones after them.
-        let scan = pipeline.scanCandidates(for: roomID())
+        lastCamera = camera
+        let scan = pipeline.scanCandidates(for: roomID(), including: broughtUpIDs)
         lastScan = scan
-        let next = VentHighlightPlanner.scanHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
+        let next = VentHighlightPlanner.scanHighlights(
+            candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs, broughtUp: broughtUpIDs
+        )
         if next != highlights {
             highlights = next
             chooserID = ScanTypeChooserRule.stillOpen(chooserID, shown: next.map(\.candidateID))
@@ -206,9 +255,11 @@ struct ScanVentHighlightLayer: View {
                 }
                 .onAppear {
                     highlights.viewportSize = geometry.size
+                    highlights.layerOrigin = origin
                     highlights.start()
                 }
                 .onChange(of: geometry.size) { _, size in highlights.viewportSize = size }
+                .onChange(of: origin) { _, newOrigin in highlights.layerOrigin = newOrigin }
                 .onDisappear { highlights.stop() }
         }
         .ignoresSafeArea()
