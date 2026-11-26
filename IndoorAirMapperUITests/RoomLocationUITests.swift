@@ -50,8 +50,10 @@ final class RoomLocationUITests: XCTestCase {
     }
 
     private func finishScan(in app: XCUIApplication) {
+        // Task 109: no minimum time, so Finish Room is on as soon as the stand-in capture runs (it used to wait 12 s).
+        // A tap this early can ask about the walls and the floor; the test answers Finish Anyway.
         let finish = element("scan.finishButton", in: app)
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: finish, timeout: 20))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: finish, timeout: 8))
         finish.tap()
         let finishAnyway = element("scan.finishQuestion.finishAnyway", in: app)
         if finishAnyway.waitUntilExists(timeout: 4) { finishAnyway.tap() }
