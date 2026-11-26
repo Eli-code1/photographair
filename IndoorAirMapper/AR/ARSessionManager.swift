@@ -781,6 +781,11 @@ final class ARSessionManager {
         comeBackMeasures.corners = use
     }
 
+    /// Task 110: what the come back's check decided about putting the frame back, for the measures.
+    func comeBackDecided(_ decision: ComeBackCorrection.Decision) {
+        comeBackMeasures.decided(decision)
+    }
+
     /// Seconds since the session was started from the map, nil without a visit.
     var comeBackSeconds: TimeInterval? {
         comeBackStartedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
