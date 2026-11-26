@@ -154,9 +154,9 @@ final class CornerLineUpTests: XCTestCase {
     }
 
     func testTheOfferComesAbout15SecondsIntoAComeBack() {
-        XCTAssertFalse(CornerLineUpTexts.isOffered(secondsSinceStart: 14.9, roomFound: false))
-        XCTAssertTrue(CornerLineUpTexts.isOffered(secondsSinceStart: 15, roomFound: false))
-        XCTAssertFalse(CornerLineUpTexts.isOffered(secondsSinceStart: 40, roomFound: true))
+        XCTAssertFalse(CornerLineUpTexts.isOffered(secondsSinceStart: 14.9, roomFound: false, mapIsBeingRead: false))
+        XCTAssertTrue(CornerLineUpTexts.isOffered(secondsSinceStart: 15, roomFound: false, mapIsBeingRead: false))
+        XCTAssertFalse(CornerLineUpTexts.isOffered(secondsSinceStart: 40, roomFound: true, mapIsBeingRead: false))
     }
 }
 

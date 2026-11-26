@@ -221,8 +221,15 @@ public enum CornerLineUpTexts {
     /// About 15 s after a come back starts without the room found (the review).
     public static let offerAfterSeconds: TimeInterval = 15
 
-    public static func isOffered(secondsSinceStart: TimeInterval, roomFound: Bool) -> Bool {
-        !roomFound && secondsSinceStart >= offerAfterSeconds
+    /// `mapIsBeingRead`: Find the Room reads the saved map before the session runs from it. No offer then, so a tap
+    /// can't start the corners' run under the map's (second review of the app side, minor 2).
+    public static func isOffered(secondsSinceStart: TimeInterval, roomFound: Bool, mapIsBeingRead: Bool) -> Bool {
+        !roomFound && !mapIsBeingRead && secondsSinceStart >= offerAfterSeconds
+    }
+
+    /// Line Up by Corners and Tap Corners Again start the corners' run only while no map read is under way.
+    public static func mayStartTheCorners(mapIsBeingRead: Bool) -> Bool {
+        !mapIsBeingRead
     }
 
     public static let offer = "Can't find the room yet? Tap two of its corners to line it up."

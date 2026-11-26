@@ -60,15 +60,10 @@ public struct FrameCorrectionLedger: Equatable, Sendable {
         owed = nil
     }
 
-    /// The check after `correction` did not confirm it, and the take-back was refused.
-    public mutating func mustTakeBack(_ correction: FrameCorrection) {
-        owed = correction
-    }
-
-    /// The same, for a correction made under `generation`. Review of task 110, should-fix 1: a check that ends after a
-    /// new frame began (Find the Room during its sleep) never makes its correction owed in the new frame, since the run
-    /// that began it threw that correction away; taking it back there would move a frame it never moved. Returns
-    /// whether it is owed.
+    /// The check after `correction` (made under `generation`) did not confirm it, and the take-back was refused.
+    /// Review of task 110, should-fix 1: a check that ends after a new frame began (Find the Room during its sleep)
+    /// never makes its correction owed in the new frame, since the run that began it threw that correction away;
+    /// taking it back there would move a frame it never moved. Returns whether it is owed.
     @discardableResult
     public mutating func mustTakeBack(_ correction: FrameCorrection, madeInGeneration: Int) -> Bool {
         guard isOfTheFrame(madeInGeneration) else { return false }
