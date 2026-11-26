@@ -18,7 +18,10 @@ import simd
 /// counter round it), or, with nothing higher yet, when it lies under the box top and some of the green lies away
 /// from the sink (second review m-new-1: so a counter under a box drawn too tall, all of whose green lies by the sink,
 /// is still the counter). A lower level that a higher one lies round on two opposite sides is a hole in the top, the
-/// basin of a sink the scan didn't find, and is left out too.
+/// basin of a sink the scan didn't find, and is left out too. A glass table over a shelf (second review m-new-3): the
+/// LiDAR reads through the glass, so on a table whose every level lies `glassMeters` or more under the box top while
+/// `seenThroughLooks` looks went through to the floor, the green stays on the box (a box drawn too tall over a desk
+/// that reads everywhere still goes down onto the desk).
 ///
 /// The second review of task 108 (S-new-1): one box can hold two real levels (a kitchen island with a raised bar, a
 /// desk with a lower return), so the height is judged per part of the green, not per top. Each agreeing group is a
@@ -184,6 +187,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// Review M1: readings this close to a sink or a stove set into the top, seen from above, and under the box top
     /// are its basin or its burners. The scan's sink box is as rough as any box.
     public static let cutOutMarginMeters: Float = 0.1
+    /// Review m-new-3: a table whose live levels all lie this far under its box top, and whose looks went through to
+    /// the floor this often, has a glass top.
+    public static let glassMeters: Float = 0.08
+    public static let seenThroughLooks = 3
     /// Review S-new-1: how far beside a group, across it, a lower reading still counts as lying round it.
     public static let roundMarginMeters: Float = 0.05
 
@@ -222,6 +229,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var cutOuts: [CutOut]
         /// Review m-new-1: every part of this top's green lies by a sink or a stove.
         var greenIsAllByACutOut: Bool
+        /// Review m-new-3: the scan calls it a table, so its top may be glass.
+        var looksLikeATable = false
+        /// Review m-new-3: looks over its green that went through to well under it.
+        var seenThrough = 0
         var probePoints: [SIMD3<Float>]
         var apartMeters: Float
         /// The top's own x and z laid level, seen from above: "round it" is judged along these.
@@ -343,8 +354,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let allByACutOut = !cutOuts.isEmpty && (points[id] ?? []).allSatisfy { point in
                 cutOuts.contains { $0.isNear(SIMD2(point.x, point.z), margin: Self.cutOutMarginMeters) }
             }
-            return Top(objectID: id, scanTopY: y, rectangles: green, cutOuts: cutOuts, greenIsAllByACutOut: allByACutOut,
-                       probePoints: probes, apartMeters: Self.apartMeters(for: probes), axes: axes)
+            var top = Top(objectID: id, scanTopY: y, rectangles: green, cutOuts: cutOuts, greenIsAllByACutOut: allByACutOut,
+                          probePoints: probes, apartMeters: Self.apartMeters(for: probes), axes: axes)
+            top.looksLikeATable = objects.first { $0.id == id }.map { MonitorPlacementCheck.seatCategory(of: $0) == "table" } ?? false
+            return top
         }
     }
 
@@ -447,6 +460,16 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public mutating func probed(_ probe: Probe, hit: Hit?, inView: Bool, at now: TimeInterval) -> Bool {
         var changed = false
         if let hit { changed = read(hit.position, normal: hit.normal, from: .probe) }
+        // Review m-new-3: the look went through the top to well under it (a glass top).
+        if let hit, let index = tops.firstIndex(where: { $0.objectID == probe.objectID }),
+           hit.position.y < tops[index].scanTopY - Self.searchMeters {
+            tops[index].seenThrough += 1
+            if tops[index].seenThrough == Self.seenThroughLooks {
+                let before = tops[index].state
+                (tops[index].state, tops[index].levels, tops[index].stale) = judged(tops[index])
+                changed = changed || before != tops[index].state
+            }
+        }
         return probeLooked(probe, inView: inView, at: now) || changed
     }
 
@@ -506,6 +529,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public mutating func startAgain() {
         for index in tops.indices {
             tops[index].readings = []
+            tops[index].seenThrough = 0
             tops[index].stale += tops[index].levels
             tops[index].levels = []
             tops[index].looks = 0
@@ -631,6 +655,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         // A level of the old position stays until a new level is read near it.
         let stale = top.stale.filter { old in
             !levels.contains { level in level.places.contains { place in old.places.contains { simd_distance($0, place) < Self.apartMeters } } }
+        }
+        // Review m-new-3: a glass table over a shelf.
+        if top.looksLikeATable, top.seenThrough >= Self.seenThroughLooks,
+           levels.allSatisfy({ $0.y <= top.scanTopY - Self.glassMeters }) {
+            return (.onTheBox(y: top.scanTopY), [], [])
         }
         let allowed = levels.filter { $0.refusal == nil }
         let main = (allowed.isEmpty ? levels : allowed).min { abs($0.y - top.scanTopY) < abs($1.y - top.scanTopY) }!
