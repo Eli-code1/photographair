@@ -134,7 +134,7 @@ struct HVACCandidateReviewView: View {
                         markedSection(group.marked, model)
                     }
                     if model.list.isEmpty {
-                        emptyState
+                        emptyState(model)
                     } else {
                         candidateSections(group.rest, model)
                     }
@@ -146,6 +146,9 @@ struct HVACCandidateReviewView: View {
                 if model.state == .failed || !model.list.isEmpty {
                     Section {
                         Button(HVACCandidateText.addMissedFeature, systemImage: "plus") { addManually() }
+                            // Review of task 103 (minor 8): Add a Vent replaces this screen with Review in 3D, which
+                            // loads the room's vents itself, so it waits until a Vent or Not a Vent answer is saved.
+                            .disabled(model.savingCandidateID != nil)
                             .accessibilityIdentifier("hvacReview.addMissedFeatureButton")
                     }
                 }
@@ -157,7 +160,7 @@ struct HVACCandidateReviewView: View {
 
     /// Spec §139: a normal state, not an error. The words on the background, only the button in white.
     @ViewBuilder
-    private var emptyState: some View {
+    private func emptyState(_ model: HVACCandidateReviewModel) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(HVACCandidateText.emptyTitle).font(.headline)
@@ -169,6 +172,8 @@ struct HVACCandidateReviewView: View {
         }
         Section {
             Button(HVACCandidateText.addFeature) { addManually() }
+                // Review of task 103 (minor 8): not while an answer is still being saved, as above.
+                .disabled(model.savingCandidateID != nil)
                 .accessibilityIdentifier("hvacReview.addFeatureButton")
         }
     }

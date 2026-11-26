@@ -66,6 +66,10 @@ struct RoomReviewView: View {
             if startsAddingVent, reviewModel.canPlaceOnModel {
                 reviewModel.beginPlacement(.hvac(VentAirAnswerRule.typeBeforeAiming(.cannotTell)))
                 AppLog.record("hvac", "review opened to add a vent from possible vents room=\(roomID.uuidString)")
+            } else if startsAddingVent {
+                // Review of task 103 (minor 9): the flight recorder says why no placing began (the room's scan file
+                // couldn't be read, so there is no model to place on).
+                AppLog.record("hvac", "review opened to add a vent from possible vents but the room model can't be placed on room=\(roomID.uuidString)")
             }
             sensors = await roomSensors()
         }
