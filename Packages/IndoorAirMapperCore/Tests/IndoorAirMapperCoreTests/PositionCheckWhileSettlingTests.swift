@@ -84,6 +84,33 @@ final class PositionCheckWhileSettlingTests: XCTestCase {
         XCTAssertEqual(attempt.outcome(of: aligned(), at: 20 + FrameVerificationRules.longestAttemptSeconds, poseSettled: false), .brokenOff)
     }
 
+    /// Review S4: a dim room where tracking flips between normal and limited for the 10 s the check waits for the
+    /// pose to settle, and the last look before the time is up finds it limited. Afterwards the check samples anyway,
+    /// as it did before task 108, so it never ends as "no depth" only because of the timeout.
+    func testTrackingLimitedAtTheSettleTimeoutStillLetsTheCheckSample() {
+        var attempt = FrameVerificationAttempt(at: 20, stamp: stamp)
+        var time = 20.0
+        while time < 30 - 1e-9 {
+            let limited = Int((time - 20) / 0.5) % 2 == 1
+            attempt.poseSteady(since: limited ? nil : time - 0.2, at: time)
+            attempt.add(batch(10), at: time, stamp: stamp)
+            time += 0.5
+        }
+        attempt.poseSteady(since: nil, at: 29.9)
+        attempt.add(batch(10), at: 29.9, stamp: stamp)
+        XCTAssertTrue(attempt.samples.isEmpty, "limited at the last look")
+        // The pose did not settle in its 10 s: the check stops following the steady run and decides on what it sees.
+        attempt.stopsFollowingTheSteadyRun(at: 30)
+        time = 30.25
+        while time < 32 - 1e-9 {
+            attempt.add(batch(10), at: time, stamp: stamp)
+            time += 0.25
+        }
+        XCTAssertGreaterThan(attempt.framesWithDepth, 0)
+        XCTAssertFalse(attempt.samples.isEmpty, "the samples after the timeout count")
+        XCTAssertEqual(attempt.outcome(of: aligned(), at: 31.75, poseSettled: true), .passed)
+    }
+
     func testTheSequenceChecksAtOnceAndTheCheckWaitsForTheSettle() {
         XCTAssertTrue(PositionCheckSequence.samplesWhileThePoseSettles)
         XCTAssertEqual(PositionCheckSequence.step(found: true, settled: false, checksRun: 0, lastOutcome: nil), .check)

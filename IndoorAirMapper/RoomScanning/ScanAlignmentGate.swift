@@ -139,6 +139,9 @@ struct ScanAlignmentGate {
                 if now - settleStarted >= PoseSettling.longestWaitSeconds {
                     AppLog.record("ar", "pose did not settle within \(Int(PoseSettling.longestWaitSeconds)) s, the check decides anyway \(sessionManager.sessionDescription)")
                     waitsToSettle = false
+                    // Review S4: from now on it samples whatever tracking says, as before task 108, so a last look
+                    // with tracking not normal doesn't leave it without a sample for the rest of the attempt.
+                    attempt.stopsFollowingTheSteadyRun(at: now)
                 } else if !saidItSettles {
                     saidItSettles = true
                     AppLog.record("ar", "position check samples while the pose settles \(sessionManager.sessionDescription)")

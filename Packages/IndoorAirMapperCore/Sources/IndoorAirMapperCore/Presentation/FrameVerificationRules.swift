@@ -235,6 +235,18 @@ public struct FrameVerificationAttempt: Sendable {
         startedAt = max(startedAt, since ?? time)
     }
 
+    /// Review S4 of task 108: the pose did not settle within `PoseSettling.longestWaitSeconds`, so the check no longer
+    /// follows the steady run and samples whatever tracking says, as it did before task 108. When the last look found
+    /// tracking not normal, nothing was kept, and the attempt's time counts from now, as after a wait to settle.
+    public mutating func stopsFollowingTheSteadyRun(at time: TimeInterval) {
+        guard followsTheSteadyRun else { return }
+        followsTheSteadyRun = false
+        if steadyRunBegan == nil, samples.isEmpty, framesWithDepth == 0, pendingCorrection == nil {
+            startedAt = max(startedAt, time)
+        }
+        steadyRunBegan = nil
+    }
+
     public mutating func add(_ batch: DepthSampleBatch, at time: TimeInterval, stamp current: FrameStamp) {
         // Task 108: nothing counts while tracking is not normal.
         if followsTheSteadyRun, steadyRunBegan == nil { return }
