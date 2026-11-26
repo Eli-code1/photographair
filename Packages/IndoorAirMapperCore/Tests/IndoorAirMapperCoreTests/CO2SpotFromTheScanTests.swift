@@ -125,4 +125,40 @@ final class CO2SpotFromTheScanTests: XCTestCase {
         try Data("not json".utf8).write(to: directory.appendingPathComponent(CO2SensorSpotFromTheScan.fileName))
         XCTAssertNil(CO2SensorSpotFromTheScan.load(from: directory))
     }
+
+    // MARK: - Review of task 111
+
+    /// Item 2: the Room Scanned screen says the spot is saved only for the scan on screen. After Scan Again the new scan
+    /// has its own time, so the line goes and the button comes back.
+    func testTheSavedLineBelongsToTheScanOnScreen() {
+        let spot = CO2SensorSpotFromTheScan(position: spotPosition, placedAt: scanAt.addingTimeInterval(40), scanCapturedAt: scanAt)
+        XCTAssertTrue(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: scanAt))
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: scanAt.addingTimeInterval(90)), "Scan Again")
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(nil, forScanCapturedAt: scanAt), "a new room after Scan as New Room has no file")
+        XCTAssertFalse(CO2ScanEndOffer.spotIsSaved(spot, forScanCapturedAt: nil))
+    }
+
+    /// Item 3 (the controller's decision): the spot placed at the end of the scan needs no camera to be used, so the
+    /// sheet shows it even where the CO2 page can't place; only Place Again needs the camera.
+    func testASpotFromTheScanIsUsedWithoutTheCameraAndOnlyPlaceAgainNeedsIt() {
+        XCTAssertTrue(CO2StartSheetPlace.showsPlaceRows(canPlaceWithCamera: false, hasSpotFromTheScan: true))
+        XCTAssertFalse(CO2StartSheetPlace.placeButtonIsOn(canPlaceWithCamera: false))
+        XCTAssertFalse(CO2StartSheetPlace.showsNeedsScanLine(canPlaceWithCamera: false, hasSpotFromTheScan: true))
+        // Without a spot, as before: nothing to choose, Not placed by itself, and the line about the scan.
+        XCTAssertFalse(CO2StartSheetPlace.showsPlaceRows(canPlaceWithCamera: false, hasSpotFromTheScan: false))
+        XCTAssertTrue(CO2StartSheetPlace.showsNeedsScanLine(canPlaceWithCamera: false, hasSpotFromTheScan: false))
+        // Where the camera can place, everything as before.
+        XCTAssertTrue(CO2StartSheetPlace.showsPlaceRows(canPlaceWithCamera: true, hasSpotFromTheScan: false))
+        XCTAssertTrue(CO2StartSheetPlace.placeButtonIsOn(canPlaceWithCamera: true))
+        XCTAssertFalse(CO2StartSheetPlace.showsNeedsScanLine(canPlaceWithCamera: true, hasSpotFromTheScan: true))
+    }
+
+    /// Item 3: the sheet takes a spot that arrives a moment late over the Not placed it chose by itself (no camera),
+    /// never over a choice the person made.
+    func testALateSpotReplacesOnlyTheSheetsOwnNotPlaced() {
+        XCTAssertTrue(CO2StartSheetPlace.takesTheSpot(current: .undecided, choiceIsTheSheets: false))
+        XCTAssertTrue(CO2StartSheetPlace.takesTheSpot(current: .notPlaced, choiceIsTheSheets: true))
+        XCTAssertFalse(CO2StartSheetPlace.takesTheSpot(current: .notPlaced, choiceIsTheSheets: false))
+        XCTAssertFalse(CO2StartSheetPlace.takesTheSpot(current: .placed(CodableVector3(x: 1, y: 1, z: 1)), choiceIsTheSheets: false))
+    }
 }
