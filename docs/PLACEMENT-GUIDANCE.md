@@ -419,7 +419,7 @@ The design is co2-placement-ar-design.md in the task folder. Leading with the ro
 |---|---|---|
 | Spots being worked out | nothing yet | "Finding the best spot" |
 | Far (until 1.6 m from the spot) | chevrons on the real floor (the floor the scan's check found, or read under the iPad) along a walking path round furniture and through doors, a green pin 45 cm over the spot | an arrow at the screen's edge while the spot is off the screen (below Done, above the panel), "Go to the green spot", the plain cross |
-| Close (until past 2.0 m again) | a ring on the real top round the spot that closes as you come nearer, a see-through sensor at its true size where the aim meets a level surface (on the spot while it meets none) | "Set the sensor on the green" ("Set it on something table high here" for a spot on the floor) |
+| Close (until past 2.0 m again) | a ring on the real top round the spot that closes as you come nearer while no sensor stands there, the sensor at its true size where the aim meets a level surface (on the spot while it meets none) | "Set the sensor on the green" ("Set it on something table high here" for a spot on the floor) |
 | Aim rested on the green | the see-through sensor at the aim, green when all of it is on green, grey otherwise | the check mark, no line |
 | Near another spot | the aim is judged there too; standing still within 1.6 m of it with the aim resting half a second on its green makes it the spot (walking past keeps the spot) | the check mark |
 | Placed | the see-through sensor turns white for half a second | then the CO2 page |
@@ -432,6 +432,32 @@ Eli's two open questions are one line each there: Another Spot goes to the next 
 Another Spot never undone by an aim still on the old spot, shown only when it goes somewhere), `SensorSpotWaySearch`
 (no search again from where no way was found), `GuideFloor` (the floor the strip lies on). A room with no spot at all
 says "Set the sensor on a table or shelf, then tap Place Here".
+
+### Task 116: steady arrows, a big arrow to turn by, the sensor as it is, and nothing off the edge
+
+The owner tried build 99: "the chevron arrows, while cool, seem to be kind of flaky ... so they don't like cut
+themselves off, and can understand contextually how to get around in a space"; "there's like a green circle in the
+thing. I don't understand what that is. And then in like under the circle, it's like transparent"; no green spot
+hanging off the table; and "something bigger that really clues someone in, like this is, you need to look this way".
+His flight log showed the way made again every second with a new length and new corners, and ways of 0.08 and 0.20 m.
+
+| What | Build 99 | Task 116 |
+|---|---|---|
+| Where the way starts | the nearest free floor, up to 1 m from a person by a wall or a table, so the person stood off it | the person's feet, then on from the nearest free floor |
+| When it is made again | 0.5 m off it, every second | only once the person is more than 0.8 m off it (`routeLeaveMeters`) or it no longer leads through free floor; a search that finds nothing (by the spot, boxed in) keeps the old way |
+| Room round furniture and walls | 0.25 m from furniture, 0.2 m from walls, the straightened line hugging both | the same limits, and with space to spare it keeps 0.45 m from furniture and 0.4 m from walls (each metre closer costs up to 4 times more), so it rounds a table and a corner and passes the middle of a door; a short cut never trades that room for a few centimetres |
+| Where it ends | 0.5 m before the spot's table | 0.35 m before it, where an arm reaches the spot |
+| Where the strip starts | 0.8 m along, so a 1.2 m way showed one chevron or two | 0.4 m along, at least 0.9 m drawn while that much is left, never behind the person, always on to the way's end (`GuideRibbon.startMeters`) |
+| Hidden by real things | the strip lay 2 cm over the floor and the live mesh, a rug or a chair could hide parts of it | the same strip, plus a faint copy at 0.3 that real things don't hide, so it never looks cut off and its way on through a door shows |
+| Turned away | the small arrow at the edge only | when neither the drawn strip nor the spot are on the screen for 0.6 s, a big arrow (88 pt, twice the small one) at the edge on the side to turn to, with "The arrows are this way" (toward 1 m along the strip) or, up close or with no strip, "The spot is this way"; it grows into place once (not with Reduce Motion) and fades out the moment the arrows or the spot come into view (`CO2GuideTurnCue`) |
+| At the spot | a green ring round a see-through box | the ring shows only while no sensor stands there (`GuideRing.isShown`); the sensor is a 90 percent solid body, shaded per face and tinted green on the green, grey off it, with a dark solid screen on its front (`SensorGhost.bodyOpacity`, `screenBrightness`), fully solid with Reduce Transparency, white once placed |
+| The green near an edge | right up to the box's edge, so the sensor on its last row hung 1 cm over | 5 cm in from the box's edge (`MonitorPlacementSpots.edgeMarginMeters`, half the sensor plus its 1.5 cm), so the sensor anywhere on the green lies on the top; the marked square too |
+| The real edge | the green nearest a look that saw the floor wasn't drawn | a part of the green is drawn only while it lies 10 cm nearer to a reading of the top than to a look that saw through (`realEdgeMarginMeters`), and the spot the guide leads to moves in to where the whole sensor lies on drawn green (`MonitorPlacementTarget.footing`); a spot with no such place is left for the next |
+
+All numbers are about people and the sensor, not tuned to any room; the tests use made-up rooms (a table between the
+person and the spot, an L-shaped room, a doorway, the person walking along the way, a desk whose box reaches past its
+back edge). What only the iPad can show: how the faint copy looks through a real wall and over a rug, and how the
+big arrow feels while turning.
 
 ## Changes
 
