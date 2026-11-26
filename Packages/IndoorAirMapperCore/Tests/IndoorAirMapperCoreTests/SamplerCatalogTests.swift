@@ -45,9 +45,8 @@ final class SamplerCatalogTests: XCTestCase {
 
     // MARK: Geometry
 
-    /// A model whose intake is not confirmed yet (the OOTA, task 105) has no intake part; its own test says so.
     func testExactlyOneIntakePartContainingTheIntakePoint() {
-        for description in known where !description.measurementsAreProvisional {
+        for description in known {
             let intakes = description.parts.filter(\.isIntake)
             XCTAssertEqual(intakes.count, 1, description.displayName)
             guard let intake = intakes.first else { continue }
@@ -385,7 +384,8 @@ final class SamplerCatalogTests: XCTestCase {
     /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense body height
     /// is the listing's overall height less an estimated head and feet. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
-        let sourced: Set<String> = ["apollo.body"]
+        // The OOTA's filter: the exposed diameter on Ari's research day poster (task 105).
+        let sourced: Set<String> = ["apollo.body", "oota.filter"]
         for description in known {
             for part in description.parts {
                 let key = "\(description.kind.rawValue).\(part.name)"
