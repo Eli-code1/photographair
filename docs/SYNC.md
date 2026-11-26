@@ -431,8 +431,8 @@ older "send" is treated as nobody's tap. Eli's choice for those ("Ask again"): r
 or before (no `chosenByThePerson`), a "send" the checks don't back up (a person or text found, or a check missing) becomes
 undecided, so the picture shows again on Review Pictures with its check marks on and the person decides once more. A
 "send" both checks back up stands, a "stays" is never undone, and the change is saved with the book's next write. A
-picture that already went stays at the lab: the app can't delete there. The 6 files of room Eli3 and their Pictures rows are already at the lab and need
-deleting there by hand: the app's key can't delete.
+picture that already went stays at the lab: the app can't delete there. Pictures an early test room sent before this rule, and their Pictures rows, are already at the lab
+and need deleting there by hand: the app's key can't delete.
 
 The first load is faster too: the people model runs on the iPad's graphics chip (`PersonDetectorModel.computeUnits`,
 `.cpuAndGPU`), not the Neural Engine. Measured on the Mac with a fresh copy of the model for each load (buildq
