@@ -364,6 +364,13 @@ struct AnnotateARView: UIViewRepresentable {
         /// the aim (task 104's guide moves its see-through sensor with it).
         func syncSensorZones(shown: Bool) {
             let zones = shown ? model.sensorZones : nil
+            // Review m3 of task 108: a live top found or moved remakes only its own fill and outline.
+            if let zones, let rendered = renderedSensorZones, zones != rendered, let root = sensorZoneRoot {
+                renderedSensorZones = zones
+                let made = SensorZoneRenderer.update(root, from: rendered, to: zones)
+                AppLog.record("annotate", "sensor spots redrawn made=\(made) planes=\(root.children.filter { $0.name.hasPrefix(SensorZoneRenderer.spotPrefix) }.count)")
+                return
+            }
             if zones != renderedSensorZones {
                 renderedSensorZones = zones
                 sensorZoneRoot?.removeFromParent()

@@ -34,23 +34,57 @@ enum SensorZoneRenderer {
     static func root(for zones: MonitorPlacementZones) -> Entity {
         let root = Entity()
         root.name = rootName
-        let materials: [any RealityKit.Material] = [material(opacity: softOpacity), material(opacity: strongOpacity)]
-        for drawing in zones.spots.drawings {
-            guard let mesh = mesh(for: drawing) else { continue }
-            let entity = ModelEntity(mesh: mesh, materials: materials)
-            entity.name = spotPrefix + (drawing.objectID?.uuidString ?? "floor")
-            root.addChild(entity)
-        }
-        if let dashes = dashTexture {
-            for (index, outline) in zones.spots.outlineDrawings.enumerated() {
-                guard let mesh = mesh(for: outline) else { continue }
-                let opacity = outline.isBest ? outlineBestOpacity : outlineOtherOpacity
-                let entity = ModelEntity(mesh: mesh, materials: [outlineMaterial(opacity: opacity, dashes: dashes)])
-                entity.name = outlineName(index: index, objectID: outline.objectID)
-                root.addChild(entity)
-            }
+        for (name, piece) in pieces(of: zones) {
+            if let entity = entity(for: piece, named: name) { root.addChild(entity) }
         }
         return root
+    }
+
+    /// Review m3 of task 108: the green moves onto each live top as the iPad measures it. Only the entities whose
+    /// drawing changed are made again; the others, and the dashes' run, stay as they are. Returns how many were made.
+    @discardableResult
+    static func update(_ root: Entity, from old: MonitorPlacementZones, to new: MonitorPlacementZones) -> Int {
+        let before = Dictionary(pieces(of: old), uniquingKeysWith: { first, _ in first })
+        let after = pieces(of: new)
+        let afterByName = Dictionary(after, uniquingKeysWith: { first, _ in first })
+        for child in Array(root.children) where afterByName[child.name] == nil || afterByName[child.name] != before[child.name] {
+            child.removeFromParent()
+        }
+        var made = 0
+        for (name, piece) in after where before[name] != piece || root.children.first(where: { $0.name == name }) == nil {
+            guard let entity = entity(for: piece, named: name) else { continue }
+            root.addChild(entity)
+            made += 1
+        }
+        return made
+    }
+
+    /// One drawn piece: a top's fill or one outline.
+    private enum Piece: Equatable {
+        case fill(MonitorSpotDrawing)
+        case outline(MonitorSpotOutlineDrawing)
+    }
+
+    private static func pieces(of zones: MonitorPlacementZones) -> [(String, Piece)] {
+        let fills = zones.spots.drawings.map { (spotPrefix + ($0.objectID?.uuidString ?? "floor"), Piece.fill($0)) }
+        let outlines = zones.spots.outlineDrawings.enumerated().map { (outlineName(index: $0.offset, objectID: $0.element.objectID), Piece.outline($0.element)) }
+        return fills + outlines
+    }
+
+    private static func entity(for piece: Piece, named name: String) -> Entity? {
+        switch piece {
+        case .fill(let drawing):
+            guard let mesh = mesh(for: drawing) else { return nil }
+            let entity = ModelEntity(mesh: mesh, materials: [material(opacity: softOpacity), material(opacity: strongOpacity)])
+            entity.name = name
+            return entity
+        case .outline(let outline):
+            guard let dashes = dashTexture, let mesh = mesh(for: outline) else { return nil }
+            let opacity = outline.isBest ? outlineBestOpacity : outlineOtherOpacity
+            let entity = ModelEntity(mesh: mesh, materials: [outlineMaterial(opacity: opacity, dashes: dashes)])
+            entity.name = name
+            return entity
+        }
     }
 
     /// Task b96: the outline of the `index`th patch of `MonitorPlacementSpots.outlineDrawings` (the marked spot's
