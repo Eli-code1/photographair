@@ -55,4 +55,19 @@ final class LiveTopsBasinTests: XCTestCase {
         XCTAssertEqual(live.spot(for: spot).y, counterY, accuracy: 0.004, "the counter, not the basin")
         XCTAssertEqual(live.state(of: vanity.id).drawnY ?? 0, counterY, accuracy: 0.004)
     }
+
+    func testASeventyFiveCentimetreSinkTheScanMissedInATwoMetreCounterIsAHole() throws {
+        // Fourth round SF-B: a kitchen counter, its box 9 cm under the real counter, a 75 cm sink the scan missed.
+        let counterBox = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.6, width: 2.0, depth: 0.6, height: 0.81)
+        let geometry = try LiveTopsRoom.room([counterBox])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let counterY = floorY + 0.90
+        let basinY = counterY - 0.16
+        for (x, z) in [(1.15, 0.45), (1.5, 0.7), (1.8, 0.5)] as [(Float, Float)] { live.read(SIMD3(x, basinY, z), normal: up) }
+        for (x, z) in [(0.7, 0.6), (2.3, 0.6), (1.5, 0.8)] as [(Float, Float)] { live.read(SIMD3(x, counterY, z), normal: up) }
+        var spot = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == counterBox.id })
+        spot.position = SIMD3(1.5, spot.position.y, 0.6)
+        XCTAssertEqual(live.spot(for: spot).y, counterY, accuracy: 0.004, "the counter, not 16 cm down in the sink")
+    }
 }

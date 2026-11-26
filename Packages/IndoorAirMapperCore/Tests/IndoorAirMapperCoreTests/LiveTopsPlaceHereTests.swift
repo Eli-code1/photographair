@@ -52,4 +52,34 @@ final class LiveTopsPlaceHereTests: XCTestCase {
         XCTAssertEqual(live.placeHere(onTheDesk, on: target).y, live.spot(for: target).y, accuracy: 1e-5, "the ring's height")
         XCTAssertEqual(live.spot(for: target).y, deskY, accuracy: 0.004)
     }
+
+    // MARK: - Fourth round m-A and m-B
+
+    func testPlaceHereWhileLookedForTakesAHitUnderTheBoxOnlyWhenAnotherPlaceAgrees() throws {
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.85)
+        let geometry = try LiveTopsRoom.room([table])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let box = live.spot(for: target).y
+        // A shelf under a glass top, or a bench under the box's overhang, 14 cm under the box, read only here.
+        let under = target.position - SIMD3(0, 0.14, 0)
+        XCTAssertEqual(live.placeHere(under, on: target).y, box, accuracy: 1e-5, "one hit under the box isn't the top")
+        // A desk under a box drawn too tall reads the same height 30 cm away within a second.
+        live.read(SIMD3(target.position.x + 0.3, under.y, target.position.z), normal: up)
+        XCTAssertEqual(live.state(of: table.id), .looking)
+        XCTAssertEqual(live.placeHere(under, on: target).y, under.y, accuracy: 1e-5, "two places agree: the desk")
+    }
+
+    func testPlaceHereOnAFoundTopTakesTheBookTheSensorStandsOn() throws {
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.75
+        for (x, z) in [(1.0, 1.3), (1.3, 1.7), (1.9, 1.35)] as [(Float, Float)] { live.read(SIMD3(x, deskY, z), normal: up) }
+        let book = SIMD3(target.position.x, deskY + 0.08, target.position.z)
+        XCTAssertEqual(live.placeHere(book, on: target).y, book.y, accuracy: 1e-5, "the sensor sits on the book, 8 cm over the desk")
+    }
 }

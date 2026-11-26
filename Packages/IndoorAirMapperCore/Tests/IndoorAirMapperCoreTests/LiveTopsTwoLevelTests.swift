@@ -132,4 +132,34 @@ final class LiveTopsTwoLevelTests: XCTestCase {
                        "the desk between the risers is no hole")
         XCTAssertFalse(isDrawn(live.shown(spots), at: SIMD3(1.5, riserY, 1.4)), "not floating at the risers' height")
     }
+
+    // MARK: - Fourth round SF-B and m-C
+
+    func testADeskReadAcrossOnlyFiftyCentimetresBetweenTwoRisersStaysADesk() throws {
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.87)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.75
+        let riserY = deskY + 0.12
+        for (x, z) in [(1.3, 1.62), (1.55, 1.7), (1.8, 1.6)] as [(Float, Float)] { live.read(SIMD3(x, deskY, z), normal: up) }
+        for (x, z) in [(0.97, 1.6), (1.1, 1.75), (2.0, 1.65)] as [(Float, Float)] { live.read(SIMD3(x, riserY, z), normal: up) }
+        XCTAssertEqual(live.spot(for: try target(spots, id: desk.id, at: 1.5, 1.4)).y, deskY, accuracy: 0.004,
+                       "half the risers' reach, and nothing of them in front of it or behind it: no hole")
+    }
+
+    func testAHigherLevelTakesACellOnlyWhenItsReadingIsClearlyNearer() throws {
+        // m-C: an 80 cm monitor riser across the back of a desk (kept as a level of its own), the desk read in front.
+        let desk = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let geometry = try LiveTopsRoom.room([desk])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let deskY = floorY + 0.75
+        let riserY = deskY + 0.1
+        for x: Float in [1.1, 1.5, 1.9] { live.read(SIMD3(x, riserY, 1.72), normal: up) }
+        for x: Float in [1.1, 1.5, 1.9] { live.read(SIMD3(x, deskY, 1.3), normal: up) }
+        XCTAssertEqual(live.spot(for: try target(spots, id: desk.id, at: 1.5, 1.53)).y, deskY, accuracy: 0.004,
+                       "2 cm nearer the riser's readings is no reason to float the green in front of it")
+        XCTAssertEqual(live.spot(for: try target(spots, id: desk.id, at: 1.5, 1.72)).y, riserY, accuracy: 0.004)
+    }
 }

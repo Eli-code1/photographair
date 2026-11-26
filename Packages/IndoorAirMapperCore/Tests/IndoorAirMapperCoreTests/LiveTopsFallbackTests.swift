@@ -80,4 +80,17 @@ final class LiveTopsFallbackTests: XCTestCase {
             guard case .onTheBox = live.state(of: id) else { return XCTFail("every table on its box within about 8 s, not 16") }
         }
     }
+
+    func testUpCloseWithOnlyTheFarEndOnTheScreenTheEightSecondsDoNotCount() throws {
+        // Fourth round m-E: at the near end of a long wooden table, looking at its far end; the near end is below
+        // the screen and the far points read nothing at that angle.
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 2.4, depth: 0.8, height: 0.75)
+        let geometry = try LiveTopsRoom.room([table])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let atOneEnd = SIMD3<Float>(0.1, floorY + 1.4, 1.5)
+        let onlyTheFarEnd: (SIMD3<Float>) -> Bool = { simd_distance(SIMD2($0.x, $0.z), SIMD2(atOneEnd.x, atOneEnd.z)) > 2.05 }
+        LiveTopsRoom.look(&live, from: atOneEnd, at: [], start: 0, seconds: 12, inView: onlyTheFarEnd)
+        XCTAssertEqual(live.state(of: table.id), .looking, "no look up close yet, so no fallback")
+    }
 }

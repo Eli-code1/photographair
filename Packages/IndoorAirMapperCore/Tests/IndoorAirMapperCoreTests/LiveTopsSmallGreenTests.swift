@@ -75,4 +75,23 @@ final class LiveTopsSmallGreenTests: XCTestCase {
         guard case .found(let y) = live.state(of: shelf.id) else { return XCTFail("found by the lifted ray") }
         XCTAssertEqual(y, counterY, accuracy: 1e-4)
     }
+
+    func testTheFallbackIsLiftedWhenTheSecondPlaceIsReadAfterTheEightSeconds() throws {
+        // Fourth round m-D: the narrow counter reads at one corner of the marked spot at first, the other later.
+        let shelf = try LiveTopsRoom.standing("storage", x: 1.5, z: 0.3, width: 1, depth: 0.08, height: 0.9)
+        let geometry = try LiveTopsRoom.room([shelf])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let marked = try XCTUnwrap(spots.fallback)
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let boxY = floorY + 0.9
+        let counterY = boxY + 0.09
+        let grid = MonitorSpotLiveTops.grid(on: marked.rectangle)
+        let bits = [grid[0], grid[8]].map { LiveTopsRoom.Surface(y: counterY, x: ($0.x - 0.02)...($0.x + 0.02), z: ($0.z - 0.02)...($0.z + 0.02)) }
+        let camera = SIMD3<Float>(marked.position.x, boxY + 0.8, 1.0)
+        LiveTopsRoom.look(&live, from: camera, at: [bits[0]], start: 0, seconds: 9)
+        guard case .onTheBox(let first) = live.state(of: shelf.id) else { return XCTFail("on its box after 8 s") }
+        XCTAssertEqual(first, boxY, accuracy: 0.004, "one place read so far")
+        LiveTopsRoom.look(&live, from: camera, at: bits, start: 9, seconds: 12)
+        XCTAssertEqual(live.state(of: shelf.id).drawnY ?? 0, counterY, accuracy: 0.004, "lifted once the second place reads")
+    }
 }
