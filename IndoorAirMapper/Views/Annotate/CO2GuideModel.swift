@@ -188,6 +188,8 @@ final class CO2GuideModel {
             self.wayTask = nil
             self.waySearch.ended()
             let hadOne = self.way != nil
+            // Review 2, S4: the same way again changes nothing drawn and says nothing.
+            if made == self.way { return }
             self.way = made
             self.wayRevision += 1
             self.progressMeters = made.map { $0.progress(of: self.lastPerson ?? person).meters } ?? 0

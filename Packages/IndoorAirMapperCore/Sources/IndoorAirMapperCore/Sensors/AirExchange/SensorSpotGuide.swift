@@ -582,9 +582,10 @@ private struct MinimumQueue {
 }
 
 /// Review S2 of task 104: when the guide looks for the way again. A search runs away from the main thread, one at a
-/// time. With a way, again once the person is `pathRemakeOffMeters` off it, at most once in `pathRemakeSeconds`. With
-/// no way found (a spot boxed in, gaps in the scan), not again from the same place: only once the person has moved
-/// `pathRemakeOffMeters` from where it was last tried. A new spot or room gets a new search from the start.
+/// time, at most once in `pathRemakeSeconds`. With a way, again once the person is `pathRemakeOffMeters` off it. In
+/// every case not again from the same place: only once the person has moved `pathRemakeOffMeters` from where it was
+/// last tried (review 2, S4: a way from outside starts inside the door, always more than 0.5 m from a person standing
+/// in the hall; with no way found, a spot boxed in or gaps in the scan). A new spot or room starts from the start.
 public struct SensorSpotWaySearch: Equatable, Sendable {
     public private(set) var isSearching = false
     private var triedFrom: SIMD3<Float>?
@@ -594,7 +595,9 @@ public struct SensorSpotWaySearch: Equatable, Sendable {
 
     public func shouldSearch(person: SIMD3<Float>, way: SensorSpotWay?, now: TimeInterval) -> Bool {
         guard !isSearching, SpatialMath.isFinite(person), now - triedAt >= CO2GuideConstants.pathRemakeSeconds - 1e-9 else { return false }
-        if let way { return way.progress(of: person).offMeters > CO2GuideConstants.pathRemakeOffMeters }
+        if let way, way.progress(of: person).offMeters <= CO2GuideConstants.pathRemakeOffMeters { return false }
+        // Review 2, S4: with no way, or a way that starts away from the person (inside the door while they stand in
+        // the hall), not again until the person has moved from where it was last tried.
         guard let triedFrom else { return true }
         return simd_distance(SIMD2(person.x, person.z), SIMD2(triedFrom.x, triedFrom.z)) > CO2GuideConstants.pathRemakeOffMeters
     }

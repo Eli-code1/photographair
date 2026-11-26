@@ -21,6 +21,27 @@ final class SensorSpotWaySearchTests: XCTestCase {
         XCTAssertFalse(search.shouldSearch(person: SIMD3(1.6, 1.3, 1), way: nil, now: 0.5), "at most once a second")
     }
 
+    /// Review 2, S4: a way from outside the room starts inside its door, more than 0.5 m from a person standing in
+    /// the hall, and was searched again every second while they stood there.
+    func testAWayThatStartsAwayFromAStillPersonIsSearchedOnce() {
+        var search = SensorSpotWaySearch()
+        let inTheHall = SIMD3<Float>(-1, 1.3, 0)
+        var searches = 0
+        var now: TimeInterval = 0
+        var found: SensorSpotWay?
+        while now < 5 {
+            if search.shouldSearch(person: inTheHall, way: found, now: now) {
+                searches += 1
+                search.started(from: inTheHall, at: now)
+                search.ended()
+                found = way
+            }
+            now += 1.0 / 15
+        }
+        XCTAssertEqual(searches, 1)
+        XCTAssertTrue(search.shouldSearch(person: SIMD3(-1.6, 1.3, 0), way: way, now: 6), "moved 0.6 m and still off the way")
+    }
+
     func testAWayIsSearchedAgainOnlyOnceThePersonStraysHalfAMetre() {
         var search = SensorSpotWaySearch()
         search.started(from: SIMD3(0, 1.3, 0), at: 0)
