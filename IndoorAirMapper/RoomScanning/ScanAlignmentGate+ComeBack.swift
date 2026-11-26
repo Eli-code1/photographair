@@ -17,7 +17,7 @@ extension ScanAlignmentGate {
         sessionManager.comeBackDecided(decision)
         guard let correction = decision.correction, sessionManager.putFrameBack(correction, forComeBack: true) else { return nil }
         attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
-        sessionManager.frameVerificationAsks(for: attempt.request(for: ScanAlignmentCheck.evaluate(samples: [], geometry: geometry)))
+        sessionManager.frameVerificationAsks(for: .toLookAround)
         return correction
     }
 
