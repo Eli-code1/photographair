@@ -530,6 +530,14 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return position
     }
 
+    /// Review m-new-2: where Place Here on the spot stores the sensor: the point found straight down under the spot, at
+    /// the height the see-through sensor stands at (`spot(for:)`), whether the top is found, still looked for (the
+    /// grey sensor on the box) or drawn on its box. The marked spot on the floor keeps the point as found.
+    public func placeHere(_ point: SIMD3<Float>, on target: MonitorPlacementTarget) -> SIMD3<Float> {
+        guard target.objectID != nil else { return point }
+        return SIMD3(point.x, spot(for: target).y, point.z)
+    }
+
     /// Review m5: the green under the target is drawn (or the target is the marked spot on the floor, drawn at once).
     public func showsGreen(under target: MonitorPlacementTarget) -> Bool {
         guard let id = target.objectID, let top = tops.first(where: { $0.objectID == id }) else { return true }
