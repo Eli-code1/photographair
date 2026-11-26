@@ -315,12 +315,13 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return before != top.state
     }
 
-    /// Review S3: the room's position changed or was checked again. Every reading goes and every top is looked for
-    /// anew, so nothing of the old position holds the green.
+    /// Review S3: the room's position changed or was checked again. Every reading goes and every top is looked at
+    /// anew, so nothing of the old position holds the green: the first group of new readings sets it. What is drawn
+    /// stays until then (about a second with the green in view), so a small correction of the origin doesn't make
+    /// the green blink out.
     public mutating func startAgain() {
         for index in tops.indices {
             tops[index].readings = []
-            tops[index].state = .looking
             tops[index].looks = 0
             tops[index].nextPoint = 0
             tops[index].inViewSeconds = 0

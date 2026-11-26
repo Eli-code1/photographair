@@ -231,9 +231,14 @@ final class MonitorSpotLiveTopsReviewTests: XCTestCase {
         XCTAssertEqual(live.state(of: desk.id).drawnY ?? 0, deskY, accuracy: 0.004)
         // The check passed again with the true floor 3 cm different.
         live.startAgain()
-        XCTAssertEqual(live.state(of: desk.id), .looking, "nothing from the old position is drawn")
-        for (x, z) in places.prefix(3) { live.read(at(x, deskY - 0.03, z), normal: up) }
-        XCTAssertEqual(live.state(of: desk.id).drawnY ?? 0, deskY - 0.03, accuracy: 1e-4, "only the new readings count")
+        XCTAssertFalse(live.isSettled, "its points are looked at again")
+        XCTAssertNotNil(live.nextProbe(at: 100))
+        live.read(at(1.0, deskY - 0.03, 1.3), normal: up)
+        live.read(at(1.3, deskY - 0.03, 1.7), normal: up)
+        XCTAssertEqual(live.state(of: desk.id).drawnY ?? 0, deskY, accuracy: 0.004, "drawn where it was until new readings agree")
+        live.read(at(1.9, deskY - 0.03, 1.35), normal: up)
+        XCTAssertEqual(live.state(of: desk.id).drawnY ?? 0, deskY - 0.03, accuracy: 1e-4,
+                       "only the new readings count: the old five would have held it")
     }
 
     func testTheReadingsStartAgainWhenThePositionIsCheckedAgainOrCorrected() {
