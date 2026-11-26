@@ -414,11 +414,13 @@ final class ARSessionManager {
     }
 
     /// Task 110: the check after a correction passed, so it stays.
-    func frameCorrectionWasConfirmed() {
+    func frameCorrectionWasConfirmed(_ correction: FrameCorrection) {
         correctionLedger.confirmed()
         correctionInForce = true
-        comeBackMeasures.correctionConfirmed = comeBackMeasures.correction == nil ? nil : true
-        AppLog.record("ar", "come back correction confirmed \(sessionDescription)")
+        let isTheComeBacks = comeBackMeasures.correction == correction
+        if isTheComeBacks { comeBackMeasures.correctionConfirmed = true }
+        AppLog.record("ar", (isTheComeBacks ? "come back correction confirmed " : "frame correction confirmed ")
+            + "\(ComeBackCorrection.sizeText(correction)) \(sessionDescription)")
     }
 
     /// Task 110, fault 1: no position check may judge a frame that still carries a correction nobody confirmed.
@@ -440,6 +442,7 @@ final class ARSessionManager {
             if moveOrigin(by: WorldOriginChange.takingBack(correction), why: "owed correction taken back: " + correction.recordLine) {
                 correctionLedger.tookBack()
                 correctionInForce = false
+                if comeBackMeasures.correction == correction { comeBackMeasures.correctionConfirmed = false }
             }
         }
     }
@@ -460,7 +463,7 @@ final class ARSessionManager {
         }
         correctionLedger.tookBack()
         correctionInForce = false
-        if comeBackMeasures.correction != nil { comeBackMeasures.correctionConfirmed = false }
+        if comeBackMeasures.correction == correction { comeBackMeasures.correctionConfirmed = false }
         return true
     }
 
@@ -680,14 +683,22 @@ final class ARSessionManager {
     /// `notEstablished` until ARKit reports normal tracking and the marker of the map is back
     /// (`watchComeBack`). Then the origin is put onto the marker, and the position check
     /// decides, as after an interruption. Nothing can be placed before.
-    func beginComeBack(_ roomID: UUID, map: ARWorldMap, record: WorldMapRecord? = nil) {
+    ///
+    /// Task 110: `again` is Find the Room after Line Up by Corners, on the same screen and the same visit: the camera
+    /// view that shows stays, and the visit keeps its measures and its first start.
+    func beginComeBack(_ roomID: UUID, map: ARWorldMap, record: WorldMapRecord? = nil, again: Bool = false) {
         guard ARWorldTrackingConfiguration.isSupported else { return }
+        let isAgain = again && comeBackRoomID == roomID && activeRoomID == roomID
+        let keptMeasures = comeBackMeasures
+        let keptFirstStart = comeBackFirstStartedAt
         lastLookOfInactiveMomentWatch()
         AppLog.record("ar", "come back: start from the saved map room=\(roomID.uuidString) anchors=\(map.anchors.count) "
-            + "marker=\(map.anchors.contains { $0.name == Self.markerName }) \(sessionDescription)")
+            + "marker=\(map.anchors.contains { $0.name == Self.markerName }) again=\(isAgain) \(sessionDescription)")
         heldCapture = nil
-        // A new frame for the room: a view kept for another room goes.
-        updateCameraView(at: .scanBegins)
+        // A new frame for the room: a view kept for another room goes. Not when the same screen starts again.
+        if !isAgain {
+            updateCameraView(at: .scanBegins)
+        }
         removeFrameMarker()
         activeRoomID = roomID
         scanGeneration += 1
@@ -711,8 +722,8 @@ final class ARSessionManager {
         beginVisit(keptWorldMap: record)
         comeBackRoomID = roomID
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
-        comeBackFirstStartedAt = comeBackStartedAt
-        comeBackMeasures = ComeBackMeasures()
+        comeBackFirstStartedAt = isAgain ? (keptFirstStart ?? comeBackStartedAt) : comeBackStartedAt
+        comeBackMeasures = isAgain ? keptMeasures : ComeBackMeasures()
 
         // Task 64: only this run carries the map. A new scan runs without it.
         let configuration = Self.configuration(for: .comeBack, continuing: session.configuration)
@@ -908,6 +919,7 @@ final class ARSessionManager {
         if isLiningUpByCorners {
             // Task 110: the marker set on the origin that the corners gave.
             isLiningUpByCorners = false
+            comeBackMeasures.corners = .linedUp
             AppLog.record("ar", "corner line up: the room is set from the corners after \(String(format: "%.1f", seconds)) s")
         } else if let started = comeBackFirstStartedAt {
             comeBackMeasures.foundAfterSeconds = ProcessInfo.processInfo.systemUptime - started
