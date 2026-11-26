@@ -398,6 +398,26 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
     }
 
+    /// Review of task 111, item 3 (the controller's decision): the spot placed at the end of the scan needs no camera to
+    /// be used. Here the CO2 page can't place (no session and no map in the simulator), yet the sheet opens placed with
+    /// the spot and its height; only Place Again, which needs the camera, is off.
+    func testTheSpotPlacedAfterTheScanIsUsedWhereTheCameraCantPlace() {
+        let app = openCO2Page(["-uiTestingCO2SpotFromTheScan"])
+        element("co2.start", in: app).tap()
+        let place = element("co2.start.placeWithCamera", in: app)
+        XCTAssertTrue(place.waitUntilExists(timeout: 5), "the place rows show for the spot")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS %@", "Placed with the camera"), on: place, timeout: 5), place.label)
+        XCTAssertFalse(place.isEnabled, "Place Again needs the camera")
+        XCTAssertFalse(element("co2.start.placeNeedsScan", in: app).exists, "nothing says to scan first")
+        XCTAssertFalse((element("co2.start.height", in: app).value as? String ?? "").isEmpty, "the height comes from the spot")
+        save("20-placed-after-the-scan-no-camera", of: app)
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
+        sensor.tap()
+        tapStart(in: app)
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
+    }
+
     /// A sensor placed earlier keeps that place when placing it again can't happen, and the reading
     /// starts as placed. In the simulator there's neither a session nor a map to come back with.
     func testAFailedPlaceAgainKeepsTheEarlierPlace() {

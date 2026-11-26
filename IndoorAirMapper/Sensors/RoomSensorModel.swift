@@ -782,6 +782,11 @@ import Observation
                                            geometry: roomGeometry, vents: roomVents)
     }
 
+    /// Review of task 111: a scan or a camera screen of the room closed, so the scan is read again.
+    func reloadTheScan() async {
+        await refreshRoomVolume()
+    }
+
     private func refreshRoomVolume() async {
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
         roomGeometry = geometry

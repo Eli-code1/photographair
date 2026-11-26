@@ -510,7 +510,7 @@ struct RoomDetailView: View {
                 .accessibilityIdentifier("room.annotateButton")
         case .scanAgain:
             Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
-                .disabled(!environment.isLiDARSupported)
+                .disabled(!canScan)
                 .accessibilityIdentifier("room.scanButton")
         }
     }
@@ -519,7 +519,7 @@ struct RoomDetailView: View {
     private func firstButton(_ button: RoomFirstButton) -> some View {
         let title = RoomFirstButtonRule.title(of: button)
         let (systemImage, identifier, isDisabled): (String, String, Bool) = switch button {
-        case .scanRoom: ("camera.viewfinder", "room.scanButton", !environment.isLiDARSupported)
+        case .scanRoom: ("camera.viewfinder", "room.scanButton", !canScan)
         case .annotateInAR: ("mappin.and.ellipse", "room.annotateButton", false)
         case .reviewIn3D: ("cube", "room.reviewButton", false)
         }
@@ -552,6 +552,16 @@ struct RoomDetailView: View {
     }
 
     static let uiTestRoomCanComeBackArgument = "-uiTestingRoomCanComeBack"
+    /// UI tests only: the simulator has no LiDAR, so Scan and Scan Again stay off there; with the stand-in capture
+    /// (`-useMockRoomCapture`) this lets a test scan from the room screen.
+    static let uiTestRoomScreenScansArgument = "-uiTestingRoomScreenScans"
+
+    private var canScan: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(Self.uiTestRoomScreenScansArgument) { return true }
+        #endif
+        return environment.isLiDARSupported
+    }
 
     private var canPlaceCO2SensorWithCamera: Bool {
         #if DEBUG

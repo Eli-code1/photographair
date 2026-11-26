@@ -34,11 +34,17 @@ final class ScanEndCO2UITests: XCTestCase {
         }
     }
 
-    private func scanToTheRoomScannedScreen(forcingTheOffer: Bool) -> XCUIApplication {
+    private func scanToTheRoomScannedScreen(forcingTheOffer: Bool, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-useMockRoomCapture", "-roomLocationScanHarness"]
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-useMockRoomCapture", "-roomLocationScanHarness"] + extra
         if forcingTheOffer { app.launchArguments.append("-uiTestingScanEndPlacesCO2") }
         app.launch()
+        scanFromTheGuidance(app)
+        return app
+    }
+
+    /// From the scan's guidance to the Room Scanned screen, with the stand-in capture.
+    private func scanFromTheGuidance(_ app: XCUIApplication) {
         let start = element("scan.startButton", in: app)
         XCTAssertTrue(start.waitUntilExists(timeout: 15), "the scan's guidance")
         start.tap()
@@ -50,7 +56,6 @@ final class ScanEndCO2UITests: XCTestCase {
         let finishAnyway = element("scan.finishQuestion.finishAnyway", in: app)
         if finishAnyway.waitUntilExists(timeout: 4) { finishAnyway.tap() }
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 20), "the Room Scanned screen")
-        return app
     }
 
     func testTheRoomScannedScreenOffersTheCO2SensorAndOpensItsPlacing() {
@@ -87,5 +92,108 @@ final class ScanEndCO2UITests: XCTestCase {
         let app = scanToTheRoomScannedScreen(forcingTheOffer: false)
         XCTAssertTrue(element("scan.completeCloseButton", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("scan.placeCO2SensorButton", in: app).waitUntilExists(timeout: 3))
+    }
+
+    // MARK: - Review of task 111
+
+    /// The review's tests scan from the room screen (`-uiTestingRoomScreenScans`, the stand-in capture needs no LiDAR),
+    /// and Place the CO2 Sensor Now saves its spot at once (`-uiTestingScanEndSavesCO2Spot`), as Place Here would: the
+    /// simulator can't place with the camera. `-uiTestingRoomCanComeBack` lets the CO2 page place, so its sheet shows
+    /// how the sensor sits.
+    private let reviewArguments = ["-uiTestingScanEndSavesCO2Spot", "-uiTestingRoomScreenScans", "-uiTestingRoomCanComeBack", "-uiTestingAranetStub"]
+
+    private func scrollTo(_ target: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 {
+            guard !(target.exists && target.isHittable) else { break }
+            app.swipeUp()
+        }
+    }
+
+    /// Place the CO2 Sensor Now, and the line that says the spot is saved.
+    private func placeTheSensorNow(_ app: XCUIApplication) {
+        let offer = element("scan.placeCO2SensorButton", in: app)
+        XCTAssertTrue(offer.waitUntilExists(timeout: 10), "the table of the scan has green, so the button shows")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: offer, timeout: 15))
+        offer.tap()
+        XCTAssertTrue(element("scan.co2SpotSaved", in: app).waitUntilExists(timeout: 10), "the spot is saved")
+    }
+
+    /// Later on the Room Scanned screen, then the room screen.
+    private func laterToTheRoomScreen(_ app: XCUIApplication) {
+        element("scan.completeCloseButton", in: app).tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("scan.completeTitle", in: app), timeout: 15))
+        XCTAssertTrue(element("room.co2", in: app).waitUntilExists(timeout: 15), "the room screen, with its CO2 row")
+    }
+
+    /// Scan Again on the room screen, and the scan to its Room Scanned screen.
+    private func scanAgainFromTheRoomScreen(_ app: XCUIApplication) {
+        let scan = element("room.scanButton", in: app)
+        XCTAssertTrue(scan.waitUntilExists(timeout: 10))
+        scrollTo(scan, in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: scan, timeout: 10))
+        scan.tap()
+        scanFromTheGuidance(app)
+    }
+
+    /// The CO2 page's Start a Reading sheet, and its row of how the sensor sits.
+    private func startSheetPlaceRow(_ app: XCUIApplication) -> XCUIElement {
+        let row = element("room.co2", in: app)
+        scrollTo(row, in: app)
+        row.tap()
+        let start = element("co2.start", in: app)
+        XCTAssertTrue(start.waitUntilExists(timeout: 10))
+        start.tap()
+        let place = element("co2.start.placeWithCamera", in: app)
+        XCTAssertTrue(place.waitUntilExists(timeout: 10))
+        return place
+    }
+
+    /// Item 1 of the review: the room screen's CO2 model was made before this scan from the room screen; the spot placed
+    /// at its end still opens the next Start a Reading sheet as placed.
+    func testASpotPlacedAfterAScanFromTheRoomScreenReachesTheNextReading() {
+        let app = scanToTheRoomScannedScreen(forcingTheOffer: true, extra: reviewArguments)
+        laterToTheRoomScreen(app)
+        scanAgainFromTheRoomScreen(app)
+        placeTheSensorNow(app)
+        save("review-1-placed-from-the-room-screen", of: app)
+        laterToTheRoomScreen(app)
+        let place = startSheetPlaceRow(app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label CONTAINS %@", "Placed with the camera"), on: place, timeout: 5), place.label)
+        XCTAssertTrue(place.label.contains("Place Again"), place.label)
+        XCTAssertFalse((element("co2.start.height", in: app).value as? String ?? "").isEmpty, "the height comes from the spot")
+        save("review-1-sheet-opens-placed", of: app)
+    }
+
+    /// Item 1 of the review: a rescan from the room screen replaces the scan the spot was placed in, so the next sheet
+    /// never offers it.
+    func testARescanFromTheRoomScreenClearsTheSpotOfTheEarlierScan() {
+        let app = scanToTheRoomScannedScreen(forcingTheOffer: true, extra: reviewArguments)
+        placeTheSensorNow(app)
+        laterToTheRoomScreen(app)
+        scanAgainFromTheRoomScreen(app)
+        XCTAssertTrue(element("scan.placeCO2SensorButton", in: app).waitUntilExists(timeout: 10), "the new scan has no spot yet")
+        laterToTheRoomScreen(app)
+        let place = startSheetPlaceRow(app)
+        XCTAssertFalse(QuickWait.until(NSPredicate(format: "label CONTAINS %@", "Placed with the camera"), on: place, timeout: 3), place.label)
+        XCTAssertFalse(place.label.contains("Place Again"), place.label)
+        save("review-1-rescan-clears-the-spot", of: app)
+    }
+
+    /// Item 2 of the review: after Scan Again on the Room Scanned screen, the screen shows the state of the scan on it:
+    /// the new scan has no spot, so the button is back and the saved line is gone.
+    func testScanAgainOnTheRoomScannedScreenShowsTheButtonForTheNewScan() {
+        let app = scanToTheRoomScannedScreen(forcingTheOffer: true, extra: reviewArguments)
+        placeTheSensorNow(app)
+        var scanAgain = element("scan.scanAgainButton", in: app)
+        if !scanAgain.waitUntilExists(timeout: 3) {
+            element("scan.moreNotices", in: app).tap()
+            scanAgain = element("scan.scanAgainButton", in: app)
+        }
+        XCTAssertTrue(scanAgain.waitUntilExists(timeout: 5))
+        scanAgain.tap()
+        scanFromTheGuidance(app)
+        XCTAssertTrue(element("scan.placeCO2SensorButton", in: app).waitUntilExists(timeout: 10), "the button for the new scan")
+        XCTAssertFalse(element("scan.co2SpotSaved", in: app).exists, "the earlier scan's spot isn't this scan's")
+        save("review-2-scan-again-shows-the-button", of: app)
     }
 }

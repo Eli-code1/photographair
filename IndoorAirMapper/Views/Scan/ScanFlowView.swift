@@ -147,6 +147,12 @@ struct ScanFlowView: View {
                 co2SpotIsSaved: co2SpotIsSaved,
                 onPlaceCO2Sensor: {
                     AppLog.record("scan", "place the co2 sensor now tapped \(environment.arSessionManager.sessionDescription)")
+                    #if DEBUG
+                    if CO2ScanEndPlacing.placesAtOnceForUITest {
+                        co2SensorPlaced(at: CO2ScanEndPlacing.uiTestSpot, roomID: model.roomID)
+                        return
+                    }
+                    #endif
                     isPlacingCO2Sensor = true
                 },
                 onCheckPictures: {
@@ -208,15 +214,20 @@ struct ScanFlowView: View {
     /// saves the spot for the room's next reading; closing comes back here and the session goes on.
     private func placeCO2SensorScreen(for model: ScanFlowModel) -> some View {
         let roomID = model.roomID
-        let store = environment.projectStore
         return AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
-            co2SpotIsSaved = true
-            Task {
-                co2SpotIsSaved = await CO2ScanEndPlacing.saveSpot(position, store: store, projectID: projectID, roomID: roomID)
-            }
+            co2SensorPlaced(at: position, roomID: roomID)
         }, cannotPlaceCO2Sensor: {
             AppLog.record("scan", "the co2 sensor couldn't be placed from the completion screen room=\(roomID.uuidString)")
         }, returnsToTheScan: true)
+    }
+
+    /// Task 111: Place Here saved the spot for the room's next reading; the line says so once the file is written.
+    private func co2SensorPlaced(at position: CodableVector3, roomID: UUID) {
+        let store = environment.projectStore
+        co2SpotIsSaved = true
+        Task {
+            co2SpotIsSaved = await CO2ScanEndPlacing.saveSpot(position, store: store, projectID: projectID, roomID: roomID, roomChanged: {})
+        }
     }
 
     /// Every way out of the flow before the scan is saved goes through the model, so the

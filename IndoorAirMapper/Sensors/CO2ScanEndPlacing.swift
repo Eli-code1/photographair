@@ -11,6 +11,11 @@ enum CO2ScanEndPlacing {
     static var isForcedByUITest: Bool { ProcessInfo.processInfo.arguments.contains(uiTestArgument) }
     /// UI tests only: the room gets a spot as if it had been placed on the Room Scanned screen of its scan.
     static let uiTestSpotArgument = "-uiTestingCO2SpotFromTheScan"
+    /// UI tests only: the simulator can't place with the camera, so Place the CO2 Sensor Now saves this spot at once, as
+    /// Place Here would, and the Room Scanned screen goes on as after Place Here.
+    static let uiTestPlacesAtOnceArgument = "-uiTestingScanEndSavesCO2Spot"
+    static var placesAtOnceForUITest: Bool { ProcessInfo.processInfo.arguments.contains(uiTestPlacesAtOnceArgument) }
+    static let uiTestSpot = CodableVector3(x: 1, y: 0.75, z: -1)
     #endif
 
     /// Whether the room's saved scan and vents give a green spot the sensor fits, worked out away from the main thread
@@ -29,7 +34,8 @@ enum CO2ScanEndPlacing {
     /// Place Here on the screen opened from the Room Scanned screen: the spot waits in `co2-sensor-spot.json` for the
     /// room's next reading. Returns false when it couldn't be saved (the flight recorder says why).
     @discardableResult
-    static func saveSpot(_ position: CodableVector3, store: any ProjectStoring, projectID: UUID, roomID: UUID, now: Date = Date()) async -> Bool {
+    static func saveSpot(_ position: CodableVector3, store: any ProjectStoring, projectID: UUID, roomID: UUID, now: Date = Date(),
+                         roomChanged: @MainActor () -> Void) async -> Bool {
         guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else {
             AppLog.record("sensor", "co2 sensor spot from the scan not saved room=\(roomID.uuidString): the store keeps no files")
             return false
