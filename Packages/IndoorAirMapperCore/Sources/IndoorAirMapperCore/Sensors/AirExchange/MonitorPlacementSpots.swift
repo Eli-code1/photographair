@@ -44,7 +44,9 @@ public struct MonitorPlacementPatch: Equatable, Sendable {
 /// at a grid point. The passing points of a top, joined where they touch, are one patch. When no top passes
 /// anywhere, one spot is still marked: the point on a top (or, with no tops, on the floor) that breaks the fewest
 /// rules, then the one farthest from what it breaks. Fix round 1: only tops a person can see from above and reach
-/// count, from 0.5 m up to `highestTopMeters`; a higher top is never drawn and never chosen.
+/// count, from 0.5 m up to `highestTopMeters`; a higher top is never drawn and never chosen. Task 104: a part of a
+/// top that a sink or a stove is set into is no surface, so green never floats over a basin; and a patch too small
+/// for the sensor's footprint with 1.5 cm to spare is not offered.
 public struct MonitorPlacementSpots: Equatable, Sendable {
     /// The spot marked when no top passes: the aim marker over it says "Best spot in this room".
     public struct Fallback: Equatable, Sendable {
@@ -66,6 +68,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     public private(set) var fallback: Fallback?
 
     public var best: MonitorPlacementPatch? { patches.first(where: \.isBest) }
+    /// The camera draws something: a patch or the marked spot.
+    public var isDrawn: Bool { !patches.isEmpty || fallback != nil }
 
     /// A grid cell is at most this wide along each side of a top: fine enough to follow a metre's curve.
     public static let gridSpacingMeters: Float = 0.05
@@ -85,6 +89,14 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     /// Fix round 1: two tops whose scanned boxes overlap within this height are one surface (tables pushed together,
     /// a box reported inside a table). Each cell is kept on the larger top only, so no green is drawn twice there.
     public static let sameTopHeightMeters: Float = 0.02
+    /// Task 104: what lies in a top or is no top at all, so a cell of a top over it isn't a surface: a sink's basin
+    /// (the scan reports it as a box of its own, flush with the counter), a stove's burners, and a toilet, a bathtub
+    /// or a fireplace whose box reaches into a top. What stands under a top (a chair pushed under a table, a
+    /// dishwasher under a counter) stays: the top over it is real.
+    public static let notASurfaceCategories: Set<String> = ["sink", "stove", "toilet", "bathtub", "fireplace"]
+    /// Task 104: such a thing takes a cell when it reaches this close under the top's height. Its box is at the top's
+    /// height there, while a chair under a table stops lower.
+    public static let setIntoTopMeters: Float = 0.02
     /// Fix round 1: the drawn green lies this far above the scanned top (moved here from the renderer, so it is
     /// tested), so the real table's live mesh doesn't hide it or make it flicker while occlusion is on.
     public static let drawingLiftMeters: Float = 0.02
@@ -115,6 +127,7 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                     // on it is not free, and where two tops overlap at one height the larger one keeps the cell.
                     guard SpatialMath.isFinite(point), walls.contains(point),
                           !isCovered(point, in: geometry, excluding: object.id),
+                          !isSetIntoTheTop(point, in: geometry, excluding: object.id),
                           !isOnALargerTop(point, index: index, of: tops) else { continue }
                     let check = judge(point)
                     if check.verdict == .fine {
@@ -124,7 +137,16 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                     }
                 }
             }
-            patches += grid.patches(passing: passes, objectID: object.id)
+            // Task 104, the guide's first version: a patch must hold the sensor's footprint with its margin
+            // (`MonitorPlacementTarget`); a smaller one isn't offered, and its cells, which pass every rule, can still
+            // be the room's marked spot.
+            for patch in grid.patches(passing: passes, objectID: object.id) {
+                if MonitorPlacementTarget.target(in: patch, index: patches.count) != nil {
+                    patches.append(patch)
+                } else {
+                    candidates += patch.points.map { ($0, judge($0), object) }
+                }
+            }
         }
 
         if let best = patches.indices.max(by: { patches[$0].areaSquareMeters < patches[$1].areaSquareMeters
@@ -199,6 +221,16 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         let probe = point + SIMD3(0, PlacementCandidateGenerator.coveredCheckHeightMeters, 0)
         return geometry.objects.contains { other in
             other.id != id && MonitorPlacementCheck.distance(from: probe, toBox: other.transform, size: other.dimensions.simd) == 0
+        }
+    }
+
+    /// Task 104: a sink, a stove, a toilet, a bathtub or a fireplace takes this spot at the top's height, so the
+    /// top has a hole or no surface here (`notASurfaceCategories`).
+    private static func isSetIntoTheTop(_ point: SIMD3<Float>, in geometry: RoomGeometry, excluding id: UUID) -> Bool {
+        let probe = point - SIMD3(0, setIntoTopMeters, 0)
+        return geometry.objects.contains { other in
+            other.id != id && notASurfaceCategories.contains(MonitorPlacementCheck.seatCategory(of: other))
+                && MonitorPlacementCheck.distance(from: probe, toBox: other.transform, size: other.dimensions.simd) == 0
         }
     }
 

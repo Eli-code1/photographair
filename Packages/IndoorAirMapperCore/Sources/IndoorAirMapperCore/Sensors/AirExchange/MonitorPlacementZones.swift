@@ -114,6 +114,15 @@ public struct MonitorAim: Equatable, Sendable {
     /// The short line under the marker, and its VoiceOver label.
     public var line: String
 
+    /// Task 104: the guide's simulator harness makes up aims for its phases.
+    public init(look: Look, check: MonitorPlacementCheck, nearestZoneID: UUID?, symbol: String, line: String) {
+        self.look = look
+        self.check = check
+        self.nearestZoneID = nearestZoneID
+        self.symbol = symbol
+        self.line = line
+    }
+
     /// Green with a checkmark: a good spot, or the best spot in the room.
     public var isGood: Bool {
         switch look {
@@ -170,7 +179,8 @@ public struct MonitorPlacementZones: Equatable, Sendable {
 
     /// The marker's verdict for the aimed point, nil when there's no point to judge. Runs the same check as after
     /// the reading, with no stated height: a room without a floor judges no height. Over the one marked spot of a
-    /// room where no top passes (task b91), it says so, whatever the check gives there.
+    /// room where no top passes (task b91), it says so, whatever the check gives there. A point that passes off the
+    /// drawn green and off the marked spot gets no verdict (review S5 of task 104).
     public func aim(at point: SIMD3<Float>?) -> MonitorAim? {
         guard let point, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return nil }
         let check = MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents)
@@ -185,6 +195,11 @@ public struct MonitorPlacementZones: Equatable, Sendable {
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.bestInRoom)
         }
         guard let first else {
+            // Review S5 of task 104: green with a check mark only where green is drawn. A point that passes the check
+            // off every patch (a sink's basin, a patch too small for the sensor, a top the scan didn't see) gets no
+            // verdict, so the marker and the green never disagree. A room with nothing drawn judges as before.
+            if spots.isDrawn, spots.fallback?.contains(point) != true,
+               !spots.patches.contains(where: { $0.rectangles.contains { $0.contains(point) } }) { return nil }
             return MonitorAim(look: .good, check: check, nearestZoneID: nil,
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.good)
         }
@@ -228,7 +243,8 @@ public struct MonitorPlacementZones: Equatable, Sendable {
 /// (2026-11-07): "well there can be text like place here!! or there or how bout moving it". The line is also the
 /// marker's VoiceOver label (`AppMessage.annotateSensorSpotGood` and `annotateSensorSpotMove`).
 public enum SensorSpotText {
-    public static let good = "Good spot, place it here"
+    /// Task 104, the guide's first version: shortened and VoiceOver only; on the screen the check mark says it.
+    public static let good = "Good spot"
     /// Task b91: over the one spot marked when no top passes every rule, so the person is never left with nowhere.
     public static let bestInRoom = "Best spot in this room"
     /// Task b91: under 0.5 m. A table top is high enough now, so the floor and a low shelf say where to go.

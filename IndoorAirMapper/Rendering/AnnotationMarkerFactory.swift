@@ -154,8 +154,15 @@ enum AnnotationMarkerFactory {
     /// wholly in front of that surface and out of any wall it runs into (`VentPlateDrawing`), so a kept vent always shows.
     /// Review of task 103 (should-fix 1): `room` is built once per scene (`RoomSceneBuilder`), and the plate and its
     /// label come from one look at it.
-    static func hvacMarker(for hvac: HVACAnnotation, room: VentPlateDrawing.Room = VentPlateDrawing.Room(geometry: nil)) -> Entity {
-        let plan = VentPlateDrawing.drawn(for: hvac, in: room)
+    /// Task 104: `drawnOverRealThings`: while the camera hides what real walls and furniture cover (occlusion, on while
+    /// the CO2 sensor is placed), the plate is drawn over them like its label, so the label never floats alone away
+    /// from a vent hidden behind a toilet or under the floor's mesh.
+    /// Review S7 of task 104: `inTheCamera` draws the vent at its saved place, turned as on its surface
+    /// (`VentPlateDrawing.drawnInTheCamera`): the saved place came from the camera on the real grille, and the model's
+    /// wall can lie several centimetres from the real one. Review in 3D draws the model, so it lays the vent on it.
+    static func hvacMarker(for hvac: HVACAnnotation, room: VentPlateDrawing.Room = VentPlateDrawing.Room(geometry: nil),
+                           drawnOverRealThings: Bool = false, inTheCamera: Bool = false) -> Entity {
+        let plan = inTheCamera ? VentPlateDrawing.drawnInTheCamera(for: hvac, in: room) : VentPlateDrawing.drawn(for: hvac, in: room)
         let drawn = plan.transform.simdMatrix
         let root = placedRoot(name: hvac.id.uuidString, matrix: drawn)
         let isSizeRecorded = VentPlateDrawing.hasRecordedSize(hvac)
@@ -163,15 +170,17 @@ enum AnnotationMarkerFactory {
         let (safeWidth, safeHeight) = (size.x, size.y)
 
         let color = RenderStyle.hvacColor(hvac.type)
+        var plateMaterial = RenderStyle.unlit(color, opacity: isSizeRecorded ? 0.95 : 0.4)
+        if drawnOverRealThings { plateMaterial.readsDepth = false }
         let plate = ModelEntity(
             mesh: .generateBox(width: safeWidth, height: safeHeight, depth: size.z),
-            materials: [RenderStyle.unlit(color, opacity: isSizeRecorded ? 0.95 : 0.4)]
+            materials: [plateMaterial]
         )
         plate.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 0))
         plate.name = ventPlateName
         root.addChild(plate)
         if !isSizeRecorded {
-            addOutline(to: root, width: safeWidth, height: safeHeight, color: color)
+            addOutline(to: root, width: safeWidth, height: safeHeight, color: color, drawnOverRealThings: drawnOverRealThings)
         }
 
         // Above the vent in world space, so a ceiling vent's own plate never hides its label from a
@@ -318,8 +327,9 @@ enum AnnotationMarkerFactory {
 
     /// Four thin bars around a placeholder-size vent, so it reads as "size not recorded" rather than
     /// as a real rectangle of that size.
-    private static func addOutline(to root: Entity, width: Float, height: Float, color: UIColor) {
-        let material = RenderStyle.unlit(color)
+    private static func addOutline(to root: Entity, width: Float, height: Float, color: UIColor, drawnOverRealThings: Bool) {
+        var material = RenderStyle.unlit(color)
+        if drawnOverRealThings { material.readsDepth = false }
         let bar: Float = 0.012
         let edges: [(SIMD3<Float>, SIMD3<Float>)] = [
             (SIMD3(0, height / 2, 0.02), SIMD3(width, bar, bar)),

@@ -53,6 +53,18 @@ public enum VentPlateDrawing {
         return Drawn(transform: transform, labelAnchor: SIMD3(middle.x, top, middle.z))
     }
 
+    /// Review S7 of task 104: where the camera draws a vent's plate and its label. The camera draws over the real room,
+    /// not over the model's slabs, so the plate keeps its saved place (it came from the camera on the real grille) and
+    /// takes only the turn of its surface (`VentSurfaceSnap.cameraTransform`); the label stands on that plate's
+    /// highest point, as in Review in 3D.
+    public static func drawnInTheCamera(for vent: HVACAnnotation, in room: Room) -> Drawn {
+        let transform = VentSurfaceSnap.cameraTransform(for: vent, geometry: room.geometry)
+        let matrix = transform.simdMatrix
+        let middle = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+        let top = corners(matrix, size: plateSize(of: vent)).map(\.y).max() ?? middle.y
+        return Drawn(transform: transform, labelAnchor: SIMD3(middle.x, top, middle.z))
+    }
+
     public static func transform(for vent: HVACAnnotation, geometry: RoomGeometry?) -> SpatialTransform {
         drawn(for: vent, in: Room(geometry: geometry)).transform
     }

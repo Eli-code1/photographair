@@ -102,7 +102,15 @@ struct AnnotateModePanel: View {
     let model: AnnotateModel
 
     var body: some View {
-        if let hint = model.hint {
+        if model.mode == .placingCO2Sensor, let hint = model.hint {
+            // Task 104, the guide's first version: one line, Cancel, Another Spot with two spots or more, Place Here.
+            CO2GuidePanel(
+                hint: hint, aimLine: model.aimLine, showsAnotherSpot: model.co2Guide?.showsAnotherSpot == true, canPlace: model.canPlace,
+                onCancel: { model.cancelMode() }, onAnotherSpot: { model.anotherCO2Spot() }, onPlace: { model.place() }
+            )
+            // Review m9: the edge arrow stays above the panel, however tall Larger Text makes it.
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.co2PanelTopPoints = Float($0) }
+        } else if let hint = model.hint {
             VStack(spacing: 10) {
                 Text(hint)
                     .font(.headline)

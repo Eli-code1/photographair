@@ -274,6 +274,10 @@ final class AnnotateModel {
     var markedRow: HVACCandidateRow?
     /// Task 66: the floor of the room model, for the likely answer of a vent placed by hand.
     var roomFloorY: Float?
+    /// Task 104: the room model, read once per visit. The camera turns every vent with it as Review in 3D does, and
+    /// draws it at its saved place (`VentSurfaceSnap.cameraTransform`, review S7), while Review in 3D lays it on the
+    /// model's surface (`drawnTransform`).
+    @ObservationIgnored private(set) var roomGeometry: RoomGeometry?
     /// Task 66: the candidates tapped as vents during the scan and not saved yet.
     var scanMarkIDs: [UUID] = []
     /// Task 66: the group of the marked ones opens by itself once per visit.
@@ -315,6 +319,18 @@ final class AnnotateModel {
     @ObservationIgnored private var sensorZonesTask: Task<Void, Never>?
     @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
     @ObservationIgnored private var aimWatch = AimWatch()
+    /// Task 104: the aim marker's line changes only after the aim held its new state for about half a second.
+    @ObservationIgnored private var aimSteadiness = SteadyShown<MonitorAim>.aimMarker()
+    /// Task 104, the guide's first version (co2-placement-ar-design.md): made once the spots are worked out, fed by
+    /// the AR view, nil outside the placing of the CO2 sensor.
+    private(set) var co2Guide: CO2GuideModel?
+    /// Task 104: the aim's verdict before it is steadied, for the guide's own half-second rest (`CO2GuidePhase`).
+    @ObservationIgnored private var rawSensorAim: MonitorAim?
+    /// Review m9 of task 104: the top of the CO2 sensor's hint panel in the window's points, measured by the panel, so
+    /// the guide's edge arrow stays above it at any text size.
+    @ObservationIgnored var co2PanelTopPoints: Float?
+    /// Task 104: Place Here was tapped; the white ghost shows for half a second before the screen closes.
+    @ObservationIgnored private var co2PlacedTask: Task<Void, Never>?
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
     @ObservationIgnored private var automaticCheck: Task<Void, Never>?
     @ObservationIgnored private var lastCheckEndedAt: TimeInterval?
@@ -425,8 +441,10 @@ final class AnnotateModel {
         defer { isPreparing = false }
         do {
             annotations = try await editor.load()
-            markerRevision += 1
             let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 104: the markers are drawn with the room model, as Review in 3D draws them, so read it first.
+            roomGeometry = geometry
+            markerRevision += 1
             roomFloorY = geometry?.spatialContext.floorY
             if mode == .placingCO2Sensor {
                 startMakingSensorZones(geometry: geometry)
@@ -500,6 +518,7 @@ final class AnnotateModel {
         spokenLineTask = nil
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
+        co2Guide?.cancel()
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
@@ -608,6 +627,11 @@ final class AnnotateModel {
             #endif
             aim = sensorZones.aim(at: point)
         }
+        rawSensorAim = aim
+        // Task 104, the guide: far away the person follows the arrows, so nothing under the camera is judged.
+        if let co2Guide, !co2Guide.judgesTheAim { aim = nil }
+        // Task 104: a new line shows once the aim has stayed in it for half a second (`SteadyShown`).
+        aim = aimSteadiness.observe(aim, at: ProcessInfo.processInfo.systemUptime)
         guard !(aim?.showsTheSame(as: sensorAim) ?? (sensorAim == nil)) else { return }
         if aim?.line != sensorAim?.line {
             let facts = aim.map { aim in "line=\"" + aim.line + "\" nearZone=\(aim.nearestZoneID != nil)" } ?? "none"
@@ -615,6 +639,29 @@ final class AnnotateModel {
             speakTheSensorLine(aim?.line)
         }
         sensorAim = aim
+    }
+
+    /// Task 104, the guide's first version: called by the AR view at most 15 times a second while the sensor is placed
+    /// and the iPad's place is confirmed. `camera` is in the scan's numbers. Only looks: the raycasts here are the
+    /// Place button's (`Raycasting`), and nothing they find is stored.
+    func updateCO2Guide(camera: ViewCamera, now: TimeInterval, reduceMotion: Bool) {
+        guard mode == .placingCO2Sensor, let co2Guide, canPlace else { return }
+        var aimedHit: RaycastHit?
+        if co2Guide.judgesTheAim, case .success(let hit) = raycaster.raycastFromScreenCenter() { aimedHit = hit }
+        if let origin = co2Guide.wantsLiveTop(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            co2Guide.liveTop(hit)
+        }
+        // Review M1: the floor under the iPad, so the chevrons lie on the real floor, not the room model's.
+        if let origin = co2Guide.wantsLiveFloor(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            co2Guide.liveFloor(hit)
+        }
+        co2Guide.panelTopPoints = co2PanelTopPoints
+        co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
+    }
+
+    /// Task 104: "Another Spot".
+    func anotherCO2Spot() {
+        co2Guide?.anotherSpot()
     }
 
     #if DEBUG
@@ -629,7 +676,14 @@ final class AnnotateModel {
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
         let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
-        sensorZones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
+        roomGeometry = geometry
+        markerRevision += 1
+        let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)
+        let targets = await Self.makeTargets(of: zones.spots)
+        let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
+        sensorZones = zones
+        co2Guide?.cancel()
+        co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
     }
     #endif
 
@@ -641,8 +695,14 @@ final class AnnotateModel {
         let vents = annotations.hvac
         let room = roomID.uuidString
         let started = ProcessInfo.processInfo.systemUptime
+        // Review M1: the floor the scan's check found, for the chevrons (`GuideFloor`).
+        let gate = gate
+        let projectID = projectID
+        let roomID = roomID
         sensorZonesTask = Task { [weak self] in
             let zones = await Self.makeSensorZones(geometry: geometry, vents: vents)
+            let targets = await Self.makeTargets(of: zones.spots)
+            let scanFloor = await gate.storedDocument(projectID: projectID, roomID: roomID)?.result
             let seconds = String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started)
             guard let self, !Task.isCancelled, self.mode == .placingCO2Sensor else {
                 AppLog.record("sensor", "co2 sensor zones room=\(room) dropped after \(seconds) s: placing ended first")
@@ -650,11 +710,19 @@ final class AnnotateModel {
             }
             self.sensorZonesTask = nil
             self.sensorZones = zones
+            self.co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
         }
     }
 
     /// Task b91: every grid point of every top runs the check, so a furnished room is judged away from the screen.
+    /// Review 2 of task 104, m7: where on each patch the sensor is led to, away from the main thread too.
+    private nonisolated static func makeTargets(of spots: MonitorPlacementSpots) async -> [MonitorPlacementTarget] {
+        await Task.detached(priority: .userInitiated) {
+            MonitorPlacementTarget.targets(of: spots)
+        }.value
+    }
+
     private nonisolated static func makeSensorZones(geometry: RoomGeometry?, vents: [HVACAnnotation]) async -> MonitorPlacementZones {
         await Task.detached(priority: .userInitiated) {
             MonitorPlacementZones(geometry: geometry, vents: vents)
@@ -910,7 +978,8 @@ final class AnnotateModel {
         case .moving: return AnnotateMarkingTexts.aimAtNewPosition
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
-        case .placingCO2Sensor: return CO2SessionText.aimHint
+        // Review S4 of task 104: while the spots are worked out the line says so, not "Go to the green spot".
+        case .placingCO2Sensor: return co2Guide?.hint ?? CO2GuideText.findingSpot
         }
     }
 
@@ -941,10 +1010,26 @@ final class AnnotateModel {
     /// `normalizedImagePoint` nil means the screen center (the reticle). The self test passes
     /// other image points through the same code.
     func place(normalizedImagePoint: CGPoint? = nil) {
+        // Task 104: the sensor was placed; its half second of white ghost is no second chance to place.
+        if mode == .placingCO2Sensor, co2Guide?.isPlaced == true { return }
         // The sampled flag and the live frame: a hit taken just after the frame became
         // unverified is refused here, not only at Save.
         guard canPlace, frameSource.positionToken(for: roomID) != nil else {
             message = placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage
+            return
+        }
+        // Review 2 of task 104, M1: whenever the CO2 sensor's ghost is shown, Place Here stores where it stands. With the
+        // ghost on the spot (the cross on a wall or on nothing), that is the top straight down under the spot, through
+        // the same raycaster and checks as every position, and only where the ghost stands.
+        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, let origin = co2Guide.placeHereOriginUnderTheSpot {
+            switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            case .success(let hit) where co2Guide.isUnderTheSpot(hit):
+                AppLog.record("sensor", "co2 sensor place here took the top under the spot")
+                handle(hit)
+            case .success, .failure:
+                AppLog.record("sensor", "co2 sensor place here found no top under the spot")
+                message = CO2GuideText.aimAtTheTop
+            }
             return
         }
         let result = normalizedImagePoint.map { raycaster.raycast(normalizedImagePoint: $0) }
@@ -1022,8 +1107,20 @@ final class AnnotateModel {
             AppLog.record("sensor", "co2 sensor placed room=\(roomID.uuidString) x=\(hit.position.x) y=\(hit.position.y) z=\(hit.position.z) spot=\"" + spot + "\"")
             placesCO2Sensor?(CodableVector3(hit.position))
             placesCO2Sensor = nil
-            mode = .idle
-            co2SensorPlacementEnded = true
+            // Task 104, the guide: the ghost turns solid white with a check mark for half a second, then the camera
+            // closes and the CO2 page says "Placed with the camera". The place is already handed back.
+            if let co2Guide {
+                co2Guide.placed(at: hit.position)
+                co2PlacedTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard let self, !Task.isCancelled else { return }
+                    self.mode = .idle
+                    self.co2SensorPlacementEnded = true
+                }
+            } else {
+                mode = .idle
+                co2SensorPlacementEnded = true
+            }
         }
         markerRevision += 1
     }

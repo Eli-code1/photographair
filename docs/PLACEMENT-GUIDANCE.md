@@ -305,6 +305,10 @@ What the camera shows while placing:
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).
 - Where two tops overlap at one height (tables pushed together), each part is green once, on the larger top.
+- No green where a sink or a stove is set into a top, or where a toilet, bathtub or fireplace reaches into one
+  (task 104: the owner's one green patch in build 97 was a vanity, and 44 percent of it lay over the sink basin,
+  which the scan reports as a box flush with the counter). What stands under a top (a chair, a dishwasher) takes
+  nothing away.
   Each top is tried on a grid of 5 cm squares, every square with the same check the aim uses, so the green and the
   aim can't disagree by more than half a square.
 - Nothing marks where the sensor can't go: no amber zones and no stripe on the walls (build 84 had them, and in a
@@ -312,9 +316,39 @@ What the camera shows while placing:
 - When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
   1.5 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
   says "Best spot in this room".
-- The aim marker in the middle says "Good spot, place it here" over a good spot, or what to change ("A bit farther
-  from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot was chosen.
-- Place Here works wherever it aims.
+- The aim marker in the middle shows a check mark over the drawn green (VoiceOver hears "Good spot"), and nothing
+  over a place that passes off the green, such as a sink's basin (task 104 review), or what to change
+  ("A bit farther from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot
+  was chosen.
+- The line changes only after the aim has stayed in its new state for half a second (task 104: in build 97 it
+  flipped every quarter second between four lines while the owner moved the iPad over a counter).
+- Place Here works wherever it aims, except that while the see-through sensor is shown it stores where the see-through
+  sensor stands (on the spot, that is the top under it; "Aim at the top the sensor is on" when none is found).
+- A patch must hold the sensor's footprint (7 by 7 cm) with 1.5 cm to spare (10 cm across, two squares, the sensor's
+  middle on the line between them); a smaller one is not offered, and if that leaves none, the one marked spot takes
+  over (task 104).
+
+### The guide to the spot (task 104, first version)
+
+The design is co2-placement-ar-design.md in the task folder. Leading with the room, not with words:
+
+| Moment | In the room | On the screen |
+|---|---|---|
+| Spots being worked out | nothing yet | "Finding the best spot" |
+| Far (until 1.6 m from the spot) | chevrons on the real floor (the floor the scan's check found, or read under the iPad) along a walking path round furniture and through doors, a green pin 45 cm over the spot | an arrow at the screen's edge while the spot is off the screen (below Done, above the panel), "Go to the green spot", the plain cross |
+| Close (until past 2.0 m again) | a ring on the real top round the spot that closes as you come nearer, a see-through sensor at its true size where the aim meets a level surface (on the spot while it meets none) | "Set the sensor on the green" ("Set it on something table high here" for a spot on the floor) |
+| Aim rested on the green | the see-through sensor at the aim, green when all of it is on green, grey otherwise | the check mark, no line |
+| Near another spot | the aim is judged there too; standing still within 1.6 m of it with the aim resting half a second on its green makes it the spot (walking past keeps the spot) | the check mark |
+| Placed | the see-through sensor turns white for half a second | then the CO2 page |
+
+The rules are in the package: `MonitorPlacementTarget` (the point with the most room on a patch, Another Spot's
+order), `SensorSpotGuide` (the path, look ahead, the arrow's aim), `GuideRibbon` (the strip), `EdgePointer` (the
+arrow), `CO2GuidePhase` (the phases and the line), `GuideRing`, `SensorGhost`; the numbers in `CO2GuideConstants`.
+Eli's two open questions are one line each there: Another Spot goes to the next best spot
+(`anotherSpotOrder`), and no sound in this version (`playsSounds`). Review fixes: `CO2GuideTargeting` (which spot,
+Another Spot never undone by an aim still on the old spot, shown only when it goes somewhere), `SensorSpotWaySearch`
+(no search again from where no way was found), `GuideFloor` (the floor the strip lies on). A room with no spot at all
+says "Set the sensor on a table or shelf, then tap Place Here".
 
 ## Changes
 
