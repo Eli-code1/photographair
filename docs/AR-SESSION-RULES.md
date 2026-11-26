@@ -773,14 +773,17 @@ passing or failing it.
 |---|---|
 | A come back, after the room was found | The position check samples while the pose settles (task 108, the existing 2 s of `PoseSettling`), and the moment the pose is settled the estimate is made from those samples of the steady run, so it adds no wait. Samples from before the steady run began, or from before the frame changed, are not among them. A check whose pose was settled from its start decides after its shortest time (1.5 s). Once per check, and only in the checks before the visit's first pass (`ComeBackCorrection.isAComeBackCheck`, `decidesNow`; `ScanAlignmentGate.verifyFrame`) |
 | The estimate is within 30 cm and 5 degrees (`ComeBackCorrection.largestShiftMeters`, `largestTurnDegrees`) | The origin is moved by it (`ARSessionManager.putFrameBack(_:forComeBack:)`, `setWorldOrigin`, the marker set anew 0.2 s later). The check that follows is its confirmation: the strict rule compared with the scan, on views at least 30 degrees from the views the estimate used |
-| The confirmation doesn't pass in 10 s | The correction is taken back and the same check goes on as the check of the frame as it was, with its full time, and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
+| The confirmation doesn't pass in 10 s | The correction is taken back and the same check goes on as the check of the frame as it was, with its full time (its 10 s and the 30 s of the longest attempt both count from the take-back, `FrameVerificationAttempt.longestFrom`), and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
 | Outside the limits, less than 2 cm and 0.3 degrees, or the settle saw too little | No correction: the existing behavior, the true floor shift included |
+| The samples of the settle pass by the ordinary rule already | No correction (`passesWithoutIt`, its size in the line): a correction would only make the come back wait for a turn or 10 s more |
+| The session refuses to move the origin at that moment (the camera stalled) | No correction (`sessionNotReady`); the line and the measures say "applied" only once the origin moved (`ComeBackCorrection.decision(_:afterTheOriginMoved:)`) |
+| A new frame began while a check slept (Find the Room, Line Up by Corners) | That check's correction went with the old frame: it is never owed in the new one (`FrameCorrectionLedger.generation`, `takeFrameCorrectionBack(_:madeInGeneration:)`). No check starts by itself while Find the Room reads the map |
 | A correction was confirmed | The true floor shift is 0 for the visit (`TrueFloorShift.shift(after:inForce:frameWasCorrected:)`): the height was corrected from the floor itself, so nothing is shifted on top |
 | Not a come back (an interruption during a visit, a scan) | Nothing changes. The correction after a failing check (0.75 m, 20 degrees) stays off (`FrameCorrectionFeature.isOnByDefault`, `-putFrameBack` for a debug self test) |
 
 Every come back check writes one line: `come back correction: applied shift=0.031 m (x=-0.020 y=0.012 z=0.021)
 turn=0.60 degrees wallSamples=412 residual=0.012 m settleSamples=930`, or `come back correction: none
-reason=outsideTheLimits shift=0.410 m ...`, then `come back correction confirmed` or `come back correction taken
+reason=outsideTheLimits shift=0.410 m ...` (or `passesWithoutIt`, `sessionNotReady`), then `come back correction confirmed` or `come back correction taken
 back`, and when placing opens `come back measures: placingOpened=8.4 s found=true foundAfter=5.0 s
 correction=... corners=notOffered`. Those lines say for the first time how far off Apple's map really is.
 
@@ -837,14 +840,20 @@ nothing can be measured or placed then, so the taps need a session of their own:
 5. A check that fails says so calmly: "The room didn't line up. Tap two corners again, or find the room by looking
    around." with Tap Corners Again and Find the Room. Find the Room starts the same visit from the saved map once
    more (`RoomSessionController.beginComeBack(projectID:roomID:again:)`): the camera view that shows stays, the visit
-   keeps its measures. While the check after the corners runs, the screen shows its usual line ("Checking the walls",
+   keeps its measures. Find the Room shows also while the room is being lined up, so a person whose iPad stays
+   unsure where it is is never stuck there. While the check after the corners runs, the screen shows its usual line ("Checking the walls",
    or what it needs), not the corners' line, and a later check that passes (Try Again, or one that starts by itself)
    ends the corners too.
 
 The vent finder, the camera view and the recorder go on through the run as they do after a come back: the same
 session, the same view, `AppLifeRecorder` as the delegate. The recorder has `corner line up: lined up corners=0,1
 tapsApart=5.01 m share=0.97 next=0.62 wallSamples=240 turn=70.0 degrees` or `corner line up: refused
-reason=noCornersFit ...`. Not measured on an iPad yet: how well people tap corners, and how often a room is too
+reason=noCornersFit ...`; when the room is set it has `corner line up: the room is set from the corners after 4.2 s
+since Line Up by Corners, 31.5 s since the come back began ...` in place of `come back: ROOM FOUND`, and the self test
+`comeBack set by corners afterSeconds=4.2 sinceComeBackSeconds=31.5` (`ComeBackRecordLines`). A session that refuses
+to move the origin after good taps asks for a look at the walls (`CornerLineUp.refusalWhenTheSessionIsNotReady`); a
+room model that can't be read has its own line (`roomModelUnreadable`); "too few corners" shows Open Review in 3D
+beside Find the Room, since its line names it. Not measured on an iPad yet: how well people tap corners, and how often a room is too
 symmetric (CornerLineUpTests has the made-up rooms: lined up, swapped order, the other wall of the same length, a
 mirrored room, a distance that fits nothing, an empty rectangle).
 
