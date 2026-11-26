@@ -156,14 +156,15 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertEqual(try FileStore().read(RoomAnnotations.self, from: original), annotations)
     }
 
-    func testTheCheckMarksPeopleAndUnreadablePicturesAsStaying() async throws {
+    /// Task 107: a picture the check couldn't read is marked to upload, like every picture no check flagged.
+    func testTheCheckMarksPeopleAsStayingAndUnreadablePicturesToUpload() async throws {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
         XCTAssertEqual(pictures.count, 5, "only pictures, never their sidecars")
         let marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
         XCTAssertEqual(marks[path("frame-0001.jpg", in: made)], .send)
         XCTAssertEqual(marks[path("frame-0002.jpg", in: made)], .stays)
-        XCTAssertEqual(marks[path("frame-0003.jpg", in: made)], .stays, "a picture the check couldn't read stays")
+        XCTAssertEqual(marks[path("frame-0003.jpg", in: made)], .send, "a picture the check couldn't read is marked to upload")
         XCTAssertEqual(marks[path("vent.jpg", in: made)], .send)
         XCTAssertEqual(marks[path("beside.jpg", in: made)], .stays)
     }
@@ -178,7 +179,8 @@ final class SyncPeopleFilterTests: XCTestCase {
         let paths = try await sent(made)
         XCTAssertTrue(paths.contains("dataset-frames/frame-0001.jpg"))
         XCTAssertTrue(paths.contains("dataset-frames/frame-0001.json"))
-        for stays in ["dataset-frames/frame-0002.jpg", "dataset-frames/frame-0002.json", "dataset-frames/frame-0003.jpg", "dataset-frames/frame-0003.json",
+        XCTAssertTrue(paths.contains("dataset-frames/frame-0003.jpg"), "task 107: the unreadable picture went as marked")
+        for stays in ["dataset-frames/frame-0002.jpg", "dataset-frames/frame-0002.json",
                       "answered-pictures/vent.jpg", "answered-pictures/vent.json", "answered-pictures/beside.jpg", "answered-pictures/beside.json"] {
             XCTAssertFalse(paths.contains(stays), stays)
         }
@@ -189,10 +191,10 @@ final class SyncPeopleFilterTests: XCTestCase {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
         var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
-        marks[path("frame-0003.jpg", in: made)] = .send
+        marks[path("beside.jpg", in: made)] = .send
         try PictureReview.recordAsTapped(marks, directory: made.directory)
         let paths = try await sent(made)
-        XCTAssertTrue(paths.contains("dataset-frames/frame-0003.jpg"))
+        XCTAssertTrue(paths.contains("answered-pictures/beside.jpg"))
     }
 
     func testAChangedPictureWaitsForALookAgain() async throws {

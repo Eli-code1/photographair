@@ -101,13 +101,14 @@ final class PictureTextCheckTests: XCTestCase {
         XCTAssertEqual(PictureReview.cachedMarks(for: room.pictures, directory: room.directory), marks)
     }
 
-    func testATextCheckThatCannotRunMeansThePictureStaysAndIsAskedAgain() async throws {
+    /// Task 107: a text check that can't run flags nothing, so the picture is marked to upload, and it is asked again.
+    func testATextCheckThatCannotRunMarksThePictureToUploadAndIsAskedAgain() async throws {
         let room = try await makeRoomWithOnePicture()
         let refused = StubText(answer: nil)
         let first = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: NoPeople(), textChecker: refused)
-        XCTAssertEqual(first[room.pictures[0].sha256], .stays)
+        XCTAssertEqual(first[room.pictures[0].sha256], .send)
         let second = await PictureReview.firstMarks(for: room.pictures, directory: room.directory, checker: NoPeople(), textChecker: refused)
-        XCTAssertEqual(second[room.pictures[0].sha256], .stays)
+        XCTAssertEqual(second[room.pictures[0].sha256], .send)
         XCTAssertEqual(refused.questions, 2)
     }
 
@@ -175,7 +176,7 @@ final class PictureTextCheckTests: XCTestCase {
     }
 
     func testRoutineCopyDoesNotSayHowTheMarksWereMade() {
-        for text in PictureReviewText.allTexts where text != PictureReviewText.incompleteChecks {
+        for text in PictureReviewText.allTexts where !PictureReviewText.incompleteChecksTexts.contains(text) {
             for word in ["text", "vision", "word", "confidence", "detect", "recogni", "looking for"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\(word) in: \(text)")
             }
@@ -183,7 +184,7 @@ final class PictureTextCheckTests: XCTestCase {
     }
 
     func testTheTimeoutExplainsWhichChecksMayBeIncomplete() {
-        XCTAssertTrue(PictureReviewText.incompleteChecks.contains("people or text"))
+        for text in PictureReviewText.incompleteChecksTexts { XCTAssertTrue(text.contains("people or text"), text) }
         XCTAssertTrue(PictureReviewText.confirmUpload.contains("Done approves every picture marked for upload to LabKey"))
     }
 }

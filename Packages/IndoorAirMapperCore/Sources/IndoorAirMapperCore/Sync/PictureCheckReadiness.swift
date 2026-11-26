@@ -14,7 +14,8 @@ public enum PictureCheckReadiness {
         public var waiting: Int
         /// Of those, the ones still without an answer that a check can still get to.
         public var unchecked: Int
-        /// Of those, the ones without an answer that no check could read this launch: they stay on the iPad.
+        /// Of those, the ones without an answer that no check could read this launch (task 107: marked to upload, like
+        /// every picture no check flagged).
         public var couldNotCheck: Int
 
         public init(waiting: Int, unchecked: Int, couldNotCheck: Int) {
@@ -30,14 +31,14 @@ public enum PictureCheckReadiness {
         /// The iPad is checking (task 102: the entry opens all the same).
         case checking(pictures: Int)
         /// The iPad couldn't check these (task 102: the iPad gave up on the people model for this launch, or the pictures
-        /// couldn't be read; never because a check is still waiting): the screen keeps them on the iPad unless the person
-        /// allows them.
+        /// couldn't be read; never because a check is still waiting). Task 107: the screen marks them to upload, so the
+        /// line asks the person to look at them closely.
         case couldNotCheck(pictures: Int)
 
         /// The entry can be used. Task 102 (Eli, build 97: "It should check, not do a timeout until it's open, and then if
         /// it doesn't load in 5 seconds then timeout and fail"): also while the pictures are being checked. Opening
         /// Review Pictures gives the checks 5 more seconds (`PictureReviewText.automaticCheckLimit`); what has no answer
-        /// then shows as not checked and stays on this iPad unless tapped, and the checks go on.
+        /// then shows as not checked (task 107: marked to upload unless tapped), and the checks go on.
         public var opens: Bool {
             switch self {
             case .ready, .couldNotCheck, .checking: return true
@@ -80,11 +81,12 @@ public enum PictureCheckReadiness {
         "Checking \(pictures) \(pictures == 1 ? "picture" : "pictures")"
     }
 
-    /// "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them."
+    /// "The iPad couldn't check 3 pictures, so look at them closely before you tap Done." Task 107: they're marked to
+    /// upload like every picture no check flagged, so the line says what to do, not that they stay.
     public static func couldNotCheckLine(pictures: Int) -> String {
         pictures == 1
-            ? "The iPad couldn't check 1 picture, so it stays on this iPad unless you allow it."
-            : "The iPad couldn't check \(pictures) pictures, so they stay on this iPad unless you allow them."
+            ? "The iPad couldn't check 1 picture, so look at it closely before you tap Done."
+            : "The iPad couldn't check \(pictures) pictures, so look at them closely before you tap Done."
     }
 
     static var checkingTexts: [String] { [checkingLine(pictures: 1), checkingLine(pictures: 12)] }
@@ -94,10 +96,9 @@ public enum PictureCheckReadiness {
 
 extension PictureReview {
     /// Task 88: the mark of a picture that reaches the grid without an answer of the checks (none could read it, or it
-    /// came in just then): it stays on the iPad until the person allows it. Build 92 marked such a picture for upload after
-    /// the screen's 5 seconds; with the entries waiting for the checks, that was the only way an unchecked picture could
-    /// be marked for upload.
-    public static let markWithoutAnAnswer = PictureDecision.stays
+    /// came in just then). Task 107, the owner's decision of 2026-11-25: marked to upload, the same as `defaultMark` for a
+    /// picture no check flagged; the person keeps it on this iPad with a tap. (Tasks 88 to 102 kept it on the iPad.)
+    public static let markWithoutAnAnswer = PictureDecision.send
 
     /// Task 88: how many pictures of the room wait and how many of them still have no answer of the checks. Cheap, as
     /// `waitingCount`: only the picture folders are listed, and a picture is hashed only when it is new or changed.

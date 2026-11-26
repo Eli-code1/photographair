@@ -25,7 +25,8 @@ final class PictureLooksTests: XCTestCase {
         // Review C: an older "send" kept by its checks loses its three-look zero too, so it goes only after a four-look read.
         XCTAssertNil(book.textBoxCounts["decided"], "read again with the four looks before it goes")
         XCTAssertEqual(book.decisions["decided"], .send, "it doesn't come back to Review Pictures")
-        XCTAssertFalse(book.lets(sha256: "decided"), "not before the upside down look")
+        // Task 107: nothing flagged it, so it may go meanwhile; the four-look read still comes, and a flag holds it.
+        XCTAssertTrue(book.lets(sha256: "decided"))
         XCTAssertTrue(PicturePrecheckRule.needsALook(sha256: "decided", book: book))
         XCTAssertEqual(book.textBoxCounts["sign"], 2, "text found stays found")
         XCTAssertEqual(book.textCheckLooks, PictureLooks.quarterTurns.count)
