@@ -48,4 +48,47 @@ final class ScanWithoutTimerTests: XCTestCase {
         )
         XCTAssertTrue(ScanCaptureAdvice.isFinishAllowed(with: found), "what is missing never locks the button")
     }
+
+    /// Without the timer Finish Room can be tapped in the first seconds, before the hints of what is missing start
+    /// (`coverageGraceSeconds`). That tap still asks about the walls and the floor.
+    func testAnEarlyTapOnFinishRoomStillAsksAboutTheWallsAndTheFloor() {
+        let early = ScanCaptureAdvice.problems(
+            tracking: .normal, secondsTrackingNotNormal: 0, coverage: nothing, elapsedSeconds: 2, whenFinishing: true
+        )
+        XCTAssertEqual(early, [.wallsMissing, .floorMissing])
+        XCTAssertEqual(ScanCaptureAdvice.finishQuestion(for: early)?.title, "The iPad barely saw the walls and the floor.")
+        // The screen itself stays quiet in those first seconds: at the start everything is missing.
+        XCTAssertEqual(problems(coverage: nothing, elapsed: 2), [])
+        // A scan that saw the room has nothing to ask, however short.
+        let seen = ScanCaptureAdvice.problems(
+            tracking: .normal, secondsTrackingNotNormal: 0, coverage: complete, elapsedSeconds: 2, whenFinishing: true
+        )
+        XCTAssertNil(ScanCaptureAdvice.finishQuestion(for: seen))
+    }
+
+    func testTheRecordingOfAnEarlyEndSaysWhatWasMissing() {
+        let early = ScanCaptureAdvice.problems(
+            tracking: .normal, secondsTrackingNotNormal: 0, coverage: nothing, elapsedSeconds: 3, whenFinishing: true
+        )
+        XCTAssertEqual(
+            ScanCaptureRecord.endLine(after: 3, coverage: nothing, problems: early),
+            "capture ended after 3 s [walls=0 directions=0 floor=0] missing: walls, floor"
+        )
+    }
+
+    /// The reminders that waited for Finish Room to unlock keep their time into the scan.
+    func testTheRemindersKeepTheirTimeIntoTheScan() {
+        XCTAssertEqual(ScanLookUpReminder.earliestSeconds, 12)
+        XCTAssertEqual(WorldMapCaptureHint.earliestSeconds, 12)
+        var mapHint = WorldMapCaptureHint()
+        mapHint.observe(status: .limited, elapsedSeconds: 11.9)
+        XCTAssertFalse(mapHint.isShown(elapsedSeconds: 11.9))
+        mapHint.observe(status: .limited, elapsedSeconds: 12)
+        XCTAssertTrue(mapHint.isShown(elapsedSeconds: 12))
+        var lookUp = ScanLookUpReminder(searchesForVents: true)
+        lookUp.observe(pitchDegrees: 0, elapsedSeconds: 11.9)
+        XCTAssertFalse(lookUp.isShown(elapsedSeconds: 11.9))
+        lookUp.observe(pitchDegrees: 0, elapsedSeconds: 12)
+        XCTAssertTrue(lookUp.isShown(elapsedSeconds: 12))
+    }
 }

@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Task 47, point 4: during a scan that searches for vents, the capture hint asks once to look up
-/// at the ceiling when the camera has not looked up for 3 s by the time the scan could be finished.
+/// at the ceiling when the camera has not looked up for 3 s by 12 s into the scan (`earliestSeconds`).
 final class ScanLookUpReminderTests: XCTestCase {
     private let level: Double = 0
     private let up: Double = 40
@@ -17,11 +17,12 @@ final class ScanLookUpReminderTests: XCTestCase {
         }
     }
 
-    func testNeverLookedUpTheHintComesWhenTheScanCouldBeFinishedAndGoesAfter15Seconds() {
+    func testNeverLookedUpTheHintComesAtItsEarliestTimeAndGoesAfter15Seconds() {
         var reminder = ScanLookUpReminder(searchesForVents: true)
-        observe(&reminder, pitch: level, from: 0, to: ScanRules.minimumCaptureSeconds)
-        XCTAssertFalse(reminder.isShown(elapsedSeconds: 11.75), "not before the scan could be finished")
-        observe(&reminder, pitch: level, from: ScanRules.minimumCaptureSeconds, to: 12.25)
+        XCTAssertEqual(ScanLookUpReminder.earliestSeconds, 12)
+        observe(&reminder, pitch: level, from: 0, to: ScanLookUpReminder.earliestSeconds)
+        XCTAssertFalse(reminder.isShown(elapsedSeconds: 11.75), "not before its earliest time")
+        observe(&reminder, pitch: level, from: ScanLookUpReminder.earliestSeconds, to: 12.25)
         XCTAssertTrue(reminder.isShown(elapsedSeconds: 12))
         observe(&reminder, pitch: level, from: 12.25, to: 27)
         XCTAssertTrue(reminder.isShown(elapsedSeconds: 26.9))
@@ -103,7 +104,7 @@ final class ScanLookUpReminderTests: XCTestCase {
     /// What the user must know about the capture comes first: the reminder waits behind it.
     func testAProblemOfTheCaptureComesBeforeTheReminder() {
         XCTAssertEqual(ScanCaptureAdvice.captureHint(for: [.floorMissing], lookUpReminderIsShown: true), "Point the iPad at the floor too.")
-        XCTAssertEqual(ScanCaptureAdvice.captureHint(for: [.tooShort(secondsLeft: 3)], lookUpReminderIsShown: true), ScanLookUpReminder.text)
+        XCTAssertEqual(ScanCaptureAdvice.captureHint(for: [], lookUpReminderIsShown: true), ScanLookUpReminder.text)
     }
 
     func testThePitchOfTheCamera() throws {

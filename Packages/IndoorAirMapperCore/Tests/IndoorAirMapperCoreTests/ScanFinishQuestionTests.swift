@@ -55,9 +55,6 @@ final class ScanFinishQuestionTests: XCTestCase {
 
     func testFinishDoesNotAskWhileTheButtonIsOff() {
         // The button is off for these, so there is no tap to answer.
-        let tooShort: [ScanCaptureProblem] = [.tooShort(secondsLeft: 3), .floorMissing]
-        XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: tooShort))
-        XCTAssertNil(ScanCaptureAdvice.finishQuestion(for: tooShort))
         XCTAssertNil(ScanCaptureAdvice.finishQuestion(for: [.positionLost, .floorMissing]))
         // After the longest lock the button is on again, and what is missing is asked for.
         XCTAssertNotNil(ScanCaptureAdvice.finishQuestion(for: [.positionLost, .floorMissing], troubleSeconds: 11))

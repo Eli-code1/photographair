@@ -134,13 +134,13 @@ final class PositionSensingAdviceTests: XCTestCase {
 
     func testNoTextOfACaptureUsesTechnicalWords() {
         let problems: [ScanCaptureProblem] = [
-            .positionLost, .startingUp, .movingTooFast, .tooLittleDetail, .tooShort(secondsLeft: 5),
+            .positionLost, .startingUp, .movingTooFast, .tooLittleDetail,
             .wallsMissing, .secondWallDirectionMissing, .floorMissing,
         ]
         for problem in problems {
             assertPlain(ScanCaptureAdvice.warning(for: [problem]), "warning for \(problem)")
             assertPlain(ScanCaptureAdvice.finishHint(for: [problem]), "finish hint for \(problem)")
-            assertPlain(ScanCaptureAdvice.finishHint(for: [.tooShort(secondsLeft: 3), problem]), "finish hint for \(problem)")
+            assertPlain(ScanCaptureAdvice.finishHint(for: [problem, .floorMissing]), "finish hint for \(problem)")
         }
     }
 
