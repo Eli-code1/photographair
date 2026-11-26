@@ -20,6 +20,9 @@ public struct HVACCandidateTracker: Sendable {
     /// as a new candidate (spec §33, §166).
     /// Bug hunt 3: with their facing and size when known (`HVACResolvedSpot`).
     private var suppressedSpots: [HVACResolvedSpot] = []
+    /// Review of task 115, S3: candidates repeated taps brought up during the scan. Kept, still tracking, whatever their
+    /// age or the cap, until `releaseHolds` (the capture ends).
+    private var held: Set<UUID> = []
 
     /// `suppressedCenters`: positions of the room's saved HVAC annotations, so a vent that is
     /// already recorded is not suggested again.
@@ -152,6 +155,20 @@ public struct HVACCandidateTracker: Sendable {
         return true
     }
 
+    /// Review of task 115, S3: keeps a tracking candidate through `pruneStale` and the cap without making it stable,
+    /// so it is outlined while the person looks for it and still offered only when kept. False for an unknown id.
+    @discardableResult
+    public mutating func hold(candidateID: UUID) -> Bool {
+        guard tracked.contains(where: { $0.id == candidateID }) else { return false }
+        held.insert(candidateID)
+        return true
+    }
+
+    /// The capture ended: what was held is treated as any candidate again.
+    public mutating func releaseHolds() {
+        held = []
+    }
+
     /// Drops a candidate that was just confirmed as a real HVAC annotation. Its spot is
     /// suppressed, so the same vent is not tracked again and offered a second time.
     public mutating func remove(candidateID: UUID) {
@@ -163,7 +180,7 @@ public struct HVACCandidateTracker: Sendable {
     /// candidates are kept regardless of age, since they already earned the user's trust.
     public mutating func pruneStale(now: TimeInterval) {
         tracked.removeAll {
-            $0.status == .tracking && (now - $0.lastSeen) >= HVACDetectionConstants.staleCandidateSeconds
+            $0.status == .tracking && !held.contains($0.id) && (now - $0.lastSeen) >= HVACDetectionConstants.staleCandidateSeconds
         }
     }
 
@@ -251,7 +268,7 @@ public struct HVACCandidateTracker: Sendable {
     /// memory without limit. Only ever needs to drop at most one entry, since `ingest` appends
     /// at most one new candidate per call. Stable candidates are never counted or dropped here.
     private mutating func enforceTrackingCandidateCap() {
-        let trackingIndices = tracked.indices.filter { tracked[$0].status == .tracking }
+        let trackingIndices = tracked.indices.filter { tracked[$0].status == .tracking && !held.contains(tracked[$0].id) }
         guard trackingIndices.count > HVACDetectionConstants.maximumTrackingCandidates else { return }
         if let oldestIndex = trackingIndices.min(by: { tracked[$0].lastSeen < tracked[$1].lastSeen }) {
             tracked.remove(at: oldestIndex)

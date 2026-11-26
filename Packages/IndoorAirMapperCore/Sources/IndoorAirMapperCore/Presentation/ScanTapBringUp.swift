@@ -137,6 +137,16 @@ public enum ScanTapBringUpRule {
         }
     }
 
+    /// Review of task 115, minor 8: a tap off the outlines within `reachPoints` of a brought-up outline (it came up
+    /// by reach, so it may lie beside the finger) is a tap on that outline. The nearest one when several are.
+    public static func broughtUpOutline(at point: SIMD2<Float>, among highlights: [VentHighlight], broughtUp: Set<UUID>) -> UUID? {
+        highlights
+            .filter { broughtUp.contains($0.candidateID) && $0.screenCorners.count == 4 }
+            .map { (id: $0.candidateID, distance: VentHighlightPlanner.contains($0.screenCorners, point) ? 0 : distance(from: point, to: $0.screenCorners)) }
+            .filter { $0.distance <= ScanTapBringUpConstants.reachPoints }
+            .min { $0.distance < $1.distance }?.id
+    }
+
     /// The flight recorder's line when taps brought up a candidate, with what was found.
     public static func recorderLine(_ candidate: HVACCandidate, taps: Int) -> String {
         let confidence = candidate.detectorConfidence.map { String(format: "%.2f", $0) } ?? "none"
@@ -163,6 +173,42 @@ public enum ScanTapBringUpRule {
             let share = length > 0 ? min(max(simd_dot(point - a, edge) / length, 0), 1) : 0
             return simd_distance(point, a + share * edge)
         }.min() ?? .infinity
+    }
+}
+
+/// Review of task 115, M1 (the owner taps "a bunch"): the outlines repeated taps brought up in this capture, each with
+/// the time it was last touched (brought up, or tapped). A tap on one within `withinSeconds` of its last touch only
+/// keeps it, so the fourth, sixth or eighth quick tap never takes back the mark the third gave. A tap after a pause, and
+/// every other outline, toggle as before (`VentHighlightPlanner.toggled`); the check badge always takes the mark back.
+public struct ScanBroughtUpOutlines: Equatable, Sendable {
+    public private(set) var lastTouched: [UUID: TimeInterval] = [:]
+
+    public init() {}
+
+    public var ids: Set<UUID> { Set(lastTouched.keys) }
+
+    public mutating func bringUp(_ id: UUID, at time: TimeInterval) {
+        lastTouched[id] = time
+    }
+
+    public mutating func forget(_ id: UUID) {
+        lastTouched[id] = nil
+    }
+
+    /// A tap on an outline: the marks after it.
+    public mutating func tap(on id: UUID, marked: [UUID], at time: TimeInterval) -> [UUID] {
+        if let last = lastTouched[id] {
+            lastTouched[id] = time
+            if time >= last, time - last <= ScanTapBringUpConstants.withinSeconds {
+                return marked.contains(id) ? marked : marked + [id]
+            }
+        }
+        return VentHighlightPlanner.toggled(marked, id)
+    }
+
+    /// The check badge on a marked outline: the mark goes, brought up or not.
+    public static func takeBack(_ id: UUID, marked: [UUID]) -> [UUID] {
+        marked.filter { $0 != id }
     }
 }
 

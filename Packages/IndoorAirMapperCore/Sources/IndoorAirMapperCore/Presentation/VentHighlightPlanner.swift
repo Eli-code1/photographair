@@ -56,7 +56,8 @@ public enum VentHighlightPlanner {
         }
     }
 
-    public static func highlights(candidates: [HVACCandidate], camera: ViewCamera, marked: [UUID]) -> [VentHighlight] {
+    /// Review of task 115, S2: one in `broughtUp` comes before the others in the distance cut, so it is never left out.
+    public static func highlights(candidates: [HVACCandidate], camera: ViewCamera, marked: [UUID], broughtUp: Set<UUID> = []) -> [VentHighlight] {
         let middle = camera.viewportSize / 2
         let shown: [VentHighlight] = candidates.compactMap { candidate in
             let corners = VentOutlineMeasurement.corners(of: candidate).compactMap(camera.project)
@@ -65,7 +66,11 @@ public enum VentHighlightPlanner {
             else { return nil }
             return VentHighlight(candidateID: candidate.id, screenCorners: corners, center: center, isMarked: marked.contains(candidate.id))
         }
-        return Array(shown.sorted { simd_distance($0.center, middle) < simd_distance($1.center, middle) }.prefix(maximumShown))
+        return Array(shown.sorted { a, b in
+            let aUp = broughtUp.contains(a.candidateID), bUp = broughtUp.contains(b.candidateID)
+            if aUp != bUp { return aUp }
+            return simd_distance(a.center, middle) < simd_distance(b.center, middle)
+        }.prefix(maximumShown))
     }
 
     /// During the scan: the candidates the app is sure of (task 56, solid) first, then the likely
@@ -111,24 +116,38 @@ public enum VentHighlightPlanner {
         }
         let sightings = Dictionary(candidates.map { ($0.id, $0.observationCount) }, uniquingKeysWith: { first, _ in first })
         let drawnSure = highlights(candidates: sure, camera: camera, marked: marked)
-        let drawnLikely = highlights(candidates: likely, camera: camera, marked: marked).map { highlight -> VentHighlight in
+        let drawnLikely = highlights(candidates: likely, camera: camera, marked: marked, broughtUp: broughtUp).map { highlight -> VentHighlight in
             var copy = highlight
             copy.style = .likely
             // Task 115: one that taps brought up is drawn fully: the person asked for it.
             copy.opacity = broughtUp.contains(highlight.candidateID) ? 1 : HVACLikelyCandidateRule.opacity(sightings: sightings[highlight.candidateID] ?? 0)
             return copy
         }
-        return Array(oneOutlinePerSpot(drawnSure + drawnLikely, candidates: candidates, marked: marked).prefix(maximumShown))
+        let kept = oneOutlinePerSpot(drawnSure + drawnLikely, candidates: candidates, marked: marked, broughtUp: broughtUp)
+        return capped(kept, keeping: broughtUp)
+    }
+
+    /// Review of task 115, S2: at most `maximumShown`, those in `keeping` first, the rest in the order they came; the kept
+    /// ones stay in that order.
+    static func capped(_ highlights: [VentHighlight], keeping: Set<UUID>) -> [VentHighlight] {
+        guard highlights.count > maximumShown else { return highlights }
+        let pinned = highlights.indices.filter { keeping.contains(highlights[$0].candidateID) }
+        let others = highlights.indices.filter { !keeping.contains(highlights[$0].candidateID) }
+        let chosen = Set((pinned + others).prefix(maximumShown))
+        return highlights.indices.filter { chosen.contains($0) }.map { highlights[$0] }
     }
 
     /// Task 82 (Eli, 2026-11-24: "prevent overlapping boundary boxes, just show one"): outlines on the same spot in
     /// the picture are drawn once. Kept first: a marked one, then a sure one before a likely one, then the bigger one
     /// (the whole vent rather than a slat of it). The kept ones stay in the order they came in.
-    static func oneOutlinePerSpot(_ highlights: [VentHighlight], candidates: [HVACCandidate], marked: [UUID]) -> [VentHighlight] {
+    /// Review of task 115, S2: one brought up by taps comes right after a marked one.
+    static func oneOutlinePerSpot(_ highlights: [VentHighlight], candidates: [HVACCandidate], marked: [UUID], broughtUp: Set<UUID> = []) -> [VentHighlight] {
         func area(_ h: VentHighlight) -> Float { boundingBox(h.screenCorners).area }
         let ranked = highlights.enumerated().sorted { a, b in
             let am = marked.contains(a.element.candidateID), bm = marked.contains(b.element.candidateID)
             if am != bm { return am }
+            let aUp = broughtUp.contains(a.element.candidateID), bUp = broughtUp.contains(b.element.candidateID)
+            if aUp != bUp { return aUp }
             let asure = a.element.style == .sure, bsure = b.element.style == .sure
             if asure != bsure { return asure }
             if area(a.element) != area(b.element) { return area(a.element) > area(b.element) }
