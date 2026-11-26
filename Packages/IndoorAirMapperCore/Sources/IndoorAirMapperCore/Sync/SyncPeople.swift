@@ -5,10 +5,10 @@ import simd
 /// iPad (since task 84 RF-DETR's person detector, `PicturePersonRule`; before it Apple's Vision) can
 /// miss part of a person (a foot, a hand, the edge of a shirt), so a person decides:
 /// a picture of a room (a photo, a scan picture, an answered picture) goes to the lab only once
-/// someone has looked at it on the room's Check pictures screen and left it as "can go". The check
-/// on the iPad marks the pictures it thinks show people as "stays" before the person looks, and
-/// the person can change any mark. A picture nobody has looked at yet waits on the iPad; one marked
-/// "stays" never leaves it. Nothing about a picture that waits or stays goes to the lab.
+/// someone has looked at it on the room's Check pictures screen and tapped Done. Task 107 (the owner, 2026-11-25): every
+/// picture starts marked to upload, and only one the check on the iPad flags (a person or writing) starts marked "stays";
+/// the person can change any mark. A picture nobody has looked at yet waits on the iPad; one marked "stays" never leaves
+/// it. Nothing about a picture that waits or stays goes to the lab.
 public protocol SyncPeopleChecking: Sendable {
     /// True when the picture shows a person or a face. Throws when the picture can't be read.
     func showsPeople(imageAt url: URL) async throws -> Bool
@@ -85,6 +85,11 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
                 decisions[sha] = nil
             }
         }
+        // Task 107: a flag on a "send" nobody tapped holds it (as `add` does), before an older check's answer is dropped
+        // below and the picture would read as unchecked, so marked to upload.
+        for (sha, decision) in decisions where decision == .send && !chosenByThePerson.contains(sha) && checksFlagged(sha256: sha) {
+            decisions[sha] = .stays
+        }
         let model = try container.decodeIfPresent(Int.self, forKey: .peopleCheckModel) ?? 1
         if model < Self.currentPeopleCheckModel {
             // Task 94 (code audit SYNC-10): an older check's answer is read again by today's for a picture still waiting
@@ -103,12 +108,16 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     /// The one send decision: a person looked at this picture and left it as "can go". The sync and
     /// the zip of Share pictures for research both ask this.
     ///
-    /// Task 88 (bughunt-pictures-sync.md, item 1): a send decision is not enough by itself. Build 96 wrote "send" for
-    /// pictures its checks hadn't finished and for ones a check found later, and six that had to stay went to the lab.
-    /// So the picture goes only when both checks found nothing, or when the person tapped this picture and allowed it.
+    /// Task 88 (bughunt-pictures-sync.md, item 1): a send decision is not enough by itself: a check that found a person
+    /// or text holds the picture unless the person tapped this picture and allowed it.
+    ///
+    /// Task 107, the owner's decision of 2026-11-25 ("the default for a picture is uploaded to LabKey, and only if the
+    /// model flags it is it marked to not be uploaded"): a "send" Done saved goes when no check flagged the picture, also
+    /// while a check hasn't answered (until then it needed both checks to find nothing). A flag that comes before it
+    /// uploads still holds it (`add`).
     public func lets(sha256: String) -> Bool {
         guard decisions[sha256] == .send else { return false }
-        return chosenByThePerson.contains(sha256) || checksFoundNothing(sha256: sha256)
+        return chosenByThePerson.contains(sha256) || !checksFlagged(sha256: sha256)
     }
 
     /// Task 88: both checks answered, and neither found a person or text.
@@ -116,10 +125,26 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         verdicts[sha256] == .noPeople && textBoxCounts[sha256] == 0
     }
 
-    /// Task 88: a decision nothing more can change: the picture stays, or it may go (`lets`). A send decision the
-    /// checks haven't confirmed yet still waits for them.
+    /// Task 107: the people check found a person or the text check found writing. The one thing that marks a picture to
+    /// stay on this iPad by itself (`PictureReview.defaultMark`).
+    public func checksFlagged(sha256: String) -> Bool {
+        Self.flags(verdict: verdicts[sha256], textBoxes: textBoxCounts[sha256])
+    }
+
+    /// Task 107: what the checks found holds a picture: a person, or at least one word box.
+    static func flags(verdict: SyncPeopleVerdict?, textBoxes: Int?) -> Bool {
+        verdict == .showsPeople || (textBoxes ?? 0) > 0
+    }
+
+    /// Task 88: a decision nothing more can change: the picture stays, the person tapped it, or both checks confirmed a
+    /// "send". Task 107: a "send" saved before its checks answered may go (`lets`) but doesn't stand yet, so the look ahead
+    /// still checks it and a late flag can hold it.
     public func decisionStands(sha256: String) -> Bool {
-        decisions[sha256] == .stays || lets(sha256: sha256)
+        switch decisions[sha256] {
+        case .stays?: return true
+        case .send?: return chosenByThePerson.contains(sha256) || checksFoundNothing(sha256: sha256)
+        case nil: return false
+        }
     }
 
     /// A person marked this picture to stay here. An export reads this: a picture nobody has decided about
@@ -239,10 +264,15 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         return aside
     }
 
-    /// What the checks found, added where the book has nothing yet. Never a decision.
+    /// What the checks found, added where the book has nothing yet. It never lets a picture go. Task 107: a flag on a
+    /// picture Done saved for upload by default (nobody tapped it) switches it to stay on this iPad, so a late flag holds
+    /// it before it uploads; the person's own tap keeps their choice.
     mutating func add(_ found: PictureLook, sha256: String) {
         if verdicts[sha256] == nil, let verdict = found.verdict { verdicts[sha256] = verdict }
         if textBoxCounts[sha256] == nil, let boxes = found.textBoxes { textBoxCounts[sha256] = boxes }
+        if decisions[sha256] == .send, !chosenByThePerson.contains(sha256), checksFlagged(sha256: sha256) {
+            decisions[sha256] = .stays
+        }
     }
 }
 
@@ -345,7 +375,15 @@ public enum PictureReview {
         return pictures(inRoomDirectory: directory, hashes: hashes).filter { book.decisions[$0.sha256] == nil }
     }
 
-    /// Available suggestions at opening. A known person or text still matters when the other check is pending.
+    /// Task 107, the owner's decision of 2026-11-25: "the default for a picture is uploaded to LabKey, and only if the
+    /// model flags it is it marked to not be uploaded." The one rule for the mark a picture starts with: "stays" when the
+    /// people check found a person or the text check found writing, "send" for every other picture, also one whose checks
+    /// haven't finished and one no check could read. A person's own tap, Select All and Deselect All win over it.
+    public static func defaultMark(sha256: String, book: SyncPeopleBook) -> PictureDecision {
+        book.checksFlagged(sha256: sha256) ? .stays : .send
+    }
+
+    /// The marks at opening: a decision already made, else the default mark (`defaultMark`), so every picture has one.
     public static func cachedMarks(for pictures: [ReviewPicture], directory: URL) -> [String: PictureDecision] {
         cachedMarks(for: pictures, book: SyncPeopleBook.load(fromDirectory: directory))
     }
@@ -355,25 +393,19 @@ public enum PictureReview {
         var marks: [String: PictureDecision] = [:]
         for picture in pictures {
             let sha = picture.sha256
-            if let decision = book.decisions[sha] {
-                marks[sha] = decision
-            } else if book.verdicts[sha] == .showsPeople || (book.textBoxCounts[sha] ?? 0) > 0 {
-                marks[sha] = .stays
-            } else if book.verdicts[sha] == .noPeople && book.textBoxCounts[sha] == 0 {
-                marks[sha] = .send
-            }
+            marks[sha] = book.decisions[sha] ?? defaultMark(sha256: sha, book: book)
         }
         return marks
     }
 
-    /// The first marks: "stays" for a picture the check thinks shows people or has text, or one
-    /// either look couldn't read; "send" for the others. A decision already made is kept. Writes
+    /// The first marks: "stays" for a picture the check thinks shows people or has text, "send" for the others (task 107:
+    /// also one either look couldn't read, `defaultMark`). A decision already made is kept. Writes
     /// what the looks found, so each picture is looked at once. The two are kept apart, so a book
     /// from before the text check still gets it. Task b110: what the look ahead in the background
     /// found is used as it is, also when it finds it while this screen looks.
     ///
-    /// Task 88: a picture in `skipping` (no check could read it this launch, `PicturePrecheck`) stays without a second
-    /// try, so the screen opens ready.
+    /// Task 88: a picture in `skipping` (no check could read it this launch, `PicturePrecheck`) gets its mark without a
+    /// second try, so the screen opens ready (task 107: marked to upload).
     public static func firstMarks(
         for pictures: [ReviewPicture], directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking,
         skipping: Set<String> = [],
@@ -393,7 +425,7 @@ public enum PictureReview {
             if let decided = book.decisions[sha] {
                 mark = decided
             } else if skipping.contains(sha), found[sha] == nil, !PicturePrecheckRule.hasItsAnswer(sha256: sha, book: book) {
-                mark = markWithoutAnAnswer
+                mark = defaultMark(sha256: sha, book: book)
             } else {
                 var look = found[sha] ?? PictureLook(verdict: book.verdicts[sha], textBoxes: book.textBoxCounts[sha])
                 if look.verdict == nil || look.textBoxes == nil {
@@ -407,7 +439,7 @@ public enum PictureReview {
                         try? SyncPeopleBook.update(inDirectory: directory) { $0.add(answer, sha256: sha) }
                     }
                 }
-                mark = look.verdict == .noPeople && look.textBoxes == 0 ? .send : .stays
+                mark = SyncPeopleBook.flags(verdict: look.verdict, textBoxes: look.textBoxes) ? .stays : .send
             }
             guard !Task.isCancelled, await onMark(sha, mark) else { break }
             marks[sha] = mark
@@ -439,9 +471,9 @@ public enum PictureReview {
                 modelNotReady = true
             } catch {}
         }
-        // Deliver a finished hold before the foreground timer can interrupt the text check. Task 88: a people check
-        // that couldn't answer keeps the picture on the iPad whatever the text check says, so the screen skips it.
-        if stopOnHold && look.verdict != .noPeople { return (look, modelNotReady) }
+        // Deliver a finished hold before the foreground timer can interrupt the text check. Task 107: a people check that
+        // couldn't answer no longer holds the picture, so the text check still looks for writing.
+        if stopOnHold && look.verdict == .showsPeople { return (look, modelNotReady) }
         if !Task.isCancelled, look.textBoxes == nil, let count = try? await textChecker.textBoxCount(imageAt: picture.url) {
             look.textBoxes = count
         }
@@ -484,7 +516,7 @@ public enum PictureReview {
         /// Pictures the checks looked at.
         public var looked = 0
         /// Pictures no check could read: the next pass of this launch skips them (review M5). The book keeps no answer, so
-        /// Check Pictures still looks and keeps them on the iPad.
+        /// Check Pictures still looks (task 107: and marks them to upload).
         public var failed: Set<String> = []
         /// Task 102: pictures whose people check only waited for its model. Not failures: the next pass looks again.
         public var waitingForTheModel: Set<String> = []
@@ -559,29 +591,35 @@ public enum PictureReview {
         public var decisions: [String: PictureDecision]
         /// The pictures the person tapped themselves.
         public var chosenByThePerson: Set<String>
-        /// Pictures no check finished for and nobody tapped: they stay undecided and wait.
-        public var leftWaiting: Int
+        /// Task 107: of the pictures nobody tapped, the ones saved for upload before both checks answered (a count for the
+        /// flight recorder). The look ahead still checks them, and a flag that comes before they upload holds them.
+        public var sentBeforeTheirChecks: Int
+
+        public init(decisions: [String: PictureDecision], chosenByThePerson: Set<String>, sentBeforeTheirChecks: Int = 0) {
+            self.decisions = decisions
+            self.chosenByThePerson = chosenByThePerson
+            self.sentBeforeTheirChecks = sentBeforeTheirChecks
+        }
     }
 
-    /// Done records the person's own taps, and the mark of each finished check from the newest book (an answer that came
-    /// after the screen last drew it counts when it holds the picture). A picture without either stays undecided and waits
-    /// for its checks, as does one the grid showed as "Stays" whose check said "send" only after the last draw (review D).
+    /// Done records the person's own taps, and for every other picture its default mark from the newest book
+    /// (`defaultMark`, task 107: "send" unless a check flagged it, so an answer that came after the screen last drew it
+    /// counts when it holds the picture). Review D: a tile the grid showed as "Stays" is never saved as "send" here.
     public static func done(tiles: [String], shown: [String: PictureDecision], tapped: Set<String>, book: SyncPeopleBook) -> Done {
         var decisions: [String: PictureDecision] = [:]
         var chosen: Set<String> = []
-        var waiting = 0
+        var early = 0
         for sha in tiles {
             if tapped.contains(sha) {
                 decisions[sha] = shown[sha] ?? markWithoutAnAnswer
                 chosen.insert(sha)
-            } else if let checked = checkedMark(sha256: sha, book: book), checked == .stays || shown[sha] == .send {
-                // Review D: "send" only when the grid showed it too; a tile shown as "Stays" never becomes "send" here.
-                decisions[sha] = checked
             } else {
-                waiting += 1
+                let mark: PictureDecision = shown[sha] == .stays ? .stays : defaultMark(sha256: sha, book: book)
+                decisions[sha] = mark
+                if mark == .send, !book.checksFoundNothing(sha256: sha) { early += 1 }
             }
         }
-        return Done(decisions: decisions, chosenByThePerson: chosen, leftWaiting: waiting)
+        return Done(decisions: decisions, chosenByThePerson: chosen, sentBeforeTheirChecks: early)
     }
 
     /// Task 102 (review should-fix 2): the notice over the grid ("The iPad didn't finish checking some pictures...") shows
@@ -596,9 +634,10 @@ public enum PictureReview {
         Set(tiles.filter { book.decisions[$0] == nil && checkedMark(sha256: $0, book: book) == nil })
     }
 
-    /// The mark of the picture's finished checks, nil while an answer is missing.
+    /// The mark of the picture's finished checks, nil while an answer is missing (a flag is an answer at once). Task 107:
+    /// the grid shows a picture with no answer yet as marked to upload, and a late flag changes a mark nobody tapped.
     static func checkedMark(sha256 sha: String, book: SyncPeopleBook) -> PictureDecision? {
-        if book.verdicts[sha] == .showsPeople || (book.textBoxCounts[sha] ?? 0) > 0 { return .stays }
+        if book.checksFlagged(sha256: sha) { return .stays }
         return book.checksFoundNothing(sha256: sha) ? .send : nil
     }
 
@@ -625,7 +664,7 @@ public enum PictureReview {
     public static func doneLine(_ done: Done) -> String {
         let stays = done.decisions.values.filter { $0 == .stays }.count
         let send = done.decisions.values.filter { $0 == .send }.count
-        return "picture marks saved: stays=\(stays) send=\(send) chosenByThePerson=\(done.chosenByThePerson.count) leftWaiting=\(done.leftWaiting)"
+        return "picture marks saved: stays=\(stays) send=\(send) chosenByThePerson=\(done.chosenByThePerson.count) sentBeforeTheirChecks=\(done.sentBeforeTheirChecks)"
     }
 
     /// Task 88: the grid's marks and the person's taps. Review E: a tap made while its picture had no answer yet is
@@ -661,7 +700,8 @@ public enum PictureReview {
         case selectAll, deselectAll
 
         /// What a tap marks every picture with. No exceptions: Deselect All also clears the marks the checks set for a
-        /// person or writing, and the pictures without an answer (the owner's decision of 2026-11-25, docs/SYNC.md).
+        /// person or writing, and Select All keeps the pictures without an answer too (the owner's decisions of
+        /// 2026-11-25, docs/SYNC.md).
         public var decision: PictureDecision {
             switch self {
             case .selectAll: return .stays
@@ -671,14 +711,14 @@ public enum PictureReview {
     }
 
     /// Task 102: the one button over the grid, as in Photos: Deselect All while any picture is marked to stay on this
-    /// iPad (a picture without a mark shows as staying), Select All when none is.
+    /// iPad, Select All when none is (task 107: a picture without a mark shows as marked to upload).
     public static func allButton(tiles: [String], marks: [String: PictureDecision]) -> AllButton {
         tiles.contains { (marks[$0] ?? markWithoutAnAnswer) == .stays } ? .deselectAll : .selectAll
     }
 
     /// Task 88: the screen's marks with the answers the checks have found since (the look ahead, or the screen's own
     /// check): a picture the person tapped keeps their mark, every other picture with an answer shows it, and one
-    /// without an answer keeps what it had (shown as staying). Review E: a picture tapped to "send" before its answer,
+    /// without an answer keeps what it had (task 107: marked to upload). Review E: a picture tapped to "send" before its answer,
     /// whose answer then holds it (a person or text), shows the lock again and that tap is forgotten once, so the person
     /// sees the check's mark before Done; a tap after that decides.
     public static func marksWithNewAnswers(_ grid: GridMarks, tiles: [ReviewPicture], book: SyncPeopleBook) -> GridMarks {

@@ -95,16 +95,17 @@ public enum PicturePrecheckRule {
         }
     }
 
-    /// Task 88: the picture would get its mark at once when Review Pictures opens (`PictureReview.cachedMarks`): a
-    /// person decided, a check found a person or text, or both checks found nothing.
+    /// Task 88: the checks are done with the picture: a person decided, a check found a person or text, or both checks
+    /// found nothing. The places that open Review Pictures count the others as being checked. Task 107: it no longer
+    /// decides a mark; every picture gets one at once (`PictureReview.defaultMark`).
     public static func hasItsAnswer(sha256: String, book: SyncPeopleBook) -> Bool {
         if book.decisions[sha256] != nil || book.verdicts[sha256] == .showsPeople || (book.textBoxCounts[sha256] ?? 0) > 0 { return true }
         return book.verdicts[sha256] != nil && book.textBoxCounts[sha256] != nil
     }
 
     /// A picture whose decision doesn't stand yet, with an answer of either check still missing. Task 88: a send
-    /// decision the checks haven't confirmed (build 96 wrote them for unchecked pictures) gets its look too, so it goes
-    /// once both find nothing and stays when one finds something.
+    /// decision the checks haven't confirmed gets its look too. Task 107: Done saves such a "send" for every unchecked
+    /// picture nobody tapped, and it may upload meanwhile; a flag found before it does switches it to stay on this iPad.
     public static func needsALook(sha256: String, book: SyncPeopleBook) -> Bool {
         !book.decisionStands(sha256: sha256) && (book.verdicts[sha256] == nil || book.textBoxCounts[sha256] == nil)
     }

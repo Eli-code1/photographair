@@ -203,8 +203,49 @@ its sidecar nor its Pictures row is sent. The room's own files, the model, the m
 
 The room screen shows a card, "Review pictures before uploading to LabKey", while any picture waits. Its screen shows the
 waiting pictures in a grid, scan pictures turned upright. Before the person looks, a people detector on the iPad
-marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a mark; Done records the
+marks the ones it thinks show people as "Stays on this iPad" (since task 107 every other picture starts marked to upload,
+also one it couldn't read; see "Every picture starts marked to upload" below). A tap changes a mark; Done records the
 marks. The check alone isn't enough, so the person decides.
+
+#### Every picture starts marked to upload (task 107, the owner's decision of 2026-11-25)
+
+Eli: "the default for a picture is uploaded to LabKey, and only if the model flags it is it marked to not be uploaded."
+He decides this. It replaces the rule of tasks 88 to 102 that a picture without an answer of the checks stays on this
+iPad until the person allows it.
+
+| Picture | Starts marked |
+|---|---|
+| Both checks found nothing | to upload |
+| A check hasn't answered yet (still checking, or the people model isn't there) | to upload |
+| No check could read it | to upload |
+| The people check found a person, or the text check found writing | to stay on this iPad |
+
+The one rule is `PictureReview.defaultMark` (the book's `checksFlagged`); `cachedMarks`, the screen's own check
+(`firstMarks`), the grid's mark for a tile without one (`markWithoutAnAnswer`, now "send") and Done all use it. What
+stays as it was:
+
+- A person's own tap, Select All and Deselect All win over any default (`chosenByThePerson`).
+- Nothing uploads before the person taps Done in Review Pictures, and only with sending on: the look ahead and the screen
+  write only what the checks found, and only Done writes decisions (`SyncPeopleFilter` lets a picture go only with one).
+- A late flag holds a picture nobody tapped. On the grid it shows the lock (`marksWithNewAnswers`). After Done, a picture
+  saved for upload before its checks answered is still looked at by the look ahead (`needsALook`, since its decision
+  doesn't stand yet: `decisionStands`), and a flag found before it uploads switches it to stay on this iPad
+  (`SyncPeopleBook.add`, and the same when an older book is read); `lets` and the sync's last look before each file
+  (`SyncFile.stillApprovedForUpload`) hold any "send" a check flagged that nobody tapped. A picture that already went
+  stays at the lab.
+- The places that open Review Pictures still say "Checking 12 pictures" while the checks run (`hasItsAnswer` counts the
+  pictures the checks are done with), and the screen's notice after 5 seconds still names the pictures without an answer.
+
+When the people check can't answer, the screen's own check now still runs the text check, so writing can hold the picture.
+Done no longer leaves pictures waiting: the flight recorder's line counts the ones saved for upload before both checks
+answered instead ("picture marks saved: stays=1 send=40 chosenByThePerson=0 sentBeforeTheirChecks=2").
+
+Texts, before and after:
+
+| Where | Before | After |
+|---|---|---|
+| Review Pictures, the notice after 5 seconds | "The iPad didn't finish checking some pictures for people or text, so they stay on this iPad. Tap one to allow it after you look." | uploads on: "The iPad didn't finish checking some pictures for people or text, so they're marked for upload to LabKey. Tap any that show someone or their information to keep them on this iPad." Uploads off: "... so they're allowed to share. Tap any ..." |
+| The room card, the project screen's line, Share Pictures for Research | "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them." | "The iPad couldn't check 3 pictures, so look at them closely before you tap Done." |
 
 Since task 84 (build 96) the detector is RF-DETR Nano with its standard COCO weights (Roboflow, Apache 2.0,
 `SyncRFDETRPeopleCheck`, `PicturePersonRule`): each picture decoded smoothly at 1,024 pixels, looked at as it is, turned
@@ -299,7 +340,7 @@ a person or text, or both checks found nothing: exactly the pictures the screen 
 
 | Place | While the iPad checks | When it can't check |
 |---|---|---|
-| The room screen's card | "Checking 12 pictures" with a small spinner over the Review Pictures button, which opens (task 102) | "The iPad couldn't check 3 pictures, so they stay on this iPad unless you allow them." over a usable button |
+| The room screen's card | "Checking 12 pictures" with a small spinner over the Review Pictures button, which opens (task 102) | "The iPad couldn't check 3 pictures, so look at them closely before you tap Done." over a usable button (task 107) |
 | The project screen's line | the same line beside its Review Pictures button, which opens | the same |
 | Share Pictures for Research, a room's row | the line in place of the count, and the row opens | the count, usable |
 | The scan-finished screen | its Review Pictures closes the scan as before; the room screen opens the check at once | the room screen opens it at once |
@@ -308,9 +349,9 @@ The lines are `AppMessage.picturesBeingChecked` (information) and `.picturesNotC
 background, never a row of their own, and there is no button for the checks: they run by themselves.
 
 `PictureCheckReadiness.state` decides: nothing without an answer is ready; a people model the iPad gave up on for this
-launch says so (every picture without an answer stays on the iPad, as before); while a pass of the look ahead runs (or the
+launch says so (task 107: every picture without an answer is marked to upload); while a pass of the look ahead runs (or the
 people model loads, or failed and will be tried again) and a picture still has no answer, the place says "Checking"; a picture no check could read this
-launch (the file itself) says "couldn't check" (it stays, and Review Pictures marks it so at once, with no second try).
+launch (the file itself) says "couldn't check" (Review Pictures marks it at once, with no second try; task 107: to upload).
 When no pass runs, nothing would finish the count, so the place shows nothing and the screen looks at what is left as it
 always has.
 
@@ -331,7 +372,7 @@ failed load was final for the launch, and every picture of every pass counted as
 | No practice beside the camera | a load that hasn't begun reading the model file waits while a camera screen shows, and every load's practice prediction waits too (`CameraOffGate`, told by `RootView`). A model file already being read when a scan starts finishes beside the camera; only its practice waits (review of task 102) |
 | A check that waits for the model is not a picture no check could read | the people check throws `PeopleCheckNotReady`; the look ahead keeps no answer and looks again (`LookAheadResult.waitingForTheModel`), and only a file that can't be read counts in `failed` |
 | The places say "couldn't check" for the model only once the iPad gave up | `PicturePrecheckRule.peopleModelGaveUp`: Review Pictures' own try failed too, so never before anyone opened Review Pictures. A load the iPad starts by itself after that try (the camera stopping, a pass) starts a new round, so "couldn't check" speaks only of the latest Review Pictures try (`reviewPicturesTried`, second review of task 102). While it loads or will be tried again, they say "Checking", and the 120 seconds a pass waits for the model no longer make anything "couldn't check" |
-| The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer as staying on this iPad, with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer, whether the look ahead or the screen's own check gave it (`PictureReview.showsUnfinishedNotice`) |
+| The 5 seconds start only when Review Pictures opens | the places open while the pictures are being checked; after 5 seconds the screen shows what has no answer (task 107: marked to upload), with its notice, and the checks go on: a late answer changes a mark nobody tapped, and the notice goes when every picture has its answer, whether the look ahead or the screen's own check gave it (`PictureReview.showsUnfinishedNotice`) |
 
 The checks start as early as they can (`PicturePrecheck`):
 
@@ -359,7 +400,7 @@ beside the line of counts over the grid, as in Photos:
 
 | The button says | When | A tap |
 |---|---|---|
-| Deselect All | any picture is marked to stay on this iPad (a picture without an answer shows as staying) | every picture is marked for upload (or, with uploads off, allowed to share), including the ones the checks marked for a person or writing and the ones without an answer |
+| Deselect All | any picture is marked to stay on this iPad (task 107: a picture without an answer is marked to upload) | every picture is marked for upload (or, with uploads off, allowed to share), including the ones the checks marked for a person or writing |
 | Select All | no picture is marked to stay | every picture is marked to stay on this iPad |
 
 Both count as the person's own tap on every picture (`PictureReview.GridMarks.setAll`, `PictureReview.allButton`), so
@@ -373,7 +414,8 @@ after a Deselect All shows the lock again before Done.
 On build 96 Review Pictures turned every picture its checks hadn't finished into "Will upload" after 5 seconds (build 92's
 choice), read the look ahead's answers only when it opened, and Done wrote every tile's mark as the person's decision,
 defaults included; `SyncPeopleBook.lets` trusted any "send". Tonight 6 pictures that had to stay went to the lab (2 with
-Eli's arm, 4 with text). Now:
+Eli's arm, 4 with text). Then (task 88; task 107 changed the first and third rows, see "Every picture starts marked to
+upload" above):
 
 | What | How |
 |---|---|
@@ -383,8 +425,8 @@ Eli's arm, 4 with text). Now:
 | The checks hold a picture even under "send" | `lets` needs "send" and either both checks found nothing or the picture is in `chosenByThePerson` (the person's own tap on a tile or the preview's buttons, kept in `people-check.json`). A "send" the checks haven't confirmed gets its look from the look ahead (`needsALook`), then goes if both find nothing and stays if one finds something |
 | The screen's own check keeps each answer as it finds it | so a Done while it still checks sees it |
 
-A people check that can't answer keeps the picture whatever the text check says, so the screen skips the text check for
-it. `people-check.json` from build 96 and before has no `chosenByThePerson`, so it can't tell a tap from a default: every
+Until task 107 a people check that couldn't answer kept the picture whatever the text check said, so the screen skipped the
+text check for it; now the text check runs. `people-check.json` from build 96 and before has no `chosenByThePerson`, so it can't tell a tap from a default: every
 older "send" is treated as nobody's tap. Eli's choice for those ("Ask again"): reading a `people-check.json` of build 96
 or before (no `chosenByThePerson`), a "send" the checks don't back up (a person or text found, or a check missing) becomes
 undecided, so the picture shows again on Review Pictures with its check marks on and the person decides once more. A

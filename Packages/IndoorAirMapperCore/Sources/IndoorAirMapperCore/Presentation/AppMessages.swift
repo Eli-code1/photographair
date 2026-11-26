@@ -339,8 +339,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 111: a choice offered beside the others, nothing to act on.
         case .scanPlaceCO2SensorNow:
             return .information
-        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check stay, worth
-        // knowing before Done.
+        // Task 88: the iPad is busy with something automatic, a plain fact; pictures it couldn't check are worth a
+        // close look before Done (task 107: they're marked to upload).
         case .picturesBeingChecked:
             return .information
         case .picturesNotChecked:
