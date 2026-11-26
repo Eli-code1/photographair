@@ -23,8 +23,9 @@ struct CornerLineUpState: Equatable {
 extension AnnotateModel {
     /// The quiet question with its button: shown from 15 s into a come back while the room isn't found.
     var offersCornerLineUp: Bool {
-        // After 180 s the search offers only its ways out (Open Review in 3D, Scan Again).
-        guard comesBack, isFindingRoom, cornerLineUp == nil, roomFinding?.phase != .notFound,
+        // Only while the screen finds the room after a come back started (`roomFinding`); after 180 s the search
+        // offers only its ways out (Open Review in 3D, Scan Again).
+        guard isFindingRoom, cornerLineUp == nil, roomFinding?.phase != .notFound,
               let reading = frameSource.roomFindingReading(for: roomID) else { return false }
         return CornerLineUpTexts.isOffered(secondsSinceStart: reading.secondsSinceStart, roomFound: reading.isFound)
     }
