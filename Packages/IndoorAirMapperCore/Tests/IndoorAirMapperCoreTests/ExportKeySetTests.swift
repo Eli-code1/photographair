@@ -387,8 +387,12 @@ final class ExportKeySetTests: ExportServiceTestCase {
         session.air?.fallAnswer = exchange
         try CO2SessionsFile.save([session], to: directory)
         // Task 111: the spot placed on the Room Scanned screen, taken by the demo's reading, so every key is there.
-        try CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 1.1, z: -1), placedAt: now, scanCapturedAt: now)
-            .takenBy(readingID: session.id, placement: session.placement).save(to: directory)
+        // Task 117: the marks of a spot found too old are set too (a real file has these or a reading, never both).
+        var spotFromTheScan = CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 1.1, z: -1), placedAt: now, scanCapturedAt: now)
+            .takenBy(readingID: session.id, placement: session.placement)
+        spotFromTheScan.notUsedBecause = .tooOld
+        spotFromTheScan.notUsedAt = now
+        try spotFromTheScan.save(to: directory)
         try SyncOffChoice.keep(roomDirectory: directory, at: now)
         _ = try CO2ReadingsFile.append(demoReading.readings, to: directory)
 
@@ -724,7 +728,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
     ]
     static let co2SensorSpot: Set<String> = [
         "schemaVersion", "position", "position.x", "position.y", "position.z", "placedAt", "scanCapturedAt", "readingID",
-        "readingKeptIt"
+        "readingKeptIt", "notUsedBecause", "notUsedAt"
     ]
     static let ventMoves: Set<String> = [
         "records", "records[].appBuild", "records[].detectionMethod", "records[].distanceMeters", "records[].far",
