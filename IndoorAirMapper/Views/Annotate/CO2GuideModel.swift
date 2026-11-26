@@ -129,9 +129,11 @@ final class CO2GuideModel {
     }
 
     /// Review S1 of task 108: Place Here on the spot stores where the see-through sensor stands, on the green's agreed
-    /// height once the target's top is found; on a top drawn on its box, the live surface under the spot (S5).
+    /// height once the target's top is found (second review S-new-1: the height of the part of the green the spot
+    /// lies on); on a top drawn on its box, the live surface under the spot (S5).
     func onTheSpotsHeight(_ hit: RaycastHit) -> RaycastHit {
-        guard let target, let id = target.objectID, case .found(let y) = liveTops?.state(of: id) else { return hit }
+        guard let target, let id = target.objectID, let liveTops, case .found = liveTops.state(of: id) else { return hit }
+        let y = liveTops.spot(for: target).y
         var matrix = hit.transform.simdMatrix
         matrix.columns.3.y = y
         guard let transform = try? SpatialTransform(validating: matrix) else { return hit }
@@ -388,9 +390,8 @@ final class CO2GuideModel {
     func liveTopsChanged(_ live: MonitorSpotLiveTops, shown: MonitorPlacementSpots) {
         liveTops = live
         spots = shown
-        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ target in
-            target.objectID.map { live.state(of: $0).isRefused } ?? false
-        }, person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ live.refuses($0) },
+                                                                person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
         switch reason {
         case .everyLiveTopRefused:
             leadsNowhere = true

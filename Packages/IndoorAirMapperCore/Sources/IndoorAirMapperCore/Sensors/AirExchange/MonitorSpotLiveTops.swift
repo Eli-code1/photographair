@@ -13,10 +13,16 @@ import simd
 ///
 /// The review of task 108 (M1): things stand on tops, nothing real lies under a top inside its own green. So a height
 /// counts only when readings agree within `agreeMeters` at `placesToAgree` places at least `apartMeters` apart by
-/// distance, at least one of them a look of this type's own (the aim alone can rest on anything), and the LOWEST such
-/// group is the top. A monitor riser, a stack of books or the sensor itself stands higher than the table round it, so
-/// it never wins once the table is read. A group that lies by a sink or a stove (`cutOutMarginMeters`) and under the
-/// box top is the basin and is left out. Until a top is found it isn't drawn; a top found too low or too high for a
+/// distance, at least one of them a look of this type's own (the aim alone can rest on anything). A group that lies by
+/// a sink or a stove (`cutOutMarginMeters`) and under the box top is the basin and is left out.
+///
+/// The second review of task 108 (S-new-1): one box can hold two real levels (a kitchen island with a raised bar, a
+/// desk with a lower return), so the height is judged per part of the green, not per top. Each agreeing group is a
+/// level of its own, unless it is a thing standing on a lower level: the lower level's readings lie round it on two
+/// opposite sides, or the lower level lies nearer the box top (RoomPlan makes its box round the furniture, not round
+/// what stands on it). So a monitor riser, a stack of books or the sensor itself never sets the height once the
+/// table round it is read, and the bar and the counter of one island each keep their own. Every part of the green
+/// takes the level read nearest to it. Until a top is found it isn't drawn; a top found too low or too high for a
 /// sensor (`MonitorPlacementCheck.headHeightMeters.lowerBound` to `highestTopMeters` above the floor) is never drawn
 /// and is no green waiting to show (review S2). A top whose real surface can't be found (a glass top, a box far off)
 /// is drawn on its box after `giveUpSeconds` with its green in view (review S5). The marked spot on the floor of a
@@ -141,11 +147,22 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// Review M1: readings this close to a sink or a stove set into the top, seen from above, and under the box top
     /// are its basin or its burners. The scan's sink box is as rough as any box.
     public static let cutOutMarginMeters: Float = 0.1
+    /// Review S-new-1: how far beside a group, across it, a lower reading still counts as lying round it.
+    public static let roundMarginMeters: Float = 0.05
 
     private struct Reading: Equatable, Sendable {
         var place: SIMD2<Float>
         var y: Float
         var source: Source
+    }
+
+    /// Review S-new-1: one real level of a top, and the places it was read at. The parts of the green nearest to
+    /// those places lie on it.
+    struct Level: Equatable, Sendable {
+        var y: Float
+        var places: [SIMD2<Float>]
+        /// Too low or too high for a sensor: the parts of the green on it aren't drawn.
+        var refusal: State?
     }
 
     private struct CutOut: Equatable, Sendable {
@@ -168,15 +185,50 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var cutOuts: [CutOut]
         var probePoints: [SIMD3<Float>]
         var apartMeters: Float
+        /// The top's own x and z laid level, seen from above: "round it" is judged along these.
+        var axes: [SIMD2<Float>]
         var nextPoint = 0
         var looks = 0
         var readings: [Reading] = []
         var state: State = .looking
+        /// Review S-new-1: the real levels of a found top, lowest first.
+        var levels: [Level] = []
+        /// Review S-new-1 and S3: the levels of the position before the readings started again. Each one stays drawn
+        /// until a new level is read near it.
+        var stale: [Level] = []
         var inViewSeconds: TimeInterval = 0
         var lastInViewAt: TimeInterval?
 
         static func == (lhs: Top, rhs: Top) -> Bool {
             lhs.objectID == rhs.objectID && lhs.state == rhs.state && lhs.readings == rhs.readings
+                && lhs.levels == rhs.levels && lhs.stale == rhs.stale
+        }
+
+        /// Review S-new-1: the height the green is drawn at over `place`, seen from above: the level read nearest to
+        /// it once found, else the state's. `refused` when that part is too low or too high for a sensor.
+        func height(at place: SIMD2<Float>) -> (y: Float, refused: Bool)? {
+            switch state {
+            case .looking: return nil
+            case .onTheBox(let y): return (y, false)
+            case .tooLow(let y), .tooHigh(let y):
+                guard let level = nearestLevel(to: place) else { return (y, true) }
+                return (level.y, level.refusal != nil)
+            case .found(let y):
+                guard let level = nearestLevel(to: place) else { return (y, false) }
+                return (level.y, level.refusal != nil)
+            }
+        }
+
+        private func nearestLevel(to place: SIMD2<Float>) -> Level? {
+            (levels + stale).min { a, b in
+                a.places.map { simd_distance($0, place) }.min() ?? .infinity < b.places.map { simd_distance($0, place) }.min() ?? .infinity
+            }
+        }
+
+        /// More than one height is drawn on this top, or a part of it is refused.
+        var drawsLevelsApart: Bool {
+            let all = levels + stale
+            return all.count > 1 || all.contains { $0.refusal != nil }
         }
 
         /// Seen from above, the point lies over this top's green, and no farther than `searchMeters` above or below
@@ -234,8 +286,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 return CutOut(inverse: matrix.inverse, halfSize: SIMD2(size.x, size.z) / 2)
             }
             let probes = Self.spread(points[id] ?? [], count: Self.probePointsPerTop)
+            let turn = green[0].transform.simdMatrix
+            let axes = [SIMD2(turn.columns.0.x, turn.columns.0.z), SIMD2(turn.columns.2.x, turn.columns.2.z)]
+                .map { simd_length($0) > 1e-6 ? simd_normalize($0) : $0 }
             return Top(objectID: id, scanTopY: y, rectangles: green, cutOuts: cutOuts, probePoints: probes,
-                       apartMeters: Self.apartMeters(for: probes))
+                       apartMeters: Self.apartMeters(for: probes), axes: axes)
         }
     }
 
@@ -309,10 +364,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
               let oldest = top.readings.firstIndex(where: { $0.source == source }) {
             top.readings.remove(at: oldest)
         }
-        let before = top.state
-        top.state = judged(top)
+        let before = top
+        (top.state, top.levels, top.stale) = judged(top)
         tops[index] = top
-        return before != top.state
+        return before.state != top.state || (before.drawsLevelsApart || top.drawsLevelsApart)
+            && (before.levels != top.levels || before.stale != top.stale)
     }
 
     /// Review S3: the room's position changed or was checked again. Every reading goes and every top is looked at
@@ -322,6 +378,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public mutating func startAgain() {
         for index in tops.indices {
             tops[index].readings = []
+            tops[index].stale += tops[index].levels
+            tops[index].levels = []
             tops[index].looks = 0
             tops[index].nextPoint = 0
             tops[index].inViewSeconds = 0
@@ -331,17 +389,32 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     }
 
     /// Review S1: where the ring, the pin, the see-through sensor and Place Here put the spot: on the green's own
-    /// height once its top is drawn, else on the scan's box. Never on a single reading.
+    /// height once its top is drawn, else on the scan's box. Never on a single reading. Review S-new-1: on the level
+    /// of the part of the green the spot lies on.
     public func spot(for target: MonitorPlacementTarget) -> SIMD3<Float> {
         var position = target.position
-        if let id = target.objectID, let y = state(of: id).drawnY { position.y = y }
+        guard let id = target.objectID, let top = tops.first(where: { $0.objectID == id }) else { return position }
+        if let height = top.height(at: SIMD2(position.x, position.z)), !height.refused {
+            position.y = height.y
+        } else if let y = top.state.drawnY {
+            position.y = y
+        }
         return position
     }
 
     /// Review m5: the green under the target is drawn (or the target is the marked spot on the floor, drawn at once).
     public func showsGreen(under target: MonitorPlacementTarget) -> Bool {
-        guard let id = target.objectID, tops.contains(where: { $0.objectID == id }) else { return true }
-        return state(of: id).drawnY != nil
+        guard let id = target.objectID, let top = tops.first(where: { $0.objectID == id }) else { return true }
+        guard let height = top.height(at: SIMD2(target.position.x, target.position.z)) else { return false }
+        return !height.refused
+    }
+
+    /// Review S-new-1: the part of the green the target lies on is too low or too high for a sensor, so the guide
+    /// moves on from it.
+    public func refuses(_ target: MonitorPlacementTarget) -> Bool {
+        guard let id = target.objectID, let top = tops.first(where: { $0.objectID == id }) else { return false }
+        if top.state.isRefused { return true }
+        return top.height(at: SIMD2(target.position.x, target.position.z))?.refused ?? false
     }
 
     /// Review S5: a point over the green of a top drawn on its box (no real surface found), put on the box top, so the
@@ -367,6 +440,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 empty.outline = []
                 return empty
             }
+            if let top = tops.first(where: { $0.objectID == patch.objectID }), top.drawsLevelsApart {
+                return Self.split(patch, on: top, topY: y)
+            }
             return patch.lifted(by: y - patch.topY)
         }
         var fallback = spots.fallback
@@ -382,32 +458,147 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return MonitorPlacementSpots(patches: patches, fallback: fallback, waitingForTheirTop: waiting)
     }
 
-    /// Review M1: the lowest group of readings that agree at enough places far enough apart, its middle height, and
-    /// whether it suits a sensor. What was known stays while no group qualifies.
-    private func judged(_ top: Top) -> State {
+    /// Review M1 and S-new-1: the groups of readings that agree at enough places far enough apart, sorted into the top's
+    /// real levels and the things standing on them, with whether each level suits a sensor. What was known stays while
+    /// no group qualifies.
+    private func judged(_ top: Top) -> (State, [Level], [Level]) {
+        var levels: [Level] = []
+        for group in agreeingGroups(top) {
+            // Two groups closer than this are one level read a little apart.
+            if let index = levels.lastIndex(where: { group.y - $0.y <= 2 * Self.agreeMeters }) {
+                levels[index].places += group.places
+                continue
+            }
+            let standsOnALowerLevel = levels.contains { lower in
+                Self.isSurrounded(group.places, by: lower.places, axes: top.axes)
+                    || abs(lower.y - top.scanTopY) < abs(group.y - top.scanTopY)
+            }
+            if standsOnALowerLevel { continue }
+            levels.append(Level(y: group.y, places: group.places))
+        }
+        guard !levels.isEmpty else { return (top.state, top.levels, top.stale) }
+        // The drawn height moves only when the readings move by `redrawMeters`.
+        let before = top.levels + top.stale
+        for index in levels.indices {
+            if let kept = before.first(where: { abs($0.y - levels[index].y) < Self.redrawMeters }) { levels[index].y = kept.y }
+            levels[index].refusal = refusal(levels[index].y)
+        }
+        // A level of the old position stays until a new level is read near it.
+        let stale = top.stale.filter { old in
+            !levels.contains { level in level.places.contains { place in old.places.contains { simd_distance($0, place) < Self.apartMeters } } }
+        }
+        let allowed = levels.filter { $0.refusal == nil }
+        let main = (allowed.isEmpty ? levels : allowed).min { abs($0.y - top.scanTopY) < abs($1.y - top.scanTopY) }!
+        return (main.refusal ?? .found(y: main.y), levels, stale)
+    }
+
+    /// Too low or too high for a sensor, judged to the millimetre as `MonitorPlacementSpots.reachableTops` judges the box.
+    private func refusal(_ y: Float) -> State? {
+        guard let floorY else { return nil }
+        let height = ((y - floorY) * 1000).rounded() / 1000
+        if height < Float(MonitorPlacementCheck.headHeightMeters.lowerBound) { return .tooLow(y: y) }
+        if height > MonitorPlacementSpots.highestTopMeters { return .tooHigh(y: y) }
+        return nil
+    }
+
+    private struct Group {
+        var y: Float
+        var places: [SIMD2<Float>]
+    }
+
+    /// Every group of readings within `agreeMeters` of each other that qualifies, from the bottom up, none sharing a
+    /// reading.
+    private func agreeingGroups(_ top: Top) -> [Group] {
         let sorted = top.readings.sorted { $0.y < $1.y }
-        var group: [Reading]?
-        for start in sorted.indices {
+        var groups: [Group] = []
+        var start = 0
+        while start < sorted.count {
             var end = start
             while end + 1 < sorted.count, sorted[end + 1].y - sorted[start].y <= Self.agreeMeters + 1e-6 { end += 1 }
             let window = Array(sorted[start...end])
-            if qualifies(window, of: top) {
-                group = window
-                break
+            guard qualifies(window, of: top) else {
+                start += 1
+                continue
+            }
+            let heights = window.map(\.y)
+            let half = heights.count / 2
+            let middle = heights.count % 2 == 1 ? heights[half] : (heights[half - 1] + heights[half]) / 2
+            groups.append(Group(y: middle, places: window.map(\.place)))
+            start = end + 1
+        }
+        return groups
+    }
+
+    /// Review S-new-1: readings of `outer` lie round `inner` on two opposite sides, along the top's x or its z, beside
+    /// `inner` (within its span across, `roundMarginMeters` wider).
+    static func isSurrounded(_ inner: [SIMD2<Float>], by outer: [SIMD2<Float>], axes: [SIMD2<Float>]) -> Bool {
+        guard !inner.isEmpty, !outer.isEmpty, axes.count == 2 else { return false }
+        for (index, axis) in axes.enumerated() {
+            let across = axes[1 - index]
+            let along = inner.map { simd_dot($0, axis) }
+            let side = inner.map { simd_dot($0, across) }
+            let low = along.min()! - sameSpotMeters
+            let high = along.max()! + sameSpotMeters
+            let beside = (side.min()! - roundMarginMeters)...(side.max()! + roundMarginMeters)
+            let outside = outer.filter { beside.contains(simd_dot($0, across)) }.map { simd_dot($0, axis) }
+            if outside.contains(where: { $0 < low }), outside.contains(where: { $0 > high }) { return true }
+        }
+        return false
+    }
+
+    /// Review S-new-1: a patch over two or more levels, each grid cell on the level read nearest to it (cells on a
+    /// refused level not drawn). Its rectangles are rows of cells and its outline is made again per level.
+    private static func split(_ patch: MonitorPlacementPatch, on top: Top, topY: Float) -> MonitorPlacementPatch {
+        guard let first = patch.rectangles.first, !patch.points.isEmpty else { return patch.lifted(by: topY - patch.topY) }
+        let matrix = first.transform.simdMatrix
+        guard abs(matrix.determinant) > 1e-9 else { return patch.lifted(by: topY - patch.topY) }
+        let inverse = matrix.inverse
+        let locals = patch.points.map { inverse * SIMD4<Float>($0, 1) }
+        func step(_ values: [Float], otherwise: Float) -> Float {
+            let sorted = Set(values.map { ($0 * 10_000).rounded() / 10_000 }).sorted()
+            return zip(sorted, sorted.dropFirst()).map { $1 - $0 }.filter { $0 > 1e-3 }.min() ?? otherwise
+        }
+        let cellX = step(locals.map(\.x), otherwise: first.width)
+        let cellZ = step(locals.map(\.z), otherwise: first.depth)
+        let minX = locals.map(\.x).min()!
+        let minZ = locals.map(\.z).min()!
+        func world(_ x: Float, _ z: Float, y: Float) -> SIMD3<Float> {
+            let point = matrix * SIMD4<Float>(x, 0, z, 1)
+            return SIMD3(point.x, y, point.z)
+        }
+        var cellsByHeight: [Float: Set<MonitorSpotOutline.Cell>] = [:]
+        var points: [SIMD3<Float>] = []
+        for (point, local) in zip(patch.points, locals) {
+            guard let height = top.height(at: SIMD2(point.x, point.z)), !height.refused else { continue }
+            let cell = MonitorSpotOutline.Cell(column: Int(((local.x - minX) / cellX).rounded()), row: Int(((local.z - minZ) / cellZ).rounded()))
+            cellsByHeight[height.y, default: []].insert(cell)
+            points.append(SIMD3(point.x, height.y, point.z))
+        }
+        var split = patch
+        split.topY = topY
+        split.points = points
+        split.rectangles = []
+        split.outline = []
+        for (y, cells) in cellsByHeight.sorted(by: { $0.key < $1.key }) {
+            for row in Set(cells.map(\.row)).sorted() {
+                let columns = cells.filter { $0.row == row }.map(\.column).sorted()
+                var runStart = 0
+                for index in columns.indices where index == columns.count - 1 || columns[index + 1] != columns[index] + 1 {
+                    let from = columns[runStart]
+                    let to = columns[index]
+                    runStart = index + 1
+                    var placed = matrix
+                    let middle = world(minX + Float(from + to) / 2 * cellX, minZ + Float(row) * cellZ, y: y)
+                    placed.columns.3 = SIMD4(middle, 1)
+                    guard let transform = try? SpatialTransform(validating: placed) else { continue }
+                    split.rectangles.append(MonitorPlacementPatch.Rectangle(transform: transform, width: Float(to - from + 1) * cellX, depth: cellZ))
+                }
+            }
+            split.outline += MonitorSpotOutline.loops(of: cells).map { loop in
+                loop.map { world(minX + (Float($0.x) - 0.5) * cellX, minZ + (Float($0.y) - 0.5) * cellZ, y: y) }
             }
         }
-        guard let group else { return top.state }
-        let heights = group.map(\.y)
-        let half = heights.count / 2
-        let middle = heights.count % 2 == 1 ? heights[half] : (heights[half - 1] + heights[half]) / 2
-        if let floorY {
-            // To the millimetre, as `MonitorPlacementSpots.reachableTops` judges the box.
-            let height = ((middle - floorY) * 1000).rounded() / 1000
-            if height < Float(MonitorPlacementCheck.headHeightMeters.lowerBound) { return .tooLow(y: middle) }
-            if height > MonitorPlacementSpots.highestTopMeters { return .tooHigh(y: middle) }
-        }
-        if case .found(let drawn) = top.state, abs(drawn - middle) < Self.redrawMeters { return top.state }
-        return .found(y: middle)
+        return split
     }
 
     private func qualifies(_ group: [Reading], of top: Top) -> Bool {
@@ -519,3 +710,4 @@ extension MonitorPlacementSpots.Fallback {
         return fallback
     }
 }
+
