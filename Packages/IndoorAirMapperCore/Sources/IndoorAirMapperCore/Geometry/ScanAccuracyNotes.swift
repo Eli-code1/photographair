@@ -61,9 +61,10 @@ public enum ScanAccuracyNotes {
         share: then things stand in front of those walls, and the file marks the direction with isCluttered. A room \
         model that is shifted moves both walls of one axis off, and one that is turned moves all of them. After a scan, \
         two walls that face each other may both fail and be marked when each still has a quarter on it and at most a \
-        quarter of the positions that miss it lie behind it, since a shift puts one of them behind its wall. A position \
-        that misses its wall and lies in or just over a piece of furniture of the room model counts as furniture, \
-        neither for nor against the wall. For every direction the file keeps how many positions lie \
+        quarter of the positions that miss it lie behind it, since a shift puts one of them behind its wall, as long \
+        as a clean wall stands on the other axis and the walls show no turn. After a scan, a direction is also marked \
+        when it has its share once the positions that miss it and lie in or just over a piece of furniture of the \
+        room model are left out; the counts in the file still include them. For every direction the file keeps how many positions lie \
         in front of and behind its walls (inFrontCount, behindCount) and how far in the median \
         (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within \(floorTolerance) cm of \
         the height of the floor of the room model. The floor is compared when at least \(floorSamples) positions \
