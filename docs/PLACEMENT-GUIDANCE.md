@@ -318,6 +318,9 @@ reads it past the limit, it is marked `notUsedBecause` (`tooOld` or `placedTimeU
 export says why it wasn't used, and it is never offered again even if the clock comes back. Sync is told the room
 changed. The sheet asks again as it opens, so a page left open past the 24 hours doesn't offer it either. No new text:
 where the CO2 page can't place with the camera, the sheet shows what it shows in a room with no spot.
+Task 120 (audit S5): the Room Scanned screen's line says so: "The CO2 sensor's spot is saved for 24 hours, for a reading
+you start in that time." The Start a Reading footer follows the camera's guide (S6): "Tap Place with the Camera to see
+the best spot, set the sensor there, then tap Place Here (or choose Not Placed)."
 
 | Rule | Value | Where it comes from |
 |---|---|---|
@@ -416,7 +419,7 @@ What the camera shows while placing:
 - The line changes only after the aim has stayed in its new state for half a second (task 104: in build 97 it
   flipped every quarter second between four lines while the owner moved the iPad over a counter).
 - Place Here works wherever it aims, except that while the see-through sensor is shown it stores where the see-through
-  sensor stands (on the spot, that is the top under it; "Aim at the top the sensor is on" when none is found).
+  sensor stands (on the spot, that is the top under it; "Aim at the table the sensor is on" in the panel, not an alert, when none is found (task 120)).
 - A patch must hold the sensor's footprint (7 by 7 cm) with 1.5 cm to spare (10 cm across, two squares, the sensor's
   middle on the line between them); a smaller one is not offered, and if that leaves none, the one marked spot takes
   over (task 104).

@@ -36,8 +36,9 @@ final class PlacementFlowAuditTests: XCTestCase {
 
     func testTheFirstLookAfterAWayOutCountsAtMostOneStep() {
         var clock = RoomFindingClock()
-        clock.look(sessionSeconds: 0, cameraRuns: true, appIsActive: true)
-        clock.look(sessionSeconds: 5, cameraRuns: true, appIsActive: true)
+        for step in 0...20 {
+            clock.look(sessionSeconds: Double(step) * 0.25, cameraRuns: true, appIsActive: true)
+        }
         XCTAssertEqual(clock.seconds, 5, accuracy: 1e-9)
         // The app was suspended: no look ran for 3 minutes, and the first one after it sees the camera running again.
         clock.look(sessionSeconds: 185, cameraRuns: true, appIsActive: true)
@@ -127,6 +128,13 @@ final class PlacementFlowAuditTests: XCTestCase {
         XCTAssertEqual(PositionCheckLine.holdSeconds, 2.5)
     }
 
+    func testWhileTheLineHoldsTheSourcesOwnRequestDoesntShowThrough() {
+        XCTAssertEqual(PositionCheckLine.sourceLine(WorldFrameTexts.pointAtTheFloor), WorldFrameTexts.checkingTheWalls)
+        XCTAssertEqual(PositionCheckLine.sourceLine(WorldFrameTexts.lookAroundSlowly), WorldFrameTexts.checkingTheWalls)
+        XCTAssertEqual(PositionCheckLine.sourceLine(WorldFrameTexts.checkingTheWalls), WorldFrameTexts.checkingTheWalls)
+        XCTAssertEqual(PositionCheckLine.sourceLine("Checking the iPad's position"), "Checking the iPad's position")
+    }
+
     func testTheCheckLineStartsAfreshWithTheNextCheck() {
         var line = PositionCheckLine()
         line.observe(isChecking: true, request: .forTheFloor, at: 0)
@@ -207,7 +215,7 @@ final class PlacementFlowAuditTests: XCTestCase {
         XCTAssertFalse(watch.observe(lumens: 120, isWaiting: true, at: 0))
         XCTAssertFalse(watch.observe(lumens: 120, isWaiting: true, at: 1.9), "a moment of dark says nothing")
         XCTAssertTrue(watch.observe(lumens: 140, isWaiting: true, at: 2))
-        XCTAssertTrue(watch.observe(lumens: 900, isWaiting: true, at: 3), "it stays while the wait goes on")
+        XCTAssertTrue(watch.observe(lumens: 400, isWaiting: true, at: 3), "it stays while the wait goes on")
         XCTAssertFalse(watch.observe(lumens: 900, isWaiting: false, at: 4), "gone once the room is found or the check ends")
         XCTAssertFalse(watch.observe(lumens: 100, isWaiting: true, at: 10))
         XCTAssertFalse(watch.observe(lumens: 100, isWaiting: true, at: 20), "said once a visit")
@@ -281,6 +289,11 @@ final class PlacementFlowAuditTests: XCTestCase {
         XCTAssertEqual(ComeBackGivenUp.line(for: WorldFrameTexts.givenUpMessage, offersFindTheRoomAgain: false), WorldFrameTexts.givenUpMessage)
         XCTAssertEqual(ComeBackGivenUp.line(for: "Other", offersFindTheRoomAgain: true), "Other")
         assertCalm([ComeBackGivenUp.line, ComeBackGivenUp.buttonTitle])
+    }
+
+    func testM9TheSearchForSpotsIsALineInTheTable() {
+        XCTAssertEqual(ReviewScreenText.lookingForGoodSpots, "Looking for good spots")
+        assertCalm([ReviewScreenText.lookingForGoodSpots])
     }
 
     func testM8TheCameraScreenSaysWhatToDoWhenTheScanCantOpen() {

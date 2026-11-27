@@ -188,6 +188,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewPlacementSummary, reviewPlacementSpotNotes
     // Task 110: lining the room up by two of its corners when the saved map hasn't found it.
     case annotateCornerOffer, annotateTapTheCorners, annotateCornersAgain, annotateCornersNotPossible, annotateCornersCheckFailed
+    // Task 120 (audit-placement-flow.md): the suggestion in a dim room (S7), the line when the iPad looks for its place
+    // on a camera screen (S2), and the CO2 panel's lines while the green isn't drawn yet (S3).
+    case annotateTurnOnLights, annotateFindItsPlaceAgain, co2PlacingFollowThePin, co2PlacingHoldOverTheTable
 
     public var kind: MessageKind {
         switch self {
@@ -248,6 +251,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateCornerOffer, .annotateTapTheCorners:
             return .information
         case .annotateCornersAgain, .annotateCornersNotPossible, .annotateCornersCheckFailed:
+            return .shouldKnow
+        // Task 120: a suggestion and what to do while waiting are plain lines; the iPad looking for its place is what
+        // the person would want to know.
+        case .annotateTurnOnLights, .co2PlacingFollowThePin, .co2PlacingHoldOverTheTable:
+            return .information
+        case .annotateFindItsPlaceAgain:
             return .shouldKnow
         // Task 58.
         case .captureVentOutline, .ventsDismissedDuringScan:
@@ -413,6 +422,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .annotateCornerOffer, .annotateTapTheCorners, .annotateCornersAgain, .annotateCornersNotPossible, .annotateCornersCheckFailed:
             return .annotationScreen
+        case .annotateTurnOnLights, .annotateFindItsPlaceAgain, .co2PlacingFollowThePin, .co2PlacingHoldOverTheTable:
+            return .annotationScreen
         // Task 58.
         case .captureVentOutline, .captureVentBoxHint:
             return .captureScreen
@@ -555,10 +566,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomModelFileMissing: return [ScanRules.modelFileMissingNote]
         case .roomTwoSamplersOneID: return [SamplerFormValidator.duplicateLine(id: "AE-104", count: 2)]
 
-        case .annotateFindingThePlace: return [WorldFrameTexts.checkingTheWalls, WorldFrameTexts.lookAroundSlowly, WorldFrameTexts.pointAtTheFloor]
+        case .annotateFindingThePlace:
+            return [WorldFrameTexts.checkingTheWalls, WorldFrameTexts.lookAroundSlowly, WorldFrameTexts.pointAtTheFloor, PositionCheckLine.wallsAndFloor]
         case .annotatePositionNotConfirmed: return [WorldFrameTexts.unverifiedMessage]
         case .annotatePositionLost: return [WorldFrameTexts.lostMessage]
-        case .annotatePlacingIsOver: return [WorldFrameTexts.givenUpMessage, AnnotateFramePresentation.useReviewNote]
+        case .annotatePlacingIsOver:
+            return [WorldFrameTexts.givenUpMessage, AnnotateFramePresentation.useReviewNote, ComeBackGivenUp.line, ComeBackGivenUp.buttonTitle]
         case .annotatePlacingOpensAfterTheScan: return [ScanRules.placingOpensAfterScanMessage]
         case .annotateRefused:
             return [AnnotateMarkingTexts.cannotPlaceNowMessage, PositionSensingAdvice.placementRefused]
@@ -625,7 +638,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]
         case .scanMapNeedsALook: return [WorldMapCaptureHint.completionText]
         case .annotateNothingToMeasureInAim: return [AimWatch.noSurfaceLine, PlacementError.raycastMissed.errorDescription ?? ""]
-        case .annotateFindingTheRoom: return [RoomFindingTexts.lookAround]
+        case .annotateFindingTheRoom: return [RoomFindingTexts.lookAround, RoomFindingTexts.lookAround(roomName: "Bedroom 2")]
         case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet, RoomFindingTexts.sensorNotFoundYet]
         case .annotateRoomNotFound: return [RoomFindingTexts.notFound, RoomFindingTexts.sensorNotFound]
         case .annotateCornerOffer: return [CornerLineUpTexts.offer]
@@ -633,7 +646,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateCornersAgain:
             return [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomModelUnreadable]
                 .map(CornerLineUpTexts.refused)
-        case .annotateCornersNotPossible: return [CornerLineUpTexts.refused(.roomHasTooFewCorners)]
+        case .annotateCornersNotPossible: return [CornerLineUpTexts.refused(.roomHasTooFewCorners), CornerLineUpTexts.sensorTooFewCorners]
+        case .annotateTurnOnLights: return [DimLightWatch.text]
+        case .annotateFindItsPlaceAgain: return [PositionSensingAdvice.placeLostOnCamera]
+        case .co2PlacingFollowThePin: return [CO2PlacingHint.followThePin]
+        case .co2PlacingHoldOverTheTable: return [CO2PlacingHint.holdOverTheTable]
         case .annotateCornersCheckFailed: return [CornerLineUpTexts.checkFailed]
 
         // Task 58.

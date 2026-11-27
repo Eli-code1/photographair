@@ -20,8 +20,8 @@ public enum AppWords {
     public static let ventSection = "Vent"
     public static let editVentTitle = "Edit Vent"
     public static let deleteVent = "Delete Vent"
-    public static let cameraNotAvailable = "Placing with the camera works right after scanning this room. "
-        + "Later on, use Review in 3D to change samplers and vents."
+    /// Task 120 (audit m8): placing with the camera works on later visits too (task 53), so this says the true reason.
+    public static let cameraNotAvailable = "Use Review in 3D to change samplers and vents, since the iPad couldn't open this room's saved scan."
     public static func placedNotReadable(_ reason: String) -> String {
         "The saved samplers and vents couldn't be read: \(reason) Close and try again."
     }
