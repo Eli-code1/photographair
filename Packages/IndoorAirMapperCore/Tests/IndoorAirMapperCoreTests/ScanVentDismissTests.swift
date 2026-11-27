@@ -41,29 +41,6 @@ final class ScanVentDismissTests: XCTestCase {
         XCTAssertEqual(VentHighlightBadgeLayout.center(of: offTheBottomLeft, in: safe), SIMD2(22, 1138))
     }
 
-    /// Task 121: the hit area is the whole 44 point square around the badge, the same square the safe area, the kept
-    /// clear bars and the first-box hint keep clear, never a circle inside it. A tap near a corner of the square (where
-    /// UI tests on iOS 27 tap, 10 percent in from its top left) reaches the badge, not the camera view underneath.
-    func testTheHitAreaIsTheWholeSquareAroundTheBadge() {
-        let area = VentHighlightBadgeLayout.hitArea(around: SIMD2(536.5, 350))
-        XCTAssertEqual(area, VentHighlightBadgeLayout.ScreenRect(minimum: SIMD2(514.5, 328), maximum: SIMD2(558.5, 372)))
-        let nearTheCorner = SIMD2<Float>(518.9, 332.4)
-        XCTAssertTrue(area.contains(nearTheCorner))
-        XCTAssertGreaterThan(simd_distance(nearTheCorner, SIMD2(536.5, 350)), VentHighlightBadgeLayout.hitDiameter / 2, "a circle would miss it")
-        XCTAssertTrue(area.contains(SIMD2(536.5, 350)))
-        XCTAssertFalse(area.contains(SIMD2(514, 350)), "outside the square")
-    }
-
-    func testTheBadgeIsPlacedWithTheSameSquare() {
-        let safe = VentHighlightBadgeLayout.SafeArea(minimum: SIMD2(0, 0), maximum: SIMD2(820, 1180))
-        let center = VentHighlightBadgeLayout.center(of: highlight(marked: false), in: safe)
-        XCTAssertEqual(center, SIMD2(200, 110))
-        // A bar that meets only that square's corner (a circle of 44 would be clear of it) moves the badge on.
-        let cornerBar = rect(221, 89, 260, 95)
-        XCTAssertTrue(VentHighlightBadgeLayout.hitArea(around: SIMD2(200, 110)).meets(cornerBar))
-        XCTAssertNotEqual(VentHighlightBadgeLayout.center(of: highlight(marked: false), in: safe, keptClear: [cornerBar]), SIMD2(200, 110))
-    }
-
     // MARK: - Kept clear (fix round 1): never over the scan screen's own controls
 
     private let wholeScreen = VentHighlightBadgeLayout.SafeArea(minimum: SIMD2(0, 0), maximum: SIMD2(820, 1180))

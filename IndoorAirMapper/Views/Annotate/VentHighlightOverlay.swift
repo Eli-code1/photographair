@@ -88,10 +88,7 @@ struct VentHighlightOverlay: View {
                     .background(Circle().fill(badge == .check ? Color.teal : Color.black.opacity(0.55)))
                     .overlay(Circle().stroke(Color.teal, lineWidth: 1.5))
                     .frame(width: CGFloat(VentHighlightBadgeLayout.hitDiameter), height: CGFloat(VentHighlightBadgeLayout.hitDiameter))
-                    // Task 121: taps anywhere in the 44 point square (`VentHighlightBadgeLayout.hitArea`), not only a
-                    // circle inside it. A tap near a corner of the square went to the camera view underneath since it
-                    // takes taps (task 115); UI tests on iOS 27 tap there, 10 percent in from the top left.
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .opacity(highlight.isMarked ? 1 : max(highlight.opacity, 0.75))
