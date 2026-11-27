@@ -31,6 +31,12 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
         }
     }
 
+    private func west(_ count: Int, x: Float, noise: inout Noise) -> [ScanAlignmentSample] {
+        (0..<count).map { _ in
+            ScanAlignmentSample(position: SIMD3(x + noise.normal(0.008), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3.0)), normal: SIMD3(1, 0, 0), source: .depth)
+        }
+    }
+
     private func north(_ count: Int, noise: inout Noise) -> [ScanAlignmentSample] {
         (0..<count).map { _ in
             ScanAlignmentSample(position: SIMD3(noise.uniform(3.0, 4.7), noise.uniform(0.4, 2.2), 3.5 + noise.normal(0.008)), normal: SIMD3(0, 0, -1), source: .depth)
@@ -93,32 +99,49 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
             + north(150, noise: &noise) + floor(150, noise: &noise)
         let found = proposal(samples, in: room())
         XCTAssertNil(found.decision.correction, found.recordLine)
-        // Refused either way: the wall's samples behind the fitted wall make that facing disagree (cannot tell), or, with
-        // fewer of them, the axis is not held ("... behind the wall facing 180 after the fit").
-        XCTAssertTrue(found.recordLine.contains("reason=cannotTell") || found.recordLine.contains("behind the wall facing 180 after the fit"),
-                      found.recordLine)
     }
 
-    /// The rule itself: 40 or more samples well behind a fitted wall leave its axis unheld, whatever lay behind before.
-    func testSamplesBehindTheFittedWallLeaveItsAxisUnheld() {
-        var transform = matrix_identity_float4x4
-        transform.columns.3 = SIMD4(-0.10, 0, 0, 1)
-        var correction = FrameCorrection(transform: transform, yawDegrees: 0, shift: SIMD3(-0.10, 0, 0), matchedWallSamples: 245,
-                                         residualMeters: 0.008, shareWithinResidualLimit: 0.9, wallSamplesPerDirection: [145, 100])
-        correction.facingSupport = [FacingSupport(degrees: 180, samples: 145, behindBefore: 145, behindAfter: 45),
-                                    FacingSupport(degrees: 270, samples: 100, behindBefore: 0, behindAfter: 0)]
-        let lacks = ComeBackCorrection.oneSidedAxes(of: correction).map(\.line)
-        XCTAssertTrue(lacks.contains { $0.contains("45 samples lie more than 5 cm behind the wall facing 180 after the fit") }, "\(lacks)")
-    }
-
-    /// A real offset moves a wall as a whole: every sample of it behind its place. That still holds the axis.
-    func testAWallSeenWhollyBehindItsPlaceStillHoldsTheAxis() throws {
+    /// Third review: a wall seen wholly behind its place (a real offset, or a recess the model flattened) is not proof
+    /// alone; with the wall opposite in view too, a real offset is kept.
+    func testAWallSeenWhollyBehindItsPlaceNeedsTheWallOppositeToo() throws {
         var noise = Noise(state: 55)
-        let samples = east(150, x: 5.08, z: 1.6...3.2, y: 0.4...2.2, noise: &noise)
-            + north(150, noise: &noise) + floor(150, noise: &noise)
-        let found = proposal(samples, in: room())
+        let alone = east(150, x: 5.08, z: 1.6...3.2, y: 0.4...2.2, noise: &noise) + north(150, noise: &noise) + floor(150, noise: &noise)
+        let weak = proposal(alone, in: room())
+        XCTAssertNil(weak.decision.correction, weak.recordLine)
+        XCTAssertEqual(ComeBackCorrection.wallsToSee(weak, geometry: room(), camera: SIMD3(2.5, 1.3, 1.5)), [180])
+        let both = alone + west(120, x: 0.08, noise: &noise)
+        let found = proposal(both, in: room())
         let correction = try XCTUnwrap(found.decision.correction, found.recordLine)
         XCTAssertEqual(correction.shift.x, -0.08, accuracy: 0.01)
+    }
+
+    /// A recess, a bay or a glass wall the model drew flat, all of that wall that is in view 15 cm behind the plane:
+    /// alone it is one wall (asked for the other); with the wall opposite in view the two don't agree. Never applied.
+    func testARecessOrGlassWallTheModelFlattenedNeverMovesTheRoom() {
+        var noise = Noise(state: 58)
+        for depth: Float in [0.08, 0.15] {
+            let corner = east(150, x: 5 + depth, z: 1.6...3.2, y: 0.4...2.2, noise: &noise) + north(150, noise: &noise) + floor(150, noise: &noise)
+            XCTAssertNil(proposal(corner, in: room()).decision.correction, "\(depth) alone")
+            let withTheOpposite = corner + west(120, x: 0, noise: &noise)
+            XCTAssertNil(proposal(withTheOpposite, in: room()).decision.correction, "\(depth) with the wall opposite")
+        }
+    }
+
+    /// The room model 1.5 cm narrower than the room along x (RoomPlan places walls to 1 or 2 cm), and a right 6 cm
+    /// correction seen with both walls: each wall's median lies 0.75 cm off its plane, so it is kept.
+    func testARoomModelANarrowerThanTheRoomStillKeepsARightCorrection() throws {
+        var noise = Noise(state: 59)
+        // In the frame of the scan the walls lie at -0.0075 and 5.0075; the session is 6 cm off along x.
+        let truth = east(150, x: 5.0075, z: 1.6...3.2, y: 0.4...2.2, noise: &noise) + west(150, x: -0.0075, noise: &noise)
+            + north(150, noise: &noise) + floor(150, noise: &noise)
+        let live = truth.map { sample -> ScanAlignmentSample in
+            var moved = sample
+            moved.position.x += 0.06
+            return moved
+        }
+        let found = proposal(live, in: room())
+        let correction = try XCTUnwrap(found.decision.correction, found.recordLine)
+        XCTAssertEqual(correction.shift.x, -0.06, accuracy: 0.01)
     }
 
     // MARK: - M2: a pass carries the stamp of its samples
@@ -163,6 +186,51 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
         let vote = ComeBackCorrection.vote(samples: samples, correction: correction, samplesAreInTheCorrectedFrame: true, geometry: room())
         XCTAssertNotEqual(vote.verdict, .againstTheCorrection, vote.text)
         XCTAssertEqual(vote.facingsAgainst, [])
+    }
+
+    /// Third review M2: a right 4 cm correction, then 400 samples of the wall opposite lying 1.5 cm behind it with 1 cm of
+    /// noise (a model 1.5 cm narrower): its median isn't clearly behind, so its tail never takes the correction back.
+    func testANoiseTailOnTheOppositeWallDoesNotTakeARightCorrectionBack() {
+        var transform = matrix_identity_float4x4
+        transform.columns.3 = SIMD4(0.04, 0, 0, 1)
+        let right = FrameCorrection(transform: transform, yawDegrees: 0, shift: SIMD3(0.04, 0, 0), matchedWallSamples: 200,
+                                    residualMeters: 0.008, shareWithinResidualLimit: 0.97, wallSamplesPerDirection: [100, 100])
+        var noise = Noise(state: 60)
+        let samples = (0..<400).map { _ in
+            ScanAlignmentSample(position: SIMD3(-0.015 + noise.normal(0.01), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3.0)), normal: SIMD3(1, 0, 0), source: .depth)
+        }
+        let vote = ComeBackCorrection.vote(samples: samples, correction: right, samplesAreInTheCorrectedFrame: true, geometry: room())
+        XCTAssertNotEqual(vote.verdict, .againstTheCorrection, vote.text)
+    }
+
+    /// Third review: the ask is only for a wall the depth sensor can reach from where the camera is (5 m); beyond it,
+    /// no ask (and nothing applied).
+    func testTheAskIsOnlyForAWallWithinTheSensorsReach() {
+        let long = MadeUpRooms.rectangle(width: 12, depth: 3.5)
+        let weak = ComeBackCorrection.Proposal(
+            estimate: .notNeeded, evidence: ComeBackCorrection.Evidence(isStrong: false, text: "evidence=weak (...)", wallsToSee: [180]),
+            decision: .none(.weakEvidence, detail: ""), keptOnItsOwnEvidence: false, recordLine: ""
+        )
+        // The wall facing 180 is at x = 12 here; the one to see lies the way it faces, the wall at x = 0.
+        XCTAssertEqual(ComeBackCorrection.wallsToSee(weak, geometry: long, camera: SIMD3(3, 1.3, 1.7)), [180], "3 m away")
+        XCTAssertEqual(ComeBackCorrection.wallsToSee(weak, geometry: long, camera: SIMD3(9, 1.3, 1.7)), [], "9 m away")
+        XCTAssertEqual(ComeBackCorrection.wallsToSee(weak, geometry: long, camera: nil), [180], "unknown: asked")
+    }
+
+    /// Third review m3: openings leave the match list, so wall samples beside a door whose plane lies a little nearer
+    /// than the wall's still count (only those in the door and its margin are left out).
+    func testWallSamplesBesideADoorStillCount() throws {
+        var noise = Noise(state: 61)
+        var door = opening(.door, z: 2.0, width: 0.9, bottom: 0, top: 2.05)
+        var matrix = door.transform.simdMatrix
+        // The door's plane 2 cm behind the wall's, so samples just behind the wall lie nearer to it.
+        matrix.columns.3.x = 5.02
+        door.transform = try SpatialTransform(validating: matrix)
+        let beside = east(80, x: 5.06, z: 1.0...1.85, y: 0.4...2.2, noise: &noise)
+        let samples = beside + west(80, x: 0.06, noise: &noise) + north(150, noise: &noise) + floor(150, noise: &noise)
+        let correction = try XCTUnwrap(FrameCorrectionEstimator.estimate(samples: samples, geometry: room(openings: [door])).proposedCorrection)
+        let east = try XCTUnwrap(correction.facingSupport.first { Int($0.degrees.rounded()) == 180 })
+        XCTAssertEqual(east.samples, 80)
     }
 
     /// m4: two walls facing nearly the same way (RoomPlan's are seldom exactly parallel) are one facing in the vote.
@@ -241,16 +309,16 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
         XCTAssertFalse(attempt.waitsForTheOtherWall(at: 1.5))
     }
 
-    /// The ask goes through task 120's steady line: it waits its turn like any other line, and the source's own line
-    /// never shows it before the hold.
+    /// The ask goes through task 120's steady line. Third review S1: it shows at once (its 6 s count from then) and
+    /// leaves at once when it ends; within it, a new direction keeps the hold.
     func testTheAskGoesThroughTheSteadyLine() {
         var line = PositionCheckLine()
         XCTAssertEqual(line.observe(isChecking: true, request: .toLookAround, at: 0), WorldFrameTexts.lookAroundSlowly)
-        XCTAssertEqual(line.observe(isChecking: true, request: .toSeeTheWallBehind, at: 1), WorldFrameTexts.lookAroundSlowly, "the hold first")
         let ask = WorldFrameTexts.verifyingMessage(asking: .toSeeTheWallBehind)
-        XCTAssertEqual(line.observe(isChecking: true, request: .toSeeTheWallBehind, at: 2.6), ask)
-        XCTAssertEqual(line.observe(isChecking: true, request: .toHoldOnThatWall, at: 3), ask, "a new direction waits its hold too")
-        XCTAssertEqual(line.observe(isChecking: true, request: .toHoldOnThatWall, at: 5.2), WorldFrameTexts.verifyingMessage(asking: .toHoldOnThatWall))
+        XCTAssertEqual(line.observe(isChecking: true, request: .toSeeTheWallBehind, at: 1), ask, "at once")
+        XCTAssertEqual(line.observe(isChecking: true, request: .toHoldOnThatWall, at: 2), ask, "a new direction waits its hold")
+        XCTAssertEqual(line.observe(isChecking: true, request: .toHoldOnThatWall, at: 3.6), WorldFrameTexts.verifyingMessage(asking: .toHoldOnThatWall))
+        XCTAssertEqual(line.observe(isChecking: true, request: .toLookAround, at: 4), WorldFrameTexts.lookAroundSlowly, "and leaves at once")
         XCTAssertEqual(PositionCheckLine.sourceLine(ask), WorldFrameTexts.checkingTheWalls)
     }
 
@@ -264,9 +332,18 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
         func now(_ time: TimeInterval) -> Bool {
             attempt.estimatesNow(isEnabled: true, scanFrameIsKnown: false, isComeBackCheck: true, poseSettled: true, sampledWhileSettling: true, at: time)
         }
-        XCTAssertTrue(now(1))
-        XCTAssertTrue(now(1.5), "the first was thrown away (the frame changed), so it runs again")
+        XCTAssertTrue(now(1.5))
+        XCTAssertTrue(now(2), "the first was thrown away (the frame changed), so it runs again")
         attempt.markEstimatedOnce()
-        XCTAssertFalse(now(2))
+        XCTAssertFalse(now(2.5))
+        // Third review m4: after a restart (a frame change), it waits for the check's shortest time of samples again, so
+        // one look's batch never spends the one estimate.
+        var restarted = FrameVerificationAttempt(at: 0, stamp: stamp)
+        restarted.add(batch(heading: 0), at: 0.5, stamp: stamp)
+        restarted.add(batch(heading: 0), at: 3, stamp: FrameStamp(scanGeneration: 1, verificationEpoch: 1, disturbance: 1))
+        XCTAssertFalse(restarted.estimatesNow(isEnabled: true, scanFrameIsKnown: false, isComeBackCheck: true, poseSettled: true,
+                                              sampledWhileSettling: true, at: 3.5))
+        XCTAssertTrue(restarted.estimatesNow(isEnabled: true, scanFrameIsKnown: false, isComeBackCheck: true, poseSettled: true,
+                                             sampledWhileSettling: true, at: 4.5))
     }
 }

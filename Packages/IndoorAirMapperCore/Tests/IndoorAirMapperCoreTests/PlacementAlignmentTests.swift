@@ -314,13 +314,14 @@ final class PlacementAlignmentTests: XCTestCase {
         let live = moved(wholeRoom(sigma: 0.03), by: offset(turnDegrees: 0, shift: SIMD3(0.08, 0, 0.03)))
         var attempt = FrameVerificationAttempt(at: 0, stamp: stamp)
         attempt.add(DepthSampleBatch(status: .sampled, samples: live, cameraForward: SIMD3(1, 0, 0)), at: 0.5, stamp: stamp)
+        // An old room waits for the check's shortest time of samples (third review m4).
         let proposal = try XCTUnwrap(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true,
-                                                               at: 1, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: false))
+                                                               at: 1.5, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: false))
         XCTAssertNotNil(proposal.decision.correction, proposal.recordLine)
         XCTAssertFalse(proposal.keptOnItsOwnEvidence)
         XCTAssertTrue(proposal.recordLine.contains("scan frame not measured"), proposal.recordLine)
         XCTAssertNil(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true,
-                                               at: 1.5, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: false), "once per check")
+                                               at: 2, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: false), "once per check")
         var small = FrameVerificationAttempt(at: 0, stamp: stamp)
         small.add(DepthSampleBatch(status: .sampled, samples: moved(wholeRoom(), by: offset(turnDegrees: 0, shift: SIMD3(0.03, 0, 0))),
                                    cameraForward: SIMD3(1, 0, 0)), at: 0.5, stamp: stamp)
