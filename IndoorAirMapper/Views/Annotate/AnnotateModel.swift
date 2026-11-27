@@ -697,7 +697,8 @@ final class AnnotateModel {
     private func watchTheCheckLineAndTheLight() {
         let now = ProcessInfo.processInfo.systemUptime
         let isChecking = !isFindingRoom && frameSource.isVerifyingFrame
-        let line = checkLine.observe(isChecking: isChecking, request: frameSource.positionCheckRequest, at: now)
+        let line = checkLine.observe(isChecking: isChecking, request: frameSource.positionCheckRequest,
+                                     askNumber: frameSource.positionCheckAskNumber, at: now)
         if steadyCheckLine != line {
             steadyCheckLine = line
             logFrame("position check line on screen: \(line ?? "the usual one")")

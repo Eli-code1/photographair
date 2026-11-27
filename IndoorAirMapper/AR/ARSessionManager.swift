@@ -85,11 +85,15 @@ final class ARSessionManager {
     /// Task 118 (the alignment audit's S7): the room counts as found once ARKit has held the match for a moment.
     @ObservationIgnored private var comeBackMatchSettling = RoomMatchSettling()
     @ObservationIgnored private var cameraJumpedSinceTheComeBackLooked = false
-    /// Task 118 second review m3: the ask to look at the wall on the other side is made at most once per visit.
-    @ObservationIgnored private(set) var hasAskedForTheOtherWallThisVisit = false
+    /// Task 118 fourth review m2: at most two asks to look at the wall on the other side per visit; m3: each new ask gets
+    /// a number, so the steady line shows it at once.
+    @ObservationIgnored private(set) var asksForTheOtherWallThisVisit = 0
+    @ObservationIgnored private(set) var verificationAskNumber = 0
+    static let asksForTheOtherWallPerVisit = 2
 
     func noteTheAskForTheOtherWall() {
-        hasAskedForTheOtherWallThisVisit = true
+        asksForTheOtherWallThisVisit += 1
+        verificationAskNumber += 1
     }
     /// When the come back of this visit began, also after a line up by corners started its own clock.
     @ObservationIgnored private var comeBackFirstStartedAt: TimeInterval?
@@ -849,7 +853,7 @@ final class ARSessionManager {
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
         floorReadings = FloorReadings()
         frameAlignment = nil
-        hasAskedForTheOtherWallThisVisit = false
+        asksForTheOtherWallThisVisit = 0
         comeBackMatchSettling = RoomMatchSettling()
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
         comeBackFoundAfterSeconds = nil
@@ -942,7 +946,7 @@ final class ARSessionManager {
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
         floorReadings = FloorReadings()
         frameAlignment = nil
-        hasAskedForTheOtherWallThisVisit = false
+        asksForTheOtherWallThisVisit = 0
         keptWorldMap = record
         worldMapWatch?.cancel()
         worldMapWatch = nil

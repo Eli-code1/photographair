@@ -163,6 +163,7 @@ struct ScanAlignmentGate {
         // whether the recorder said a pass of the frame as it was is held back.
         var comeBackEvidence: ComeBackCorrection.Evidence?
         var saidAPassIsHeldBack = false
+        var saidWhyNothingIsAsked = false
         while canGoOn() {
             let now = ProcessInfo.processInfo.systemUptime
             if waitsToSettle, !sessionManager.isPoseSettled {
@@ -240,16 +241,24 @@ struct ScanAlignmentGate {
                 if !scanFrameIsKnown { attempt.markEstimatedOnce() }
                 // Task 118 follow-up: weak only because an axis rests on one wall, and the room seems more than 3 cm off
                 // along it: ask, calmly, to look at the wall on the other side (then the next such wall, m2), and keep
-                // sampling for a few seconds each; a first ask at most once per visit (m3).
+                // sampling for a few seconds each; at most two asks per visit (fourth review m2).
                 if scanFrameIsKnown, let wall = attempt.considerTheAsk(
-                    wallsToSee: ComeBackCorrection.wallsToSee(proposal, geometry: geometry, camera: attempt.latestViewpoint), mayStartAnAsk: !sessionManager.hasAskedForTheOtherWallThisVisit, at: now
+                    wallsToSee: ComeBackCorrection.wallsToSee(proposal, geometry: geometry, camera: attempt.latestViewpoint), asksLeft: max(0, ARSessionManager.asksForTheOtherWallPerVisit - sessionManager.asksForTheOtherWallThisVisit), at: now
                 ) {
                     sessionManager.noteTheAskForTheOtherWall()
                     let request = ComeBackCorrection.wayTo(wallFacing: wall, heading: attempt.latestHeading)
                     AppLog.record("ar", "position check asks to look at the wall facing \(Int(wall.rounded()) % 360) (\(request.rawValue)) for up to "
                         + "\(Int(FrameVerificationRules.askForTheOtherWallSeconds)) s: \(proposal.evidence?.text ?? "")")
                     sessionManager.frameVerificationAsks(for: request)
+                } else if scanFrameIsKnown, !saidWhyNothingIsAsked,
+                          let why = ComeBackCorrection.whyNothingIsAsked(proposal, geometry: geometry, camera: attempt.latestViewpoint) {
+                    // Fourth review S2: no wall to ask for (missing, out of reach, or both in view and disagreeing): nothing is
+                    // applied and nothing waits; the recorder says why, once per check.
+                    saidWhyNothingIsAsked = true
+                    AppLog.record("ar", why)
                 }
+                // Fourth review m3: the line as this look's ask left it (the next ask, or none), with no flicker between.
+                sessionManager.frameVerificationAsks(for: attempt.request(for: result, at: now))
                 if let applied = applyTheEstimate(proposal, to: &attempt, roomID: roomID, saidTheDecision: &saidTheDecision) {
                     comeBackCorrection = applied.correction
                     comeBackEvidence = applied.evidence

@@ -74,6 +74,8 @@ protocol AnnotateFrameSource: AnyObject {
     func noteCornerUse(_ use: ComeBackMeasures.CornerUse)
     /// Task 120 (audit S1): what the position check needs to see now, while one runs.
     var positionCheckRequest: WorldFrameTexts.Request? { get }
+    /// Task 118: the number of the newest ask to look at the wall on the other side (a new one shows at once).
+    var positionCheckAskNumber: Int { get }
     /// Task 120 (audit S7): the light estimate of the newest camera picture, nil without one.
     var lightLumens: Float? { get }
 }
@@ -116,6 +118,7 @@ extension AnnotateFrameSource {
     var comeBackMeasures: ComeBackMeasures { ComeBackMeasures() }
     func noteCornerUse(_ use: ComeBackMeasures.CornerUse) {}
     var positionCheckRequest: WorldFrameTexts.Request? { nil }
+    var positionCheckAskNumber: Int { 0 }
     var lightLumens: Float? { nil }
 
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
@@ -214,6 +217,10 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     var positionCheckRequest: WorldFrameTexts.Request? {
         sessionManager.isVerifyingFrame ? sessionManager.verificationRequest : nil
+    }
+
+    var positionCheckAskNumber: Int {
+        sessionManager.verificationAskNumber
     }
 
     var lightLumens: Float? {

@@ -146,6 +146,15 @@ public extension ComeBackCorrection {
             let across = abs(Double(correction.shift.x) * cos(radians) + Double(correction.shift.z) * sin(radians))
             guard across > Double(strongOffsetMeters) else { continue }
             let held = axis.filter { $0.samples >= strongSamplesPerDirection }
+            // Fourth review S1, a veto that can only refuse: a wall with 40 samples, or a quarter of its samples, more
+            // than 5 cm behind it after the fit sits behind something the fit took for it (a bookcase, a wardrobe).
+            if let sunk = held.first(where: { $0.behindAfter >= strongSamplesPerDirection || $0.behindAfter * 4 >= $0.samples }) {
+                lacks.append((sunk.degrees, across, String(
+                    format: "%d samples lie more than 5 cm behind the wall facing %d after the fit, so it sits on something in front of the wall",
+                    locale: locale, sunk.behindAfter, name(sunk.degrees)
+                ), false))
+                continue
+            }
             let opposite = held.filter { RoomModelPlanes.degreesBetween(held[0].degrees, $0.degrees) >= 180 - sameAxis }
             guard let first = held.first else {
                 lacks.append((axis[0].degrees, across, String(format: "the shift of %.3f m across the walls facing %d has no wall with %d samples",
@@ -275,7 +284,7 @@ public extension ComeBackCorrection {
                 searchDistance: FrameCorrectionConstants.searchDistanceMeters,
                 normalLimitDegrees: ScanAlignmentConstants.parallelNormalLimitDegrees
             ) else { return nil }
-            let onThePlane = ScanAlignmentSample(position: sample.position, normal: normal, source: sample.source)
+            let onThePlane = ScanAlignmentSample(position: sample.position, normal: normal, source: sample.source, viewpoint: sample.viewpoint)
             guard !ScanAlignmentCheck.meetsAnOpening(onThePlane, plane: planes[found.index], facing: found.facing, openings: openings) else { return nil }
             return (found.distance, RoomModelPlanes.facingDegrees(of: found.facing))
         }
@@ -286,17 +295,21 @@ public extension ComeBackCorrection {
         // furniture in front of it in both frames, or a model a centimeter or two off, is no vote.
         let sameFacing = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
         let onTheWall = ComeBackCorrection.strongResidualMeters
-        var perFacing: [(degrees: Double, corrected: [Float], before: [Float])] = []
+        var perFacing: [(degrees: Double, corrected: [Float], before: [Float], wellBehind: Int)] = []
         for index in walls.indices {
             guard let inTheCorrected = distance(corrected[index]), let inTheOneBefore = distance(before[index]) else { continue }
             guard min(abs(inTheCorrected.signed), abs(inTheOneBefore.signed)) <= CorrectionVote.onAWallMeters else { continue }
             vote.onAWall += 1
             let facing = inTheCorrected.facing
+            // Fourth review S1: the real wall above or beside furniture the fit took for it lies well behind its place in the
+            // corrected frame and on it in the frame before.
+            let wellBehind = inTheCorrected.signed < -FrameCorrectionConstants.residualLimitMeters && abs(inTheOneBefore.signed) <= onTheWall ? 1 : 0
             if let found = perFacing.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, facing) <= sameFacing }) {
                 perFacing[found].corrected.append(inTheCorrected.signed)
                 perFacing[found].before.append(inTheOneBefore.signed)
+                perFacing[found].wellBehind += wellBehind
             } else {
-                perFacing.append((facing, [inTheCorrected.signed], [inTheOneBefore.signed]))
+                perFacing.append((facing, [inTheCorrected.signed], [inTheOneBefore.signed], wellBehind))
             }
         }
         func median(_ values: [Float]) -> Float {
@@ -306,7 +319,8 @@ public extension ComeBackCorrection {
         var against: [Int] = []
         for wall in perFacing where wall.corrected.count >= CorrectionVote.samplesNeeded {
             let corrected = median(wall.corrected), before = median(wall.before)
-            if corrected < -CorrectionVote.tellingMeters, abs(before) <= onTheWall {
+            let sunk = wall.wellBehind >= CorrectionVote.samplesNeeded || wall.wellBehind * 4 >= wall.corrected.count
+            if (corrected < -CorrectionVote.tellingMeters && abs(before) <= onTheWall) || sunk {
                 vote.againstIt += wall.corrected.count
                 against.append(Int(wall.degrees.rounded()) % 360)
             } else if before < -CorrectionVote.tellingMeters, abs(corrected) <= onTheWall {
@@ -383,11 +397,15 @@ public struct FacingSupport: Equatable, Sendable {
     public var degrees: Double
     public var samples: Int
     public var medianAfter: Float
+    /// Fourth review S1: samples more than 5 cm behind the wall after the fit (the real wall above or beside furniture
+    /// the fit took for it).
+    public var behindAfter: Int
 
-    public init(degrees: Double, samples: Int, medianAfter: Float) {
+    public init(degrees: Double, samples: Int, medianAfter: Float, behindAfter: Int = 0) {
         self.degrees = degrees
         self.samples = samples
         self.medianAfter = medianAfter
+        self.behindAfter = behindAfter
     }
 }
 
@@ -463,22 +481,59 @@ public extension ComeBackCorrection {
     /// Third review: only a wall the depth sensor can reach from the camera (`DepthSampling.farthestMeters`): the model's
     /// wall on the other side, the way the one wall faces. Without a known camera, asked.
     static func wallsToSee(_ proposal: Proposal, geometry: RoomGeometry? = nil, camera: SIMD3<Float>? = nil) -> [Double] {
-        guard case .none(.weakEvidence, _) = proposal.decision else { return [] }
+        reach(of: proposal, geometry: geometry, camera: camera).walls
+    }
+
+    /// The walls to ask for within the sensor's reach, and why each other was left out.
+    private static func reach(of proposal: Proposal, geometry: RoomGeometry?, camera: SIMD3<Float>?) -> (walls: [Double], left: [String]) {
+        guard case .none(.weakEvidence, _) = proposal.decision else { return ([], []) }
         let walls = proposal.evidence?.wallsToSee ?? []
-        guard let geometry, let camera else { return walls }
+        guard let geometry, let camera else { return (walls, []) }
         let planes = RoomModelPlanes.walls(of: geometry).filter { !$0.isOpening }
-        return walls.filter { facing in
+        let parallel = cos(Float(ScanAlignmentConstants.parallelNormalLimitDegrees) * .pi / 180)
+        let locale = Locale(identifier: "en_US_POSIX")
+        var kept: [Double] = []
+        var left: [String] = []
+        for facing in walls {
             let radians = facing * .pi / 180
             let way = SIMD3<Float>(Float(cos(radians)), 0, Float(sin(radians)))
-            // The wall on the other side faces back toward the camera, and lies the way the one wall faces.
+            // The wall on the other side faces back toward the camera, and lies the way the one wall faces. Fourth review
+            // m1: a wall with the room on both sides (an L's inner corner, a partition) faces both ways.
             let distances = planes.compactMap { plane -> Float? in
-                guard simd_dot(plane.normal, way) <= -cos(Float(ScanAlignmentConstants.parallelNormalLimitDegrees) * .pi / 180) else { return nil }
+                let facesBack = plane.facesOneWay ? simd_dot(plane.normal, way) <= -parallel : abs(simd_dot(plane.normal, way)) >= parallel
+                guard facesBack else { return nil }
                 let ahead = simd_dot(plane.center - camera, way)
                 return ahead > 0 ? ahead : nil
             }
-            guard let nearest = distances.min() else { return false }
-            return nearest <= DepthSampling.farthestMeters
+            let name = Int(facing.rounded()) % 360
+            guard let nearest = distances.min() else {
+                left.append("the wall facing \(name) has no wall that way in the room model")
+                continue
+            }
+            guard nearest <= DepthSampling.farthestMeters else {
+                left.append(String(format: "the wall facing %d: the nearest wall that way is %.1f m away, beyond %.0f m",
+                                   locale: locale, name, nearest, DepthSampling.farthestMeters))
+                continue
+            }
+            kept.append(facing)
         }
+        return (kept, left)
+    }
+
+    /// Fourth review S2: when the evidence is weak and nothing is asked, one line for the recorder saying why, so a log
+    /// tells it apart from a person who didn't turn: no wall that way in the room model, the nearest one out of the
+    /// sensor's reach, or both walls of that way in view but disagreeing. Nil when a wall is asked for, or there's no reason.
+    static func whyNothingIsAsked(_ proposal: Proposal, geometry: RoomGeometry?, camera: SIMD3<Float>?) -> String? {
+        guard case .none(.weakEvidence, _) = proposal.decision, let evidence = proposal.evidence else { return nil }
+        let found = reach(of: proposal, geometry: geometry, camera: camera)
+        guard found.walls.isEmpty else { return nil }
+        if !found.left.isEmpty {
+            return "position check asks for no wall, so nothing is applied: " + found.left.joined(separator: "; ")
+        }
+        if evidence.text.contains("don't agree on the shift") {
+            return "position check asks for no wall, so nothing is applied: both walls of that way are in view and don't agree"
+        }
+        return nil
     }
 
     /// Second review S2: the way to the wall on the other side from the way the camera looks now, worked out again on

@@ -43,13 +43,16 @@ public struct PositionCheckLine: Equatable, Sendable {
     private var shownSince: TimeInterval = 0
     private var askedForTheFloor = false
     private var askedForTheWalls = false
+    private var shownAskNumber = 0
 
     public init() {}
 
     /// One look, four times a second. `isChecking`: the check (or its quiet retries) runs; `request`: what it needs to
     /// see now. Returns the line to show, nil for the source's own line (and for nothing while no check runs).
     @discardableResult
-    public mutating func observe(isChecking: Bool, request: WorldFrameTexts.Request?, at time: TimeInterval) -> String? {
+    ///
+    /// Task 118 fourth review m3: `askNumber` counts the asks for the wall on the other side; a new one shows at once.
+    public mutating func observe(isChecking: Bool, request: WorldFrameTexts.Request?, askNumber: Int = 0, at time: TimeInterval) -> String? {
         guard isChecking else {
             self = PositionCheckLine()
             return nil
@@ -72,7 +75,8 @@ public struct PositionCheckLine: Equatable, Sendable {
         // review S1: the ask for the wall on the other side shows at once (its 6 s count from then) and leaves at once;
         // only a new direction within it waits for the hold.
         let isAsk: (Line?) -> Bool = { if case .ask = $0 { return true } else { return false } }
-        let entersOrLeavesTheAsk = isAsk(wanted) != isAsk(shown)
+        let entersOrLeavesTheAsk = isAsk(wanted) != isAsk(shown) || (isAsk(wanted) && askNumber != shownAskNumber)
+        if isAsk(wanted) { shownAskNumber = askNumber }
         if shown == nil || shown == .source || entersOrLeavesTheAsk || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
             shown = wanted
             shownSince = time

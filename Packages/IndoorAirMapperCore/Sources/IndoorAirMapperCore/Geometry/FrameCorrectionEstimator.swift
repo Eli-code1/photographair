@@ -495,7 +495,13 @@ public enum FrameCorrectionEstimator {
             // sits back in its frame, glass shows what is behind it), as the scan's own check already leaves out.
             let plane = surfaces[found.index]
             guard !plane.isFurniture else { return nil }
-            let onThePlane = ScanAlignmentSample(position: position, normal: sample.normal, source: sample.source)
+            // Fourth review m5: along the camera's ray, moved with the sample.
+            let viewpoint = sample.viewpoint.map { point -> SIMD3<Float> in
+                var moved = pose.apply(point)
+                moved.y += lift
+                return moved
+            }
+            let onThePlane = ScanAlignmentSample(position: position, normal: sample.normal, source: sample.source, viewpoint: viewpoint)
             guard !ScanAlignmentCheck.meetsAnOpening(onThePlane, plane: plane, facing: found.facing, openings: openings) else { return nil }
             return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: plane.axisAngle, offset: offset)
         }
@@ -631,7 +637,7 @@ public enum FrameCorrectionEstimator {
         let inFront = Float(ScanAlignmentConstants.toleranceMeters)
         // Third review: each facing keeps the signed distances of its samples on or behind its wall after the fit, for its
         // median (`FacingSupport.medianAfter`).
-        var facings: [(degrees: Double, axis: Float, all: Int, front: Int, close: Int, distances: [Float])] = []
+        var facings: [(degrees: Double, axis: Float, all: Int, front: Int, close: Int, distances: [Float], behind: Int)] = []
         var facingOfMatch: [Int] = []
         for match in matches {
             let isClose = abs(match.distance) <= limit
@@ -642,9 +648,11 @@ public enum FrameCorrectionEstimator {
                 facings[index].front += isInFront ? 1 : 0
                 facings[index].close += isClose ? 1 : 0
                 if !isInFront { facings[index].distances.append(match.distance) }
+                facings[index].behind += match.distance < -limit ? 1 : 0
                 facingOfMatch.append(index)
             } else {
-                facings.append((degrees, match.axisAngle, 1, isInFront ? 1 : 0, isClose ? 1 : 0, isInFront ? [] : [match.distance]))
+                facings.append((degrees, match.axisAngle, 1, isInFront ? 1 : 0, isClose ? 1 : 0, isInFront ? [] : [match.distance],
+                                 match.distance < -limit ? 1 : 0))
                 facingOfMatch.append(facings.count - 1)
             }
         }
@@ -729,7 +737,8 @@ public enum FrameCorrectionEstimator {
         correction.facingSupport = agreeing.map { index in
             let facing = facings[index]
             let sorted = facing.distances.sorted()
-            return FacingSupport(degrees: facing.degrees, samples: facing.all - facing.front, medianAfter: sorted.isEmpty ? 0 : sorted[sorted.count / 2])
+            return FacingSupport(degrees: facing.degrees, samples: facing.all - facing.front, medianAfter: sorted.isEmpty ? 0 : sorted[sorted.count / 2],
+                                 behindAfter: facing.behind)
         }
         return .correction(correction)
     }

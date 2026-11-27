@@ -249,6 +249,7 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var wallsAskedFor: [Double] = []
     public private(set) var wallAskedFor: Double?
     public private(set) var askedForTheOtherWallAt: TimeInterval?
+    private var askIsClosed = false
     /// The way the camera looked in the newest batch with a heading.
     public private(set) var latestHeading: SIMD3<Float>?
     /// Where the camera was in the newest batch whose samples say so (third review: the ask's reach).
@@ -258,16 +259,28 @@ public struct FrameVerificationAttempt: Sendable {
     /// wall asked for is still needed and its 6 s run, nothing changes. Otherwise the next wall not asked for yet is asked
     /// for, with 6 s of its own (m2: both axes on one wall each). A first ask starts only when `mayStartAnAsk` (m3: at most
     /// once per visit). Returns the wall newly asked for, nil otherwise.
-    public mutating func considerTheAsk(wallsToSee: [Double], mayStartAnAsk: Bool, at time: TimeInterval) -> Double? {
+    /// Fourth review m2: `asksLeft` is what the visit has left of its two asks.
+    public mutating func considerTheAsk(wallsToSee: [Double], asksLeft: Int, at time: TimeInterval) -> Double? {
         let same = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
         func isAmong(_ wall: Double, _ walls: [Double]) -> Bool { walls.contains { RoomModelPlanes.degreesBetween($0, wall) <= same } }
         if let asked = wallAskedFor, waitsForTheOtherWall(at: time), isAmong(asked, wallsToSee) { return nil }
-        guard wallsAskedFor.isEmpty ? mayStartAnAsk : true,
-              let next = wallsToSee.first(where: { !isAmong($0, wallsAskedFor) }) else { return nil }
+        guard asksLeft > 0, let next = wallsToSee.first(where: { !isAmong($0, wallsAskedFor) }) else {
+            // Fourth review m3: the ask leaves the line once its time is over and nothing follows it.
+            if !waitsForTheOtherWall(at: time) { askIsClosed = true }
+            return nil
+        }
         wallsAskedFor.append(next)
         wallAskedFor = next
         askedForTheOtherWallAt = time
+        askIsClosed = false
         return next
+    }
+
+    /// Fourth review m3: the ask stays on the line past its 6 s until the look's estimate has decided whether another wall
+    /// follows (`considerTheAsk`), at most two looks, so the line never flickers between two asks.
+    public func showsTheAsk(at time: TimeInterval) -> Bool {
+        guard pendingCorrection == nil, !askIsClosed, wallAskedFor != nil, let asked = askedForTheOtherWallAt else { return false }
+        return time - asked < FrameVerificationRules.askForTheOtherWallSeconds + 2 * FrameVerificationRules.secondsBetweenSamples
     }
 
     /// True while the check waits for the wall on the other side (`askForTheOtherWallSeconds`) and nothing was applied.
@@ -444,7 +457,7 @@ public struct FrameVerificationAttempt: Sendable {
     /// What the app needs to see next, for the text on screen. Task 118: while the check waits for the wall on the other
     /// side, the way to it from where the camera looks now (second review S2).
     public func request(for result: ScanAlignmentResult, at time: TimeInterval) -> WorldFrameTexts.Request? {
-        if waitsForTheOtherWall(at: time), let wallAskedFor { return ComeBackCorrection.wayTo(wallFacing: wallAskedFor, heading: latestHeading) }
+        if showsTheAsk(at: time), let wallAskedFor { return ComeBackCorrection.wayTo(wallFacing: wallAskedFor, heading: latestHeading) }
         return request(for: result)
     }
 
