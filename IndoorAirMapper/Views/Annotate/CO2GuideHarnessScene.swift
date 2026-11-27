@@ -8,7 +8,7 @@ import simd
 /// renderer's parts (the chevron strip, its faint copy, the green from `SensorZoneRenderer`, the sensor from
 /// `CO2GuideRenderer.makeSensor`) in a made-up room seen through a virtual camera, since the simulator has no camera.
 /// The room: 6 by 5 m, a dining table in its middle between the person and a desk at the far wall, the green on the
-/// desk. The big arrow over it comes from the package (`CO2GuideTurnCue`) for the same camera.
+/// desk except its end by a door. The big arrow over it comes from the package (`CO2GuideTurnCue`) for the same camera.
 ///
 /// Views: `facing` (the person looks along the route), `awayFromArrows` (turned away from it, far from the spot),
 /// `awayFromSpot` (close to the desk, turned away from it), `sensorGreen`, `sensorGrey` (off the green),
@@ -47,9 +47,12 @@ enum CO2GuideHarnessScene {
         let floor = RoomSurface(kind: .floor, transform: try SpatialTransform(validating: floorMatrix), dimensions: CodableVector3(x: 6, y: 5, z: 0))
         let corners: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(6, 0), SIMD2(6, 5), SIMD2(0, 5)]
         let walls = try corners.indices.map { try wall(corners[$0], corners[($0 + 1) % 4]) }
+        // A door in the far wall beside the desk, so the desk's end by it isn't green (a sensor there is grey).
+        let door = RoomSurface(kind: .door, transform: try transform(6, 1.0, 4.0).rotatedAboutWorldY(radians: -.pi / 2),
+                               dimensions: CodableVector3(x: 0.8, y: 2.0, z: 0))
         let table = RoomObject(category: "table", transform: try transform(3, 0.375, 2.5), dimensions: CodableVector3(x: 1.8, y: 0.75, z: 1.0))
         let desk = RoomObject(category: "table", transform: try transform(5.65, 0.375, 2.5), dimensions: CodableVector3(x: 0.6, y: 0.75, z: 1.2))
-        return RoomGeometry(source: .fixture, surfaces: walls + [floor], objects: [table, desk], capturedAt: Date(timeIntervalSince1970: 0))
+        return RoomGeometry(source: .fixture, surfaces: walls + [floor, door], objects: [table, desk], capturedAt: Date(timeIntervalSince1970: 0))
     }
 
     /// Where the camera stands and looks for each view, and whether the guide is in its close phase there.
@@ -60,7 +63,7 @@ enum CO2GuideHarnessScene {
         case "awayFromSpot": return (SIMD3(4.6, 1.3, 2.5), SIMD3(2.6, 0.7, 4.2), true)
         case "sensorGrey":
             // Looking at the sensor just past the green's edge.
-            let grey = SIMD3<Float>(spot.x, spot.y + 0.03, spot.z + 0.53)
+            let grey = SIMD3<Float>(spot.x, spot.y + 0.03, Self.greyZ)
             return (SIMD3(grey.x - 0.75, 1.25, grey.z - 0.2), grey, true)
         case "sensorGreen", "sensorClearer", "placed":
             return (SIMD3(spot.x - 0.75, 1.25, spot.z - 0.35), SIMD3(spot.x, spot.y + 0.03, spot.z), true)
@@ -77,6 +80,8 @@ enum CO2GuideHarnessScene {
     }
 
     static var stripStart: Float { GuideRibbon.startAheadMeters }
+    /// The grey sensor: on the desk's end by the door, which is not green.
+    static let greyZ: Float = 2.9
 
     static func strip(_ room: Room) -> GuideRibbonDrawing? {
         room.way.flatMap { GuideRibbon.drawing(along: $0.points, fromMeters: stripStart, floorY: 0) }
@@ -140,8 +145,8 @@ struct CO2GuideHarnessSceneView: View {
             let look: CO2GuideModel.Ghost.Look = view == "sensorGrey" ? .grey : (view == "placed" ? .placed : .green)
             let parts = CO2GuideRenderer.makeSensor(look: look, reduceTransparency: view == "sensorClearer")
             var position = room.target.position
-            // Just past the green's edge, still on the desk: grey, as off the green.
-            if view == "sensorGrey" { position.z += 0.53 }
+            // On the desk's end by the door, off the green: grey.
+            if view == "sensorGrey" { position.z = CO2GuideHarnessScene.greyZ }
             let eye = CO2GuideHarnessScene.pose(view, room: room).eye
             let facing = SensorGhost.squareFacing(toward: CO2GuideModel.facing(from: position, to: eye), alongX: room.target.alongX)
             parts.sensor.position = position + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
