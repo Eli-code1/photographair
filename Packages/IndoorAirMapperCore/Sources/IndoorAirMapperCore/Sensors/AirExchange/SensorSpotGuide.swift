@@ -75,6 +75,13 @@ public struct SensorSpotWay: Equatable, Sendable {
     /// The person stood outside the room: the way starts at its nearest door.
     public var startsAtADoor = false
 
+    /// Review S2 of task 116: the camera screen keeps the way with its corners rounded, as the strip is drawn.
+    public init(points: [SIMD3<Float>], chevrons: [SensorSpotChevron], startsAtADoor: Bool = false) {
+        self.points = points
+        self.chevrons = chevrons
+        self.startsAtADoor = startsAtADoor
+    }
+
     public var lengthMeters: Float {
         zip(points, points.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) }
     }
