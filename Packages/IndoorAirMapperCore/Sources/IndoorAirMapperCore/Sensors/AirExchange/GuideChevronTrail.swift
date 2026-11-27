@@ -222,6 +222,21 @@ public struct GuideStrip: Equatable, Sendable {
         return lastShown
     }
 
+    /// Review of task 122: how much of the strip from `fromMeters` to `toMeters` has chevrons drawn, the `blocked` parts
+    /// (`SensorSpotGuide.chevronBlockedMeters`) left out, for the big arrow (`CO2GuideTurnCue.leadsToTheSpot`).
+    public static func visibleMeters(fromMeters: Float, toMeters: Float, blocked: [ClosedRange<Float>]) -> Float {
+        guard toMeters > fromMeters else { return 0 }
+        var covered: Float = 0
+        var reached = fromMeters
+        for range in blocked.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            let low = max(range.lowerBound, reached), high = min(range.upperBound, toMeters)
+            guard high > low else { continue }
+            covered += high - low
+            reached = high
+        }
+        return max(0, toMeters - fromMeters - covered)
+    }
+
     /// The length drawn.
     public var drawnMeters: Float { hiddenBecause == nil ? max(0, endMeters - startMeters) : 0 }
 

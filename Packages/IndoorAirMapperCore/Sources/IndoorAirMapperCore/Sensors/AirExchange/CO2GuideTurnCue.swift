@@ -73,24 +73,30 @@ public enum CO2GuideTurnCue {
     /// the screen, or with no spot. Review S5: `spotIsBehindAWall` (a wall of the scan between the person and the spot)
     /// counts the spot as out of view even where it projects on the screen. Review S1: `lastBehindTurn` is the turn
     /// last shown for a target behind, kept until the target is `turnHysteresisRadians` past straight behind.
+    /// Review of task 122: `blocked`, the parts of `strip` (distances along it from its first point) with no chevron
+    /// drawn (`SensorSpotGuide.chevronBlockedMeters`): only the chevrons drawn count as in view, and the big arrow
+    /// points at one of them.
     public static func cue(camera: ViewCamera, strip: [SIMD3<Float>], spot: SIMD3<Float>?, isClose: Bool,
                            spotIsBehindAWall: Bool = false, lastBehindTurn: EdgePointer.Side? = nil,
                            stripIsInSight: (SIMD3<Float>) -> Bool = { _ in true },
                            bottomInset: Float = bottomInsetPoints,
-                           coveredTopPoints: Float = 0, coveredBottomPoints: Float = 0, kind forcedKind: Kind? = nil) -> Cue? {
+                           coveredTopPoints: Float = 0, coveredBottomPoints: Float = 0, kind forcedKind: Kind? = nil,
+                           blocked: [ClosedRange<Float>] = []) -> Cue? {
         // Task 119 (audit S10): the hint card at the bottom and Done at the top cover what lies under them.
         let covered = (top: max(coveredTopPoints, 0), bottom: max(coveredBottomPoints, 0))
         guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera, covered: covered) else { return nil }
         let line = strip.filter(SpatialMath.isFinite)
+        let drawn = drawnSamples(line, blocked: blocked)
         let kind: Kind
         let aim: SIMD3<Float>
         // Second review m1 of task 119: a given kind (the one the big arrow holds) is worked out as asked.
-        if forcedKind == .toTheArrows, line.count < 2 { return nil }
-        if forcedKind != .toTheSpot, !isClose || forcedKind == .toTheArrows, line.count >= 2 {
+        if forcedKind == .toTheArrows, drawn.isEmpty { return nil }
+        if forcedKind != .toTheSpot, !isClose || forcedKind == .toTheArrows, !drawn.isEmpty {
             // Second review S1: a part of the strip behind a wall of the scan isn't in view either.
-            guard !resampled(line).contains(where: { isInView($0, camera: camera, covered: covered) && stripIsInSight($0) }) else { return nil }
+            guard !drawn.contains(where: { isInView($0.point, camera: camera, covered: covered) && stripIsInSight($0.point) }) else { return nil }
             kind = .toTheArrows
-            aim = point(along: line, meters: lookAlongMeters)
+            // Review of task 122: at a chevron drawn, the first from `lookAlongMeters` on, else the last before it.
+            aim = (drawn.first { $0.along >= lookAlongMeters - 1e-4 } ?? drawn[drawn.count - 1]).point
         } else {
             kind = .toTheSpot
             aim = spot
@@ -167,6 +173,21 @@ public enum CO2GuideTurnCue {
             points += (1...count).map { a + (b - a) * (Float($0) / Float(count)) }
         }
         return points
+    }
+
+    /// Review of task 122: the line's samples (`resampled`) with how far along it each lies, those on a `blocked` part
+    /// left out. Empty for a line of fewer than two points.
+    static func drawnSamples(_ line: [SIMD3<Float>], blocked: [ClosedRange<Float>]) -> [(point: SIMD3<Float>, along: Float)] {
+        guard line.count >= 2 else { return [] }
+        var samples: [(point: SIMD3<Float>, along: Float)] = [(line[0], 0)]
+        var walked: Float = 0
+        for (a, b) in zip(line, line.dropFirst()) {
+            let length = simd_distance(a, b)
+            let count = max(1, Int((length / sampleMeters).rounded(.up)))
+            samples += (1...count).map { (a + (b - a) * (Float($0) / Float(count)), walked + length * Float($0) / Float(count)) }
+            walked += length
+        }
+        return samples.filter { sample in !blocked.contains { $0.contains(sample.along) } }
     }
 
     /// The point `meters` along the line, held at its end.
