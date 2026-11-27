@@ -142,6 +142,7 @@ final class GuideTask122Review2Tests: XCTestCase {
             let spot = SIMD3<Float>(1.5, 0.85, -poke + 0.05)
             let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: spot, targetObjectID: cabinet.id))
             let way = try XCTUnwrap(guide.way(from: SIMD3(1.5, 1.3, 2.4)), "poke \(poke)")
+            XCTAssertFalse(way.isStraightLine, "a way through the room, not the straight line kept for when there is none, poke \(poke)")
             XCTAssertEqual(crossings(way.points, geometry), 0, "poke \(poke): \(way.points)")
             XCTAssertTrue(way.points.allSatisfy { $0.x < 3 && $0.z > 0 }, "it stays in the room, poke \(poke): \(way.points)")
             XCTAssertLessThan(way.lengthMeters, 2.5)
