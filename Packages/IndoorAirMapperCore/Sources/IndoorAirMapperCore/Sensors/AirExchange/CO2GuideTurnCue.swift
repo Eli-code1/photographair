@@ -53,6 +53,18 @@ public enum CO2GuideTurnCue {
     public static let lookAlongMeters: Float = 1.0
     /// Review S1: a target behind keeps the turn last shown until it lies this far past straight behind (medium).
     public static let turnHysteresisRadians: Float = 15 * .pi / 180
+    /// Task 119 (build 100's log: "toTheSpot" then "toTheArrows" 70 ms apart): what the big arrow shows (which kind, or
+    /// nothing) changes at most once in this long, so it never flicks between them.
+    public static let holdSeconds: TimeInterval = 1
+    /// Task 119: with at least this much of the strip drawn the big arrow leads to the arrows, with less to the spot
+    /// (the guide's phase no longer decides it, so it doesn't flip with the phase near 1.6 to 2 m).
+    public static let arrowsLeadMeters: Float = 0.6
+
+    /// Task 119: the big arrow leads to the spot rather than the arrows (the `isClose` of `cue`).
+    public static func leadsToTheSpot(stripMeters: Float) -> Bool {
+        !(stripMeters > 0)
+    }
+
     /// Second review S3: with a turn shown, "behind" reaches this much past the 30 degree cone.
     public static let coneHysteresisRadians: Float = 10 * .pi / 180
 

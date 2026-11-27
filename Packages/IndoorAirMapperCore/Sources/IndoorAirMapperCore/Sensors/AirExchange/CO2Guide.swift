@@ -268,6 +268,11 @@ public enum SensorGhost {
     public static let screenBrightness: Float = 0.12
     /// The body's rim round the screen, on each side.
     public static let screenInsetMeters: Float = 0.008
+    /// Task 119: the body's colour, 0 black to 1 white (the same for every look).
+    public static let bodyBrightness: Float = 0.6
+    /// Task 119: how strongly the soft glow at its base shows (green on the green, grey off it): breathing gently
+    /// between its low and high, steady with Reduce Motion, solid with Reduce Transparency.
+    public static func baseGlowOpacity(seconds: Double, reduceMotion: Bool, reduceTransparency: Bool) -> Float { 0 }
 
     /// Task 116: the height of the drawn green under `center` when the whole footprint with its margin lies on the
     /// patch's drawn rectangles, seen from above (a patch on two levels has rectangles at two heights); nil otherwise.

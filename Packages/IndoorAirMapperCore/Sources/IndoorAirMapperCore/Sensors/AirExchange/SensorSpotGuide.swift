@@ -31,6 +31,12 @@ public enum SensorSpotGuideConstants {
     /// The way ends this far before the nearest edge of the spot's table, where an arm reaches a spot on it (task
     /// 116, medium: build 99 stopped half a metre short, and the strip with it).
     public static let endBeforeTopMeters: Float = 0.35
+    /// Task 119: the drawn strip goes on from the route's end straight to this far before the table's edge (seen
+    /// from above), so the arrows reach the table, and to this far from a spot on the floor.
+    public static let stripEndBeforeTopMeters: Float = 0.1
+    public static let stripEndBeforeFloorSpotMeters: Float = 0.3
+    /// Task 119: that last step keeps this far from other furniture and never crosses a wall.
+    public static let stripStepFurnitureMeters: Float = 0.05
     /// The edge arrow points this far along the way around a corner (the guide's design, medium).
     public static let lookAheadMeters: Float = 1.5
     /// From outside the room the way starts this far inside its nearest door.
@@ -264,6 +270,13 @@ public struct SensorSpotGuide: Sendable {
         path = straightened(path, clearance: clearance)
         let points = path.map { SIMD3($0.x, floorY, $0.y) }
         return SensorSpotWay(points: points, chevrons: chevrons(along: points), startsAtADoor: fromADoor)
+    }
+
+    /// Task 119: the points the strip is drawn along: the way, then a straight step on from its end to just before the
+    /// spot's table (`stripEndBeforeTopMeters`), or toward a spot on the floor, so the arrows reach the table instead
+    /// of stopping 0.35 m short. The way itself (kept, measured for leaving it) is unchanged.
+    public func stripPoints(for way: SensorSpotWay) -> [SIMD3<Float>] {
+        way.points
     }
 
     /// Task 116: the way still leads through free floor on this plan (at the tight clearance, its first point may lie

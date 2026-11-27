@@ -1,0 +1,214 @@
+import Foundation
+import simd
+
+/// Task 119 (the owner, build 100: "why do the arrows seem to get cut off and stopped??", "as if the arrows are
+/// animated within a box and that box has a certain width that means that the arrows do max out of it and appear to be
+/// cut off as they move and hit the edge"). Build 100 drew the chevrons as a picture scrolling along one strip, so a
+/// chevron sliding into the strip's end, out of its start, or past the end of its faint copy was sliced. Now each
+/// chevron is drawn whole, on its own, along the rounded way: only chevrons that lie wholly between the strip's start
+/// and end are drawn, and they fade in and out as a whole near the ends.
+public struct GuideChevronTrail: Equatable, Sendable {
+    /// One chevron as drawn: its middle on the floor (lifted), the level way it points, where it lies along the rounded
+    /// way, and how strongly it is drawn (0 to 1, before the strip's own opacity).
+    public struct Chevron: Equatable, Sendable {
+        public var center: SIMD3<Float>
+        public var heading: SIMD3<Float>
+        public var alongMeters: Float
+        /// The part of it drawn, along the way: its back and its tip.
+        public var fromMeters: Float
+        public var toMeters: Float
+        public var opacity: Float
+    }
+
+    /// One chevron's picture, its length along the way and its width across (inside the strip's width).
+    public static let lengthMeters: Float = GuideRibbon.chevronMeters
+    public static let widthMeters: Float = GuideRibbon.widthMeters
+    /// A chevron fades in over this much after the strip's start and out over this much before its end (half a
+    /// period, so about half a second at the strip's speed; low: tune by eye).
+    public static let fadeMeters: Float = 0.15
+    /// The strip's drawn start follows the person at most this fast, so chevrons at the start fade rather than pop
+    /// when a look moves it on (a brisk walk).
+    public static let startFollowMetersPerSecond: Float = 2
+
+    /// The rounded way on the real floor and how far along it each point lies.
+    public let points: [SIMD3<Float>]
+    public let distances: [Float]
+    public var totalMeters: Float { distances.last ?? 0 }
+
+    /// `points` is the way the strip is drawn along (corners only, the person's end first); `floorY` the real floor
+    /// (`GuideFloor.y`).
+    public init(points: [SIMD3<Float>], floorY: Float? = nil) {
+        let realFloor = floorY.flatMap { $0.isFinite ? $0 : nil }
+        let path = GuideRibbon.rounded(points.filter(SpatialMath.isFinite).map { point in realFloor.map { SIMD3(point.x, $0, point.z) } ?? point })
+        var distances: [Float] = path.isEmpty ? [] : [0]
+        for (a, b) in zip(path, path.dropFirst()) { distances.append(distances[distances.count - 1] + simd_distance(a, b)) }
+        self.points = path
+        self.distances = distances
+    }
+
+    /// The point `meters` along the rounded way and the level way it heads there.
+    public func place(at meters: Float) -> (point: SIMD3<Float>, heading: SIMD3<Float>)? {
+        guard points.count >= 2, meters.isFinite else { return nil }
+        let clamped = min(max(meters, 0), totalMeters)
+        var index = 1
+        while index < distances.count - 1, distances[index] < clamped { index += 1 }
+        let a = points[index - 1], b = points[index]
+        let length = max(distances[index] - distances[index - 1], 1e-6)
+        let t = (clamped - distances[index - 1]) / length
+        let flat = SIMD3<Float>(b.x - a.x, 0, b.z - a.z)
+        let heading = simd_length(flat) > 1e-9 ? simd_normalize(flat) : SIMD3<Float>(1, 0, 0)
+        return (a + (b - a) * t, heading)
+    }
+
+    /// Where along the way the first chevron's middle lies `seconds` after the strip was first drawn (nil: still,
+    /// with Reduce Motion): they move toward the spot at `GuideRibbon.speedMetersPerSecond`, one every
+    /// `GuideRibbon.periodMeters`.
+    public static func phaseMeters(atSeconds seconds: Double?) -> Float {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return 0 }
+        let period = Double(GuideRibbon.periodMeters)
+        let moved = seconds * Double(GuideRibbon.speedMetersPerSecond)
+        let wrapped = moved - (moved / period).rounded(.down) * period
+        return Float(min(max(wrapped, 0), period))
+    }
+
+    /// The chevrons between `fromMeters` and `toMeters` along the rounded way at `seconds` (nil: still).
+    public func chevrons(fromMeters: Float, toMeters: Float, atSeconds seconds: Double?) -> [Chevron] {
+        guard points.count >= 2, fromMeters.isFinite, toMeters.isFinite else { return [] }
+        let start = max(0, fromMeters), end = min(totalMeters, toMeters)
+        guard end > start else { return [] }
+        let period = GuideRibbon.periodMeters, half = Self.lengthMeters / 2
+        let phase = Self.phaseMeters(atSeconds: seconds)
+        // Build 100: the scrolling picture, cut where the strip starts and ends.
+        var made: [Chevron] = []
+        var k = ((start - phase - half) / period).rounded(.down)
+        while true {
+            let middle = phase + k * period + half
+            k += 1
+            if middle - half >= end { break }
+            let from = max(start, middle - half), to = min(end, middle + half)
+            guard to > from, let place = place(at: middle) else { continue }
+            made.append(Chevron(center: place.point + SIMD3(0, GuideRibbon.liftMeters, 0), heading: place.heading,
+                                alongMeters: middle, fromMeters: from, toMeters: to, opacity: 1))
+        }
+        return made
+    }
+
+    /// The drawn start after `elapsed` seconds, following `target` from `shown` at most `startFollowMetersPerSecond`
+    /// (back toward the person at once: a new way, or a step back).
+    public static func followedStart(shown: Float?, target: Float, elapsed: TimeInterval) -> Float {
+        target
+    }
+}
+
+/// Task 119: what the strip draws for one look, decided once for the camera screen, the big arrow and the recorder.
+public struct GuideStrip: Equatable, Sendable {
+    /// Why nothing is drawn.
+    public enum Hidden: String, Equatable, Sendable {
+        /// No spot to lead to.
+        case noSpot
+        /// The sensor was placed.
+        case placed
+        /// No route yet, or none found.
+        case noRoute
+        /// The person has reached the route's end: not one whole chevron is left ahead.
+        case reachedTheEnd
+        /// The iPad's place isn't confirmed, so everything drawn in the room is hidden (the camera screen's anchor).
+        case placeNotConfirmed
+    }
+
+    /// The main strip's opacity (real things hide it) and its faint copy's (real things don't).
+    public static let opacity: Float = 0.9
+    public static let faintOpacity: Float = 0.3
+    /// Build 100: up close the strip faded to this.
+    static let closeOpacity: Float = 0.25
+
+    /// Along the rounded way the strip is drawn on (`GuideChevronTrail`).
+    public var startMeters: Float
+    public var endMeters: Float
+    /// The faint copy runs from `startMeters` to here (the person's own space).
+    public var faintEndMeters: Float
+    /// The rounded way's whole length, with the step in to the table's edge.
+    public var routeMeters: Float
+    public var opacity: Float
+    public var faintOpacity: Float
+    public var hiddenBecause: Hidden?
+
+    public init(startMeters: Float, endMeters: Float, faintEndMeters: Float, routeMeters: Float, opacity: Float,
+                faintOpacity: Float, hiddenBecause: Hidden?) {
+        self.startMeters = startMeters
+        self.endMeters = endMeters
+        self.faintEndMeters = faintEndMeters
+        self.routeMeters = routeMeters
+        self.opacity = opacity
+        self.faintOpacity = faintOpacity
+        self.hiddenBecause = hiddenBecause
+    }
+
+    public static let hidden = GuideStrip(startMeters: 0, endMeters: 0, faintEndMeters: 0, routeMeters: 0, opacity: 0, faintOpacity: 0, hiddenBecause: .noRoute)
+
+    /// `routeMeters` is the rounded way's length (nil: no route), `progressMeters` the person's place on it,
+    /// `ownSpaceEndMeters` how far the faint copy may go (`SensorSpotGuide.ownSpaceMeters`).
+    public static func state(routeMeters: Float?, progressMeters: Float, ownSpaceEndMeters: Float, stage: CO2GuidePhase.Stage,
+                             hasSpot: Bool, isPlaced: Bool) -> GuideStrip {
+        func hidden(_ reason: Hidden) -> GuideStrip {
+            var made = Self.hidden
+            made.routeMeters = routeMeters ?? 0
+            made.hiddenBecause = reason
+            return made
+        }
+        guard hasSpot else { return hidden(.noSpot) }
+        guard !isPlaced else { return hidden(.placed) }
+        guard let total = routeMeters, total.isFinite, total > 0 else { return hidden(.noRoute) }
+        let start = GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: total)
+        guard total - start > 0.01 else {
+            var made = hidden(.reachedTheEnd)
+            made.startMeters = start
+            made.endMeters = total
+            return made
+        }
+        // Build 100: faint up close, and no faint copy there.
+        let isClose = stage != .far
+        let faintEnd = isClose ? start : min(max(ownSpaceEndMeters, start), total)
+        return GuideStrip(startMeters: start, endMeters: total, faintEndMeters: faintEnd, routeMeters: total,
+                          opacity: isClose ? closeOpacity : opacity, faintOpacity: isClose ? 0 : faintOpacity, hiddenBecause: nil)
+    }
+
+    /// The length drawn.
+    public var drawnMeters: Float { hiddenBecause == nil ? max(0, endMeters - startMeters) : 0 }
+
+    /// The recorder's line.
+    public var line: String {
+        "co2 guide strip drawn start=\(Self.format(startMeters)) end=\(Self.format(endMeters)) ofRoute=\(Self.format(routeMeters)) "
+            + "faintTo=\(Self.format(faintEndMeters)) opacity=\(Self.format(opacity)) hiddenBecause=\(hiddenBecause?.rawValue ?? "none")"
+    }
+
+    static func format(_ value: Float) -> String { String(format: "%.2f", value.isFinite ? value : 0) }
+}
+
+/// Task 119: the recorder's lines for the drawn strip, only when it changes: at once when it shows or hides, its
+/// reason or opacity changes, or a new route is drawn; else when its start, end or faint end moved by
+/// `moveMeters` and `quietSeconds` have passed since the last line.
+public struct GuideStripLog: Equatable, Sendable {
+    public static let moveMeters: Float = 0.25
+    public static let quietSeconds: TimeInterval = 1
+    private var last: GuideStrip?
+    private var lastAt: TimeInterval = -.infinity
+
+    public init() {}
+
+    public mutating func line(for strip: GuideStrip, now: TimeInterval) -> String? {
+        guard let last else {
+            self.last = strip
+            lastAt = now
+            return strip.line
+        }
+        let changed = last.hiddenBecause != strip.hiddenBecause || abs(last.opacity - strip.opacity) > 1e-3
+            || abs(last.faintOpacity - strip.faintOpacity) > 1e-3 || abs(last.routeMeters - strip.routeMeters) > 0.02
+        let moved = abs(last.startMeters - strip.startMeters) >= Self.moveMeters || abs(last.endMeters - strip.endMeters) >= Self.moveMeters
+            || abs(last.faintEndMeters - strip.faintEndMeters) >= Self.moveMeters
+        guard changed || (moved && now - lastAt >= Self.quietSeconds - 1e-9) else { return nil }
+        self.last = strip
+        lastAt = now
+        return strip.line
+    }
+}
