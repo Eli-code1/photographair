@@ -559,8 +559,9 @@ final class ARSessionManager {
     /// True for a camera frame that was captured after the app last moved the world origin.
     /// Samples from an older frame are in the frame of before.
     func isFromAfterTheLastOriginChange(frameTime: TimeInterval) -> Bool {
-        guard let changed = originChangedAtFrameTime else { return true }
-        return frameTime > changed
+        // Second review of task 114, minor 3: the same 0.2 s as the keeper, so no sample lands under the stamp of a frame
+        // it wasn't taken in (`AppOriginMove`).
+        AppOriginMove.mayTakeDepthSamples(frameTime: frameTime, originMovedAtFrameTime: originChangedAtFrameTime)
     }
 
     /// Sets the marker on the origin the corners gave once a camera frame from after the change has arrived.
@@ -1695,13 +1696,13 @@ final class ARSessionManager {
             return
         }
         lastFrameTime = frame.timestamp
-        guard ARSessionStatus.condition(of: frame.camera.trackingState).allowsReadingAnchors else {
-            handle(.timePassed)
-            return
-        }
-        // Review must-fix 1 of task 114: a frame from right after the app's own move of the origin may still show the
-        // marker in the numbers of before; the keeper would make the move a second time.
-        guard FrameMarkerKeeper.isReadable(frameTime: frame.timestamp, originMovedAtFrameTime: originChangedAtFrameTime) else {
+        // Review must-fix 1 of task 114 and the second review's minor 5: one package decision skips a frame with
+        // tracking that doesn't allow reading anchors, and one from right after the app's own move of the origin (it may
+        // still show the marker in the numbers of before; the keeper would make the move a second time).
+        guard FrameMarkerKeeper.look(
+            frameTime: frame.timestamp, originMovedAtFrameTime: originChangedAtFrameTime,
+            trackingAllowsReading: ARSessionStatus.condition(of: frame.camera.trackingState).allowsReadingAnchors
+        ) == .read else {
             handle(.timePassed)
             return
         }

@@ -175,7 +175,7 @@ struct ScanAlignmentGate {
             // A change of the frame since the last samples throws them away and starts over.
             attempt.add(liveSamples(), at: now, stamp: sessionManager.frameStamp)
             if attempt.restarts != restartsBefore {
-                AppLog.record("ar", "position check starts over, the frame changed during it \(sessionManager.sessionDescription)")
+                AppLog.record("ar", "position check starts over, the frame changed during it\(attempt.restartNote) \(sessionManager.sessionDescription)")
             }
             // After a correction the strict rule of the estimate applies, and only samples
             // from views that the estimate did not have are in `attempt.samples`.

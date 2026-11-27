@@ -31,7 +31,8 @@ final class DepthSampler: ScanSampling {
             return DepthSampleBatch(status: .notAllowed, samples: [])
         }
         // A frame that was captured before the app last moved the world origin shows the room
-        // in the frame of before. The origin changes at once, the frame at hand can lag by one.
+        // in the frame of before. Measured: the frame at hand can lag by one. Frames up to 0.2 s after
+        // the move are left out as a margin, the same as for the marker keeper (`AppOriginMove`).
         guard sessionManager.isFromAfterTheLastOriginChange(frameTime: frame.timestamp) else {
             return DepthSampleBatch(status: .notAllowed, samples: [])
         }
