@@ -381,7 +381,9 @@ public struct SensorSpotGuide: Sendable {
     /// Review S7 of task 116: how far along the drawn (rounded) way, from the person's place on it, it stays in the
     /// person's own space: up to where the line from the person to the way first crosses a wall or a doorway. The faint
     /// copy of the strip that real things don't hide is drawn only that far, so it never shows through a wall.
-    public func ownSpaceMeters(along points: [SIMD3<Float>], from person: SIMD3<Float>) -> Float {
+    /// Review m2 of task 119: `progressMeters`, the person's place on the drawn way as the camera screen keeps it (near
+    /// where they were), so on a way that loops near itself the look starts at their real place.
+    public func ownSpaceMeters(along points: [SIMD3<Float>], from person: SIMD3<Float>, progressMeters: Float? = nil) -> Float {
         let rounded = SensorSpotWay(points: GuideRibbon.rounded(points), chevrons: [])
         let total = rounded.lengthMeters
         let feet = SIMD2(person.x, person.z)

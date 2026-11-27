@@ -132,7 +132,8 @@ final class GuideArrowsToTheTableTests: XCTestCase {
         // A look moved the start on by 0.3 m: the drawn start follows at most 2 m a second, so a chevron there fades.
         XCTAssertEqual(GuideChevronTrail.followedStart(shown: 1.0, target: 1.3, elapsed: 1.0 / 60), 1.0 + 2.0 / 60, accuracy: 1e-4)
         XCTAssertEqual(GuideChevronTrail.followedStart(shown: 1.0, target: 1.01, elapsed: 1.0 / 60), 1.01, accuracy: 1e-5)
-        XCTAssertEqual(GuideChevronTrail.followedStart(shown: 1.0, target: 0.4, elapsed: 1.0 / 60), 0.4, accuracy: 1e-5, "back at once")
+        // Review m1 of task 119: back at the same glide (was at once, which popped whole chevrons in near the feet).
+        XCTAssertEqual(GuideChevronTrail.followedStart(shown: 1.0, target: 0.4, elapsed: 1.0 / 60), 1.0 - 2.0 / 60, accuracy: 1e-4, "back gliding")
         XCTAssertEqual(GuideChevronTrail.followedStart(shown: nil, target: 0.4, elapsed: 1), 0.4)
     }
 

@@ -155,8 +155,12 @@ public struct GuideStrip: Equatable, Sendable {
 
     /// `routeMeters` is the rounded way's length (nil: no route), `progressMeters` the person's place on it,
     /// `ownSpaceEndMeters` how far the faint copy may go (`SensorSpotGuide.ownSpaceMeters`).
+    /// Review S3 of task 119: once hidden at the end, it shows again only this much before the line it hid at.
+    public static let showAgainMeters: Float = 0.1
+
+    /// Review S3 of task 119: `last` is the state of the look before, for the hysteresis at the strip's end.
     public static func state(routeMeters: Float?, progressMeters: Float, ownSpaceEndMeters: Float, stage: CO2GuidePhase.Stage,
-                             hasSpot: Bool, isPlaced: Bool) -> GuideStrip {
+                             hasSpot: Bool, isPlaced: Bool, last: GuideStrip? = nil) -> GuideStrip {
         func hidden(_ reason: Hidden) -> GuideStrip {
             var made = Self.hidden
             made.routeMeters = routeMeters ?? 0

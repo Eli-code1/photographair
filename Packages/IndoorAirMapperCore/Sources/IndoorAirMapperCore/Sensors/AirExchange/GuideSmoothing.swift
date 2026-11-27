@@ -115,6 +115,24 @@ public struct GuideFloorReadings: Equatable, Sendable {
     }
 }
 
+/// Review m6 of task 119: VoiceOver hears "Good spot" each time the aim lands on the green again, at most once every
+/// `minimumSeconds` (the phase can flip between on the green and close about once a second).
+public struct GuideGoodSpotLine: Equatable, Sendable {
+    public static let minimumSeconds: Double = 3
+    private var wasOnGreen = false
+    private var saidAt: Double?
+
+    public init() {}
+
+    /// True when the line should be said now.
+    public mutating func update(onGreen: Bool, now: Double) -> Bool {
+        defer { wasOnGreen = onGreen }
+        guard onGreen, !wasOnGreen, saidAt == nil else { return false }
+        saidAt = now
+        return true
+    }
+}
+
 /// Task 119 (audit S1): a small soft mark on the floor where the route ends, where to stand to reach the spot; the
 /// strip goes on past it to the table's edge.
 public enum GuideStandMark {

@@ -280,8 +280,6 @@ public enum SensorGhost {
     /// Task 119: the glow round the base reaches this many times the sensor's width across.
     public static let glowWidthShare: Float = 2.2
 
-    /// Task 119: how strongly the soft glow at its base shows (green on the green, grey off it): breathing gently
-    /// between its low and high, steady at its high with Reduce Motion, solid with Reduce Transparency.
     /// Task 119 (audit M2): how far over the surface under it the sensor stands: on the drawn green (its fill and its
     /// dashed edge lie 2 to 2.3 cm over the top) it stands on them, not 1.8 cm inside them; elsewhere on the surface.
     public static func standLiftMeters(onDrawnGreen: Bool) -> Float {
@@ -299,6 +297,8 @@ public enum SensorGhost {
         spots.patches.contains { patch in patch.rectangles.contains { $0.contains(point) } } || spots.fallback?.contains(point) == true
     }
 
+    /// Task 119: how strongly the soft glow at its base shows (green on the green, grey off it): breathing gently
+    /// between its low and high, steady at its high with Reduce Motion, solid with Reduce Transparency.
     public static func baseGlowOpacity(seconds: Double, reduceMotion: Bool, reduceTransparency: Bool) -> Float {
         if reduceTransparency { return 1 }
         guard !reduceMotion, seconds.isFinite else { return glowHighOpacity }
