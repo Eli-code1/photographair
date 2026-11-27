@@ -1,5 +1,32 @@
 [
   {
+    "build": 101,
+    "date": "2026-11-27",
+    "title": "Placing that lines up",
+    "lines": [
+      "Coming back to a room lines it up more closely, and if the iPad needs to see the other side of the room it asks you once to look there.",
+      "Rooms scanned with this build line up best, so scan a room again before placing things in it.",
+      "The arrows to the CO2 spot are whole arrows that never get cut off, and they lead right up to the table.",
+      "The CO2 sensor at the spot is a white box like the real one, with a soft green glow when the spot is good.",
+      "Finding a room names it on the screen, keeps looking as long as you need, and shows one steady line at a time.",
+      "In a dim room the iPad suggests turning on more lights, and each corner you tap gets a small mark.",
+      "Every placed thing records how well the room lined up, in the lab's copy and in exports.",
+      "Many smaller fixes from reviews of each change."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A sensor that looks like the real one",
+        "text": "The CO2 sensor at the spot is a white box with a soft green glow when the spot is good."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows that never cut off",
+        "text": "Whole arrows lead right up to the table, and the room lines up more closely when you come back."
+      }
+    ]
+  },
+  {
     "build": 100,
     "date": "2026-11-27",
     "title": "Clearer arrows to the CO2 spot",
