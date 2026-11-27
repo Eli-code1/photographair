@@ -29,6 +29,12 @@ public enum GuideRibbon {
         SensorSpotWay(points: rounded(points), chevrons: []).progress(of: person).meters
     }
 
+    public static func stripStartMeters(of person: SIMD3<Float>, along points: [SIMD3<Float>]) -> Float {
+        let path = rounded(points)
+        let total = zip(path, path.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }
+        return startMeters(progressMeters: SensorSpotWay(points: points, chevrons: []).progress(of: person).meters, totalMeters: total)
+    }
+
     /// Task 116: where along the rounded path the strip starts for a person `progressMeters` along it: just ahead of
     /// the feet, or earlier so that `minimumShownMeters` stay drawn, never behind the person. The strip always runs on
     /// to the way's end.

@@ -302,6 +302,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var nextPoint = 0
         /// Third round SF-2: the looks each probe point had.
         var pointLooks: [Int]
+        /// Second review S2 of task 116: the probe points that have been on the screen since the looks last started.
+        var seenInView: Set<Int> = []
         /// Third round m-3: how long it was in view, still looked for, with the person farther than `closeMeters`.
         var farSeconds: TimeInterval = 0
         var readings: [Reading] = []
@@ -372,6 +374,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
 
         /// Review S4 of task 116: every probe point had at least one look.
         var everyPointLooked: Bool { pointLooks.allSatisfy { $0 >= 1 } }
+
+        /// Second review S2 of task 116: every probe point that has been on the screen had its look (and one was).
+        var seenPointsLooked: Bool { !seenInView.isEmpty && seenInView.allSatisfy { pointLooks[$0] >= 1 } }
 
         /// More than one height is drawn on this top, or a part of it is refused. Third round SF-4: a top on its box is
         /// drawn at one height, though it keeps its levels so a later look can undo the glass rule.
@@ -555,6 +560,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                                    inView: (SIMD3<Float>) -> Bool = { _ in true }) -> Probe? {
         watch(at: now, from: camera, inView: inView)
         guard !tops.isEmpty, now - lastProbeAt >= Self.secondsBetweenProbes - 1e-9 else { return nil }
+        // Second review S2: which points have been on the screen.
+        for index in tops.indices {
+            for point in tops[index].probePoints.indices where !tops[index].seenInView.contains(point) && inView(tops[index].probePoints[point]) {
+                tops[index].seenInView.insert(point)
+            }
+        }
         let count = tops.count
         let order = (0..<count).map { (nextTop + $0) % count }
         func pick(looking: Bool) -> (index: Int, point: Int)? {
@@ -705,6 +716,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         if case .onTheBox = top.state { isOnTheBox = true }
         guard wasOnTheBox != isOnTheBox else { return }
         top.pointLooks = Array(repeating: 0, count: top.probePoints.count)
+        top.seenInView = []
     }
 
     /// Review S-new-4 and third round m-1: the lowest level surface the looks saw over the green above the box top,
@@ -782,6 +794,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             tops[index].stale += tops[index].levels
             tops[index].levels = []
             tops[index].pointLooks = Array(repeating: 0, count: tops[index].probePoints.count)
+            tops[index].seenInView = []
             tops[index].nextPoint = 0
             tops[index].inViewSeconds = 0
             tops[index].lastInViewAt = nil

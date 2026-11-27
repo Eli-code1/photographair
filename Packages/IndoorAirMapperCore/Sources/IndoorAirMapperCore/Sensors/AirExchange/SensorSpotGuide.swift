@@ -326,6 +326,14 @@ public struct SensorSpotGuide: Sendable {
         return total
     }
 
+    /// Second review S1 of task 116: no wall of the scan lies between the person and `point` on the plan (a door or an
+    /// opening lets the view through), so a part of the strip there can be seen.
+    public func isInSight(_ point: SIMD3<Float>, from person: SIMD3<Float>) -> Bool {
+        let a = SIMD2(person.x, person.z)
+        let b = SIMD2(point.x, point.z)
+        return !wallPieces.contains { Self.segmentsCross(a, b, $0.0, $0.1) }
+    }
+
     /// Nothing blocks the straight line from `person` to the spot on the plan: no wall between them (a door or
     /// opening lets the view through).
     public func hasClearView(from person: SIMD3<Float>) -> Bool {

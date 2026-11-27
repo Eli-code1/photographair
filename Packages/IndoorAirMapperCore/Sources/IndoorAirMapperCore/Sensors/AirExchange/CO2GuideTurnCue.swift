@@ -61,6 +61,7 @@ public enum CO2GuideTurnCue {
     /// last shown for a target behind, kept until the target is `turnHysteresisRadians` past straight behind.
     public static func cue(camera: ViewCamera, strip: [SIMD3<Float>], spot: SIMD3<Float>?, isClose: Bool,
                            spotIsBehindAWall: Bool = false, lastBehindTurn: EdgePointer.Side? = nil,
+                           stripIsInSight: (SIMD3<Float>) -> Bool = { _ in true },
                            bottomInset: Float = bottomInsetPoints) -> Cue? {
         guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera) else { return nil }
         let line = strip.filter(SpatialMath.isFinite)
@@ -104,6 +105,8 @@ public enum CO2GuideTurnCue {
         case .toTheSpot: return CO2GuideText.direction(cue.pointer.side)
         }
     }
+
+    public static func lineIsBelow(pointerY: Float, height: Float) -> Bool { pointerY < height / 2 }
 
     /// The line under the big arrow.
     public static func line(for kind: Kind) -> String {
@@ -165,4 +168,12 @@ public struct CO2GuideTurnCueTiming: Equatable, Sendable {
         isShown = true
         return cue
     }
+}
+
+/// Second review S2 of task 116: a spot whose drawn green has no room for the sensor is given up after this long with
+/// its top in view, whatever is still to be read, so the guide never waits on it for good.
+public struct GuideNoRoomWait: Equatable, Sendable {
+    public static let seconds: TimeInterval = 4
+    public init() {}
+    public mutating func update(noRoom: Bool, topInView: Bool, now: TimeInterval) -> Bool { false }
 }

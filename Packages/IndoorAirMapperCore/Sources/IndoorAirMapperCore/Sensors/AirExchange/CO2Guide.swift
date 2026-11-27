@@ -157,6 +157,8 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
     /// again to end there, so the pin, the sensor, the big arrow, Place Here and the route agree (medium).
     public static let footingMovesRouteMeters: Float = 0.3
 
+    public static func followedSpot(of target: MonitorPlacementTarget, in shown: MonitorPlacementSpots) -> SIMD3<Float>? { nil }
+
     public static func footingMovesTheRoute(from spot: SIMD3<Float>, to footing: SIMD3<Float>) -> Bool {
         simd_distance(SIMD2(spot.x, spot.z), SIMD2(footing.x, footing.z)) > footingMovesRouteMeters
     }
@@ -360,6 +362,10 @@ public enum GuideRing {
     /// circle round the sensor. Review m1: up close the ring marks the spot while the sensor stands elsewhere (the aim
     /// on another table or the floor) or isn't shown, so the spot is always marked by one thing.
     public static let awayFromTheSpotMeters: Float = 0.15
+
+    public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, ringDiameterMeters: Float, isPlaced: Bool) -> Bool {
+        isShown(stage: stage, ghostDistanceFromSpotMeters: ghostDistanceFromSpotMeters, isPlaced: isPlaced)
+    }
 
     public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, isPlaced: Bool) -> Bool {
         guard stage != .far, !isPlaced else { return false }

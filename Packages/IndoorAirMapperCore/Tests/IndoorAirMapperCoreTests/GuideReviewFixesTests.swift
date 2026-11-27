@@ -183,7 +183,8 @@ final class GuideReviewFixesTests: XCTestCase {
         let faint = try XCTUnwrap(GuideRibbon.drawing(along: way.points, fromMeters: 0.4, toMeters: ownSpace))
         XCTAssertEqual(faint.startMeters + faint.lengthMeters, ownSpace, accuracy: 0.01, "the faint copy stops there")
         // Through the doorway into the next room, the next room is the person's own space.
-        let inTheDoorway = SIMD3<Float>(4.6, 1.3, 1.45)
+        // Second review m3: in the doorway itself, just past its line.
+        let inTheDoorway = SIMD3<Float>(4.1, 1.3, 1.45)
         XCTAssertGreaterThan(guide.ownSpaceMeters(along: way.points, from: inTheDoorway), total - 0.3)
     }
 
