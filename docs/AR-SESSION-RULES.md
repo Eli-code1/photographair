@@ -688,6 +688,48 @@ What the rule of task 91 no longer catches, in the check of a scan only: a shift
 one wall was seen and a quarter or more of what stands in front of that wall lands on it after the shift,
 while two other axes are clean. At scan time a shift is not expected (one session).
 
+Task 125 (the owner, 2026-11-27: "please investigate whether we can do things to minimize the scan again
+message showing up"). His bedroom "Beide" was called serious by build 101: a bed with pillows and two small
+cabinets along the wall that faces 3 degrees, a desk and a sofa along the walls that face 183. Those two
+walls had 31 and 48 percent on them, their misses 0.36 and 0.43 m in front of them in the median and about a
+tenth behind; the other axis had 55 and 86 percent and the floor agreed within 3 cm. A come back a minute
+later in the same room passed. Two changes, and the version of the rule stays 2 again (more lenient only):
+
+- What lies on or in the furniture of the room model. A wall sample that misses its wall (beyond the
+  tolerance) and lies in the box of a piece of furniture of the room model, grown by 10 cm to the sides and
+  below and by 30 cm over its top, counts as furniture (`furnitureSampleCount`), neither for nor against the
+  wall (`ScanAlignmentCheck.FurnitureBox`, `furnitureBoxMarginMeters`, `furnitureHeadroomMeters`). Before,
+  only a sample within 10 cm of a side of a box did. Pillows and a headboard over a bed, what stands on a
+  desk, and the inside of a shelf lie in the box, and they counted against the wall behind it. In the bedroom
+  the median misses of both failing walls lay inside the boxes of that furniture. A sample that lies on its
+  wall counts as before, wherever it is. This holds for every check (the check of a scan, the position check,
+  the check after a correction), so a position check compares like with like.
+- Both walls of one axis that fail. Rule A of task 91 took that for a shift. A shift along an axis puts the
+  surface of one of its two walls behind that wall, or leaves nothing on it (the quarter rule), while
+  furniture along both walls puts the misses of both in front. So in the check of a scan both walls of an
+  axis that fail are excused when each keeps a quarter on it and at most a quarter of its misses lie behind it
+  (`WallReading.failsLikeAWallWithThingsInFront`, `largestShareBehindOfAClutteredWall`), and such an axis
+  holds for rule B next to an axis with a clean wall. A turn about a place in the room puts part of every wall
+  seen along its length behind it. A stored file with sides is judged again the same way, so the bedroom reads
+  as small without a new scan. The position check keeps the rule of tasks 38 and 43.
+- The line under More says how many walls couldn't be read well (`ScanRules.clutteredWallsNote`), and the
+  message for a serious finding says what Scan Again does: the new scan takes this one's place once it's
+  saved, and a room with things already placed offers Scan as New Room instead.
+
+The logged checks of builds 88 to 101, as made-up rooms with the same numbers per direction
+(`FurnishedRoomScanTests`):
+
+| Check | Build 101 | Task 125 |
+|---|---|---|
+| Build 91, 2026-11-23 01:46 | serious | serious (124 has 0.12 on it) |
+| Build 91, 2026-11-23 01:47 | small | small |
+| Developer copy, 2026-11-24 17:36 | small | small |
+| Developer copy, 2026-11-25 01:27 | serious | serious (79 has half its misses 1.9 m behind it, its opposite unseen) |
+| Developer copy, 2026-11-25 01:44 | small | small |
+| 2026-11-26 21:37 and 2026-11-27 20:08 ("Tester") | small | small |
+| 2026-11-27 20:10 ("Beide") | serious | small (3 and 183 cluttered) |
+| The 6 that passed (2026-11-19, 2026-11-20, 2026-11-24 twice, 2026-11-25 twice) | aligned | aligned |
+
 Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
 says so). A finding is small only when the walls pass. Small findings: one cluttered wall
 direction, a wall direction that was hardly seen, a floor that was found at another height
@@ -732,6 +774,8 @@ It cannot see:
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
 | A shift under 10 cm sideways or under 5 cm in height | The tolerances |
+| In the check of a scan (task 125): a turn about a place in the room where the two walls of one axis were seen only on opposite sides of that place, each with a quarter on it, while the other axis has a clean wall | Both walls then have their misses in front and are excused as cluttered. A turn small enough to keep a wall of the other axis clean keeps the shares of the two about the same as that wall's, so they fail only when they were seen much farther from that place |
+| For a frame that is off (task 125): the part of a wall within 30 cm over a piece of furniture of the room model, when the frame put it inside that furniture's box | It is left out with the pillows and what stands on the furniture. The rest of the wall still shows the frame |
 | A turn of less than about 3 degrees about the user in a room of 8 by 6 m | More than half of the samples of every wall stay within 10 cm. At 4 m from the user that is an error of 20 cm |
 | Slow drift while the iPad reports that all is well | Nothing starts a check |
 
