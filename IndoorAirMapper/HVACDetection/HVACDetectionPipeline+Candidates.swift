@@ -30,7 +30,8 @@ extension HVACDetectionPipeline {
     /// says are likely (`HVACLikelyCandidateRule.earlyDetectorCandidates`), through the same room
     /// rules on their own, so the stable ones are selected and joined exactly as before. They are
     /// outlines only; the list after the scan offers the stable ones, as before.
-    func scanCandidates(for roomID: UUID) -> (candidates: [HVACCandidate], context: RoomSpatialContext) {
+    /// Task 115: and the hidden candidates in `including`, whose outline taps brought up (`hiddenScanCandidates`).
+    func scanCandidates(for roomID: UUID, including broughtUp: Set<UUID> = []) -> (candidates: [HVACCandidate], context: RoomSpatialContext) {
         var shown = shownCandidates(for: roomID)
         if let roomMemory = memory[roomID] {
             // Task 65: not those of a vent that was confirmed or placed.
@@ -42,8 +43,42 @@ extension HVACDetectionPipeline {
                 shown += HVACCandidateSelection.select(early, rules: roomMemory.rules).kept.filter { !ids.contains($0.id) }
             }
         }
+        if !broughtUp.isEmpty {
+            // Review minor 10: the pool narrowed to the brought-up ones first, so the selection works on those only.
+            shown += hiddenScanCandidates(for: roomID, outlined: shown, only: broughtUp)
+        }
         let infos = shown.compactMap { writtenThumbnailInfos[$0.id].map(withLook) }
         return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
+    }
+
+    /// Task 115: the candidates the scan keeps hidden that repeated taps may bring up, by the package's rule
+    /// (`HVACHiddenCandidatePool`, review S5): not dismissed, outlined, rejected or of a saved vent; windows and doors
+    /// kept out by the room model on a scan again, by RoomPlan's live room on a first one (`LiveRoomOpenings`, review
+    /// S4), and with neither only what the vent model saw.
+    /// Review 2, finding 1: `outlined` are the candidates themselves, so what folds into one of them stays out.
+    func hiddenScanCandidates(for roomID: UUID, outlined: [HVACCandidate], only: Set<UUID>? = nil) -> [HVACCandidate] {
+        guard let roomMemory = memory[roomID] else { return [] }
+        return HVACHiddenCandidatePool.candidates(
+            carried: roomMemory.carried, tracked: roomMemory.tracker.candidates, dismissed: Set(roomMemory.dismissed.map(\.id)),
+            outlined: outlined, ventSpots: roomMemory.ventSpots, rules: roomMemory.rules, liveOpenings: LiveRoomOpenings.current,
+            broughtUp: roomMemory.broughtUpByTaps, only: only
+        )
+    }
+
+    /// Task 115: taps brought up the candidate's outline. Kept for this session, so every copy of it says so; review
+    /// S3: and held by the tracker for the rest of the capture (still tracking, so offered after the scan only if kept).
+    func bringUpByTaps(_ id: UUID, roomID: UUID) {
+        guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
+        roomMemory.broughtUpByTaps.insert(id)
+        _ = roomMemory.tracker.hold(candidateID: id)
+        memory[roomID] = roomMemory
+    }
+
+    /// Review of task 115, S3: the capture ended, so what taps brought up is no longer held.
+    func releaseTapHolds(roomID: UUID) {
+        guard var roomMemory = memory[roomID] else { return }
+        roomMemory.tracker.releaseHolds()
+        memory[roomID] = roomMemory
     }
 
     /// Task 60, fix round 1: a tap that marks an outline during the scan keeps its candidate: the

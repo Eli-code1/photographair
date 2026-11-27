@@ -275,6 +275,12 @@ public struct HVACCandidateRoomRules: Sendable {
         return best.map { ($0.wall, $0.normal) }
     }
 
+    /// Review of task 115, S4: the point lies on a window, a door or an opening of `surfaces` (RoomPlan's live room during
+    /// a first scan, when there is no room model yet), by the rule the room model's own openings use.
+    public static func liesOnAnOpening(_ point: SIMD3<Float>, of surfaces: [RoomSurface]) -> Bool {
+        surfaces.contains { [.door, .window, .opening].contains($0.kind) && liesOn($0, point) }
+    }
+
     /// Inside the rectangle seen straight on, and within `roomSurfaceDistanceMeters` of its plane.
     private static func liesOn(_ surface: RoomSurface, _ point: SIMD3<Float>) -> Bool {
         let distance = distance(from: point, toRectangle: surface)

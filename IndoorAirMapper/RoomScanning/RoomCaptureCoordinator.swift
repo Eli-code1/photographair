@@ -46,7 +46,15 @@ final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptu
     // MARK: - RoomCaptureSessionDelegate
 
     func captureSession(_ session: RoomCaptureSession, didStartWith configuration: RoomCaptureSession.Configuration) {
+        LiveRoomOpenings.reset()
         continuation.yield(.started)
+    }
+
+    /// Review of task 115, S4: RoomPlan's room as it stands. Only its doors, windows and openings are kept, for the
+    /// taps that bring up a vent during a first scan; nothing else reads it, and nothing is sent back to RoomPlan.
+    func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) {
+        guard !isCancelled.withLock({ $0 }) else { return }
+        LiveRoomOpenings.update(RoomGeometryConverter.openings(of: room))
     }
 
     func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: (any Error)?) {
@@ -82,6 +90,23 @@ final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptu
         } else {
             continuation.yield(.processed(processedResult))
         }
+    }
+}
+
+/// Review of task 115, S4: the doors, windows and openings RoomPlan sees during the capture now. Nil before RoomPlan
+/// reported its room in this capture (the stand-in scan of the simulator never does). RoomPlan calls from its own
+/// thread, so it is kept behind a lock.
+enum LiveRoomOpenings {
+    private static let latest = OSAllocatedUnfairLock<[RoomSurface]?>(initialState: nil)
+
+    static var current: [RoomSurface]? { latest.withLock { $0 } }
+
+    static func update(_ openings: [RoomSurface]) {
+        latest.withLock { $0 = openings }
+    }
+
+    static func reset() {
+        latest.withLock { $0 = nil }
     }
 }
 

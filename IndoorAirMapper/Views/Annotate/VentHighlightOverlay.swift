@@ -17,6 +17,12 @@ struct VentHighlightOverlay: View {
     var safeArea = EdgeInsets()
     /// Task 58, during the scan: the X on an outline. Without it no badge is drawn.
     var onDismiss: ((UUID) -> Void)?
+    /// Review of task 115, M1: the check on a marked outline, when it does something other than a tap inside it (it
+    /// always takes the mark back). Without it the check is a tap inside the outline, as before.
+    var onCheck: ((UUID) -> Void)?
+    /// Review 2 of task 115, finding 2: outlines whose badge takes no taps now (one taps just brought up, while quick
+    /// taps on it keep it), so a tap there reaches the outline or the camera view underneath.
+    var quietBadges: Set<UUID> = []
     /// Task 58 fix 1: the frames of the screen's own controls, in this overlay's points. A badge
     /// never meets one: it moves to another corner, or is not drawn. Empty on the annotation screen.
     var keptClear: [CGRect] = []
@@ -72,7 +78,7 @@ struct VentHighlightOverlay: View {
             Button {
                 switch badge {
                 case .dismiss: onDismiss(highlight.candidateID)
-                case .check: onTap(highlight.candidateID)
+                case .check: (onCheck ?? onTap)(highlight.candidateID)
                 }
             } label: {
                 Image(systemName: badge.symbolName)
@@ -86,6 +92,7 @@ struct VentHighlightOverlay: View {
             }
             .buttonStyle(.plain)
             .opacity(highlight.isMarked ? 1 : max(highlight.opacity, 0.75))
+            .allowsHitTesting(!quietBadges.contains(highlight.candidateID))
             .position(x: CGFloat(center.x), y: CGFloat(center.y))
             .accessibilityLabel(badge.accessibilityLabel)
             .accessibilityIdentifier("ventBadge.\(badge.rawValue).\(highlight.candidateID.uuidString)")

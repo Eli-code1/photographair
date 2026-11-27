@@ -106,6 +106,9 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// It is offered at every opening of the list whatever the vent model saw (`HVACCandidateOffer`). Not a scan mark:
     /// nothing about how a tapped vent is saved changes. Nil, and not written, otherwise and in older files.
     public var broughtBack: Bool?
+    /// Task 115: true when taps again and again on its spot during the scan brought up its outline (`ScanTapBringUpRule`),
+    /// so the person asked for it although the scan kept it hidden. Nil, and not written, otherwise and in older files.
+    public var broughtUpByTaps: Bool?
     /// Task b111, fix round 1: how many of its sightings were a detector box laid on the plane of its single center
     /// hit (`HVACBoxSource.detectorPlane`), whose facing can be the louvers'. Written whenever the detector said where
     /// its boxes came from, 0 included; nil when it never did (the rectangle search's own candidate), and in files
@@ -188,6 +191,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         case ventLook, ventLookRevision, detectorConfidence, boxSource, centerHitSightings, cornerNormal, cornerSightings, cornerAgreement
         case depthPlaneSightings
         case broughtBack
+        case broughtUpByTaps
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"

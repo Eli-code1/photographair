@@ -325,7 +325,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         vent.blowsBothWays = true
         vent.airAnswer = .airComesOut
         vent.plateTiltDegrees = 20
-        vent.provenance.detectedBy = VentDetectionRecord(source: .detector, boxSource: .detectorPlane, candidateID: UUID())
+        vent.provenance.detectedBy = VentDetectionRecord(source: .detector, boxSource: .detectorPlane, candidateID: UUID(), broughtUpByTaps: true)
         vent.provenance.markedDuringScan = true
         vent.notes = "Above the door"
         annotations.hvac[0] = vent
@@ -515,7 +515,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "hvac[].heightMeters", "hvac[].id", "hvac[].notes", "hvac[].plateTiltDegrees", "hvac[].position",
         "hvac[].position.x", "hvac[].position.y", "hvac[].position.z", "hvac[].provenance",
         "hvac[].provenance.classificationMethod", "hvac[].provenance.detectedBy",
-        "hvac[].provenance.detectedBy.boxSource", "hvac[].provenance.detectedBy.candidateID",
+        "hvac[].provenance.detectedBy.boxSource", "hvac[].provenance.detectedBy.broughtUpByTaps", "hvac[].provenance.detectedBy.candidateID",
         "hvac[].provenance.detectedBy.source", "hvac[].provenance.detectionMethod", "hvac[].provenance.estimated",
         "hvac[].provenance.markedDuringScan", "hvac[].provenance.placementMethod",
         "hvac[].provenance.trackingQualityAtPlacement", "hvac[].referencePhotoPath", "hvac[].surfaceNormal",

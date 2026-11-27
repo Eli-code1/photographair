@@ -32,6 +32,8 @@ struct ScanCaptureView: View {
     var isStartingCamera: (Date) -> Bool = { _ in false }
     let onCancel: () -> Void
     let onFinish: () -> Void
+    /// Task 115: a tap on the camera picture that no outline or control took, in window points.
+    var onCameraTap: ((CGPoint) -> Void)?
 
     @State private var question: ScanFinishQuestion?
 
@@ -39,7 +41,7 @@ struct ScanCaptureView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let captureView {
-                RoomPlanView(captureView: captureView)
+                RoomPlanView(captureView: captureView, onTap: onCameraTap)
                     .ignoresSafeArea()
             }
             // Redrawn every second so the hints follow what the iPad has seen.

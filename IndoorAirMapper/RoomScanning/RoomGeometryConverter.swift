@@ -21,6 +21,12 @@ enum RoomGeometryConverter {
         )
     }
 
+    /// Review of task 115, S4: the doors, windows and openings of RoomPlan's room as it stands during the scan, so taps
+    /// don't bring up a pane or a door before the room model exists.
+    static func openings(of room: CapturedRoom) -> [RoomSurface] {
+        (room.doors + room.windows + room.openings).compactMap(surface(from:))
+    }
+
     /// An element with a non-finite transform or size is left out and logged. Identity or zero is
     /// never substituted, because that would place an invented wall at the world origin.
     private static func surface(from captured: CapturedRoom.Surface) -> RoomSurface? {
