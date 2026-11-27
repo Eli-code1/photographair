@@ -98,14 +98,18 @@ final class GuideTask122ReviewTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(live.state(of: table.id).drawnY), realTop, accuracy: 0.002, "the median, not lifted by the high one")
     }
 
-    func testTwoHumpsThreeCentimetresApartGiveTheLowerOne() throws {
+    /// Second review of task 122: one held median, between the humps, never the lower hump (which sank the sensor into
+    /// a thing 3 cm high, and hopped between them as their counts changed).
+    func testTwoHumpsThreeCentimetresApartGiveOneHeightBetweenThem() throws {
         var (live, table, realTop, places) = try foundTable()
         // The table and, as often, something 3 cm high lying on half of it.
         for (index, place) in places.enumerated() {
             live.read(SIMD3(place.x, realTop + (index % 2 == 0 ? 0 : 0.03), place.y), normal: up)
             live.read(SIMD3(place.x + 0.04, realTop + (index % 2 == 0 ? 0.001 : 0.031), place.y), normal: up)
         }
-        XCTAssertEqual(try XCTUnwrap(live.state(of: table.id).drawnY), realTop, accuracy: 0.004, "the table, the lower hump")
+        let drawn = try XCTUnwrap(live.state(of: table.id).drawnY)
+        XCTAssertGreaterThanOrEqual(drawn, realTop - 0.001, "never under the table")
+        XCTAssertLessThanOrEqual(drawn, realTop + 0.0155 + 0.001, "never past the middle of the two, held where it was read")
     }
 
     // MARK: - 3. The band for a thing on the top

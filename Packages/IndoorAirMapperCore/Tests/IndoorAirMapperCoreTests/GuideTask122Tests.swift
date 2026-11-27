@@ -52,14 +52,18 @@ final class GuideTask122Tests: XCTestCase {
         // Each look of the camera reads the whole top a little high or a little low (the two readings 2.2 cm apart).
         for pass in 0..<30 {
             let offset: Float = pass % 2 == 0 ? -0.011 : 0.011
-            for place in places { live.read(SIMD3(place.x, realTop + offset, place.y), normal: up) }
+            for (index, place) in places.enumerated() {
+                live.read(SIMD3(place.x, realTop + offset, place.y), normal: up, at: Double(pass * places.count + index) * 0.1)
+            }
             if pass >= 6, let y = live.state(of: table.id).drawnY { drawn.append(y) }
         }
         XCTAssertFalse(drawn.isEmpty)
         let low = try XCTUnwrap(drawn.min()), high = try XCTUnwrap(drawn.max())
         XCTAssertLessThan(high - low, MonitorSpotLiveTops.redrawMeters, "the green and the sensor don't hop with each look")
-        // The review of task 122: of two humps the lower one, so within the readings' own spread of the real top.
-        XCTAssertEqual(drawn[drawn.count - 1], realTop, accuracy: 0.012, "on the readings, never above them")
+        // Second review of task 122: one held median. The bound: it lies no farther from the middle of the two readings
+        // than half the gap between them (1.1 cm here), since it is held where it was first read and moves only for a
+        // change that lasts 2 s, which alternating readings never are.
+        XCTAssertEqual(drawn[drawn.count - 1], realTop, accuracy: 0.011 + 1e-3, "within half the gap between the two readings")
     }
 
     func testTheAimWanderingOverATopNeverReshapesItsGreen() throws {

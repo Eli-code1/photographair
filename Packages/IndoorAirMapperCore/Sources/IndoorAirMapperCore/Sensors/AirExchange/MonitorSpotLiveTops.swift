@@ -214,13 +214,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public static var sameLevelMeters: Float { 2 * agreeMeters }
     /// Task 122: the heights of this many of a top's newest probe readings make each level's height (`judged`).
     public static let keptHeights = 40
-    /// Review of task 122: with fewer readings than this a level's height is their median.
-    public static let fewHeights = 8
-    /// Review of task 122: readings this far apart, with none between, are two humps (the top and something lying on
-    /// part of it, or the LiDAR's two readings of one top); the level is the lower hump.
-    public static let humpGapMeters: Float = 0.01
-    /// Review of task 122: a hump needs this share of the readings to count.
-    public static let humpShare: Float = 0.25
+    /// Second review of task 122: a level's drawn height (the green and the sensor on it) is held; it moves only when
+    /// the median of its readings lies more than this from it for `holdSeconds` of readings on end (with no clock, at
+    /// once). The LiDAR's two readings of one top lie 2 to 4 cm apart, so the median can sit by either; held, it
+    /// never hops between them.
+    public static let holdMeters: Float = 0.015
+    public static let holdSeconds: TimeInterval = 2
     /// Review of task 122: a reading up to this over a found top is the top, for the sensor drawn there
     /// (`SensorGhost.snapToGreenAboveMeters`) and for Place Here alike; higher is a thing on it (a book, a board 3 to
     /// 4 cm thick, a laptop), where the sensor stands.
@@ -288,6 +287,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var probePlaces: [SIMD2<Float>] = []
         /// Too low or too high for a sensor: the parts of the green on it aren't drawn.
         var refusal: State?
+        /// Second review of task 122: since when its readings' median has lain more than `holdMeters` from its held
+        /// height.
+        var movingSince: TimeInterval?
 
         /// Task 122: where this level was read by the probes, or by anything when no probe read it.
         var whereRead: [SIMD2<Float>] { probePlaces.isEmpty ? places : probePlaces }
@@ -676,7 +678,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public mutating func probed(_ probe: Probe, hit: Hit?, inView: Bool, at now: TimeInterval) -> Bool {
         let stateBefore = state(of: probe.objectID)
         var changed = false
-        if let hit { changed = record(hit.position, normal: hit.normal, from: .probe, point: probe.pointIndex) }
+        if let hit { changed = record(hit.position, normal: hit.normal, from: .probe, point: probe.pointIndex, now: now) }
         // Review m-new-3 and third round SF-4: whether this point's look went through the top to well under its green
         // (a glass top), or read the top. Kept per point, so the floor seen past an edge or through a gap counts at
         // a few points only, and a later look can undo it. Fourth round SF-A: only a hit in the point's own column
@@ -696,7 +698,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 if case .found = top.state { changed = true }
                 if !top.levels.isEmpty {
                     let judgedBefore = top.state
-                    (top.state, top.levels, top.stale) = judged(top)
+                    (top.state, top.levels, top.stale) = judged(top, now: now)
                     Self.readAgainIfMoved(&top, from: judgedBefore)
                     changed = changed || judgedBefore != top.state
                 }
@@ -769,12 +771,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// level, or that lies over no green, is left out. Returns true when what is drawn changes (a top found, refused,
     /// or moved by `redrawMeters` or more).
     @discardableResult
-    public mutating func read(_ position: SIMD3<Float>, normal: SIMD3<Float>?, from source: Source = .probe) -> Bool {
-        record(position, normal: normal, from: source, point: nil)
+    public mutating func read(_ position: SIMD3<Float>, normal: SIMD3<Float>?, from source: Source = .probe, at now: TimeInterval? = nil) -> Bool {
+        record(position, normal: normal, from: source, point: nil, now: now)
     }
 
     /// `read`, with the probe point whose look took it (fourth round m-D).
-    private mutating func record(_ position: SIMD3<Float>, normal: SIMD3<Float>?, from source: Source, point: Int?) -> Bool {
+    private mutating func record(_ position: SIMD3<Float>, normal: SIMD3<Float>?, from source: Source, point: Int?, now: TimeInterval? = nil) -> Bool {
         guard SpatialMath.isFinite(position), let normal, SpatialMath.isFinite(normal), simd_length(normal) > 0,
               simd_normalize(normal).y >= Self.levelNormalY else { return false }
         let candidates = tops.indices.filter { tops[$0].isOver(position) }
@@ -801,13 +803,18 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         // Review m-new-6: the same place read again at the same height, or a new place no other reading agrees with,
         // can't change the answer, so the search for agreeing places doesn't run.
         let samePlaceAgain = replaced.count == 1 && abs(replaced[0].y - position.y) <= Self.sameHeightMeters
-        if !dropped, samePlaceAgain || (replaced.isEmpty && !agreesWithAnother) {
+        // Second review of task 122: while a level's readings have moved off its held height, every reading is judged,
+        // so the hold's clock runs and the level follows a change that lasts.
+        let drifting = top.levels.contains { level in
+            level.movingSince != nil || (Self.levelHeight(top.heights, near: level.y, held: level.y).map { abs($0 - level.y) > Self.holdMeters + 1e-6 } ?? false)
+        }
+        if !dropped, !drifting, samePlaceAgain || (replaced.isEmpty && !agreesWithAnother) {
             tops[index] = top
             return false
         }
         judgements += 1
         let before = top
-        (top.state, top.levels, top.stale) = judged(top)
+        (top.state, top.levels, top.stale) = judged(top, now: now)
         // Fourth round m-D: a top on its box is lifted onto a real top above it as soon as two places agree, not only
         // at the moment it went onto its box.
         if case .onTheBox(let y) = top.state, let lifted = Self.agreedAbove(top), abs(lifted - y) >= Self.redrawMeters {
@@ -964,7 +971,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// Review M1 and S-new-1: the groups of readings that agree at enough places far enough apart, sorted into the top's
     /// real levels and the things standing on them, with whether each level suits a sensor. What was known stays while
     /// no group qualifies.
-    private func judged(_ top: Top) -> (State, [Level], [Level]) {
+    private func judged(_ top: Top, now: TimeInterval? = nil) -> (State, [Level], [Level]) {
         let groups = agreeingGroups(top)
         var candidates: [Level] = []
         for group in groups {
@@ -1009,10 +1016,24 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         for index in levels.indices {
             if let y = Self.levelHeight(top.heights, near: levels[index].y) { levels[index].y = y }
         }
-        // The drawn height moves only when the readings move by `redrawMeters`.
+        // (Each level is then held where it was, below, with its median taken toward the held height.)
+        // Second review of task 122: the drawn height is held (`holdMeters`, `holdSeconds`).
         let before = top.levels + top.stale
         for index in levels.indices {
-            if let kept = before.first(where: { abs($0.y - levels[index].y) < Self.redrawMeters }) { levels[index].y = kept.y }
+            var fresh = levels[index].y
+            if let kept = before.filter({ abs($0.y - fresh) <= Self.sameLevelMeters + 1e-6 }).min(by: { abs($0.y - fresh) < abs($1.y - fresh) }) {
+                // The median taken toward the held height where the middle two readings leave a choice.
+                fresh = Self.levelHeight(top.heights, near: kept.y, held: kept.y) ?? fresh
+                if abs(fresh - kept.y) <= Self.holdMeters + 1e-6 {
+                    levels[index].y = kept.y
+                } else if let now {
+                    let since = kept.movingSince ?? now
+                    if now - since < Self.holdSeconds - 1e-9 {
+                        levels[index].y = kept.y
+                        levels[index].movingSince = since
+                    }
+                }
+            }
             levels[index].refusal = refusal(levels[index].y)
         }
         // A level of the old position stays until a new level is read near it.
@@ -1029,27 +1050,20 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return (main.refusal ?? .found(y: main.y), levels, stale)
     }
 
-    /// Review of task 122: the height of a level read near `y` from `heights`: with fewer than `fewHeights` readings
-    /// their median; otherwise the lowest hump that holds `humpShare` of them (humps lie `humpGapMeters` apart with
-    /// no reading between), its median. So one high reading, or something lying on part of the top, never lifts it,
-    /// and two readings of one top a little apart give one steady height. Nil with fewer than `placesToAgree`.
-    static func levelHeight(_ heights: [Float], near y: Float) -> Float? {
+    /// Second review of task 122: the height of a level read near `y`: the median of the probe readings within
+    /// `sameLevelMeters` of it. With the LiDAR's two readings of one top 2 to 4 cm apart the median lies between them or
+    /// by one, 1 to 2 cm off the middle at worst; the hold keeps it from hopping (`holdMeters`). Nil with fewer than
+    /// `placesToAgree`.
+    /// With an even count the median is the middle two readings' mean, or with `held` whichever of the two readings
+    /// and their mean lies nearest it, so a count that changes by one never moves it between the LiDAR's two readings.
+    static func levelHeight(_ heights: [Float], near y: Float, held: Float? = nil) -> Float? {
         let near = heights.filter { abs($0 - y) <= sameLevelMeters + 1e-6 }.sorted()
         guard near.count >= placesToAgree else { return nil }
-        func median(_ values: ArraySlice<Float>) -> Float {
-            let middle = values.startIndex + values.count / 2
-            return values.count % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2
-        }
-        guard near.count >= fewHeights else { return median(near[...]) }
-        var humps: [Range<Int>] = []
-        var start = 0
-        for index in 1...near.count where index == near.count || near[index] - near[index - 1] >= humpGapMeters - 1e-6 {
-            humps.append(start..<index)
-            start = index
-        }
-        let needed = Int((Float(near.count) * humpShare).rounded(.up))
-        let hump = humps.first { $0.count >= needed } ?? humps.max { $0.count < $1.count }!
-        return median(near[hump])
+        let middle = near.count / 2
+        guard near.count % 2 == 0 else { return near[middle] }
+        let choices = [near[middle - 1], (near[middle - 1] + near[middle]) / 2, near[middle]]
+        guard let held else { return choices[1] }
+        return choices.min { abs($0 - held) < abs($1 - held) }
     }
 
     /// Third round SF-4: the looks went through to well under the green, straight under it and at heights that agree,
