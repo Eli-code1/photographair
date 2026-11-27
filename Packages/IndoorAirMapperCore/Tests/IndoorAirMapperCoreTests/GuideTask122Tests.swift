@@ -31,7 +31,8 @@ final class GuideTask122Tests: XCTestCase {
         let point = SIMD3<Float>(rectangle.transform.position.x, level, rectangle.transform.position.z)
         let onTheTop = SensorGhost.standingPoint(point, spots: spots).y
         // The LiDAR's reading of one top wanders by a few centimetres from one second to the next.
-        for offset: Float in [-0.03, -0.015, 0.012, 0.025, 0.035] {
+        // The review of task 122: a thing 3 cm or more over the top keeps its own height.
+        for offset: Float in [-0.03, -0.015, 0.012, 0.025, 0.029] {
             XCTAssertEqual(SensorGhost.standingPoint(point + SIMD3(0, offset, 0), spots: spots).y, onTheTop, accuracy: 1e-5,
                            "a reading \(offset * 100) cm off the top: the sensor stays put")
         }
@@ -57,7 +58,8 @@ final class GuideTask122Tests: XCTestCase {
         XCTAssertFalse(drawn.isEmpty)
         let low = try XCTUnwrap(drawn.min()), high = try XCTUnwrap(drawn.max())
         XCTAssertLessThan(high - low, MonitorSpotLiveTops.redrawMeters, "the green and the sensor don't hop with each look")
-        XCTAssertEqual(drawn[drawn.count - 1], realTop, accuracy: 0.006, "in the middle of the readings")
+        // The review of task 122: of two humps the lower one, so within the readings' own spread of the real top.
+        XCTAssertEqual(drawn[drawn.count - 1], realTop, accuracy: 0.012, "on the readings, never above them")
     }
 
     func testTheAimWanderingOverATopNeverReshapesItsGreen() throws {

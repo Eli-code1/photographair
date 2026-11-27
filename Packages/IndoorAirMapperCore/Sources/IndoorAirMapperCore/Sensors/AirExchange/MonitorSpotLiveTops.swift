@@ -209,11 +209,22 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public static let redrawMeters: Float = 0.01
     /// Task 122: readings within this of a level are that level read a little apart (two groups this close are one
     /// level, `judged`): the LiDAR's reading of one top wanders this much from one look to the next (two to four
-    /// centimetres on the owner's iPad, the floor's readings as much). The sensor stands on the level for a reading
-    /// within it (`SensorGhost.standingPoint`) and Place Here stores the level's height (`placeHere`).
+    /// centimetres on the owner's iPad, the floor's readings as much). The level's height is made from the readings
+    /// within it (`levelHeight`).
     public static var sameLevelMeters: Float { 2 * agreeMeters }
-    /// Task 122: the heights of this many of a top's newest readings make each level's height (`judged`).
+    /// Task 122: the heights of this many of a top's newest probe readings make each level's height (`judged`).
     public static let keptHeights = 40
+    /// Review of task 122: with fewer readings than this a level's height is their median.
+    public static let fewHeights = 8
+    /// Review of task 122: readings this far apart, with none between, are two humps (the top and something lying on
+    /// part of it, or the LiDAR's two readings of one top); the level is the lower hump.
+    public static let humpGapMeters: Float = 0.01
+    /// Review of task 122: a hump needs this share of the readings to count.
+    public static let humpShare: Float = 0.25
+    /// Review of task 122: a reading up to this over a found top is the top, for the sensor drawn there
+    /// (`SensorGhost.snapToGreenAboveMeters`) and for Place Here alike; higher is a thing on it (a book, a board 3 to
+    /// 4 cm thick, a laptop), where the sensor stands.
+    public static let onTheTopMeters: Float = 0.03
     /// Review M1: readings this close to a sink or a stove set into the top, seen from above, and under the box top
     /// are its basin or its burners. The scan's sink box is as rough as any box.
     public static let cutOutMarginMeters: Float = 0.1
@@ -774,8 +785,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let agreesWithAnother = top.readings.contains { abs($0.y - position.y) <= Self.agreeMeters + 1e-6 && !replaced.contains($0) }
         top.readings.removeAll { $0.source == source && simd_distance($0.place, place) < Self.sameSpotMeters }
         top.readings.append(Reading(place: place, y: position.y, source: source, point: point))
-        top.heights.append(position.y)
-        if top.heights.count > Self.keptHeights { top.heights.removeFirst(top.heights.count - Self.keptHeights) }
+        // Review of task 122: only the probes' readings set the height; the aim rests on whatever it is on (a laptop,
+        // a cutting board), and most readings are the aim's.
+        if source == .probe {
+            top.heights.append(position.y)
+            if top.heights.count > Self.keptHeights { top.heights.removeFirst(top.heights.count - Self.keptHeights) }
+        }
         let kept = source == .probe ? Self.keptProbeReadings : Self.keptAimReadings
         var dropped = false
         while top.readings.filter({ $0.source == source }).count > kept,
@@ -854,8 +869,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let inRange = SpatialMath.isFinite(point) && abs(point.y - top.scanTopY) <= Self.searchMeters + 1e-5
         // Fourth round m-B: a real surface over the drawn height (a book, a riser the green lies round) is where the
         // sensor sits.
-        // Task 122: a reading within the level's own band is the level (`sameLevelMeters`).
-        let higher = point.y > drawn + Self.sameLevelMeters
+        // Review of task 122: a reading up to `onTheTopMeters` over the level is the level, as for the sensor drawn.
+        let higher = point.y > drawn + Self.onTheTopMeters
         let y: Float
         switch top.state {
         case .looking:
@@ -990,16 +1005,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         // Task 122 (the owner, build 101: "the box is too high above the countertop"): the LiDAR reads one top a few
         // centimetres higher or lower from one look to the next, and a new look reads the same places again, so the
         // lowest group that agreed jumped between the two and the green and the sensor hopped with it. A level's
-        // height is the middle of the newest readings within `sameLevelMeters` of it, wherever they were read: the
-        // mean of their middle half, so a book or a riser read now and then doesn't lift it and the two readings of
-        // the LiDAR are evened out.
+        // height comes from the newest probe readings within `sameLevelMeters` of it (`levelHeight`).
         for index in levels.indices {
-            let y = levels[index].y
-            let near = top.heights.filter { abs($0 - y) <= Self.sameLevelMeters + 1e-6 }.map { $0 - y }.sorted()
-            guard near.count >= Self.placesToAgree else { continue }
-            let quarter = near.count / 4
-            let middle = near[quarter..<(near.count - quarter)]
-            levels[index].y = y + middle.reduce(0, +) / Float(middle.count)
+            if let y = Self.levelHeight(top.heights, near: levels[index].y) { levels[index].y = y }
         }
         // The drawn height moves only when the readings move by `redrawMeters`.
         let before = top.levels + top.stale
@@ -1019,6 +1027,29 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let allowed = levels.filter { $0.refusal == nil }
         let main = (allowed.isEmpty ? levels : allowed).min { abs($0.y - top.scanTopY) < abs($1.y - top.scanTopY) }!
         return (main.refusal ?? .found(y: main.y), levels, stale)
+    }
+
+    /// Review of task 122: the height of a level read near `y` from `heights`: with fewer than `fewHeights` readings
+    /// their median; otherwise the lowest hump that holds `humpShare` of them (humps lie `humpGapMeters` apart with
+    /// no reading between), its median. So one high reading, or something lying on part of the top, never lifts it,
+    /// and two readings of one top a little apart give one steady height. Nil with fewer than `placesToAgree`.
+    static func levelHeight(_ heights: [Float], near y: Float) -> Float? {
+        let near = heights.filter { abs($0 - y) <= sameLevelMeters + 1e-6 }.sorted()
+        guard near.count >= placesToAgree else { return nil }
+        func median(_ values: ArraySlice<Float>) -> Float {
+            let middle = values.startIndex + values.count / 2
+            return values.count % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2
+        }
+        guard near.count >= fewHeights else { return median(near[...]) }
+        var humps: [Range<Int>] = []
+        var start = 0
+        for index in 1...near.count where index == near.count || near[index] - near[index - 1] >= humpGapMeters - 1e-6 {
+            humps.append(start..<index)
+            start = index
+        }
+        let needed = Int((Float(near.count) * humpShare).rounded(.up))
+        let hump = humps.first { $0.count >= needed } ?? humps.max { $0.count < $1.count }!
+        return median(near[hump])
     }
 
     /// Third round SF-4: the looks went through to well under the green, straight under it and at heights that agree,

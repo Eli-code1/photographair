@@ -39,7 +39,8 @@ final class CO2GuideRenderer {
 
     /// Task 119 (audit M2): one fixed draw order for everything on a table.
     static let tableSortGroup = ModelSortGroup(depthPass: nil)
-    enum TableOrder: Int32 { case greenFill = 0, greenEdge, ring, shadow, glow, sensorBody, sensorScreen }
+    /// Review of task 122: the package's order, tested there.
+    typealias TableOrder = MonitorTableDrawOrder
 
     static func sortOnTheTable(_ entity: Entity, _ order: TableOrder) {
         entity.components.set(ModelSortGroupComponent(group: tableSortGroup, order: order.rawValue))

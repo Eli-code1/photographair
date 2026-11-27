@@ -145,7 +145,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     public static let heightToleranceMeters: Float = 0.1
     /// Fix round 1 (the controller's ruling): the highest top the camera draws or picks a spot on, above the floor.
     /// Task 122 (the owner agreed): about the height of the iPad as a person holds it (the position check measures it
-    /// 1.25 to 1.3 m over the floor), so the iPad sees the top from above and the green on it can be seen and aimed at.
+    /// 1.25 to 1.3 m over the floor), so the top is never seen from below: the iPad looks across it or down onto it, and
+    /// the green on it can be seen and aimed at.
     /// Build 101 allowed 1.5 m, and in one room the guide led to a cabinet 1.45 m high, its top seen from below: its
     /// green couldn't be seen and its real top couldn't be read. A fact about people and furniture, not tuned to any
     /// room. The check itself still passes up to 2.2 m (a sensor held on a wall). The low end is the check's own 0.5 m.
@@ -164,6 +165,9 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     /// Fix round 1: the drawn green lies this far above the scanned top (moved here from the renderer, so it is
     /// tested), so the real table's live mesh doesn't hide it or make it flicker while occlusion is on.
     public static let drawingLiftMeters: Float = 0.02
+    /// Review S1 of task 119, pinned in the review of task 122: the green's fill and dashed edge write no depth, so what
+    /// is drawn after them on a table (`MonitorTableDrawOrder`) is never notched or hidden by them.
+    public static let greenWritesDepth = false
     /// Task 116 (the owner, build 99: no green spot hanging off the table): the green keeps this far in from a top's
     /// edge, so the sensor stood anywhere on it (its middle where the aim meets the green) lies fully on the top with
     /// its 1.5 cm to spare: half its footprint and the margin. A cell of the grid counts only when all of it lies this

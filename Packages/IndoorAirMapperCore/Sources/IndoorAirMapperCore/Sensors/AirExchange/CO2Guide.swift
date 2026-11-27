@@ -245,6 +245,12 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
     }
 }
 
+/// Task 119 (audit M2), moved here in the review of task 122 so it is tested: one fixed draw order for everything on a
+/// table (the camera screen's `CO2GuideRenderer.sortOnTheTable`), so what shows never depends on distance sorting. The
+/// sensor comes after the green, which writes no depth (`MonitorPlacementSpots.greenWritesDepth`), so the sensor
+/// standing on the real top under the lifted green shows whole over it.
+public enum MonitorTableDrawOrder: Int32, CaseIterable, Sendable { case greenFill = 0, greenEdge, ring, shadow, glow, sensorBody, sensorScreen }
+
 /// The see-through sensor: where its footprint's corners lie, and whether the whole footprint is on the green.
 public enum SensorGhost {
     /// The four corners of the footprint around `center`, square to `alongX`.
@@ -293,10 +299,9 @@ public enum SensorGhost {
     /// camera screen and the harness both use this.
     /// Second review S1 of task 119: a reading this much or less over the green (or under it) is the green; higher
     /// (a book, a laptop) keeps its own height, as Place Here does.
-    /// Task 122: the level's own band (`MonitorSpotLiveTops.sameLevelMeters`, 4 cm), since the reading of one top
-    /// wanders that much from one look to the next; the 3 cm before it put the sensor on the reading itself now and then,
-    /// so it hopped.
-    public static var snapToGreenAboveMeters: Float { MonitorSpotLiveTops.sameLevelMeters }
+    /// Review of task 122: 3 cm, the same band as Place Here (`MonitorSpotLiveTops.onTheTopMeters`), so a thing 3 to
+    /// 4 cm thick is never taken for the table.
+    public static var snapToGreenAboveMeters: Float { MonitorSpotLiveTops.onTheTopMeters }
 
     /// Review M1 of task 119: on the green it stands on the green's own height (where its fill and dashed edge are
     /// drawn), not on the aim's reading, which wanders a centimetre or two round it; seen from above it stays at the aim.
