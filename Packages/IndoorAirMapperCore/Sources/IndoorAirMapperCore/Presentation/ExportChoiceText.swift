@@ -3,11 +3,12 @@ import Foundation
 /// Design batch E, point 2 (review D, rank 13, K1): the three exports of the Export screen, as three
 /// rows of one list, each with a short subtitle.
 public enum ExportChoice: String, CaseIterable, Sendable {
-    /// Everything, as the one validated ZIP of the research export.
+    /// Everything as one ZIP file: the one validated ZIP of the research export.
     case projectFiles
-    /// One .usdz file per room, the shape of the room only.
+    /// One model file for each room: RoomPlan's .usdz, the shape of the room only.
     case modelsOnly
-    /// One .usdz file per room, with the samplers and vents placed in it.
+    /// One .usdz file for each room, with samplers and vents included: drawn by the app, with the samplers,
+    /// vents, reference points, and measurements at their recorded positions.
     case modelsWithPlacements
 }
 
@@ -25,9 +26,9 @@ public enum ExportChoiceText {
 
     public static func subtitle(of choice: ExportChoice) -> String {
         switch choice {
-        case .projectFiles: return "Everything, as one ZIP file for the researchers"
-        case .modelsOnly: return "One .usdz file per room, the room only"
-        case .modelsWithPlacements: return "One .usdz file per room, with what was placed"
+        case .projectFiles: return "Everything as one ZIP file"
+        case .modelsOnly: return "One model file for each room"
+        case .modelsWithPlacements: return "One .usdz file for each room, with samplers and vents included"
         }
     }
 

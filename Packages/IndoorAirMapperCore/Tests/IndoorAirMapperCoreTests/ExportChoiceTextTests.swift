@@ -8,9 +8,9 @@ final class ExportChoiceTextTests: XCTestCase {
         XCTAssertEqual(ExportChoice.allCases, [.projectFiles, .modelsOnly, .modelsWithPlacements])
         XCTAssertEqual(ExportChoice.allCases.map(ExportChoiceText.title(of:)), ["Project Files", "3D Models Only", "3D Models With Samplers and Vents"])
         XCTAssertEqual(ExportChoice.allCases.map(ExportChoiceText.subtitle(of:)), [
-            "Everything, as one ZIP file for the researchers",
-            "One .usdz file per room, the room only",
-            "One .usdz file per room, with what was placed",
+            "Everything as one ZIP file",
+            "One model file for each room",
+            "One .usdz file for each room, with samplers and vents included",
         ])
         XCTAssertEqual(ExportChoiceText.screenTitle, "Export")
     }
