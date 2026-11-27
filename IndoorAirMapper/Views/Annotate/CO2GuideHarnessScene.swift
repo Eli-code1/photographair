@@ -58,7 +58,11 @@ enum CO2GuideHarnessScene {
         switch view {
         case "awayFromArrows": return (room.person, SIMD3(-2, 0.7, 2.6), false)
         case "awayFromSpot": return (SIMD3(4.6, 1.3, 2.5), SIMD3(2.6, 0.7, 4.2), true)
-        case "sensorGreen", "sensorGrey", "sensorClearer", "placed":
+        case "sensorGrey":
+            // Looking at the sensor just past the green's edge.
+            let grey = SIMD3<Float>(spot.x, spot.y + 0.03, spot.z + 0.53)
+            return (SIMD3(grey.x - 0.75, 1.25, grey.z - 0.2), grey, true)
+        case "sensorGreen", "sensorClearer", "placed":
             return (SIMD3(spot.x - 0.75, 1.25, spot.z - 0.35), SIMD3(spot.x, spot.y + 0.03, spot.z), true)
         default:
             let ahead = room.way?.lookAhead(from: room.person, meters: 2.2) ?? spot

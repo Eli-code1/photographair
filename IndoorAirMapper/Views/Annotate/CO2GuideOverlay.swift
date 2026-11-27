@@ -43,34 +43,41 @@ struct CO2GuideTurnCueView: View {
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
     var body: some View {
-        VStack(spacing: 8) {
+        GeometryReader { geometry in
+            let x = CGFloat(cue.pointer.position.x)
+            let y = CGFloat(cue.pointer.position.y)
+            // Its line stays on the screen when the arrow sits at a side (it would run off the edge centred under it).
+            let half = CGFloat(CO2GuideTurnCue.lineHalfWidthPoints)
+            let lineX = min(max(x, half + 12), max(geometry.size.width - half - 12, half + 12))
             ZStack {
-                Circle().fill(.black.opacity(0.62))
-                Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2.5)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 44, weight: .bold))
+                ZStack {
+                    Circle().fill(.black.opacity(0.62))
+                    Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2.5)
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundStyle(.white)
+                        .rotationEffect(.radians(Double(cue.pointer.angle)))
+                }
+                .frame(width: Self.size, height: Self.size)
+                .shadow(color: .black.opacity(0.45), radius: 6)
+                .scaleEffect(hasGrown || reduceMotion ? 1 : 0.8)
+                // VoiceOver: the arrow says which side, its line what is there.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(CO2GuideText.direction(cue.pointer.side)))
+                .accessibilityIdentifier("annotate.co2Guide.turnCue")
+                .position(x: x, y: y)
+                Text(CO2GuideTurnCue.line(for: cue.kind))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
-                    .rotationEffect(.radians(Double(cue.pointer.angle)))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .fixedSize()
+                    .position(x: lineX, y: y + Self.size / 2 + CGFloat(CO2GuideTurnCue.lineHeightPoints) / 2)
+                    .accessibilityIdentifier("annotate.co2Guide.turnCue.line")
             }
-            .frame(width: Self.size, height: Self.size)
-            .shadow(color: .black.opacity(0.45), radius: 6)
-            .scaleEffect(hasGrown || reduceMotion ? 1 : 0.8)
-            Text(CO2GuideTurnCue.line(for: cue.kind))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.black.opacity(0.6), in: Capsule())
-                .fixedSize()
-                .accessibilityIdentifier("annotate.co2Guide.turnCue.line")
         }
-        // The disc's middle on the pointer, its line under it.
-        .position(x: CGFloat(cue.pointer.position.x), y: CGFloat(cue.pointer.position.y) + CGFloat(CO2GuideTurnCue.lineHeightPoints) / 2 + 4)
         .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(CO2GuideTurnCue.line(for: cue.kind)))
-        .accessibilityValue(Text(CO2GuideText.direction(cue.pointer.side)))
-        .accessibilityIdentifier("annotate.co2Guide.turnCue")
         .onAppear {
             // One gentle grow into place when it first shows, never a flash or a repeat.
             guard !reduceMotion else { return }

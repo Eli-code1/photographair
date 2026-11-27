@@ -30,6 +30,8 @@ public enum CO2GuideTurnCue {
     public static let diameterPoints: Float = 2 * CO2GuideConstants.arrowDiameterPoints
     /// Room for its line under the disc, in points.
     public static let lineHeightPoints: Float = 40
+    /// About half its line's width at the standard text size: the line stays this far in from the screen's sides.
+    public static let lineHalfWidthPoints: Float = 120
     /// The disc's middle stays this far in from the screen's sides.
     public static let sideInsetPoints: Float = diameterPoints / 2 + 28
     /// Below Done and the status line at the top.
