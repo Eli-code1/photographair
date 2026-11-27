@@ -429,7 +429,7 @@ The design is co2-placement-ar-design.md in the task folder. Leading with the ro
 |---|---|---|
 | Spots being worked out | nothing yet | "Finding the best spot" |
 | Far (until 1.6 m from the spot) | chevrons on the real floor (the floor the scan's check found, or read under the iPad) along a walking path round furniture and through doors, a green pin 45 cm over the spot | an arrow at the screen's edge while the spot is off the screen (below Done, above the panel), "Go to the green spot", the plain cross |
-| Close (until past 2.0 m again) | a ring on the real top round the spot that closes as you come nearer while no sensor stands there, the sensor at its true size where the aim meets a level surface (on the spot while it meets none) | "Set the sensor on the green" ("Set it on something table high here" for a spot on the floor) |
+| Close (until past 2.0 m again) | a ring on the real top round the spot that closes as you come nearer while no sensor stands there, the sensor at its true size where the aim meets a level surface (on the spot while it meets none) | "Set the sensor on the green" ("Set it on a table or shelf near here" for a spot on the floor, task 119) |
 | Aim rested on the green | the see-through sensor at the aim, green when all of it is on green, grey otherwise | the check mark, no line |
 | Near another spot | the aim is judged there too; standing still within 1.6 m of it with the aim resting half a second on its green makes it the spot (walking past keeps the spot) | the check mark |
 | Placed | the see-through sensor turns white for half a second | then the CO2 page |
@@ -484,6 +484,36 @@ The review of task 116 changed these:
 | m1: nothing marked the spot up close while the aim was elsewhere | The ring marks the spot while the sensor stands more than 15 cm from it, never round the sensor. |
 | m2: an old way was kept after the person reached the spot from the far side | It is kept only while the person is within 0.8 m of it. |
 | m3: the big arrow's line had a fixed size | It follows the text size, wraps inside the screen, sits on the side of the arrow toward the screen's middle, and is solid with Reduce Transparency. |
+
+### Task 119: arrows that are never cut off, on to the table, and the white sensor
+
+The owner tried build 100: "why do the arrows seem to get cut off and stopped??", then "it wasnt an arrow fade it was
+arrows getting cut off", "as if the arrows are animated within a box and that box has a certain width", and "restyle
+the co2 monitor a bit to make it more like the white box from before". An independent audit of what the camera draws
+(audit-placement-visuals.md in the task folder) found the same cause and more.
+
+| What | Build 100 | Task 119 |
+|---|---|---|
+| How the chevrons are drawn | one picture scrolling along one strip, so a chevron sliding into its end, out of its start, or past the faint copy's end was sliced | each chevron is a small whole picture of its own placed along the rounded way (`GuideChevronTrail`); only chevrons wholly between the start and the end are drawn, and each fades in over its first 15 cm after the start and out over its last 15 cm before the end |
+| The strip's start | jumped 15 cm at a time as the person walked, slicing the nearest chevron; 0.4 m ahead of the iPad | glides with the person (at most 2 m a second, back at once); 0.25 m ahead of the iPad, which is held out ahead of the body |
+| Where it ends | 0.35 m before the table, where the route ends | the route still ends there (where a person stands); the strip goes on in a straight step to 10 cm before the table's edge, short of a chair in the way and never through a wall (`SensorSpotGuide.stripPoints`); a small soft mark lies where the route ends, where to stand (`GuideStandMark`) |
+| Up close | from 1.6 m the strip dropped to a quarter strength and its faint copy went | the same strength (0.9) and faint copy (0.35, in the person's own space) in every phase (`GuideStrip`) |
+| Its floor | a reading straight down under the iPad, taken within 5 cm of the scan's floor, the strip rebuilt for every centimetre | readings over the strip 0.6 to 1.4 m ahead, the middle of the last five within 2 cm of the scan's found floor (`GuideFloorReadings`), the strip gliding to a new height over 0.3 s, 3 cm over the floor |
+| A new route or another spot | the strip blinked out until the new route was found, then snapped | the old strip stays until the new one is ready, then fades out while the new one fades in |
+| The big arrow | "the spot" up close and "the arrows" far, so it flicked between them at the 1.6 m line (70 ms apart in the log) | "the arrows" while at least 0.6 m of them is drawn, else "the spot"; what it shows changes at most once a second (`CO2GuideTurnCue.holdSeconds`); the hint card and Done count as covering the strip |
+| The sensor | tinted green or grey, a dark screen, standing 1.8 cm inside the drawn green | a white box with a light grey screen, standing on the drawn green (`SensorGhost.standingPoint`, the same for the app and the harness), a soft green or grey glow at its base breathing gently (steady with Reduce Motion, solid with Reduce Transparency), solid white with no glow once placed; it glides to its place and turns smoothly, and fades in after a jump |
+| On a table | drawn in whatever order distance gave | one fixed order: the green, its dashed edge, the ring, the shadow, the glow, the sensor |
+| The 1.6 m line | the pin, the ring and the sensor popped | each fades over 0.3 s (0.2 s with Reduce Motion) |
+| The green | appeared and moved at once | fades in and out over 0.25 s; a little stronger (0.25 and 0.4), near solid with Reduce Transparency |
+| Pictures | small, without smaller sizes, so soft up close and shimmering far | four times the pixels with mipmaps and some anisotropy (chevrons, dashes, ring); a lighter chevron green with a wider white rim |
+| The aim marker | a 54 pt disc over the sensor's screen | a small dot while the sensor stands at the aim; VoiceOver hears "Good spot" once when the aim lands on the green |
+| The panel's line after Place Here | "Set the sensor on the green" | "Placed" (`AppMessage.co2GuidePlaced`, information) |
+| A spot on the floor | "Set it on something table high here" | "Set it on a table or shelf near here" |
+| Vents and samplers while placing | drawn over everything | drawn faint |
+
+The recorder says what the strip draws whenever it changes: `co2 guide strip drawn start= end= ofRoute= faintTo=
+opacity= hiddenBecause=` (none, noSpot, placed, noRoute, reachedTheEnd or placeNotConfirmed), at once when it shows,
+hides or a new route is drawn, otherwise when an end moved 25 cm and a second has passed.
 
 ## Changes
 
