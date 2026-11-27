@@ -207,6 +207,13 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public static let boxLookSeconds: TimeInterval = 1
     /// The drawn height moves only when the readings move this much, so the green doesn't shimmer.
     public static let redrawMeters: Float = 0.01
+    /// Task 122: readings within this of a level are that level read a little apart (two groups this close are one
+    /// level, `judged`): the LiDAR's reading of one top wanders this much from one look to the next (two to four
+    /// centimetres on the owner's iPad, the floor's readings as much). The sensor stands on the level for a reading
+    /// within it (`SensorGhost.standingPoint`) and Place Here stores the level's height (`placeHere`).
+    public static var sameLevelMeters: Float { 2 * agreeMeters }
+    /// Task 122: the heights of this many of a top's newest readings make each level's height (`judged`).
+    public static let keptHeights = 40
     /// Review M1: readings this close to a sink or a stove set into the top, seen from above, and under the box top
     /// are its basin or its burners. The scan's sink box is as rough as any box.
     public static let cutOutMarginMeters: Float = 0.1
@@ -266,8 +273,13 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     struct Level: Equatable, Sendable {
         var y: Float
         var places: [SIMD2<Float>]
+        /// Task 122: the places of the probes' readings among them (never the aim's), which say where the top is.
+        var probePlaces: [SIMD2<Float>] = []
         /// Too low or too high for a sensor: the parts of the green on it aren't drawn.
         var refusal: State?
+
+        /// Task 122: where this level was read by the probes, or by anything when no probe read it.
+        var whereRead: [SIMD2<Float>] { probePlaces.isEmpty ? places : probePlaces }
     }
 
     private struct CutOut: Equatable, Sendable {
@@ -307,6 +319,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// Third round m-3: how long it was in view, still looked for, with the person farther than `closeMeters`.
         var farSeconds: TimeInterval = 0
         var readings: [Reading] = []
+        /// Task 122: the heights of the newest readings, wherever they were read, for each level's height.
+        var heights: [Float] = []
         var state: State = .looking
         /// Review S-new-1: the real levels of a found top, lowest first.
         var levels: [Level] = []
@@ -342,7 +356,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// Review S-new-1 and fourth round m-C: the level read nearest to `place`, but a higher level only when its
         /// reading is nearer than every lower one's by `levelMarginMeters`.
         private func nearestLevel(to place: SIMD2<Float>) -> Level? {
-            let all = (levels + stale).map { level in (level, level.places.map { simd_distance($0, place) }.min() ?? .infinity) }
+            // Task 122: by the probes' places, so the aim wandering over the top never moves a part to another level.
+            let all = (levels + stale).map { level in (level, level.whereRead.map { simd_distance($0, place) }.min() ?? .infinity) }
             guard let nearest = all.map({ $0.1 }).min(), nearest.isFinite else { return nil }
             return all.filter { $0.1 <= nearest + MonitorSpotLiveTops.levelMarginMeters }.min { $0.0.y < $1.0.y }?.0
         }
@@ -362,7 +377,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let through = seenThrough.keys.compactMap { probePoints.indices.contains($0) ? probePoints[$0] : nil }
                 .map { simd_distance(SIMD2($0.x, $0.z), place) }.min() ?? .infinity
             guard through.isFinite else { return false }
-            let places = (levels + stale).flatMap(\.places)
+            // Task 122 (the owner's dresser, build 101: the green redrawn many times a second and gone at times): only
+            // the probes' places say where the top was read. The aim's readings follow the aim all over the top, and
+            // with them in, each look moved this outline and the parts by the edge in and out.
+            let places = (levels + stale).flatMap(\.whereRead)
             let level = places.map { simd_distance($0, place) }.min() ?? .infinity
             if through < level + MonitorSpotLiveTops.realEdgeMarginMeters { return true }
             // Second review S2: once the points that have been on the screen had their look.
@@ -756,6 +774,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let agreesWithAnother = top.readings.contains { abs($0.y - position.y) <= Self.agreeMeters + 1e-6 && !replaced.contains($0) }
         top.readings.removeAll { $0.source == source && simd_distance($0.place, place) < Self.sameSpotMeters }
         top.readings.append(Reading(place: place, y: position.y, source: source, point: point))
+        top.heights.append(position.y)
+        if top.heights.count > Self.keptHeights { top.heights.removeFirst(top.heights.count - Self.keptHeights) }
         let kept = source == .probe ? Self.keptProbeReadings : Self.keptAimReadings
         var dropped = false
         while top.readings.filter({ $0.source == source }).count > kept,
@@ -791,6 +811,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     public mutating func startAgain() {
         for index in tops.indices {
             tops[index].readings = []
+            tops[index].heights = []
             tops[index].seenThrough = [:]
             tops[index].stale += tops[index].levels
             tops[index].levels = []
@@ -833,7 +854,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         let inRange = SpatialMath.isFinite(point) && abs(point.y - top.scanTopY) <= Self.searchMeters + 1e-5
         // Fourth round m-B: a real surface over the drawn height (a book, a riser the green lies round) is where the
         // sensor sits.
-        let higher = point.y > drawn + Self.agreeMeters
+        // Task 122: a reading within the level's own band is the level (`sameLevelMeters`).
+        let higher = point.y > drawn + Self.sameLevelMeters
         let y: Float
         switch top.state {
         case .looking:
@@ -937,11 +959,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 if somethingHigher || (group.y < top.scanTopY - Self.agreeMeters && !top.greenIsAllByACutOut) { continue }
             }
             // Two groups closer than this are one level read a little apart.
-            if let index = candidates.lastIndex(where: { group.y - $0.y <= 2 * Self.agreeMeters }) {
+            if let index = candidates.lastIndex(where: { group.y - $0.y <= Self.sameLevelMeters }) {
                 candidates[index].places += group.places
+                candidates[index].probePlaces += group.probePlaces
                 continue
             }
-            candidates.append(Level(y: group.y, places: group.places))
+            candidates.append(Level(y: group.y, places: group.places, probePlaces: group.probePlaces))
         }
         // Third round SF-1: holes are decided first, whatever the box top says, so a basin the scan missed under a box
         // drawn low never takes the counter round it away. Review m-new-1 and third round m-2: a small lower level a
@@ -964,6 +987,20 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             if !standsOnALowerLevel { levels.append(candidate) }
         }
         guard !levels.isEmpty else { return (top.state, top.levels, top.stale) }
+        // Task 122 (the owner, build 101: "the box is too high above the countertop"): the LiDAR reads one top a few
+        // centimetres higher or lower from one look to the next, and a new look reads the same places again, so the
+        // lowest group that agreed jumped between the two and the green and the sensor hopped with it. A level's
+        // height is the middle of the newest readings within `sameLevelMeters` of it, wherever they were read: the
+        // mean of their middle half, so a book or a riser read now and then doesn't lift it and the two readings of
+        // the LiDAR are evened out.
+        for index in levels.indices {
+            let y = levels[index].y
+            let near = top.heights.filter { abs($0 - y) <= Self.sameLevelMeters + 1e-6 }.map { $0 - y }.sorted()
+            guard near.count >= Self.placesToAgree else { continue }
+            let quarter = near.count / 4
+            let middle = near[quarter..<(near.count - quarter)]
+            levels[index].y = y + middle.reduce(0, +) / Float(middle.count)
+        }
         // The drawn height moves only when the readings move by `redrawMeters`.
         let before = top.levels + top.stale
         for index in levels.indices {
@@ -1030,6 +1067,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     private struct Group {
         var y: Float
         var places: [SIMD2<Float>]
+        var probePlaces: [SIMD2<Float>] = []
     }
 
     /// Every group of readings within `agreeMeters` of each other that qualifies, from the bottom up, none sharing a
@@ -1049,7 +1087,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let heights = window.map(\.y)
             let half = heights.count / 2
             let middle = heights.count % 2 == 1 ? heights[half] : (heights[half - 1] + heights[half]) / 2
-            groups.append(Group(y: middle, places: window.map(\.place)))
+            groups.append(Group(y: middle, places: window.map(\.place), probePlaces: window.filter { $0.source == .probe }.map(\.place)))
             start = end + 1
         }
         return groups

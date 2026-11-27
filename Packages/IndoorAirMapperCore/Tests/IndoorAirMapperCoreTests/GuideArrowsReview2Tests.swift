@@ -31,7 +31,8 @@ final class GuideArrowsReview2Tests: XCTestCase {
         let rectangle = try XCTUnwrap(spots.patches.first { $0.objectID == table.id }?.rectangles.first)
         let level = rectangle.transform.position.y
         let point = SIMD3<Float>(rectangle.transform.position.x, level, rectangle.transform.position.z)
-        let onTheGreen = level + MonitorSpotOutline.liftMeters + 0.002
+        // Task 122: on the real top under the green.
+        let onTheGreen = level + SensorGhost.standLiftMeters(onDrawnGreen: true)
         XCTAssertEqual(SensorGhost.standingPoint(point + SIMD3(0, 0.05, 0), spots: spots).y, level + 0.05 + 0.002, accuracy: 1e-4,
                        "a book 5 cm high: on the book")
         XCTAssertEqual(SensorGhost.standingPoint(point + SIMD3(0, 0.02, 0), spots: spots).y, onTheGreen, accuracy: 1e-4, "a reading 2 cm high: the green")
