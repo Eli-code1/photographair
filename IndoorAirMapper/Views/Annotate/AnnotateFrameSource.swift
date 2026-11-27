@@ -2,6 +2,7 @@ import ARKit
 import Foundation
 import IndoorAirMapperCore
 import simd
+import UIKit
 
 /// What the annotation screen needs to know about the room's coordinate frame, and the one call
 /// that opens placing. The names match what Task 10 adds to `ARSessionManager` and
@@ -71,13 +72,20 @@ protocol AnnotateFrameSource: AnyObject {
     /// What the come back measured so far (the self test, the drive, the recorder).
     var comeBackMeasures: ComeBackMeasures { get }
     func noteCornerUse(_ use: ComeBackMeasures.CornerUse)
+    /// Task 120 (audit S1): what the position check needs to see now, while one runs.
+    var positionCheckRequest: WorldFrameTexts.Request? { get }
+    /// Task 120 (audit S7): the light estimate of the newest camera picture, nil without one.
+    var lightLumens: Float? { get }
 }
 
 /// One look at the search for the room (task 53).
 struct RoomFindingReading: Equatable {
+    /// Task 120 (audit M3): seconds of searching with the app open and the camera running (`RoomFindingClock`).
     var secondsSinceStart: TimeInterval
     /// ARKit knows its place again and the marker of the map is back (`RoomFinding.isMatched`).
     var isFound: Bool
+    /// Task 120: the session's own seconds since the search started, time away included, for the recorder.
+    var sessionSeconds: TimeInterval? = nil
 }
 
 /// One frame's camera image with its pose, taken out of the frame so the frame is released.
@@ -107,6 +115,8 @@ extension AnnotateFrameSource {
     func applyCornerLineUp(_ correction: FrameCorrection, roomID: UUID) -> Bool { false }
     var comeBackMeasures: ComeBackMeasures { ComeBackMeasures() }
     func noteCornerUse(_ use: ComeBackMeasures.CornerUse) {}
+    var positionCheckRequest: WorldFrameTexts.Request? { nil }
+    var lightLumens: Float? { nil }
 
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
@@ -134,6 +144,8 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     let environment: AppEnvironment
     private var sessionManager: ARSessionManager { environment.arSessionManager }
+    /// Task 120 (audit M3): the search's own clock, only time with the app open and the camera running.
+    private var findingClock = RoomFindingClock()
 
     var frameGeneration: FrameGenerationState { sessionManager.frameGeneration }
 
@@ -190,9 +202,22 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
         await RoomSessionController(environment: environment).beginComeBack(projectID: projectID, roomID: roomID)
     }
 
+    /// Called on every look of the screen (four a second), so the clock sees every step.
     func roomFindingReading(for roomID: UUID) -> RoomFindingReading? {
         guard sessionManager.cameBackFromTheSavedMap(for: roomID), let seconds = sessionManager.comeBackSeconds else { return nil }
-        return RoomFindingReading(secondsSinceStart: seconds, isFound: !sessionManager.isFindingRoom(roomID))
+        let searched = findingClock.look(
+            sessionSeconds: seconds, cameraRuns: sessionManager.currentFrameWhileRunning != nil,
+            appIsActive: UIApplication.shared.applicationState == .active
+        )
+        return RoomFindingReading(secondsSinceStart: searched, isFound: !sessionManager.isFindingRoom(roomID), sessionSeconds: seconds)
+    }
+
+    var positionCheckRequest: WorldFrameTexts.Request? {
+        sessionManager.isVerifyingFrame ? sessionManager.verificationRequest : nil
+    }
+
+    var lightLumens: Float? {
+        sessionManager.currentFrameWhileRunning?.lightEstimate.map { Float($0.ambientIntensity) }
     }
 
     func endVisitBeforeTheRoomWasFound(roomID: UUID) {

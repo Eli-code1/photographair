@@ -123,7 +123,8 @@ struct CO2GuideArrowLayer: View {
 /// The panel while the CO2 sensor is placed: one hint line, Cancel, Another Spot (only with two spots or more) and
 /// Place Here, the screen's one prominent button. Used by the camera screen and the harness alike.
 struct CO2GuidePanel: View {
-    let hint: String
+    /// Task 120 (audit S3): nil while the iPad's place is checked, when the banner above says what to do.
+    let hint: String?
     var aimLine: String?
     let showsAnotherSpot: Bool
     let canPlace: Bool
@@ -133,11 +134,13 @@ struct CO2GuidePanel: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(hint)
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("annotate.hint")
+            if let hint {
+                Text(hint)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("annotate.hint")
+            }
             if let aimLine {
                 Text(aimLine)
                     .font(.subheadline)
@@ -157,11 +160,13 @@ struct CO2GuidePanel: View {
     private var buttons: some View {
         Button("Cancel", action: onCancel)
             .buttonStyle(.bordered)
-        if showsAnotherSpot {
-            Button(CO2GuideText.anotherSpot, action: onAnotherSpot)
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("annotate.anotherSpot")
-        }
+        // Task 120 (audit m12): kept in its place while hidden, so Place Here never slides under a finger.
+        Button(CO2GuideText.anotherSpot, action: onAnotherSpot)
+            .buttonStyle(.borderless)
+            .opacity(showsAnotherSpot ? 1 : 0)
+            .disabled(!showsAnotherSpot)
+            .accessibilityHidden(!showsAnotherSpot)
+            .accessibilityIdentifier("annotate.anotherSpot")
         Button(CO2GuideText.placeHere, action: onPlace)
             .buttonStyle(.borderedProminent)
             .disabled(!canPlace)

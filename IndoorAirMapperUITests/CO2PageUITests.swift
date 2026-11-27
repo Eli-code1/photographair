@@ -364,6 +364,10 @@ final class CO2PageUITests: XCTestCase {
         let app = openCO2Page(["-uiTestingRoomCanComeBack"])
         element("co2.start", in: app).tap()
         XCTAssertTrue(element("co2.start.placeFooter", in: app).waitUntilExists(timeout: 5), "footer: the ordinary footer shows")
+        // Task 120 (audit S6): in the order of the camera's guide.
+        XCTAssertEqual(element("co2.start.placeFooter", in: app).label,
+                       "Tap Place with the Camera to see the best spot, set the sensor there, then tap Place Here (or choose Not Placed).")
+        save("t120-start-sheet-footer", of: app)
         XCTAssertFalse(element("co2.start.placeNeedsScan", in: app).exists, "footer: no line about a scan")
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
         XCTAssertTrue(sensor.waitUntilExists(timeout: 5))

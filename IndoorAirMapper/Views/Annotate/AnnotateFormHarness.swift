@@ -187,6 +187,17 @@ final class HarnessFrameSource: AnnotateFrameSource {
     func cameBackFromTheSavedMap(for roomID: UUID) -> Bool {
         findingSeconds != nil
     }
+
+    // Task 120: what the check asks for, the light, and Find the Room again, played by the harness. NOT measurements.
+    var positionCheckRequest: WorldFrameTexts.Request?
+    var lightLumens: Float?
+
+    func findTheRoomAgain(projectID: UUID, roomID: UUID) async -> Bool {
+        findingSeconds = 0
+        roomFound = false
+        state = .unverified
+        return true
+    }
 }
 
 private struct AnnotateFormHarnessView: View {
@@ -382,6 +393,10 @@ private struct HarnessFrameControls: View {
             button("harness.comeBack", "Come Back") { Task { await model.startComingBack() } }
             button("harness.findingPlus60", "+60 s") { frameSource.findingSeconds = (frameSource.findingSeconds ?? 0) + 60 }
             button("harness.roomFound", "Found") { frameSource.roomFound = true }
+            // Task 120: what the check asks for, and a dim room.
+            button("harness.askFloor", "Ask Floor") { frameSource.positionCheckRequest = .forTheFloor }
+            button("harness.askWalls", "Ask Walls") { frameSource.positionCheckRequest = .toLookAround }
+            button("harness.dimRoom", "Dim Room") { frameSource.lightLumens = 100 }
             // Build 75: the position check fails, on a map of the scan or one not marked.
             button("harness.checkFailsMapOfScan", "Fail Scan Map") { failCheck(on: .theScan) }
             button("harness.checkFailsMapNotKnown", "Fail Old Map") { failCheck(on: .notKnown) }
@@ -443,6 +458,7 @@ private struct HarnessFrameControls: View {
             + "lastHVACSize=\(annotations.hvac.last.flatMap { hvac in hvac.widthMeters.map { String(format: "%.0fx%.0f:%@", $0 * 100, (hvac.heightMeters ?? 0) * 100, hvac.sizeSource?.rawValue ?? "none") } } ?? "none") "
             + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|")) "
             + "finding=\(model.roomFinding?.phase.rawValue ?? "none") visitEnded=\(frameSource.visitEnded) "
+            + "lightLine=\(model.showsLightSuggestion) "
             + "afterComingBack=\(annotations.samplers.last?.provenance.placedAfterRelocalization.map { "\($0)" } ?? "none") "
             + "selected=\(model.selectedID == nil ? "none" : "one")"
     }
@@ -531,7 +547,7 @@ final class HarnessOverlay {
             overlay.frame = CGRect(x: 0, y: 120, width: bounds.width, height: 80)
             overlay.regions = regions
         } else {
-            overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 420)
+            overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 520)
         }
         overlay.windowLevel = .alert + 1
         let host = UIHostingController(rootView: root)

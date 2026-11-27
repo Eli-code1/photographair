@@ -17,6 +17,8 @@ struct RoomFindingBanner: View {
     /// Task 110: the quiet question with its button, from 15 s into a come back.
     var offersCorners = false
     var onLineUpByCorners: () -> Void = {}
+    /// Task 120 (audit S7): the calm suggestion in a dim room, once a visit.
+    var lightLine: String?
 
     var body: some View {
         if let line {
@@ -28,6 +30,9 @@ struct RoomFindingBanner: View {
                 Text(line)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.findingRoom")
+                if let lightLine {
+                    AnnotateLightLine(text: lightLine)
+                }
                 if offersCorners {
                     Text(CornerLineUpTexts.offer)
                         .font(.footnote)
@@ -73,24 +78,29 @@ struct CornerLineUpBanner: View {
     let onTapCornersAgain: () -> Void
     let onFindTheRoom: () -> Void
     var onOpenReview: () -> Void = {}
+    /// Task 120 (audit S4): while placing the CO2 sensor, Back to the Reading in place of Open Review in 3D.
+    var placingCO2Sensor = false
+    var onBackToTheReading: () -> Void = {}
 
     var body: some View {
+        let buttons = phase.buttons(placingCO2Sensor: placingCO2Sensor)
         VStack(spacing: 10) {
             if phase == .gettingReady || phase == .liningUp {
                 ProgressView()
                     .accessibilityIdentifier("annotate.corners.progress")
             }
-            Text(phase.line)
+            Text(phase.line(placingCO2Sensor: placingCO2Sensor))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("annotate.corners")
-            if !phase.buttons.isEmpty {
+            if !buttons.isEmpty {
                 HStack(spacing: 12) {
-                    ForEach(phase.buttons, id: \.self) { button in
+                    ForEach(buttons, id: \.self) { button in
                         Button(button.title) {
                             switch button {
                             case .tapCornersAgain: onTapCornersAgain()
                             case .findTheRoom: onFindTheRoom()
                             case .openReview: onOpenReview()
+                            case .backToTheReading: onBackToTheReading()
                             }
                         }
                         .buttonStyle(.bordered)
@@ -102,5 +112,18 @@ struct CornerLineUpBanner: View {
         .padding(14)
         .frame(maxWidth: 560)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// Task 120 (audit S7): the suggestion in a dim room, a quiet footnote under the banner's line.
+struct AnnotateLightLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .accessibilityIdentifier("annotate.lightLine")
     }
 }

@@ -45,7 +45,7 @@ struct ReviewSuggestionPanel: View {
                 if state.showsProgress || (state.result == nil && state.isComputing) {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Looking for good spots")
+                        Text(ReviewScreenText.lookingForGoodSpots)
                     }
                     .opacity(state.showsProgress ? 1 : 0)
                     .accessibilityIdentifier("review.suggestion.progress")

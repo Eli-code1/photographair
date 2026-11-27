@@ -102,10 +102,12 @@ struct AnnotateModePanel: View {
     let model: AnnotateModel
 
     var body: some View {
-        if model.mode == .placingCO2Sensor, let hint = model.hint {
+        if model.mode == .placingCO2Sensor {
             // Task 104, the guide's first version: one line, Cancel, Another Spot with two spots or more, Place Here.
+            // Task 120 (audit S3): no line while the iPad's place is checked (the banner says what to do); Cancel and the
+            // greyed Place Here stay.
             CO2GuidePanel(
-                hint: hint, aimLine: model.aimLine, showsAnotherSpot: model.co2Guide?.showsAnotherSpot == true, canPlace: model.canPlace,
+                hint: model.hint, aimLine: model.co2PanelNote ?? model.aimLine, showsAnotherSpot: model.co2Guide?.showsAnotherSpot == true, canPlace: model.canPlace,
                 onCancel: { model.cancelMode() }, onAnotherSpot: { model.anotherCO2Spot() }, onPlace: { model.place() }
             )
             // Review m9: the edge arrow stays above the panel, however tall Larger Text makes it.
@@ -254,6 +256,9 @@ struct AnnotateStatusBanner: View {
                 Text(text)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.status")
+                if model.showsLightSuggestion {
+                    AnnotateLightLine(text: DimLightWatch.text)
+                }
                 if let offer = model.savedMapOffer {
                     Text(offer.line)
                         .multilineTextAlignment(.center)
@@ -267,6 +272,12 @@ struct AnnotateStatusBanner: View {
                     Button("Try Again") { Task { await model.retryWorldFrame() } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("annotate.retryWorldFrame")
+                }
+                // Task 120 (audit m7): a visit that came back and gave up starts again from the saved map.
+                if model.offersFindTheRoomAgain {
+                    Button(ComeBackGivenUp.buttonTitle) { Task { await model.findTheRoomAfterGivingUp() } }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("annotate.findTheRoomAgain")
                 }
                 if presentation.showsOpenReview {
                     Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
