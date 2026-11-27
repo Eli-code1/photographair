@@ -369,7 +369,7 @@ What the camera shows while placing:
   stores the shelf. On the iPad the sign is a `co2 sensor green live top found` line on a table with `dy` 8 cm or more
   under the box. The green is drawn 2 cm over each level's middle height and moves only when it moves by 1 cm. Until a top is measured its green isn't drawn, the aim gets no check mark over it, the line says
   "Finding the best spot" and the see-through sensor on it is grey. A real top (or a part of one) under 0.5 m or over
-  1.5 m is never green, whatever its box says, and the guide moves on from a spot on it; when every top is refused
+  1.25 m (task 122, was 1.5 m) is never green, whatever its box says, and the guide moves on from a spot on it; when every top is refused
   the guide leads nowhere and says "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here" (task 122), and the aim is judged as
   in a room without green. Only points on the screen are looked at (a top out of view waits and costs no raycast);
   tops still looked for and found tops read a second time take turns, and the looks stop once every top in view is
@@ -397,7 +397,7 @@ What the camera shows while placing:
   drawn too tall, never a lone shelf under glass or a bench under the box's overhang), else the box. On a top drawn on
   its box it stores the drawn height, or the real surface the ray met when that lies higher (a book on a glass top),
   never a shelf seen through the glass.
-- Only tops from 0.5 m up to 1.5 m count: a person holding the iPad sees those from above and can reach them. A
+- Only tops from 0.5 m up to 1.25 m count (task 122, was 1.5 m: about the iPad's own height): a person holding the iPad sees those from above and can reach them. A
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).
 - Where two tops overlap at one height (tables pushed together), each part is green once, on the larger top.
@@ -410,7 +410,7 @@ What the camera shows while placing:
 - Nothing marks where the sensor can't go: no amber zones and no stripe on the walls (build 84 had them, and in a
   bedroom the zones covered nearly the whole room).
 - When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
-  1.5 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
+  1.25 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
   says "Best spot in this room".
 - The aim marker in the middle shows a check mark over the drawn green (VoiceOver hears "Good spot"), and nothing
   over a place that passes off the green, such as a sink's basin (task 104 review), or what to change
