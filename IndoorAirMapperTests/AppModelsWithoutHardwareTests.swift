@@ -168,6 +168,49 @@ final class RoomSensorModelTests: AppModelTestCase {
         XCTAssertNil(model.spotFromTheScan, "Scan Again replaced the scan the spot was placed in")
     }
 
+    /// Task 117: a spot placed more than 24 hours ago isn't offered; its file stays, marked as not used because it was
+    /// too old, and sync is told the room changed.
+    func testASpotOlderThanADayIsNotOfferedAndItsFileSaysWhy() async throws {
+        let environment = environment()
+        let bundle = try await DemoClassroom.install(into: environment.projectStore)
+        let folder = try await roomFolder(bundle, in: environment)
+        let position = CodableVector3(x: 1, y: 0.75, z: -1)
+        let placedAt = Date().addingTimeInterval(-(24 * 3600 + 60))
+        try CO2SensorSpotFromTheScan(position: position, placedAt: placedAt, scanCapturedAt: bundle.geometry.capturedAt).save(to: folder)
+        var changes = 0
+        let model = RoomSensorModel(projectID: bundle.project.id, roomID: bundle.room.id, store: environment.projectStore,
+                                    scanner: AranetStubScanner(), listens: false, onChange: { changes += 1 })
+        await model.load()
+        XCTAssertNil(model.spotFromTheScan, "the sheet opens as if nothing was placed")
+        let file = try XCTUnwrap(CO2SensorSpotFromTheScan.load(from: folder), "the file stays as a record")
+        XCTAssertEqual(file.notUsedBecause, .tooOld)
+        XCTAssertNotNil(file.notUsedAt)
+        XCTAssertEqual(file.position, position)
+        XCTAssertGreaterThanOrEqual(changes, 1, "sync is told")
+        let afterLoad = changes
+        await model.reloadTheScan()
+        XCTAssertEqual(changes, afterLoad, "marked once, not again")
+    }
+
+    /// Task 117: a page left open past the 24 hours doesn't offer the spot it read earlier: the sheet asks again as it
+    /// opens (`refreshSpotFromTheScan`).
+    func testASpotThatTurnsOldWhileThePageIsOpenIsNotOffered() async throws {
+        let environment = environment()
+        let bundle = try await DemoClassroom.install(into: environment.projectStore)
+        let folder = try await roomFolder(bundle, in: environment)
+        let placedAt = Date()
+        try CO2SensorSpotFromTheScan(position: CodableVector3(x: 1, y: 0.75, z: -1), placedAt: placedAt, scanCapturedAt: bundle.geometry.capturedAt).save(to: folder)
+        let model = RoomSensorModel(projectID: bundle.project.id, roomID: bundle.room.id, store: environment.projectStore,
+                                    scanner: AranetStubScanner(), listens: false, onChange: {})
+        await model.load()
+        XCTAssertNotNil(model.spotFromTheScan, "just placed")
+        model.refreshSpotFromTheScan(now: placedAt.addingTimeInterval(23 * 3600))
+        XCTAssertNotNil(model.spotFromTheScan, "23 hours on, it still counts")
+        model.refreshSpotFromTheScan(now: placedAt.addingTimeInterval(24 * 3600 + 60))
+        XCTAssertNil(model.spotFromTheScan, "24 hours and a minute on, it doesn't")
+        XCTAssertEqual(CO2SensorSpotFromTheScan.load(from: folder)?.notUsedBecause, .tooOld)
+    }
+
     /// Review of task 111 (item 4): the spot file is written beside the store, so saving it tells sync the room changed.
     func testSavingTheSpotTellsSyncTheRoomChanged() async throws {
         let environment = environment()

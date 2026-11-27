@@ -23,13 +23,20 @@ final class CO2GuideModel {
     /// Task 108: the spots as the camera draws them, on the live tops (`MonitorSpotLiveTops.shown`): a patch whose real
     /// top isn't found yet has nothing to aim at. The list keeps the scan's order, so the targets' patches stay theirs.
     @ObservationIgnored private(set) var spots: MonitorPlacementSpots
-    let targets: [MonitorPlacementTarget]
+    /// Review S3 of task 116: the targeting's own list, so a spot moved to where the sensor fits moves everywhere.
+    var targets: [MonitorPlacementTarget] { targeting.targets }
     private(set) var targetIndex = 0
     private(set) var stage: CO2GuidePhase.Stage = .far
     /// Review M2 and S1: which spot, and when the person's choice moves it (`CO2GuideTargeting` in the package).
     @ObservationIgnored private var targeting: CO2GuideTargeting
     /// Rounded to whole points and a few degrees, so the screen redraws only when the arrow really moves.
     private(set) var arrow: EdgePointer.Pointer?
+    /// Task 116: the big arrow when neither the floor arrows nor the spot are on the screen (`CO2GuideTurnCue`),
+    /// rounded as the small one. The small one gives way to it.
+    private(set) var turnCue: CO2GuideTurnCue.Cue?
+    @ObservationIgnored private var turnCueTiming = CO2GuideTurnCueTiming()
+    /// Second review S2 of task 116.
+    @ObservationIgnored private var noRoomWait = GuideNoRoomWait()
     /// The ghost turned white: the sensor was placed.
     private(set) var isPlaced = false
 
@@ -41,6 +48,17 @@ final class CO2GuideModel {
     @ObservationIgnored private(set) var wayRevision = 0
     /// Review S2: the way is looked for away from the main thread, and a known no-way not again from the same place.
     @ObservationIgnored private var waySearch = SensorSpotWaySearch()
+    /// Task 116: the way still leads through free floor on the current floor plan; only a way that doesn't is made
+    /// again while the person stays on it.
+    @ObservationIgnored private var wayIsOpen = true
+    /// Task 116: the length of the way with its corners rounded, as the strip is drawn along it.
+    @ObservationIgnored private var stripPathMeters: Float = 0
+    /// Review S2 of task 116: the way with its corners rounded, as the strip is drawn; the person's progress is
+    /// measured on it.
+    @ObservationIgnored private var roundedWay: SensorSpotWay?
+    /// Review S7 of task 116: how far along the rounded way the faint copy of the strip is drawn, the part in the
+    /// person's own space (up to the next wall or doorway).
+    @ObservationIgnored private(set) var ownSpaceEndMeters: Float = 0
     @ObservationIgnored private var wayTask: Task<Void, Never>?
     @ObservationIgnored private var hasLoggedNoWay = false
     /// Review M1: the real floor the strip lies on (`GuideFloor`), from the scan's check and a live reading straight
@@ -63,9 +81,12 @@ final class CO2GuideModel {
     /// Task 108: the live tops of the green (`MonitorSpotLiveTops`), read by the camera screen.
     @ObservationIgnored private var liveTops: MonitorSpotLiveTops?
     @ObservationIgnored private var liveTopReadAt: TimeInterval = -.infinity
-    @ObservationIgnored private var spokenSide: EdgePointer.Side?
-    /// Review S3: the side waiting to be spoken while the pacing holds it back, the newest one.
-    @ObservationIgnored private var waitingSide: EdgePointer.Side?
+    /// Review S6 of task 116: the line VoiceOver last said for the arrows, the small one's side or the big one's label.
+    @ObservationIgnored private var spokenLine: String?
+    /// Review S3: the line waiting to be spoken while the pacing holds it back, the newest one.
+    @ObservationIgnored private var waitingLine: String?
+    /// What the arrows say now (the big arrow's label while it shows, else the small arrow's side).
+    @ObservationIgnored private var currentLine: String?
     @ObservationIgnored private var sideTask: Task<Void, Never>?
     /// Where the person stood at the last look, for Another Spot.
     @ObservationIgnored private var lastPerson: SIMD3<Float>?
@@ -78,8 +99,7 @@ final class CO2GuideModel {
     /// Review 2, m7: `targets` worked out away from the main thread with the zones; nil works them out here.
     init(zones: MonitorPlacementZones, geometry: RoomGeometry?, scanFloor: ScanAlignmentResult? = nil, targets: [MonitorPlacementTarget]? = nil) {
         spots = zones.spots
-        self.targets = targets ?? MonitorPlacementTarget.targets(of: zones.spots)
-        let targets = self.targets
+        let targets = targets ?? MonitorPlacementTarget.targets(of: zones.spots)
         targeting = CO2GuideTargeting(targets: targets)
         self.geometry = geometry
         self.scanFloor = scanFloor
@@ -100,9 +120,17 @@ final class CO2GuideModel {
     var hintKind: MessageKind { message.kind }
     private var message: AppMessage { CO2GuidePhase.message(for: stage, target: target, greenIsShown: greenIsShownUnderTheTarget) }
     /// Review m2 and m5: the green under the target is drawn (always without live tops, and for the floor's spot).
+    /// Task 116: with room for the whole sensor on it (`MonitorPlacementTarget.footing`).
     var greenIsShownUnderTheTarget: Bool {
-        guard let target, let liveTops else { return true }
-        return liveTops.showsGreen(under: target)
+        guard let target, liveTops != nil else { return true }
+        return MonitorPlacementTarget.footing(of: target, in: spots) != nil
+    }
+    /// Task 116: where the strip starts along the rounded way: just ahead of the feet, and always on to its end
+    /// (`GuideRibbon.startMeters`).
+    /// Second review m3: through the package's tested `GuideRibbon.stripStartMeters`, on the rounded way.
+    var stripStartMeters: Float {
+        guard let way, let lastPerson else { return GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: stripPathMeters) }
+        return GuideRibbon.stripStartMeters(of: lastPerson, along: way.points)
     }
     /// Another Spot shows only when it would go to another spot (review m4).
     var showsAnotherSpot: Bool { targeting.canGoToAnotherSpot && !isPlaced }
@@ -175,33 +203,49 @@ final class CO2GuideModel {
     private func targetChanged(reason: String, evenTheSame: Bool = false) {
         let index = targeting.index
         guard index != targetIndex || evenTheSame, targets.indices.contains(index) else { return }
+        let sameSpot = index == targetIndex
         targetIndex = index
         stage = targeting.stage
         loggedLiveTopY = nil
         liveTopReadAt = -.infinity
         AppLog.record("sensor", "co2 guide target \(index + 1) of \(targets.count) reason=\(reason) " + Self.facts(targets[index]))
-        makeGuide()
+        makeGuide(keepingTheWay: sameSpot)
     }
 
-    /// The floor plan of the room for this spot, away from the main thread.
-    private func makeGuide() {
+    /// The floor plan of the room for this spot, away from the main thread. Task 116: for the same spot the way is
+    /// kept while it still leads through free floor on the new plan.
+    /// Second review m2: `replanning` keeps the old way drawn while the new route is looked for, then lets the first
+    /// search replace it.
+    private func makeGuide(keepingTheWay: Bool = false, replanning: Bool = false) {
         guideTask?.cancel()
         wayTask?.cancel()
         wayTask = nil
         guide = nil
-        way = nil
-        wayRevision += 1
+        let kept = keepingTheWay ? way : nil
+        if kept == nil {
+            way = nil
+            roundedWay = nil
+            stripPathMeters = 0
+            wayRevision += 1
+        }
         waySearch = SensorSpotWaySearch()
         hasLoggedNoWay = false
+        wayIsOpen = true
         guard let target else { return }
         let geometry = geometry
+        // Review S3 of task 116: the route ends where the sensor goes.
+        let spot = spotOnTheLiveTop(target)
         guideTask = Task { [weak self] in
             let made = await Task.detached(priority: .userInitiated) {
-                SensorSpotGuide(geometry: geometry, target: target.position, targetObjectID: target.objectID)
+                SensorSpotGuide(geometry: geometry, target: spot, targetObjectID: target.objectID)
             }.value
             guard let self, !Task.isCancelled else { return }
             self.guide = made
             self.guideTask = nil
+            if let kept, self.way == kept, replanning || !(made?.isOpen(kept) ?? false) {
+                self.wayIsOpen = false
+                if !replanning { AppLog.record("sensor", "co2 guide path blocked on the new floor plan") }
+            }
             self.updateStripFloor()
             if made == nil { AppLog.record("sensor", "co2 guide no floor plan: the arrow and the pin lead in a straight line") }
         }
@@ -232,29 +276,76 @@ final class CO2GuideModel {
             AppLog.record("sensor", "co2 guide phase \(before.rawValue) to \(newStage.rawValue) distance=\(String(format: "%.2f", distance))")
             if newStage == .onGreen { PlacementFeel.shared.light() }
         }
+        giveUpASpotWithNoRoom(camera: camera, now: now)
         updateWay(person: person, now: now)
+        // Review S6 of task 116: the big arrow first, so the small one stays silent while it shows.
+        updateTurnCue(camera: camera, person: person, now: now)
         updateArrow(camera: camera, person: person)
         updateGhost(aimedHit: aimedHit, person: person)
     }
 
-    /// The way again once the person strays 0.5 m from it, at most once a second, away from the main thread (review
-    /// S2). With no way found, not again until the person has moved 0.5 m (`SensorSpotWaySearch`).
+    /// Task 116: the big arrow, when neither the drawn strip nor the spot are on the screen, toward the strip (or the
+    /// spot when no strip is needed). Its line is an `AppMessage` (`co2GuideTurnCue`).
+    private func updateTurnCue(camera: ViewCamera, person: SIMD3<Float>, now: TimeInterval) {
+        guard target != nil, !isPlaced else {
+            turnCueTiming = CO2GuideTurnCueTiming()
+            if turnCue != nil { turnCue = nil }
+            return
+        }
+        let strip = way.flatMap { way in
+            GuideRibbon.drawing(along: way.points, fromMeters: stripStartMeters, floorY: stripFloorY)?.middleLine
+        } ?? []
+        var bottom = CO2GuideTurnCue.bottomInsetPoints
+        if let panelTopPoints, panelTopPoints.isFinite, panelTopPoints > 0 {
+            bottom = max(bottom, camera.viewportSize.y - panelTopPoints + CO2GuideTurnCue.diameterPoints / 2 + CO2GuideTurnCue.lineHeightPoints + 12)
+        }
+        // Review S5: a spot behind a wall of the scan isn't in view, wherever it projects. Review S1: a target behind
+        // keeps the turn last shown until it is well past straight behind.
+        let behindAWall = guide.map { !$0.hasClearView(from: person) } ?? false
+        // Second review S1: a part of the strip behind a wall of the scan isn't in view.
+        let made = CO2GuideTurnCue.cue(camera: camera, strip: strip, spot: spotOnTheTop, isClose: stage != .far,
+                                       spotIsBehindAWall: behindAWall, lastBehindTurn: turnCue?.behindTurn,
+                                       stripIsInSight: { [guide] point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom)
+        let rounded = turnCueTiming.update(made, now: now).map { cue in
+            CO2GuideTurnCue.Cue(kind: cue.kind, pointer: EdgePointer.Pointer(position: cue.pointer.position.rounded(.toNearestOrEven),
+                                                                             angle: (cue.pointer.angle / 0.05).rounded() * 0.05, side: cue.pointer.side),
+                                behindTurn: cue.behindTurn)
+        }
+        if rounded?.kind != turnCue?.kind {
+            AppLog.record("sensor", "co2 guide turn cue \(rounded?.kind.rawValue ?? "none")")
+        }
+        if rounded != turnCue { turnCue = rounded }
+    }
+
+    /// The way again once the person has left it (task 116: more than 0.8 m off it, or it is blocked), at most once a
+    /// second, away from the main thread (review S2). With no way found, not again until the person has moved 0.5 m
+    /// (`SensorSpotWaySearch`).
     private func updateWay(person: SIMD3<Float>, now: TimeInterval) {
         guard let guide else { return }
-        if let way { progressMeters = way.progress(of: person).meters }
-        guard waySearch.shouldSearch(person: person, way: way, now: now) else { return }
+        // Review S2: on the rounded way the strip is drawn along. Review S7: the faint strip's own space.
+        if let roundedWay { progressMeters = roundedWay.progress(of: person).meters }
+        if let way { ownSpaceEndMeters = guide.ownSpaceMeters(along: way.points, from: person) }
+        // Task 116: only once the person has left the way (`CO2GuideConstants.routeLeaveMeters`) or it is blocked.
+        guard waySearch.shouldSearch(person: person, way: way, wayIsOpen: wayIsOpen, now: now) else { return }
         waySearch.started(from: person, at: now)
         wayTask = Task { [weak self] in
-            let made = await Task.detached(priority: .userInitiated) { guide.way(from: person) }.value
+            let found = await Task.detached(priority: .userInitiated) { guide.way(from: person) }.value
             guard let self, !Task.isCancelled else { return }
             self.wayTask = nil
             self.waySearch.ended()
             let hadOne = self.way != nil
+            // Task 116: no way from here (by the spot, or boxed in) keeps an open way there was, which still leads there.
+            // Review m2: only while the person is still near it.
+            let made = SensorSpotWaySearch.kept(found, old: self.wayIsOpen ? self.way : nil, person: self.lastPerson ?? person)
             // Review 2, S4: the same way again changes nothing drawn and says nothing.
             if made == self.way { return }
             self.way = made
+            self.wayIsOpen = true
+            self.roundedWay = made.map { SensorSpotWay(points: GuideRibbon.rounded($0.points), chevrons: []) }
+            self.stripPathMeters = self.roundedWay?.lengthMeters ?? 0
             self.wayRevision += 1
-            self.progressMeters = made.map { $0.progress(of: self.lastPerson ?? person).meters } ?? 0
+            self.progressMeters = self.roundedWay.map { $0.progress(of: self.lastPerson ?? person).meters } ?? 0
+            self.ownSpaceEndMeters = made.map { guide.ownSpaceMeters(along: $0.points, from: self.lastPerson ?? person) } ?? 0
             if let made {
                 self.hasLoggedNoWay = false
                 AppLog.record("sensor", "co2 guide path made length=\(String(format: "%.2f", made.lengthMeters)) corners=\(max(made.points.count - 2, 0)) fromADoor=\(made.startsAtADoor)")
@@ -305,20 +396,23 @@ final class CO2GuideModel {
                                 angle: (pointer.angle / 0.05).rounded() * 0.05, side: pointer.side)
         }
         if pointer != arrow { arrow = pointer }
-        if let side = pointer?.side {
-            if side == spokenSide {
-                // Review 2, S3: back to the side last said: the one waiting is dropped, so it can be said again later.
-                if waitingSide != nil {
+        // Review S6 of task 116: while the big arrow shows, VoiceOver says only its label; the small arrow under it
+        // is silent.
+        currentLine = turnCue.map(CO2GuideTurnCue.label(for:)) ?? pointer.map { CO2GuideText.direction($0.side) }
+        if let line = currentLine {
+            if line == spokenLine {
+                // Review 2, S3: back to the line last said: the one waiting is dropped, so it can be said again later.
+                if waitingLine != nil {
                     sideTask?.cancel()
                     sideTask = nil
-                    waitingSide = nil
+                    waitingLine = nil
                 }
-            } else if side != waitingSide {
-                announce(side)
+            } else if line != waitingLine {
+                announce(line)
             }
         } else {
-            spokenSide = nil
-            waitingSide = nil
+            spokenLine = nil
+            waitingLine = nil
             sideTask?.cancel()
             sideTask = nil
             // Review 2, S3: the spot was on the screen; the same side is new again next time.
@@ -328,31 +422,30 @@ final class CO2GuideModel {
 
     /// VoiceOver says the side when it changes, paced as the aim line is. Review S3: a side the pacing holds back
     /// waits and is spoken then, the newest one, and counts as said only once it was.
-    private func announce(_ side: EdgePointer.Side) {
+    private func announce(_ line: String) {
         sideTask?.cancel()
         sideTask = nil
-        waitingSide = nil
+        waitingLine = nil
         guard UIAccessibility.isVoiceOverRunning else {
-            spokenSide = side
+            spokenLine = line
             return
         }
-        let line = CO2GuideText.direction(side)
         guard let wait = sidePacing.wait(before: line, at: ProcessInfo.processInfo.systemUptime) else {
-            spokenSide = side
+            spokenLine = line
             return
         }
-        waitingSide = side
+        waitingLine = line
         sideTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard let self, !Task.isCancelled else { return }
-            guard self.arrow?.side == side else {
-                if self.waitingSide == side { self.waitingSide = nil }
+            guard self.currentLine == line else {
+                if self.waitingLine == line { self.waitingLine = nil }
                 self.sideTask = nil
                 return
             }
             self.sidePacing.spoke(line, at: ProcessInfo.processInfo.systemUptime)
-            self.spokenSide = side
-            self.waitingSide = nil
+            self.spokenLine = line
+            self.waitingLine = nil
             self.sideTask = nil
             UIAccessibility.post(notification: .announcement, argument: line)
         }
@@ -386,9 +479,12 @@ final class CO2GuideModel {
     }
 
     /// Review S1 of task 108: the height the green of that top is drawn at (its agreed live height, or its box until
-    /// then), the same number for the ring, the pin, the see-through sensor and Place Here.
+    /// then), the same number for the ring, the pin, the see-through sensor and Place Here. Task 116: where the whole
+    /// sensor lies on the drawn green (`MonitorPlacementTarget.footing`), moved in when part of it is left out past the
+    /// top's real edge.
     private func spotOnTheLiveTop(_ target: MonitorPlacementTarget) -> SIMD3<Float> {
-        liveTops?.spot(for: target) ?? target.position
+        if liveTops != nil, let footing = MonitorPlacementTarget.footing(of: target, in: spots) { return footing }
+        return liveTops?.spot(for: target) ?? target.position
     }
 
     /// Task 108: the green moved onto a live top, or a top was refused. The ghost, the ring and the pin follow; a target
@@ -398,7 +494,10 @@ final class CO2GuideModel {
     func liveTopsChanged(_ live: MonitorSpotLiveTops, shown: MonitorPlacementSpots) {
         liveTops = live
         spots = shown
-        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ live.refuses($0) },
+        defer { followTheFooting() }
+        // Task 116: a spot whose drawn green has no room for the whole sensor (part of it left out past the top's real
+        // edge) is refused too (`MonitorSpotLiveTops.refuses(_:shown:)`).
+        guard !isPlaced, let reason = targeting.leaveARefusedSpot({ live.refuses($0, shown: shown) },
                                                                 person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
         switch reason {
         case .everyLiveTopRefused:
@@ -413,6 +512,47 @@ final class CO2GuideModel {
             leadsNowhere = false
             targetChanged(reason: reason.rawValue, evenTheSame: true)
         case .liveTopRefused, .anotherSpot, .aimRested:
+            targetChanged(reason: reason.rawValue)
+        }
+    }
+
+    /// Review S3 of task 116: when the spot moved on its top to where the whole sensor lies on drawn green, by more
+    /// than `MonitorPlacementTarget.footingMovesRouteMeters`, the target moves there and the route is made once again
+    /// to end there, so the pin, the sensor, the big arrow, Place Here and the route agree.
+    private func followTheFooting() {
+        // Second review m3: the decision is the package's (`MonitorPlacementTarget.followedSpot`).
+        guard !isPlaced, !leadsNowhere, let target, liveTops != nil,
+              let footing = MonitorPlacementTarget.followedSpot(of: target, in: spots) else { return }
+        targeting.moveSpot(to: footing)
+        AppLog.record("sensor", "co2 guide spot moved to where the sensor fits dx=\(String(format: "%.2f", simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z))))")
+        // Second review m2: the old strip stays until the new route is ready.
+        makeGuide(keepingTheWay: true, replanning: true)
+    }
+
+    /// Second review S2 of task 116: a spot whose drawn green has no room for the sensor is given up after
+    /// `GuideNoRoomWait.seconds` with it on the screen, whatever is still to be read.
+    private func giveUpASpotWithNoRoom(camera: ViewCamera, now: TimeInterval) {
+        guard !isPlaced, !leadsNowhere, let target, let liveTops, let patchIndex = target.patchIndex,
+              spots.patches.indices.contains(patchIndex) else { noRoomWait = GuideNoRoomWait(); return }
+        let noRoom = !spots.patches[patchIndex].rectangles.isEmpty && MonitorPlacementTarget.footing(of: target, in: spots) == nil
+        let spot = spotOnTheLiveTop(target)
+        let inView = camera.project(spot).map { $0.x >= 0 && $0.y >= 0 && $0.x <= camera.viewportSize.x && $0.y <= camera.viewportSize.y } ?? false
+        guard noRoomWait.update(noRoom: noRoom, topInView: inView, now: now) else { return }
+        noRoomWait = GuideNoRoomWait()
+        let shown = spots
+        let stuck = target.position
+        guard let reason = targeting.leaveARefusedSpot({ $0.position == stuck || liveTops.refuses($0, shown: shown) },
+                                                        person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        AppLog.record("sensor", "co2 guide spot with no room for the sensor given up")
+        switch reason {
+        case .everyLiveTopRefused:
+            leadsNowhere = true
+            stage = targeting.stage
+            ghost = nil
+            ghostPlace = .none
+            arrow = nil
+            makeGuide()
+        case .liveTopAllowed, .liveTopRefused, .anotherSpot, .aimRested:
             targetChanged(reason: reason.rawValue)
         }
     }
@@ -444,6 +584,8 @@ final class CO2GuideModel {
         guard !isPlaced else { return }
         isPlaced = true
         arrow = nil
+        turnCue = nil
+        currentLine = nil
         sideTask?.cancel()
         sideTask = nil
         ghost = Ghost(position: position, facing: ghost?.facing ?? SIMD3(0, 0, 1), look: .placed)

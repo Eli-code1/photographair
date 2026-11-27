@@ -42,12 +42,14 @@ final class SensorSpotWaySearchTests: XCTestCase {
         XCTAssertTrue(search.shouldSearch(person: SIMD3(-1.6, 1.3, 0), way: way, now: 6), "moved 0.6 m and still off the way")
     }
 
-    func testAWayIsSearchedAgainOnlyOnceThePersonStraysHalfAMetre() {
+    /// Task 116: from 0.8 m off it (build 99 made it again from 0.5 m, every second while the owner walked).
+    func testAWayIsSearchedAgainOnlyOnceThePersonLeavesIt() {
         var search = SensorSpotWaySearch()
         search.started(from: SIMD3(0, 1.3, 0), at: 0)
         search.ended()
         XCTAssertFalse(search.shouldSearch(person: SIMD3(2, 1.3, 0.3), way: way, now: 5), "on the way")
-        XCTAssertTrue(search.shouldSearch(person: SIMD3(2, 1.3, 0.6), way: way, now: 5), "0.6 m off it")
-        XCTAssertFalse(search.shouldSearch(person: SIMD3(2, 1.3, 0.6), way: way, now: 0.4), "not within a second of the last")
+        XCTAssertFalse(search.shouldSearch(person: SIMD3(2, 1.3, 0.6), way: way, now: 5), "0.6 m off it: still on it")
+        XCTAssertTrue(search.shouldSearch(person: SIMD3(2, 1.3, 0.9), way: way, now: 5), "0.9 m off it")
+        XCTAssertFalse(search.shouldSearch(person: SIMD3(2, 1.3, 0.9), way: way, now: 0.4), "not within a second of the last")
     }
 }

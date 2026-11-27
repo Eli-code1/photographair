@@ -20,8 +20,17 @@ public enum SensorSpotGuideConstants {
     public static let furnitureClearanceMeters: Float = 0.25
     /// When that leaves no way through (a tight bathroom, a scan's box too big), the way tries again this close.
     public static let tightFurnitureClearanceMeters: Float = 0.1
-    /// The way ends this far before the nearest edge of the spot's table (the guide's design, medium).
-    public static let endBeforeTopMeters: Float = 0.5
+    /// Task 116 (the owner, build 99: the arrows should "understand contextually how to get around in a space"): where
+    /// the room has space, the way keeps this far from furniture, about a person's width plus a little, so it doesn't
+    /// scrape a table's corner (medium). Closer costs more, never forbidden down to the clearance above.
+    public static let preferredFurnitureClearanceMeters: Float = 0.45
+    /// Task 116: and this far from walls, so it rounds a corner and passes the middle of a door (medium).
+    public static let preferredWallClearanceMeters: Float = 0.4
+    /// Task 116: how much more a metre right at the clearance costs than a metre with room to spare (low: a choice).
+    public static let closenessCost: Float = 4
+    /// The way ends this far before the nearest edge of the spot's table, where an arm reaches a spot on it (task
+    /// 116, medium: build 99 stopped half a metre short, and the strip with it).
+    public static let endBeforeTopMeters: Float = 0.35
     /// The edge arrow points this far along the way around a corner (the guide's design, medium).
     public static let lookAheadMeters: Float = 1.5
     /// From outside the room the way starts this far inside its nearest door.
@@ -65,6 +74,13 @@ public struct SensorSpotWay: Equatable, Sendable {
     public var chevrons: [SensorSpotChevron]
     /// The person stood outside the room: the way starts at its nearest door.
     public var startsAtADoor = false
+
+    /// Review S2 of task 116: the camera screen keeps the way with its corners rounded, as the strip is drawn.
+    public init(points: [SIMD3<Float>], chevrons: [SensorSpotChevron], startsAtADoor: Bool = false) {
+        self.points = points
+        self.chevrons = chevrons
+        self.startsAtADoor = startsAtADoor
+    }
 
     public var lengthMeters: Float {
         zip(points, points.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) }
@@ -122,12 +138,16 @@ public struct SensorSpotGuide: Sendable {
     private let open: [Bool]
     /// How far each cell's middle is from the nearest furniture, seen from above.
     private let furnitureRoom: [Float]
+    /// Task 116: and from the nearest wall.
+    private let wallRoom: [Float]
     /// The walls' feet with their doors and openings cut out, seen from above.
     private let wallPieces: [(SIMD2<Float>, SIMD2<Float>)]
     /// The scanned floors, to tell a person outside the room.
     private let floors: [FloorRectangle]
     /// The doors and openings: their middles and the level way across them.
     private let doors: [(middle: SIMD2<Float>, across: SIMD2<Float>)]
+    /// Review S7: the doors and openings as lines across their gaps, seen from above.
+    private let doorways: [(SIMD2<Float>, SIMD2<Float>)]
     /// The spot's table seen from above; nil for a spot on the floor or with no table known.
     private let targetTop: Footprint?
 
@@ -163,17 +183,21 @@ public struct SensorSpotGuide: Sendable {
         let floorRectangles = floors.map(FloorRectangle.init)
         var open = [Bool](repeating: false, count: columns * rows)
         var room = [Float](repeating: .infinity, count: columns * rows)
+        var walls = [Float](repeating: .infinity, count: columns * rows)
         for row in 0..<rows {
             for column in 0..<columns {
                 let point = origin + SIMD2(Float(column) + 0.5, Float(row) + 0.5) * cell
                 if !floorRectangles.isEmpty, !floorRectangles.contains(where: { $0.contains(point) }) { continue }
-                if pieces.contains(where: { Self.distance(point, toSegment: $0) < SensorSpotGuideConstants.wallClearanceMeters }) { continue }
+                let wall = pieces.map { Self.distance(point, toSegment: $0) }.min() ?? .infinity
+                if wall < SensorSpotGuideConstants.wallClearanceMeters { continue }
                 open[row * columns + column] = true
+                walls[row * columns + column] = wall
                 room[row * columns + column] = obstacles.map { $0.distance(to: point) }.min() ?? .infinity
             }
         }
         self.open = open
         furnitureRoom = room
+        wallRoom = walls
         self.floors = floorRectangles
         doors = geometry.surfaces.compactMap { surface in
             guard surface.kind == .door || surface.kind == .opening else { return nil }
@@ -183,6 +207,15 @@ public struct SensorSpotGuide: Sendable {
             let unit = simd_normalize(along)
             let position = surface.transform.position
             return (SIMD2(position.x, position.z), SIMD2(-unit.y, unit.x))
+        }
+        doorways = geometry.surfaces.compactMap { surface in
+            guard surface.kind == .door || surface.kind == .opening else { return nil }
+            let matrix = surface.transform.simdMatrix
+            let along = SIMD2(matrix.columns.0.x, matrix.columns.0.z)
+            guard simd_length(along) > 1e-4, surface.dimensions.x.isFinite else { return nil }
+            let half = simd_normalize(along) * abs(surface.dimensions.x) / 2
+            let middle = SIMD2(surface.transform.position.x, surface.transform.position.z)
+            return (middle - half, middle + half)
         }
         targetTop = targetObjectID.flatMap { id in
             geometry.objects.first { $0.id == id }.flatMap { Self.footprint(of: $0) }
@@ -214,8 +247,8 @@ public struct SensorSpotGuide: Sendable {
 
     private func way(from feet: SIMD2<Float>, clearance: Float) -> SensorSpotWay? {
         let reach = SensorSpotGuideConstants.reachMeters
-        // Outside the room: from just inside its nearest door. Inside a furniture box or by a wall: from the nearest
-        // free floor.
+        // Outside the room: from just inside its nearest door. Inside a furniture box or by a wall: on from the
+        // nearest free floor.
         var first = feet
         var fromADoor = false
         if isOutside(feet), let door = nearestDoorInside(from: feet) {
@@ -224,11 +257,23 @@ public struct SensorSpotGuide: Sendable {
         }
         guard let start = nearestFreeCell(to: first, clearance: clearance) else { return nil }
         guard let cells = search(from: start, clearance: clearance, reach: reach) ?? search(from: start, clearance: clearance, reach: reach * 2) else { return nil }
-        let startsOnItsFeet = !fromADoor && isFree(cell(of: feet), clearance: clearance)
-        var path = (startsOnItsFeet ? [feet] : []) + cells.map(center)
+        // Task 116: the way starts at the person's feet, also beside a wall or a table (build 99 started at the nearest
+        // free floor up to a metre away, so the person stood off the way and it was made again every second).
+        var path = (fromADoor ? [] : [feet]) + cells.map(center)
+        if path.count >= 2, simd_distance(path[0], path[1]) < 1e-4 { path.removeFirst() }
         path = straightened(path, clearance: clearance)
         let points = path.map { SIMD3($0.x, floorY, $0.y) }
         return SensorSpotWay(points: points, chevrons: chevrons(along: points), startsAtADoor: fromADoor)
+    }
+
+    /// Task 116: the way still leads through free floor on this plan (at the tight clearance, its first point may lie
+    /// by a wall or a table) and crosses no wall, so it is kept.
+    public func isOpen(_ way: SensorSpotWay) -> Bool {
+        let points = way.points.map { SIMD2($0.x, $0.z) }
+        guard points.count >= 2 else { return false }
+        return zip(points, points.dropFirst()).allSatisfy {
+            isClear(from: $0.0, to: $0.1, clearance: SensorSpotGuideConstants.tightFurnitureClearanceMeters)
+        }
     }
 
     /// The edge arrow's aim: the spot while nothing on the plan stands between; from outside, the door the way
@@ -260,6 +305,33 @@ public struct SensorSpotGuide: Sendable {
         if !isOutside(one) { return one }
         if !isOutside(other) { return other }
         return simd_distance(one, point) > simd_distance(other, point) ? one : other
+    }
+
+    /// Review S7 of task 116: how far along the drawn (rounded) way, from the person's place on it, it stays in the
+    /// person's own space: up to where the line from the person to the way first crosses a wall or a doorway. The faint
+    /// copy of the strip that real things don't hide is drawn only that far, so it never shows through a wall.
+    public func ownSpaceMeters(along points: [SIMD3<Float>], from person: SIMD3<Float>) -> Float {
+        let rounded = SensorSpotWay(points: GuideRibbon.rounded(points), chevrons: [])
+        let total = rounded.lengthMeters
+        let feet = SIMD2(person.x, person.z)
+        var along = rounded.progress(of: person).meters
+        let step: Float = 0.1
+        let blocks = wallPieces + doorways
+        while along < total {
+            let next = min(along + step, total)
+            let point = rounded.lookAhead(from: rounded.points[0], meters: next)
+            if blocks.contains(where: { Self.segmentsCross(feet, SIMD2(point.x, point.z), $0.0, $0.1) }) { return along }
+            along = next
+        }
+        return total
+    }
+
+    /// Second review S1 of task 116: no wall of the scan lies between the person and `point` on the plan (a door or an
+    /// opening lets the view through), so a part of the strip there can be seen.
+    public func isInSight(_ point: SIMD3<Float>, from person: SIMD3<Float>) -> Bool {
+        let a = SIMD2(person.x, person.z)
+        let b = SIMD2(point.x, point.z)
+        return !wallPieces.contains { Self.segmentsCross(a, b, $0.0, $0.1) }
     }
 
     /// Nothing blocks the straight line from `person` to the spot on the plan: no wall between them (a door or
@@ -366,7 +438,7 @@ public struct SensorSpotGuide: Sendable {
                 // A diagonal step never cuts the corner of a blocked cell.
                 if step.x != 0, step.y != 0,
                    !(isFree(here &+ SIMD2(step.x, 0), clearance: clearance) && isFree(here &+ SIMD2(0, step.y), clearance: clearance)) { continue }
-                let newCost = cost[current] + length * SensorSpotGuideConstants.cellMeters
+                let newCost = cost[current] + length * SensorSpotGuideConstants.cellMeters * (1 + SensorSpotGuideConstants.closenessCost * closeness(nextIndex))
                 guard newCost < cost[nextIndex] else { continue }
                 cost[nextIndex] = newCost
                 cameFrom[nextIndex] = current
@@ -376,14 +448,42 @@ public struct SensorSpotGuide: Sendable {
         return nil
     }
 
-    /// Corners only: from each point, on to the farthest later point that the straight line reaches over free cells.
+    /// Task 116: how close a cell is to furniture or a wall, 0 with room to spare (`preferred...ClearanceMeters`) to 1
+    /// right against it. A step onto it costs that much more.
+    private func closeness(_ index: Int) -> Float {
+        guard open[index] else { return 1 }
+        let furniture = SensorSpotGuideConstants.preferredFurnitureClearanceMeters
+        let wall = SensorSpotGuideConstants.preferredWallClearanceMeters
+        let near = max((furniture - furnitureRoom[index]) / furniture, (wall - wallRoom[index]) / wall)
+        return min(max(near, 0), 1)
+    }
+
+    /// What walking the straight line costs, as the search counts it, looked at every half cell.
+    private func cost(from a: SIMD2<Float>, to b: SIMD2<Float>) -> Float {
+        let length = simd_distance(a, b)
+        let count = max(1, Int((length / (SensorSpotGuideConstants.cellMeters / 2)).rounded(.up)))
+        var total: Float = 0
+        for step in 1...count {
+            let point = a + (b - a) * ((Float(step) - 0.5) / Float(count))
+            total += 1 + SensorSpotGuideConstants.closenessCost * (index(cell(of: point)).map(closeness) ?? 1)
+        }
+        return total * length / Float(count)
+    }
+
+    /// Corners only: from each point, on to the farthest later point that the straight line reaches over free cells,
+    /// as long as the line costs no more than the searched way it replaces (task 116: a short cut never trades the
+    /// room the search kept from a table or a wall for a few centimetres).
     private func straightened(_ path: [SIMD2<Float>], clearance: Float) -> [SIMD2<Float>] {
         guard path.count > 2 else { return path }
+        var walked: [Float] = [0]
+        for (a, b) in zip(path, path.dropFirst()) { walked.append(walked[walked.count - 1] + cost(from: a, to: b)) }
         var result = [path[0]]
         var anchor = 0
         while anchor < path.count - 1 {
             var next = anchor + 1
-            for later in stride(from: path.count - 1, to: anchor + 1, by: -1) where isClear(from: path[anchor], to: path[later], clearance: clearance) {
+            for later in stride(from: path.count - 1, to: anchor + 1, by: -1)
+            where isClear(from: path[anchor], to: path[later], clearance: clearance)
+                && cost(from: path[anchor], to: path[later]) <= walked[later] - walked[anchor] + 1e-4 {
                 next = later
                 break
             }
@@ -593,9 +693,22 @@ public struct SensorSpotWaySearch: Equatable, Sendable {
 
     public init() {}
 
-    public func shouldSearch(person: SIMD3<Float>, way: SensorSpotWay?, now: TimeInterval) -> Bool {
+    /// Task 116: a search that found no way (the person stands where the spot can be reached, or is boxed in) keeps
+    /// the way there was, which still leads there, so the strip doesn't vanish and come back each second.
+    /// Review m2: only while the person is still within `routeLeaveMeters` of it; one who came round the other side
+    /// of the table gets no old way behind them.
+    public static func kept(_ made: SensorSpotWay?, old: SensorSpotWay?, person: SIMD3<Float>? = nil) -> SensorSpotWay? {
+        if let made { return made }
+        guard let old else { return nil }
+        if let person, old.progress(of: person).offMeters > CO2GuideConstants.routeLeaveMeters { return nil }
+        return old
+    }
+
+    /// Task 116: with a way, a new one only once the person has left it, more than `routeLeaveMeters` off it (build 99
+    /// made it again from 0.5 m, every second while the person walked), or when it no longer leads through free floor.
+    public func shouldSearch(person: SIMD3<Float>, way: SensorSpotWay?, wayIsOpen: Bool = true, now: TimeInterval) -> Bool {
         guard !isSearching, SpatialMath.isFinite(person), now - triedAt >= CO2GuideConstants.pathRemakeSeconds - 1e-9 else { return false }
-        if let way, way.progress(of: person).offMeters <= CO2GuideConstants.pathRemakeOffMeters { return false }
+        if let way, wayIsOpen, way.progress(of: person).offMeters <= CO2GuideConstants.routeLeaveMeters { return false }
         // Review 2, S4: with no way, or a way that starts away from the person (inside the door while they stand in
         // the hall), not again until the person has moved from where it was last tried.
         guard let triedFrom else { return true }

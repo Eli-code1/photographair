@@ -16,8 +16,10 @@ final class LiveTopsBasinTests: XCTestCase {
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let counterY = floorY + 0.85
         let basinY = counterY - 0.15
-        for (x, z) in [(1.15, 0.4), (1.4, 0.45), (1.25, 0.65)] as [(Float, Float)] { live.read(SIMD3(x, basinY, z), normal: up) }
-        for (x, z) in [(1.08, 0.5), (1.6, 0.5), (1.9, 0.4)] as [(Float, Float)] { live.read(SIMD3(x, counterY, z), normal: up) }
+        // Task 116: the basin 5 cm further in, as the counter reading left of it moved in onto the green.
+        for (x, z) in [(1.2, 0.4), (1.45, 0.45), (1.3, 0.65)] as [(Float, Float)] { live.read(SIMD3(x, basinY, z), normal: up) }
+        // Task 116: read over the green, which keeps 5 cm in from the counter's edge (x 1.1 to 1.9).
+        for (x, z) in [(1.12, 0.5), (1.6, 0.5), (1.88, 0.4)] as [(Float, Float)] { live.read(SIMD3(x, counterY, z), normal: up) }
         var spot = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == vanity.id })
         spot.position = SIMD3(1.3, spot.position.y, 0.55)
         XCTAssertEqual(live.spot(for: spot).y, counterY, accuracy: 0.004, "the counter, not the basin")
@@ -36,7 +38,12 @@ final class LiveTopsBasinTests: XCTestCase {
         XCTAssertTrue(spots.patches.contains { $0.objectID == vanity.id } || spots.fallback?.objectID == vanity.id, "the strip has green")
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let counterY = boxY - 0.05
-        for z: Float in [0.3, 0.5, 0.75] { live.read(SIMD3(1.73, counterY, z), normal: up) }
+        // Task 116: the marked square keeps in from the vanity's edge and off the sink, so it is read where it lies.
+        let square = try XCTUnwrap(spots.fallback?.rectangle ?? spots.patches.first { $0.objectID == vanity.id }?.rectangles.first)
+        // Its corners (6 cm apart: readings closer than 3 cm replace each other).
+        let grid = MonitorSpotLiveTops.grid(on: square)
+        for point in [grid[0], grid[2], grid[6], grid[8]] { live.read(SIMD3(point.x, counterY, point.z), normal: up) }
+        XCTAssertFalse(MonitorPlacementSpots.samples(of: square).contains { abs($0.x - 1.45) < 0.21 && abs($0.z - 0.52) < 0.19 }, "not over the sink")
         XCTAssertEqual(live.state(of: vanity.id), .found(y: counterY), "the counter by the sink is no basin")
     }
 
@@ -48,8 +55,9 @@ final class LiveTopsBasinTests: XCTestCase {
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let counterY = floorY + 0.85
         let basinY = counterY - 0.15
-        for (x, z) in [(1.15, 0.4), (1.4, 0.45), (1.25, 0.65)] as [(Float, Float)] { live.read(SIMD3(x, basinY, z), normal: up) }
-        for (x, z) in [(1.08, 0.5), (1.6, 0.5), (1.9, 0.4)] as [(Float, Float)] { live.read(SIMD3(x, counterY, z), normal: up) }
+        // Task 116: the basin 5 cm further in, as the counter reading left of it moved in onto the green.
+        for (x, z) in [(1.2, 0.4), (1.45, 0.45), (1.3, 0.65)] as [(Float, Float)] { live.read(SIMD3(x, basinY, z), normal: up) }
+        for (x, z) in [(1.12, 0.5), (1.6, 0.5), (1.88, 0.4)] as [(Float, Float)] { live.read(SIMD3(x, counterY, z), normal: up) }
         var spot = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == vanity.id })
         spot.position = SIMD3(1.3, spot.position.y, 0.55)
         XCTAssertEqual(live.spot(for: spot).y, counterY, accuracy: 0.004, "the counter, not the basin")
