@@ -161,12 +161,15 @@ struct CO2GuidePanel: View {
         Button("Cancel", action: onCancel)
             .buttonStyle(.bordered)
         // Task 120 (audit m12): kept in its place while hidden, so Place Here never slides under a finger.
-        Button(CO2GuideText.anotherSpot, action: onAnotherSpot)
-            .buttonStyle(.borderless)
-            .opacity(showsAnotherSpot ? 1 : 0)
-            .disabled(!showsAnotherSpot)
-            .accessibilityHidden(!showsAnotherSpot)
-            .accessibilityIdentifier("annotate.anotherSpot")
+        if showsAnotherSpot {
+            Button(CO2GuideText.anotherSpot, action: onAnotherSpot)
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("annotate.anotherSpot")
+        } else {
+            Button(CO2GuideText.anotherSpot) {}
+                .buttonStyle(.borderless)
+                .hidden()
+        }
         Button(CO2GuideText.placeHere, action: onPlace)
             .buttonStyle(.borderedProminent)
             .disabled(!canPlace)

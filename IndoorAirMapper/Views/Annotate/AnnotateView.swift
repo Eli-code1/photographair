@@ -232,12 +232,15 @@ struct AnnotateScreen: View {
                 HStack(alignment: .top) {
                     // Task 120 (audit m3): while the CO2 sensor's panel shows, its Cancel closes the screen. Kept in
                     // its place, so the banner doesn't move.
-                    Button("Done", action: onClose)
-                        .buttonStyle(.borderedProminent)
-                        .opacity(model.showsDoneAndCounts ? 1 : 0)
-                        .disabled(!model.showsDoneAndCounts)
-                        .accessibilityHidden(!model.showsDoneAndCounts)
-                        .accessibilityIdentifier("annotate.done")
+                    if model.showsDoneAndCounts {
+                        Button("Done", action: onClose)
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("annotate.done")
+                    } else {
+                        Button("Done") {}
+                            .buttonStyle(.borderedProminent)
+                            .hidden()
+                    }
                     Spacer()
                     VStack(spacing: 8) {
                         if model.showsCornerBanner, let corners = model.cornerLineUp {
