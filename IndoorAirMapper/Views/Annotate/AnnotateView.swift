@@ -207,7 +207,9 @@ struct AnnotateScreen: View {
                     CO2GuideArrowLayer(guide: guide)
                 }
                 let aim = model.framePresentation.showsMarkers ? model.sensorAim : nil
-                SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: model.co2Guide?.isPlaced == true)
+                // Task 119 (audit S7): a small dot while the sensor stands at the aim.
+                SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: model.co2Guide?.isPlaced == true,
+                                stepsBack: model.co2Guide?.sensorStandsAtTheAim == true)
             } else if model.mode != .idle {
                 AnnotateReticle()
             }
