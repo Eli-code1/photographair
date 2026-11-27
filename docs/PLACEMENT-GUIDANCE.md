@@ -521,6 +521,25 @@ drawn (a flip back to what it just left at most once a second), otherwise when a
 passed. The big arrow keeps its kind for a second but follows the iPad's turn at once; VoiceOver hears "Good spot"
 each time the green is reached again, at most once every 3 seconds.
 
+### Task 122: the sensor on the counter, arrows that never cross a wall, and no green on the floor
+
+The owner, build 101: "the box is too high above the countertop", "the arrows arent going around furniture sometimes",
+"Really it's more that the arrows shouldnt go through walls if possible", "there was a green circle on the floor and I
+dont know why", and in a living room the arrows did not show at all.
+
+| What | Build 101 | Task 122 |
+|---|---|---|
+| The sensor's height | stood on the drawn green, 2.5 cm over the measured top | stands on the measured top, 4 mm up; the green is drawn first and writes no depth, so the sensor shows whole over it |
+| The top's height | the lowest group of readings that agreed; the LiDAR reads one top 2 to 4 cm higher or lower from look to look, so the green and the sensor hopped | the mean of the middle half of the top's 40 newest readings within 4 cm of the level (`MonitorSpotLiveTops.sameLevelMeters`), so it holds still in the middle of them |
+| A reading near the top | within 3 cm counted as the green, so a high reading put the sensor on itself now and then | within 4 cm is the top (a book 6 cm high still keeps its own height), for the sensor and Place Here alike |
+| The green's shape | the aim's readings (wherever the aim lands) moved the outline of where the top was read, so the green near an edge was redrawn many times a second and the guide gave up and took the spot back | only the probes' readings say where the top is |
+| Where the route starts | the nearest free floor within a metre, even across a wall (from a bathtub's box by a wall the route went through the wall and round through the next room) | the nearest free floor on the person's side of every wall; with none, the straight line toward the spot when it crosses no wall, else nothing, and the big arrow points |
+| Where the route ends | within 0.35 m of any edge of the spot's table, so on a long cabinet it ended at the far end, out of reach | in front of the spot: within arm's reach of it, or at the table's edge nearest it |
+| The chevrons | could lie on furniture (from the feet in a box the scan drew big, a rounded corner, a chevron wider than the way's line) or on a wall (from the feet by a wall) | never on a wall or a piece of furniture: those parts are left out, and the chevrons fade out before them and in after them, as at the strip's ends (`SensorSpotGuide.chevronBlockedMeters`) |
+| Green on the floor | a soft disc where the route ends (`GuideStandMark`); a green square, a dashed ring, the ring and a green glow for the marked spot of a room with no tops | none: the disc is gone, and a marked spot on the floor draws nothing green (it still leads the arrows and the words) |
+| The line under the aim | named the nearest sofa, bed, chair or door first, even on the floor, so it flipped as the aim crossed the room | too low or too high comes first: on the floor or a seat it says "Put it on a table or shelf" |
+| The recorder | | `co2 guide sensor heights` (the base, the green, the live top and the reading, above the floor), the route's straight line and how far the spot is, why there is no route, the marked spot's top and its height |
+
 ## Changes
 
 - Version 1 (2026-09-27): the ten principles and how a suggestion is made.
