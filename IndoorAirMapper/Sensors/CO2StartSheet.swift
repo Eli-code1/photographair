@@ -9,6 +9,9 @@ struct CO2StartSheet: View {
     let model: RoomSensorModel
     let canPlaceWithCamera: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppEnvironment.self) private var environment
+    /// Task 118 (the flow audit's M2): where the camera placed the sensor, and how the frame was lined up then.
+    @State private var placedByTheCamera: (position: CodableVector3, frame: FrameAlignmentRecord?)?
 
     @State private var sensorID: String?
     @State private var place: CO2PlaceChoice = .undecided
@@ -152,6 +155,7 @@ struct CO2StartSheet: View {
             .fullScreenCover(isPresented: $isPlacingWithCamera) {
                 AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
                     place = .placed(position)
+                    placedByTheCamera = (position, environment.arSessionManager.frameAlignment)
                     heightField.placed(at: position, floorY: model.floorY)
                 }, cannotPlaceCO2Sensor: {
                     place = place.afterPlacingFailed
@@ -187,7 +191,9 @@ struct CO2StartSheet: View {
     #endif
 
     private var placement: CO2SensorPlacement {
-        CO2SensorPlacement(position: placedPosition, heightMeters: height)
+        // Task 118: the record goes with the camera's own position only (not with a spot from the scan).
+        let frame = placedByTheCamera.flatMap { $0.position == placedPosition ? $0.frame : nil }
+        return CO2SensorPlacement(position: placedPosition, heightMeters: height, frameAlignment: frame)
     }
 
     private var trimmedNotes: String {

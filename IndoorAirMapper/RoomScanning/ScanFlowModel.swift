@@ -152,6 +152,8 @@ final class ScanFlowModel {
     @ObservationIgnored private var producedScanThatWasNotAccepted = false
     /// How the samples after the switch were found, for diagnostics.
     private(set) var lastSamplesAfterSwitch: DepthSampleBatch?
+    /// Task 118: the samples the check of the scan judged, for the measurement of the scan's frame right after it.
+    @ObservationIgnored private var samplesOfTheScansCheck: [ScanAlignmentSample] = []
 
     #if DEBUG
     /// For the device self test only: the next scan is treated as if the coordinate frame had
@@ -988,7 +990,10 @@ final class ScanFlowModel {
             guard phase == .processing else { return }
 
             var warnings = Self.warnings(for: summary)
-            let alignment = await gate.record(alignmentDocument(for: summary, frameKept: frameKept), projectID: projectID)
+            var checked = alignmentDocument(for: summary, frameKept: frameKept)
+            // Task 118 (the alignment audit's M4): the scan's own frame measured against the model it saved.
+            checked.scanFrameOffset = await measureTheScanFrame(of: checked, geometry: summary.geometry)
+            let alignment = await gate.record(checked, projectID: projectID)
             guard phase == .processing else { return }
             // Task 53: the map is taken while the capture is still alive, as the scan left it,
             // with the marker on the origin of the scan.
@@ -1121,6 +1126,7 @@ final class ScanFlowModel {
             samples = collector.samples + afterSwitch.samples
         }
         var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: summary.geometry)
+        samplesOfTheScansCheck = samples
         if result.depthSampleCount == 0, !nowHadDepth {
             result.reason = .noDepthData
         }
@@ -1144,6 +1150,22 @@ final class ScanFlowModel {
         ScanAlignmentDirectionLines.record("scan", "scan alignment direction", of: result, judgedBy: .ofToday)
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, \(result.ignoredSampleCount, privacy: .public) samples not used, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
         return ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
+    }
+
+    /// Task 118 (the alignment audit's M4): the scan's own depth samples (in the frame every raycast of the scan lies in)
+    /// against the room model it saved. The recorder gets the full estimate either way; the offset is kept only when
+    /// the estimate is strong, so that every later check of the room lines up with the scan's frame. Off the main thread:
+    /// the capture keeps up to 12,000 samples.
+    private func measureTheScanFrame(of document: ScanAlignmentDocument, geometry: RoomGeometry) async -> ScanFrameOffset? {
+        let samples = samplesOfTheScansCheck
+        samplesOfTheScansCheck = []
+        guard document.notChecked == nil, document.result.depthSampleCount > 0 else { return nil }
+        let scan = document.result
+        let measured = await Task.detached(priority: .utility) {
+            ScanFrameOffset.measure(samples: samples, geometry: geometry, scan: scan)
+        }.value
+        AppLog.record("scan", measured.line)
+        return measured.offset
     }
 
     private func fail(with error: any Error) {

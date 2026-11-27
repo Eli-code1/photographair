@@ -77,6 +77,14 @@ final class ARSessionManager {
     let correctsComeBacks = FrameCorrectionFeature.isEnabledForComeBacks(arguments: ProcessInfo.processInfo.arguments, isDebugBuild: AppBuild.isDebug)
     /// Task 110 (the review's success measures): what this come back measured.
     @ObservationIgnored private(set) var comeBackMeasures = ComeBackMeasures()
+    /// Task 118 (the flow audit's M2): how the frame was lined up by the last check that passed, kept with every position
+    /// taken with the camera (`AnnotationProvenance.frameAlignment`). Nil before a check passed in this visit.
+    @ObservationIgnored private(set) var frameAlignment: FrameAlignmentRecord?
+    /// Task 118 (the alignment audit's S6): the floor the passed checks of this frame found; the shift is their median.
+    @ObservationIgnored private var floorReadings = FloorReadings()
+    /// Task 118 (the alignment audit's S7): the room counts as found once ARKit has held the match for a moment.
+    @ObservationIgnored private var comeBackMatchSettling = RoomMatchSettling()
+    @ObservationIgnored private var cameraJumpedSinceTheComeBackLooked = false
     /// When the come back of this visit began, also after a line up by corners started its own clock.
     @ObservationIgnored private var comeBackFirstStartedAt: TimeInterval?
     /// Task 110: true from Line Up by Corners until the corners found the room (or the visit ended).
@@ -424,6 +432,8 @@ final class ARSessionManager {
 
     /// Task 110: the check after a correction passed, so it stays.
     func frameCorrectionWasConfirmed(_ correction: FrameCorrection) {
+        // Task 118: the floor readings so far were taken in the frame before the correction.
+        floorReadings = FloorReadings()
         correctionLedger.confirmed()
         markerKeeper.confirmed()
         correctionInForce = true
@@ -619,12 +629,17 @@ final class ARSessionManager {
             hasPassedPositionCheck = true
             positionCheckPass.passed(at: ProcessInfo.processInfo.systemUptime)
             if let result {
-                let shift = TrueFloorShift.shift(after: result, inForce: trueFloorShiftMeters, frameWasCorrected: correctionInForce)
+                // Task 118 (the alignment audit's S6): the median of the floor the passed checks of this frame found.
+                if result.passes, result.floorWasJudged, let change = result.floorChangeSinceScanMeters {
+                    floorReadings.add(change)
+                }
+                let shift = correctionInForce ? 0 : floorReadings.shift
                 if shift != trueFloorShiftMeters {
                     trueFloorShiftMeters = shift
                 }
                 AppLog.record("ar", "true floor: drawn things shifted by \(String(format: "%.3f", shift)) m "
                     + "(floor since the scan \(result.floorChangeSinceScanMeters.map { String(format: "%.3f", $0) } ?? "not compared"), "
+                    + "median of \(floorReadings.values.count) readings \(floorReadings.median.map { String(format: "%.3f", $0) } ?? "none"), "
                     + "frame corrected \(correctionInForce))")
             }
             if comeBackRoomID != nil, comeBackMeasures.placingOpenedAfterSeconds == nil, let started = comeBackFirstStartedAt {
@@ -826,6 +841,9 @@ final class ARSessionManager {
         positionCheckSequenceRuns = false
         settling = PoseSettling()
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
+        floorReadings = FloorReadings()
+        frameAlignment = nil
+        comeBackMatchSettling = RoomMatchSettling()
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
         comeBackFoundAfterSeconds = nil
         cornersSetTheRoomSinceComeBackSeconds = nil
@@ -871,6 +889,16 @@ final class ARSessionManager {
         comeBackMeasures.decided(decision)
     }
 
+    /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
+    func frameWasLinedUp(_ record: FrameAlignmentRecord) {
+        frameAlignment = record
+        let locale = Locale(identifier: "en_US_POSIX")
+        func number(_ value: Double?) -> String { value.map { String(format: "%.3f", locale: locale, $0) } ?? "none" }
+        AppLog.record("ar", "frame alignment for what is placed now: correction=\(record.correction.rawValue) shift=\(number(record.shiftMeters)) m "
+            + "turn=\(number(record.turnDegrees)) degrees residual=\(number(record.residualMeters)) m "
+            + "evidence=\(record.evidence?.rawValue ?? "none") reason=\(record.reason ?? "none")")
+    }
+
     /// Seconds since the session was started from the map, nil without a visit.
     var comeBackSeconds: TimeInterval? {
         comeBackStartedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
@@ -903,6 +931,8 @@ final class ARSessionManager {
         positionCheckSequenceRuns = false
         settling = PoseSettling()
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
+        floorReadings = FloorReadings()
+        frameAlignment = nil
         keptWorldMap = record
         worldMapWatch?.cancel()
         worldMapWatch = nil
@@ -975,7 +1005,11 @@ final class ARSessionManager {
             comeBackMarkerSeen = true
             AppLog.record("ar", ComeBackRecordLines.markerSeen(byCorners: isLiningUpByCorners, seconds: seconds) + ", tracking \(tracking.rawValue)")
         }
-        guard let marker, RoomFinding.isMatched(tracking: tracking, markerSeen: true) else { return }
+        // Task 118 (the alignment audit's S7): found once ARKit has held the match for a moment without a camera jump.
+        let jumped = cameraJumpedSinceTheComeBackLooked
+        cameraJumpedSinceTheComeBackLooked = false
+        let isMatched = marker != nil && RoomFinding.isMatched(tracking: tracking, markerSeen: true)
+        guard comeBackMatchSettling.observe(isMatched: isMatched, cameraJumped: jumped, at: frame.timestamp), let marker else { return }
         comeBackFoundAfterSeconds = seconds
         let sinceTheComeBackBegan = comeBackFirstStartedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
         let byCorners = isLiningUpByCorners
@@ -1674,6 +1708,7 @@ final class ARSessionManager {
         guard let frame = currentFrameWhileRunning else { return }
         guard let jump = jumpDetector.observe(pose: frame.camera.transform, frameTime: frame.timestamp) else { return }
         cameraJumpedSinceLastReading = true
+        cameraJumpedSinceTheComeBackLooked = true
         settling.disturbed(at: ProcessInfo.processInfo.systemUptime)
         AppLog.record("ar", "camera jump: moved \(jump.movedMeters) m and turned \(jump.turnedDegrees) degrees "
             + "in \(jump.seconds) s between two frames, limit passed: \(jump.exceeded.rawValue) \(sessionDescription)")
