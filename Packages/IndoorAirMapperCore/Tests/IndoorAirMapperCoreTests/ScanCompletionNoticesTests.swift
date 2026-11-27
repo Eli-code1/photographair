@@ -130,9 +130,10 @@ final class ScanCompletionNoticesTests: XCTestCase {
     func testTheTextsOfTheCheck() {
         XCTAssertEqual(
             ScanRules.alignmentSuspectMessage,
-            "Scan the room again, slowly, for at least 15 seconds. "
-                + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot. "
-                + "If a new scan is cancelled or fails, this one comes back."
+            "Scan the room again, slowly, for at least 15 seconds: "
+                + "the room model may not line up with what the camera sees, so things placed now could land in the wrong spot. "
+                + "The new scan takes this one's place once it's saved, and a room with things already placed offers "
+                + "Scan as New Room instead, so nothing is lost."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.suspect, reason: .floorHeightDoesNotMatch, floorOffset: 0.46)),

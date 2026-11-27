@@ -545,7 +545,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanSeriousFinding: return [ScanRules.alignmentSuspectMessage]
         case .scanNotChecked:
             return [ScanRules.alignmentUncheckedMessage(reason: nil), ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld)]
-        case .scanSmallFinding: return ScanFinding.allCases.compactMap(ScanRules.note(for:))
+        case .scanSmallFinding: return ScanFinding.allCases.compactMap(ScanRules.note(for:)) + [ScanRules.clutteredWallsNote(count: 2)]
         case .scanPositionNotConfirmed: return [ScanRules.completionMessageWhilePositionIsNotConfirmed]
         case .scanCheckingPosition: return [ScanRules.completionMessageWhileCheckingPosition]
         case .scanPlacingIsOver: return [ScanRules.completionMessageWhenPlacingIsOver]

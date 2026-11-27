@@ -265,9 +265,11 @@ public enum ScanRules {
 
     // Every text below says in its first sentence what to do. What happened comes after it.
 
-    public static let alignmentSuspectMessage = "Scan the room again, slowly, for at least 15 seconds. "
-        + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot. "
-        + "If a new scan is cancelled or fails, this one comes back."
+    /// Task 125: it says what Scan Again does with this scan and with what is placed.
+    public static let alignmentSuspectMessage = "Scan the room again, slowly, for at least 15 seconds: "
+        + "the room model may not line up with what the camera sees, so things placed now could land in the wrong spot. "
+        + "The new scan takes this one's place once it's saved, and a room with things already placed offers "
+        + "Scan as New Room instead, so nothing is lost."
 
     /// The first button is "Continue" for a scan that could not be checked.
     private static let continueFirst = "Continue, then check the positions in Review in 3D. "

@@ -327,6 +327,22 @@ final class FurnishedRoomScanTests: XCTestCase {
         XCTAssertEqual(result.clutteredDirections.map { Int($0.facingDegrees.rounded()) }.sorted(), [3, 183])
     }
 
+    func testTheBedroomsLineUnderMoreSaysTwoWalls() throws {
+        let result = try check(build101Beide)
+        let notices = ScanCompletionNotices.of(
+            choiceError: nil, verdict: result.verdict, notChecked: nil, result: result, positionIsConfirmed: true, warnings: []
+        )
+        XCTAssertNil(notices.headline)
+        XCTAssertEqual(notices.more.map(\.text), [ScanRules.clutteredWallsNote(count: 2)])
+        XCTAssertEqual(
+            ScanRules.clutteredWallsNote(count: 2),
+            "Two walls couldn't be read well (glass, slats, or things in front of them, probably). It doesn't change the result."
+        )
+        XCTAssertEqual(ScanRules.clutteredWallsNote(count: 1), ScanRules.clutteredWallNote)
+        let tester = try check(build101Tester)
+        XCTAssertEqual(ScanRules.note(for: .clutteredWall, of: tester), ScanRules.clutteredWallNote)
+    }
+
     func testTheOtherScansOfBuilds98To101ReadAsBefore() throws {
         let clean = try check(build98Clean)
         XCTAssertEqual(clean.verdict, .aligned)
