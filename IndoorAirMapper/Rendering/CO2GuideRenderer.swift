@@ -32,6 +32,8 @@ final class CO2GuideRenderer {
     static let ghostName = "co2Guide-ghost"
     static let hiddenChevronsName = "co2Guide-chevrons-hidden"
     static let standMarkName = "co2Guide-standHere"
+    /// Review S2 of task 119: the chevrons of the last step, past where to stand, drawn over real things.
+    static let stepChevronsName = "co2Guide-chevrons-step"
     /// Task 116: the faint copy of the strip that real things don't hide (task 119: the package's number).
     static let hiddenStripOpacity: Float = GuideStrip.faintOpacity
 
@@ -43,12 +45,20 @@ final class CO2GuideRenderer {
         entity.components.set(ModelSortGroupComponent(group: tableSortGroup, order: order.rawValue))
     }
 
+    /// Review m4 of task 119: one fixed order on the floor too: the stand-here mark, the chevrons, the last step's
+    /// chevrons, the faint copy.
+    static let floorSortGroup = ModelSortGroup(depthPass: nil)
+    enum FloorOrder: Int32 { case standMark = 0, chevrons, stepChevrons, faint }
+
     private var root: Entity?
     /// The chevrons of the current route and their faint copy, each a container of whole chevrons.
     private var chevrons: Entity?
     private var hiddenChevrons: Entity?
+    private var stepChevrons: Entity?
     /// Task 119 (audit S4): the containers of an old route, fading out.
-    private var leaving: [(main: Entity, faint: Entity, opacity: Float)] = []
+    private var leaving: [(entities: [Entity], opacity: Float)] = []
+    /// Review m2 of task 119: the faint copy's end glides as the start does.
+    private var shownFaintEnd: Float?
     private var trail: GuideChevronTrail?
     private var drawnRevision = -1
     private var stripFade: Float = 0
@@ -152,6 +162,8 @@ final class CO2GuideRenderer {
     private func resetPieces() {
         chevrons = nil
         hiddenChevrons = nil
+        stepChevrons = nil
+        shownFaintEnd = nil
         leaving = []
         trail = nil
         drawnRevision = -1
@@ -183,22 +195,22 @@ final class CO2GuideRenderer {
 
     private func syncStrip(_ guide: CO2GuideModel, under root: Entity, now: TimeInterval, elapsed: TimeInterval, reduceMotion: Bool, extra: Float) {
         let strip = guide.strip
-        logStrip(strip, now: now)
         // A new route: the old chevrons stay where they are and fade out while the new ones fade in (audit S4).
         if guide.wayRevision != drawnRevision {
             drawnRevision = guide.wayRevision
-            if let chevrons, let hiddenChevrons, stripFade > 0.01 {
-                chevrons.name = Self.chevronsName + "-leaving"
-                hiddenChevrons.name = Self.hiddenChevronsName + "-leaving"
-                leaving.append((chevrons, hiddenChevrons, stripFade))
+            let old = [chevrons, stepChevrons, hiddenChevrons].compactMap { $0 }
+            if stripFade > 0.01, !old.isEmpty {
+                for entity in old { entity.name += "-leaving" }
+                leaving.append((old, stripFade))
             } else {
-                chevrons?.removeFromParent()
-                hiddenChevrons?.removeFromParent()
+                for entity in old { entity.removeFromParent() }
             }
             chevrons = nil
+            stepChevrons = nil
             hiddenChevrons = nil
             stripFade = 0
             shownStart = nil
+            shownFaintEnd = nil
             trail = guide.stripPoints.map { GuideChevronTrail(points: $0, floorY: 0) }
         }
         // Audit S2: the floor glides to a new reading instead of the strip being made again.
@@ -207,39 +219,59 @@ final class CO2GuideRenderer {
         }
         let y = floorY ?? 0
         let chevrons = ensureContainer(&self.chevrons, named: Self.chevronsName, under: root)
+        let stepChevrons = ensureContainer(&self.stepChevrons, named: Self.stepChevronsName, under: root)
         let hiddenChevrons = ensureContainer(&self.hiddenChevrons, named: Self.hiddenChevronsName, under: root)
-        chevrons.position.y = y
-        hiddenChevrons.position.y = y
+        for container in [chevrons, stepChevrons, hiddenChevrons] { container.position.y = y }
         for index in leaving.indices.reversed() {
             leaving[index].opacity = GuideEase.fade(leaving[index].opacity, toward: 0, elapsed: elapsed, reduceMotion: reduceMotion)
             guard leaving[index].opacity > 0.001 else {
-                leaving[index].main.removeFromParent()
-                leaving[index].faint.removeFromParent()
+                for entity in leaving[index].entities { entity.removeFromParent() }
                 leaving.remove(at: index)
                 continue
             }
-            leaving[index].main.components.set(OpacityComponent(opacity: leaving[index].opacity))
-            leaving[index].faint.components.set(OpacityComponent(opacity: leaving[index].opacity))
+            for entity in leaving[index].entities { entity.components.set(OpacityComponent(opacity: leaving[index].opacity)) }
         }
         let shown = strip.hiddenBecause == nil && trail != nil && !guide.isPlaced
         stripFade = GuideEase.fade(stripFade, toward: shown ? 1 : 0, elapsed: elapsed, reduceMotion: reduceMotion)
         guard let trail, stripFade > 0.001 else {
-            chevrons.isEnabled = false
-            hiddenChevrons.isEnabled = false
+            for container in [chevrons, stepChevrons, hiddenChevrons] { container.isEnabled = false }
             syncStandMark(guide, strip: strip, shown: false, under: root, elapsed: elapsed, reduceMotion: reduceMotion, extra: extra)
+            logStrip(strip, now: now)
             return
         }
-        chevrons.isEnabled = true
-        hiddenChevrons.isEnabled = true
-        // Audit M1: the start glides with the person, so a chevron at it fades rather than pops.
-        if shown { shownStart = GuideChevronTrail.followedStart(shown: shownStart, target: strip.startMeters, elapsed: elapsed) }
+        for container in [chevrons, stepChevrons, hiddenChevrons] { container.isEnabled = true }
+        // Audit M1: the start glides with the person, so a chevron at it fades rather than pops (review m1: both ways).
+        if shown {
+            shownStart = GuideChevronTrail.followedStart(shown: shownStart, target: strip.startMeters, elapsed: elapsed)
+            // Review m2: the faint copy's end glides too.
+            shownFaintEnd = GuideChevronTrail.followedStart(shown: shownFaintEnd, target: strip.faintEndMeters, elapsed: elapsed)
+        }
         let start = shownStart ?? strip.startMeters
+        let faintEnd = shownFaintEnd ?? strip.faintEndMeters
+        // Review m3: at most `maximumChevrons` from the start, the cut inside the trail's own fade.
+        let end = min(strip.endMeters, start + Float(Self.maximumChevrons) * GuideRibbon.periodMeters)
         let seconds: Double? = reduceMotion ? nil : now - (startedAt ?? now)
-        let main = trail.chevrons(fromMeters: start, toMeters: strip.endMeters, atSeconds: seconds)
-        let faint = trail.chevrons(fromMeters: start, toMeters: strip.faintEndMeters, atSeconds: seconds)
-        Self.place(main, in: chevrons, opacity: min(1, strip.opacity + extra) * stripFade, overRealThings: false)
-        Self.place(faint, in: hiddenChevrons, opacity: min(1, strip.faintOpacity + extra / 2) * stripFade, overRealThings: true)
+        let all = trail.chevrons(fromMeters: start, toMeters: end, atSeconds: seconds)
+        // Review S2: the last step past where to stand (checked clear of furniture and walls) is drawn over real
+        // things at full strength, so the table's live mesh or a threshold never cuts the last chevrons in two; it has
+        // no faint copy.
+        let stepFrom = guide.standHereMeters ?? .infinity
+        let main = all.filter { $0.fromMeters < stepFrom }
+        let step = all.filter { $0.fromMeters >= stepFrom }
+        let faint = trail.chevrons(fromMeters: start, toMeters: min(faintEnd, end), atSeconds: seconds).filter { $0.fromMeters < stepFrom }
+        let mainOpacity = min(1, strip.opacity + extra) * stripFade
+        let faintOpacity = min(1, strip.faintOpacity + extra / 2) * stripFade
+        Self.place(main, in: chevrons, opacity: mainOpacity, overRealThings: false, order: .chevrons)
+        Self.place(step, in: stepChevrons, opacity: mainOpacity, overRealThings: true, order: .stepChevrons)
+        Self.place(faint, in: hiddenChevrons, opacity: faintOpacity, overRealThings: true, order: .faint)
         syncStandMark(guide, strip: strip, shown: shown, under: root, elapsed: elapsed, reduceMotion: reduceMotion, extra: extra)
+        // Review m7: the recorder says what is drawn: the glided start and faint end, the drawn strength.
+        var drawn = strip
+        drawn.startMeters = start
+        drawn.faintEndMeters = faintEnd
+        drawn.opacity = mainOpacity
+        drawn.faintOpacity = faintOpacity
+        logStrip(drawn, now: now)
     }
 
     private func ensureContainer(_ slot: inout Entity?, named name: String, under root: Entity) -> Entity {
@@ -254,11 +286,13 @@ final class CO2GuideRenderer {
 
     /// Task 119: the whole chevrons as drawn, one small entity each, made as needed and kept for the visit; each frame
     /// only their place, turn and strength change. Used by the camera screen and the harness alike.
-    static func place(_ chevrons: [GuideChevronTrail.Chevron], in container: Entity, opacity: Float, overRealThings: Bool) {
+    static func place(_ chevrons: [GuideChevronTrail.Chevron], in container: Entity, opacity: Float, overRealThings: Bool,
+                      order: FloorOrder) {
         guard let mesh = chevronMesh, let texture = chevronTexture else { return }
         var pieces = container.children.compactMap { $0 as? ModelEntity }
         while pieces.count < min(chevrons.count, maximumChevrons) {
             let made = ModelEntity(mesh: mesh, materials: [chevronMaterial(texture, overRealThings: overRealThings)])
+            made.components.set(ModelSortGroupComponent(group: floorSortGroup, order: order.rawValue))
             container.addChild(made)
             pieces.append(made)
         }
@@ -312,6 +346,7 @@ final class CO2GuideRenderer {
         let size = GuideStandMark.diameterMeters
         let mark = ModelEntity(mesh: .generatePlane(width: size, depth: size), materials: [material])
         mark.name = standMarkName
+        mark.components.set(ModelSortGroupComponent(group: floorSortGroup, order: FloorOrder.standMark.rawValue))
         return mark
     }
 

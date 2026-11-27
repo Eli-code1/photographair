@@ -67,6 +67,12 @@ final class CO2GuideModel {
         guard let way, let stripPoints, stripPoints.count > way.points.count, strip.hiddenBecause == nil else { return nil }
         return way.points.last
     }
+    /// Review S2 of task 119: how far along the drawn way the route ends (where to stand); the last step past it is
+    /// drawn over real things. Nil without a step on to the table.
+    var standHereMeters: Float? {
+        guard let way, let stripPoints, stripPoints.count > way.points.count, let end = way.points.last, let roundedWay else { return nil }
+        return roundedWay.progress(of: end).meters
+    }
     /// Task 119 (audit S4): the strip of the last route stays drawn while the new one is looked for (another spot, a
     /// new target), and the first search replaces it.
     @ObservationIgnored private var stripIsFromTheLastRoute = false
@@ -75,8 +81,8 @@ final class CO2GuideModel {
     @ObservationIgnored private var floorReadIndex = 0
     /// Task 119 (audit S7): the sensor stands where the aim meets a surface, so the aim marker steps back to a small dot.
     private(set) var sensorStandsAtTheAim = false
-    /// Task 119 (audit m9): VoiceOver hears "Good spot" once, paced, when the aim first lands on the green.
-    @ObservationIgnored private var goodPacing = SpokenLinePacing()
+    /// Task 119 (audit m9, review m6): VoiceOver hears "Good spot" each time the aim lands on the green again, paced.
+    @ObservationIgnored private var goodLine = GuideGoodSpotLine()
     /// Review S7 of task 116: how far along the rounded way the faint copy of the strip is drawn, the part in the
     /// person's own space (up to the next wall or doorway).
     @ObservationIgnored private(set) var ownSpaceEndMeters: Float = 0
@@ -296,11 +302,10 @@ final class CO2GuideModel {
         if newStage != before {
             stage = newStage
             AppLog.record("sensor", "co2 guide phase \(before.rawValue) to \(newStage.rawValue) distance=\(String(format: "%.2f", distance))")
-            if newStage == .onGreen {
-                PlacementFeel.shared.light()
-                announceGoodSpot()
-            }
+            if newStage == .onGreen { PlacementFeel.shared.light() }
         }
+        // Review m6 of task 119: "Good spot" each time the green is reached again, at most once every few seconds.
+        if goodLine.update(onGreen: stage == .onGreen, now: now) { announceGoodSpot() }
         giveUpASpotWithNoRoom(camera: camera, now: now)
         updateWay(person: person, now: now)
         updateStrip()
@@ -358,7 +363,8 @@ final class CO2GuideModel {
         // Review S2: on the rounded way the strip is drawn along. Review S7: the faint strip's own space.
         // Audit m10: near where the person was on it, so a way that loops near itself doesn't make the start jump.
         if let roundedWay, !stripIsFromTheLastRoute { progressMeters = roundedWay.progress(of: person, near: progressMeters).meters }
-        if let stripPoints { ownSpaceEndMeters = guide.ownSpaceMeters(along: stripPoints, from: person) }
+        // Review m2 of task 119: from the person's place on the way as kept here (near where they were).
+        if let stripPoints { ownSpaceEndMeters = guide.ownSpaceMeters(along: stripPoints, from: person, progressMeters: progressMeters) }
         // Task 116: only once the person has left the way (`CO2GuideConstants.routeLeaveMeters`) or it is blocked.
         guard waySearch.shouldSearch(person: person, way: way, wayIsOpen: wayIsOpen, now: now) else { return }
         waySearch.started(from: person, at: now)
@@ -415,8 +421,9 @@ final class CO2GuideModel {
 
     /// Task 119: what the strip draws now, from the person's place on it; the phase changes nothing.
     private func updateStrip() {
+        // Review S3: with the last look's state, for the hysteresis at the strip's end.
         strip = GuideStrip.state(routeMeters: stripPoints == nil ? nil : stripPathMeters, progressMeters: progressMeters,
-                                 ownSpaceEndMeters: ownSpaceEndMeters, stage: stage, hasSpot: target != nil, isPlaced: isPlaced)
+                                 ownSpaceEndMeters: ownSpaceEndMeters, stage: stage, hasSpot: target != nil, isPlaced: isPlaced, last: strip)
     }
 
     // MARK: - The real floor (review M1)
@@ -496,9 +503,6 @@ final class CO2GuideModel {
     /// hears what the check mark shows.
     private func announceGoodSpot() {
         guard UIAccessibility.isVoiceOverRunning else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        guard let wait = goodPacing.wait(before: SensorSpotText.good, at: now), wait == 0 else { return }
-        goodPacing.spoke(SensorSpotText.good, at: now)
         UIAccessibility.post(notification: .announcement, argument: SensorSpotText.good)
     }
 

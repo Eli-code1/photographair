@@ -211,11 +211,18 @@ struct CO2GuideHarnessSceneView: View {
             main.name = CO2GuideRenderer.chevronsName
             let faint = Entity()
             faint.name = CO2GuideRenderer.hiddenChevronsName
+            let step = Entity()
+            step.name = CO2GuideRenderer.stepChevronsName
             if state.hiddenBecause == nil {
-                CO2GuideRenderer.place(trail.chevrons(fromMeters: state.startMeters, toMeters: state.endMeters, atSeconds: seconds),
-                                       in: main, opacity: state.opacity, overRealThings: false)
-                CO2GuideRenderer.place(trail.chevrons(fromMeters: state.startMeters, toMeters: state.faintEndMeters, atSeconds: seconds),
-                                       in: faint, opacity: state.faintOpacity, overRealThings: true)
+                // Review S2: the last step past where to stand over real things, as the camera screen draws it.
+                let stepFrom = room.way.flatMap { way in way.points.last.map { SensorSpotWay(points: trail.points, chevrons: []).progress(of: $0).meters } }
+                    .flatMap { room.stripPoints.count > (room.way?.points.count ?? 0) ? $0 : nil } ?? .infinity
+                let all = trail.chevrons(fromMeters: state.startMeters, toMeters: state.endMeters, atSeconds: seconds)
+                CO2GuideRenderer.place(all.filter { $0.fromMeters < stepFrom }, in: main, opacity: state.opacity, overRealThings: false, order: .chevrons)
+                CO2GuideRenderer.place(all.filter { $0.fromMeters >= stepFrom }, in: step, opacity: state.opacity, overRealThings: true, order: .stepChevrons)
+                CO2GuideRenderer.place(trail.chevrons(fromMeters: state.startMeters, toMeters: state.faintEndMeters, atSeconds: seconds)
+                                        .filter { $0.fromMeters < stepFrom },
+                                       in: faint, opacity: state.faintOpacity, overRealThings: true, order: .faint)
                 // Audit S1: where to stand, at the route's end.
                 if let end = room.way?.points.last, room.stripPoints.count > (room.way?.points.count ?? 0) {
                     let mark = CO2GuideRenderer.makeStandMark()
@@ -225,6 +232,7 @@ struct CO2GuideHarnessSceneView: View {
                 }
             }
             world.addChild(main)
+            world.addChild(step)
             world.addChild(faint)
         }
         // The sensor at the spot, or off the green by the desk's edge, its screen toward the person.

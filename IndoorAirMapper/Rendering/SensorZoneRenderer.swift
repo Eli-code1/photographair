@@ -191,7 +191,11 @@ enum SensorZoneRenderer {
     }
 
     private static func material(opacity: Float) -> UnlitMaterial {
-        RenderStyle.unlit(RenderStyle.sensorSpot, opacity: opacity)
+        var material = RenderStyle.unlit(RenderStyle.sensorSpot, opacity: opacity)
+        // Review S1 of task 119: in the table's fixed draw order, so it needs no depth of its own, and the ring, the glow
+        // and the shadow are never notched where they cross it.
+        material.writesDepth = false
+        return material
     }
 
     /// Task b96: the dark green, tinting the dash picture; its clear gaps stay clear (as the object icons' symbols
@@ -201,6 +205,8 @@ enum SensorZoneRenderer {
         // Task 119 (audit S5): with mipmaps and a little anisotropy, so the dashes stay calm across a room.
         material.color = .init(tint: RenderStyle.sensorSpotOutline, texture: .init(dashes, sampler: CO2GuideRenderer.smoothSampler(repeating: true)))
         material.blending = .transparent(opacity: .init(floatLiteral: opacity))
+        // Review S1 of task 119: the dashes and their clear gaps don't notch what lies over them.
+        material.writesDepth = false
         return material
     }
 
