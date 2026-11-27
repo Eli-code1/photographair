@@ -59,6 +59,8 @@ final class CO2GuideRenderer {
     private var leaving: [(entities: [Entity], opacity: Float)] = []
     /// Review m2 of task 119: the faint copy's end glides as the start does.
     private var shownFaintEnd: Float?
+    /// Second review S4 of task 119: the strength last shown, so a hiding strip fades from it.
+    private var lastShownStrength: (opacity: Float, faint: Float)?
     private var trail: GuideChevronTrail?
     private var drawnRevision = -1
     private var stripFade: Float = 0
@@ -164,6 +166,7 @@ final class CO2GuideRenderer {
         hiddenChevrons = nil
         stepChevrons = nil
         shownFaintEnd = nil
+        lastShownStrength = nil
         leaving = []
         trail = nil
         drawnRevision = -1
@@ -243,8 +246,9 @@ final class CO2GuideRenderer {
         // Audit M1: the start glides with the person, so a chevron at it fades rather than pops (review m1: both ways).
         if shown {
             shownStart = GuideChevronTrail.followedStart(shown: shownStart, target: strip.startMeters, elapsed: elapsed)
-            // Review m2: the faint copy's end glides too.
-            shownFaintEnd = GuideChevronTrail.followedStart(shown: shownFaintEnd, target: strip.faintEndMeters, elapsed: elapsed)
+            // Review m2: the faint copy's end glides too; second review S2: forward only, back at once.
+            shownFaintEnd = GuideChevronTrail.followedFaintEnd(shown: shownFaintEnd, target: strip.faintEndMeters, elapsed: elapsed)
+            lastShownStrength = (strip.opacity, strip.faintOpacity)
         }
         let start = shownStart ?? strip.startMeters
         let faintEnd = shownFaintEnd ?? strip.faintEndMeters
@@ -254,23 +258,30 @@ final class CO2GuideRenderer {
         let all = trail.chevrons(fromMeters: start, toMeters: end, atSeconds: seconds)
         // Review S2: the last step past where to stand (checked clear of furniture and walls) is drawn over real
         // things at full strength, so the table's live mesh or a threshold never cuts the last chevrons in two; it has
-        // no faint copy.
-        let stepFrom = guide.standHereMeters ?? .infinity
+        // no faint copy. Second review M1: only while the person can see it (in their own space, within 2 m of where
+        // to stand); otherwise real things hide it like the rest.
+        let stepOverRealThings = GuideStrip.drawsTheStepOverRealThings(strip, personToStandMeters: guide.personToStandMeters)
+        let stepFrom = stepOverRealThings ? guide.standHereMeters ?? .infinity : .infinity
         let main = all.filter { $0.fromMeters < stepFrom }
         let step = all.filter { $0.fromMeters >= stepFrom }
         let faint = trail.chevrons(fromMeters: start, toMeters: min(faintEnd, end), atSeconds: seconds).filter { $0.fromMeters < stepFrom }
-        let mainOpacity = min(1, strip.opacity + extra) * stripFade
-        let faintOpacity = min(1, strip.faintOpacity + extra / 2) * stripFade
+        // Second review S4: while it fades out after hiding, from the strength last shown.
+        let strength = GuideStrip.drawnStrength(strip, lastShown: lastShownStrength)
+        let fullOpacity = min(1, strength.opacity + extra)
+        let fullFaint = min(1, strength.faint + extra / 2)
+        let mainOpacity = fullOpacity * stripFade
+        let faintOpacity = fullFaint * stripFade
         Self.place(main, in: chevrons, opacity: mainOpacity, overRealThings: false, order: .chevrons)
         Self.place(step, in: stepChevrons, opacity: mainOpacity, overRealThings: true, order: .stepChevrons)
         Self.place(faint, in: hiddenChevrons, opacity: faintOpacity, overRealThings: true, order: .faint)
         syncStandMark(guide, strip: strip, shown: shown, under: root, elapsed: elapsed, reduceMotion: reduceMotion, extra: extra)
-        // Review m7: the recorder says what is drawn: the glided start and faint end, the drawn strength.
+        // Review m7: the recorder says what is drawn: the glided start and faint end, the drawn strength (second review
+        // S3: without the fade, so a fade in or out writes no line a frame).
         var drawn = strip
         drawn.startMeters = start
         drawn.faintEndMeters = faintEnd
-        drawn.opacity = mainOpacity
-        drawn.faintOpacity = faintOpacity
+        drawn.opacity = strip.hiddenBecause == nil ? fullOpacity : 0
+        drawn.faintOpacity = strip.hiddenBecause == nil ? fullFaint : 0
         logStrip(drawn, now: now)
     }
 

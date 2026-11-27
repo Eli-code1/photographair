@@ -67,6 +67,11 @@ final class CO2GuideModel {
         guard let way, let stripPoints, stripPoints.count > way.points.count, strip.hiddenBecause == nil else { return nil }
         return way.points.last
     }
+    /// Second review M1 of task 119: how far the person is from where to stand, seen from above.
+    var personToStandMeters: Float? {
+        guard let standHere, let lastPerson else { return nil }
+        return simd_distance(SIMD2(standHere.x, standHere.z), SIMD2(lastPerson.x, lastPerson.z))
+    }
     /// Review S2 of task 119: how far along the drawn way the route ends (where to stand); the last step past it is
     /// drawn over real things. Nil without a step on to the table.
     var standHereMeters: Float? {
@@ -344,7 +349,13 @@ final class CO2GuideModel {
                                        spotIsBehindAWall: behindAWall, lastBehindTurn: turnCue?.behindTurn,
                                        stripIsInSight: { [guide] point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom,
                                        coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom)
-        let rounded = turnCueTiming.update(made, now: now).map { cue in
+        // Second review m1: during the hold the cue is worked out for the held kind, so its words and direction agree.
+        let rounded = turnCueTiming.update(made, now: now, heldKind: { [guide, spotOnTheTop, turnCue] kind in
+            CO2GuideTurnCue.cue(camera: camera, strip: line, spot: spotOnTheTop, isClose: false, spotIsBehindAWall: behindAWall,
+                                lastBehindTurn: turnCue?.behindTurn,
+                                stripIsInSight: { point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom,
+                                coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom, kind: kind)
+        }).map { cue in
             CO2GuideTurnCue.Cue(kind: cue.kind, pointer: EdgePointer.Pointer(position: cue.pointer.position.rounded(.toNearestOrEven),
                                                                              angle: (cue.pointer.angle / 0.05).rounded() * 0.05, side: cue.pointer.side),
                                 behindTurn: cue.behindTurn)
@@ -564,7 +575,9 @@ final class CO2GuideModel {
             let fit = SensorGhost.fit(at: judged, in: spots)
             let fits = fit?.fits == true || (target.isMarkedSpot && spots.fallback?.contains(judged) == true)
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: hit.position, to: person), alongX: fit?.alongX ?? target.alongX)
-            ghost = Ghost(position: hit.position, facing: facing, look: fits ? .green : .grey)
+            // Second review m2 of task 119: over a top drawn on its box, the ghost stands where it is judged (on the
+            // box's green), as Place Here stores it there.
+            ghost = Ghost(position: judged, facing: facing, look: fits ? .green : .grey)
         case .atTheSpot:
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: target.position, to: person), alongX: target.alongX)
             // Review m5 of task 108: grey, like the ghost off the green, until the top's green shows.
