@@ -313,13 +313,14 @@ public extension ScanRules {
     static let clutteredWallNote = "One wall couldn't be read well (glass, slats, or things in front of it, probably). "
         + "It doesn't change the result."
 
-    /// Task 125: the same line for the number of walls the check excused, so it never says
-    /// "One wall" for two.
+    /// Task 125: the same line when the check excused walls on more than one side (a direction of
+    /// walls can be more than one wall, so it counts sides). At most three: one pair of facing
+    /// sides and one more side.
     static func clutteredWallsNote(count: Int) -> String {
         guard count > 1 else { return clutteredWallNote }
-        let words = [2: "Two", 3: "Three", 4: "Four"]
-        return "\(words[count] ?? String(count)) walls couldn't be read well (glass, slats, or things in front of them, probably). "
-            + "It doesn't change the result."
+        let words = [2: "two", 3: "three", 4: "four"]
+        return "Walls on \(words[count] ?? String(count)) sides couldn't be read well (glass, slats, or things in front of them, "
+            + "probably). It doesn't change the result."
     }
 
     /// The line under "More" for a small finding of this result, with the number of walls the
