@@ -99,7 +99,10 @@ final class ScanAlignmentCheckTests: XCTestCase {
         let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
 
         XCTAssertEqual(result.verdict, .suspect)
-        XCTAssertEqual(result.sampleCount, samples.count)
+        // Task 125: a sample that misses its wall and lies in the box of furniture of the room
+        // model is left out. Of the turned samples 2 of 160 land in the demo room's furniture.
+        XCTAssertEqual(result.sampleCount + result.furnitureSampleCount, samples.count)
+        XCTAssertLessThanOrEqual(result.furnitureSampleCount, 2)
         XCTAssertLessThan(Double(result.agreeingCount), Double(result.sampleCount) * ScanAlignmentConstants.minimumAgreeingFraction)
         XCTAssertGreaterThan(result.medianDistanceMeters ?? 0, ScanAlignmentConstants.toleranceMeters)
     }
@@ -127,7 +130,9 @@ final class ScanAlignmentCheckTests: XCTestCase {
         let result = ScanAlignmentCheck.evaluate(samples: floor + walls, geometry: geometry)
 
         XCTAssertEqual(result.verdict, .suspect)
-        XCTAssertEqual(result.sampleCount, walls.count)
+        // Task 125: the few that land in the furniture of the room model are left out.
+        XCTAssertEqual(result.sampleCount + result.furnitureSampleCount, walls.count)
+        XCTAssertLessThanOrEqual(result.furnitureSampleCount, 2)
         XCTAssertEqual(result.floorSampleCount, floor.count)
     }
 

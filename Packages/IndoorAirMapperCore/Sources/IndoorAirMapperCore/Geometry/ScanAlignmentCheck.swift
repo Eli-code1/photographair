@@ -74,6 +74,15 @@ public enum ScanAlignmentConstants {
     /// walls behind it, all of it beyond the tolerance. A quarter, a judgment, as the least
     /// share on a cluttered wall.
     public static let largestShareBehindOfAClutteredWall: Double = 0.25
+    /// Task 125: a wall sample that misses its wall and lies in the box of a piece of furniture
+    /// of the room model, grown by this much to the sides and below, or up to
+    /// `furnitureHeadroomMeters` above its top, lies on or in that furniture and counts neither
+    /// for nor against the wall. The margin is the tolerance of a sample on a side of furniture.
+    public static let furnitureBoxMarginMeters: Float = 0.10
+    /// Pillows and a headboard over a bed, what stands on a desk or a cabinet. A judgment: a
+    /// little of a wall right over the furniture is left out with them when the room model is
+    /// off, and the rest of that wall still shows it.
+    public static let furnitureHeadroomMeters: Float = 0.30
     /// A wall sample whose ray meets the wall inside a door, a window, or an opening of the
     /// room model, or within this margin of one, says nothing about the wall and is left out.
     /// A door can sit back in its frame, stand open, or be glass. In the owner's room "Huddle"
@@ -1389,6 +1398,7 @@ public enum ScanAlignmentCheck {
         let normalLimit = ScanAlignmentConstants.parallelNormalLimitDegrees
         let sameDirection = Double(normalLimit) / 2
 
+        let boxes = furnitureBoxes(of: geometry)
         var compared: [(distance: Double, weight: Double)] = []
         var directions: [WallDirection] = []
         var onFurniture = 0.0
@@ -1403,14 +1413,22 @@ public enum ScanAlignmentCheck {
                 onFurniture += weight
                 continue
             }
+            let nearestWall = RoomModelPlanes.nearest(to: sample.position, facing: normal, among: walls, normalLimitDegrees: normalLimit)
+            // Task 125: what misses its wall and lies on or in a piece of furniture of the room
+            // model (pillows, a headboard, what stands on a desk, the inside of a shelf) is no
+            // evidence against the wall either. What lies on its wall counts as before.
+            if let nearestWall, nearestWall.distance.isFinite, nearestWall.distance > tolerance,
+               boxes.contains(where: { $0.holds(sample.position) }) {
+                onFurniture += weight
+                continue
+            }
             let way = RoomModelPlanes.facingDegrees(of: normal)
             if let known = facings.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, way) <= sameDirection }) {
                 facings[known].count += 1
             } else {
                 facings.append((way, 1))
             }
-            guard let wall = RoomModelPlanes.nearest(to: sample.position, facing: normal, among: walls, normalLimitDegrees: normalLimit),
-                  wall.distance.isFinite else {
+            guard let wall = nearestWall, wall.distance.isFinite else {
                 facingNoWall += weight
                 facingNoWallCount += 1
                 continue

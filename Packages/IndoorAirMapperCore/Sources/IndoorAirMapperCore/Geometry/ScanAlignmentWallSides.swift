@@ -227,6 +227,41 @@ extension ScanAlignmentCheck {
             .min { RoomModelPlanes.degreesBetween($0.facingDegrees, across) < RoomModelPlanes.degreesBetween($1.facingDegrees, across) }
     }
 
+    /// Task 125: the box of a piece of furniture of the room model, upright, for leaving out of
+    /// the wall test what lies on or in it.
+    struct FurnitureBox {
+        var center: SIMD3<Float>
+        /// Unit, horizontal, along the box's width and depth.
+        var width: SIMD3<Float>
+        var depth: SIMD3<Float>
+        var half: SIMD3<Float>
+
+        /// True when the point lies in the box grown by `furnitureBoxMarginMeters` to the sides
+        /// and below, and by `furnitureHeadroomMeters` above.
+        func holds(_ point: SIMD3<Float>) -> Bool {
+            let offset = point - center
+            let margin = ScanAlignmentConstants.furnitureBoxMarginMeters
+            return abs(simd_dot(offset, width)) <= half.x + margin
+                && abs(simd_dot(offset, depth)) <= half.z + margin
+                && offset.y >= -half.y - margin
+                && offset.y <= half.y + ScanAlignmentConstants.furnitureHeadroomMeters
+        }
+    }
+
+    static func furnitureBoxes(of geometry: RoomGeometry) -> [FurnitureBox] {
+        geometry.objects.compactMap { object in
+            let matrix = object.transform.simdMatrix
+            let center = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+            let half = SIMD3<Float>(object.dimensions.x, object.dimensions.y, object.dimensions.z) / 2
+            guard let width = RoomModelPlanes.horizontal(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
+                  let depth = RoomModelPlanes.horizontal(SIMD3(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)),
+                  [center.x, center.y, center.z, half.x, half.y, half.z].allSatisfy(\.isFinite) else {
+                return nil
+            }
+            return FurnitureBox(center: center, width: width, depth: depth, half: half)
+        }
+    }
+
     /// The distance below which half of the weight lies. `sorted` is sorted by distance.
     static func median(of sorted: [(distance: Double, weight: Double)]) -> Double? {
         let all = sorted.reduce(0) { $0 + $1.weight }
