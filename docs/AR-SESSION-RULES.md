@@ -715,21 +715,27 @@ later in the same room passed. Two changes, and the version of the rule stays 2 
   (`WallReading.failsLikeAWallWithThingsInFront`, `largestShareBehindOfAClutteredWall`), and only when
   (review of task 125) it is the only such pair, a clean wall stands on the other axis (at least 60 degrees
   from the pair's, with a tenth of the wall samples, so a bay or the side of a chimney breast is no guard),
-  and the samples on the walls show no turn: samples that lean against their wall by more than 2 degrees,
-  with no wall on another axis that shows it leans less or the other way (`turnShows`, `TurnFit`), are a
-  turned room model. The walls of the pair often agree over too short a stretch to show their lean, so the
-  lean of the clean walls alone is enough. A turn about a place in the
+  and the samples on the walls show no turn: the walls of the pair and their guards, each wall
+  fitted by itself and weighted together by their samples, lean against their walls by more than 2 degrees
+  (`turnShows`, `TurnFit`): a turned room model. Weighted together, one wall with books on it can't hide the
+  turn of the others, and the walls of the pair, which often agree over too short a stretch to show a lean,
+  leave it to the guards. A turn about a place in the
   room with the two walls of the pair seen on opposite sides of it puts the misses of both in front, and only
   that lean tells it from furniture (`ScanAxisExcuseTests`). The pair then holds its axis for rule B. The
   position check keeps the rule of tasks 38 and 43.
-- Stored files with sides are judged again by the axis excuse only. Their counts include what stood in front
-  of the walls on furniture, and they keep no samples, so neither the furniture boxes nor the lean can be
-  asked of them. So the bedroom reads as small without a new scan.
+- Stored files (review 2 of task 125). A file keeps no samples, so neither the lean nor the furniture that the
+  check left out can be read again, and its counts hold the misses on furniture in front. So the check of a scan
+  writes what it read and decided with each direction: `turnDegrees`, and `excusedWithTheWallOpposite` (true for
+  a pair it excused, false for a pair of that shape it refused). A pair read back from a file is excused only
+  where the file says true. A file without the mark (every file written before) never gets the axis excuse, so
+  the bedroom's file of build 101 stays as it was; a fresh scan of that shape is small. The fields are optional,
+  so older builds read the file as before.
 - The line under More counts sides when walls of more than one side couldn't be read well ("Walls on two sides
   couldn't be read well", `ScanRules.clutteredWallsNote`; a side can be more than one wall). The message for a
   serious finding says what Scan Again does: the new scan takes this one's place once it's saved, the old
   "If a new scan is cancelled or fails, this one comes back", and a room with things already placed offers
-  Scan as New Room, so the old room keeps them.
+  Scan as New Room, so what was placed before stays in the old room (the vents tapped during this scan go
+  with the new one).
 
 The logged checks of builds 88 to 101, as made-up rooms with the same numbers per direction
 (`FurnishedRoomScanTests`):
@@ -742,7 +748,7 @@ The logged checks of builds 88 to 101, as made-up rooms with the same numbers pe
 | Developer copy, 2026-11-25 01:27 | serious | serious (79 has half its misses 1.9 m behind it, its opposite unseen) |
 | Developer copy, 2026-11-25 01:44 | small | small |
 | 2026-11-26 21:37 and 2026-11-27 20:08 ("Tester") | small | small |
-| 2026-11-27 20:10 ("Beide") | serious | small (3 and 183 cluttered) |
+| 2026-11-27 20:10 ("Beide") | serious | old file: unchanged (serious); fresh scan of that shape: small (3 and 183 cluttered) |
 | The 6 that passed (2026-11-19, 2026-11-20, 2026-11-24 twice, 2026-11-25 twice) | aligned | aligned |
 
 Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
@@ -789,7 +795,7 @@ It cannot see:
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
 | A shift under 10 cm sideways or under 5 cm in height | The tolerances |
-| In the check of a scan (task 125): a turn of 2 degrees or less about a place in the room where the two walls of one axis were seen only on opposite sides of that place, each with a quarter on it, while the other axis has a clean wall | Both walls then have their misses in front and are excused as cluttered. The lean of the walls tells a larger turn apart. 2 degrees moves a point 3 m from the turn by the tolerance. In a stored file this is not asked |
+| In the check of a scan (task 125): a turn of 2 degrees or less about a place in the room where the two walls of one axis were seen only on opposite sides of that place, each with a quarter on it, while the other axis has a clean wall | Both walls then have their misses in front and are excused as cluttered. The lean of the walls tells a larger turn apart. 2 degrees moves a point 3 m from the turn by the tolerance |
 | In the check of a scan with a room model that is off (task 125): the part of a wall within 30 cm over a piece of furniture of the room model, more than twice the tolerance in front of the wall, when the room model's offset put it inside that furniture's box | It is left out with the pillows and what stands on the furniture when that wall is judged. The rest of the wall and the overall share still show it |
 | A turn of less than about 3 degrees about the user in a room of 8 by 6 m | More than half of the samples of every wall stay within 10 cm. At 4 m from the user that is an error of 20 cm |
 | Slow drift while the iPad reports that all is well | Nothing starts a check |
