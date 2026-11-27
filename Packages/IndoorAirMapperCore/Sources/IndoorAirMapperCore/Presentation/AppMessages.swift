@@ -349,10 +349,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateSensorSpotMove:
             return .shouldKnow
         // Task 104: the guide only says where to go and what to do there; nothing in it is a warning.
-        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot:
+        case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot:
             return .information
-        // Nothing was stored, and the person can do something about it: worth knowing, never a warning.
-        case .co2GuideAimAtTheTop:
+        // Nothing was stored, and the person can do something about it: worth knowing, never a warning. Task 122: the
+        // iPad found no best spot in the room, and the person can still place it themselves.
+        case .co2GuideAimAtTheTop, .co2GuideNoSpot:
             return .shouldKnow
         // Task 116: which way to turn is information, never a warning.
         case .co2GuideTurnCue:

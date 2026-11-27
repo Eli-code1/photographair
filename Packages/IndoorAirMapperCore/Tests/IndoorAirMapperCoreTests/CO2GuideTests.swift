@@ -383,7 +383,8 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(SensorSpotText.good, "Good spot", "shortened: VoiceOver only now, the check mark says it")
         XCTAssertFalse(CO2GuideConstants.playsSounds, "Eli's open question: no sound in the first version")
         XCTAssertEqual(CO2GuideText.findingSpot, "Finding the best spot")
-        XCTAssertEqual(CO2GuideText.noSpot, "Set the sensor on a table or shelf, then tap Place Here")
+        XCTAssertEqual(CO2GuideText.noSpot, "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here")
+        XCTAssertEqual(AppMessage.co2GuideNoSpot.kind, .shouldKnow, "task 122")
         XCTAssertEqual(CO2GuideText.aimAtTheTop, "Aim at where the sensor sits", "task 120: \"top\" read as the sensor's top, and it may be a shelf")
         XCTAssertEqual(AppMessage.co2GuideAimAtTheTop.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.co2GuideAimAtTheTop.place, .annotationScreen)
@@ -392,7 +393,7 @@ final class CO2GuideTests: XCTestCase {
         }
         let messages: [AppMessage] = [.co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot]
         for message in messages {
-            XCTAssertEqual(message.kind, .information, message.rawValue)
+            XCTAssertEqual(message.kind, message == .co2GuideNoSpot ? .shouldKnow : .information, message.rawValue)
             XCTAssertEqual(message.place, .annotationScreen, message.rawValue)
         }
         let texts = messages.flatMap(\.texts) + [CO2GuideText.placeHere, CO2GuideText.anotherSpot, SensorSpotText.good]

@@ -370,7 +370,7 @@ What the camera shows while placing:
   under the box. The green is drawn 2 cm over each level's middle height and moves only when it moves by 1 cm. Until a top is measured its green isn't drawn, the aim gets no check mark over it, the line says
   "Finding the best spot" and the see-through sensor on it is grey. A real top (or a part of one) under 0.5 m or over
   1.5 m is never green, whatever its box says, and the guide moves on from a spot on it; when every top is refused
-  the guide leads nowhere and says "Set the sensor on a table or shelf, then tap Place Here", and the aim is judged as
+  the guide leads nowhere and says "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here" (task 122), and the aim is judged as
   in a room without green. Only points on the screen are looked at (a top out of view waits and costs no raycast);
   tops still looked for and found tops read a second time take turns, and the looks stop once every top in view is
   found and each of its points in view was read twice. The looks are counted per point, so a part of the green that
@@ -444,7 +444,7 @@ Eli's two open questions are one line each there: Another Spot goes to the next 
 (`anotherSpotOrder`), and no sound in this version (`playsSounds`). Review fixes: `CO2GuideTargeting` (which spot,
 Another Spot never undone by an aim still on the old spot, shown only when it goes somewhere), `SensorSpotWaySearch`
 (no search again from where no way was found), `GuideFloor` (the floor the strip lies on). A room with no spot at all
-says "Set the sensor on a table or shelf, then tap Place Here".
+says "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here" (task 122).
 
 ### Task 116: steady arrows, a big arrow to turn by, the sensor as it is, and nothing off the edge
 

@@ -596,7 +596,9 @@ public enum CO2GuideText {
     /// Review S4: while the spots are worked out (a few seconds in a furnished room).
     public static let findingSpot = "Finding the best spot"
     /// Review S4: a room with no spot to lead to (no scan to work one out from).
-    public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
+    /// Task 122 (the owner: "unless there is no spot in which case say that the app cant find the best spot"): Place Here
+    /// still works anywhere, so the next step stays.
+    public static let noSpot = "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here"
     /// Review 2, M1: Place Here with the see-through sensor on the spot, and no top found under it.
     public static let aimAtTheTop = "Aim at where the sensor sits"
     /// Task 116: under the big arrow, when neither the floor arrows nor the spot are on the screen.
