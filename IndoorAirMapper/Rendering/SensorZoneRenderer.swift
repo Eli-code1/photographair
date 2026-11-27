@@ -25,34 +25,84 @@ enum SensorZoneRenderer {
 
     /// Unlit, like the opening highlight, so the light of the room never washes it out. About what the amber
     /// zones showed from outside (0.15 soft, 0.34 for the aimed one).
-    private static let softOpacity: Float = 0.2
-    private static let strongOpacity: Float = 0.34
+    /// Task 119 (audit m8): a little stronger, so it holds on light wood in a bright room (was 0.2 and 0.34); near solid
+    /// with Reduce Transparency (audit m3).
+    private static let softOpacity: Float = 0.25
+    private static let strongOpacity: Float = 0.4
+    private static let clearerOpacity: Float = 0.75
+    /// Task 119 (audit S8): what was drawn and what is drawn now cross-fade over this long.
+    static let fadeSeconds: Double = 0.25
+    /// Task 119: an old piece fading out keeps this name start, so it isn't counted or taken for a new one.
+    static let leavingPrefix = "sensorSpotLeaving-"
+
+    /// Task 119 (audit S8): how strongly a piece is drawn now and where it is going.
+    struct Fade: Component {
+        var opacity: Float
+        var target: Float
+    }
+
+    private static let registered: Void = { Fade.registerComponent() }()
     /// Task b96: the line is darker and much more opaque than the fill, so the edge reads from across a room.
     private static let outlineBestOpacity: Float = 0.9
     private static let outlineOtherOpacity: Float = 0.65
 
-    static func root(for zones: MonitorPlacementZones) -> Entity {
+    static func root(for zones: MonitorPlacementZones, reduceTransparency: Bool = false, fadesIn: Bool = false) -> Entity {
         let root = Entity()
         root.name = rootName
         for (name, piece) in pieces(of: zones) {
-            if let entity = entity(for: piece, named: name) { root.addChild(entity) }
+            if let entity = entity(for: piece, named: name, reduceTransparency: reduceTransparency) {
+                if fadesIn { startFade(entity, from: 0, to: 1) }
+                root.addChild(entity)
+            }
         }
         return root
+    }
+
+    private static func startFade(_ entity: Entity, from: Float, to: Float) {
+        _ = registered
+        entity.components.set(Fade(opacity: from, target: to))
+        entity.components.set(OpacityComponent(opacity: from))
+    }
+
+    /// Task 119 (audit S8): every frame, new pieces fade in and old ones out (a plain fade with Reduce Motion too).
+    static func fade(in root: Entity, elapsed: TimeInterval) {
+        _ = registered
+        for child in Array(root.children) {
+            guard var fade = child.components[Fade.self] else { continue }
+            let step = Float(max(elapsed, 0) / fadeSeconds)
+            fade.opacity = fade.opacity < fade.target ? min(fade.target, fade.opacity + step) : max(fade.target, fade.opacity - step)
+            if fade.opacity <= 0.001, fade.target == 0 {
+                child.removeFromParent()
+                continue
+            }
+            child.components.set(OpacityComponent(opacity: fade.opacity))
+            if fade.opacity == fade.target {
+                child.components.remove(Fade.self)
+                if fade.target >= 1 { child.components.remove(OpacityComponent.self) }
+            } else {
+                child.components.set(fade)
+            }
+        }
     }
 
     /// Review m3 of task 108: the green moves onto each live top as the iPad measures it. Only the entities whose
     /// drawing changed are made again; the others, and the dashes' run, stay as they are. Returns how many were made.
     @discardableResult
-    static func update(_ root: Entity, from old: MonitorPlacementZones, to new: MonitorPlacementZones) -> Int {
+    static func update(_ root: Entity, from old: MonitorPlacementZones, to new: MonitorPlacementZones, reduceTransparency: Bool = false) -> Int {
         let before = Dictionary(pieces(of: old), uniquingKeysWith: { first, _ in first })
         let after = pieces(of: new)
         let afterByName = Dictionary(after, uniquingKeysWith: { first, _ in first })
-        for child in Array(root.children) where afterByName[child.name] == nil || afterByName[child.name] != before[child.name] {
-            child.removeFromParent()
+        // Task 119 (audit S8): a changed or gone piece fades out where it was while its new drawing fades in.
+        for child in Array(root.children) where !child.name.hasPrefix(leavingPrefix)
+            && (afterByName[child.name] == nil || afterByName[child.name] != before[child.name]) {
+            let now = child.components[Fade.self]?.opacity ?? child.components[OpacityComponent.self]?.opacity ?? 1
+            child.name = leavingPrefix + child.name
+            startFade(child, from: now, to: 0)
         }
         var made = 0
         for (name, piece) in after where before[name] != piece || root.children.first(where: { $0.name == name }) == nil {
-            guard let entity = entity(for: piece, named: name) else { continue }
+            guard let entity = entity(for: piece, named: name, reduceTransparency: reduceTransparency) else { continue }
+            startFade(entity, from: 0, to: 1)
             root.addChild(entity)
             made += 1
         }
@@ -71,18 +121,23 @@ enum SensorZoneRenderer {
         return fills + outlines
     }
 
-    private static func entity(for piece: Piece, named name: String) -> Entity? {
+    private static func entity(for piece: Piece, named name: String, reduceTransparency: Bool) -> Entity? {
         switch piece {
         case .fill(let drawing):
             guard let mesh = mesh(for: drawing) else { return nil }
-            let entity = ModelEntity(mesh: mesh, materials: [material(opacity: softOpacity), material(opacity: strongOpacity)])
+            let soft = reduceTransparency ? clearerOpacity : softOpacity
+            let strong = reduceTransparency ? clearerOpacity : strongOpacity
+            let entity = ModelEntity(mesh: mesh, materials: [material(opacity: soft), material(opacity: strong)])
             entity.name = name
+            // Task 119 (audit M2): one fixed order for everything on a table.
+            CO2GuideRenderer.sortOnTheTable(entity, .greenFill)
             return entity
         case .outline(let outline):
             guard let dashes = dashTexture, let mesh = mesh(for: outline) else { return nil }
             let opacity = outline.isBest ? outlineBestOpacity : outlineOtherOpacity
-            let entity = ModelEntity(mesh: mesh, materials: [outlineMaterial(opacity: opacity, dashes: dashes)])
+            let entity = ModelEntity(mesh: mesh, materials: [outlineMaterial(opacity: reduceTransparency ? 1 : opacity, dashes: dashes)])
             entity.name = name
+            CO2GuideRenderer.sortOnTheTable(entity, .greenEdge)
             return entity
         }
     }
@@ -143,31 +198,25 @@ enum SensorZoneRenderer {
     /// do), and the picture repeats along the ribbon.
     private static func outlineMaterial(opacity: Float, dashes: TextureResource) -> UnlitMaterial {
         var material = UnlitMaterial()
-        var sampler = MaterialParameters.Texture.Sampler()
-        sampler.modify { descriptor in
-            descriptor.sAddressMode = .repeat
-            descriptor.tAddressMode = .clampToEdge
-            descriptor.minFilter = .linear
-            descriptor.magFilter = .linear
-        }
-        material.color = .init(tint: RenderStyle.sensorSpotOutline, texture: .init(dashes, sampler: sampler))
+        // Task 119 (audit S5): with mipmaps and a little anisotropy, so the dashes stay calm across a room.
+        material.color = .init(tint: RenderStyle.sensorSpotOutline, texture: .init(dashes, sampler: CO2GuideRenderer.smoothSampler(repeating: true)))
         material.blending = .transparent(opacity: .init(floatLiteral: opacity))
         return material
     }
 
-    /// Task b96: one dash period, white for the dash and clear for the gap, 4 pixels to a centimetre. Made once.
+    /// Task b96: one dash period, white for the dash and clear for the gap. Made once. Task 119 (audit S5): 16 pixels to
+    /// a centimetre (was 4), with mipmaps.
     private static let dashTexture: TextureResource? = {
-        let pixelsPerMeter: Float = 400
+        let pixelsPerMeter: Float = 1600
         let dash = Int((MonitorSpotOutline.dashMeters * pixelsPerMeter).rounded())
         let width = Int((MonitorSpotOutline.periodMeters * pixelsPerMeter).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
-        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: 4), format: format).image { context in
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: 16), format: format).image { context in
             UIColor.white.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: dash, height: 4))
+            context.fill(CGRect(x: 0, y: 0, width: dash, height: 16))
         }
-        guard let cgImage = image.cgImage else { return nil }
-        return try? TextureResource(image: cgImage, options: .init(semantic: .color))
+        return CO2GuideRenderer.texture(image)
     }()
 }
