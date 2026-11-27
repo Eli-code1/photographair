@@ -7,12 +7,14 @@ import SwiftUI
 struct CO2GuideEdgeArrow: View {
     let pointer: EdgePointer.Pointer
     var identifier = "annotate.co2Guide.arrow"
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private static let size = CGFloat(CO2GuideConstants.arrowDiameterPoints)
 
     var body: some View {
         ZStack {
-            Circle().fill(.black.opacity(0.6))
+            // Task 119 (audit m3): solid with Reduce Transparency.
+            Circle().fill(.black.opacity(reduceTransparency ? 1 : 0.6))
             Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1.5)
             Image(systemName: "chevron.right")
                 .font(.system(size: 20, weight: .bold))
@@ -59,7 +61,8 @@ struct CO2GuideTurnCueView: View {
                 ZStack {
                     Circle().fill(.black.opacity(fill))
                     Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2.5)
-                    Image(systemName: "arrow.right")
+                    // Task 119 (audit m2): the same chevron as the edge arrow and the floor.
+                    Image(systemName: "chevron.right")
                         .font(.system(size: 44, weight: .bold))
                         .foregroundStyle(.white)
                         .rotationEffect(.radians(Double(cue.pointer.angle)))
@@ -114,6 +117,9 @@ struct CO2GuideArrowLayer: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: guide.turnCue?.kind)
+        // Task 119 (audit S9): the arrows glide between looks (15 a second) instead of ticking along the edge.
+        .animation(.linear(duration: 1 / Double(CO2GuideConstants.ghostLooksPerSecond)), value: guide.arrow?.position)
+        .animation(.linear(duration: 1 / Double(CO2GuideConstants.ghostLooksPerSecond)), value: guide.turnCue?.pointer.position)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .allowsHitTesting(false)

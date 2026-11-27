@@ -12,7 +12,9 @@ import simd
 ///
 /// Views: `facing` (the person looks along the route), `awayFromArrows` (turned away from it, far from the spot),
 /// `awayFromSpot` (close to the desk, turned away from it), `sensorGreen`, `sensorGrey` (off the green),
-/// `sensorClearer` (Reduce Transparency), `placed`.
+/// `sensorClearer` (Reduce Transparency), `placed`. Task 119: `walkFar`, `walk1m`, `walkHalf`, `walkAtTable` (the person
+/// walking to the desk, 1 m and 0.5 m from its edge, and at the route's end), with `-co2GuideSeconds <s>` for a moment
+/// of the chevrons' motion (0.4 s when left out).
 enum CO2GuideHarnessScene {
     static let argument = "-co2GuideScene"
     static let verticalFOVDegrees: Float = 60
@@ -25,6 +27,9 @@ enum CO2GuideHarnessScene {
         let person: SIMD3<Float>
         /// Review S7: how far along the way the faint strip goes, the person's own space.
         let ownSpaceMeters: Float
+        /// Task 119: the floor plan, and the points the strip is drawn along (the way, then on to the desk's edge).
+        let guide: SensorSpotGuide?
+        let stripPoints: [SIMD3<Float>]
     }
 
     static let room: Room? = {
@@ -35,7 +40,9 @@ enum CO2GuideHarnessScene {
         let guide = SensorSpotGuide(geometry: geometry, target: target.position, targetObjectID: target.objectID)
         let way = guide?.way(from: person)
         let ownSpace = way.flatMap { way in guide?.ownSpaceMeters(along: way.points, from: person) } ?? 0
-        return Room(geometry: geometry, zones: zones, target: target, way: way, person: person, ownSpaceMeters: ownSpace)
+        let stripPoints = way.map { way in guide?.stripPoints(for: way) ?? way.points } ?? []
+        return Room(geometry: geometry, zones: zones, target: target, way: way, person: person, ownSpaceMeters: ownSpace,
+                    guide: guide, stripPoints: stripPoints)
     }()
 
     private static func geometry() throws -> RoomGeometry {
@@ -59,9 +66,68 @@ enum CO2GuideHarnessScene {
         return RoomGeometry(source: .fixture, surfaces: walls + [floor, door], objects: [table, desk], capturedAt: Date(timeIntervalSince1970: 0))
     }
 
+    /// Task 119: the desk's edge seen from above, the spot's table (an upright box in the made-up room).
+    static func distanceToTheDesk(_ point: SIMD3<Float>, room: Room) -> Float {
+        guard let desk = room.geometry.objects.first(where: { $0.id == room.target.objectID }) else { return .infinity }
+        let half = simd_abs(desk.dimensions.simd) / 2
+        let offset = simd_abs(SIMD2(point.x - desk.transform.position.x, point.z - desk.transform.position.z)) - SIMD2(half.x, half.z)
+        return simd_length(simd_max(offset, .zero))
+    }
+
+    /// Task 119: how far along the drawn way the person (the iPad held a little ahead of the body) stands in a walking
+    /// view: the start, the first place 1 m or 0.5 m from the desk's edge, or at the desk (0.22 m from its edge, the
+    /// iPad over the floor just before it).
+    static func walkProgress(_ view: String, room: Room) -> Float? {
+        let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+        guard trail.totalMeters > 0 else { return nil }
+        let target: Float
+        switch view {
+        case "walkFar": return 0
+        case "walk1m": target = 1.0
+        case "walkHalf": target = 0.5
+        case "walkAtTable": target = 0.22
+        default: return nil
+        }
+        var along: Float = 0
+        while along < trail.totalMeters {
+            if let place = trail.place(at: along), distanceToTheDesk(place.point, room: room) <= target { return along }
+            along += 0.02
+        }
+        return trail.totalMeters
+    }
+
+    /// Task 119: the person (the iPad, at chest height) at a walking view's place.
+    static func walkPerson(_ view: String, room: Room) -> SIMD3<Float>? {
+        guard let progress = walkProgress(view, room: room), progress > 0 else { return walkProgress(view, room: room).map { _ in room.person } }
+        let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+        guard let place = trail.place(at: progress) else { return nil }
+        return SIMD3(place.point.x, 1.3, place.point.z)
+    }
+
+    /// Task 119: what the strip draws for the person in a view (`GuideStrip`), as the camera screen works it out.
+    static func strip(_ view: String, room: Room) -> GuideStrip {
+        let person = walkPerson(view, room: room) ?? room.person
+        let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+        let progress = SensorSpotWay(points: trail.points, chevrons: []).progress(of: person).meters
+        let ownSpace = room.guide?.ownSpaceMeters(along: room.stripPoints, from: person) ?? trail.totalMeters
+        let distance = simd_distance(SIMD2(person.x, person.z), SIMD2(room.target.position.x, room.target.position.z))
+        return GuideStrip.state(routeMeters: room.stripPoints.isEmpty ? nil : trail.totalMeters, progressMeters: progress,
+                                ownSpaceEndMeters: ownSpace, stage: distance < CO2GuideConstants.closeEnterMeters ? .close : .far,
+                                hasSpot: true, isPlaced: false)
+    }
+
     /// Where the camera stands and looks for each view, and whether the guide is in its close phase there.
     static func pose(_ view: String, room: Room) -> (eye: SIMD3<Float>, look: SIMD3<Float>, isClose: Bool) {
         let spot = room.target.position
+        if view.hasPrefix("walk"), let person = walkPerson(view, room: room) {
+            // Looking down along the arrows toward the desk, as a person walking there holds the iPad.
+            let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+            let progress = walkProgress(view, room: room) ?? 0
+            let ahead = trail.place(at: min(progress + 1.1, trail.totalMeters))?.point ?? spot
+            let look = view == "walkAtTable" ? SIMD3(spot.x, 0.35, spot.z) : SIMD3(ahead.x, 0, ahead.z)
+            let distance = simd_distance(SIMD2(person.x, person.z), SIMD2(spot.x, spot.z))
+            return (person, look, distance < CO2GuideConstants.closeEnterMeters)
+        }
         switch view {
         case "awayFromArrows": return (room.person, SIMD3(-2, 0.7, 2.6), false)
         case "awayFromSpot": return (SIMD3(4.6, 1.3, 2.5), SIMD3(2.6, 0.7, 4.2), true)
@@ -84,18 +150,20 @@ enum CO2GuideHarnessScene {
     }
 
     static var stripStart: Float { GuideRibbon.startAheadMeters }
+    /// Task 119: the moment of the chevrons' motion shown (`-co2GuideSeconds`).
+    static var seconds: Double { CO2GuideHarness.value(after: "-co2GuideSeconds").flatMap(Double.init) ?? 0.4 }
     /// The grey sensor: on the desk's end by the door, which is not green.
     static let greyZ: Float = 2.9
-
-    static func strip(_ room: Room) -> GuideRibbonDrawing? {
-        room.way.flatMap { GuideRibbon.drawing(along: $0.points, fromMeters: stripStart, floorY: 0) }
-    }
 
     static func cue(_ view: String, room: Room, size: CGSize) -> CO2GuideTurnCue.Cue? {
         guard !view.hasPrefix("sensor"), view != "placed" else { return nil }
         let camera = camera(view, room: room, size: size)
-        return CO2GuideTurnCue.cue(camera: camera, strip: strip(room)?.middleLine ?? [], spot: room.target.position,
-                                   isClose: pose(view, room: room).isClose)
+        let state = strip(view, room: room)
+        let line = state.hiddenBecause == nil
+            ? GuideRibbon.drawing(along: room.stripPoints, fromMeters: state.startMeters, toMeters: state.endMeters, floorY: 0)?.middleLine ?? [] : []
+        // Task 119: to the arrows while enough of them are drawn, as the camera screen decides it.
+        return CO2GuideTurnCue.cue(camera: camera, strip: line, spot: room.target.position,
+                                   isClose: view == "awayFromSpot" || CO2GuideTurnCue.leadsToTheSpot(stripMeters: state.drawnMeters))
     }
 }
 
@@ -134,22 +202,42 @@ struct CO2GuideHarnessSceneView: View {
         }
         // The green, as the camera screen draws it.
         world.addChild(SensorZoneRenderer.root(for: room.zones))
-        // The strip and its faint copy, far views only.
-        if !view.hasPrefix("sensor"), view != "placed", let drawing = CO2GuideHarnessScene.strip(room),
-           let mesh = CO2GuideRenderer.mesh(for: drawing), let texture = CO2GuideRenderer.chevronTexture {
-            let strip = ModelEntity(mesh: mesh, materials: [CO2GuideRenderer.chevronMaterial(texture)])
-            strip.components.set(OpacityComponent(opacity: 0.9))
-            world.addChild(strip)
-            if let way = room.way,
-               let faint = GuideRibbon.drawing(along: way.points, fromMeters: CO2GuideHarnessScene.stripStart, toMeters: room.ownSpaceMeters, floorY: 0),
-               let faintMesh = CO2GuideRenderer.mesh(for: faint) {
-                let hidden = ModelEntity(mesh: faintMesh, materials: [CO2GuideRenderer.chevronMaterial(texture, overRealThings: true)])
-                hidden.components.set(OpacityComponent(opacity: CO2GuideRenderer.hiddenStripOpacity))
-                world.addChild(hidden)
+        // The whole chevrons and their faint copy (task 119), as the camera screen draws them, not for the sensor views.
+        if !view.hasPrefix("sensor"), view != "placed", !room.stripPoints.isEmpty {
+            let state = CO2GuideHarnessScene.strip(view, room: room)
+            let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+            let seconds = CO2GuideHarnessScene.seconds
+            let main = Entity()
+            main.name = CO2GuideRenderer.chevronsName
+            let faint = Entity()
+            faint.name = CO2GuideRenderer.hiddenChevronsName
+            let step = Entity()
+            step.name = CO2GuideRenderer.stepChevronsName
+            if state.hiddenBecause == nil {
+                // Review S2: the last step past where to stand over real things, as the camera screen draws it.
+                let stepFrom = room.way.flatMap { way in way.points.last.map { SensorSpotWay(points: trail.points, chevrons: []).progress(of: $0).meters } }
+                    .flatMap { room.stripPoints.count > (room.way?.points.count ?? 0) ? $0 : nil } ?? .infinity
+                let all = trail.chevrons(fromMeters: state.startMeters, toMeters: state.endMeters, atSeconds: seconds)
+                CO2GuideRenderer.place(all.filter { $0.fromMeters < stepFrom }, in: main, opacity: state.opacity, overRealThings: false, order: .chevrons)
+                CO2GuideRenderer.place(all.filter { $0.fromMeters >= stepFrom }, in: step, opacity: state.opacity, overRealThings: true, order: .stepChevrons)
+                CO2GuideRenderer.place(trail.chevrons(fromMeters: state.startMeters, toMeters: state.faintEndMeters, atSeconds: seconds)
+                                        .filter { $0.fromMeters < stepFrom },
+                                       in: faint, opacity: state.faintOpacity, overRealThings: true, order: .faint)
+                // Audit S1: where to stand, at the route's end.
+                if let end = room.way?.points.last, room.stripPoints.count > (room.way?.points.count ?? 0) {
+                    let mark = CO2GuideRenderer.makeStandMark()
+                    mark.position = SIMD3(end.x, GuideRibbon.liftMeters - 0.002, end.z)
+                    mark.components.set(OpacityComponent(opacity: GuideStandMark.opacity))
+                    world.addChild(mark)
+                }
             }
+            world.addChild(main)
+            world.addChild(step)
+            world.addChild(faint)
         }
         // The sensor at the spot, or off the green by the desk's edge, its screen toward the person.
-        if view.hasPrefix("sensor") || view == "placed" {
+        // Task 119: at the desk the sensor at the spot takes over from the arrows.
+        if view.hasPrefix("sensor") || view == "placed" || view == "walkAtTable" {
             let look: CO2GuideModel.Ghost.Look = view == "sensorGrey" ? .grey : (view == "placed" ? .placed : .green)
             let parts = CO2GuideRenderer.makeSensor(look: look, reduceTransparency: view == "sensorClearer")
             var position = room.target.position
@@ -157,7 +245,11 @@ struct CO2GuideHarnessSceneView: View {
             if view == "sensorGrey" { position.z = CO2GuideHarnessScene.greyZ }
             let eye = CO2GuideHarnessScene.pose(view, room: room).eye
             let facing = SensorGhost.squareFacing(toward: CO2GuideModel.facing(from: position, to: eye), alongX: room.target.alongX)
-            parts.sensor.position = position + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
+            // Audit M2: the camera screen's own rule: on the drawn green it stands on the green.
+            parts.sensor.position = SensorGhost.standingPoint(position, spots: room.zones.spots)
+            // The glow at its base at its brightest moment.
+            parts.glow.components.set(OpacityComponent(opacity: SensorGhost.baseGlowOpacity(seconds: 0, reduceMotion: true,
+                                                                                            reduceTransparency: view == "sensorClearer")))
             parts.sensor.orientation = simd_quatf(angle: atan2(facing.x, facing.z), axis: SIMD3(0, 1, 0))
             world.addChild(parts.sensor)
         }
