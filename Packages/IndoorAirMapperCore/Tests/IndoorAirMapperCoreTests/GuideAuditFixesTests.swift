@@ -81,14 +81,14 @@ final class GuideAuditFixesTests: XCTestCase {
 
     // MARK: - S2: a steadier floor
 
-    func testTheStripsFloorIsTheMiddleOfReadingsThatAgreeWithTheScan() {
+    func testTheStripsFloorIsTheMiddleOfReadingsThatAgreeWithTheScan() throws {
         var readings = GuideFloorReadings()
         XCTAssertEqual(readings.add(0.004, modelFloorY: 0, scan: nil), 0.004)
-        XCTAssertEqual(readings.add(0.006, modelFloorY: 0, scan: nil), 0.005, accuracy: 1e-5)
-        XCTAssertEqual(readings.add(0.035, modelFloorY: 0, scan: nil), 0.005, accuracy: 1e-5, "a rug 3.5 cm up: left out")
-        XCTAssertEqual(readings.add(0.019, modelFloorY: 0, scan: nil), 0.006, accuracy: 1e-5, "one high reading moves the middle little")
+        XCTAssertEqual(try XCTUnwrap(readings.add(0.006, modelFloorY: 0, scan: nil)), 0.005, accuracy: 1e-5)
+        XCTAssertEqual(try XCTUnwrap(readings.add(0.035, modelFloorY: 0, scan: nil)), 0.005, accuracy: 1e-5, "a rug 3.5 cm up: left out")
+        XCTAssertEqual(try XCTUnwrap(readings.add(0.019, modelFloorY: 0, scan: nil)), 0.006, accuracy: 1e-5, "one high reading moves the middle little")
         for value: Float in [0.01, 0.012, 0.011, 0.013, 0.01] { _ = readings.add(value, modelFloorY: 0, scan: nil) }
-        XCTAssertEqual(readings.add(0.011, modelFloorY: 0, scan: nil), 0.011, accuracy: 1e-5, "only the last few count")
+        XCTAssertEqual(try XCTUnwrap(readings.add(0.011, modelFloorY: 0, scan: nil)), 0.011, accuracy: 1e-5, "only the last few count")
         var none = GuideFloorReadings()
         XCTAssertNil(none.add(0.05, modelFloorY: 0, scan: nil), "nothing agrees yet")
     }
