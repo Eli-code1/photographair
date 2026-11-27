@@ -114,9 +114,10 @@ final class CO2GuideRenderer {
         let ring = ensureRing(under: root, extra: extra)
         // Task 116: never a circle round the sensor. Review m1: it marks the spot while the sensor stands elsewhere.
         let ghostAway = guide.ghost.map { simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(spot.x, spot.z)) }
-        ring.isEnabled = GuideRing.isShown(stage: stage, ghostDistanceFromSpotMeters: ghostAway, isPlaced: guide.isPlaced)
-        ring.position = spot + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
         let diameter = GuideRing.diameter(distanceMeters: guide.distanceMeters ?? CO2GuideConstants.ringFarMeters)
+        // Second review m1: the ring's line keeps clear of the sensor.
+        ring.isEnabled = GuideRing.isShown(stage: stage, ghostDistanceFromSpotMeters: ghostAway, ringDiameterMeters: diameter, isPlaced: guide.isPlaced)
+        ring.position = spot + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
         ring.scale = SIMD3(diameter, 1, diameter)
 
         // The see-through sensor.

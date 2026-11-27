@@ -365,7 +365,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let places = (levels + stale).flatMap(\.places)
             let level = places.map { simd_distance($0, place) }.min() ?? .infinity
             if through < level + MonitorSpotLiveTops.realEdgeMarginMeters { return true }
-            guard everyPointLooked else { return false }
+            // Second review S2: once the points that have been on the screen had their look.
+            guard seenPointsLooked else { return false }
             let outline = MonitorSpotLiveTops.convexOutline(places)
             guard outline.count >= 3 else { return false }
             let seen = seenThrough.keys.compactMap { probePoints.indices.contains($0) ? SIMD2(probePoints[$0].x, probePoints[$0].z) : nil }
@@ -871,8 +872,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// is refused (`refuses(_:)`). A target whose green is still looked for isn't refused.
     public func refuses(_ target: MonitorPlacementTarget, shown: MonitorPlacementSpots) -> Bool {
         if MonitorPlacementTarget.footing(of: target, in: shown) != nil { return false }
-        // Review S4: not while the top's points are still looked at; the green can grow back.
-        if let id = target.objectID, let top = tops.first(where: { $0.objectID == id }), !top.everyPointLooked { return refuses(target) }
+        // Review S4: not while the top's points are still looked at; the green can grow back. Second review S2: the
+        // points that have been on the screen, so a far end never seen doesn't keep the guide waiting.
+        if let id = target.objectID, let top = tops.first(where: { $0.objectID == id }) {
+            guard top.seenPointsLooked else { return refuses(target) }
+            if top.state.drawnY != nil { return true }
+        }
         if let index = target.patchIndex, shown.patches.indices.contains(index), !shown.patches[index].rectangles.isEmpty { return true }
         return refuses(target)
     }

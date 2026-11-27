@@ -116,7 +116,8 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
             for index in corners.indices { edges.append((corners[index], corners[(index + 1) % corners.count])) }
         }
         guard !edges.isEmpty else { return nil }
-        let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse)
+        // Second review: only points on the drawn green (a patch cut on the live top keeps its points of the scan).
+        let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse).filter { point in patch.rectangles.contains { $0.contains(point) } }
         let rooms = candidates.map { point in edges.map { Self.squareDistance(local(point), to: $0) }.min() ?? 0 }
         guard let most = rooms.max() else { return nil }
         let tied = candidates.indices.filter { rooms[$0] >= most - 1e-4 }
@@ -157,7 +158,12 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
     /// again to end there, so the pin, the sensor, the big arrow, Place Here and the route agree (medium).
     public static let footingMovesRouteMeters: Float = 0.3
 
-    public static func followedSpot(of target: MonitorPlacementTarget, in shown: MonitorPlacementSpots) -> SIMD3<Float>? { nil }
+    /// Second review m3: where the spot moves to (and the route with it), nil while it stays: the footing on the drawn
+    /// green when it lies more than `footingMovesRouteMeters` from the target.
+    public static func followedSpot(of target: MonitorPlacementTarget, in shown: MonitorPlacementSpots) -> SIMD3<Float>? {
+        guard let footing = footing(of: target, in: shown), footingMovesTheRoute(from: target.position, to: footing) else { return nil }
+        return footing
+    }
 
     public static func footingMovesTheRoute(from spot: SIMD3<Float>, to footing: SIMD3<Float>) -> Bool {
         simd_distance(SIMD2(spot.x, spot.z), SIMD2(footing.x, footing.z)) > footingMovesRouteMeters
@@ -363,8 +369,14 @@ public enum GuideRing {
     /// on another table or the floor) or isn't shown, so the spot is always marked by one thing.
     public static let awayFromTheSpotMeters: Float = 0.15
 
+    /// Second review m1: the ring's line keeps clear of the sensor: the sensor stands outside the ring by half its
+    /// width and a few centimetres more.
+    public static let clearOfTheSensorMeters: Float = 0.03
+
     public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, ringDiameterMeters: Float, isPlaced: Bool) -> Bool {
-        isShown(stage: stage, ghostDistanceFromSpotMeters: ghostDistanceFromSpotMeters, isPlaced: isPlaced)
+        guard isShown(stage: stage, ghostDistanceFromSpotMeters: ghostDistanceFromSpotMeters, isPlaced: isPlaced) else { return false }
+        guard let distance = ghostDistanceFromSpotMeters else { return true }
+        return distance > ringDiameterMeters / 2 + CO2GuideConstants.sensorWidthMeters / 2 + clearOfTheSensorMeters
     }
 
     public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, isPlaced: Bool) -> Bool {

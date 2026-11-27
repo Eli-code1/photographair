@@ -29,10 +29,13 @@ public enum GuideRibbon {
         SensorSpotWay(points: rounded(points), chevrons: []).progress(of: person).meters
     }
 
+    /// Review S2 and second review m3 of task 116: where the strip starts for a person, measured on the rounded way it
+    /// is drawn along (the camera screen uses this).
     public static func stripStartMeters(of person: SIMD3<Float>, along points: [SIMD3<Float>]) -> Float {
         let path = rounded(points)
         let total = zip(path, path.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }
-        return startMeters(progressMeters: SensorSpotWay(points: points, chevrons: []).progress(of: person).meters, totalMeters: total)
+        // Second review m3: the person's place on the rounded way the strip is drawn along.
+        return startMeters(progressMeters: SensorSpotWay(points: path, chevrons: []).progress(of: person).meters, totalMeters: total)
     }
 
     /// Task 116: where along the rounded path the strip starts for a person `progressMeters` along it: just ahead of

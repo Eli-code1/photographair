@@ -125,8 +125,6 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         return .aimRested
     }
 
-    /// "Another Spot". False when there is no other spot to go to.
-    @discardableResult
     /// Review S3 of task 116: the spot moved on its top to where the whole sensor lies on drawn green
     /// (`MonitorPlacementTarget.footing`), so the phases, the route and Place Here measure from there.
     public mutating func moveSpot(to position: SIMD3<Float>) {
@@ -134,6 +132,8 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         targets[index].position = position
     }
 
+    /// "Another Spot". False when there is no other spot to go to.
+    @discardableResult
     public mutating func anotherSpot(person: SIMD3<Float>?, now: TimeInterval) -> Bool {
         let next = MonitorPlacementTarget.next(after: index, in: targets, person: person)
         guard next != index, targets.indices.contains(next) else { return false }

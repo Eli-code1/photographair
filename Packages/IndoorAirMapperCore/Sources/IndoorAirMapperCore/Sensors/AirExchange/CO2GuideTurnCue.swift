@@ -53,6 +53,8 @@ public enum CO2GuideTurnCue {
     public static let lookAlongMeters: Float = 1.0
     /// Review S1: a target behind keeps the turn last shown until it lies this far past straight behind (medium).
     public static let turnHysteresisRadians: Float = 15 * .pi / 180
+    /// Second review S3: with a turn shown, "behind" reaches this much past the 30 degree cone.
+    public static let coneHysteresisRadians: Float = 10 * .pi / 180
 
     /// `strip` is the drawn strip of chevrons along its middle, from where it starts to the spot (`GuideRibbonDrawing
     /// .middleLine`); empty with no strip. `isClose` is the guide's close phase. Nil while the arrows or the spot are on
@@ -68,7 +70,8 @@ public enum CO2GuideTurnCue {
         let kind: Kind
         let aim: SIMD3<Float>
         if !isClose, line.count >= 2 {
-            guard !resampled(line).contains(where: { isInView($0, camera: camera) }) else { return nil }
+            // Second review S1: a part of the strip behind a wall of the scan isn't in view either.
+            guard !resampled(line).contains(where: { isInView($0, camera: camera) && stripIsInSight($0) }) else { return nil }
             kind = .toTheArrows
             aim = point(along: line, meters: lookAlongMeters)
         } else {
@@ -78,7 +81,9 @@ public enum CO2GuideTurnCue {
         let bottom = max(bottomInset, bottomInsetPoints)
         // Review S1: straight behind, turn to a side.
         let local = camera.cameraToWorld.inverse * SIMD4<Float>(aim, 1)
-        if local.z > 0, atan2(abs(local.x), local.z) < CO2GuideConstants.behindHalfAngleRadians {
+        // Second review S3: a turn already shown holds the cone a little wider, so the arrow doesn't hop at its edge.
+        let cone = CO2GuideConstants.behindHalfAngleRadians + (lastBehindTurn == nil ? 0 : coneHysteresisRadians)
+        if local.z > 0, atan2(abs(local.x), local.z) < cone {
             let pastBehind = atan2(local.x, local.z)
             let turn: EdgePointer.Side
             switch lastBehindTurn {
@@ -87,7 +92,8 @@ public enum CO2GuideTurnCue {
             default: turn = local.x < 0 ? .left : .right
             }
             let size = camera.viewportSize
-            let y = (topInsetPoints + (size.y - bottom)) / 2
+            // Second review S3: at the middle height, where the side arrow just outside the cone sits too.
+            let y = min(max(size.y / 2, topInsetPoints), max(size.y - bottom, topInsetPoints))
             let x = turn == .right ? size.x - sideInsetPoints : sideInsetPoints
             let pointer = EdgePointer.Pointer(position: SIMD2(x, y), angle: turn == .right ? 0 : .pi, side: .behind)
             return Cue(kind: kind, pointer: pointer, behindTurn: turn)
@@ -106,7 +112,9 @@ public enum CO2GuideTurnCue {
         }
     }
 
-    public static func lineIsBelow(pointerY: Float, height: Float) -> Bool { pointerY < height / 2 }
+    /// Second review S3: the line goes under the disc unless the disc sits low on the screen (then above it, clear of
+    /// the panel); the disc at the middle height keeps it under, inside the cone and just outside it alike.
+    public static func lineIsBelow(pointerY: Float, height: Float) -> Bool { pointerY <= height / 2 + 2 }
 
     /// The line under the big arrow.
     public static func line(for kind: Kind) -> String {
@@ -174,6 +182,25 @@ public struct CO2GuideTurnCueTiming: Equatable, Sendable {
 /// its top in view, whatever is still to be read, so the guide never waits on it for good.
 public struct GuideNoRoomWait: Equatable, Sendable {
     public static let seconds: TimeInterval = 4
+    private var elapsed: TimeInterval = 0
+    private var last: (now: TimeInterval, inView: Bool)?
+
     public init() {}
-    public mutating func update(noRoom: Bool, topInView: Bool, now: TimeInterval) -> Bool { false }
+
+    public static func == (lhs: GuideNoRoomWait, rhs: GuideNoRoomWait) -> Bool {
+        lhs.elapsed == rhs.elapsed && lhs.last?.now == rhs.last?.now && lhs.last?.inView == rhs.last?.inView
+    }
+
+    /// True once the spot has had no room for `seconds` of time with its top on the screen (both ends of each step in
+    /// view); room again starts it over.
+    public mutating func update(noRoom: Bool, topInView: Bool, now: TimeInterval) -> Bool {
+        guard noRoom, now.isFinite else {
+            elapsed = 0
+            last = nil
+            return false
+        }
+        if let last, last.inView, topInView, now >= last.now { elapsed += now - last.now }
+        last = (now, topInView)
+        return elapsed >= Self.seconds - 1e-9
+    }
 }

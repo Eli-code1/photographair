@@ -67,8 +67,8 @@ final class GuideReview2Tests: XCTestCase {
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         let real = LiveTopsRoom.Surface(y: floorY + 0.85, x: 0.1...2.9, z: 1.35...1.5)
         let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
-        // Only its left half is ever on the screen.
-        LiveTopsRoom.look(&live, from: SIMD3(0.9, floorY + 1.5, 0.7), at: [real], start: 0, seconds: 20, inView: { $0.x < 1.6 })
+        // Its far right end is never on the screen.
+        LiveTopsRoom.look(&live, from: SIMD3(1.2, floorY + 1.5, 0.7), at: [real], start: 0, seconds: 20, inView: { $0.x < 2.3 })
         let shown = live.shown(spots)
         XCTAssertNil(MonitorPlacementTarget.footing(of: target, in: shown), "no room left for the sensor")
         XCTAssertTrue(live.refuses(target, shown: shown), "given up, not waiting for the far end")

@@ -35,6 +35,8 @@ final class CO2GuideModel {
     /// rounded as the small one. The small one gives way to it.
     private(set) var turnCue: CO2GuideTurnCue.Cue?
     @ObservationIgnored private var turnCueTiming = CO2GuideTurnCueTiming()
+    /// Second review S2 of task 116.
+    @ObservationIgnored private var noRoomWait = GuideNoRoomWait()
     /// The ghost turned white: the sensor was placed.
     private(set) var isPlaced = false
 
@@ -125,8 +127,10 @@ final class CO2GuideModel {
     }
     /// Task 116: where the strip starts along the rounded way: just ahead of the feet, and always on to its end
     /// (`GuideRibbon.startMeters`).
+    /// Second review m3: through the package's tested `GuideRibbon.stripStartMeters`, on the rounded way.
     var stripStartMeters: Float {
-        GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: stripPathMeters)
+        guard let way, let lastPerson else { return GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: stripPathMeters) }
+        return GuideRibbon.stripStartMeters(of: lastPerson, along: way.points)
     }
     /// Another Spot shows only when it would go to another spot (review m4).
     var showsAnotherSpot: Bool { targeting.canGoToAnotherSpot && !isPlaced }
@@ -210,7 +214,9 @@ final class CO2GuideModel {
 
     /// The floor plan of the room for this spot, away from the main thread. Task 116: for the same spot the way is
     /// kept while it still leads through free floor on the new plan.
-    private func makeGuide(keepingTheWay: Bool = false) {
+    /// Second review m2: `replanning` keeps the old way drawn while the new route is looked for, then lets the first
+    /// search replace it.
+    private func makeGuide(keepingTheWay: Bool = false, replanning: Bool = false) {
         guideTask?.cancel()
         wayTask?.cancel()
         wayTask = nil
@@ -236,9 +242,9 @@ final class CO2GuideModel {
             guard let self, !Task.isCancelled else { return }
             self.guide = made
             self.guideTask = nil
-            if let kept, self.way == kept, !(made?.isOpen(kept) ?? false) {
+            if let kept, self.way == kept, replanning || !(made?.isOpen(kept) ?? false) {
                 self.wayIsOpen = false
-                AppLog.record("sensor", "co2 guide path blocked on the new floor plan")
+                if !replanning { AppLog.record("sensor", "co2 guide path blocked on the new floor plan") }
             }
             self.updateStripFloor()
             if made == nil { AppLog.record("sensor", "co2 guide no floor plan: the arrow and the pin lead in a straight line") }
@@ -270,6 +276,7 @@ final class CO2GuideModel {
             AppLog.record("sensor", "co2 guide phase \(before.rawValue) to \(newStage.rawValue) distance=\(String(format: "%.2f", distance))")
             if newStage == .onGreen { PlacementFeel.shared.light() }
         }
+        giveUpASpotWithNoRoom(camera: camera, now: now)
         updateWay(person: person, now: now)
         // Review S6 of task 116: the big arrow first, so the small one stays silent while it shows.
         updateTurnCue(camera: camera, person: person, now: now)
@@ -295,8 +302,10 @@ final class CO2GuideModel {
         // Review S5: a spot behind a wall of the scan isn't in view, wherever it projects. Review S1: a target behind
         // keeps the turn last shown until it is well past straight behind.
         let behindAWall = guide.map { !$0.hasClearView(from: person) } ?? false
+        // Second review S1: a part of the strip behind a wall of the scan isn't in view.
         let made = CO2GuideTurnCue.cue(camera: camera, strip: strip, spot: spotOnTheTop, isClose: stage != .far,
-                                       spotIsBehindAWall: behindAWall, lastBehindTurn: turnCue?.behindTurn, bottomInset: bottom)
+                                       spotIsBehindAWall: behindAWall, lastBehindTurn: turnCue?.behindTurn,
+                                       stripIsInSight: { [guide] point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom)
         let rounded = turnCueTiming.update(made, now: now).map { cue in
             CO2GuideTurnCue.Cue(kind: cue.kind, pointer: EdgePointer.Pointer(position: cue.pointer.position.rounded(.toNearestOrEven),
                                                                              angle: (cue.pointer.angle / 0.05).rounded() * 0.05, side: cue.pointer.side),
@@ -511,12 +520,41 @@ final class CO2GuideModel {
     /// than `MonitorPlacementTarget.footingMovesRouteMeters`, the target moves there and the route is made once again
     /// to end there, so the pin, the sensor, the big arrow, Place Here and the route agree.
     private func followTheFooting() {
+        // Second review m3: the decision is the package's (`MonitorPlacementTarget.followedSpot`).
         guard !isPlaced, !leadsNowhere, let target, liveTops != nil,
-              let footing = MonitorPlacementTarget.footing(of: target, in: spots),
-              MonitorPlacementTarget.footingMovesTheRoute(from: target.position, to: footing) else { return }
+              let footing = MonitorPlacementTarget.followedSpot(of: target, in: spots) else { return }
         targeting.moveSpot(to: footing)
         AppLog.record("sensor", "co2 guide spot moved to where the sensor fits dx=\(String(format: "%.2f", simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z))))")
-        makeGuide()
+        // Second review m2: the old strip stays until the new route is ready.
+        makeGuide(keepingTheWay: true, replanning: true)
+    }
+
+    /// Second review S2 of task 116: a spot whose drawn green has no room for the sensor is given up after
+    /// `GuideNoRoomWait.seconds` with it on the screen, whatever is still to be read.
+    private func giveUpASpotWithNoRoom(camera: ViewCamera, now: TimeInterval) {
+        guard !isPlaced, !leadsNowhere, let target, let liveTops, let patchIndex = target.patchIndex,
+              spots.patches.indices.contains(patchIndex) else { noRoomWait = GuideNoRoomWait(); return }
+        let noRoom = !spots.patches[patchIndex].rectangles.isEmpty && MonitorPlacementTarget.footing(of: target, in: spots) == nil
+        let spot = spotOnTheLiveTop(target)
+        let inView = camera.project(spot).map { $0.x >= 0 && $0.y >= 0 && $0.x <= camera.viewportSize.x && $0.y <= camera.viewportSize.y } ?? false
+        guard noRoomWait.update(noRoom: noRoom, topInView: inView, now: now) else { return }
+        noRoomWait = GuideNoRoomWait()
+        let shown = spots
+        let stuck = target.position
+        guard let reason = targeting.leaveARefusedSpot({ $0.position == stuck || liveTops.refuses($0, shown: shown) },
+                                                        person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        AppLog.record("sensor", "co2 guide spot with no room for the sensor given up")
+        switch reason {
+        case .everyLiveTopRefused:
+            leadsNowhere = true
+            stage = targeting.stage
+            ghost = nil
+            ghostPlace = .none
+            arrow = nil
+            makeGuide()
+        case .liveTopAllowed, .liveTopRefused, .anotherSpot, .aimRested:
+            targetChanged(reason: reason.rawValue)
+        }
     }
 
     /// The ghost, the ring and the pin stand on the real table, not on the scan's box: the live surface under the

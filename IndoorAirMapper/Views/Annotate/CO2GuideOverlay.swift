@@ -53,7 +53,8 @@ struct CO2GuideTurnCueView: View {
             // toward the screen's middle, so it never reaches the panel at the bottom or Done at the top.
             let lineWidth = min(CGFloat(CO2GuideTurnCue.lineHalfWidthPoints) * 2 + 80, geometry.size.width - 24)
             let lineX = min(max(x, lineWidth / 2 + 12), max(geometry.size.width - lineWidth / 2 - 12, lineWidth / 2 + 12))
-            let below = y < geometry.size.height / 2
+            // Second review S3: the package's rule, so it holds still across the edge of "behind".
+            let below = CO2GuideTurnCue.lineIsBelow(pointerY: Float(y), height: Float(geometry.size.height))
             ZStack {
                 ZStack {
                     Circle().fill(.black.opacity(fill))
