@@ -288,6 +288,10 @@ public enum SensorGhost {
 
     /// Task 119 (audit M2): where the sensor is drawn for a place on a surface: on the drawn green it stands on it. The
     /// camera screen and the harness both use this.
+    /// Second review S1 of task 119: a reading this much or less over the green (or under it) is the green; higher
+    /// (a book, a laptop) keeps its own height, as Place Here does.
+    public static let snapToGreenAboveMeters: Float = 0.03
+
     /// Review M1 of task 119: on the green it stands on the green's own height (where its fill and dashed edge are
     /// drawn), not on the aim's reading, which wanders a centimetre or two round it; seen from above it stays at the aim.
     public static func standingPoint(_ position: SIMD3<Float>, spots: MonitorPlacementSpots) -> SIMD3<Float> {

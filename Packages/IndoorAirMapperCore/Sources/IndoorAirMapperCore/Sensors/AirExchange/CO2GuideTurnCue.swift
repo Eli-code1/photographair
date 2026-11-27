@@ -77,7 +77,7 @@ public enum CO2GuideTurnCue {
                            spotIsBehindAWall: Bool = false, lastBehindTurn: EdgePointer.Side? = nil,
                            stripIsInSight: (SIMD3<Float>) -> Bool = { _ in true },
                            bottomInset: Float = bottomInsetPoints,
-                           coveredTopPoints: Float = 0, coveredBottomPoints: Float = 0) -> Cue? {
+                           coveredTopPoints: Float = 0, coveredBottomPoints: Float = 0, kind forcedKind: Kind? = nil) -> Cue? {
         // Task 119 (audit S10): the hint card at the bottom and Done at the top cover what lies under them.
         let covered = (top: max(coveredTopPoints, 0), bottom: max(coveredBottomPoints, 0))
         guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera, covered: covered) else { return nil }
@@ -190,7 +190,9 @@ public struct CO2GuideTurnCueTiming: Equatable, Sendable {
 
     public init() {}
 
-    public mutating func update(_ cue: CO2GuideTurnCue.Cue?, now: TimeInterval) -> CO2GuideTurnCue.Cue? {
+    /// Second review m1 of task 119: `heldKind` works out the cue for a kind, for the one held during the hold.
+    public mutating func update(_ cue: CO2GuideTurnCue.Cue?, now: TimeInterval,
+                                heldKind: ((CO2GuideTurnCue.Kind) -> CO2GuideTurnCue.Cue?)? = nil) -> CO2GuideTurnCue.Cue? {
         let canChange = now - changedAt >= CO2GuideTurnCue.holdSeconds - 1e-9
         if let current = shown {
             guard let cue else {
