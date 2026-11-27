@@ -142,6 +142,10 @@ struct ScanAlignmentGate {
         )
         var comeBackCorrectionDecided = false
         var comeBackCorrection: FrameCorrection?
+        // Task 118: the evidence of the come back's correction (strong ones are kept unless the samples disagree), and
+        // whether the recorder said a pass of the frame as it was is held back.
+        var comeBackEvidence: ComeBackCorrection.Evidence?
+        var saidAPassIsHeldBack = false
         while canGoOn() {
             let now = ProcessInfo.processInfo.systemUptime
             if waitsToSettle, !sessionManager.isPoseSettled {
@@ -177,6 +181,11 @@ struct ScanAlignmentGate {
             if attempt.restarts != restartsBefore {
                 AppLog.record("ar", "position check starts over, the frame changed during it\(attempt.restartNote) \(sessionManager.sessionDescription)")
             }
+            // Task 118: a strong correction is never taken back for its time alone; past it, the check goes on as the
+            // check of the corrected frame by the ordinary rule.
+            if attempt.strongCorrectionGoesOnPastItsTime(at: now) {
+                AppLog.record("ar", ComeBackCorrection.goesOnLine(seconds: attempt.correctionAppliedAt.map { now - $0 } ?? FrameVerificationRules.timeLimitSeconds))
+            }
             // After a correction the strict rule of the estimate applies, and only samples
             // from views that the estimate did not have are in `attempt.samples`.
             result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry, rule: attempt.rule(basedOn: rule, scan: scan))
@@ -190,8 +199,9 @@ struct ScanAlignmentGate {
                 comeBackCorrectionDecided = true
                 // Whether the check passes now without it: the step it ends with, so never before its shortest time.
                 let passesNow = ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: now - attempt.startedAt)
-                if let correction = putComeBackFrameBack(&attempt, geometry: geometry, scan: scan, roomID: roomID, passesWithoutIt: passesNow) {
-                    comeBackCorrection = correction
+                if let applied = putComeBackFrameBack(&attempt, geometry: geometry, scan: scan, roomID: roomID, passesWithoutIt: passesNow) {
+                    comeBackCorrection = applied.correction
+                    comeBackEvidence = applied.evidence
                     try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                     continue
                 }
@@ -205,7 +215,19 @@ struct ScanAlignmentGate {
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
-            guard var outcome = attempt.outcome(of: result, at: now, poseSettled: settled) else {
+            // Task 118: what the samples say about a strong correction (pending, or taken back and holding back a pass).
+            let vote = attempt.correctionToVoteOn.map {
+                ComeBackCorrection.vote(
+                    samples: attempt.samples, correction: $0.correction, samplesAreInTheCorrectedFrame: $0.samplesAreInTheCorrectedFrame,
+                    geometry: geometry
+                )
+            }
+            if !saidAPassIsHeldBack, let heldBackBy = attempt.heldBackBy, attempt.holdsBackAPass(vote: vote),
+               FrameVerificationRules.step(result: result, elapsedSeconds: now - attempt.startedAt) == .passed {
+                saidAPassIsHeldBack = true
+                AppLog.record("ar", ComeBackCorrection.heldBackLine(heldBackBy) + (vote.map { " (\($0.text))" } ?? ""))
+            }
+            guard var outcome = attempt.outcome(of: result, at: now, poseSettled: settled, vote: vote) else {
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
@@ -213,7 +235,9 @@ struct ScanAlignmentGate {
             // the check of the frame as it was, with its full time and no attempt used up.
             if outcome == .correctionTakenBack, let pending = attempt.pendingCorrection, pending == comeBackCorrection {
                 comeBackCorrection = nil
-                if takeComeBackCorrectionBack(&attempt, correction: pending, generation: generation) {
+                // Task 118: a strong correction is taken back only because the samples disagreed; a weak one for its time.
+                let why = attempt.pendingCorrectionIsStrong ? vote.map(ComeBackCorrection.takenBackLine(becauseOf:)) : nil
+                if takeComeBackCorrectionBack(&attempt, correction: pending, generation: generation, why: why, evidence: comeBackEvidence) {
                     sessionManager.frameVerificationAsks(for: attempt.request(for: result))
                     try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                     continue
@@ -224,9 +248,12 @@ struct ScanAlignmentGate {
                 if outcome == .couldNotRun {
                     result.reason = .noDepthData
                 }
-                outcome = takeBackIfNeeded(attempt, endingWith: outcome, generation: generation)
+                outcome = takeBackIfNeeded(attempt, endingWith: outcome, generation: generation, comeBack: comeBackCorrection)
             }
             if outcome == .passed, let confirmed = attempt.pendingCorrection {
+                if attempt.pendingCorrectionIsStrong, confirmed == comeBackCorrection {
+                    AppLog.record("ar", ComeBackCorrection.keptLine(vote: vote))
+                }
                 sessionManager.frameCorrectionWasConfirmed(confirmed)
             }
             Self.log(result, outcome: outcome, seconds: now - attempt.firstStartedAt, framesWithDepth: attempt.framesWithDepth)
@@ -239,7 +266,7 @@ struct ScanAlignmentGate {
         // closed. The attempt does not count. A correction that was not confirmed does not stay
         // (when the session refuses the take-back now, it is owed, fault 1). A correction of a frame that a new run of
         // the session has replaced since is gone with it, and is never owed in the new frame (review should-fix 1).
-        takeBackIfNeeded(attempt, endingWith: .brokenOff, generation: generation)
+        takeBackIfNeeded(attempt, endingWith: .brokenOff, generation: generation, comeBack: comeBackCorrection)
         sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result, judgedBy: attempt.rule(basedOn: rule, scan: scan))
         return .brokenOff
     }
@@ -247,8 +274,14 @@ struct ScanAlignmentGate {
     /// Only a check that passed keeps a correction. Task 110, fault 2: a take-back the session refused makes the
     /// outcome `correctionStillToTakeBack`, not `correctionTakenBack`.
     @discardableResult
-    private func takeBackIfNeeded(_ attempt: FrameVerificationAttempt, endingWith outcome: FrameVerificationOutcome, generation: Int) -> FrameVerificationOutcome {
+    private func takeBackIfNeeded(
+        _ attempt: FrameVerificationAttempt, endingWith outcome: FrameVerificationOutcome, generation: Int, comeBack: FrameCorrection? = nil
+    ) -> FrameVerificationOutcome {
         guard attempt.mustUndoCorrection(whenEndingWith: outcome), let correction = attempt.pendingCorrection else { return outcome }
+        // Task 118: the recorder says why the come back's correction goes.
+        if correction == comeBack {
+            AppLog.record("ar", ComeBackCorrection.takenBackLine(endingWith: outcome))
+        }
         let wasTakenBack = sessionManager.takeFrameCorrectionBack(correction, madeInGeneration: generation)
         return FrameVerificationOutcome.afterTheTakeBack(of: outcome, wasTakenBack: wasTakenBack)
     }
