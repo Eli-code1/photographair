@@ -773,8 +773,8 @@ passing or failing it.
 | When | What happens |
 |---|---|
 | A come back, after the room was found | The position check samples while the pose settles (task 108, the existing 2 s of `PoseSettling`), and the moment the pose is settled the estimate is made from those samples of the steady run, so it adds no wait. Samples from before the steady run began, or from before the frame changed, are not among them. A check whose pose was settled from its start decides after its shortest time (1.5 s). Once per check, and only in the checks before the visit's first pass (`ComeBackCorrection.isAComeBackCheck`, `decidesNow`; `ScanAlignmentGate.verifyFrame`) |
-| The estimate is within 30 cm and 5 degrees (`ComeBackCorrection.largestShiftMeters`, `largestTurnDegrees`) | The origin is moved by it (`ARSessionManager.putFrameBack(_:forComeBack:)`, `setWorldOrigin`; since task 114 the marker stays and the keeper expects it where the correction put it, `FrameMarkerKeeper`). The check that follows is its confirmation: the strict rule compared with the scan, on views at least 30 degrees from the views the estimate used |
-| The confirmation doesn't pass in 10 s, plus the time restarts gave back (task 114) | The correction is taken back and the same check goes on as the check of the frame as it was, with its full time (its 10 s and the 30 s of the longest attempt both count from the take-back, `FrameVerificationAttempt.longestFrom`), and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
+| The estimate is within 30 cm and 5 degrees (`ComeBackCorrection.largestShiftMeters`, `largestTurnDegrees`) | The origin is moved by it (`ARSessionManager.putFrameBack(_:forComeBack:)`, `setWorldOrigin`; since task 114 the marker stays and the keeper expects it where the correction put it, `FrameMarkerKeeper`). The check that follows is its confirmation: the strict rule compared with the scan, on views at least 30 degrees from the views the estimate used when its evidence is weak, on any view when it is strong (task 118, below) |
+| The confirmation doesn't pass in 10 s, plus the time restarts gave back (task 114) | Weak evidence only (task 118, below): the correction is taken back and the same check goes on as the check of the frame as it was, with its full time (its 10 s and the 30 s of the longest attempt both count from the take-back, `FrameVerificationAttempt.longestFrom`), and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
 | Outside the limits, less than 2 cm and 0.3 degrees, or the settle saw too little | No correction: the existing behavior, the true floor shift included |
 | The correction is small (at most 5 cm and 1 degree, `ComeBackCorrection.isTooSmallToWaitFor`) and the check passes now without it (`checkPassesNow`: the check's own step, so never before its 1.5 s) | No correction (`passesWithoutIt`, its size in the line): it would only make the come back wait for a turn or 10 s more. Anything larger is applied even when the check would pass: accuracy of the placed positions wins over speed (the controller's decision, second review of the app side) |
 | The session refuses to move the origin at that moment (the camera stalled) | No correction (`sessionNotReady`); the line and the measures say "applied" only once the origin moved (`ComeBackCorrection.decision(_:afterTheOriginMoved:)`) |
@@ -843,6 +843,50 @@ The two corners and the true floor shift don't fight the keeper: the corners mov
 marker and set the marker on the lined-up origin afterwards, so a fresh keeper holds it; the true floor shift moves
 only what is drawn, and the keeper's put-back returns the frame the check measured the floor in.
 Tests: `FrameMarkerKeeperTests`, with the sequence of the build 99 log.
+
+### Strong corrections are kept (task 118)
+
+Found on the owner's iPad with build 100: a come back measured the saved map 7.7 cm off from 195 wall samples with a
+median residual of 8 mm, but the person stood fairly still, so the view 30 degrees away that the confirmation needed
+never came. The correction was taken back after 10.1 s, and the ordinary check (median up to 15 cm) passed the frame
+as it was, so placing opened with the room 7.7 cm off. Build 99 took back an 11.1 cm correction the same way.
+
+The view 30 degrees away guards against an estimate fitted to something that only looks like the walls. When the
+correction's own evidence is strong, that risk is small and the price of the guard is large, so the evidence decides
+(`ComeBackCorrection.evidence(of:settleSamples:geometry:scan:)`, in the package):
+
+| Strong evidence needs all of | Why that number (from the sensor and geometry, not from any room) |
+|---|---|
+| A median residual of at most 1.5 cm (`strongResidualMeters`) | The depth sensor reads a wall 1 to 4 m away to about 1 cm and RoomPlan places a flat wall to about 1 cm: together about 1.4 cm, whose median distance is about 0.95 cm. A fit that followed furniture, the wrong wall or a bent map leaves several centimeters. 1.5 cm is half again a right fit's median, under a third of the strict check's 5 cm |
+| At least 150 matched wall samples (`strongWallSamples`), and at least 40 on each of two directions of walls (`strongSamplesPerDirection`, `FrameCorrection.wallSamplesPerDirection`) | Each direction on the floor plan is held by as many samples as the whole estimate needs. 40 samples with 1.4 cm of noise put a direction's shift to about 2 mm, and to about 7 mm even if only one in ten were independent (samples of one camera frame share its error) |
+| Every sample of the settle (walls and floor), moved by the correction, passes the rule a confirmation would ask (`ScanAlignmentRule.afterACorrection(after:)`) | The correction's own evidence agrees with the corrected frame as a confirmation would demand |
+
+| Moment | Strong evidence | Weak evidence |
+|---|---|---|
+| The correction is applied | Kept: every view counts for its check, the person's own included | As before (task 110): only views 30 degrees from the estimate's count |
+| The check after it | Passes by the strict rule on the next samples, 1.5 s after the correction at the soonest (and after the pose settled again, about 2 s: build 100 would have opened placing about 2 s after the settle instead of 12.1 s) | Passes by the strict rule on a new view |
+| The samples since clearly lie closer to the frame before (`ComeBackCorrection.vote`, `CorrectionVote`) | Taken back at once, as today (the take-back lands on the frame before, task 114) | Not looked at |
+| 10 s (plus what restarts gave back) or the longest attempt without a pass | Not taken back for its time: the check goes on as the check of the corrected frame by the ordinary rule, with its full time, as after a take-back (`FrameVerificationAttempt.strongCorrectionGoesOnPastItsTime`). A failure or a broken-off check then takes it back, as for any correction | Taken back; the check goes on as the check of the frame as it was |
+| The check would pass without it | A strong correction of more than 3 cm or 0.6 degrees (`strongOffsetMeters`, `strongOffsetDegrees`; 0.6 degrees turns a point 3 m away by 3 cm) is applied anyway: it costs no wait for a turn. Smaller ones are skipped as before | Skipped when at most 5 cm and 1 degree, as before |
+| After a strong correction of more than 3 cm was taken back | The frame as it was doesn't pass while the samples since don't clearly show the correction was wrong (`FrameVerificationAttempt.holdsBackAPass`); it fails at its time instead | Nothing held back |
+
+The vote: every wall sample is put in both frames and measured from the nearest wall of the room model that faces its
+way (furniture, doors, windows and openings left out). It counts when it lies on a wall (within 10 cm, the check's own
+tolerance) in at least one frame, and tells the two apart when one frame puts it at least 2 cm closer (twice the
+sensor's noise). Clear means at least 40 telling samples (what the estimate needs) and three in four of them one way.
+A wall along the correction can't tell the frames apart.
+
+Recorder lines: `come back correction: applied ... settleSamples=412 evidence=strong (residual 0.008 m, 195 wall
+samples, 106 and 89 per direction, the settle samples agree in the corrected frame)` or `evidence=weak (residual
+0.021 m over 0.015 m)`; then `come back correction kept on its own evidence: the samples since it lie closer to the
+corrected frame (48 of 48 that tell the two apart, 196 on a wall)`, or `come back correction taken back: the samples
+since it lie closer to the frame before (...), so its evidence was wrong`, or for weak evidence `come back correction
+taken back, not confirmed in 10.1 s since it was applied; its evidence was weak (...), so it needed a view 30 degrees
+away; ...`, or `come back correction stays: its evidence is strong and nothing in the 10.0 s since disagreed; ...`,
+or `come back correction taken back: the check ended failed before it was confirmed`, and `position check holds back
+a pass of the frame as it was: ...` when the guard holds. The generations, owed take-backs, the marker keeper, the
+0.2 s after the app's own move and the 30 s longest attempt are unchanged. Tests: `StrongComeBackCorrectionTests`,
+with the build 99 and build 100 visits replayed in a made-up room.
 
 ## Lining the room up by two corners (task 110, the second deliberate reset)
 
