@@ -63,8 +63,10 @@ public enum SensorSpotGuideConstants {
     /// A person can start up to this far from a free cell (standing close to a wall or a table).
     static let startSearchMeters: Float = 1.0
     /// Task 122: a wall counts this much longer at each end when the way from the feet to the first free floor is
-    /// judged, so the small gap the scan leaves where two walls meet at a corner never lets it through.
-    static let wallEndOverlapMeters: Float = 0.05
+    /// judged, so a gap the scan leaves where two walls meet (up to twice this, under the 0.4 m the floor plan's cells
+    /// need to pass) never lets it through. Review of task 122: never at an end by a door or an opening, so no
+    /// doorway is narrowed.
+    static let wallEndOverlapMeters: Float = 0.15
     /// Task 122: a chevron is never drawn within this of a wall or a piece of furniture, seen from above.
     public static let chevronClearMeters: Float = 0.02
 }
@@ -183,6 +185,9 @@ public struct SensorSpotGuide: Sendable {
     private let wallRoom: [Float]
     /// The walls' feet with their doors and openings cut out, seen from above.
     private let wallPieces: [(SIMD2<Float>, SIMD2<Float>)]
+    /// Task 122 (review): the same, each end that isn't by a door or an opening `wallEndOverlapMeters` longer, for
+    /// whether a wall lies between two points.
+    private let closedWallPieces: [(SIMD2<Float>, SIMD2<Float>)]
     /// The scanned floors, to tell a person outside the room.
     private let floors: [FloorRectangle]
     /// The doors and openings: their middles and the level way across them.
@@ -205,6 +210,7 @@ public struct SensorSpotGuide: Sendable {
         self.target = target
         self.floorY = floorY
         wallPieces = pieces
+        closedWallPieces = Self.closedWallPieces(pieces, geometry: geometry)
 
         let floors = geometry.surfaces.filter { $0.kind == .floor }
         var low = SIMD2<Float>(target.x, target.z)
@@ -434,12 +440,15 @@ public struct SensorSpotGuide: Sendable {
     /// deep top the way ended where the spot was out of reach, and the person stood there with no arrows. Now the
     /// spot must be about as near as the table's edge in front of it allows (its depth in from that edge, plus the
     /// gap, plus a cell).
+    /// The review of task 122: and only with no wall between the point and the spot, so a spot on a counter against a
+    /// wall the person's room shares is reached from its own room, through the door, never from behind the wall.
     private func isReached(_ point: SIMD2<Float>, reach: Float = SensorSpotGuideConstants.reachMeters) -> Bool {
-        let toSpot = simd_distance(point, SIMD2(target.x, target.z))
-        if toSpot <= reach { return true }
-        if let targetTop, targetTop.distance(to: point) <= SensorSpotGuideConstants.endBeforeTopMeters,
-           toSpot <= spotDepthMeters + SensorSpotGuideConstants.endBeforeTopMeters + 1.5 * SensorSpotGuideConstants.cellMeters { return true }
-        return false
+        let spot = SIMD2(target.x, target.z)
+        let toSpot = simd_distance(point, spot)
+        let near = toSpot <= reach
+            || targetTop.map { $0.distance(to: point) <= SensorSpotGuideConstants.endBeforeTopMeters
+                && toSpot <= spotDepthMeters + SensorSpotGuideConstants.endBeforeTopMeters + 1.5 * SensorSpotGuideConstants.cellMeters } ?? false
+        return near && !isAWallBetween(point, spot)
     }
 
     /// Task 122: the person is where the spot can be reached, so no way is needed (the ring and the sensor show it).
@@ -656,14 +665,33 @@ public struct SensorSpotGuide: Sendable {
     /// Task 122: a wall of the scan (a door or an opening cut out of it), a little longer at each end, crosses the line
     /// from `a` to `b`, seen from above.
     func isAWallBetween(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        closedWallPieces.contains { Self.segmentsCross(a, b, $0.0, $0.1) }
+    }
+
+    /// Task 122 (review): each wall piece made `wallEndOverlapMeters` longer at each end that doesn't lie by a door or
+    /// an opening (within 5 cm of a doorway's side, seen from above).
+    static func closedWallPieces(_ pieces: [(SIMD2<Float>, SIMD2<Float>)], geometry: RoomGeometry) -> [(SIMD2<Float>, SIMD2<Float>)] {
+        let jambs: [SIMD2<Float>] = geometry.surfaces.flatMap { surface -> [SIMD2<Float>] in
+            guard surface.kind == .door || surface.kind == .opening else { return [] }
+            let matrix = surface.transform.simdMatrix
+            let along = SIMD2(matrix.columns.0.x, matrix.columns.0.z)
+            guard simd_length(along) > 1e-4, surface.dimensions.x.isFinite else { return [] }
+            let half = simd_normalize(along) * abs(surface.dimensions.x) / 2
+            let middle = SIMD2(surface.transform.position.x, surface.transform.position.z)
+            return [middle - half, middle + half]
+        }
         let overlap = SensorSpotGuideConstants.wallEndOverlapMeters
-        return wallPieces.contains { piece in
+        func byADoor(_ end: SIMD2<Float>) -> Bool { jambs.contains { simd_distance($0, end) <= 0.05 + doorOnWallSlack } }
+        return pieces.map { piece in
             let length = simd_distance(piece.0, piece.1)
-            guard length > 1e-6 else { return false }
+            guard length > 1e-6 else { return piece }
             let along = (piece.1 - piece.0) / length
-            return Self.segmentsCross(a, b, piece.0 - along * overlap, piece.1 + along * overlap)
+            return (byADoor(piece.0) ? piece.0 : piece.0 - along * overlap, byADoor(piece.1) ? piece.1 : piece.1 + along * overlap)
         }
     }
+
+    /// A door's middle may lie up to `doorOnWallMeters` off its wall's line, so its sides may too.
+    private static var doorOnWallSlack: Float { SensorSpotGuideConstants.doorOnWallMeters }
 
     /// Every cell the straight line passes over is free (looked at every half cell). The first point may lie in a
     /// blocked cell (the person close to a wall); the line from it is judged from where it leaves that cell.
