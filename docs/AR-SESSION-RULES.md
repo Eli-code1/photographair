@@ -773,8 +773,8 @@ passing or failing it.
 | When | What happens |
 |---|---|
 | A come back, after the room was found | The position check samples while the pose settles (task 108, the existing 2 s of `PoseSettling`), and the moment the pose is settled the estimate is made from those samples of the steady run, so it adds no wait. Samples from before the steady run began, or from before the frame changed, are not among them. A check whose pose was settled from its start decides after its shortest time (1.5 s). Once per check, and only in the checks before the visit's first pass (`ComeBackCorrection.isAComeBackCheck`, `decidesNow`; `ScanAlignmentGate.verifyFrame`) |
-| The estimate is within 30 cm and 5 degrees (`ComeBackCorrection.largestShiftMeters`, `largestTurnDegrees`) | The origin is moved by it (`ARSessionManager.putFrameBack(_:forComeBack:)`, `setWorldOrigin`, the marker set anew 0.2 s later). The check that follows is its confirmation: the strict rule compared with the scan, on views at least 30 degrees from the views the estimate used |
-| The confirmation doesn't pass in 10 s | The correction is taken back and the same check goes on as the check of the frame as it was, with its full time (its 10 s and the 30 s of the longest attempt both count from the take-back, `FrameVerificationAttempt.longestFrom`), and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
+| The estimate is within 30 cm and 5 degrees (`ComeBackCorrection.largestShiftMeters`, `largestTurnDegrees`) | The origin is moved by it (`ARSessionManager.putFrameBack(_:forComeBack:)`, `setWorldOrigin`; since task 114 the marker stays and the keeper expects it where the correction put it, `FrameMarkerKeeper`). The check that follows is its confirmation: the strict rule compared with the scan, on views at least 30 degrees from the views the estimate used |
+| The confirmation doesn't pass in 10 s, plus the time restarts gave back (task 114) | The correction is taken back and the same check goes on as the check of the frame as it was, with its full time (its 10 s and the 30 s of the longest attempt both count from the take-back, `FrameVerificationAttempt.longestFrom`), and no attempt is used up (`FrameVerificationAttempt.correctionWasTakenBack`) |
 | Outside the limits, less than 2 cm and 0.3 degrees, or the settle saw too little | No correction: the existing behavior, the true floor shift included |
 | The correction is small (at most 5 cm and 1 degree, `ComeBackCorrection.isTooSmallToWaitFor`) and the check passes now without it (`checkPassesNow`: the check's own step, so never before its 1.5 s) | No correction (`passesWithoutIt`, its size in the line): it would only make the come back wait for a turn or 10 s more. Anything larger is applied even when the check would pass: accuracy of the placed positions wins over speed (the controller's decision, second review of the app side) |
 | The session refuses to move the origin at that moment (the camera stalled) | No correction (`sessionNotReady`); the line and the measures say "applied" only once the origin moved (`ComeBackCorrection.decision(_:afterTheOriginMoved:)`) |
@@ -798,17 +798,51 @@ up to 0.36 m apart).
 
 | Fault | Fix | Test |
 |---|---|---|
-| 1. A correction was not always taken back: the take-back went through the guard of the correction, so with the camera off, the screen locked or a configuration run it did nothing, and the next check judged the corrected frame by the ordinary rule | A refused take-back is owed (`FrameCorrectionLedger`). While it is owed no position check runs, and the monitor takes it back as soon as the camera runs and the frame is `unverified` again (the marker was set on the corrected origin, so the same take-back still undoes it). When the frame was lost before the marker was set on the corrected origin, there is nothing left to take back. A new visit starts with nothing owed | `FrameCorrectionFaultTests` |
+| 1. A correction was not always taken back: the take-back went through the guard of the correction, so with the camera off, the screen locked or a configuration run it did nothing, and the next check judged the corrected frame by the ordinary rule | A refused take-back is owed (`FrameCorrectionLedger`). While it is owed no position check runs, and the monitor takes it back as soon as the camera runs and the frame is `unverified` again (since task 114 the keeper holds the corrected origin from the move on, and the take-back goes from what the marker reads then to what it read the moment before the correction, so it still lands on the frame before; a lost frame waits for the session instead of dropping it). A new visit starts with nothing owed | `FrameCorrectionFaultTests` |
 | 2. A take-back refused at the time limit was still called `correctionTakenBack` | It is `correctionStillToTakeBack` (`FrameVerificationOutcome.afterTheTakeBack`). It counts as an attempt, starts no quiet check and no automatic check | same |
 | 3. The views that didn't count after a correction were every view since the attempt began | Only the views of the samples the estimate rested on (`FrameCorrection.usedSampleIndices`), kept in step with the samples, so a view whose samples were dropped is no view of the estimate. The come back names the views of its settle | same |
 | 4. The strict rule after a correction asked 80 percent within 5 cm of every room | It is compared with the scan's own check, as the position check is (`ScanAlignmentRule.afterACorrection(after:)`): 0.8 times the scan's share (at most 0.8, at least a quarter, per direction where the scan has one), the median at most the scan's and 2 cm. The estimate asks the same of its fit (`FrameCorrectionConstants.requiredShare`) | `FrameCorrectionEstimatorTests` |
 
 How the correction itself is worked out and moved is as it was: what goes into `setWorldOrigin` comes from
-`WorldOriginChange`, for the correction, for taking it back, and for the monitor. The marker is removed when the
-origin is moved and set anew 0.2 seconds later. Samples are taken only from camera frames captured after the app
+`WorldOriginChange` and `FrameMarkerKeeper`, for the correction, for taking it back, and for the monitor. Since task
+114 the marker stays where it is for the whole visit (see "The correction and the marker keeper" below). Samples are taken only from camera frames captured after the app
 last moved the world origin (`isFromAfterTheLastOriginChange`). Other limits of the estimate
 (`FrameCorrectionConstants`): at least 40 wall samples, walls of two directions, the floor from at least 20 level
 samples and by 20 cm at most, samples on furniture of the room model left out.
+
+### The correction and the marker keeper (task 114)
+
+Found on the owner's iPad with build 99: the come back correction moved the origin by 0.111 m and -0.94 degrees,
+ARKit then lined its frame up with the saved map again by itself (a camera jump of 0.155 m: what an origin the app set
+looks like when ARKit drops it), the keeper put the origin back by 0.110 m, the position check started over three
+times, and after 10 s the correction was taken back by moving the origin by its inverse. Placing opened after 16.5 s.
+Before task 114 a correction removed the marker and set a new one on the moved origin 0.2 s later, and the take-back
+moved by the inverse of the correction: right only when nothing else moved the origin in between. Had the take-back
+come between ARKit's move and the keeper's, the frame would have ended 0.11 m off the other way.
+
+| Moment | What the keeper does (`FrameMarkerKeeper`) |
+|---|---|
+| A new marker (end of a scan, the corners), a new visit | Expects the marker on the origin, as before |
+| A correction is applied | The marker stays; the keeper expects it where the correction put it, from the move on, so it never puts the origin back over the correction. When ARKit drops the corrected origin, the keeper puts the corrected one back |
+| The correction is confirmed | Stays expected for the rest of the visit |
+| The correction is taken back | The origin moves from what the marker reads now to what it read the moment before the correction: exactly the frame before, whatever ARKit or the keeper did meanwhile. Without a reading (tracking not normal) the keeper's own numbers stand in, which is the inverse of the correction |
+| The check of a correction starts over because the frame changed | A restart that throws away the confirmation's new evidence gives back only the time that evidence covered, from its first sample with a new view to the restart, at most 10 s in all (`FrameVerificationAttempt`, review should-fix 2), and the confirmation then needs 1.5 s of samples since the restart before it can pass (second review). The correction's own move of the origin is no restart any more. The "starts over" line says what was given back, and the take-back line how long the confirmation ran since the correction and how much of that restarts gave back |
+| A camera frame from up to 0.2 s after the app moved the origin (a correction, a take-back, the self test's shift, the keeper's own put-back) | Not read by the keeper (`FrameMarkerKeeper.look`) and not sampled by the checks (`DepthSampler`), one rule for both (`AppOriginMove`): the pose was measured to show a new origin in the next frame, and 0.2 s is a margin on that; a frame of before would make the keeper move the origin a second time (review must-fix 1) or put a sample under the wrong stamp. A correction, take-back or shift in that window goes from the keeper's own numbers, which are exact right after an app move |
+| The keeper puts the origin back while a correction is in force | One recorder line gives how far the marker read from where it was before the correction and from where the correction put it, and names the nearer case ("so ARKit dropped the corrected origin" or "so the map moved") |
+
+How long a come back's check can take, at worst: the correction comes once the pose has settled (at most about 12 s
+into the check), its confirmation ends at most 20 s after it (10 s plus at most 10 s given back for evidence that was
+thrown away) and never later than 30 s into the check (the longest attempt), and after a take-back the check of the
+frame as it was has its full 30 s. That is about 60 s against about 52 s before task 114, and only when the frame
+keeps changing under the confirmation. In the build 99 sequence
+the restarts give back 2.5 and 1.5 s: a correction that could not be confirmed would be taken back at 57.9 s instead
+of 54.0 s (placing about 4 s later than build 99's 16.5 s); one that is confirmed on the views after the restarts
+opens placing sooner than build 99 did.
+
+The two corners and the true floor shift don't fight the keeper: the corners move the origin while the session has no
+marker and set the marker on the lined-up origin afterwards, so a fresh keeper holds it; the true floor shift moves
+only what is drawn, and the keeper's put-back returns the frame the check measured the floor in.
+Tests: `FrameMarkerKeeperTests`, with the sequence of the build 99 log.
 
 ## Lining the room up by two corners (task 110, the second deliberate reset)
 

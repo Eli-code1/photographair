@@ -110,6 +110,16 @@ public enum ComeBackCorrection {
 
     /// The flight recorder's line for every come back check, so that iPad sessions show how far
     /// off Apple's map really was.
+    /// Second review of task 114, minor 2: the line when the confirmation didn't pass in its time, with how long it ran
+    /// since the correction and how much of that restarts gave back (`FrameVerificationAttempt.timeGivenBack`).
+    public static func takenBackLine(secondsSinceTheCorrection seconds: TimeInterval, givenBack: TimeInterval) -> String {
+        let locale = Locale(identifier: "en_US_POSIX")
+        let given = givenBack > 0.05
+            ? String(format: " (%.1f s of that given back for restarts)", locale: locale, givenBack) : ""
+        return String(format: "come back correction taken back, not confirmed in %.1f s since it was applied", locale: locale, seconds)
+            + given + "; the check goes on as before, with its full time"
+    }
+
     public static func recordLine(_ decision: Decision, settleSamples: Int) -> String {
         switch decision {
         case .apply(let correction):

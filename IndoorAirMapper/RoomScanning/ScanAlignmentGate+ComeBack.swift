@@ -29,7 +29,8 @@ extension ScanAlignmentGate {
         AppLog.record("ar", ComeBackCorrection.recordLine(decision, settleSamples: settleSamples))
         sessionManager.comeBackDecided(decision)
         guard let correction = decision.correction else { return nil }
-        attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
+        // Task 114: the samples after the correction's own move of the origin are no restart.
+        attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
         sessionManager.frameVerificationAsks(for: .toLookAround)
         return correction
     }
@@ -38,9 +39,14 @@ extension ScanAlignmentGate {
     /// the check of the frame as it was; false when the session refused the take-back (it is owed, fault 1).
     func takeComeBackCorrectionBack(_ attempt: inout FrameVerificationAttempt, correction: FrameCorrection, generation: Int) -> Bool {
         guard sessionManager.takeFrameCorrectionBack(correction, madeInGeneration: generation) else { return false }
-        attempt.correctionWasTakenBack(at: ProcessInfo.processInfo.systemUptime)
-        AppLog.record("ar", "come back correction taken back, not confirmed in \(Int(FrameVerificationRules.timeLimitSeconds)) s; "
-            + "the check goes on as before, with its full time")
+        let now = ProcessInfo.processInfo.systemUptime
+        // Second review minor 2: how long the confirmation ran, and what restarts gave back.
+        let line = ComeBackCorrection.takenBackLine(
+            secondsSinceTheCorrection: attempt.correctionAppliedAt.map { now - $0 } ?? FrameVerificationRules.timeLimitSeconds,
+            givenBack: attempt.timeGivenBack
+        )
+        attempt.correctionWasTakenBack(at: now)
+        AppLog.record("ar", line)
         return true
     }
 }

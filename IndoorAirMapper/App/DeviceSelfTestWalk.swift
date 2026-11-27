@@ -197,7 +197,8 @@ extension DeviceSelfTest {
 
     private func reportFrame(_ label: String, roomID: UUID) {
         let manager = environment.arSessionManager
-        let marker = Self.markerDeviation(in: manager.session)
+        // Review minor 1 of task 114: off where the keeper expects the marker, so the known shift reads about 0.
+        let marker = manager.markerOffWhereTheKeeperExpectsIt
         let camera = FrameSample.read(from: manager.session, probeID: nil)
         emit("\(label) worldFrameState=\(manager.worldFrameState.rawValue) isFrameVerified=\(manager.isFrameVerified(for: roomID)) "
             + "placementAllowed=\(manager.isPlacementAllowed) givenUp=\(manager.hasGivenUpOnFrame) "

@@ -175,7 +175,7 @@ struct ScanAlignmentGate {
             // A change of the frame since the last samples throws them away and starts over.
             attempt.add(liveSamples(), at: now, stamp: sessionManager.frameStamp)
             if attempt.restarts != restartsBefore {
-                AppLog.record("ar", "position check starts over, the frame changed during it \(sessionManager.sessionDescription)")
+                AppLog.record("ar", "position check starts over, the frame changed during it\(attempt.restartNote) \(sessionManager.sessionDescription)")
             }
             // After a correction the strict rule of the estimate applies, and only samples
             // from views that the estimate did not have are in `attempt.samples`.
@@ -200,7 +200,7 @@ struct ScanAlignmentGate {
             // put back onto the room model. That is a proposal until the check confirms it.
             if attempt.shouldTryCorrection(for: result, at: now, isEnabled: sessionManager.putsFrameBack, poseSettled: settled),
                let correction = putFrameBack(by: attempt.samples, geometry: geometry, scan: scan) {
-                attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
+                attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
                 sessionManager.frameVerificationAsks(for: attempt.request(for: result))
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue

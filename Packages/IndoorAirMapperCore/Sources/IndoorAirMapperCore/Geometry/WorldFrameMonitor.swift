@@ -58,7 +58,9 @@ public enum WorldFrameConstants {
     /// Readings in a row that must show the marker within the stable tolerance before the
     /// frame counts as restored.
     public static let requiredStableReadings = 15
-    /// ARKit needs a few frames to apply a new world origin. A second correction is not tried before that.
+    /// The camera pose shows a new world origin in the next frame (measured, `cameraJumpQuietSecondsAfterOriginMove`);
+    /// this is a margin on that, so a second correction is never tried on a frame from before the first. The keeper
+    /// also skips frames up to `AppOriginMove.settleSeconds` after any move of the app's.
     public static let secondsBetweenCorrections: TimeInterval = 0.25
     /// If the origin has to be corrected more often than this within the window, something keeps
     /// moving it. The frame then counts as lost instead of being chased forever. The one expected

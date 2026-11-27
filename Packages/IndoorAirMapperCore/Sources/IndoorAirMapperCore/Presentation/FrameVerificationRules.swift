@@ -20,8 +20,9 @@ public enum FrameVerificationRules {
     /// When the samples have said for this long that the frame is off, the app tries to put
     /// the frame back, instead of waiting for the attempt to fail.
     public static let correctionAfterSeconds: TimeInterval = 4
-    /// After the frame was put back, the marker is set on the new origin once a camera frame
-    /// has arrived that is this much younger than the change.
+    /// After the corners lined the room up, the marker is set on the new origin once a camera frame
+    /// has arrived that is this much younger than the change. Task 114: a correction no longer sets a new marker
+    /// (`FrameMarkerKeeper`).
     public static let secondsUntilTheMarkerIsSetAnew: TimeInterval = 0.2
     /// The frame is put back at most this often in one attempt. A correction that is not
     /// confirmed is taken back, and the attempt ends.
@@ -215,6 +216,24 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 108: the check follows the pose's steady run (`poseSteady(since:at:)`), and when that run began.
     private var followsTheSteadyRun = false
     private var steadyRunBegan: TimeInterval?
+    /// Review of task 114, should-fix 2: while a correction waits for its confirmation, when the first sample with a
+    /// new view came since the last restart, and how much time restarts have given back so far.
+    private var newEvidenceSince: TimeInterval?
+    /// How much time restarts have given back to the confirmation of the correction in all, and at the last restart.
+    public private(set) var timeGivenBack: TimeInterval = 0
+    public private(set) var lastTimeGivenBack: TimeInterval = 0
+    /// When the correction of this attempt was applied, nil without one.
+    public private(set) var correctionAppliedAt: TimeInterval?
+    /// Second review minor 4: when the confirmation last started over (the correction, or a restart that threw its
+    /// samples away). A pass needs `minimumSeconds` since then.
+    private var confirmationSamplesSince: TimeInterval?
+
+    /// For the "starts over" line while a correction waits: what the confirmation got back, empty otherwise.
+    public var restartNote: String {
+        guard pendingCorrection != nil, lastTimeGivenBack > 0 else { return "" }
+        let locale = Locale(identifier: "en_US_POSIX")
+        return String(format: ", the correction's check got %.1f s back (%.1f s in all)", locale: locale, lastTimeGivenBack, timeGivenBack)
+    }
 
     public init(at time: TimeInterval, stamp: FrameStamp) {
         self.stamp = stamp
@@ -240,14 +259,18 @@ public struct FrameVerificationAttempt: Sendable {
             steadyRunBegan = since
         }
         guard !followsTheSteadyRun || since != steadyRunBegan else { return }
+        let given = pendingCorrection == nil ? 0 : giveBackTheTimeOfTheEvidence(thrownAwayAt: time)
         if !samples.isEmpty || framesWithDepth > 0 {
             samples = []
             sampleViews = []
             framesWithDepth = 0
             restarts += 1
         }
-        // The check of a correction has its time from the correction.
-        guard pendingCorrection == nil else { return }
+        // The check of a correction has its time from the correction, plus what its thrown-away evidence covered.
+        guard pendingCorrection == nil else {
+            startedAt += given
+            return
+        }
         startedAt = max(startedAt, since ?? time)
     }
 
@@ -267,13 +290,20 @@ public struct FrameVerificationAttempt: Sendable {
         // Task 108: nothing counts while tracking is not normal.
         if followsTheSteadyRun, steadyRunBegan == nil { return }
         if current != stamp {
+            let given = pendingCorrection == nil ? 0 : giveBackTheTimeOfTheEvidence(thrownAwayAt: time)
             samples = []
             sampleViews = []
             framesWithDepth = 0
             stamp = current
-            // The check of a correction has its time from the correction, whatever follows.
+            // The check of a correction has its time from the correction. Task 114 and its review (should-fix 2): a
+            // change of the frame that throws away the new evidence it had (ARKit moving its frame, the keeper putting
+            // the origin back) gives back the time that evidence covered, from its first sample to now, at most one
+            // confirmation's time in all. So the correction isn't taken back only because the frame changed under it,
+            // and a frame that keeps changing ends the confirmation at most 20 s after the correction.
             if pendingCorrection == nil {
                 startedAt = time
+            } else {
+                startedAt += given
             }
             restarts += 1
         }
@@ -281,9 +311,26 @@ public struct FrameVerificationAttempt: Sendable {
             framesWithDepth += 1
         }
         guard isNewEvidence(batch) else { return }
+        if pendingCorrection != nil, samples.isEmpty, !batch.samples.isEmpty, newEvidenceSince == nil {
+            newEvidenceSince = time
+        }
         let heading = batch.heading
         samples = FrameVerificationRules.limited(samples + batch.samples)
         sampleViews = Array((sampleViews + Array(repeating: heading, count: batch.samples.count)).suffix(samples.count))
+    }
+
+    /// Review of task 114, should-fix 2: the time the new evidence about to be thrown away covered, from its first
+    /// sample to `time`, within what is left of one confirmation's time. Nothing without new evidence.
+    private mutating func giveBackTheTimeOfTheEvidence(thrownAwayAt time: TimeInterval) -> TimeInterval {
+        defer { newEvidenceSince = nil }
+        // A second restart in the same look (the steady run and the stamp) keeps what the first gave back for its line.
+        if confirmationSamplesSince != time { lastTimeGivenBack = 0 }
+        guard !samples.isEmpty, let since = newEvidenceSince else { return 0 }
+        let given = min(max(time - since, 0), max(FrameVerificationRules.timeLimitSeconds - timeGivenBack, 0))
+        timeGivenBack += given
+        lastTimeGivenBack = given
+        confirmationSamplesSince = time
+        return given
     }
 
     /// Before a correction every view counts. After it, only a view that is turned away from
@@ -339,16 +386,27 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 110, fault 3: only the views of the samples the estimate rested on
     /// (`FrameCorrection.usedSampleIndices`, places in `samples`), not every view since the
     /// attempt began: a person who looked all around the room first had no view left that counted.
-    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval) {
+    ///
+    /// Task 114: `stamp` is the frame after the correction's own move of the origin, so the first samples in it are no
+    /// restart (the log said "starts over" right after every correction). Nil keeps the stamp of before.
+    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval, stamp now: FrameStamp? = nil) {
         let used = correction.usedSampleIndices.filter { sampleViews.indices.contains($0) }
         let views = used.isEmpty ? sampleViews : used.map { sampleViews[$0] }
-        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time)
+        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time, stamp: now)
     }
 
     /// The same for a correction estimated from samples the attempt doesn't hold (the come back's
     /// settle, `ComeBackCorrection`): `views` are the ways the camera looked for them, in the frame
     /// of before the correction.
-    public mutating func correctionWasApplied(_ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval) {
+    public mutating func correctionWasApplied(
+        _ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval, stamp now: FrameStamp? = nil
+    ) {
+        if let now { stamp = now }
+        newEvidenceSince = nil
+        timeGivenBack = 0
+        lastTimeGivenBack = 0
+        correctionAppliedAt = time
+        confirmationSamplesSince = time
         corrections += 1
         pendingCorrection = correction
         viewsOfTheEstimate = views.map { view in
@@ -367,6 +425,11 @@ public struct FrameVerificationAttempt: Sendable {
     /// the check goes on as the check of the frame as it was, with its full time: its 10 s and the
     /// longest attempt both count from now. No second correction in this attempt.
     public mutating func correctionWasTakenBack(at time: TimeInterval) {
+        newEvidenceSince = nil
+        timeGivenBack = 0
+        lastTimeGivenBack = 0
+        correctionAppliedAt = nil
+        confirmationSamplesSince = nil
         pendingCorrection = nil
         viewsOfTheEstimate = []
         sampleViews = []
@@ -401,10 +464,16 @@ public struct FrameVerificationAttempt: Sendable {
         }
         let elapsed = time - startedAt
         if pendingCorrection != nil {
-            if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds {
+            // Second review minor 4 (the controller's decision): also 1.5 s since the confirmation last started over.
+            let sinceTheLastRestart = time - (confirmationSamplesSince ?? startedAt)
+            if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds,
+               sinceTheLastRestart >= FrameVerificationRules.minimumSeconds {
                 return .passed
             }
-            return elapsed >= FrameVerificationRules.timeLimitSeconds ? .correctionTakenBack : nil
+            // Task 114: restarts give back the time of their evidence (at most 10 s), the longest attempt ends it.
+            let isOver = elapsed >= FrameVerificationRules.timeLimitSeconds
+                || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
+            return isOver ? .correctionTakenBack : nil
         }
         let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {

@@ -81,9 +81,12 @@ final class ARSessionManager {
     @ObservationIgnored private var comeBackFirstStartedAt: TimeInterval?
     /// Task 110: true from Line Up by Corners until the corners found the room (or the visit ended).
     private(set) var isLiningUpByCorners = false
-    /// After the frame was put back, the marker is set anew on the origin. That waits for a
+    /// After the corners lined the room up, the marker is set on the new origin. That waits for a
     /// camera frame that was captured after the change. This is the time of the change.
     @ObservationIgnored private var markerIsDueSince: TimeInterval?
+    /// Task 114: where the marker should read (`FrameMarkerKeeper`). A come back correction moves what it expects, so
+    /// the keeper never puts the origin back over the correction, and a take-back lands exactly on the frame before.
+    @ObservationIgnored private(set) var markerKeeper = FrameMarkerKeeper()
     /// The timestamp of the camera frame that was the newest when the app last moved the
     /// world origin. Frames up to it show the room in the frame of before.
     @ObservationIgnored private var originChangedAtFrameTime: TimeInterval?
@@ -411,8 +414,10 @@ final class ARSessionManager {
     /// Task 110: `forComeBack` is the come back's correction within `ComeBackCorrection`'s limits, on by default.
     func putFrameBack(_ correction: FrameCorrection, forComeBack: Bool = false) -> Bool {
         guard forComeBack ? correctsComeBacks : putsFrameBack else { return false }
-        guard moveOrigin(by: WorldOriginChange.applying(correction), why: correction.recordLine) else { return false }
-        correctionLedger.correctionApplied(correction)
+        // Task 114: the keeper expects the marker where the correction puts it, from this move on.
+        guard let applied = markerKeeper.applying(correction, markerReads: markerReading),
+              moveOrigin(by: applied.change, why: correction.recordLine, keeper: applied.keeper) else { return false }
+        correctionLedger.correctionApplied(correction, keptByTheMarkerKeeper: true)
         correctionInForce = false
         return true
     }
@@ -420,6 +425,7 @@ final class ARSessionManager {
     /// Task 110: the check after a correction passed, so it stays.
     func frameCorrectionWasConfirmed(_ correction: FrameCorrection) {
         correctionLedger.confirmed()
+        markerKeeper.confirmed()
         correctionInForce = true
         let isTheComeBacks = comeBackMeasures.correction == correction
         if isTheComeBacks { comeBackMeasures.correctionConfirmed = true }
@@ -443,7 +449,7 @@ final class ARSessionManager {
         case .waitForTheSession:
             break
         case .takeBackNow(let correction):
-            if moveOrigin(by: WorldOriginChange.takingBack(correction), why: "owed correction taken back: " + correction.recordLine) {
+            if moveOriginTakingBack(correction, why: "owed correction taken back: " + correction.recordLine) {
                 correctionLedger.tookBack()
                 correctionInForce = false
                 if comeBackMeasures.correction == correction { comeBackMeasures.correctionConfirmed = false }
@@ -471,7 +477,7 @@ final class ARSessionManager {
             return true
         }
         let line = "frame correction taken back: " + correction.recordLine
-        guard moveOrigin(by: WorldOriginChange.takingBack(correction), why: line) else {
+        guard moveOriginTakingBack(correction, why: line) else {
             correctionLedger.mustTakeBack(correction, madeInGeneration: generation)
             AppLog.record("ar", "frame correction owed: the take-back was refused, it follows when the session allows it " + correction.recordLine)
             return false
@@ -482,19 +488,55 @@ final class ARSessionManager {
         return true
     }
 
-    private func moveOrigin(by change: simd_float4x4, why line: String) -> Bool {
-        guard isCameraLive, activeRoomID != nil, worldFrameState == .unverified, frameMarker != nil || markerIsDueSince != nil,
+    /// Task 114: takes the correction in force back, from what the marker reads now (`FrameMarkerKeeper.takingBack`),
+    /// so the frame is exactly the one before the correction whatever ARKit or the keeper did meanwhile. When the
+    /// keeper no longer holds it (a new marker was set since, which only a debug path does), the origin moves by the
+    /// inverse of the correction, as before task 114.
+    private func moveOriginTakingBack(_ correction: FrameCorrection, why line: String) -> Bool {
+        guard let takeBack = markerKeeper.takeBack(correction, markerReads: markerReading) else {
+            AppLog.record("ar", "origin not moved, the take-back can't be handed to the session (\(line)) \(sessionDescription)")
+            return false
+        }
+        return moveOrigin(by: takeBack.change, why: takeBack.byItsInverse ? line + " (by its inverse)" : line, keeper: takeBack.keeper)
+    }
+
+    /// What the marker reads in the newest frame, nil when it can't be read (no marker, no live frame, tracking not
+    /// normal, or a frame from right after the app's own move of the origin, review must-fix 1). The keeper's own
+    /// numbers stand in for a reading that is nil (`FrameMarkerKeeper.reading`).
+    private var markerReading: simd_float4x4? {
+        guard let frameMarker, let frame = currentFrameWhileRunning else { return nil }
+        return FrameMarkerKeeper.reading(
+            of: frame.anchors.first(where: { $0.identifier == frameMarker.identifier })?.transform,
+            frameTime: frame.timestamp, originMovedAtFrameTime: originChangedAtFrameTime,
+            trackingAllowsReading: ARSessionStatus.condition(of: frame.camera.trackingState).allowsReadingAnchors
+        )
+    }
+
+    /// For the device self test's lines: how far the marker in the newest frame is from where the keeper expects it
+    /// (review minor 1: after the self test's shift or a correction the marker no longer reads on the origin).
+    var markerOffWhereTheKeeperExpectsIt: WorldFrameDeviation? {
+        guard let frameMarker, let frame = session.currentFrame,
+              let marker = frame.anchors.first(where: { $0.identifier == frameMarker.identifier }) else { return nil }
+        return markerKeeper.deviation(markerReads: marker.transform)
+    }
+
+    /// Moves the origin by `change` and, once it moved, the keeper expects the marker as `keeper` says.
+    private func moveOrigin(by change: simd_float4x4, why line: String, keeper: FrameMarkerKeeper) -> Bool {
+        guard isCameraLive, activeRoomID != nil, worldFrameState == .unverified, frameMarker != nil,
               let checked = WorldOriginChange.checked(change), let frame = currentFrameWhileRunning else {
             AppLog.record("ar", "origin not moved, the session is not in a state for it (\(line)) \(sessionDescription)")
             return false
         }
-        // The marker kept the origin where ARKit's map had it. It goes, and a new one is set
-        // on the origin as it is after the change.
-        removeFrameMarker()
+        // Task 114: the marker stays where it is for the whole visit; the keeper expects it where the move puts it.
+        // Before, the marker went and a new one was set on the moved origin 0.2 s later, and the keeper held nothing
+        // in between.
         session.setWorldOrigin(relativeTransform: checked)
+        markerKeeper = keeper
         originChangedAtFrameTime = frame.timestamp
+        // Review must-fix 1: the marker isn't read from this frame again (`checkWorldFrame` waits for a newer one, and
+        // for `FrameMarkerKeeper.staleSecondsAfterAnOriginMove`).
+        lastFrameTime = frame.timestamp
         originMovesAboveTheQuietLimits += 1
-        markerIsDueSince = ProcessInfo.processInfo.systemUptime
         jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
         cameraJumpedSinceLastReading = false
         handle(.framePutBack)
@@ -509,18 +551,20 @@ final class ARSessionManager {
     /// correction that the position check comes back with can then be compared with it.
     func debugShiftFrame(by change: simd_float4x4) -> Bool {
         handle(.positionCheckRequired)
-        return moveOrigin(by: change, why: "self test moved the frame by a known amount")
+        return moveOrigin(by: change, why: "self test moved the frame by a known amount",
+                          keeper: markerKeeper.moving(by: change, markerReads: markerReading))
     }
     #endif
 
     /// True for a camera frame that was captured after the app last moved the world origin.
     /// Samples from an older frame are in the frame of before.
     func isFromAfterTheLastOriginChange(frameTime: TimeInterval) -> Bool {
-        guard let changed = originChangedAtFrameTime else { return true }
-        return frameTime > changed
+        // Second review of task 114, minor 3: the same 0.2 s as the keeper, so no sample lands under the stamp of a frame
+        // it wasn't taken in (`AppOriginMove`).
+        AppOriginMove.mayTakeDepthSamples(frameTime: frameTime, originMovedAtFrameTime: originChangedAtFrameTime)
     }
 
-    /// Sets the marker on the origin once a camera frame from after the change has arrived.
+    /// Sets the marker on the origin the corners gave once a camera frame from after the change has arrived.
     private func setMarkerAnewIfDue() {
         guard let since = markerIsDueSince, let frame = currentFrameWhileRunning,
               frame.timestamp > since + FrameVerificationRules.secondsUntilTheMarkerIsSetAnew else {
@@ -944,7 +988,8 @@ final class ARSessionManager {
             comeBackMeasures.foundAfterSeconds = sinceTheComeBackBegan
         }
         frameMarker = marker
-        let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform)
+        markerKeeper = FrameMarkerKeeper()
+        let deviation = markerKeeper.deviation(markerReads: marker.transform)
         lastMarkerDeviation = deviation
         // Finding the room moves the camera pose into the frame of the map. That is no jump.
         jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .runningTheSession)
@@ -1142,6 +1187,7 @@ final class ARSessionManager {
         let marker = ARAnchor(name: Self.markerName, transform: matrix_identity_float4x4)
         session.add(anchor: marker)
         frameMarker = marker
+        markerKeeper = FrameMarkerKeeper()
         AppLog.record("ar", "markScanFrame \(sessionDescription)")
     }
 
@@ -1369,6 +1415,8 @@ final class ARSessionManager {
             session.remove(anchor: frameMarker)
         }
         frameMarker = nil
+        // Task 114: a new marker, a new visit or a new frame starts with the keeper expecting it on the origin.
+        markerKeeper = FrameMarkerKeeper()
     }
 
     // MARK: - App lifecycle
@@ -1648,12 +1696,19 @@ final class ARSessionManager {
             return
         }
         lastFrameTime = frame.timestamp
-        guard ARSessionStatus.condition(of: frame.camera.trackingState).allowsReadingAnchors else {
+        // Review must-fix 1 of task 114 and the second review's minor 5: one package decision skips a frame with
+        // tracking that doesn't allow reading anchors, and one from right after the app's own move of the origin (it may
+        // still show the marker in the numbers of before; the keeper would make the move a second time).
+        guard FrameMarkerKeeper.look(
+            frameTime: frame.timestamp, originMovedAtFrameTime: originChangedAtFrameTime,
+            trackingAllowsReading: ARSessionStatus.condition(of: frame.camera.trackingState).allowsReadingAnchors
+        ) == .read else {
             handle(.timePassed)
             return
         }
+        // Task 114: judged against where the keeper expects the marker (on the origin, or where a correction put it).
         guard let marker = frame.anchors.first(where: { $0.identifier == frameMarker.identifier }),
-              let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform) else {
+              let deviation = markerKeeper.deviation(markerReads: marker.transform) else {
             handle(.markerMissing)
             return
         }
@@ -1667,7 +1722,11 @@ final class ARSessionManager {
         onMarkerReading?(deviation, stateBefore, action)
         #endif
         if action == .correctOrigin {
-            session.setWorldOrigin(relativeTransform: WorldOriginChange.ontoTheMarker(at: marker.transform))
+            // Review minor 3: whether ARKit went back to its saved map or the map moved, while a correction is in force.
+            if let line = markerKeeper.putBackRecordLine(markerReads: marker.transform) {
+                AppLog.record("ar", line)
+            }
+            session.setWorldOrigin(relativeTransform: markerKeeper.putBack(markerReads: marker.transform))
             originChangedAtFrameTime = frame.timestamp
             // Task 80: a correction above the quiet limits starts the settle wait again.
             settling.originCorrected(by: deviation, at: ProcessInfo.processInfo.systemUptime)
