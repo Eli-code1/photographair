@@ -279,7 +279,8 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
         XCTAssertEqual(attempt.request(for: suspect, at: 1.5), .toSeeTheWallOnTheRight)
         attempt.add(batch(heading: 175), at: 2, stamp: stamp)
         XCTAssertEqual(attempt.request(for: suspect, at: 2), .toHoldOnThatWall)
-        XCTAssertNotEqual(attempt.request(for: suspect, at: 7.1), .toHoldOnThatWall, "after its 6 s the ordinary line")
+        // Fourth review m3: it stays until the look's estimate decides, at most two looks past its 6 s.
+        XCTAssertNotEqual(attempt.request(for: suspect, at: 8.1), .toHoldOnThatWall, "after its 6 s and the two looks, the ordinary line")
     }
 
     /// m2: both axes rest on one wall each: after the first wall (seen, or its 6 s over), the second, with 6 s of its own.
