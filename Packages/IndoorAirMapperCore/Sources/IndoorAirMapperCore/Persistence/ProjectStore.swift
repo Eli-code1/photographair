@@ -53,7 +53,8 @@ public actor ProjectStore: ProjectStoring {
                     project: project,
                     roomCount: rooms.count,
                     samplerCount: rooms.reduce(0) { $0 + $1.samplerCount },
-                    hvacCount: rooms.reduce(0) { $0 + $1.hvacCount }
+                    hvacCount: rooms.reduce(0) { $0 + $1.hvacCount },
+                    workedDays: ProjectWorkedDays.project(project, rooms: rooms.map(\.workedDays))
                 ))
             } catch {
                 // Review of task 98: a folder without its project.json (a create that failed) holds no project to speak of.
@@ -297,10 +298,29 @@ public actor ProjectStore: ProjectStoring {
                 room: room,
                 samplerCount: annotations?.samplers.count ?? 0,
                 hvacCount: annotations?.hvac.count ?? 0,
-                photoCount: annotations?.photos.count ?? 0
+                photoCount: annotations?.photos.count ?? 0,
+                workedDays: workedDays(of: room, annotations: annotations, projectID: project.id)
             )
         }
         return RoomListing(rooms: rooms, unreadable: unreadable)
+    }
+
+    /// Task 123: the days of the room's files. A file that can't be read leaves out only its own dates.
+    private func workedDays(of room: RoomRecord, annotations: RoomAnnotations?, projectID: UUID) -> WorkedDays {
+        let directory = disk.roomDirectory(projectID, room.id)
+        var sessions: [CO2Session] = []
+        do {
+            sessions = try CO2SessionsFile.load(from: directory)
+        } catch {
+            AppLog.persistence.error("Room \(room.id.uuidString, privacy: .public) readings unreadable while listing: \(String(describing: error), privacy: .public)")
+        }
+        var openingLog: OpeningStateLog?
+        do {
+            openingLog = try disk.readIfPresent(OpeningStateLog.self, from: directory.appendingPathComponent(OpeningStateLog.fileName))
+        } catch {
+            AppLog.persistence.error("Room \(room.id.uuidString, privacy: .public) opening states unreadable while listing: \(String(describing: error), privacy: .public)")
+        }
+        return ProjectWorkedDays.room(room, annotations: annotations, co2Sessions: sessions, openingLog: openingLog)
     }
 
     func previousManifest(_ projectID: UUID) -> ProjectManifest? {
