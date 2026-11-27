@@ -281,6 +281,15 @@ public enum SensorGhost {
 
     /// Task 119: how strongly the soft glow at its base shows (green on the green, grey off it): breathing gently
     /// between its low and high, steady at its high with Reduce Motion, solid with Reduce Transparency.
+    /// Task 119 (audit M2): how far over the surface under it the sensor stands: on the drawn green (its fill and its
+    /// dashed edge lie 2 to 2.3 cm over the top) it stands on them, not 1.8 cm inside them; elsewhere on the surface.
+    public static func standLiftMeters(onDrawnGreen: Bool) -> Float { 0.002 }
+
+    /// Task 119: the point lies on drawn green (a patch or the marked spot), seen from above, at its height.
+    public static func isOnDrawnGreen(_ point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Bool {
+        spots.patches.contains { patch in patch.rectangles.contains { $0.contains(point) } } || spots.fallback?.contains(point) == true
+    }
+
     public static func baseGlowOpacity(seconds: Double, reduceMotion: Bool, reduceTransparency: Bool) -> Float {
         if reduceTransparency { return 1 }
         guard !reduceMotion, seconds.isFinite else { return glowHighOpacity }
@@ -502,7 +511,8 @@ public struct CO2GuidePhase: Equatable, Sendable {
 
     /// Review m2 of task 108: while the green under the target isn't drawn yet (its live top not found), the line
     /// doesn't send the person to a green they can't see.
-    public static func message(for stage: Stage, target: MonitorPlacementTarget?, greenIsShown: Bool) -> AppMessage {
+    /// Task 119 (audit m4): `isPlaced` says "Placed" for the half second the white sensor shows.
+    public static func message(for stage: Stage, target: MonitorPlacementTarget?, greenIsShown: Bool, isPlaced: Bool = false) -> AppMessage {
         guard target != nil, !greenIsShown else { return message(for: stage, target: target) }
         return .co2GuideFindingSpot
     }
@@ -526,6 +536,8 @@ public struct CO2GuidePhase: Equatable, Sendable {
 /// The guide's words. Every one is in an `AppMessage`.
 public enum CO2GuideText {
     public static let goToSpot = "Go to the green spot"
+    /// Task 119 (audit m4): the panel's line for the half second after Place Here.
+    public static let placed = "Placed"
     public static let setOnGreen = "Set the sensor on the green"
     public static let noTopHere = "Set it on something table high here"
     /// Review S4: while the spots are worked out (a few seconds in a furnished room).

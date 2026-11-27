@@ -167,6 +167,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 116: the line under the big arrow that says which way to turn, when neither the floor arrows nor the spot
     // are on the screen.
     case co2GuideTurnCue
+    /// Task 119: "Placed", the panel's line after Place Here.
+    case co2GuidePlaced
     // Task b107: the callout beside the first box of a scan, once on this iPad.
     case captureVentBoxHint
     // Task b109: the room screen's Location row (where the iPad was when the room's scan started).
@@ -343,6 +345,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 116: which way to turn is information, never a warning.
         case .co2GuideTurnCue:
             return .information
+        // Task 119: the sensor was placed; a plain fact.
+        case .co2GuidePlaced:
+            return .information
         // Task b109: a plain fact of the room.
         case .roomLocation, .roomLocationOff:
             return .information
@@ -469,7 +474,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateSensorSpotGood, .annotateSensorSpotMove:
             return .annotationScreen
         case .co2GuideGoToSpot, .co2GuideSetOnGreen, .co2GuideNoTopHere, .co2GuideDirection, .co2GuideFindingSpot, .co2GuideNoSpot,
-             .co2GuideAimAtTheTop, .co2GuideTurnCue:
+             .co2GuideAimAtTheTop, .co2GuideTurnCue, .co2GuidePlaced:
             return .annotationScreen
         // Task b109.
         case .roomLocation, .roomLocationOff:
@@ -798,6 +803,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [CO2GuideText.aimAtTheTop]
         case .co2GuideTurnCue:
             return [CO2GuideText.arrowsThisWay, CO2GuideText.spotThisWay] + CO2GuideText.arrowsDirectionTexts
+        case .co2GuidePlaced:
+            return [CO2GuideText.placed]
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts

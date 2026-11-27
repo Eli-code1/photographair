@@ -202,6 +202,8 @@ final class AppMessagesTests: XCTestCase {
         .co2GuideAimAtTheTop: .shouldKnow,
         // Task 116: the line under the big arrow that says which way to turn.
         .co2GuideTurnCue: .information,
+        // Task 119: "Placed", the panel's line after Place Here.
+        .co2GuidePlaced: .information,
         // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
         .settingsDeviceID: .information,
         // Task b107: the callout beside the first box of the scan, once on this iPad.

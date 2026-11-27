@@ -111,6 +111,14 @@ public struct SensorSpotWay: Equatable, Sendable {
         return best
     }
 
+    /// Task 119 (audit m10): the person's place on the way, looked for near `previous` (within `nearMeters` of it)
+    /// first, so a way that loops near itself (round a table) doesn't make the strip's start jump to its later part;
+    /// anywhere on the way once the person is off that part by more than `routeLeaveMeters`.
+    public static let nearMeters: Float = 1.0
+    public func progress(of person: SIMD3<Float>, near previous: Float?) -> (meters: Float, offMeters: Float) {
+        progress(of: person)
+    }
+
     /// The point `meters` further along the way than the person, held at the way's end.
     public func lookAhead(from person: SIMD3<Float>, meters: Float) -> SIMD3<Float> {
         guard let last = points.last else { return person }

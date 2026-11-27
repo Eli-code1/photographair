@@ -76,7 +76,8 @@ public enum CO2GuideTurnCue {
     public static func cue(camera: ViewCamera, strip: [SIMD3<Float>], spot: SIMD3<Float>?, isClose: Bool,
                            spotIsBehindAWall: Bool = false, lastBehindTurn: EdgePointer.Side? = nil,
                            stripIsInSight: (SIMD3<Float>) -> Bool = { _ in true },
-                           bottomInset: Float = bottomInsetPoints) -> Cue? {
+                           bottomInset: Float = bottomInsetPoints,
+                           coveredTopPoints: Float = 0, coveredBottomPoints: Float = 0) -> Cue? {
         guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera) else { return nil }
         let line = strip.filter(SpatialMath.isFinite)
         let kind: Kind
