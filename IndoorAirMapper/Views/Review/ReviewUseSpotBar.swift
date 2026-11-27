@@ -85,7 +85,8 @@ struct ReviewUseSpotBar: View {
 
     @ViewBuilder
     private func hint(_ state: ReviewSuggestionState) -> some View {
-        if state.isComputing {
+        // Review m6 of task 120: after the panel's own short delay, so a quick search doesn't flash the line.
+        if state.isComputing, state.showsProgress {
             HStack(spacing: 8) {
                 ProgressView()
                 Text(ReviewScreenText.lookingForGoodSpots)

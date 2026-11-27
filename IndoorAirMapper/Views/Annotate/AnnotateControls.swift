@@ -259,7 +259,7 @@ struct AnnotateStatusBanner: View {
                 if model.showsLightSuggestion {
                     AnnotateLightLine(text: DimLightWatch.text)
                 }
-                if let offer = model.savedMapOffer {
+                if let offer = model.savedMapOffer, ComeBackGivenUp.showsTheSavedMapLine(offersFindTheRoomAgain: model.offersFindTheRoomAgain) {
                     Text(offer.line)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("annotate.savedMapLine")
@@ -280,9 +280,16 @@ struct AnnotateStatusBanner: View {
                         .accessibilityIdentifier("annotate.findTheRoomAgain")
                 }
                 if presentation.showsOpenReview {
-                    Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("annotate.openReview")
+                    // Review m8 of task 120: Find the Room Again is the one prominent button when it shows.
+                    if model.offersFindTheRoomAgain {
+                        Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("annotate.openReview")
+                    } else {
+                        Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("annotate.openReview")
+                    }
                 }
                 if let offer = model.savedMapOffer {
                     Button(offer.buttonTitle, action: onScanAgain)

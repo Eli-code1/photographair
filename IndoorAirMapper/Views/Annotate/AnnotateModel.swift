@@ -187,6 +187,9 @@ final class AnnotateModel {
     private(set) var showsLightSuggestion = false
     @ObservationIgnored private var dimLight = DimLightWatch()
     @ObservationIgnored private var lastLoggedStatusLine: String?
+    /// Review S1 of task 120: the search's seconds at the last look, kept out of the observed `roomFinding` so the
+    /// screen redraws only when the search's phase changes.
+    @ObservationIgnored var lastSearchSeconds: TimeInterval = 0
     /// Task 120 (audit m1): a line in the CO2 panel for a few seconds after Place Here found no table under the spot.
     private(set) var co2PanelNote: String?
     @ObservationIgnored private var co2PanelNoteTask: Task<Void, Never>?
@@ -436,10 +439,19 @@ final class AnnotateModel {
             } else if frameSource.isVerifyingFrame, !isFindingRoom {
                 frameLine = PositionCheckLine.sourceLine(frame)
             } else {
-                frameLine = ComeBackGivenUp.line(for: frame, offersFindTheRoomAgain: offersFindTheRoomAgain)
+                frameLine = ComeBackGivenUp.line(for: frame, offersFindTheRoomAgain: offersFindTheRoomAgain, scanButtonTitle: savedMapOffer?.buttonTitle)
             }
         }
         return AnnotateStatusLine.line(frameLine: frameLine, blockLine: sessionManager.placementBlockMessage, trackingLine: sessionManager.trackingMessage)
+    }
+
+    /// Review m4 of task 120: the one line the top of the screen shows now, for the recorder.
+    var screenStatusLine: String? {
+        if showsCornerBanner, let corners = cornerLineUp {
+            return corners.phase.line(placingCO2Sensor: mode == .placingCO2Sensor)
+        }
+        if isFindingRoom { return findingLine }
+        return placementStatusMessage
     }
 
     /// Task 120 (audit m7): a visit that came back with the saved map and gave up offers the restart as a button.
@@ -687,14 +699,17 @@ final class AnnotateModel {
             steadyCheckLine = line
             logFrame("position check line on screen: \(line ?? "the usual one")")
         }
-        // Audit m14: the recorder hears the one line the banner really shows, not every line the session has.
-        let status = placementStatusMessage
+        // Audit m14: the recorder hears the one line the banner really shows, not every line the session has. Review m4:
+        // the corner banner's line while it shows, and the search's own wording (the CO2 sensor's in CO2 mode).
+        let status = screenStatusLine
         if status != lastLoggedStatusLine {
             lastLoggedStatusLine = status
             logFrame("status line on screen: \(status ?? "none")")
         }
         let lumens = frameSource.lightLumens
-        let light = dimLight.observe(lumens: lumens, isWaiting: isFindingRoom || frameSource.isVerifyingFrame, at: now)
+        // Review S2: the allowance of the visit counts only once a banner showed it.
+        let light = dimLight.observe(lumens: lumens, isWaiting: isFindingRoom || frameSource.isVerifyingFrame,
+                                     isOnScreen: isFindingRoom || status != nil, at: now)
         if showsLightSuggestion != light {
             showsLightSuggestion = light
             logFrame("dim room suggestion \(light ? "shown" : "gone") light=\(lumens.map { String(format: "%.0f", $0) } ?? "none")")

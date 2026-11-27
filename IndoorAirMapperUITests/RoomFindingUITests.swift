@@ -103,8 +103,10 @@ final class RoomFindingUITests: XCTestCase {
         element("harness.findingPlus60").tap()
         element("harness.findingPlus60").tap()
         waitForLine(stillNotFound)
-        XCTAssertTrue(element("annotate.cornerOffer").waitUntilExists(timeout: 5), "after 180 s the corners stay")
-        XCTAssertTrue(element("annotate.cornerOffer.lineUp").exists)
+        XCTAssertTrue(element("annotate.cornerOffer.lineUp").waitUntilExists(timeout: 5), "after 180 s the corners stay")
+        XCTAssertFalse(element("annotate.cornerOffer").exists, "review m10: without their question, so the banner has one line")
+        XCTAssertTrue(element("annotate.findingRoom.keepLooking").exists)
+        save("t120-review-180-seconds")
     }
 
     /// Task 120 (audit M3): a match after 180 s still opens placing, and Keep Looking then asks again 120 s later.
@@ -169,7 +171,8 @@ final class RoomFindingUITests: XCTestCase {
         let again = element("annotate.findTheRoomAgain")
         XCTAssertTrue(again.waitUntilExists(timeout: 5))
         XCTAssertEqual(again.label, "Find the Room Again")
-        save("t120-find-the-room-again")
+        XCTAssertTrue(element("annotate.openReview").exists, "review m8: Open Review in 3D stays, smaller")
+        save("t120-review-given-up")
         again.tap()
         waitForLine(lookAround)
         XCTAssertEqual(readout()["finding"], "lookingAround")

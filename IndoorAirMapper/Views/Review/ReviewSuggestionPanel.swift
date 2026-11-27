@@ -42,7 +42,8 @@ struct ReviewSuggestionPanel: View {
         } footer: {
             // What the search is doing and what it found, under the white row.
             VStack(alignment: .leading, spacing: 6) {
-                if state.showsProgress || (state.result == nil && state.isComputing) {
+                // Review m6 of task 120: one spinner line in Review in 3D; while the Place Here bar shows, it's under the bar.
+                if !ReviewUseSpotBar.isShown(for: model), state.showsProgress || (state.result == nil && state.isComputing) {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text(ReviewScreenText.lookingForGoodSpots)

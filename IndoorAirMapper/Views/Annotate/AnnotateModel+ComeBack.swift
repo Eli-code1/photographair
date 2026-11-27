@@ -29,7 +29,7 @@ extension AnnotateModel {
 
     /// "Keep Looking".
     func keepLooking() {
-        roomFinding?.keepLooking()
+        roomFinding?.keepLooking(atSeconds: lastSearchSeconds)
         logFrame("come back: keep looking")
     }
 
@@ -41,7 +41,9 @@ extension AnnotateModel {
               let reading = frameSource.roomFindingReading(for: roomID) else { return }
         let before = finding.phase
         // Task 110: while the room is lined up by corners only the corners end the search.
-        finding.observe(secondsSinceStart: isLiningUpTheRoom ? 0 : reading.secondsSinceStart, isMatched: reading.isFound)
+        let seconds = isLiningUpTheRoom ? 0 : reading.secondsSinceStart
+        lastSearchSeconds = seconds
+        finding.observe(secondsSinceStart: seconds, isMatched: reading.isFound)
         guard finding != roomFinding else { return }
         roomFinding = finding
         guard finding.phase != before else { return }

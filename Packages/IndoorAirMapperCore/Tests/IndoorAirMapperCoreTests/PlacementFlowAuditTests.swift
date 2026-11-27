@@ -120,11 +120,10 @@ final class PlacementFlowAuditTests: XCTestCase {
     func testEachLineShowsForAtLeastTheHold() {
         var line = PositionCheckLine()
         XCTAssertNil(line.observe(isChecking: true, request: nil, at: 0), "the source's own line at first")
-        XCTAssertNil(line.observe(isChecking: true, request: .toLookAround, at: 1), "too soon after the first line")
-        XCTAssertEqual(line.observe(isChecking: true, request: nil, at: PositionCheckLine.holdSeconds), WorldFrameTexts.lookAroundSlowly,
-                       "the walls were asked for: that's what the line says once the first has held")
-        XCTAssertEqual(line.observe(isChecking: true, request: .forTheFloor, at: PositionCheckLine.holdSeconds + 0.5), WorldFrameTexts.lookAroundSlowly)
-        XCTAssertEqual(line.observe(isChecking: true, request: nil, at: 2 * PositionCheckLine.holdSeconds + 0.1), PositionCheckLine.wallsAndFloor)
+        XCTAssertEqual(line.observe(isChecking: true, request: .toLookAround, at: 1), WorldFrameTexts.lookAroundSlowly,
+                       "review m9: the first request shows at once")
+        XCTAssertEqual(line.observe(isChecking: true, request: .forTheFloor, at: 1.5), WorldFrameTexts.lookAroundSlowly, "held between requests")
+        XCTAssertEqual(line.observe(isChecking: true, request: nil, at: 1 + PositionCheckLine.holdSeconds), PositionCheckLine.wallsAndFloor)
         XCTAssertEqual(PositionCheckLine.holdSeconds, 2.5)
     }
 
@@ -169,15 +168,13 @@ final class PlacementFlowAuditTests: XCTestCase {
     func testFindingTheBestSpotOnlyWhileTheSpotsAreWorkedOut() {
         XCTAssertEqual(CO2PlacingHint.hint(isPositionChecked: true, guideHint: nil, stage: nil, greenIsShown: false), CO2GuideText.findingSpot)
         XCTAssertEqual(CO2PlacingHint.hint(isPositionChecked: true, guideHint: CO2GuideText.findingSpot, stage: .far, greenIsShown: false),
-                       CO2PlacingHint.followThePin)
+                       CO2GuideText.goToSpot, "review m2: one name for the spot")
         for stage in [CO2GuidePhase.Stage.close, .onGreen, .offGreen] {
             XCTAssertEqual(CO2PlacingHint.hint(isPositionChecked: true, guideHint: CO2GuideText.findingSpot, stage: stage, greenIsShown: false),
-                           CO2PlacingHint.holdOverTheTable)
+                           CO2PlacingHint.holdOverTheSpot)
         }
         XCTAssertEqual(CO2PlacingHint.hint(isPositionChecked: true, guideHint: CO2GuideText.goToSpot, stage: .far, greenIsShown: true), CO2GuideText.goToSpot)
-        XCTAssertEqual(CO2PlacingHint.followThePin, "Go to the green pin")
-        XCTAssertEqual(CO2PlacingHint.holdOverTheTable, "Hold the iPad over the table for a moment")
-        assertCalm([CO2PlacingHint.followThePin, CO2PlacingHint.holdOverTheTable])
+        assertCalm([CO2PlacingHint.holdOverTheSpot])
     }
 
     // MARK: - S4: no Open Review in 3D while placing the CO2 sensor
@@ -267,7 +264,7 @@ final class PlacementFlowAuditTests: XCTestCase {
     // MARK: - Minors
 
     func testM1TheNoTopLineNamesTheTable() {
-        XCTAssertEqual(CO2GuideText.aimAtTheTop, "Aim at the table the sensor is on")
+        XCTAssertEqual(CO2GuideText.aimAtTheTop, "Aim at where the sensor sits", "review m3: it may be a shelf")
     }
 
     func testM3TheCO2ScreenKeepsOnlyWhatIsAboutTheSensor() {
@@ -297,7 +294,7 @@ final class PlacementFlowAuditTests: XCTestCase {
     }
 
     func testM8TheCameraScreenSaysWhatToDoWhenTheScanCantOpen() {
-        XCTAssertEqual(AppWords.cameraNotAvailable, "Use Review in 3D to change samplers and vents, since the iPad couldn't open this room's saved scan.")
+        XCTAssertEqual(AppWords.cameraNotAvailable, AppWords.cameraNotAvailable(triedTheSavedMap: false))
         XCTAssertFalse(AppWords.cameraNotAvailable.contains("right after scanning"))
     }
 }

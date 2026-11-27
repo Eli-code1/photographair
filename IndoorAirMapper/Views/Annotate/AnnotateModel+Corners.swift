@@ -10,12 +10,14 @@ struct CornerLineUpState: Equatable {
     var first: CornerTap?
     /// Task 120 (audit S8): the second, kept for its mark while the room is lined up.
     var second: CornerTap?
+    /// Review m1 of task 120: the corners moved the origin, so the taps' numbers no longer hold and the rings go.
+    var cornersMovedTheOrigin = false
     /// Depth samples taken while the person taps, in the same numbers.
     var samples: [ScanAlignmentSample] = []
 
     static func == (lhs: CornerLineUpState, rhs: CornerLineUpState) -> Bool {
         lhs.phase == rhs.phase && lhs.first?.position == rhs.first?.position && lhs.second?.position == rhs.second?.position
-            && lhs.samples.count == rhs.samples.count
+            && lhs.cornersMovedTheOrigin == rhs.cornersMovedTheOrigin && lhs.samples.count == rhs.samples.count
     }
 }
 
@@ -75,7 +77,8 @@ extension AnnotateModel {
         func onTheFloor(_ tap: CornerTap?) -> SIMD3<Float>? {
             tap.map { SIMD3($0.position.x, $0.floorHeight ?? $0.position.y, $0.position.z) }
         }
-        return CornerTapMarks.shown(phase: state.phase, first: onTheFloor(state.first), second: onTheFloor(state.second))
+        return CornerTapMarks.shown(phase: state.phase, first: onTheFloor(state.first), second: onTheFloor(state.second),
+                                    cornersMovedTheOrigin: state.cornersMovedTheOrigin)
     }
 
     /// While the room is lined up by corners the banner of the corners shows, so the search's own 60 s and 180 s
@@ -160,7 +163,9 @@ extension AnnotateModel {
             // Find the Room tapped meanwhile: the map's run replaces the corners' run.
             guard cornerLineUp?.phase == .liningUp, !isStartingTheSearchAgain else { return }
             // The corners fit; the session wasn't ready to move the origin at that moment (review minor 5).
-            if !frameSource.applyCornerLineUp(correction, roomID: roomID) {
+            if frameSource.applyCornerLineUp(correction, roomID: roomID) {
+                cornerLineUp?.cornersMovedTheOrigin = true
+            } else {
                 refuseCorners(CornerLineUp.refusalWhenTheSessionIsNotReady, line: "corner line up: the corners fit, the session was not ready to move the origin")
             }
         case .refused(let refusal):

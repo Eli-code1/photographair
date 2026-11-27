@@ -139,7 +139,8 @@ struct AnnotateView: View {
             ContentUnavailableView {
                 Label(AppWords.cameraScreenTitle, systemImage: "camera.viewfinder")
             } description: {
-                Text(Self.notAvailableMessage)
+                // Review m7 of task 120: a room whose saved map couldn't be opened says so; one with none says that.
+                Text(AppWords.cameraNotAvailable(triedTheSavedMap: model?.comesBack == true))
                     .accessibilityIdentifier("annotate.notAvailable")
             } actions: {
                 Button("Close") {
@@ -247,7 +248,8 @@ struct AnnotateScreen: View {
                             CornerLineUpBanner(
                                 phase: corners.phase, onTapCornersAgain: model.lineUpByCorners,
                                 onFindTheRoom: { Task { await model.findTheRoomAgain() } }, onOpenReview: onOpenReview,
-                                placingCO2Sensor: model.mode == .placingCO2Sensor, onBackToTheReading: model.goBackToTheReading
+                                placingCO2Sensor: model.mode == .placingCO2Sensor, onBackToTheReading: model.goBackToTheReading,
+                                lightLine: model.showsLightSuggestion ? DimLightWatch.text : nil
                             )
                         } else if model.isFindingRoom, let finding = model.roomFinding {
                             RoomFindingBanner(

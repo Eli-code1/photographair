@@ -419,7 +419,7 @@ What the camera shows while placing:
 - The line changes only after the aim has stayed in its new state for half a second (task 104: in build 97 it
   flipped every quarter second between four lines while the owner moved the iPad over a counter).
 - Place Here works wherever it aims, except that while the see-through sensor is shown it stores where the see-through
-  sensor stands (on the spot, that is the top under it; "Aim at the table the sensor is on" in the panel, not an alert, when none is found (task 120)).
+  sensor stands (on the spot, that is the top under it; "Aim at where the sensor sits" in the panel, not an alert, when none is found (task 120)).
 - A patch must hold the sensor's footprint (7 by 7 cm) with 1.5 cm to spare (10 cm across, two squares, the sensor's
   middle on the line between them); a smaller one is not offered, and if that leaves none, the one marked spot takes
   over (task 104).

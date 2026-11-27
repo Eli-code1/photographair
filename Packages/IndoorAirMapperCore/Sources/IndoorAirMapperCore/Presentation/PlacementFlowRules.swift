@@ -60,7 +60,8 @@ public struct PositionCheckLine: Equatable, Sendable {
         case (false, true): wanted = .walls
         case (false, false): wanted = .source
         }
-        if shown == nil || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
+        // Review m9: the first request leaves the neutral line at once; the hold is only between requests.
+        if shown == nil || shown == .source || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
             shown = wanted
             shownSince = time
         }
@@ -84,8 +85,8 @@ public enum AnnotateStatusLine {
 /// iPad at the floor") and for up to 10 s after placing opened, while the arrows and the pin already led across the
 /// floor. The real reason the green isn't drawn then is that the iPad hasn't looked at the table from close enough.
 public enum CO2PlacingHint {
-    public static let followThePin = "Go to the green pin"
-    public static let holdOverTheTable = "Hold the iPad over the table for a moment"
+    /// Review m3: the spot may be on a shelf or a counter, and (m2) it is "the green spot" everywhere.
+    public static let holdOverTheSpot = "Hold the iPad over the green spot for a moment"
 
     /// The panel's line. `isPositionChecked`: the iPad's place is confirmed (no line before, the banner speaks);
     /// `guideHint`, `stage`: the guide's own line and stage, nil while the spots are still worked out; `greenIsShown`:
@@ -95,8 +96,9 @@ public enum CO2PlacingHint {
         guard let guideHint else { return CO2GuideText.findingSpot }
         guard guideHint == CO2GuideText.findingSpot, !greenIsShown, let stage else { return guideHint }
         switch stage {
-        case .far: return followThePin
-        case .close, .onGreen, .offGreen: return holdOverTheTable
+        // Review m2: the same line as once the green is drawn, so it doesn't change mid-walk.
+        case .far: return CO2GuideText.goToSpot
+        case .close, .onGreen, .offGreen: return holdOverTheSpot
         }
     }
 }
@@ -119,17 +121,24 @@ public struct DimLightWatch: Equatable, Sendable {
     public init() {}
 
     /// `lumens`: the light estimate of the newest camera picture, nil without one. `isWaiting`: the room is searched
-    /// for or the position check runs. Returns whether the suggestion shows now.
+    /// for or the position check runs. `isOnScreen`: a banner that carries the line shows (review S2: the visit's one
+    /// suggestion counts as said only once it was on screen). Returns whether the suggestion shows now.
     @discardableResult
-    public mutating func observe(lumens: Float?, isWaiting: Bool, at time: TimeInterval) -> Bool {
+    public mutating func observe(lumens: Float?, isWaiting: Bool, isOnScreen: Bool = true, at time: TimeInterval) -> Bool {
         guard isWaiting else {
             isShowing = false
             dimSince = nil
             return false
         }
         if isShowing {
-            if let lumens, lumens >= Self.brightLumens { isShowing = false }
-            return isShowing
+            if let lumens, lumens >= Self.brightLumens {
+                isShowing = false
+                dimSince = nil
+                return false
+            }
+            guard isOnScreen else { return false }
+            hasShown = true
+            return true
         }
         guard !hasShown, let lumens, lumens < Self.dimLumens else {
             dimSince = nil
@@ -137,18 +146,21 @@ public struct DimLightWatch: Equatable, Sendable {
         }
         let since = dimSince ?? time
         dimSince = since
-        if time - since >= Self.holdSeconds - 1e-9 {
-            isShowing = true
-            hasShown = true
-        }
-        return isShowing
+        guard time - since >= Self.holdSeconds - 1e-9 else { return false }
+        isShowing = true
+        guard isOnScreen else { return false }
+        hasShown = true
+        return true
     }
 }
 
 /// Audit S8: the tapped corners left no mark, so a tap that landed on a skirting board or a chair leg went unnoticed.
 /// A small ring on the floor at each tapped corner, until the room is set or the taps are refused.
 public enum CornerTapMarks {
-    public static func shown(phase: CornerLineUpPhase, first: SIMD3<Float>?, second: SIMD3<Float>?) -> [SIMD3<Float>] {
+    /// Review m1: `cornersMovedTheOrigin`: the corners fit and moved the origin, so the taps' numbers no longer hold.
+    public static func shown(phase: CornerLineUpPhase, first: SIMD3<Float>?, second: SIMD3<Float>?,
+                             cornersMovedTheOrigin: Bool = false) -> [SIMD3<Float>] {
+        guard !cornersMovedTheOrigin else { return [] }
         switch phase {
         case .secondCorner: return [first].compactMap { $0 }
         case .liningUp: return [first, second].compactMap { $0 }
@@ -169,9 +181,18 @@ public enum ComeBackGivenUp {
         hasGivenUp && cameBackFromTheSavedMap && !isPlacingCO2Sensor
     }
 
-    /// The given up line, named for the button when it shows.
-    public static func line(for frameLine: String, offersFindTheRoomAgain: Bool) -> String {
-        offersFindTheRoomAgain && frameLine == WorldFrameTexts.givenUpMessage ? line : frameLine
+    /// The given up line, named for the button when it shows. Review m8: it names every way out on screen, the saved
+    /// map offer's scan button too (`scanButtonTitle`), whose own line then stays away.
+    public static func line(for frameLine: String, offersFindTheRoomAgain: Bool, scanButtonTitle: String? = nil) -> String {
+        guard offersFindTheRoomAgain, frameLine == WorldFrameTexts.givenUpMessage else { return frameLine }
+        guard let scanButtonTitle else { return line }
+        return "The iPad couldn't confirm its place on this visit. Tap Find the Room Again, place in Review in 3D, or tap \(scanButtonTitle)."
+    }
+
+    /// Review m8: with Find the Room Again on screen the given up line names the scan button, so the saved map offer's
+    /// own line stays away and nothing is stacked.
+    public static func showsTheSavedMapLine(offersFindTheRoomAgain: Bool) -> Bool {
+        !offersFindTheRoomAgain
     }
 }
 

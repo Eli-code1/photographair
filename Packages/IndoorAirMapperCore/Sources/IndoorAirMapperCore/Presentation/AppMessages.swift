@@ -190,7 +190,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateCornerOffer, annotateTapTheCorners, annotateCornersAgain, annotateCornersNotPossible, annotateCornersCheckFailed
     // Task 120 (audit-placement-flow.md): the suggestion in a dim room (S7), the line when the iPad looks for its place
     // on a camera screen (S2), and the CO2 panel's lines while the green isn't drawn yet (S3).
-    case annotateTurnOnLights, annotateFindItsPlaceAgain, co2PlacingFollowThePin, co2PlacingHoldOverTheTable
+    case annotateTurnOnLights, annotateFindItsPlaceAgain, co2PlacingHoldOverTheSpot
 
     public var kind: MessageKind {
         switch self {
@@ -254,10 +254,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         // Task 120: a suggestion and what to do while waiting are plain lines; the iPad looking for its place is what
         // the person would want to know.
-        case .annotateTurnOnLights, .co2PlacingFollowThePin, .co2PlacingHoldOverTheTable:
+        case .annotateTurnOnLights, .co2PlacingHoldOverTheSpot:
             return .information
+        // Review m5: placing waits until the person does it, as with the line it replaces.
         case .annotateFindItsPlaceAgain:
-            return .shouldKnow
+            return .mustAct
         // Task 58.
         case .captureVentOutline, .ventsDismissedDuringScan:
             return .information
@@ -422,7 +423,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .annotateCornerOffer, .annotateTapTheCorners, .annotateCornersAgain, .annotateCornersNotPossible, .annotateCornersCheckFailed:
             return .annotationScreen
-        case .annotateTurnOnLights, .annotateFindItsPlaceAgain, .co2PlacingFollowThePin, .co2PlacingHoldOverTheTable:
+        case .annotateTurnOnLights, .annotateFindItsPlaceAgain, .co2PlacingHoldOverTheSpot:
             return .annotationScreen
         // Task 58.
         case .captureVentOutline, .captureVentBoxHint:
@@ -572,6 +573,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotatePositionLost: return [WorldFrameTexts.lostMessage]
         case .annotatePlacingIsOver:
             return [WorldFrameTexts.givenUpMessage, AnnotateFramePresentation.useReviewNote, ComeBackGivenUp.line, ComeBackGivenUp.buttonTitle]
+                + [RoomFirstButtonRule.scanAgainTitle, SavedMapAdvice.scanAsNewRoomTitle].map {
+                    ComeBackGivenUp.line(for: WorldFrameTexts.givenUpMessage, offersFindTheRoomAgain: true, scanButtonTitle: $0)
+                }
         case .annotatePlacingOpensAfterTheScan: return [ScanRules.placingOpensAfterScanMessage]
         case .annotateRefused:
             return [AnnotateMarkingTexts.cannotPlaceNowMessage, PositionSensingAdvice.placementRefused]
@@ -649,8 +653,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateCornersNotPossible: return [CornerLineUpTexts.refused(.roomHasTooFewCorners), CornerLineUpTexts.sensorTooFewCorners]
         case .annotateTurnOnLights: return [DimLightWatch.text]
         case .annotateFindItsPlaceAgain: return [PositionSensingAdvice.placeLostOnCamera]
-        case .co2PlacingFollowThePin: return [CO2PlacingHint.followThePin]
-        case .co2PlacingHoldOverTheTable: return [CO2PlacingHint.holdOverTheTable]
+        case .co2PlacingHoldOverTheSpot: return [CO2PlacingHint.holdOverTheSpot]
         case .annotateCornersCheckFailed: return [CornerLineUpTexts.checkFailed]
 
         // Task 58.
@@ -725,7 +728,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + [RoomMetadataForm.hvacQuestion, RoomMetadataForm.doorQuestion, RoomMetadataForm.windowQuestion]
         case .annotationWords:
             return [AppWords.cameraScreenTitle, AppWords.ventTool, AppWords.ventsFoundTool, AppWords.notPlacedTitle, AppWords.addVentTitle,
-                    AppWords.ventFormTitle, AppWords.ventSection, AppWords.cameraNotAvailable, AppWords.placedNotReadable("the file is damaged."), AppWords.editVentTitle, AppWords.deleteVent, AppWords.notSure,
+                    AppWords.ventFormTitle, AppWords.ventSection, AppWords.cameraNotAvailable, AppWords.cameraNotAvailable(triedTheSavedMap: true), AppWords.placedNotReadable("the file is damaged."), AppWords.editVentTitle, AppWords.deleteVent, AppWords.notSure,
                     PhotoCategoryChoices.displayName(.hvac), VentFormText.sizeTitle, VentFormText.change, VentFormText.done,
                     VentFormText.notKnown, VentFormText.directionTitle]
                 + HVACType.allCases.map(AnnotateSaveFeedback.ventName)

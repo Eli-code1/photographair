@@ -27,7 +27,6 @@ public struct RoomFinding: Equatable, Sendable {
     private var keptLooking = false
     /// Task 120: set by Keep Looking after 180 s, when to ask again.
     private var askAgainAt: TimeInterval?
-    private var lastSeconds: TimeInterval = 0
 
     public init() {}
 
@@ -43,8 +42,9 @@ public struct RoomFinding: Equatable, Sendable {
     /// (audit M3): only time with the app open and the camera running counts (`RoomFindingClock`), and the search is
     /// never final: a match opens placing in any phase, also after 180 s.
     public mutating func observe(secondsSinceStart: TimeInterval, isMatched: Bool) {
+        // Review S1: nothing but the phase (and when the room was found) is kept, so a look that changes no phase leaves
+        // the value as it was and the screen isn't drawn again.
         guard phase != .found else { return }
-        lastSeconds = secondsSinceStart
         if isMatched {
             phase = .found
             foundAfterSeconds = secondsSinceStart
@@ -68,15 +68,15 @@ public struct RoomFinding: Equatable, Sendable {
     }
 
     /// "Keep Looking": back to the calm line, until `giveUpAfterSeconds` the first time, and for
-    /// `askAgainAfterSeconds` more after that.
-    public mutating func keepLooking() {
+    /// `askAgainAfterSeconds` more after that. `seconds`: the search's seconds at the tap, from the model's last look.
+    public mutating func keepLooking(atSeconds seconds: TimeInterval = 0) {
         switch phase {
         case .notFoundYet:
             keptLooking = true
             phase = .lookingAround
         case .notFound:
             keptLooking = true
-            askAgainAt = max(lastSeconds, Self.giveUpAfterSeconds) + Self.askAgainAfterSeconds
+            askAgainAt = max(seconds, Self.giveUpAfterSeconds) + Self.askAgainAfterSeconds
             phase = .lookingAround
         case .lookingAround, .found:
             return
@@ -118,6 +118,26 @@ public struct RoomFinding: Equatable, Sendable {
     /// A small sign that the app is busy, while it still looks.
     public var showsProgress: Bool {
         phase == .lookingAround
+    }
+
+    /// Review m10 of task 120: at 180 s the banner is one line, Keep Looking the one prominent button, and the other ways
+    /// out (Line Up by Corners among them) smaller below it, with no line of their own. Before, every button is plain.
+    public var prominentButton: RoomFindingButton? {
+        phase == .notFound ? .keepLooking : nil
+    }
+
+    public var smallButtons: [RoomFindingButton] {
+        Self.smallButtons(of: buttons)
+    }
+
+    /// The buttons below the prominent one, from this screen's own list (`CO2PlacementRules.findingButtons` in CO2 mode).
+    public static func smallButtons(of buttons: [RoomFindingButton]) -> [RoomFindingButton] {
+        buttons.filter { $0 != .keepLooking }
+    }
+
+    /// The corner offer's question shows with its button until 180 s; after that only its button, among the small ones.
+    public var asksTheCornerQuestion: Bool {
+        phase != .notFound
     }
 }
 
