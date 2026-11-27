@@ -156,6 +156,9 @@ struct CO2StartSheet: View {
                 }, cannotPlaceCO2Sensor: {
                     place = place.afterPlacingFailed
                     couldNotPlace = true
+                }, wentBackToTheReading: {
+                    // Task 120 (audit m6): the person's own choice; nothing is chosen for them and nothing is said.
+                    AppLog.record("sensor", "co2 sensor: back to the reading, the choice stays open place=\(place.position == nil ? "none" : "placed")")
                 })
             }
         }

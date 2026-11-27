@@ -195,7 +195,7 @@ final class PlacementPathTests: XCTestCase {
     func testTheCO2SearchOffersTheWayBackToTheReading() {
         XCTAssertEqual(CO2PlacementRules.findingButtons(for: .lookingAround), [])
         XCTAssertEqual(CO2PlacementRules.findingButtons(for: .notFoundYet), [.keepLooking, .backToTheReading])
-        XCTAssertEqual(CO2PlacementRules.findingButtons(for: .notFound), [.backToTheReading])
+        XCTAssertEqual(CO2PlacementRules.findingButtons(for: .notFound), [.keepLooking, .backToTheReading], "task 120: the search goes on")
         XCTAssertEqual(CO2PlacementRules.findingButtons(for: .found), [])
     }
 

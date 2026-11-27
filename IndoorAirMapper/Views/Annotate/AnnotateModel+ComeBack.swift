@@ -13,9 +13,9 @@ extension AnnotateModel {
         return roomFinding.phase != .found
     }
 
-    /// The line of the search, nil once the room was found.
+    /// The line of the search, nil once the room was found. Task 120 (audit S10): it names the room.
     var roomFindingLine: String? {
-        isFindingRoom ? roomFinding?.line : nil
+        isFindingRoom ? roomFinding?.line(roomName: roomName) : nil
     }
 
     /// Starts the session from the saved map. Internal for the form harness.
@@ -29,22 +29,30 @@ extension AnnotateModel {
 
     /// "Keep Looking".
     func keepLooking() {
-        roomFinding?.keepLooking()
+        roomFinding?.keepLooking(atSeconds: lastSearchSeconds)
         logFrame("come back: keep looking")
     }
 
-    /// Called on every refresh. When ARKit has found the room, placing is opened once.
+    /// Called on every refresh. When ARKit has found the room, placing is opened once. Task 120 (audit M3): in any
+    /// phase, also after 180 s; the seconds are only those with the app open and the camera running.
     func watchRoomFinding() {
         watchCornerLineUp()
-        guard var finding = roomFinding, isFindingRoom, finding.phase != .notFound,
+        guard var finding = roomFinding, isFindingRoom,
               let reading = frameSource.roomFindingReading(for: roomID) else { return }
         let before = finding.phase
         // Task 110: while the room is lined up by corners only the corners end the search.
-        finding.observe(secondsSinceStart: isLiningUpTheRoom ? 0 : reading.secondsSinceStart, isMatched: reading.isFound)
+        let seconds = isLiningUpTheRoom ? 0 : reading.secondsSinceStart
+        lastSearchSeconds = seconds
+        finding.observe(secondsSinceStart: seconds, isMatched: reading.isFound)
         guard finding != roomFinding else { return }
         roomFinding = finding
         guard finding.phase != before else { return }
-        logFrame("come back: \(finding.phase.rawValue) after \(String(format: "%.1f", reading.secondsSinceStart)) s")
+        // Task 120, audit item 9: whether the vent model was still loading while the room was searched for, and the
+        // light, so a field log can tell whether either slowed the search.
+        let away = reading.sessionSeconds.map { " sessionSeconds=" + String(format: "%.1f", $0) } ?? ""
+        let facts = finding.phase == .found ? " ventModelLoaded=\(VentDetectorModel.shared.loadMilliseconds != nil) "
+            + "light=\(frameSource.lightLumens.map { String(format: "%.0f", $0) } ?? "none") from=\(before.rawValue)" : ""
+        logFrame("come back: \(finding.phase.rawValue) after \(String(format: "%.1f", reading.secondsSinceStart)) s" + away + facts)
         guard finding.phase == .found else { return }
         Task { [weak self] in
             guard let self else { return }

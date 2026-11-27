@@ -8,11 +8,16 @@ struct CornerLineUpState: Equatable {
     var phase: CornerLineUpPhase = .gettingReady
     /// The first corner tapped, in the numbers of the session without the map.
     var first: CornerTap?
+    /// Task 120 (audit S8): the second, kept for its mark while the room is lined up.
+    var second: CornerTap?
+    /// Review m1 of task 120: the corners moved the origin, so the taps' numbers no longer hold and the rings go.
+    var cornersMovedTheOrigin = false
     /// Depth samples taken while the person taps, in the same numbers.
     var samples: [ScanAlignmentSample] = []
 
     static func == (lhs: CornerLineUpState, rhs: CornerLineUpState) -> Bool {
-        lhs.phase == rhs.phase && lhs.first?.position == rhs.first?.position && lhs.samples.count == rhs.samples.count
+        lhs.phase == rhs.phase && lhs.first?.position == rhs.first?.position && lhs.second?.position == rhs.second?.position
+            && lhs.cornersMovedTheOrigin == rhs.cornersMovedTheOrigin && lhs.samples.count == rhs.samples.count
     }
 }
 
@@ -23,10 +28,9 @@ struct CornerLineUpState: Equatable {
 extension AnnotateModel {
     /// The quiet question with its button: shown from 15 s into a come back while the room isn't found.
     var offersCornerLineUp: Bool {
-        // Only while the screen finds the room after a come back started (`roomFinding`); after 180 s the search
-        // offers only its ways out (Open Review in 3D, Scan Again).
-        guard isFindingRoom, cornerLineUp == nil, roomFinding?.phase != .notFound,
-              let reading = frameSource.roomFindingReading(for: roomID) else { return false }
+        // Only while the screen finds the room after a come back started (`roomFinding`). Task 120 (audit M3): also
+        // after 180 s, beside the ways out, as the search goes on.
+        guard isFindingRoom, cornerLineUp == nil, let reading = frameSource.roomFindingReading(for: roomID) else { return false }
         return CornerLineUpTexts.isOffered(
             secondsSinceStart: reading.secondsSinceStart, roomFound: reading.isFound, mapIsBeingRead: isStartingTheSearchAgain
         )
@@ -63,6 +67,18 @@ extension AnnotateModel {
         guard started else { return }
         cornerLineUp = nil
         roomFinding = RoomFinding()
+    }
+
+    /// Task 120 (audit S8): where a small ring marks each tapped corner on the floor, in the numbers of the session
+    /// without the map, until the room is set or the taps are refused.
+    var cornerTapMarks: [SIMD3<Float>] {
+        guard isFindingRoom, let state = cornerLineUp else { return [] }
+        // On the floor under the tap, where the walls meet it.
+        func onTheFloor(_ tap: CornerTap?) -> SIMD3<Float>? {
+            tap.map { SIMD3($0.position.x, $0.floorHeight ?? $0.position.y, $0.position.z) }
+        }
+        return CornerTapMarks.shown(phase: state.phase, first: onTheFloor(state.first), second: onTheFloor(state.second),
+                                    cornersMovedTheOrigin: state.cornersMovedTheOrigin)
     }
 
     /// While the room is lined up by corners the banner of the corners shows, so the search's own 60 s and 180 s
@@ -122,6 +138,7 @@ extension AnnotateModel {
             return
         }
         state.phase = .liningUp
+        state.second = tap
         cornerLineUp = state
         Task { [weak self] in await self?.lineUp(first: first, second: tap, samples: state.samples) }
     }
@@ -146,7 +163,9 @@ extension AnnotateModel {
             // Find the Room tapped meanwhile: the map's run replaces the corners' run.
             guard cornerLineUp?.phase == .liningUp, !isStartingTheSearchAgain else { return }
             // The corners fit; the session wasn't ready to move the origin at that moment (review minor 5).
-            if !frameSource.applyCornerLineUp(correction, roomID: roomID) {
+            if frameSource.applyCornerLineUp(correction, roomID: roomID) {
+                cornerLineUp?.cornersMovedTheOrigin = true
+            } else {
                 refuseCorners(CornerLineUp.refusalWhenTheSessionIsNotReady, line: "corner line up: the corners fit, the session was not ready to move the origin")
             }
         case .refused(let refusal):
@@ -158,6 +177,7 @@ extension AnnotateModel {
         guard var state = cornerLineUp else { return }
         state.phase = .refused(refusal)
         state.first = nil
+        state.second = nil
         cornerLineUp = state
         logFrame(line)
     }

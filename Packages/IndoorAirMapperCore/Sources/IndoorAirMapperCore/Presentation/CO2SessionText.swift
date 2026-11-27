@@ -22,7 +22,8 @@ public enum CO2SessionText {
     public static let notPlaced = "Not placed"
     /// Task b80: the button for the same answer, in Title Case as every button is.
     public static let notPlacedButton = "Not Placed"
-    public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not Placed)."
+    /// Task 120 (audit S6): in the order of the camera's guide, which shows the best spot first.
+    public static let placeFooter = "Tap Place with the Camera to see the best spot, set the sensor there, then tap Place Here (or choose Not Placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
     public static let placeNeedsScan = "Scan the room first to mark the sensor's place and get the air exchange."
     /// The room has a scan with its size, but no map to place in. A new scan of a room with marks in it
