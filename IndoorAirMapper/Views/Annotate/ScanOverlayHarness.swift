@@ -1,5 +1,6 @@
 import IndoorAirMapperCore
 import SwiftUI
+import UIKit
 
 #if DEBUG
 /// UI tests only (`-scanOverlayHarness`): the outlines of the scan over a grey stand-in for
@@ -73,6 +74,8 @@ private struct ScanOverlayHarnessView: View {
     @State private var broughtUpOutlines = ScanBroughtUpOutlines()
     private var broughtUp: Bool { broughtUpOutlines.ids.contains(ScanOverlayHarness.hiddenID) }
     @State private var repeatedWithNothing = 0
+    /// Task 121: the grey stand-in for RoomPlan's capture view, kept across redraws as the scan keeps its one view.
+    @State private var standIn = ScanOverlayHarnessStandIn()
 
     var body: some View {
         // Review 2, finding 2: while something is brought up, redrawn 4 times a second, so its badge waits only while
@@ -89,12 +92,14 @@ private struct ScanOverlayHarnessView: View {
                     return copy
                 }
             ZStack(alignment: .bottom) {
-                LinearGradient(colors: [Color(white: 0.35), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-                    // Task 115: as RoomPlan's view during the scan, it gets the taps no outline took.
-                    .onTapGesture(coordinateSpace: .named(Self.space)) { location in
-                        tappedOffOutline(at: location, hidden: hidden, shown: shown)
-                    }
+                // Task 115: as RoomPlan's view during the scan, it gets the taps no outline took. Task 121: through the
+                // scan's own UIKit recognizer (`RoomPlanView`), never a SwiftUI tap gesture: from iOS 27 a SwiftUI tap
+                // on the view behind takes the taps of the badges' buttons in front, which the scan screen never does.
+                RoomPlanView(captureView: standIn) { point in
+                    let origin = geometry.frame(in: .global).origin
+                    tappedOffOutline(at: CGPoint(x: point.x - origin.x, y: point.y - origin.y), hidden: hidden, shown: shown)
+                }
+                .ignoresSafeArea()
                 VentHighlightOverlay(
                     highlights: shown, style: .scan, safeArea: geometry.safeAreaInsets,
                     onDismiss: { id in
@@ -151,13 +156,10 @@ private struct ScanOverlayHarnessView: View {
                     .accessibilityIdentifier("harness.readout")
                 }
             }
-            .coordinateSpace(.named(Self.space))
         }
         }
         .ignoresSafeArea()
     }
-
-    private static let space = "scanOverlayHarness"
 
     /// Task 115: the real rule on the made-up hidden candidate, as `ScanVentHighlights.tapOffOutline` runs it.
     /// As `ScanVentHighlights.apply`: nothing happens when the marks didn't change.
@@ -194,5 +196,19 @@ private struct ScanOverlayHarnessView: View {
             repeatedWithNothing += 1
         }
     }
+}
+
+/// Task 121: the grey of the stand-in, top to bottom, as a UIKit view, since it sits where RoomPlan's view does.
+final class ScanOverlayHarnessStandIn: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+
+    init() {
+        super.init(frame: .zero)
+        if let gradient = layer as? CAGradientLayer {
+            gradient.colors = [UIColor(white: 0.35, alpha: 1).cgColor, UIColor(white: 0.55, alpha: 1).cgColor]
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
 }
 #endif
