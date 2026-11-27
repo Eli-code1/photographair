@@ -295,7 +295,8 @@ public enum SensorGhost {
     /// Review M1 of task 119: on the green it stands on the green's own height (where its fill and dashed edge are
     /// drawn), not on the aim's reading, which wanders a centimetre or two round it; seen from above it stays at the aim.
     public static func standingPoint(_ position: SIMD3<Float>, spots: MonitorPlacementSpots) -> SIMD3<Float> {
-        guard let level = drawnGreenLevel(under: position, in: spots) else {
+        // Second review S1: a reading well over the green (a book, a laptop) keeps its own height, as Place Here does.
+        guard let level = drawnGreenLevel(under: position, in: spots), position.y <= level + snapToGreenAboveMeters + 1e-5 else {
             return position + SIMD3(0, standLiftMeters(onDrawnGreen: false), 0)
         }
         return SIMD3(position.x, level + standLiftMeters(onDrawnGreen: true), position.z)

@@ -272,15 +272,14 @@ final class GuideArrowsToTheTableTests: XCTestCase {
         var timing = CO2GuideTurnCueTiming()
         XCTAssertNil(timing.update(cue(.toTheSpot), now: 0))
         XCTAssertEqual(timing.update(cue(.toTheSpot), now: 0.65)?.kind, .toTheSpot)
-        // Build 100's log: toTheSpot, then toTheArrows 70 ms later.
-        XCTAssertEqual(timing.update(cue(.toTheArrows), now: 0.72)?.kind, .toTheSpot, "held")
-        XCTAssertEqual(timing.update(nil, now: 0.8)?.kind, .toTheSpot, "held, not gone")
+        // Build 100's log: toTheSpot, then toTheArrows 70 ms later. Held (second review m1: worked out for the held kind).
+        let spotAgain: (CO2GuideTurnCue.Kind) -> CO2GuideTurnCue.Cue? = { _ in self.cue(.toTheSpot) }
+        XCTAssertEqual(timing.update(cue(.toTheArrows), now: 0.72, heldKind: spotAgain)?.kind, .toTheSpot, "held")
         XCTAssertEqual(timing.update(cue(.toTheArrows), now: 0.65 + CO2GuideTurnCue.holdSeconds + 0.01)?.kind, .toTheArrows, "after a second it may change")
-        XCTAssertEqual(timing.update(nil, now: 1.8)?.kind, .toTheArrows, "held again")
-        XCTAssertNil(timing.update(nil, now: 0.66 + 2 * CO2GuideTurnCue.holdSeconds + 0.01), "then gone")
-        XCTAssertNil(timing.update(cue(.toTheSpot), now: 2.7))
-        XCTAssertNil(timing.update(cue(.toTheSpot), now: 3.4), "the usual wait has passed, but not a second since it went")
-        XCTAssertEqual(timing.update(cue(.toTheSpot), now: 3.7)?.kind, .toTheSpot)
+        XCTAssertNil(timing.update(nil, now: 1.8), "what it points at is in view: gone at once")
+        XCTAssertNil(timing.update(cue(.toTheSpot), now: 2.0))
+        XCTAssertNil(timing.update(cue(.toTheSpot), now: 2.65), "the usual wait has passed, but not a second since it went")
+        XCTAssertEqual(timing.update(cue(.toTheSpot), now: 2.85)?.kind, .toTheSpot)
     }
 
     func testWhileShownTheBigArrowStillFollowsTheTurnAtOnce() {

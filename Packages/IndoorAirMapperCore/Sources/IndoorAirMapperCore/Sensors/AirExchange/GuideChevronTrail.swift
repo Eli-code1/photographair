@@ -105,7 +105,8 @@ public struct GuideChevronTrail: Equatable, Sendable {
     /// Second review S2 of task 119: the faint copy's end (drawn over real things) glides forward and goes back at once,
     /// so it is never drawn past a wall that has just come between.
     public static func followedFaintEnd(shown: Float?, target: Float, elapsed: TimeInterval) -> Float {
-        followedStart(shown: shown, target: target, elapsed: elapsed)
+        guard let shown, shown.isFinite, target > shown else { return target }
+        return followedStart(shown: shown, target: target, elapsed: elapsed)
     }
 
     /// Review m1 of task 119: back toward the person at the same glide (at once popped whole chevrons in near the feet).
@@ -201,13 +202,15 @@ public struct GuideStrip: Equatable, Sendable {
     /// `stepOverRealThingsMeters` of where to stand. Otherwise real things hide it like the rest.
     public static let stepOverRealThingsMeters: Float = 2
     public static func drawsTheStepOverRealThings(_ strip: GuideStrip, personToStandMeters: Float?) -> Bool {
-        true
+        guard strip.hiddenBecause == nil, let distance = personToStandMeters, distance.isFinite else { return false }
+        return strip.faintEndMeters >= strip.endMeters - 0.01 && distance <= stepOverRealThingsMeters
     }
 
     /// Second review S4 of task 119: the strength to draw: the strip's own while it shows; while it fades out after
     /// hiding, the strength last shown (a hidden state has none), so it fades instead of blinking out.
     public static func drawnStrength(_ strip: GuideStrip, lastShown: (opacity: Float, faint: Float)?) -> (opacity: Float, faint: Float) {
-        (strip.opacity, strip.faintOpacity)
+        guard strip.hiddenBecause != nil, let lastShown else { return (strip.opacity, strip.faintOpacity) }
+        return lastShown
     }
 
     /// The length drawn.

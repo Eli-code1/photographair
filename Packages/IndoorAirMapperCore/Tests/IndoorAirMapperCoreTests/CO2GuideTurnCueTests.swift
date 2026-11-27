@@ -65,10 +65,10 @@ final class CO2GuideTurnCueTests: XCTestCase {
         XCTAssertNil(timing.update(cue, now: 0), "a sweep of the iPad past the arrows shows nothing")
         XCTAssertNil(timing.update(cue, now: CO2GuideTurnCue.appearAfterSeconds / 2))
         XCTAssertEqual(timing.update(cue, now: CO2GuideTurnCue.appearAfterSeconds + 0.01), cue)
-        // Task 119: it stays a moment (`holdSeconds`) so it never flicks on and off at the arrows' edge, then goes.
-        XCTAssertEqual(timing.update(nil, now: CO2GuideTurnCue.appearAfterSeconds + 0.05), cue, "held")
-        let gone = CO2GuideTurnCue.appearAfterSeconds + 0.01 + CO2GuideTurnCue.holdSeconds
-        XCTAssertNil(timing.update(nil, now: gone), "the arrows came into view: gone after the hold")
+        // Second review m1 of task 119: the arrows came into view: gone at once (it never points the old way), and it
+        // comes back only after the usual wait and a second since it went.
+        let gone = CO2GuideTurnCue.appearAfterSeconds + 0.05
+        XCTAssertNil(timing.update(nil, now: gone), "the arrows came into view: gone at once")
         XCTAssertNil(timing.update(cue, now: gone + 0.1), "and it waits again")
         // While shown, a turn of the iPad moves it at once.
         _ = timing.update(cue, now: 10)

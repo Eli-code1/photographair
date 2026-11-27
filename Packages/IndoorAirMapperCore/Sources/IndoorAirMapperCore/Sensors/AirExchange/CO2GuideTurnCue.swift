@@ -84,7 +84,9 @@ public enum CO2GuideTurnCue {
         let line = strip.filter(SpatialMath.isFinite)
         let kind: Kind
         let aim: SIMD3<Float>
-        if !isClose, line.count >= 2 {
+        // Second review m1 of task 119: a given kind (the one the big arrow holds) is worked out as asked.
+        if forcedKind == .toTheArrows, line.count < 2 { return nil }
+        if forcedKind != .toTheSpot, !isClose || forcedKind == .toTheArrows, line.count >= 2 {
             // Second review S1: a part of the strip behind a wall of the scan isn't in view either.
             guard !resampled(line).contains(where: { isInView($0, camera: camera, covered: covered) && stripIsInSight($0) }) else { return nil }
             kind = .toTheArrows
@@ -195,18 +197,25 @@ public struct CO2GuideTurnCueTiming: Equatable, Sendable {
                                 heldKind: ((CO2GuideTurnCue.Kind) -> CO2GuideTurnCue.Cue?)? = nil) -> CO2GuideTurnCue.Cue? {
         let canChange = now - changedAt >= CO2GuideTurnCue.holdSeconds - 1e-9
         if let current = shown {
+            // Second review m1 of task 119: what it points at came into view (the arrows or the spot): gone at once, so
+            // it never points the old way; it shows again only after the usual wait and a second since it changed.
             guard let cue else {
-                guard canChange else { return current }
                 shown = nil
                 since = nil
                 changedAt = now
                 return nil
             }
-            // Review m5 of task 119: held, it keeps its kind but follows the iPad's turn.
+            // Held, it keeps its kind, worked out afresh for this look so its words and its direction agree; gone at
+            // once when that kind's target is in view.
             guard cue.kind == current.kind || canChange else {
-                let followed = CO2GuideTurnCue.Cue(kind: current.kind, pointer: cue.pointer, behindTurn: cue.behindTurn)
-                shown = followed
-                return followed
+                guard let held = heldKind?(current.kind), held.kind == current.kind else {
+                    shown = nil
+                    since = nil
+                    changedAt = now
+                    return nil
+                }
+                shown = held
+                return held
             }
             if cue.kind != current.kind { changedAt = now }
             shown = cue

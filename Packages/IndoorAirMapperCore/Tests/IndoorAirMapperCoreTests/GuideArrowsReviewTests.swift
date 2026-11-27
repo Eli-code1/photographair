@@ -105,9 +105,10 @@ final class GuideArrowsReviewTests: XCTestCase {
         var timing = CO2GuideTurnCueTiming()
         _ = timing.update(cue(.toTheArrows, x: 100), now: 0)
         XCTAssertEqual(timing.update(cue(.toTheArrows, x: 100), now: 0.7)?.kind, .toTheArrows)
-        let held = timing.update(cue(.toTheSpot, x: 300), now: 0.8)
+        // Second review m1: worked out for the held kind on this look, so it follows the turn toward its own target.
+        let held = timing.update(cue(.toTheSpot, x: 300), now: 0.8, heldKind: { cue($0, x: 120) })
         XCTAssertEqual(held?.kind, .toTheArrows, "the kind holds")
-        XCTAssertEqual(held?.pointer.position.x, 300, "but it points where the iPad now turns")
+        XCTAssertEqual(held?.pointer.position.x, 120, "and it points where the iPad now turns toward the arrows")
     }
 
     // MARK: - m6: "Good spot" each time the green is reached again
