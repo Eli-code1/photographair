@@ -45,8 +45,7 @@ extension HVACDetectionPipeline {
         }
         if !broughtUp.isEmpty {
             // Review minor 10: the pool narrowed to the brought-up ones first, so the selection works on those only.
-            let ids = Set(shown.map(\.id))
-            shown += hiddenScanCandidates(for: roomID, outlined: ids, only: broughtUp)
+            shown += hiddenScanCandidates(for: roomID, outlined: shown, only: broughtUp)
         }
         let infos = shown.compactMap { writtenThumbnailInfos[$0.id].map(withLook) }
         return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
@@ -56,7 +55,8 @@ extension HVACDetectionPipeline {
     /// (`HVACHiddenCandidatePool`, review S5): not dismissed, outlined, rejected or of a saved vent; windows and doors
     /// kept out by the room model on a scan again, by RoomPlan's live room on a first one (`LiveRoomOpenings`, review
     /// S4), and with neither only what the vent model saw.
-    func hiddenScanCandidates(for roomID: UUID, outlined: Set<UUID>, only: Set<UUID>? = nil) -> [HVACCandidate] {
+    /// Review 2, finding 1: `outlined` are the candidates themselves, so what folds into one of them stays out.
+    func hiddenScanCandidates(for roomID: UUID, outlined: [HVACCandidate], only: Set<UUID>? = nil) -> [HVACCandidate] {
         guard let roomMemory = memory[roomID] else { return [] }
         return HVACHiddenCandidatePool.candidates(
             carried: roomMemory.carried, tracked: roomMemory.tracker.candidates, dismissed: Set(roomMemory.dismissed.map(\.id)),

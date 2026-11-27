@@ -69,9 +69,26 @@ final class ScanVentTapBringUpUITests: XCTestCase {
         let check = element("ventBadge.check.\(hiddenID)", in: app)
         XCTAssertTrue(check.waitUntilExists(timeout: 5), "still kept after five taps")
         XCTAssertEqual(element("harness.readout", in: app).label, "marked=1 dismissed=0 shown=3")
+        // Review 2, finding 2: while the taps are quick its badge waits; once they stop, the check works as before.
+        let quiet = element("harness.quietReadout", in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "quiet=0"), on: quiet, timeout: 8), quiet.label)
         check.tap()
         XCTAssertTrue(element("ventBadge.dismiss.\(hiddenID)", in: app).waitUntilExists(timeout: 5), "the check takes the mark back")
         XCTAssertEqual(element("harness.readout", in: app).label, "marked=0 dismissed=0 shown=3")
+    }
+
+    /// Review 2, finding 2: a quick tap on the badge's spot right after the outline came up keeps the vent; it never
+    /// dismisses it.
+    func testAQuickTapOnTheBadgeOfAJustBroughtUpOutlineKeepsIt() {
+        let app = launch()
+        let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.14))
+        spot.tap()
+        spot.tap()
+        let x = element("ventBadge.dismiss.\(hiddenID)", in: app)
+        XCTAssertTrue(x.waitUntilExists(timeout: 5), "two taps bring up its outline with its X")
+        x.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(element("ventBadge.check.\(hiddenID)", in: app).waitUntilExists(timeout: 5), "kept, not dismissed")
+        XCTAssertEqual(element("harness.readout", in: app).label, "marked=1 dismissed=0 shown=3")
     }
 
     func testRepeatedTapsWhereNothingIsChangeNothing() {

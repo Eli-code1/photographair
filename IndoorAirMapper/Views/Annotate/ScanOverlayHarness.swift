@@ -75,7 +75,11 @@ private struct ScanOverlayHarnessView: View {
     @State private var repeatedWithNothing = 0
 
     var body: some View {
+        // Review 2, finding 2: while something is brought up, redrawn 4 times a second, so its badge waits only while
+        // it is quick, as the scan's 15 refreshes a second do.
+        TimelineView(.periodic(from: .now, by: broughtUp ? 0.25 : 3600)) { _ in
         GeometryReader { geometry in
+            let quiet = broughtUpOutlines.quickIDs(at: ProcessInfo.processInfo.systemUptime)
             let hidden = ScanOverlayHarness.hidden(in: geometry.size)
             let shown = (ScanOverlayHarness.highlights(in: geometry.size) + (broughtUp ? [hidden] : []))
                 .filter { !dismissed.contains($0.candidateID) }
@@ -101,7 +105,8 @@ private struct ScanOverlayHarnessView: View {
                         chooser = ScanTypeChooserRule.stillOpen(chooser, shown: shown.map(\.candidateID).filter { $0 != id })
                     },
                     // Review of task 115, M1: the check always takes the mark back.
-                    onCheck: { id in apply(ScanBroughtUpOutlines.takeBack(id, marked: marked), for: id) }
+                    onCheck: { id in apply(ScanBroughtUpOutlines.takeBack(id, marked: marked), for: id) },
+                    quietBadges: quiet
                 ) { id in
                     // Review of task 115, M1: quick taps on a brought-up outline only keep it.
                     apply(broughtUpOutlines.tap(on: id, marked: marked, at: ProcessInfo.processInfo.systemUptime), for: id)
@@ -126,6 +131,12 @@ private struct ScanOverlayHarnessView: View {
                     .background(.black.opacity(0.4))
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("harness.chooserReadout")
+                Text("quiet=\(quiet.count)")
+                    .font(.caption.monospaced())
+                    .padding(6)
+                    .background(.black.opacity(0.4))
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("harness.quietReadout")
                 Text("broughtUp=\(broughtUp ? 1 : 0) nothingThere=\(repeatedWithNothing)")
                     .font(.caption.monospaced())
                     .padding(6)
@@ -141,6 +152,7 @@ private struct ScanOverlayHarnessView: View {
                 }
             }
             .coordinateSpace(.named(Self.space))
+        }
         }
         .ignoresSafeArea()
     }
@@ -159,24 +171,25 @@ private struct ScanOverlayHarnessView: View {
 
     private func tappedOffOutline(at location: CGPoint, hidden: VentHighlight, shown: [VentHighlight]) {
         let point = SIMD2(Float(location.x), Float(location.y))
-        // Review minor 8: a tap just beside a brought-up outline is a tap on it.
-        if let id = ScanTapBringUpRule.broughtUpOutline(at: point, among: shown, broughtUp: broughtUpOutlines.ids) {
-            apply(broughtUpOutlines.tap(on: id, marked: marked, at: ProcessInfo.processInfo.systemUptime), for: id)
-            return
-        }
+        let now = ProcessInfo.processInfo.systemUptime
         let options = broughtUp || dismissed.contains(hidden.candidateID) ? [] : [
             ScanTapOption(
                 candidateID: hidden.candidateID, screenCorners: hidden.screenCorners, screenCenter: hidden.center,
                 roomCenter: SIMD3(0, 0, 0), seenByVentModel: 0, sightings: 5
             ),
         ]
+        // Review minor 8 and review 2, minor 5: a tap just beside an outline brought up moments ago only keeps it.
+        if let id = ScanTapBringUpRule.haloTap(at: point, among: shown, quick: broughtUpOutlines.quickIDs(at: now), options: options) {
+            apply(broughtUpOutlines.keep(id, marked: marked, at: now), for: id)
+            return
+        }
         let outcome = ScanTapBringUpRule.after(
-            ScanTap(time: ProcessInfo.processInfo.systemUptime, screenPoint: point),
+            ScanTap(time: now, screenPoint: point),
             earlier: offOutlineTaps, options: options
         )
         offOutlineTaps = outcome.taps
         if outcome.broughtUp == hidden.candidateID {
-            broughtUpOutlines.bringUp(hidden.candidateID, at: ProcessInfo.processInfo.systemUptime)
+            broughtUpOutlines.bringUp(hidden.candidateID, at: now)
         } else if outcome.repeatedTaps == ScanTapBringUpConstants.tapsNeeded {
             repeatedWithNothing += 1
         }
