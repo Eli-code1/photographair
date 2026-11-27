@@ -122,7 +122,9 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         var stamp = before
         var steady = steadySince
         var settledAgainAt = settledAt
-        var time = checkBegan + 0.005
+        // The gate looks every 0.5 s; one of its looks is the moment the pose settled (the log's "pose settled" line).
+        let step = FrameVerificationRules.secondsBetweenSamples
+        var time = settledAt - ((settledAt - checkBegan) / step).rounded(.down) * step
         while time <= end, run.passedAt == nil {
             let settled = time >= settledAgainAt
             run.attempt.poseSteady(since: steady, at: time)
@@ -139,7 +141,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                 run.decided = true
                 let passesNow = ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: time - run.attempt.startedAt)
                 let estimate = FrameCorrectionEstimator.estimate(samples: run.attempt.samples, geometry: room)
-                let evidence = estimate.correction.map {
+                let evidence = estimate.proposedCorrection.map {
                     ComeBackCorrection.evidence(of: $0, settleSamples: run.attempt.samples, geometry: room, scan: nil)
                 }
                 let decision = ComeBackCorrection.decision(
@@ -158,7 +160,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                     // wait 0.2 s after it (`AppOriginMove`); the gate looks again 0.5 s later.
                     steady = time
                     settledAgainAt = time + PoseSettling.settleSeconds
-                    time += FrameVerificationRules.secondsBetweenSamples
+                    time += step
                     continue
                 }
             }
@@ -187,7 +189,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                     return run
                 }
             }
-            time += FrameVerificationRules.secondsBetweenSamples
+            time += step
         }
         return run
     }
@@ -321,7 +323,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertEqual(vote.verdict, .cannotTell)
         XCTAssertTrue(attempt.holdsBackAPass(vote: vote))
         XCTAssertNil(attempt.outcome(of: result, at: 5, vote: vote))
-        XCTAssertEqual(attempt.outcome(of: result, at: 2 + FrameVerificationRules.timeLimitSeconds, vote: vote), .failed)
+        XCTAssertEqual(attempt.outcome(of: result, at: 3 + FrameVerificationRules.timeLimitSeconds, vote: vote), .failed, "10 s from its first samples")
 
         // Samples on the wall across the correction, on it in the frame as it is: they show the correction was wrong.
         var more: [ScanAlignmentSample] = []
@@ -398,7 +400,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         var samples: [ScanAlignmentSample] = []
         for _ in 0..<4 { samples += look(&noise, sigma: 0.012) }
         let estimate = FrameCorrectionEstimator.estimate(samples: moved(samples, by: offset.inverse), geometry: room)
-        let correction = try XCTUnwrap(estimate.correction)
+        let correction = try XCTUnwrap(estimate.proposedCorrection)
         XCTAssertEqual(correction.wallSamplesPerDirection.count, 2)
         XCTAssertEqual(correction.wallSamplesPerDirection.reduce(0, +), correction.matchedWallSamples)
         XCTAssertGreaterThanOrEqual(correction.wallSamplesPerDirection.min() ?? 0, 90)
@@ -434,7 +436,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertEqual(attempt.rule(basedOn: rule).toleranceMeters, Double(FrameCorrectionConstants.residualLimitMeters), "strict at first")
         let suspect = ScanAlignmentResult(
             sampleCount: 300, agreeingCount: 100, ignoredSampleCount: 0, medianDistanceMeters: 0.06, verdict: .suspect,
-            floorSampleCount: 70, floorOffsetMeters: 0.01, reason: .wallsDoNotMatch
+            floorSampleCount: 70, floorOffsetMeters: 0.01, reason: .wallsDoNotMatch, wallDirectionCount: 2
         )
         let unsure = CorrectionVote(forIt: 5, againstIt: 4, onAWall: 200)
         attempt.add(batch([ScanAlignmentSample(position: SIMD3(5, 1, 2), normal: SIMD3(-1, 0, 0), source: .depth)]), at: 12, stamp: afterTheCorrection)
