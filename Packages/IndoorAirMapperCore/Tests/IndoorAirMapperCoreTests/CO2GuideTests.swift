@@ -384,7 +384,7 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertFalse(CO2GuideConstants.playsSounds, "Eli's open question: no sound in the first version")
         XCTAssertEqual(CO2GuideText.findingSpot, "Finding the best spot")
         XCTAssertEqual(CO2GuideText.noSpot, "Set the sensor on a table or shelf, then tap Place Here")
-        XCTAssertEqual(CO2GuideText.aimAtTheTop, "Aim at the top the sensor is on")
+        XCTAssertEqual(CO2GuideText.aimAtTheTop, "Aim at where the sensor sits", "task 120: \"top\" read as the sensor's top, and it may be a shelf")
         XCTAssertEqual(AppMessage.co2GuideAimAtTheTop.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.co2GuideAimAtTheTop.place, .annotationScreen)
         for word in PositionSensingAdviceTests.forbiddenWords + ["frame", "coordinate"] {

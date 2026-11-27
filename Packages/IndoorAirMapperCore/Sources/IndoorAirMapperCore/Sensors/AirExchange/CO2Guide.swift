@@ -573,7 +573,7 @@ public enum CO2GuideText {
     /// Review S4: a room with no spot to lead to (no scan to work one out from).
     public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
     /// Review 2, M1: Place Here with the see-through sensor on the spot, and no top found under it.
-    public static let aimAtTheTop = "Aim at the top the sensor is on"
+    public static let aimAtTheTop = "Aim at where the sensor sits"
     /// Task 116: under the big arrow, when neither the floor arrows nor the spot are on the screen.
     public static let arrowsThisWay = "The arrows are this way"
     public static let spotThisWay = "The spot is this way"

@@ -19,6 +19,8 @@ struct AnnotateARView: UIViewRepresentable {
     let showsMarkers: Bool
     /// Task b91: the good spots for the CO2 sensor are drawn once they are made, only while it is placed.
     var showsSensorZones = false
+    /// Task 120 (audit S8): the tapped corners while the room is lined up (`AnnotateModel.cornerTapMarks`).
+    var cornerMarks: [SIMD3<Float>] = []
 
     func makeCoordinator() -> Coordinator {
         Coordinator(model: model)
@@ -42,6 +44,7 @@ struct AnnotateARView: UIViewRepresentable {
         context.coordinator.setMarkersShown(showsMarkers)
         context.coordinator.syncMarkers()
         context.coordinator.syncSensorZones(shown: showsSensorZones)
+        context.coordinator.syncCornerMarks(cornerMarks)
     }
 
     static func dismantleUIView(_ container: CameraPictureContainer, coordinator: Coordinator) {
@@ -77,6 +80,8 @@ struct AnnotateARView: UIViewRepresentable {
         /// Task 104, the guide's first version: the chevrons, the pin, the ring and the see-through sensor, under the
         /// marker anchor.
         private let co2GuideRenderer = CO2GuideRenderer()
+        /// Task 120 (audit S8): the rings at the tapped corners.
+        private let cornerMarkDrawing = CornerTapMarkDrawing()
         private var lastCO2GuideLook: TimeInterval = -.infinity
         private var renderedRevision = -1
         private var renderedPreview: PreviewState?
@@ -267,6 +272,7 @@ struct AnnotateARView: UIViewRepresentable {
             sensorZoneRoot = nil
             renderedSensorZones = nil
             co2GuideRenderer.remove()
+            cornerMarkDrawing.remove()
             // The view is the next screen's already when it isn't restored: what it set stays. Review m5: the markers
             // are not drawn again onto the anchor just taken off the view.
             if restoringTheView { setOcclusion(false, redrawingMarkers: false) }
@@ -276,6 +282,11 @@ struct AnnotateARView: UIViewRepresentable {
             }
             tapRecognizer = nil
             handTurn.detach()
+        }
+
+        /// Task 120 (audit S8).
+        func syncCornerMarks(_ marks: [SIMD3<Float>]) {
+            cornerMarkDrawing.show(marks, in: arView)
         }
 
         /// Hides every marker and preview while the frame is not verified, and rebuilds them from

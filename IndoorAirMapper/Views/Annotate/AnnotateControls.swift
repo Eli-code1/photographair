@@ -102,10 +102,12 @@ struct AnnotateModePanel: View {
     let model: AnnotateModel
 
     var body: some View {
-        if model.mode == .placingCO2Sensor, let hint = model.hint {
+        if model.mode == .placingCO2Sensor {
             // Task 104, the guide's first version: one line, Cancel, Another Spot with two spots or more, Place Here.
+            // Task 120 (audit S3): no line while the iPad's place is checked (the banner says what to do); Cancel and the
+            // greyed Place Here stay.
             CO2GuidePanel(
-                hint: hint, aimLine: model.aimLine, showsAnotherSpot: model.co2Guide?.showsAnotherSpot == true, canPlace: model.canPlace,
+                hint: model.hint, aimLine: model.co2PanelNote ?? model.aimLine, showsAnotherSpot: model.co2Guide?.showsAnotherSpot == true, canPlace: model.canPlace,
                 onCancel: { model.cancelMode() }, onAnotherSpot: { model.anotherCO2Spot() }, onPlace: { model.place() }
             )
             // Review m9: the edge arrow stays above the panel, however tall Larger Text makes it.
@@ -254,7 +256,10 @@ struct AnnotateStatusBanner: View {
                 Text(text)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.status")
-                if let offer = model.savedMapOffer {
+                if model.showsLightSuggestion {
+                    AnnotateLightLine(text: DimLightWatch.text)
+                }
+                if let offer = model.savedMapOffer, ComeBackGivenUp.showsTheSavedMapLine(offersFindTheRoomAgain: model.offersFindTheRoomAgain) {
                     Text(offer.line)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("annotate.savedMapLine")
@@ -268,10 +273,23 @@ struct AnnotateStatusBanner: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("annotate.retryWorldFrame")
                 }
-                if presentation.showsOpenReview {
-                    Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
+                // Task 120 (audit m7): a visit that came back and gave up starts again from the saved map.
+                if model.offersFindTheRoomAgain {
+                    Button(ComeBackGivenUp.buttonTitle) { Task { await model.findTheRoomAfterGivingUp() } }
                         .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("annotate.openReview")
+                        .accessibilityIdentifier("annotate.findTheRoomAgain")
+                }
+                if presentation.showsOpenReview {
+                    // Review m8 of task 120: Find the Room Again is the one prominent button when it shows.
+                    if model.offersFindTheRoomAgain {
+                        Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("annotate.openReview")
+                    } else {
+                        Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("annotate.openReview")
+                    }
                 }
                 if let offer = model.savedMapOffer {
                     Button(offer.buttonTitle, action: onScanAgain)

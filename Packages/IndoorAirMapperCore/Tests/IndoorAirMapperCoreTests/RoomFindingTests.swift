@@ -50,19 +50,18 @@ final class RoomFindingTests: XCTestCase {
         XCTAssertEqual(finding.phase, .notFound)
     }
 
-    func testAfter180SecondsOnlyTheWaysOutAreOffered() {
+    /// Task 120 (audit M3): after 180 s the ways out stand beside Keep Looking, and the search goes on.
+    func testAfter180SecondsTheWaysOutStandBesideKeepLooking() {
         var finding = RoomFinding()
         finding.observe(secondsSinceStart: 100, isMatched: false)
         finding.observe(secondsSinceStart: 180, isMatched: false)
         XCTAssertEqual(finding.phase, .notFound)
-        XCTAssertEqual(finding.buttons, [.openReview, .scanAgain])
-        XCTAssertEqual(finding.buttons.map(\.title), ["Open Review in 3D", "Scan Again"])
+        XCTAssertEqual(finding.buttons, [.keepLooking, .openReview, .scanAgain])
+        XCTAssertEqual(finding.buttons.map(\.title), ["Keep Looking", "Open Review in 3D", "Scan Again"])
         XCTAssertEqual(finding.kind, .shouldKnow)
         XCTAssertFalse(finding.showsProgress)
-        finding.keepLooking()
-        XCTAssertEqual(finding.phase, .notFound, "nothing else is offered")
         finding.observe(secondsSinceStart: 200, isMatched: true)
-        XCTAssertEqual(finding.phase, .notFound, "the visit is over: nothing comes back after it")
+        XCTAssertEqual(finding.phase, .found, "a late match still opens placing")
     }
 
     func testAMatchEndsTheLookingAndKeepsTheTime() {
@@ -183,7 +182,7 @@ final class RoomFindingTests: XCTestCase {
         XCTAssertEqual(AppMessage.annotateRoomNotFoundYet.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.annotateRoomNotFound.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.annotateFindingTheRoom.place, .annotationScreen)
-        XCTAssertEqual(AppMessage.annotateFindingTheRoom.texts, [RoomFindingTexts.lookAround])
+        XCTAssertEqual(AppMessage.annotateFindingTheRoom.texts, [RoomFindingTexts.lookAround, RoomFindingTexts.lookAround(roomName: "Bedroom 2")])
         XCTAssertEqual(AppMessage.annotateRoomNotFoundYet.texts, [RoomFindingTexts.notFoundYet, RoomFindingTexts.sensorNotFoundYet])
         XCTAssertEqual(AppMessage.annotateRoomNotFound.texts, [RoomFindingTexts.notFound, RoomFindingTexts.sensorNotFound])
         let words = ["tracking", "frame", "coordinate", "relocaliz", "features", "\u{2014}", "warning", "error", "!"]

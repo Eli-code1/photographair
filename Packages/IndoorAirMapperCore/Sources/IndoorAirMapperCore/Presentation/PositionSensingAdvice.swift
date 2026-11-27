@@ -23,6 +23,8 @@ public enum PositionSensingAdvice {
     static let lostPlace = "The iPad lost its place in the room."
     static let pointAtScannedPart = "Point it back at a part of the room you've already scanned."
     public static let placeLost = lostPlace + " " + pointAtScannedPart
+    /// Task 120 (audit S2): the same on a camera screen, as what to do. "Lost" frightened, though nothing is lost.
+    public static let placeLostOnCamera = "Point the iPad at a part of the room you scanned, so it can find its place again."
     public static let gettingReady = "Getting ready. Move the iPad slowly from side to side."
 
     /// The same as `placeLost`, in the form of the app's error messages: what happened, then what
