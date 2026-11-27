@@ -1,5 +1,31 @@
 [
   {
+    "build": 100,
+    "date": "2026-11-27",
+    "title": "Clearer arrows to the CO2 spot",
+    "lines": [
+      "The arrows to the CO2 spot start at your feet, go round furniture and through doorways, and reach all the way to the spot.",
+      "When the arrows or the spot are out of view, a big arrow at the edge of the screen shows which way to turn.",
+      "The sensor at the spot looks like the real sensor, and the green stays a little in from the table's edge so the sensor never hangs off.",
+      "Coming back to a room is steadier: a small correction no longer gets undone or applied twice.",
+      "During a scan, tap the same spot a couple of times and a vent the iPad saw there shows its outline, so one more tap keeps it.",
+      "A spot placed right after a scan counts for 24 hours; after that, place the sensor again when you start a reading.",
+      "Many smaller fixes from reviews of each change."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows that lead the whole way",
+        "text": "Follow the arrows round the furniture to the spot, and a big arrow shows which way to turn when they're out of view."
+      },
+      {
+        "image": "whatsnew-vents-found",
+        "title": "Tap to bring up a vent",
+        "text": "Tap the same spot a couple of times during a scan, and a vent the iPad saw there shows its outline."
+      }
+    ]
+  },
+  {
     "build": 99,
     "date": "2026-11-26",
     "title": "The CO2 spot on the real table",
