@@ -11,6 +11,8 @@ enum CO2ScanEndPlacing {
     static var isForcedByUITest: Bool { ProcessInfo.processInfo.arguments.contains(uiTestArgument) }
     /// UI tests only: the room gets a spot as if it had been placed on the Room Scanned screen of its scan.
     static let uiTestSpotArgument = "-uiTestingCO2SpotFromTheScan"
+    /// UI tests only (task 117): with `-uiTestingCO2SpotFromTheScan`, the spot was placed 25 hours ago, past its 24 hours.
+    static let uiTestOldSpotArgument = "-uiTestingCO2SpotFromTheScanIsOld"
     /// UI tests only: the simulator can't place with the camera, so Place the CO2 Sensor Now saves this spot at once, as
     /// Place Here would, and the Room Scanned screen goes on as after Place Here.
     static let uiTestPlacesAtOnceArgument = "-uiTestingScanEndSavesCO2Spot"
@@ -47,7 +49,7 @@ enum CO2ScanEndPlacing {
     static func spotIsSaved(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> Bool {
         guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return false }
         let capturedAt = (try? await store.loadGeometry(projectID: projectID, roomID: roomID))?.capturedAt
-        return CO2ScanEndOffer.spotIsSaved(CO2SensorSpotFromTheScan.load(from: directory), forScanCapturedAt: capturedAt)
+        return CO2ScanEndOffer.spotIsSaved(CO2SensorSpotFromTheScan.load(from: directory), forScanCapturedAt: capturedAt, now: Date())
     }
 
     /// Place Here on the screen opened from the Room Scanned screen: the spot waits in `co2-sensor-spot.json` for the
