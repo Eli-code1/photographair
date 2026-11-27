@@ -62,11 +62,14 @@ public enum SensorSpotGuideConstants {
     static let doorOnWallMeters: Float = 0.2
     /// A person can start up to this far from a free cell (standing close to a wall or a table).
     static let startSearchMeters: Float = 1.0
-    /// Task 122: a wall counts this much longer at each end when the way from the feet to the first free floor is
-    /// judged, so a gap the scan leaves where two walls meet (up to twice this, under the 0.4 m the floor plan's cells
-    /// need to pass) never lets it through. Review of task 122: never at an end by a door or an opening, so no
-    /// doorway is narrowed.
-    static let wallEndOverlapMeters: Float = 0.15
+    /// Task 122 (second review): a wall end within this of another wall end, or of a door's or an opening's side, is
+    /// joined to it when a wall between two points is judged, so a gap the scan leaves where two walls meet (under the
+    /// 0.4 m the floor plan's cells need to pass) never lets the way's start through. Only toward another end: a
+    /// corner that juts into the room (a chimney breast) is never lengthened, and no doorway is narrowed.
+    static let wallGapMeters: Float = 0.3
+    /// Second review of task 122: a wall this close to the spot (the green's edge inset and 5 cm) is the one its top
+    /// stands against, whose box may reach into it: whether it lies between is judged toward the top's middle.
+    static var wallAtTheSpotMeters: Float { MonitorPlacementSpots.edgeMarginMeters + 0.05 }
     /// Task 122: a chevron is never drawn within this of a wall or a piece of furniture, seen from above.
     public static let chevronClearMeters: Float = 0.02
 }
@@ -185,8 +188,8 @@ public struct SensorSpotGuide: Sendable {
     private let wallRoom: [Float]
     /// The walls' feet with their doors and openings cut out, seen from above.
     private let wallPieces: [(SIMD2<Float>, SIMD2<Float>)]
-    /// Task 122 (review): the same, each end that isn't by a door or an opening `wallEndOverlapMeters` longer, for
-    /// whether a wall lies between two points.
+    /// Task 122 (second review): the same, with each real gap at a wall end closed (`closedWallPieces(_:geometry:)`),
+    /// for whether a wall lies between two points.
     private let closedWallPieces: [(SIMD2<Float>, SIMD2<Float>)]
     /// The scanned floors, to tell a person outside the room.
     private let floors: [FloorRectangle]
@@ -453,7 +456,20 @@ public struct SensorSpotGuide: Sendable {
         let near = toSpot <= reach
             || targetTop.map { $0.distance(to: point) <= SensorSpotGuideConstants.endBeforeTopMeters
                 && toSpot <= spotDepthMeters + SensorSpotGuideConstants.endBeforeTopMeters + 1.5 * SensorSpotGuideConstants.cellMeters } ?? false
-        return near && !isAWallBetween(point, spot)
+        return near && !isAWallBetween(point, theSpot: spot)
+    }
+
+    /// Second review of task 122: a wall lies between `point` and the spot. A wall right by the spot (within
+    /// `wallAtTheSpotMeters`), the one its top stands against, is judged on the line to the top's middle instead, so a
+    /// box the scan drew reaching into its wall is still reached from its own room and never from behind that wall.
+    private func isAWallBetween(_ point: SIMD2<Float>, theSpot spot: SIMD2<Float>) -> Bool {
+        let middle = targetTop?.center ?? spot
+        let atTheSpot = SensorSpotGuideConstants.wallAtTheSpotMeters
+        return closedWallPieces.contains { piece in
+            Self.distance(spot, toSegment: piece) <= atTheSpot
+                ? Self.segmentsCross(point, middle, piece.0, piece.1)
+                : Self.segmentsCross(point, spot, piece.0, piece.1)
+        }
     }
 
     /// Task 122: the person is where the spot can be reached, so no way is needed (the ring and the sensor show it).
@@ -673,30 +689,38 @@ public struct SensorSpotGuide: Sendable {
         closedWallPieces.contains { Self.segmentsCross(a, b, $0.0, $0.1) }
     }
 
-    /// Task 122 (review): each wall piece made `wallEndOverlapMeters` longer at each end that doesn't lie by a door or
-    /// an opening (within 5 cm of a doorway's side, seen from above).
+    /// Task 122 (second review): the wall pieces, and a short piece joining each wall end to the nearest other wall
+    /// end, or door or opening side, within `wallGapMeters` (more than 1 cm away, so walls that meet aren't doubled),
+    /// unless that piece would lie in a doorway. A jutting corner has no other end near it, so it is never lengthened.
     static func closedWallPieces(_ pieces: [(SIMD2<Float>, SIMD2<Float>)], geometry: RoomGeometry) -> [(SIMD2<Float>, SIMD2<Float>)] {
-        let jambs: [SIMD2<Float>] = geometry.surfaces.flatMap { surface -> [SIMD2<Float>] in
-            guard surface.kind == .door || surface.kind == .opening else { return [] }
+        let doorways: [(SIMD2<Float>, SIMD2<Float>)] = geometry.surfaces.compactMap { surface in
+            guard surface.kind == .door || surface.kind == .opening else { return nil }
             let matrix = surface.transform.simdMatrix
             let along = SIMD2(matrix.columns.0.x, matrix.columns.0.z)
-            guard simd_length(along) > 1e-4, surface.dimensions.x.isFinite else { return [] }
+            guard simd_length(along) > 1e-4, surface.dimensions.x.isFinite else { return nil }
             let half = simd_normalize(along) * abs(surface.dimensions.x) / 2
             let middle = SIMD2(surface.transform.position.x, surface.transform.position.z)
-            return [middle - half, middle + half]
+            return (middle - half, middle + half)
         }
-        let overlap = SensorSpotGuideConstants.wallEndOverlapMeters
-        func byADoor(_ end: SIMD2<Float>) -> Bool { jambs.contains { simd_distance($0, end) <= 0.05 + doorOnWallSlack } }
-        return pieces.map { piece in
-            let length = simd_distance(piece.0, piece.1)
-            guard length > 1e-6 else { return piece }
-            let along = (piece.1 - piece.0) / length
-            return (byADoor(piece.0) ? piece.0 : piece.0 - along * overlap, byADoor(piece.1) ? piece.1 : piece.1 + along * overlap)
+        let ends = pieces.enumerated().flatMap { index, piece in [(index, piece.0), (index, piece.1)] }
+        let sides = doorways.flatMap { [$0.0, $0.1] }
+        func inADoorway(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+            // Its middle lies on a doorway's line between the doorway's sides.
+            let middle = (a + b) / 2
+            return doorways.contains { distance(middle, toSegment: $0) < 0.02 }
         }
+        var joins: [(SIMD2<Float>, SIMD2<Float>)] = []
+        for (index, end) in ends {
+            let others = ends.filter { $0.0 != index }.map(\.1) + sides
+            guard let nearest = others.filter({ simd_distance($0, end) > 0.01 }).min(by: { simd_distance($0, end) < simd_distance($1, end) }),
+                  simd_distance(nearest, end) <= SensorSpotGuideConstants.wallGapMeters,
+                  // Walls that meet: another end lies at this one, so there is no gap.
+                  !others.contains(where: { simd_distance($0, end) <= 0.01 }),
+                  !inADoorway(end, nearest) else { continue }
+            joins.append((end, nearest))
+        }
+        return pieces + joins
     }
-
-    /// A door's middle may lie up to `doorOnWallMeters` off its wall's line, so its sides may too.
-    private static var doorOnWallSlack: Float { SensorSpotGuideConstants.doorOnWallMeters }
 
     /// Every cell the straight line passes over is free (looked at every half cell). The first point may lie in a
     /// blocked cell (the person close to a wall); the line from it is judged from where it leaves that cell.
