@@ -379,6 +379,10 @@ final class ExportKeySetTests: ExportServiceTestCase {
         session.stoppedBySensorLimit = true
         session.logAgedOffBefore = now
         session.placement.position = CodableVector3(x: 1, y: 1.1, z: -1)
+        // Task 118 (the flow audit's M2): how the frame was lined up when the sensor was placed with the camera.
+        session.placement.frameAlignment = FrameAlignmentRecord(
+            correction: .appliedAndTakenBack, shiftMeters: 0.111, turnDegrees: -0.94, residualMeters: 0.013, evidence: .strong, reason: "samplesDisagreed"
+        )
         session.air?.fallQuestion = .init(suggestedAt: now, fromPPM: 1_200, toPPM: 600, answer: .everyoneLeft, answeredAt: now, rowAt: now)
         session.air?.refusal = "Demo reason"
         session.air?.estimate?.levelsOffAtPPM = 650
@@ -725,7 +729,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "sessions[].air.riseAnswer.wholeReadingFit.stretch.duration",
         "sessions[].air.riseAnswer.wholeReadingFit.stretch.start", "sessions[].air.roughAnswerUsed",
         "sessions[].clockMovedSeconds", "sessions[].id", "sessions[].logAgedOffBefore", "sessions[].logReadAt",
-        "sessions[].notes", "sessions[].placement", "sessions[].placement.heightMeters",
+        "sessions[].notes", "sessions[].placement", "sessions[].placement.frameAlignment", "sessions[].placement.frameAlignment.correction", "sessions[].placement.frameAlignment.evidence", "sessions[].placement.frameAlignment.reason", "sessions[].placement.frameAlignment.residualMeters", "sessions[].placement.frameAlignment.shiftMeters", "sessions[].placement.frameAlignment.turnDegrees", "sessions[].placement.heightMeters",
         "sessions[].placement.position", "sessions[].placement.position.x", "sessions[].placement.position.y",
         "sessions[].placement.position.z", "sessions[].purpose", "sessions[].quality", "sessions[].quality.breath",
         "sessions[].quality.flagged", "sessions[].quality.gap", "sessions[].quality.kept",

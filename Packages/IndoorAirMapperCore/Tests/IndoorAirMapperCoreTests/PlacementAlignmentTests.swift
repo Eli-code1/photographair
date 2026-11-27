@@ -332,6 +332,15 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertNil(notMarked.frameAlignment, "a tap on the room model was not placed in the camera's frame")
     }
 
+    func testTheCO2SensorsPlaceKeepsTheRecordOfTheFrame() throws {
+        let record = FrameAlignmentRecord.none(reason: "weakEvidence", measured: strong(0.077), evidence: .init(isStrong: false, text: "evidence=weak"))
+        let placement = CO2SensorPlacement(position: CodableVector3(x: 1, y: 0.9, z: -2), heightMeters: 0.9, frameAlignment: record)
+        XCTAssertEqual(try JSONDecoder().decode(CO2SensorPlacement.self, from: JSONEncoder().encode(placement)), placement)
+        XCTAssertNil(CO2SensorPlacement(position: nil, heightMeters: nil, frameAlignment: record).frameAlignment, "nothing placed, nothing lined up")
+        let older = try JSONDecoder().decode(CO2SensorPlacement.self, from: Data(#"{"position":{"x":1,"y":0.9,"z":-2}}"#.utf8))
+        XCTAssertNil(older.frameAlignment)
+    }
+
     func testOlderProvenanceStillReads() throws {
         let json = #"{"placementMethod":"lidarRaycast","classificationMethod":"userEntered","detectionMethod":"manual","estimated":false,"trackingQualityAtPlacement":"normal"}"#
         let provenance = try JSONDecoder().decode(AnnotationProvenance.self, from: Data(json.utf8))
