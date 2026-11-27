@@ -56,7 +56,8 @@ public enum VentHighlightPlanner {
         }
     }
 
-    /// Review of task 115, S2: one in `broughtUp` comes before the others in the distance cut, so it is never left out.
+    /// Review of task 115, S2: one in `broughtUp` comes before the others in the distance cut, so it is never left out;
+    /// review 2, minor 3: a marked one before it, so a marked one stays drawn and its mark can be taken back.
     public static func highlights(candidates: [HVACCandidate], camera: ViewCamera, marked: [UUID], broughtUp: Set<UUID> = []) -> [VentHighlight] {
         let middle = camera.viewportSize / 2
         let shown: [VentHighlight] = candidates.compactMap { candidate in
@@ -67,6 +68,8 @@ public enum VentHighlightPlanner {
             return VentHighlight(candidateID: candidate.id, screenCorners: corners, center: center, isMarked: marked.contains(candidate.id))
         }
         return Array(shown.sorted { a, b in
+            let am = marked.contains(a.candidateID), bm = marked.contains(b.candidateID)
+            if am != bm { return am }
             let aUp = broughtUp.contains(a.candidateID), bUp = broughtUp.contains(b.candidateID)
             if aUp != bUp { return aUp }
             return simd_distance(a.center, middle) < simd_distance(b.center, middle)
@@ -115,7 +118,7 @@ public enum VentHighlightPlanner {
                     || broughtUp.contains(candidate.id))
         }
         let sightings = Dictionary(candidates.map { ($0.id, $0.observationCount) }, uniquingKeysWith: { first, _ in first })
-        let drawnSure = highlights(candidates: sure, camera: camera, marked: marked)
+        let drawnSure = highlights(candidates: sure, camera: camera, marked: marked, broughtUp: broughtUp)
         let drawnLikely = highlights(candidates: likely, camera: camera, marked: marked, broughtUp: broughtUp).map { highlight -> VentHighlight in
             var copy = highlight
             copy.style = .likely
@@ -124,16 +127,17 @@ public enum VentHighlightPlanner {
             return copy
         }
         let kept = oneOutlinePerSpot(drawnSure + drawnLikely, candidates: candidates, marked: marked, broughtUp: broughtUp)
-        return capped(kept, keeping: broughtUp)
+        return capped(kept, marked: Set(marked), broughtUp: broughtUp)
     }
 
-    /// Review of task 115, S2: at most `maximumShown`, those in `keeping` first, the rest in the order they came; the kept
-    /// ones stay in that order.
-    static func capped(_ highlights: [VentHighlight], keeping: Set<UUID>) -> [VentHighlight] {
+    /// Review of task 115, S2, and review 2, minor 3: at most `maximumShown`, the marked ones first, then the brought-up
+    /// ones, then the rest in the order they came; the kept ones stay in that order.
+    static func capped(_ highlights: [VentHighlight], marked: Set<UUID>, broughtUp: Set<UUID>) -> [VentHighlight] {
         guard highlights.count > maximumShown else { return highlights }
-        let pinned = highlights.indices.filter { keeping.contains(highlights[$0].candidateID) }
-        let others = highlights.indices.filter { !keeping.contains(highlights[$0].candidateID) }
-        let chosen = Set((pinned + others).prefix(maximumShown))
+        let first = highlights.indices.filter { marked.contains(highlights[$0].candidateID) }
+        let second = highlights.indices.filter { !marked.contains(highlights[$0].candidateID) && broughtUp.contains(highlights[$0].candidateID) }
+        let others = highlights.indices.filter { !marked.contains(highlights[$0].candidateID) && !broughtUp.contains(highlights[$0].candidateID) }
+        let chosen = Set((first + second + others).prefix(maximumShown))
         return highlights.indices.filter { chosen.contains($0) }.map { highlights[$0] }
     }
 

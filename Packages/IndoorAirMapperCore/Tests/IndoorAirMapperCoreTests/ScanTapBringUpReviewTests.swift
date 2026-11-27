@@ -62,14 +62,63 @@ final class ScanTapBesideABroughtUpOutlineTests: XCTestCase {
         return VentHighlight(candidateID: id, screenCorners: corners, center: corners.reduce(SIMD2(0, 0), +) / 4, isMarked: false, style: .likely)
     }
 
-    func testATapJustBesideABroughtUpOutlineIsATapOnIt() {
+    private func option(_ x: Float, _ y: Float, side: Float = 40) -> ScanTapOption {
+        let corners = [SIMD2(x, y), SIMD2(x + side, y), SIMD2(x + side, y + side), SIMD2(x, y + side)]
+        return ScanTapOption(candidateID: UUID(), screenCorners: corners, screenCenter: corners.reduce(SIMD2(0, 0), +) / 4,
+                             roomCenter: SIMD3(0, 0, 0), seenByVentModel: 0, sightings: 3)
+    }
+
+    func testATapJustBesideAFreshlyBroughtUpOutlineIsATapOnIt() {
         let up = highlight(100, 100)
         let other = highlight(300, 300)
         let beside = SIMD2<Float>(150, 120)
-        XCTAssertEqual(ScanTapBringUpRule.broughtUpOutline(at: beside, among: [up, other], broughtUp: [up.candidateID]), up.candidateID)
-        XCTAssertNil(ScanTapBringUpRule.broughtUpOutline(at: SIMD2(310, 290), among: [up, other], broughtUp: [up.candidateID]),
+        XCTAssertEqual(ScanTapBringUpRule.haloTap(at: beside, among: [up, other], quick: [up.candidateID], options: []), up.candidateID)
+        XCTAssertNil(ScanTapBringUpRule.haloTap(at: SIMD2(310, 290), among: [up, other], quick: [up.candidateID], options: []),
                      "only a brought-up outline takes a tap beside it")
-        XCTAssertNil(ScanTapBringUpRule.broughtUpOutline(at: SIMD2(140 + ScanTapBringUpConstants.reachPoints + 3, 120), among: [up], broughtUp: [up.candidateID]))
+        XCTAssertNil(ScanTapBringUpRule.haloTap(at: SIMD2(140 + ScanTapBringUpConstants.reachPoints + 3, 120), among: [up], quick: [up.candidateID], options: []))
+    }
+
+    func testTheHaloGoesOnceTheQuickTimeIsOver() {
+        let up = highlight(100, 100)
+        XCTAssertNil(ScanTapBringUpRule.haloTap(at: SIMD2(150, 120), among: [up], quick: [], options: []), "not quick any more")
+    }
+
+    func testTheHaloNeverHidesASecondVentUnderTheFinger() {
+        let up = highlight(100, 100)
+        let second = option(145, 100)
+        XCTAssertNil(ScanTapBringUpRule.haloTap(at: SIMD2(150, 120), among: [up], quick: [up.candidateID], options: [second]),
+                     "the tap is on another hidden vent: it goes to the rule that brings that one up")
+    }
+
+    func testAHaloTapOnlyKeeps() {
+        let id = UUID()
+        var outlines = ScanBroughtUpOutlines()
+        outlines.bringUp(id, at: 10)
+        XCTAssertEqual(outlines.keep(id, marked: [], at: 10.5), [id])
+        XCTAssertEqual(outlines.keep(id, marked: [id], at: 10.9), [id], "never takes the mark back")
+    }
+}
+
+/// Review 2, finding 2: on a small far outline the badge's 44 point hit circle covers its middle, so quick taps would
+/// land on the X or the check. While a brought-up outline is quick, its badge takes no taps.
+final class ScanBroughtUpBadgeTests: XCTestCase {
+    func testTheBadgeOfASmallBroughtUpOutlineTakesNoTapsWhileItIsQuick() throws {
+        let id = UUID()
+        let corners: [SIMD2<Float>] = [SIMD2(400, 400), SIMD2(430, 400), SIMD2(430, 430), SIMD2(400, 430)]
+        let outline = VentHighlight(candidateID: id, screenCorners: corners, center: SIMD2(415, 415), isMarked: false, style: .likely)
+        let safe = VentHighlightBadgeLayout.SafeArea(minimum: SIMD2(0, 0), maximum: SIMD2(1000, 1000))
+        let badge = try XCTUnwrap(VentHighlightBadgeLayout.center(of: outline, in: safe))
+        XCTAssertLessThanOrEqual(simd_distance(badge, outline.center), VentHighlightBadgeLayout.hitDiameter / 2,
+                                 "the hazard: the badge's hit circle covers a 30 point outline's middle")
+        var outlines = ScanBroughtUpOutlines()
+        outlines.bringUp(id, at: 10)
+        XCTAssertFalse(outlines.badgeTakesTaps(id, at: 11), "quick: the tap goes to the outline")
+        XCTAssertEqual(outlines.quickIDs(at: 11), [id])
+        // Such a tap on the badge's spot reaches the outline or its halo, and keeps.
+        XCTAssertEqual(ScanTapBringUpRule.haloTap(at: badge, among: [outline], quick: outlines.quickIDs(at: 11), options: []), id)
+        XCTAssertEqual(outlines.keep(id, marked: [], at: 11), [id])
+        XCTAssertTrue(outlines.badgeTakesTaps(id, at: 11 + ScanTapBringUpConstants.withinSeconds + 0.1), "after that as before")
+        XCTAssertTrue(outlines.badgeTakesTaps(UUID(), at: 11), "any other outline as before")
     }
 }
 
@@ -96,6 +145,27 @@ final class ScanTapBringUpPriorityTests: XCTestCase {
         // The distance cut of the plain planner keeps it too.
         let plain = VentHighlightPlanner.highlights(candidates: sure + [far], camera: camera, marked: [], broughtUp: [far.id])
         XCTAssertTrue(plain.contains { $0.candidateID == far.id })
+    }
+
+    func testAMarkedOutlineIsNotCutByABroughtUpOne() {
+        let sure = [candidate(0, 0), candidate(0.5, 0), candidate(-0.5, 0), candidate(0, 0.5), candidate(0, -0.5)]
+        let marked = candidate(0.9, 1.1), up = candidate(-0.9, -1.1)
+        let shown = VentHighlightPlanner.scanHighlights(
+            candidates: sure + [marked, up], isSure: { c in sure.contains { $0.id == c.id } }, level: { _ in .high }, camera: camera,
+            marked: [marked.id], broughtUp: [up.id]
+        )
+        XCTAssertEqual(shown.count, VentHighlightPlanner.maximumShown)
+        XCTAssertTrue(shown.contains { $0.candidateID == marked.id }, "a marked one stays drawn, so its mark can be taken back")
+        XCTAssertTrue(shown.contains { $0.candidateID == up.id })
+    }
+
+    func testABroughtUpCandidateThatBecameSureKeepsItsPlace() {
+        let others = [candidate(0, 0), candidate(0.5, 0), candidate(-0.5, 0), candidate(0, 0.5), candidate(0, -0.5), candidate(0.5, 0.5)]
+        let up = candidate(-0.9, -1.1)
+        let shown = VentHighlightPlanner.scanHighlights(
+            candidates: others + [up], isSure: { _ in true }, level: { _ in .high }, camera: camera, marked: [], broughtUp: [up.id]
+        )
+        XCTAssertTrue(shown.contains { $0.candidateID == up.id })
     }
 
     func testABroughtUpOutlineWinsOverABiggerOrSureOneOnTheSameSpot() {
@@ -154,8 +224,8 @@ final class HVACHiddenCandidatePoolTests: XCTestCase {
     }
 
     private func pool(
-        carried: [HVACCandidate] = [], tracked: [HVACCandidate], dismissed: Set<UUID> = [], outlined: Set<UUID> = [],
-        ventSpots: [HVACResolvedSpot] = [], rules: HVACCandidateRoomRules? = nil, liveOpenings: [RoomSurface]? = [],
+        carried: [HVACCandidate] = [], tracked: [HVACCandidate], dismissed: Set<UUID> = [], outlined: [HVACCandidate] = [],
+        ventSpots: [HVACResolvedSpot] = [], rules: HVACCandidateRoomRules? = nil, liveOpenings: [RoomSurface]? = nil,
         broughtUp: Set<UUID> = [], only: Set<UUID>? = nil
     ) -> [UUID] {
         HVACHiddenCandidatePool.candidates(
@@ -165,20 +235,20 @@ final class HVACHiddenCandidatePoolTests: XCTestCase {
     }
 
     func testDismissedOutlinedAndSavedVentsStayOut() {
-        let wallVent = candidate(SIMD3(1, 2.2, -1.49), normal: SIMD3(0, 0, 1))
-        let dismissed = candidate(SIMD3(-1, 2.2, -1.49), normal: SIMD3(0, 0, 1))
-        let outlined = candidate(SIMD3(1.9, 2.2, 0.5), normal: SIMD3(-1, 0, 0))
-        let saved = candidate(SIMD3(0, 2.5, 0), normal: SIMD3(0, -1, 0))
-        let carried = candidate(SIMD3(0.5, 2.5, 0.8), normal: SIMD3(0, -1, 0), status: .stable)
+        let wallVent = candidate(SIMD3(1, 2.2, -1.49), normal: SIMD3(0, 0, 1), model: 1)
+        let dismissed = candidate(SIMD3(-1, 2.2, -1.49), normal: SIMD3(0, 0, 1), model: 1)
+        let outlined = candidate(SIMD3(1.9, 2.2, 0.5), normal: SIMD3(-1, 0, 0), model: 1)
+        let saved = candidate(SIMD3(0, 2.5, 0), normal: SIMD3(0, -1, 0), model: 1)
+        let carried = candidate(SIMD3(0.5, 2.5, 0.8), normal: SIMD3(0, -1, 0), model: 1, status: .stable)
         let ids = pool(
-            carried: [carried], tracked: [wallVent, dismissed, outlined, saved], dismissed: [dismissed.id], outlined: [outlined.id],
+            carried: [carried], tracked: [wallVent, dismissed, outlined, saved], dismissed: [dismissed.id], outlined: [outlined],
             ventSpots: [HVACResolvedSpot(candidate: saved)]
         )
         XCTAssertEqual(Set(ids), [wallVent.id, carried.id])
     }
 
     func testOnlyNarrowsThePoolAndTheMarkIsStamped() {
-        let a = candidate(SIMD3(1, 2.2, -1.49), normal: SIMD3(0, 0, 1)), b = candidate(SIMD3(-1, 2.2, -1.49), normal: SIMD3(0, 0, 1))
+        let a = candidate(SIMD3(1, 2.2, -1.49), normal: SIMD3(0, 0, 1), model: 1), b = candidate(SIMD3(-1, 2.2, -1.49), normal: SIMD3(0, 0, 1), model: 1)
         let result = HVACHiddenCandidatePool.candidates(
             carried: [], tracked: [a, b], dismissed: [], outlined: [], ventSpots: [], rules: nil, liveOpenings: [], broughtUp: [b.id], only: [b.id]
         )
@@ -200,6 +270,32 @@ final class HVACHiddenCandidatePoolTests: XCTestCase {
         let rectangleOnly = candidate(SIMD3(0.1, 1.4, -1.49), normal: SIMD3(0, 0, 1))
         let modelSawOnce = candidate(SIMD3(1.2, 2.2, -1.49), normal: SIMD3(0, 0, 1), model: 1)
         XCTAssertEqual(pool(tracked: [rectangleOnly, modelSawOnce], rules: nil, liveOpenings: nil), [modelSawOnce.id])
+        // Review 2, minor 7: RoomPlan reported its room but no window or door yet (it names them seconds after it sees
+        // them), so the check stays on.
+        XCTAssertEqual(pool(tracked: [rectangleOnly, modelSawOnce], rules: nil, liveOpenings: []), [modelSawOnce.id])
+    }
+
+    /// Review 2, finding 1: a tile around an outlined vent, or a second sighting of it, folds into the vent and never
+    /// comes up beside it.
+    func testWhatFoldsIntoAnOutlinedVentNeverComesUp() {
+        func inCeiling(_ x: Float, _ z: Float, _ side: Float, grille: Double, model: Int, sightings: Int) -> HVACCandidate {
+            var c = HVACCandidate(
+                center: CodableVector3(x: x, y: 2.7, z: z), normal: CodableVector3(x: 0, y: -1, z: 0),
+                widthMeters: side, heightMeters: side, observationCount: sightings, positionSpreadMeters: 0.02,
+                meanPlaneFitErrorMeters: 0.005, meanGrilleScore: grille, firstSeen: 0, lastSeen: 5, status: .tracking,
+                widthDirection: CodableVector3(x: 1, y: 0, z: 0)
+            )
+            c.seenByDetector = model
+            return c
+        }
+        let vent = inCeiling(0, 0, 0.3, grille: 0.6, model: 4, sightings: 20)
+        let tile = inCeiling(0.02, 0.01, 0.6, grille: 0.1, model: 1, sightings: 40)
+        let secondSighting = inCeiling(0.05, 0.03, 0.3, grille: 0.6, model: 1, sightings: 30)
+        let elsewhere = inCeiling(1.5, 1.5, 0.3, grille: 0.6, model: 1, sightings: 5)
+        let ids = pool(tracked: [vent, tile, secondSighting, elsewhere], outlined: [vent])
+        XCTAssertEqual(ids, [elsewhere.id], "the outlined vent keeps its spot")
+        XCTAssertEqual(pool(tracked: [vent, tile, secondSighting, elsewhere], outlined: [vent], only: [tile.id, secondSighting.id]), [],
+                       "also when narrowed to what was brought up")
     }
 
     func testOnAScanAgainTheRoomModelsRulesKeepWindowsOut() throws {

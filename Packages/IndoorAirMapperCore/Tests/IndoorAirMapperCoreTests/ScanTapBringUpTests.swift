@@ -87,6 +87,13 @@ final class ScanTapBringUpTests: XCTestCase {
         XCTAssertNil(tooFar)
     }
 
+    /// Review 2, minor 6: the outline that comes up sits under the finger. A candidate whose middle is near where the
+    /// tap landed in the room, but whose outline is far from the finger on the screen, doesn't come up.
+    func testOnlyAnOutlineUnderTheFingerComesUp() {
+        let far = option(square(500, 500), room: SIMD3(0, 2.7, 0))
+        XCTAssertNil(ScanTapBringUpRule.candidate(at: tap(150, 150, at: 0, room: SIMD3(0.05, 2.7, 0)), among: [far]))
+    }
+
     func testTheOneUnderTheTapWinsThenTheOneTheVentModelSawThenTheNearest() {
         let tapPoint = tap(150, 150, at: 0)
         let beside = option(square(160, 100), model: 5)

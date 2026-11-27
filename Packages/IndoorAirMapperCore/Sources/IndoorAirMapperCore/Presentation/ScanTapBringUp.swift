@@ -99,18 +99,18 @@ public enum ScanTapBringUpRule {
         return simd_distance(a.screenPoint, b.screenPoint) <= ScanTapBringUpConstants.nearOnScreenPoints
     }
 
-    /// The hidden candidate under the tap: its outline holds the tap or lies within `reachPoints` of it, or its middle
-    /// is within `nearInRoomMeters` of where the tap landed in the room. Of several, the one whose outline holds the
-    /// tap first, then the one the vent model saw more often, then the one whose middle is nearer the tap, then the one
-    /// seen more often.
+    /// The hidden candidate under the tap: its outline holds the tap or lies within `reachPoints` of it on the screen,
+    /// so the outline that comes up sits under the finger (review 2, minor 6: a middle near where the tap landed in the
+    /// room is not enough, since 25 cm can be 200 points at 1 m). Of several, the one whose outline holds the tap
+    /// first, then the one the vent model saw more often, then the one whose middle is nearer the tap, then the one
+    /// seen more often. Where the tap landed in the room still tells which taps were on one spot (`onOneSpot`).
     public static func candidate(at tap: ScanTap, among options: [ScanTapOption]) -> UUID? {
         struct Ranked { var option: ScanTapOption; var holds: Bool; var distance: Float }
         let ranked: [Ranked] = options.compactMap { option in
             guard option.screenCorners.count == 4 else { return nil }
             let holds = VentHighlightPlanner.contains(option.screenCorners, tap.screenPoint)
             let reaches = holds || distance(from: tap.screenPoint, to: option.screenCorners) <= ScanTapBringUpConstants.reachPoints
-            let inRoom = tap.roomPoint.map { isFinite($0) && simd_distance($0, option.roomCenter) <= ScanTapBringUpConstants.nearInRoomMeters } ?? false
-            guard reaches || inRoom else { return nil }
+            guard reaches else { return nil }
             return Ranked(option: option, holds: holds, distance: simd_distance(option.screenCenter, tap.screenPoint))
         }
         return ranked.min { a, b in
@@ -137,11 +137,15 @@ public enum ScanTapBringUpRule {
         }
     }
 
-    /// Review of task 115, minor 8: a tap off the outlines within `reachPoints` of a brought-up outline (it came up
-    /// by reach, so it may lie beside the finger) is a tap on that outline. The nearest one when several are.
-    public static func broughtUpOutline(at point: SIMD2<Float>, among highlights: [VentHighlight], broughtUp: Set<UUID>) -> UUID? {
-        highlights
-            .filter { broughtUp.contains($0.candidateID) && $0.screenCorners.count == 4 }
+    /// Review of task 115, minor 8, and review 2, minor 5: a tap off the outlines within `reachPoints` of an outline
+    /// brought up in the last `withinSeconds` (`quick`, `ScanBroughtUpOutlines.quickIDs`) is a tap on that outline,
+    /// which only keeps it (`ScanBroughtUpOutlines.keep`). Not when the tap is inside the outline of another hidden
+    /// candidate (`options`): that one is the vent under the finger, and the taps there may bring it up. The nearest
+    /// one when several are.
+    public static func haloTap(at point: SIMD2<Float>, among highlights: [VentHighlight], quick: Set<UUID>, options: [ScanTapOption]) -> UUID? {
+        guard !options.contains(where: { $0.screenCorners.count == 4 && VentHighlightPlanner.contains($0.screenCorners, point) }) else { return nil }
+        return highlights
+            .filter { quick.contains($0.candidateID) && $0.screenCorners.count == 4 }
             .map { (id: $0.candidateID, distance: VentHighlightPlanner.contains($0.screenCorners, point) ? 0 : distance(from: point, to: $0.screenCorners)) }
             .filter { $0.distance <= ScanTapBringUpConstants.reachPoints }
             .min { $0.distance < $1.distance }?.id
@@ -204,6 +208,24 @@ public struct ScanBroughtUpOutlines: Equatable, Sendable {
             }
         }
         return VentHighlightPlanner.toggled(marked, id)
+    }
+
+    /// Review 2, minor 5: a tap in the halo of a quick outline only keeps it, and counts as a touch.
+    public mutating func keep(_ id: UUID, marked: [UUID], at time: TimeInterval) -> [UUID] {
+        if lastTouched[id] != nil { lastTouched[id] = time }
+        return marked.contains(id) ? marked : marked + [id]
+    }
+
+    /// The outlines touched (brought up or tapped) within the last `withinSeconds`.
+    public func quickIDs(at time: TimeInterval) -> Set<UUID> {
+        Set(lastTouched.filter { time >= $0.value && time - $0.value <= ScanTapBringUpConstants.withinSeconds }.keys)
+    }
+
+    /// Review 2, finding 2: on a small far outline the badge's hit circle covers its middle, so while the outline is
+    /// quick its badge takes no taps (they go to the outline, or its halo, and keep it). After that, and on every other
+    /// outline, the badge works as before.
+    public func badgeTakesTaps(_ id: UUID, at time: TimeInterval) -> Bool {
+        !quickIDs(at: time).contains(id)
     }
 
     /// The check badge on a marked outline: the mark goes, brought up or not.
