@@ -205,7 +205,8 @@ extension MonitorPlacementSpots {
             patch.outline.forEach { drawing.addLoop($0) }
             if !drawing.triangles.isEmpty { drawings.append(drawing) }
         }
-        if let fallback {
+        // Task 122: no dashed ring on the floor.
+        if let fallback, !fallback.isOnTheFloor {
             var drawing = MonitorSpotOutlineDrawing(objectID: fallback.objectID, isBest: true)
             let middle = fallback.rectangle.transform.position
             let radius = MonitorSpotOutline.ringDiameterMeters / 2

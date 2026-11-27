@@ -112,6 +112,9 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
 
         /// The aim is over the drawn spot.
         public func contains(_ point: SIMD3<Float>) -> Bool { rectangle.contains(point) }
+
+        /// Task 122: the room has no tops, so the spot lies on the floor, where nothing green is drawn.
+        public var isOnTheFloor: Bool { objectID == nil }
     }
 
     public private(set) var patches: [MonitorPlacementPatch]
@@ -639,7 +642,9 @@ extension MonitorPlacementSpots {
             }
         }
         var drawings = order.compactMap { byTop[$0] }
-        if let fallback {
+        // Task 122 (the owner, build 101: "there was a green circle on the floor and I dont know why"): no green is
+        // ever drawn on the floor. The marked spot of a room with no tops still leads the guide and its words.
+        if let fallback, !fallback.isOnTheFloor {
             var drawing = MonitorSpotDrawing(objectID: fallback.objectID, positions: [], triangles: [], strong: [])
             drawing.add(fallback.rectangle, strong: true)
             drawings.append(drawing)
