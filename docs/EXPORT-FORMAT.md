@@ -650,6 +650,7 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `acknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
 | `notChecked` | Present only when the check did not run at all: `"frameNotHeld"` or `"simulatedCapture"`. |
 | `scanFrameOffset` | Task 118. Present only when the end of the scan measured, with strong evidence, that the scan's own frame (where every position taken with the camera lies) and the room model disagree sideways: `turnDegrees` and `shiftXMeters`, `shiftZMeters` take a point of the scan's frame to the room model (a turn about the vertical axis, then the shift on the floor plan); `turnErrorDegrees` is the turn's standard error, `residualMeters` the median distance of the scan's wall samples from their walls after it, `wallSamples` how many it rested on. Every later position check lines the room up with the model moved back into the scan's frame. |
+| `scanFrameMeasured` | Task 118. How the end of the scan's measurement of its own frame came out: `strong` (with `scanFrameOffset`), `withinTwoCentimeters`, `weak` or `notMeasured` (too little seen, no depth, or more than 30 cm or 5 degrees, which is not believed). Missing in rooms scanned before it; those rooms keep build 100's rule for come back corrections until they are scanned again. |
 
 `result`:
 

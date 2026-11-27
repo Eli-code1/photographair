@@ -504,6 +504,18 @@ public enum FrameCorrectionEstimator {
 
     /// One step of least squares, with the samples that stay far from their walls left out.
     private static func step(for matches: [Match], lockTurn: Bool = false) -> Result<Update, FrameCorrectionEstimate.Reason> {
+        // The matches of each facing of walls, for the robust step.
+        let sameFacing = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
+        var groups: [(degrees: Double, members: [Int])] = []
+        for (index, match) in matches.enumerated() {
+            let degrees = RoomModelPlanes.facingDegrees(of: match.facing)
+            if let found = groups.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, degrees) <= sameFacing }) {
+                groups[found].members.append(index)
+            } else {
+                groups.append((degrees, [index]))
+            }
+        }
+        let facingGroups = groups.map(\.members)
         let count = Float(matches.count)
         let pivot = matches.reduce(SIMD2<Float>(0, 0)) { $0 + SIMD2($1.position.x, $1.position.z) } / count
         // Row of a sample: what a small turn and a small shift do to its distance from its wall.
@@ -550,10 +562,20 @@ public enum FrameCorrectionEstimator {
                 solution = normal.inverse * right
             }
 
-            let left = rows.enumerated().map { abs(Double(matches[$0.offset].distance) + simd_dot($0.element, solution)) }
-            let sorted = left.enumerated().filter { used[$0.offset] }.map(\.element).sorted()
-            let scale = max(1.4826 * sorted[sorted.count / 2], 0.01)
-            let kept = left.map { $0 <= 2.5 * scale }
+            // Task 118 review: per facing of walls, around the median of its own samples. Furniture stands in front of
+            // a wall, so a facing with shelves along part of it has its samples in two levels; the median picks the wall's
+            // level as long as most of it is on its wall, where the mean of all the facings together (before) pulled the
+            // whole facing off and then threw all of it away, leaving its axis unheld.
+            let signed = rows.enumerated().map { Double(matches[$0.offset].distance) + simd_dot($0.element, solution) }
+            var kept = Array(repeating: false, count: matches.count)
+            for group in facingGroups {
+                let values = group.filter { used[$0] }.map { signed[$0] }.sorted()
+                guard !values.isEmpty else { continue }
+                let middle = values[values.count / 2]
+                let spread = values.map { abs($0 - middle) }.sorted()
+                let scale = max(1.4826 * spread[spread.count / 2], 0.01)
+                for index in group { kept[index] = abs(signed[index] - middle) <= 2.5 * scale }
+            }
             if kept == used { break }
             used = kept
         }
@@ -660,7 +682,9 @@ public enum FrameCorrectionEstimator {
         let leftInFront = matches.indices.filter { agreeing.contains(facingOfMatch[$0]) && matches[$0].distance > inFront }.count
         let kept = matches.indices.filter { agreeing.contains(facingOfMatch[$0]) && matches[$0].distance <= inFront }.map { matches[$0] }
         let close = kept.filter { abs($0.distance) <= limit }.count
-        guard Float(close) / Float(max(kept.count, 1)) >= required else {
+        // As before (task 110, fault 4): of all the wall samples of the facings used, furniture included, the share the
+        // scan's own check makes reachable; a fit that leaves far less on the walls than the scan had is refused.
+        guard Float(close) / Float(max(kept.count, 1)) >= required, Float(close) / Float(max(kept.count + leftInFront, 1)) >= required else {
             return .cannotTell(.samplesDoNotAgree)
         }
 
