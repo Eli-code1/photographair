@@ -251,6 +251,8 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var askedForTheOtherWallAt: TimeInterval?
     /// The way the camera looked in the newest batch with a heading.
     public private(set) var latestHeading: SIMD3<Float>?
+    /// Where the camera was in the newest batch whose samples say so (third review: the ask's reach).
+    public private(set) var latestViewpoint: SIMD3<Float>?
 
     /// One look's ask: `wallsToSee` are the walls this look's estimate needs (`ComeBackCorrection.wallsToSee`). While the
     /// wall asked for is still needed and its 6 s run, nothing changes. Otherwise the next wall not asked for yet is asked
@@ -361,6 +363,7 @@ public struct FrameVerificationAttempt: Sendable {
             framesWithDepth += 1
         }
         if let heading = batch.heading { latestHeading = heading }
+        if let viewpoint = batch.samples.lazy.compactMap(\.viewpoint).first { latestViewpoint = viewpoint }
         guard isNewEvidence(batch) else { return }
         if pendingCorrection != nil, samples.isEmpty, !batch.samples.isEmpty, newEvidenceSince == nil {
             newEvidenceSince = time

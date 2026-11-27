@@ -661,9 +661,10 @@ public enum WorldFrameTexts {
     public static let lookAroundSlowly = "Look around slowly"
     /// Only when the check asks for the floor.
     public static let pointAtTheFloor = "Point the iPad at the floor"
-    /// Task 118: once per check, when the walls seen so far hold the room on one side only along a way it seems off.
+    /// Task 118 second review S2: once the camera looks at the wall asked for, to hold it there.
     public static let holdOnThisWall = "Hold the iPad on this wall for a moment"
 
+    /// Task 118: once per visit, when the walls seen so far hold the room on one side only along a way it seems off.
     public static func lookAtTheWall(_ place: String) -> String {
         "Look at the wall \(place) for a moment so the iPad can line the room up"
     }

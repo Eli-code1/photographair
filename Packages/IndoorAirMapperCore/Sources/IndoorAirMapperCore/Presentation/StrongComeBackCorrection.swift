@@ -92,9 +92,9 @@ public extension ComeBackCorrection {
             lacks.append("\(held) direction\(held == 1 ? "" : "s") of walls with \(strongSamplesPerDirection) samples or more, "
                 + "\(strongDirections) needed (\(perDirection(correction)))")
         }
-        let oneSided = oneSidedAxes(of: correction)
+        let unheld = unheldAxes(of: correction)
         let otherLacks = lacks
-        lacks += oneSided.map(\.line)
+        lacks += unheld.map(\.line)
         let check = ScanAlignmentCheck.evaluate(
             samples: correction.moving(settleSamples), geometry: geometry, rule: .afterACorrection(after: scan)
         )
@@ -104,10 +104,10 @@ public extension ComeBackCorrection {
         }
         guard lacks.isEmpty else {
             // The follow-up: weak only for one-sided axes, so the person can be asked to look at the other side.
-            // Second review M1: a wall the fit sank into is no reason to look across the room.
-            let onlyOneSided = otherLacks.isEmpty && agree && !oneSided.isEmpty && oneSided.allSatisfy { $0.line.contains("held by one wall only") }
+            // The ask: only when every weakness is an axis held by one wall.
+            let onlyOneSided = otherLacks.isEmpty && agree && !unheld.isEmpty && unheld.allSatisfy(\.askFor)
             return Evidence(isStrong: false, text: "evidence=weak (" + lacks.joined(separator: "; ") + ")",
-                            wallsToSee: onlyOneSided ? oneSided.sorted { $0.across > $1.across }.map(\.facing) : [])
+                            wallsToSee: onlyOneSided ? unheld.sorted { $0.across > $1.across }.map(\.facing) : [])
         }
         return Evidence(
             isStrong: true,
@@ -116,15 +116,16 @@ public extension ComeBackCorrection {
         )
     }
 
-    /// Review M1 of task 118: a flat thing the room model doesn't have (a bookcase, a wardrobe, a whiteboard, a curtain)
-    /// in front of one wall fits as well as the wall, so the fit can slide the room by its depth with a residual of a
-    /// centimeter. Along every floor-plan axis the correction moves by more than `strongOffsetMeters`, it must be held by
-    /// the walls on both sides of the axis (`strongSamplesPerDirection` each), or by samples that lay behind their wall
-    /// before it (nothing standing in a room is behind its wall). Otherwise the evidence is weak. What it lacked, empty
-    /// when every axis is held.
-    static func oneSidedAxes(of correction: FrameCorrection) -> [(facing: Double, across: Double, line: String)] {
+    /// Task 118, its third review (the coordinator's simpler rule): along every floor-plan axis the correction moves by
+    /// more than `strongOffsetMeters`, both opposite walls of the axis must be seen (`strongSamplesPerDirection` each,
+    /// door, window and opening samples left out), and each wall's median must lie on it after the fit (within
+    /// `strongResidualMeters`), so the two agree on the shift. One wall alone is never proof: a bookcase, a wardrobe, a
+    /// curtain in front of it, or a recess, a bay or a glass wall the model drew flat behind it, fits as well as the wall.
+    /// What it lacked, empty when every such axis is held; `askFor` is true for an axis held by one wall, whose wall on
+    /// the other side the person can be asked to look at.
+    static func unheldAxes(of correction: FrameCorrection) -> [(facing: Double, across: Double, line: String, askFor: Bool)] {
         let support = correction.facingSupport
-        guard !support.isEmpty else { return [(0, 0, "the walls on each side are not known")] }
+        guard !support.isEmpty else { return [(0, 0, "the walls on each side are not known", false)] }
         let sameAxis = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
         var axes: [[FacingSupport]] = []
         for facing in support {
@@ -138,30 +139,35 @@ public extension ComeBackCorrection {
             }
         }
         let locale = Locale(identifier: "en_US_POSIX")
-        var lacks: [(facing: Double, across: Double, line: String)] = []
+        func name(_ degrees: Double) -> Int { Int(degrees.rounded()) % 360 }
+        var lacks: [(facing: Double, across: Double, line: String, askFor: Bool)] = []
         for axis in axes {
             let radians = axis[0].degrees * .pi / 180
             let across = abs(Double(correction.shift.x) * cos(radians) + Double(correction.shift.z) * sin(radians))
             guard across > Double(strongOffsetMeters) else { continue }
             let held = axis.filter { $0.samples >= strongSamplesPerDirection }
-            let bothSides = held.contains { first in
-                held.contains { RoomModelPlanes.degreesBetween(first.degrees, $0.degrees) >= 180 - sameAxis }
-            }
-            // Second review M1: 40 or more samples well behind a fitted wall: the fit sits on something in front of it.
-            if let sunk = axis.first(where: { $0.behindAfter >= strongSamplesPerDirection }) {
-                lacks.append((sunk.degrees, across, String(
-                    format: "%d samples lie more than 5 cm behind the wall facing %d after the fit, so it sits on something in front of the wall",
-                    locale: locale, sunk.behindAfter, Int(sunk.degrees.rounded()) % 360
-                )))
+            let opposite = held.filter { RoomModelPlanes.degreesBetween(held[0].degrees, $0.degrees) >= 180 - sameAxis }
+            guard let first = held.first else {
+                lacks.append((axis[0].degrees, across, String(format: "the shift of %.3f m across the walls facing %d has no wall with %d samples",
+                                                              locale: locale, across, name(axis[0].degrees), strongSamplesPerDirection), false))
                 continue
             }
-            let behind = axis.reduce(0) { $0 + $1.behindBefore }
-            guard !bothSides, behind < strongSamplesPerDirection else { continue }
-            let heldWall = held.max { $0.samples < $1.samples } ?? axis[0]
-            lacks.append((heldWall.degrees, across, String(
-                format: "the shift of %.3f m across the wall facing %d is held by one wall only, which furniture in front of it could fake",
-                locale: locale, across, Int(heldWall.degrees.rounded()) % 360
-            )))
+            guard let other = opposite.first else {
+                let seen = held.max { $0.samples < $1.samples } ?? first
+                lacks.append((seen.degrees, across, String(
+                    format: "the shift of %.3f m across the wall facing %d is held by one wall only, which something in front of it or a recess behind it could fake",
+                    locale: locale, across, name(seen.degrees)
+                ), true))
+                continue
+            }
+            let off = held.filter { abs($0.medianAfter) > strongResidualMeters }
+            guard off.isEmpty else {
+                lacks.append((first.degrees, across, String(
+                    format: "the walls facing %d and %d don't agree on the shift (medians %.3f and %.3f m from their walls after it)",
+                    locale: locale, name(first.degrees), name(other.degrees), first.medianAfter, other.medianAfter
+                ), false))
+                continue
+            }
         }
         return lacks
     }
@@ -274,38 +280,40 @@ public extension ComeBackCorrection {
             return (found.distance, RoomModelPlanes.facingDegrees(of: found.facing))
         }
         var vote = CorrectionVote(forIt: 0, againstIt: 0, onAWall: 0)
-        // Second review S1: a sample votes only when it lies behind its wall in one frame and on it in the other: nothing
-        // in a room stands behind a wall, so only the frame can put it there. Furniture in front of a wall in both frames
-        // (a radiator, a pinboard, shelves) is no vote. Second review m4: per facing of walls, within the estimate's 15
-        // degrees, as the docs say.
+        // Third review M2: each wall (a facing, within 15 degrees) votes by the median of its samples, never by its tail:
+        // against when its median lies clearly behind it in the corrected frame and on it in the frame before (nothing in a
+        // room stands behind a wall, so only the frame can put it there); for when the other way round. A wall with
+        // furniture in front of it in both frames, or a model a centimeter or two off, is no vote.
         let sameFacing = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
-        let onTheWall = FrameCorrectionConstants.residualLimitMeters
-        var perFacing: [(degrees: Double, forIt: Int, againstIt: Int)] = []
+        let onTheWall = ComeBackCorrection.strongResidualMeters
+        var perFacing: [(degrees: Double, corrected: [Float], before: [Float])] = []
         for index in walls.indices {
             guard let inTheCorrected = distance(corrected[index]), let inTheOneBefore = distance(before[index]) else { continue }
             guard min(abs(inTheCorrected.signed), abs(inTheOneBefore.signed)) <= CorrectionVote.onAWallMeters else { continue }
             vote.onAWall += 1
-            let says: Int
-            if inTheOneBefore.signed < -CorrectionVote.tellingMeters, abs(inTheCorrected.signed) <= onTheWall {
-                says = 1
-            } else if inTheCorrected.signed < -CorrectionVote.tellingMeters, abs(inTheOneBefore.signed) <= onTheWall {
-                says = -1
-            } else {
-                continue
-            }
-            if says > 0 { vote.forIt += 1 } else { vote.againstIt += 1 }
             let facing = inTheCorrected.facing
             if let found = perFacing.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, facing) <= sameFacing }) {
-                perFacing[found].forIt += says > 0 ? 1 : 0
-                perFacing[found].againstIt += says < 0 ? 1 : 0
+                perFacing[found].corrected.append(inTheCorrected.signed)
+                perFacing[found].before.append(inTheOneBefore.signed)
             } else {
-                perFacing.append((facing, says > 0 ? 1 : 0, says < 0 ? 1 : 0))
+                perFacing.append((facing, [inTheCorrected.signed], [inTheOneBefore.signed]))
             }
         }
-        vote.facingsAgainst = perFacing.filter { facing in
-            let telling = facing.forIt + facing.againstIt
-            return telling >= CorrectionVote.samplesNeeded && Float(facing.againstIt) >= CorrectionVote.clearShare * Float(telling)
-        }.map { Int($0.degrees.rounded()) % 360 }.sorted()
+        func median(_ values: [Float]) -> Float {
+            let sorted = values.sorted()
+            return sorted[sorted.count / 2]
+        }
+        var against: [Int] = []
+        for wall in perFacing where wall.corrected.count >= CorrectionVote.samplesNeeded {
+            let corrected = median(wall.corrected), before = median(wall.before)
+            if corrected < -CorrectionVote.tellingMeters, abs(before) <= onTheWall {
+                vote.againstIt += wall.corrected.count
+                against.append(Int(wall.degrees.rounded()) % 360)
+            } else if before < -CorrectionVote.tellingMeters, abs(corrected) <= onTheWall {
+                vote.forIt += wall.corrected.count
+            }
+        }
+        vote.facingsAgainst = against.sorted()
         return vote
     }
 }
@@ -359,7 +367,7 @@ public struct CorrectionVote: Equatable, Sendable {
         case .forTheCorrection:
             return "the samples since it lie closer to the corrected frame (\(forIt) of \(telling) " + counts
         case .againstTheCorrection:
-            let walls = facingsAgainst.isEmpty ? "" : ", the wall facing \(facingsAgainst.map { "facing \($0)" }.joined(separator: " and ")) clearly"
+            let walls = facingsAgainst.isEmpty ? "" : ", the wall facing \(facingsAgainst.map(String.init).joined(separator: " and ")) clearly"
             return "the samples since it lie closer to the frame before (\(againstIt) of \(telling) " + counts + walls
         case .cannotTell:
             return "the samples since it can't tell the two frames apart yet (\(forIt) closer to the corrected frame, "
@@ -368,21 +376,18 @@ public struct CorrectionVote: Equatable, Sendable {
     }
 }
 
-/// Review M1 of task 118: how a facing of walls held a correction: its samples on the wall after the fit, and how many of
-/// them lay behind it before (nothing standing in a room is behind its wall, so those can only be the frame).
+/// Task 118 (third review): how a facing of walls held a correction: its samples on its wall or behind it after the fit,
+/// and their median distance from the wall then (negative behind it).
 public struct FacingSupport: Equatable, Sendable {
     /// The way the wall faces on the floor plan, 0 to 360 degrees.
     public var degrees: Double
     public var samples: Int
-    public var behindBefore: Int
-    /// Second review M1: samples more than 5 cm behind the wall after the fit (the fit sits on something in front of it).
-    public var behindAfter: Int
+    public var medianAfter: Float
 
-    public init(degrees: Double, samples: Int, behindBefore: Int, behindAfter: Int = 0) {
+    public init(degrees: Double, samples: Int, medianAfter: Float) {
         self.degrees = degrees
         self.samples = samples
-        self.behindBefore = behindBefore
-        self.behindAfter = behindAfter
+        self.medianAfter = medianAfter
     }
 }
 
@@ -455,9 +460,25 @@ public extension ComeBackCorrection {
     }
 
     /// The walls to ask for (the ways the one walls face, the larger shift first), empty when there is nothing to ask.
-    static func wallsToSee(_ proposal: Proposal) -> [Double] {
+    /// Third review: only a wall the depth sensor can reach from the camera (`DepthSampling.farthestMeters`): the model's
+    /// wall on the other side, the way the one wall faces. Without a known camera, asked.
+    static func wallsToSee(_ proposal: Proposal, geometry: RoomGeometry? = nil, camera: SIMD3<Float>? = nil) -> [Double] {
         guard case .none(.weakEvidence, _) = proposal.decision else { return [] }
-        return proposal.evidence?.wallsToSee ?? []
+        let walls = proposal.evidence?.wallsToSee ?? []
+        guard let geometry, let camera else { return walls }
+        let planes = RoomModelPlanes.walls(of: geometry).filter { !$0.isOpening }
+        return walls.filter { facing in
+            let radians = facing * .pi / 180
+            let way = SIMD3<Float>(Float(cos(radians)), 0, Float(sin(radians)))
+            // The wall on the other side faces back toward the camera, and lies the way the one wall faces.
+            let distances = planes.compactMap { plane -> Float? in
+                guard simd_dot(plane.normal, way) <= -cos(Float(ScanAlignmentConstants.parallelNormalLimitDegrees) * .pi / 180) else { return nil }
+                let ahead = simd_dot(plane.center - camera, way)
+                return ahead > 0 ? ahead : nil
+            }
+            guard let nearest = distances.min() else { return false }
+            return nearest <= DepthSampling.farthestMeters
+        }
     }
 
     /// Second review S2: the way to the wall on the other side from the way the camera looks now, worked out again on
@@ -490,7 +511,9 @@ public extension FrameVerificationAttempt {
               ComeBackCorrection.decidesNow(
                   isComeBack: true,
                   alreadyDecided: corrections >= FrameVerificationRules.maximumCorrectionsPerAttempt || (!scanFrameIsKnown && estimatedOnce),
-                  poseSettled: poseSettled, sampledWhileSettling: sampledWhileSettling, secondsOfTheCheck: time - startedAt
+                  // Third review m4: an old room's one estimate waits for the check's shortest time of samples, also after a
+                  // restart, so a single look's batch never spends it.
+                  poseSettled: poseSettled, sampledWhileSettling: scanFrameIsKnown && sampledWhileSettling, secondsOfTheCheck: time - startedAt
               ) else { return false }
         // Second review m1: a room scanned before this build marks its one estimate done only once it was used
         // (`markEstimatedOnce`, after the frame was found unchanged).

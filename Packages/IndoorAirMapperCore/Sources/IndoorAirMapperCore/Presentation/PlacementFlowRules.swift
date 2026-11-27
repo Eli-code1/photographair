@@ -68,8 +68,12 @@ public struct PositionCheckLine: Equatable, Sendable {
         }
         // Task 118: the ask for the wall on the other side takes the line while it lasts, under the same hold.
         if let request, request.isTheAskForTheOtherWall { wanted = .ask(request) }
-        // Review m9: the first request leaves the neutral line at once; the hold is only between requests.
-        if shown == nil || shown == .source || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
+        // Review m9: the first request leaves the neutral line at once; the hold is only between requests. Task 118 third
+        // review S1: the ask for the wall on the other side shows at once (its 6 s count from then) and leaves at once;
+        // only a new direction within it waits for the hold.
+        let isAsk: (Line?) -> Bool = { if case .ask = $0 { return true } else { return false } }
+        let entersOrLeavesTheAsk = isAsk(wanted) != isAsk(shown)
+        if shown == nil || shown == .source || entersOrLeavesTheAsk || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
             shown = wanted
             shownSince = time
         }

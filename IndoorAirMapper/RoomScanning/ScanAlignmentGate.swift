@@ -242,7 +242,7 @@ struct ScanAlignmentGate {
                 // along it: ask, calmly, to look at the wall on the other side (then the next such wall, m2), and keep
                 // sampling for a few seconds each; a first ask at most once per visit (m3).
                 if scanFrameIsKnown, let wall = attempt.considerTheAsk(
-                    wallsToSee: ComeBackCorrection.wallsToSee(proposal), mayStartAnAsk: !sessionManager.hasAskedForTheOtherWallThisVisit, at: now
+                    wallsToSee: ComeBackCorrection.wallsToSee(proposal, geometry: geometry, camera: attempt.latestViewpoint), mayStartAnAsk: !sessionManager.hasAskedForTheOtherWallThisVisit, at: now
                 ) {
                     sessionManager.noteTheAskForTheOtherWall()
                     let request = ComeBackCorrection.wayTo(wallFacing: wall, heading: attempt.latestHeading)
