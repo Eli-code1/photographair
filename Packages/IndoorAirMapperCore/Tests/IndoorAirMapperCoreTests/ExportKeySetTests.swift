@@ -310,6 +310,10 @@ final class ExportKeySetTests: ExportServiceTestCase {
                                                                   relaxedPrinciples: [3], offsetFromSuggestedSpot: CodableVector3(x: 0.01, y: 0, z: 0.02))
         sampler.provenance.facing = .suggested
         sampler.provenance.placedAfterRelocalization = true
+        // Task 118 (the flow audit's M2): how the frame was lined up when it was placed, every field filled.
+        sampler.provenance.frameAlignment = FrameAlignmentRecord(
+            correction: .appliedAndKept, shiftMeters: 0.077, turnDegrees: -0.07, residualMeters: 0.008, evidence: .strong, reason: "keptOnItsOwnEvidence"
+        )
         sampler.notes = "By the window"
         sampler.surfaceNormal = CodableVector3(x: 0, y: 1, z: 0)
         annotations.samplers[0] = sampler
@@ -375,6 +379,10 @@ final class ExportKeySetTests: ExportServiceTestCase {
         session.stoppedBySensorLimit = true
         session.logAgedOffBefore = now
         session.placement.position = CodableVector3(x: 1, y: 1.1, z: -1)
+        // Task 118 (the flow audit's M2): how the frame was lined up when the sensor was placed with the camera.
+        session.placement.frameAlignment = FrameAlignmentRecord(
+            correction: .appliedAndTakenBack, shiftMeters: 0.111, turnDegrees: -0.94, residualMeters: 0.013, evidence: .strong, reason: "samplesDisagreed"
+        )
         session.air?.fallQuestion = .init(suggestedAt: now, fromPPM: 1_200, toPPM: 600, answer: .everyoneLeft, answeredAt: now, rowAt: now)
         session.air?.refusal = "Demo reason"
         session.air?.estimate?.levelsOffAtPPM = 650
@@ -436,7 +444,11 @@ final class ExportKeySetTests: ExportServiceTestCase {
         check.directions[0].inFrontMedianMeters = 0.2
         check.directions[0].behindMedianMeters = 0.1
         check.directions[0].inOpeningCount = 2
-        let alignment = ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: check, notChecked: .frameNotHeld)
+        var alignment = ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: check, notChecked: .frameNotHeld)
+        // Task 118 (the alignment audit's M4): the scan's frame against its room model, measured at the end of the scan.
+        alignment.scanFrameOffset = ScanFrameOffset(turnDegrees: 0.5, shiftXMeters: 0.08, shiftZMeters: -0.02, turnErrorDegrees: 0.04,
+                                                    residualMeters: 0.009, wallSamples: 320)
+        alignment.scanFrameMeasured = .strong
         try await store.saveArtifact(try JSONCoding.encoder().encode(alignment), kind: .scanAlignment, projectID: projectID, roomID: roomID)
         let worldMap = WorldMapRecord(roomID: roomID, savedAt: now, mappingStatus: .mapped, bytes: 1, anchorCount: 1, includesTheMarker: true,
                                       secondsToGetTheMap: 0.1, savedOn: .endOfScan, session: .scan)
@@ -528,7 +540,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "measurements[].pointA.z", "measurements[].pointB", "measurements[].pointB.x", "measurements[].pointB.y",
         "measurements[].pointB.z", "measurements[].provenance", "measurements[].provenance.classificationMethod",
         "measurements[].provenance.detectionMethod", "measurements[].provenance.estimated",
-        "measurements[].provenance.facing", "measurements[].provenance.placedAfterRelocalization",
+        "measurements[].provenance.facing", "measurements[].provenance.frameAlignment", "measurements[].provenance.frameAlignment.correction", "measurements[].provenance.frameAlignment.evidence", "measurements[].provenance.frameAlignment.reason", "measurements[].provenance.frameAlignment.residualMeters", "measurements[].provenance.frameAlignment.shiftMeters", "measurements[].provenance.frameAlignment.turnDegrees", "measurements[].provenance.placedAfterRelocalization",
         "measurements[].provenance.placementMethod", "measurements[].provenance.suggestion",
         "measurements[].provenance.suggestion.guidanceName", "measurements[].provenance.suggestion.guidanceVersion",
         "measurements[].provenance.suggestion.offsetFromSuggestedSpot",
@@ -544,7 +556,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "referencePoints[].position", "referencePoints[].position.x", "referencePoints[].position.y",
         "referencePoints[].position.z", "referencePoints[].provenance",
         "referencePoints[].provenance.classificationMethod", "referencePoints[].provenance.detectionMethod",
-        "referencePoints[].provenance.estimated", "referencePoints[].provenance.facing",
+        "referencePoints[].provenance.estimated", "referencePoints[].provenance.facing", "referencePoints[].provenance.frameAlignment", "referencePoints[].provenance.frameAlignment.correction", "referencePoints[].provenance.frameAlignment.evidence", "referencePoints[].provenance.frameAlignment.reason", "referencePoints[].provenance.frameAlignment.residualMeters", "referencePoints[].provenance.frameAlignment.shiftMeters", "referencePoints[].provenance.frameAlignment.turnDegrees",
         "referencePoints[].provenance.placedAfterRelocalization", "referencePoints[].provenance.placementMethod",
         "referencePoints[].provenance.suggestion", "referencePoints[].provenance.suggestion.guidanceName",
         "referencePoints[].provenance.suggestion.guidanceVersion",
@@ -562,7 +574,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "samplers[].derivedMetrics.provenance", "samplers[].id", "samplers[].notes", "samplers[].position",
         "samplers[].position.x", "samplers[].position.y", "samplers[].position.z", "samplers[].provenance",
         "samplers[].provenance.classificationMethod", "samplers[].provenance.detectionMethod",
-        "samplers[].provenance.estimated", "samplers[].provenance.facing",
+        "samplers[].provenance.estimated", "samplers[].provenance.facing", "samplers[].provenance.frameAlignment", "samplers[].provenance.frameAlignment.correction", "samplers[].provenance.frameAlignment.evidence", "samplers[].provenance.frameAlignment.reason", "samplers[].provenance.frameAlignment.residualMeters", "samplers[].provenance.frameAlignment.shiftMeters", "samplers[].provenance.frameAlignment.turnDegrees",
         "samplers[].provenance.placedAfterRelocalization", "samplers[].provenance.placementMethod",
         "samplers[].provenance.suggestion", "samplers[].provenance.suggestion.guidanceName",
         "samplers[].provenance.suggestion.guidanceVersion", "samplers[].provenance.suggestion.offsetFromSuggestedSpot",
@@ -718,7 +730,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "sessions[].air.riseAnswer.wholeReadingFit.stretch.duration",
         "sessions[].air.riseAnswer.wholeReadingFit.stretch.start", "sessions[].air.roughAnswerUsed",
         "sessions[].clockMovedSeconds", "sessions[].id", "sessions[].logAgedOffBefore", "sessions[].logReadAt",
-        "sessions[].notes", "sessions[].placement", "sessions[].placement.heightMeters",
+        "sessions[].notes", "sessions[].placement", "sessions[].placement.frameAlignment", "sessions[].placement.frameAlignment.correction", "sessions[].placement.frameAlignment.evidence", "sessions[].placement.frameAlignment.reason", "sessions[].placement.frameAlignment.residualMeters", "sessions[].placement.frameAlignment.shiftMeters", "sessions[].placement.frameAlignment.turnDegrees", "sessions[].placement.heightMeters",
         "sessions[].placement.position", "sessions[].placement.position.x", "sessions[].placement.position.y",
         "sessions[].placement.position.z", "sessions[].purpose", "sessions[].quality", "sessions[].quality.breath",
         "sessions[].quality.flagged", "sessions[].quality.gap", "sessions[].quality.kept",
@@ -752,6 +764,8 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "result.medianDistanceMeters", "result.reason", "result.ruleVersion", "result.sampleCount",
         "result.samplesAtModelFloorCount", "result.underFloorSampleCount", "result.uprightFacingsSeen",
         "result.verdict", "result.wallDirectionCount", "result.wallDirectionsHardlySeenCount", "roomID",
+        "scanFrameMeasured", "scanFrameOffset", "scanFrameOffset.residualMeters", "scanFrameOffset.shiftXMeters", "scanFrameOffset.shiftZMeters",
+        "scanFrameOffset.turnDegrees", "scanFrameOffset.turnErrorDegrees", "scanFrameOffset.wallSamples",
         "schemaVersion", "userOverride"
     ]
     static let worldMapRecord: Set<String> = [

@@ -280,7 +280,8 @@ final class ComeBackSettlesTests: XCTestCase {
 
     func testTheAccuracyNoteSaysSo() {
         let text = ScanAccuracyNotes.exportReadmeSection()
-        XCTAssertTrue(text.contains("between 1 and 10 cm"), text)
+        // Task 118 (audit S6): the median of the visit's checks, from 1.5 cm.
+        XCTAssertTrue(text.contains("between 1.5 and 10 cm"), text)
         XCTAssertTrue(text.contains("shifted up or down by that difference"), text)
     }
 }

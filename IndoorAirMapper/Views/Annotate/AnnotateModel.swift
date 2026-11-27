@@ -671,6 +671,9 @@ final class AnnotateModel {
             if verified {
                 markerRevision += 1
                 automaticChecksInARow = 0
+                // Task 118 (the flow audit's M2): what is placed from now on says how the frame was lined up.
+                let record = sessionManager.frameAlignment
+                Task { [editor] in await editor.setFrameAlignment(record) }
             } else if !AnnotateSelectionRule.keepsSelection(isFrameVerified: false, editSheetIsOpen: editSheetIsOpen) {
                 // A marker the user can no longer see must not stay selected for Rotate or Delete. Audit H9: the one
                 // whose Edit sheet is open stays, or the sheet goes blank and loses what was typed.
@@ -694,7 +697,8 @@ final class AnnotateModel {
     private func watchTheCheckLineAndTheLight() {
         let now = ProcessInfo.processInfo.systemUptime
         let isChecking = !isFindingRoom && frameSource.isVerifyingFrame
-        let line = checkLine.observe(isChecking: isChecking, request: frameSource.positionCheckRequest, at: now)
+        let line = checkLine.observe(isChecking: isChecking, request: frameSource.positionCheckRequest,
+                                     askNumber: frameSource.positionCheckAskNumber, at: now)
         if steadyCheckLine != line {
             steadyCheckLine = line
             logFrame("position check line on screen: \(line ?? "the usual one")")

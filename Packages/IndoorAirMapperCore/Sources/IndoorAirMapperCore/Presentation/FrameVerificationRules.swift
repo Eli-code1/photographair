@@ -14,6 +14,10 @@ public enum FrameVerificationRules {
     /// No attempt passes on the very first look.
     public static let minimumSeconds: TimeInterval = 1.5
     public static let secondsBetweenSamples: TimeInterval = 0.5
+    /// Task 118 follow-up: after asking to look at the wall on the other side, a pass of the frame as it is waits this
+    /// long for that wall, then the check carries on as before. Long enough to turn round and look (a turn of half a
+    /// circle and the 2 s the pose takes to settle), short enough that placing never feels blocked.
+    public static let askForTheOtherWallSeconds: TimeInterval = 6
     /// An attempt that is started over again and again by changes of the frame ends after this
     /// long. It does not count as a failed attempt.
     public static let longestAttemptSeconds: TimeInterval = 30
@@ -227,6 +231,67 @@ public struct FrameVerificationAttempt: Sendable {
     /// Second review minor 4: when the confirmation last started over (the correction, or a restart that threw its
     /// samples away). A pass needs `minimumSeconds` since then.
     private var confirmationSamplesSince: TimeInterval?
+    /// Task 118: the pending correction's own evidence is strong (`ComeBackCorrection.evidence`), so every view counts
+    /// for it, and only samples that clearly disagree (`CorrectionVote`) take it back.
+    public private(set) var pendingCorrectionIsStrong = false
+    /// Task 118: a strong correction whose strict check didn't pass in its time, and that nothing disagreed with: the
+    /// check goes on as the check of the corrected frame by the ordinary rule.
+    public private(set) var strongCorrectionIsPastItsTime = false
+    /// Task 118: a strong correction that was taken back and said the frame is more than 3 cm off. The frame as it was
+    /// doesn't pass while samples don't show the correction was wrong (`holdsBackAPass`).
+    public private(set) var heldBackBy: FrameCorrection?
+    /// Task 118 (the alignment audit's M1): the latest estimate of this check is a strong correction that wasn't applied.
+    public private(set) var strongEstimateHoldsBackAPass = false
+    /// Task 118 review M2: in a room whose scan frame was never measured, the check estimates once, as in build 100.
+    public private(set) var estimatedOnce = false
+    /// Task 118 follow-up and its second review (m2, m3): the walls asked for in this check (the ways they face), the one
+    /// asked for now, and since when.
+    public private(set) var wallsAskedFor: [Double] = []
+    public private(set) var wallAskedFor: Double?
+    public private(set) var askedForTheOtherWallAt: TimeInterval?
+    private var askIsClosed = false
+    /// The way the camera looked in the newest batch with a heading.
+    public private(set) var latestHeading: SIMD3<Float>?
+    /// Where the camera was in the newest batch whose samples say so (third review: the ask's reach).
+    public private(set) var latestViewpoint: SIMD3<Float>?
+
+    /// One look's ask: `wallsToSee` are the walls this look's estimate needs (`ComeBackCorrection.wallsToSee`). While the
+    /// wall asked for is still needed and its 6 s run, nothing changes. Otherwise the next wall not asked for yet is asked
+    /// for, with 6 s of its own (m2: both axes on one wall each). A first ask starts only when `mayStartAnAsk` (m3: at most
+    /// once per visit). Returns the wall newly asked for, nil otherwise.
+    /// Fourth review m2: `asksLeft` is what the visit has left of its two asks.
+    public mutating func considerTheAsk(wallsToSee: [Double], asksLeft: Int, at time: TimeInterval) -> Double? {
+        let same = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
+        func isAmong(_ wall: Double, _ walls: [Double]) -> Bool { walls.contains { RoomModelPlanes.degreesBetween($0, wall) <= same } }
+        if let asked = wallAskedFor, waitsForTheOtherWall(at: time), isAmong(asked, wallsToSee) { return nil }
+        guard asksLeft > 0, let next = wallsToSee.first(where: { !isAmong($0, wallsAskedFor) }) else {
+            // Fourth review m3: the ask leaves the line once its time is over and nothing follows it.
+            if !waitsForTheOtherWall(at: time) { askIsClosed = true }
+            return nil
+        }
+        wallsAskedFor.append(next)
+        wallAskedFor = next
+        askedForTheOtherWallAt = time
+        askIsClosed = false
+        return next
+    }
+
+    /// Fourth review m3: the ask stays on the line past its 6 s until the look's estimate has decided whether another wall
+    /// follows (`considerTheAsk`), at most two looks, so the line never flickers between two asks.
+    public func showsTheAsk(at time: TimeInterval) -> Bool {
+        guard pendingCorrection == nil, !askIsClosed, wallAskedFor != nil, let asked = askedForTheOtherWallAt else { return false }
+        return time - asked < FrameVerificationRules.askForTheOtherWallSeconds + 2 * FrameVerificationRules.secondsBetweenSamples
+    }
+
+    /// True while the check waits for the wall on the other side (`askForTheOtherWallSeconds`) and nothing was applied.
+    public func waitsForTheOtherWall(at time: TimeInterval) -> Bool {
+        guard pendingCorrection == nil, let asked = askedForTheOtherWallAt else { return false }
+        return time - asked < FrameVerificationRules.askForTheOtherWallSeconds
+    }
+
+    public mutating func markEstimatedOnce() {
+        estimatedOnce = true
+    }
 
     /// For the "starts over" line while a correction waits: what the confirmation got back, empty otherwise.
     public var restartNote: String {
@@ -310,6 +375,8 @@ public struct FrameVerificationAttempt: Sendable {
         if batch.hadDepth {
             framesWithDepth += 1
         }
+        if let heading = batch.heading { latestHeading = heading }
+        if let viewpoint = batch.samples.lazy.compactMap(\.viewpoint).first { latestViewpoint = viewpoint }
         guard isNewEvidence(batch) else { return }
         if pendingCorrection != nil, samples.isEmpty, !batch.samples.isEmpty, newEvidenceSince == nil {
             newEvidenceSince = time
@@ -336,7 +403,7 @@ public struct FrameVerificationAttempt: Sendable {
     /// Before a correction every view counts. After it, only a view that is turned away from
     /// every view of the estimate.
     private func isNewEvidence(_ batch: DepthSampleBatch) -> Bool {
-        guard pendingCorrection != nil else { return true }
+        guard pendingCorrection != nil, !pendingCorrectionIsStrong else { return true }
         guard let heading = batch.heading else { return false }
         let limit = cos(FrameVerificationRules.turnBeforeCheckingACorrectionDegrees * .pi / 180)
         // At the limit itself the view counts, give or take the rounding of the numbers.
@@ -346,7 +413,58 @@ public struct FrameVerificationAttempt: Sendable {
     /// The rule for the samples kept now. `scan` is the result of the scan's own check: after a
     /// correction the strict rule is compared with it (task 110, fault 4).
     public func rule(basedOn rule: ScanAlignmentRule, scan: ScanAlignmentResult? = nil) -> ScanAlignmentRule {
-        pendingCorrection == nil ? rule : .afterACorrection(after: scan)
+        pendingCorrection == nil || strongCorrectionIsPastItsTime ? rule : .afterACorrection(after: scan)
+    }
+
+    /// Task 118: the correction the samples are compared with (`ComeBackCorrection.vote`), and whether they are in its
+    /// frame: a strong pending correction, or a strong one that was taken back and holds back a pass. Nil otherwise.
+    public var correctionToVoteOn: (correction: FrameCorrection, samplesAreInTheCorrectedFrame: Bool)? {
+        if let pendingCorrection, pendingCorrectionIsStrong { return (pendingCorrection, true) }
+        if let heldBackBy, pendingCorrection == nil { return (heldBackBy, false) }
+        return nil
+    }
+
+    /// Task 118: true while a pass of the frame as it is is held back: the session refused a strong correction within
+    /// the limits (review S3), or a strong correction of more than 3 cm was taken back and the samples since clearly say
+    /// it was right. A check whose samples can't tell the two frames apart passes as in build 100 (review S2).
+    public func holdsBackAPass(vote: CorrectionVote?) -> Bool {
+        guard pendingCorrection == nil else { return false }
+        return strongEstimateHoldsBackAPass || (heldBackBy != nil && vote?.verdict == .forTheCorrection)
+    }
+
+    /// Task 118 (the alignment audit's M1): what the latest estimate said (`estimateTheOffset`). The frame as it is
+    /// passes only when no strong estimate says it is off.
+    public mutating func estimateSays(strongAndOff: Bool) {
+        strongEstimateHoldsBackAPass = strongAndOff
+    }
+
+    /// Task 118: a strong correction whose strict check hasn't passed in its time (10 s and what restarts gave back, or
+    /// the longest attempt) is kept only when the samples vote for it (review S1): then the check is the check of the
+    /// corrected frame by the ordinary rule, with its full time, as after a take-back. Without that vote it is taken
+    /// back (`outcome`). True once, when it goes on.
+    public mutating func strongCorrectionGoesOnPastItsTime(at time: TimeInterval, vote: CorrectionVote?) -> Bool {
+        guard pendingCorrection != nil, pendingCorrectionIsStrong, !strongCorrectionIsPastItsTime,
+              vote?.verdict == .forTheCorrection else { return false }
+        let isOver = time - startedAt >= FrameVerificationRules.timeLimitSeconds
+            || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
+        guard isOver else { return false }
+        strongCorrectionIsPastItsTime = true
+        startedAt = time
+        longestFrom = time
+        return true
+    }
+
+    /// What the app needs to see next, for the text on screen. Task 118: while the check waits for the wall on the other
+    /// side, the way to it from where the camera looks now (second review S2).
+    public func request(for result: ScanAlignmentResult, at time: TimeInterval) -> WorldFrameTexts.Request? {
+        if showsTheAsk(at: time), let wallAskedFor { return ComeBackCorrection.wayTo(wallFacing: wallAskedFor, heading: latestHeading) }
+        return request(for: result)
+    }
+
+    /// Second review M2: the samples were taken in the frame the session is in now. After every wait the check goes on
+    /// only when this holds, and it reports a pass with the stamp of its samples.
+    public func samplesStillStand(stampNow: FrameStamp) -> Bool {
+        stamp == stampNow
     }
 
     /// What the app needs to see next, for the text on screen.
@@ -389,19 +507,31 @@ public struct FrameVerificationAttempt: Sendable {
     ///
     /// Task 114: `stamp` is the frame after the correction's own move of the origin, so the first samples in it are no
     /// restart (the log said "starts over" right after every correction). Nil keeps the stamp of before.
-    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval, stamp now: FrameStamp? = nil) {
+    ///
+    /// Task 118: `keptOnItsOwnEvidence` is true when the correction's own evidence is strong: every view counts for its
+    /// check, and only samples that clearly disagree take it back.
+    public mutating func correctionWasApplied(
+        _ correction: FrameCorrection, at time: TimeInterval, stamp now: FrameStamp? = nil, keptOnItsOwnEvidence: Bool = false
+    ) {
         let used = correction.usedSampleIndices.filter { sampleViews.indices.contains($0) }
         let views = used.isEmpty ? sampleViews : used.map { sampleViews[$0] }
-        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time, stamp: now)
+        correctionWasApplied(
+            correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time, stamp: now, keptOnItsOwnEvidence: keptOnItsOwnEvidence
+        )
     }
 
     /// The same for a correction estimated from samples the attempt doesn't hold (the come back's
     /// settle, `ComeBackCorrection`): `views` are the ways the camera looked for them, in the frame
     /// of before the correction.
     public mutating func correctionWasApplied(
-        _ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval, stamp now: FrameStamp? = nil
+        _ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval, stamp now: FrameStamp? = nil,
+        keptOnItsOwnEvidence: Bool = false
     ) {
         if let now { stamp = now }
+        pendingCorrectionIsStrong = keptOnItsOwnEvidence
+        strongCorrectionIsPastItsTime = false
+        heldBackBy = nil
+        strongEstimateHoldsBackAPass = false
         newEvidenceSince = nil
         timeGivenBack = 0
         lastTimeGivenBack = 0
@@ -424,7 +554,15 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 110: a come back's correction that was not confirmed in its time was taken back, and
     /// the check goes on as the check of the frame as it was, with its full time: its 10 s and the
     /// longest attempt both count from now. No second correction in this attempt.
+    ///
+    /// Task 118: a strong correction that said the frame is more than 3 cm off holds back a pass of the frame as it was
+    /// (`holdsBackAPass`).
     public mutating func correctionWasTakenBack(at time: TimeInterval) {
+        if let pendingCorrection, pendingCorrectionIsStrong, ComeBackCorrection.saysTheFrameIsOff(pendingCorrection) {
+            heldBackBy = pendingCorrection
+        }
+        pendingCorrectionIsStrong = false
+        strongCorrectionIsPastItsTime = false
         newEvidenceSince = nil
         timeGivenBack = 0
         lastTimeGivenBack = 0
@@ -458,7 +596,14 @@ public struct FrameVerificationAttempt: Sendable {
 
     /// How the attempt ends at `time` with `result` for its samples, nil while it goes on.
     /// Task 108: while the pose still settles (`poseSettled` false) nothing is decided, only the longest attempt ends.
-    public func outcome(of result: ScanAlignmentResult, at time: TimeInterval, poseSettled: Bool = true) -> FrameVerificationOutcome? {
+    ///
+    /// Task 118: `vote` is what the samples say about `correctionToVoteOn` (`ComeBackCorrection.vote`), nil without one.
+    /// A strong pending correction is taken back as soon as the samples clearly disagree, passes by the strict rule on
+    /// any view, and past its time (`strongCorrectionGoesOnPastItsTime`) by the ordinary rule. A pass of the frame as
+    /// it was waits while `holdsBackAPass`.
+    public func outcome(
+        of result: ScanAlignmentResult, at time: TimeInterval, poseSettled: Bool = true, vote: CorrectionVote? = nil
+    ) -> FrameVerificationOutcome? {
         guard poseSettled else {
             return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }
@@ -466,6 +611,22 @@ public struct FrameVerificationAttempt: Sendable {
         if pendingCorrection != nil {
             // Second review minor 4 (the controller's decision): also 1.5 s since the confirmation last started over.
             let sinceTheLastRestart = time - (confirmationSamplesSince ?? startedAt)
+            if pendingCorrectionIsStrong {
+                let hasLookedLongEnough = !samples.isEmpty && sinceTheLastRestart >= FrameVerificationRules.minimumSeconds
+                if hasLookedLongEnough, vote?.verdict == .againstTheCorrection {
+                    return .correctionTakenBack
+                }
+                if strongCorrectionIsPastItsTime {
+                    return ordinaryOutcome(of: result, at: time, elapsed: elapsed)
+                }
+                if result.verdict == .aligned, hasLookedLongEnough, elapsed >= FrameVerificationRules.minimumSeconds {
+                    return .passed
+                }
+                // Review S1: at its time without a vote for it (which `strongCorrectionGoesOnPastItsTime` keeps), back.
+                let isOver = elapsed >= FrameVerificationRules.timeLimitSeconds
+                    || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
+                return isOver ? .correctionTakenBack : nil
+            }
             if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds,
                sinceTheLastRestart >= FrameVerificationRules.minimumSeconds {
                 return .passed
@@ -475,6 +636,21 @@ public struct FrameVerificationAttempt: Sendable {
                 || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
             return isOver ? .correctionTakenBack : nil
         }
+        // Task 118 follow-up: a pass waits for the wall on the other side for its few seconds, then goes on as before.
+        if waitsForTheOtherWall(at: time), FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) == .passed {
+            return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
+        }
+        if holdsBackAPass(vote: vote), FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) == .passed {
+            // Task 118: no pass of the frame as it was; it fails at its time like a check that didn't pass.
+            guard elapsed >= FrameVerificationRules.timeLimitSeconds else {
+                return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
+            }
+            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: framesWithDepth, result: result)
+        }
+        return ordinaryOutcome(of: result, at: time, elapsed: elapsed)
+    }
+
+    private func ordinaryOutcome(of result: ScanAlignmentResult, at time: TimeInterval, elapsed: TimeInterval) -> FrameVerificationOutcome? {
         let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {
         case .passed, .failed:

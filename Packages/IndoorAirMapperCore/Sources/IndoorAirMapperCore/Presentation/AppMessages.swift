@@ -56,6 +56,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateFindingThePlace, annotatePositionNotConfirmed, annotatePositionLost, annotatePlacingIsOver
     case annotatePlacingOpensAfterTheScan, annotateRefused, annotateUncertainPosition
     case annotateLookingForTheEdges, annotateEdgesNotFound, annotateOutlineHints
+    /// Task 118: the check asks once to look at the wall on the other side (`WorldFrameTexts.lookAtTheWall`).
+    case annotateLookAtTheOtherWall
 
     case reviewAirflowNotShown, reviewNoVents, reviewVentNote, reviewOutsideTheRoomModel
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
@@ -222,7 +224,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .captureLookUp,
              .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
              .roomSessionEnded, .roomTwoSamplersOneID,
-             .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
+             .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan, .annotateLookAtTheOtherWall,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
@@ -401,7 +403,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .review
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
              .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
-             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints:
+             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints, .annotateLookAtTheOtherWall:
             return .annotationScreen
         case .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
@@ -574,6 +576,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         case .annotateFindingThePlace:
             return [WorldFrameTexts.checkingTheWalls, WorldFrameTexts.lookAroundSlowly, WorldFrameTexts.pointAtTheFloor, PositionCheckLine.wallsAndFloor]
+        case .annotateLookAtTheOtherWall:
+            return [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall]
+                .map { WorldFrameTexts.verifyingMessage(asking: $0) }
         case .annotatePositionNotConfirmed: return [WorldFrameTexts.unverifiedMessage]
         case .annotatePositionLost: return [WorldFrameTexts.lostMessage]
         case .annotatePlacingIsOver:

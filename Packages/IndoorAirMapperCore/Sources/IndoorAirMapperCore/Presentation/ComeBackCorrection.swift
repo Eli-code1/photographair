@@ -10,6 +10,11 @@ import simd
 // Accuracy of the placed positions wins over speed (the controller, second review of the app side): a correction is
 // skipped only when it is small (at most 5 cm and 1 degree) AND the check passes without it now. Anything larger is
 // applied even when the check would pass, since every position placed on the visit would carry the offset.
+//
+// Task 118 and its review: in a room whose scan frame was measured at the end of its scan (`ScanFrameMeasured`), every
+// check of a visit estimates and corrects, nothing is skipped because the check would pass anyway, and only a correction
+// with strong evidence is applied and kept on its own (`ComeBackCorrection.evidence`). A room scanned before (its scan
+// frame never measured) keeps the rule above, build 100's.
 
 /// Whether a come back puts the frame back, and by how much at most.
 public enum ComeBackCorrection {
@@ -19,7 +24,8 @@ public enum ComeBackCorrection {
     public static let largestShiftMeters: Float = 0.30
     public static let largestTurnDegrees: Float = 5
     /// A correction this small is not worth the wait for a turn or 10 s when the check passes without it. A judgment
-    /// (the controller's): a few centimeters lie within what a person can mark by eye. Not tuned to any room.
+    /// (the controller's): a few centimeters lie within what a person can mark by eye. Not tuned to any room. Task 118:
+    /// only in rooms whose scan frame was never measured.
     public static let smallestWorthAWaitMeters: Float = 0.05
     public static let smallestWorthAWaitDegrees: Float = 1
 
@@ -33,7 +39,6 @@ public enum ComeBackCorrection {
     public static func checkPassesNow(_ result: ScanAlignmentResult, secondsOfTheCheck: TimeInterval) -> Bool {
         FrameVerificationRules.step(result: result, elapsedSeconds: secondsOfTheCheck) == .passed
     }
-
     public enum Reason: String, Equatable, Sendable {
         /// Switched off by the launch argument (debug builds only).
         case switchedOff
@@ -52,8 +57,12 @@ public enum ComeBackCorrection {
         case sessionNotReady
         /// The correction is small (`isTooSmallToWaitFor`) and the check passes by its ordinary rule on the samples of
         /// the settle already: it would only make the come back wait for a turn or for its time (the review's
-        /// observation). The size stays in the detail, for the numbers.
+        /// observation). The size stays in the detail, for the numbers. Rooms whose scan frame was never measured only.
         case passesWithoutIt
+        /// Task 118: the estimate's own evidence is weak (`ComeBackCorrection.evidence`): not applied, so nothing waits
+        /// for a confirming view (the flow audit's M1); the check goes on by its ordinary rule and the visit is logged
+        /// as measured weakly. The size and the evidence stay in the detail.
+        case weakEvidence
     }
 
     public enum Decision: Equatable, Sendable {
@@ -135,6 +144,14 @@ public extension ComeBackCorrection {
     /// Only the checks before the visit's first pass: a later check (an interruption during the visit) changes nothing.
     static func isAComeBackCheck(cameBackFromTheSavedMap: Bool, hasPassedAPositionCheck: Bool) -> Bool {
         cameBackFromTheSavedMap && !hasPassedAPositionCheck
+    }
+
+    /// Task 118 (the alignment audit's M3, review M2 and S4): in a room whose scan frame was measured, every check of a
+    /// visit estimates and corrects (a come back's, a later one, one in the scan's own session). In a room whose scan
+    /// frame was never measured, build 100's rule: a come back's checks before the visit's first pass, never one in the
+    /// scan's own session (whose frame is the scan's, and the raw model may lie off it).
+    static func correctsTheCheck(isEnabled: Bool, scanFrameIsKnown: Bool, isComeBackCheck: Bool) -> Bool {
+        isEnabled && (scanFrameIsKnown || isComeBackCheck)
     }
 
     /// Once per check, the moment the pose has settled, from the samples of its settle (task 108). A check whose pose

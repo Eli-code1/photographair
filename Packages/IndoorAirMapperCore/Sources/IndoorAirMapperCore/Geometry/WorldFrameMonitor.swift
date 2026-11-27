@@ -661,6 +661,13 @@ public enum WorldFrameTexts {
     public static let lookAroundSlowly = "Look around slowly"
     /// Only when the check asks for the floor.
     public static let pointAtTheFloor = "Point the iPad at the floor"
+    /// Task 118 second review S2: once the camera looks at the wall asked for, to hold it there.
+    public static let holdOnThisWall = "Hold the iPad on this wall for a moment"
+
+    /// Task 118: once per visit, when the walls seen so far hold the room on one side only along a way it seems off.
+    public static func lookAtTheWall(_ place: String) -> String {
+        "Look at the wall \(place) for a moment so the iPad can line the room up"
+    }
 
     /// The one text while the app confirms the position or puts the frame back.
     public static let verifyingMessage = checkingTheWalls
@@ -670,6 +677,19 @@ public enum WorldFrameTexts {
         case forTheFloor
         /// Walls on another side of the room.
         case toLookAround
+        /// Task 118: the one wall on the other side of an axis the estimate rests on one wall of, the way to look from
+        /// the person (`ComeBackCorrection.askForTheOtherWall`).
+        case toSeeTheWallBehind, toSeeTheWallOnTheLeft, toSeeTheWallOnTheRight, toSeeTheWallAcross
+        /// Second review S2: the camera looks at the wall asked for: a steady line to hold it there.
+        case toHoldOnThatWall
+
+        /// The ask for the wall on the other side, in any of its ways.
+        public var isTheAskForTheOtherWall: Bool {
+            switch self {
+            case .toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall: return true
+            case .forTheFloor, .toLookAround: return false
+            }
+        }
     }
 
     /// The text while the app confirms the position, with what it needs to see next.
@@ -679,6 +699,16 @@ public enum WorldFrameTexts {
             return pointAtTheFloor
         case .toLookAround:
             return lookAroundSlowly
+        case .toSeeTheWallBehind:
+            return lookAtTheWall("behind you")
+        case .toSeeTheWallOnTheLeft:
+            return lookAtTheWall("on your left")
+        case .toSeeTheWallOnTheRight:
+            return lookAtTheWall("on your right")
+        case .toHoldOnThatWall:
+            return holdOnThisWall
+        case .toSeeTheWallAcross:
+            return lookAtTheWall("across the room")
         case nil:
             return verifyingMessage
         }

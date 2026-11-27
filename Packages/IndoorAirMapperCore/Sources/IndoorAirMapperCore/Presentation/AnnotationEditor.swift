@@ -43,11 +43,20 @@ public actor AnnotationEditor {
         placesAfterRelocalization = value
     }
 
+    /// Task 118 (the flow audit's M2): how the frame of the session is lined up now, kept with every position taken with
+    /// the camera from now on (`AnnotationProvenance.frameAlignment`). Nil before any position check.
+    public private(set) var frameAlignment: FrameAlignmentRecord?
+
+    public func setFrameAlignment(_ record: FrameAlignmentRecord?) {
+        frameAlignment = record
+    }
+
     /// The provenance as it is stored for a position taken now: an AR position of a visit that
     /// came back with the saved map says so, every other position does not.
     func markedForTheVisit(_ provenance: AnnotationProvenance) -> AnnotationProvenance {
         var marked = provenance
         marked.placedAfterRelocalization = placesAfterRelocalization && provenance.placementMethod == .lidarRaycast ? true : nil
+        marked.frameAlignment = provenance.placementMethod == .lidarRaycast ? frameAlignment : nil
         return marked
     }
 

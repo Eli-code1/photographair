@@ -72,6 +72,7 @@ extension AnnotateModel {
     /// provenance (`placedAfterRelocalization`).
     func markPlacementsOfThisVisit() async {
         await editor.setPlacesAfterRelocalization(frameSource.cameBackFromTheSavedMap(for: roomID))
+        await editor.setFrameAlignment(sessionManager.frameAlignment)
     }
 
     /// The screen closes while ARKit still looks: the visit ends, so the room screen does not

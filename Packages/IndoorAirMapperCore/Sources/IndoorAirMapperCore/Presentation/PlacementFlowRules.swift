@@ -16,6 +16,8 @@ public struct PositionCheckLine: Equatable, Sendable {
     private enum Line: Equatable, Sendable {
         /// The source's own line (on the iPad "Checking the walls").
         case source, floor, walls, wallsAndFloor
+        /// Task 118: the ask for the wall on the other side, in the way it is put now.
+        case ask(WorldFrameTexts.Request)
 
         var text: String? {
             switch self {
@@ -23,6 +25,7 @@ public struct PositionCheckLine: Equatable, Sendable {
             case .floor: return WorldFrameTexts.pointAtTheFloor
             case .walls: return WorldFrameTexts.lookAroundSlowly
             case .wallsAndFloor: return PositionCheckLine.wallsAndFloor
+            case .ask(let request): return WorldFrameTexts.verifyingMessage(asking: request)
             }
         }
     }
@@ -30,20 +33,26 @@ public struct PositionCheckLine: Equatable, Sendable {
     /// While `observe` says nil, the source's own line, except a request of its own: that waits for the hold too, so
     /// the plain "Checking the walls" stands in for it.
     public static func sourceLine(_ line: String) -> String {
-        line == WorldFrameTexts.pointAtTheFloor || line == WorldFrameTexts.lookAroundSlowly ? WorldFrameTexts.checkingTheWalls : line
+        let asks = [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall]
+            .map { WorldFrameTexts.verifyingMessage(asking: $0) }
+        return line == WorldFrameTexts.pointAtTheFloor || line == WorldFrameTexts.lookAroundSlowly || asks.contains(line)
+            ? WorldFrameTexts.checkingTheWalls : line
     }
 
     private var shown: Line?
     private var shownSince: TimeInterval = 0
     private var askedForTheFloor = false
     private var askedForTheWalls = false
+    private var shownAskNumber = 0
 
     public init() {}
 
     /// One look, four times a second. `isChecking`: the check (or its quiet retries) runs; `request`: what it needs to
     /// see now. Returns the line to show, nil for the source's own line (and for nothing while no check runs).
     @discardableResult
-    public mutating func observe(isChecking: Bool, request: WorldFrameTexts.Request?, at time: TimeInterval) -> String? {
+    ///
+    /// Task 118 fourth review m3: `askNumber` counts the asks for the wall on the other side; a new one shows at once.
+    public mutating func observe(isChecking: Bool, request: WorldFrameTexts.Request?, askNumber: Int = 0, at time: TimeInterval) -> String? {
         guard isChecking else {
             self = PositionCheckLine()
             return nil
@@ -51,17 +60,24 @@ public struct PositionCheckLine: Equatable, Sendable {
         switch request {
         case .forTheFloor: askedForTheFloor = true
         case .toLookAround: askedForTheWalls = true
-        case nil: break
+        case .toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall, nil: break
         }
-        let wanted: Line
+        var wanted: Line
         switch (askedForTheFloor, askedForTheWalls) {
         case (true, true): wanted = .wallsAndFloor
         case (true, false): wanted = .floor
         case (false, true): wanted = .walls
         case (false, false): wanted = .source
         }
-        // Review m9: the first request leaves the neutral line at once; the hold is only between requests.
-        if shown == nil || shown == .source || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
+        // Task 118: the ask for the wall on the other side takes the line while it lasts, under the same hold.
+        if let request, request.isTheAskForTheOtherWall { wanted = .ask(request) }
+        // Review m9: the first request leaves the neutral line at once; the hold is only between requests. Task 118 third
+        // review S1: the ask for the wall on the other side shows at once (its 6 s count from then) and leaves at once;
+        // only a new direction within it waits for the hold.
+        let isAsk: (Line?) -> Bool = { if case .ask = $0 { return true } else { return false } }
+        let entersOrLeavesTheAsk = isAsk(wanted) != isAsk(shown) || (isAsk(wanted) && askNumber != shownAskNumber)
+        if isAsk(wanted) { shownAskNumber = askNumber }
+        if shown == nil || shown == .source || entersOrLeavesTheAsk || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
             shown = wanted
             shownSince = time
         }

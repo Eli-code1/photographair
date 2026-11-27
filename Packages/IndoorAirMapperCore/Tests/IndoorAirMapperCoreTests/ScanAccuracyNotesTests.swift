@@ -49,7 +49,8 @@ final class ScanAccuracyNotesTests: XCTestCase {
         XCTAssertTrue(text.contains("When a scan ends, the app sets a marker on the origin of the scan."), text)
         XCTAssertTrue(text.contains("the app puts the frame back on the marker by itself"), text)
         XCTAssertTrue(text.contains("\(WorldFrameConstants.requiredStableReadings) readings in a row"), text)
-        XCTAssertTrue(text.contains("The app never moves the frame to fit the room model."), text)
+        // Task 118: on a later visit the app does line the frame up with the scan, within limits.
+        XCTAssertFalse(text.contains("The app never moves the frame to fit the room model."), text)
     }
 
     func testTheSectionUsesADotAsDecimalSeparatorAndNoLongDashes() {
