@@ -26,8 +26,12 @@ final class GuideRoomReplayTests: XCTestCase {
             print(String(format: "replay target (%.2f,%.2f,%.2f)", target.position.x, target.position.y, target.position.z))
             var counts: [String: Int] = [:]
             var starts = 0
-            for x in stride(from: Float(-4), through: 3.4, by: 0.2) {
-                for z in stride(from: Float(-5.2), through: 0.8, by: 0.2) {
+            // Review of task 122: the starts cover the room's own walls, every 20 cm.
+            let corners = pieces.flatMap { [$0.0, $0.1] }
+            let low = corners.reduce(SIMD2<Float>(repeating: .infinity)) { simd_min($0, $1) }
+            let high = corners.reduce(SIMD2<Float>(repeating: -.infinity)) { simd_max($0, $1) }
+            for x in stride(from: low.x, through: high.x, by: 0.2) {
+                for z in stride(from: low.y, through: high.y, by: 0.2) {
                     let person = SIMD3<Float>(x, floorY + 1.3, z)
                     guard let way = guide.way(from: person) else { continue }
                     starts += 1
@@ -86,6 +90,11 @@ final class GuideRoomReplayTests: XCTestCase {
                 }
             }
             print("replay starts=\(starts) faults=\(counts)")
+            // Review of task 122: from every start, no wall crossed and no chevron on a wall or on furniture.
+            XCTAssertGreaterThan(starts, 0)
+            for fault in ["wayCrossesWall", "stepCrossesWall", "roundedCrossesWall", "drawnOverFurniture", "drawnOverAWall"] {
+                XCTAssertEqual(counts.filter { $0.key.hasPrefix(fault) }.values.reduce(0, +), 0, fault)
+            }
         }
     }
 
