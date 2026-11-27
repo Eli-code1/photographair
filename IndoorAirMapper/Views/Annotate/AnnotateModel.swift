@@ -178,6 +178,23 @@ final class AnnotateModel {
     var roomFinding: RoomFinding?
     /// Task 110: lining the room up by two corners, nil while the person hasn't asked for it (AnnotateModel+Corners.swift).
     var cornerLineUp: CornerLineUpState?
+    /// Task 120 (audit S10): the room's name, read once, so the search names the room it looks for.
+    private(set) var roomName: String?
+    /// Task 120 (audit S1): the position check's one steady line, nil for the source's own line.
+    private(set) var steadyCheckLine: String?
+    @ObservationIgnored private var checkLine = PositionCheckLine()
+    /// Task 120 (audit S7): the calm suggestion to turn on more lights, once a visit, while the room is dim.
+    private(set) var showsLightSuggestion = false
+    @ObservationIgnored private var dimLight = DimLightWatch()
+    @ObservationIgnored private var lastLoggedStatusLine: String?
+    /// Review S1 of task 120: the search's seconds at the last look, kept out of the observed `roomFinding` so the
+    /// screen redraws only when the search's phase changes.
+    @ObservationIgnored var lastSearchSeconds: TimeInterval = 0
+    /// Task 120 (audit m1): a line in the CO2 panel for a few seconds after Place Here found no table under the spot.
+    private(set) var co2PanelNote: String?
+    @ObservationIgnored private var co2PanelNoteTask: Task<Void, Never>?
+    /// Task 120 (audit m6): Back to the Reading is the person's choice, so the sheet leaves its choice open.
+    @ObservationIgnored var wentBackToTheReading: (() -> Void)?
     /// Internal, not private, for the extensions in AnnotateModel+*.swift.
     @ObservationIgnored let environment: AppEnvironment
     /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.
@@ -409,23 +426,53 @@ final class AnnotateModel {
 
     var canPlace: Bool { AnnotateToolbarPolicy.canPlace(state: toolbarState) }
 
-    /// Why placing is not possible or limited now, with the session manager's texts: the lock
-    /// or the lost frame, and the spec §137 text whenever tracking is reduced.
-    var placementStatusMessages: [String] {
-        var messages: [String] = []
-        if !frameVerifiedNow, let frame = frameSource.frameMessage {
-            messages.append(frame)
-        } else if let block = sessionManager.placementBlockMessage {
-            messages.append(block)
-        }
-        if let tracking = sessionManager.trackingMessage { messages.append(tracking) }
-        return messages
-    }
-
+    /// Why placing is not possible or limited now, with the session manager's texts: the lock or the lost frame, or
+    /// the spec §137 text when tracking is reduced. Task 120 (audit S2): one line at a time (`AnnotateStatusLine`);
+    /// during the position check the steady line (S1); after a come back that gave up, the line names Find the Room
+    /// Again (m7).
     var placementStatusMessage: String? {
         if let line = roomFindingLine { return line }
-        let messages = placementStatusMessages
-        return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
+        var frameLine: String?
+        if !frameVerifiedNow, let frame = frameSource.frameMessage {
+            if let steadyCheckLine {
+                frameLine = steadyCheckLine
+            } else if frameSource.isVerifyingFrame, !isFindingRoom {
+                frameLine = PositionCheckLine.sourceLine(frame)
+            } else {
+                frameLine = ComeBackGivenUp.line(for: frame, offersFindTheRoomAgain: offersFindTheRoomAgain, scanButtonTitle: savedMapOffer?.buttonTitle)
+            }
+        }
+        return AnnotateStatusLine.line(frameLine: frameLine, blockLine: sessionManager.placementBlockMessage, trackingLine: sessionManager.trackingMessage)
+    }
+
+    /// Review m4 of task 120: the one line the top of the screen shows now, for the recorder.
+    var screenStatusLine: String? {
+        if showsCornerBanner, let corners = cornerLineUp {
+            return corners.phase.line(placingCO2Sensor: mode == .placingCO2Sensor)
+        }
+        if isFindingRoom { return findingLine }
+        return placementStatusMessage
+    }
+
+    /// Task 120 (audit m7): a visit that came back with the saved map and gave up offers the restart as a button.
+    var offersFindTheRoomAgain: Bool {
+        ComeBackGivenUp.offersFindTheRoomAgain(
+            hasGivenUp: frameSource.hasGivenUpOnFrame, cameBackFromTheSavedMap: frameSource.cameBackFromTheSavedMap(for: roomID),
+            isPlacingCO2Sensor: mode == .placingCO2Sensor
+        )
+    }
+
+    /// "Find the Room Again" after three failed checks: the visit starts from the saved map once more.
+    func findTheRoomAfterGivingUp() async {
+        guard offersFindTheRoomAgain else { return }
+        logFrame("come back: the person tapped Find the Room Again after the checks gave up")
+        automaticChecksInARow = 0
+        await findTheRoomAgain()
+    }
+
+    /// Task 120 (audit m3): while the CO2 sensor's panel shows, Done and the counts stay away (Cancel is there).
+    var showsDoneAndCounts: Bool {
+        AnnotateToolbarPolicy.showsDoneAndCounts(isPlacingCO2Sensor: mode == .placingCO2Sensor, panelShows: !isFindingRoom)
     }
 
     /// Build 75: the line and the button that say what fixes a room whose check keeps failing.
@@ -461,6 +508,7 @@ final class AnnotateModel {
         defer { isPreparing = false }
         do {
             annotations = try await editor.load()
+            roomName = try? await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID).name
             let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
             // Task 104: the markers are drawn with the room model, as Review in 3D draws them, so read it first.
             roomGeometry = geometry
@@ -543,6 +591,7 @@ final class AnnotateModel {
         automaticCheck?.cancel()
         automaticCheck = nil
         confirmationTask?.cancel()
+        co2PanelNoteTask?.cancel()
         endVisitIfTheRoomWasNotFound()
         // Done during the outline search: the search stops with the screen (review A, M3).
         cancelOutline()
@@ -613,6 +662,7 @@ final class AnnotateModel {
     /// rebuilt without any action by the user.
     private func refreshPlacementAllowed() {
         watchRoomFinding()
+        watchTheCheckLineAndTheLight()
         endCO2PlacementIfItCannotHappen()
         let verified = isFrameVerified
         startTheLiveTopsAgainIfThePositionChanged(verifiedAgain: verified && !frameVerifiedNow)
@@ -640,6 +690,33 @@ final class AnnotateModel {
         startPositionCheckIfOneWaits()
         watchTheAim()
         judgeTheSensorAim()
+    }
+
+    /// Task 120 (audit S1, S7): the check's one steady line, and the suggestion in a dim room while the room is searched
+    /// for or the position is checked. The recorder hears each change.
+    private func watchTheCheckLineAndTheLight() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let isChecking = !isFindingRoom && frameSource.isVerifyingFrame
+        let line = checkLine.observe(isChecking: isChecking, request: frameSource.positionCheckRequest, at: now)
+        if steadyCheckLine != line {
+            steadyCheckLine = line
+            logFrame("position check line on screen: \(line ?? "the usual one")")
+        }
+        // Audit m14: the recorder hears the one line the banner really shows, not every line the session has. Review m4:
+        // the corner banner's line while it shows, and the search's own wording (the CO2 sensor's in CO2 mode).
+        let status = screenStatusLine
+        if status != lastLoggedStatusLine {
+            lastLoggedStatusLine = status
+            logFrame("status line on screen: \(status ?? "none")")
+        }
+        let lumens = frameSource.lightLumens
+        // Review S2: the allowance of the visit counts only once a banner showed it.
+        let light = dimLight.observe(lumens: lumens, isWaiting: isFindingRoom || frameSource.isVerifyingFrame,
+                                     isOnScreen: isFindingRoom || status != nil, at: now)
+        if showsLightSuggestion != light {
+            showsLightSuggestion = light
+            logFrame("dim room suggestion \(light ? "shown" : "gone") light=\(lumens.map { String(format: "%.0f", $0) } ?? "none")")
+        }
     }
 
     /// Task b89: the aimed point is only looked at, as `watchTheAim` does; a position comes from `place()`.
@@ -916,7 +993,12 @@ final class AnnotateModel {
     /// result is only looked at and thrown away: a position comes from `place()` and nowhere else.
     private func watchTheAim() {
         let now = ProcessInfo.processInfo.systemUptime
-        if placeButtonTitle != nil, canPlace {
+        // Task 120 (audit S11): in CO2 mode only up close and while the sensor doesn't stand on the spot.
+        let watches = AimWatch.watches(
+            isPlacingCO2Sensor: mode == .placingCO2Sensor, guideJudgesTheAim: co2Guide?.judgesTheAim ?? true,
+            sensorStandsOnTheSpot: co2Guide?.placeHereOriginUnderTheSpot != nil
+        )
+        if placeButtonTitle != nil, canPlace, watches {
             aimWatch.observe(surfaceInAim: raycaster.hasSurfaceInAim(), at: now)
         } else {
             aimWatch.reset()
@@ -937,7 +1019,7 @@ final class AnnotateModel {
     /// sensor is its own sheet.
     var findingLine: String? {
         guard let roomFinding else { return nil }
-        return mode == .placingCO2Sensor ? CO2PlacementRules.findingLine(for: roomFinding.phase) : roomFinding.line
+        return mode == .placingCO2Sensor ? CO2PlacementRules.findingLine(for: roomFinding.phase, roomName: roomName) : roomFinding.line(roomName: roomName)
     }
 
     var findingButtons: [RoomFindingButton] {
@@ -948,7 +1030,17 @@ final class AnnotateModel {
     /// "Back to the Reading" during the search: the person decides, not the clock.
     func goBackToTheReading() {
         logFrame("co2 sensor: the person went back during the search")
-        stopPlacingCO2SensorWithoutAPlace()
+        // Task 120 (audit m6): the person's own choice, so the sheet doesn't say the iPad couldn't place it.
+        guard let wentBack = wentBackToTheReading else {
+            stopPlacingCO2SensorWithoutAPlace()
+            return
+        }
+        placesCO2Sensor = nil
+        cannotPlaceCO2Sensor = nil
+        wentBackToTheReading = nil
+        wentBack()
+        mode = .idle
+        co2SensorPlacementEnded = true
     }
 
     /// Only while the sensor still waits for its place.
@@ -1118,9 +1210,11 @@ final class AnnotateModel {
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
         // Review S4 of task 104: while the spots are worked out the line says so, not "Go to the green spot".
-        // Task 108: while the iPad's place is still checked nothing is drawn yet, so the line doesn't send the person
-        // to a green spot they can't see; the banner above says the walls are being checked.
-        case .placingCO2Sensor: return frameVerifiedNow ? (co2Guide?.hint ?? CO2GuideText.findingSpot) : CO2GuideText.findingSpot
+        // Task 120 (audit S3): while the iPad's place is checked there's no panel line (the banner says what to do), and
+        // while the green isn't drawn yet the line says what brings it: the pin far away, a look at the table up close.
+        case .placingCO2Sensor:
+            return CO2PlacingHint.hint(isPositionChecked: frameVerifiedNow, guideHint: co2Guide?.hint, stage: co2Guide?.stage,
+                                       greenIsShown: co2Guide?.greenIsShownUnderTheTarget ?? true)
         }
     }
 
@@ -1171,7 +1265,8 @@ final class AnnotateModel {
                 handle(stored)
             case .success, .failure:
                 AppLog.record("sensor", "co2 sensor place here found no top under the spot")
-                message = CO2GuideText.aimAtTheTop
+                // Task 120 (audit m1): said in the panel, not in an alert.
+                showCO2PanelNote(CO2GuideText.aimAtTheTop)
             }
             return
         }
@@ -1183,6 +1278,17 @@ final class AnnotateModel {
             message = error == .trackingTooPoor ? (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) : error.errorDescription
         case .success(let hit):
             handle(hit)
+        }
+    }
+
+    /// Task 120 (audit m1): the panel's second line for a few seconds.
+    private func showCO2PanelNote(_ note: String) {
+        co2PanelNoteTask?.cancel()
+        co2PanelNote = note
+        co2PanelNoteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard let self, !Task.isCancelled else { return }
+            self.co2PanelNote = nil
         }
     }
 

@@ -255,6 +255,10 @@ public enum CornerLineUpTexts {
         }
     }
 
+    /// Task 120 (audit S4): the same refusal while placing the CO2 sensor, where Review in 3D can't place it.
+    public static let sensorTooFewCorners = "This room's scan has too few corners to line it up. Find the room by looking around, "
+        + "or go back and start the reading without a place."
+
     /// The position check didn't confirm the room after the corners.
     public static let checkFailed = "The room didn't line up. Tap two corners again, or find the room by looking around."
 
@@ -271,6 +275,7 @@ public enum CornerLineUpTexts {
         [offer, offerButton, firstCorner, secondCorner, gettingReady, checking, tryAgainButton, findTheRoomButton, checkFailed]
             + [CornerLineUp.Refusal.tapsTooClose, .noCornersFit, .cannotTell, .doesNotFit, .tooLittleSeen, .noFloorReading, .roomHasTooFewCorners, .roomModelUnreadable]
                 .map(refused)
+            + [sensorTooFewCorners]
     }
 }
 
@@ -315,6 +320,18 @@ public enum CornerLineUpPhase: Equatable, Sendable {
         }
     }
 
+    /// Task 120 (audit S4): while placing the CO2 sensor, Back to the Reading in place of Open Review in 3D (which can't
+    /// place the sensor), and the line says so.
+    public func buttons(placingCO2Sensor: Bool) -> [CornerLineUpButton] {
+        guard placingCO2Sensor else { return buttons }
+        return buttons.map { $0 == .openReview ? .backToTheReading : $0 }
+    }
+
+    public func line(placingCO2Sensor: Bool) -> String {
+        guard placingCO2Sensor, self == .refused(.roomHasTooFewCorners) else { return line }
+        return CornerLineUpTexts.sensorTooFewCorners
+    }
+
     public var buttons: [CornerLineUpButton] {
         switch self {
         case .checkFailed: return [.tapCornersAgain, .findTheRoom]
@@ -330,12 +347,15 @@ public enum CornerLineUpPhase: Equatable, Sendable {
 
 public enum CornerLineUpButton: String, Equatable, Sendable, CaseIterable {
     case tapCornersAgain, findTheRoom, openReview
+    /// Task 120: while placing the CO2 sensor, its own way out.
+    case backToTheReading
 
     public var title: String {
         switch self {
         case .tapCornersAgain: return CornerLineUpTexts.tryAgainButton
         case .findTheRoom: return CornerLineUpTexts.findTheRoomButton
         case .openReview: return AnnotateFramePresentation.openReviewTitle
+        case .backToTheReading: return RoomFindingButton.backToTheReading.title
         }
     }
 }

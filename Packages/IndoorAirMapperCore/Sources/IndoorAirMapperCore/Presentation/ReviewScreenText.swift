@@ -22,8 +22,13 @@ public enum ReviewScreenText {
     /// Audit REV-12: annotations.json couldn't be read, so the lists aren't empty, only unknown.
     public static let annotationsNotRead = "The samplers and vents of this room couldn't be read."
 
+    /// Task 120 (audit m9): Suggested Spots while the spots are worked out, a line beside a spinner (Place Here stays
+    /// its own title, greyed).
+    public static let lookingForGoodSpots = "Looking for good spots"
+
     public static var allTexts: [String] {
-        [deleteMessage, spotHasNothingBelow, pickASpotFirst, pictureNotLoaded, doorGuessNote, placedOnTheModelNote, scanNotRead, scanNotReadDetail, annotationsNotRead]
+        [deleteMessage, spotHasNothingBelow, pickASpotFirst, pictureNotLoaded, doorGuessNote, placedOnTheModelNote, scanNotRead, scanNotReadDetail, annotationsNotRead,
+         lookingForGoodSpots]
     }
 }
 

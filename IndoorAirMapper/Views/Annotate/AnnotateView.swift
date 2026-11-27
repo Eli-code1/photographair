@@ -17,6 +17,8 @@ struct AnnotateView: View {
     /// Build 75: placing the CO2 sensor can't happen on this visit. The sheet says so and the
     /// sensor counts as not placed.
     var cannotPlaceCO2Sensor: (() -> Void)?
+    /// Task 120 (audit m6): Back to the Reading, the person's own choice: the sheet leaves its choice open.
+    var wentBackToTheReading: (() -> Void)?
     /// Task 111: opened from the Room Scanned screen to place the CO2 sensor in the scan's own session. Closing goes
     /// back to that screen, and the session goes on (`SessionLifetimeEvent.co2PlacingClosedBackToTheScan`).
     var returnsToTheScan = false
@@ -28,12 +30,13 @@ struct AnnotateView: View {
     @State private var hasLookedForTheMap = false
 
     init(projectID: UUID, roomID: UUID, onScanAgain: (() -> Void)? = nil, placesCO2Sensor: ((CodableVector3) -> Void)? = nil, cannotPlaceCO2Sensor: (() -> Void)? = nil,
-         returnsToTheScan: Bool = false) {
+         wentBackToTheReading: (() -> Void)? = nil, returnsToTheScan: Bool = false) {
         self.projectID = projectID
         self.roomID = roomID
         self.onScanAgain = onScanAgain
         self.placesCO2Sensor = placesCO2Sensor
         self.cannotPlaceCO2Sensor = cannotPlaceCO2Sensor
+        self.wentBackToTheReading = wentBackToTheReading
         self.returnsToTheScan = returnsToTheScan
     }
 
@@ -51,9 +54,9 @@ struct AnnotateView: View {
             if let model, model.isRoomActive || model.isFindingRoom {
                 AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close, onOpenReview: openReview, onScanAgain: scanAgain)
             } else if model == nil, sessionHoldsRoom || !hasLookedForTheMap {
-                ProgressView()
+                waiting
             } else if let model, model.comesBack, model.isPreparing {
-                ProgressView()
+                waiting
             } else {
                 notAvailable
             }
@@ -95,6 +98,7 @@ struct AnnotateView: View {
             if let placesCO2Sensor {
                 current.placesCO2Sensor = placesCO2Sensor
                 current.cannotPlaceCO2Sensor = cannotPlaceCO2Sensor
+                current.wentBackToTheReading = wentBackToTheReading
                 current.mode = .placingCO2Sensor
             }
             model = current
@@ -117,6 +121,17 @@ struct AnnotateView: View {
         SessionManagerFrameSource(environment: environment).holdsRoom(roomID)
     }
 
+    /// Task 120 (audit m15): while the screen waits for the last camera screen to close (up to 5 s), Close is there
+    /// from the first moment.
+    private var waiting: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+            Button("Close") { close() }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("annotate.waitingClose")
+        }
+    }
+
     /// The session holds no scan of this room (for example after a restart), so positions from
     /// the camera would not be in the room's coordinate frame (docs/AR-SESSION-RULES.md).
     private var notAvailable: some View {
@@ -124,7 +139,8 @@ struct AnnotateView: View {
             ContentUnavailableView {
                 Label(AppWords.cameraScreenTitle, systemImage: "camera.viewfinder")
             } description: {
-                Text(Self.notAvailableMessage)
+                // Review m7 of task 120: a room whose saved map couldn't be opened says so; one with none says that.
+                Text(AppWords.cameraNotAvailable(triedTheSavedMap: model?.comesBack == true))
                     .accessibilityIdentifier("annotate.notAvailable")
             } actions: {
                 Button("Close") {
@@ -182,7 +198,8 @@ struct AnnotateScreen: View {
                     measurement: model.measurement,
                     sheet: model.sheet,
                     showsMarkers: model.framePresentation.showsMarkers,
-                    showsSensorZones: model.mode == .placingCO2Sensor && model.sensorZones != nil
+                    showsSensorZones: model.mode == .placingCO2Sensor && model.sensorZones != nil,
+                    cornerMarks: model.cornerTapMarks
                 )
                 .ignoresSafeArea()
             } else {
@@ -214,26 +231,39 @@ struct AnnotateScreen: View {
 
             VStack(spacing: 12) {
                 HStack(alignment: .top) {
-                    Button("Done", action: onClose)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("annotate.done")
+                    // Task 120 (audit m3): while the CO2 sensor's panel shows, its Cancel closes the screen. Kept in
+                    // its place, so the banner doesn't move.
+                    if model.showsDoneAndCounts {
+                        Button("Done", action: onClose)
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("annotate.done")
+                    } else {
+                        Button("Done") {}
+                            .buttonStyle(.borderedProminent)
+                            .hidden()
+                    }
                     Spacer()
                     VStack(spacing: 8) {
                         if model.showsCornerBanner, let corners = model.cornerLineUp {
                             CornerLineUpBanner(
                                 phase: corners.phase, onTapCornersAgain: model.lineUpByCorners,
-                                onFindTheRoom: { Task { await model.findTheRoomAgain() } }, onOpenReview: onOpenReview
+                                onFindTheRoom: { Task { await model.findTheRoomAgain() } }, onOpenReview: onOpenReview,
+                                placingCO2Sensor: model.mode == .placingCO2Sensor, onBackToTheReading: model.goBackToTheReading,
+                                lightLine: model.showsLightSuggestion ? DimLightWatch.text : nil
                             )
                         } else if model.isFindingRoom, let finding = model.roomFinding {
                             RoomFindingBanner(
                                 finding: finding, line: model.findingLine, buttons: model.findingButtons,
                                 onKeepLooking: model.keepLooking, onOpenReview: onOpenReview, onScanAgain: onScanAgain,
                                 onBackToTheReading: model.goBackToTheReading,
-                                offersCorners: model.offersCornerLineUp, onLineUpByCorners: model.lineUpByCorners
+                                offersCorners: model.offersCornerLineUp, onLineUpByCorners: model.lineUpByCorners,
+                                lightLine: model.showsLightSuggestion ? DimLightWatch.text : nil
                             )
                         } else {
                             AnnotateStatusBanner(model: model, onOpenReview: onOpenReview, onScanAgain: onScanAgain)
-                            AnnotateSaveStatus(model: model)
+                            if model.showsDoneAndCounts {
+                                AnnotateSaveStatus(model: model)
+                            }
                         }
                     }
                     Spacer()

@@ -70,7 +70,12 @@ final class ScanEndCO2UITests: XCTestCase {
         offer.tap()
         let place = element("annotate.place", in: app)
         XCTAssertTrue(place.waitUntilExists(timeout: 15), "the CO2 page's own placing screen, with Place Here")
-        XCTAssertTrue(element("annotate.hint", in: app).exists, "the guide's one line")
+        // Task 120 (audit S3): the simulator can't confirm the iPad's place, so the check runs: the banner says what to
+        // do and the panel has no line of its own ("Finding the best spot" was wrong there). Done stays away while the
+        // panel's Cancel is there (m3).
+        XCTAssertFalse(element("annotate.hint", in: app).exists, "no panel line while the place is checked")
+        XCTAssertFalse(element("annotate.done", in: app).exists, "Cancel closes it")
+        XCTAssertFalse(element("annotate.counts", in: app).exists, "the counts aren't about the sensor")
         save("scan-end-co2-placing", of: app)
 
         let cancel = app.buttons["Cancel"].firstMatch
@@ -115,7 +120,11 @@ final class ScanEndCO2UITests: XCTestCase {
         XCTAssertTrue(offer.waitUntilExists(timeout: 10), "the table of the scan has green, so the button shows")
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "enabled == true"), on: offer, timeout: 15))
         offer.tap()
-        XCTAssertTrue(element("scan.co2SpotSaved", in: app).waitUntilExists(timeout: 10), "the spot is saved")
+        let saved = element("scan.co2SpotSaved", in: app)
+        XCTAssertTrue(saved.waitUntilExists(timeout: 10), "the spot is saved")
+        // Task 120 (audit S5): the line says the spot counts for 24 hours.
+        XCTAssertEqual(saved.label, "The CO2 sensor's spot is saved for 24 hours, for a reading you start in that time.")
+        save("t120-scan-end-spot-saved", of: app)
     }
 
     /// Later on the Room Scanned screen, then the room screen.

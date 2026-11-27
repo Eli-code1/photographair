@@ -17,6 +17,19 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertTrue(element("harness.samplerForm").waitUntilExists(timeout: 15))
     }
 
+    /// Task 120 (audit S10): the line names the harness's room.
+    private let lookAround = "Finding Classroom 101. Look around slowly, the way you did when you scanned it."
+    /// Task 120 (audit M3): after 180 s the search goes on, beside the ways out.
+    private let stillNotFound = "The iPad still hasn't found this room. Keep looking around, place in Review in 3D, or scan the room again."
+
+    /// Kept in the result bundle.
+    private func save(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -43,9 +56,10 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertEqual(readout()[key], value, key, file: file, line: line)
     }
 
-    func testWhileTheStandInSearchesTheScreenSaysOneCalmLineThenAsksThenOffersOnlyTheWaysOut() {
+    func testWhileTheStandInSearchesTheScreenSaysOneCalmLineThenAsksThenOffersTheWaysOutBesideKeepLooking() {
         element("harness.comeBack").tap()
-        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
+        waitForLine(lookAround)
+        save("t120-finding-names-the-room")
         XCTAssertTrue(element("annotate.findingRoomProgress").exists)
         XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)
         XCTAssertFalse(element("annotate.tool.sampler").exists, "nothing to place while the app looks")
@@ -57,25 +71,26 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertFalse(element("annotate.findingRoom.scanAgain").exists)
 
         element("annotate.findingRoom.keepLooking").tap()
-        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
+        waitForLine(lookAround)
 
         element("harness.findingPlus60").tap()
         element("harness.findingPlus60").tap()
-        waitForLine("The iPad couldn't find this room. Place in Review in 3D, or scan the room again.")
+        waitForLine(stillNotFound)
         XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open Review in 3D")
         XCTAssertEqual(element("annotate.findingRoom.scanAgain").label, "Scan Again")
-        XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)
+        XCTAssertEqual(element("annotate.findingRoom.keepLooking").label, "Keep Looking", "task 120: the search goes on")
         XCTAssertEqual(readout()["finding"], "notFound")
+        save("t120-after-180-seconds")
 
         element("annotate.findingRoom.openReview").tap()
         waitForReadout("events", "openReview")
     }
 
     /// Task 110: when the stand-in hasn't found the room after 15 s (here 60 s), the screen adds one quiet question
-    /// with its button, and after 180 s only the ways out stay.
-    func testWhileTheStandInSearchesTheScreenOffersToLineUpByCornersUntilItGivesUp() {
+    /// with its button. Task 120 (audit M3): after 180 s it stays beside the ways out.
+    func testWhileTheStandInSearchesTheScreenOffersToLineUpByCornersAlsoAfter180Seconds() {
         element("harness.comeBack").tap()
-        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
+        waitForLine(lookAround)
         XCTAssertFalse(element("annotate.cornerOffer").exists, "no offer at the start")
 
         element("harness.findingPlus60").tap()
@@ -87,14 +102,85 @@ final class RoomFindingUITests: XCTestCase {
         element("annotate.findingRoom.keepLooking").tap()
         element("harness.findingPlus60").tap()
         element("harness.findingPlus60").tap()
-        waitForLine("The iPad couldn't find this room. Place in Review in 3D, or scan the room again.")
-        XCTAssertFalse(element("annotate.cornerOffer").exists, "after 180 s only the ways out")
-        XCTAssertFalse(element("annotate.cornerOffer.lineUp").exists)
+        waitForLine(stillNotFound)
+        XCTAssertTrue(element("annotate.cornerOffer.lineUp").waitUntilExists(timeout: 5), "after 180 s the corners stay")
+        XCTAssertFalse(element("annotate.cornerOffer").exists, "review m10: without their question, so the banner has one line")
+        XCTAssertTrue(element("annotate.findingRoom.keepLooking").exists)
+        save("t120-review-180-seconds")
+    }
+
+    /// Task 120 (audit M3): a match after 180 s still opens placing, and Keep Looking then asks again 120 s later.
+    func testAMatchOfTheStandInAfter180SecondsStillOpensPlacing() {
+        element("harness.comeBack").tap()
+        waitForLine(lookAround)
+        element("harness.findingPlus60").tap()
+        element("harness.findingPlus60").tap()
+        element("harness.findingPlus60").tap()
+        waitForLine(stillNotFound)
+        element("annotate.findingRoom.keepLooking").tap()
+        waitForLine(lookAround)
+        element("harness.findingPlus60").tap()
+        waitForLine(lookAround)
+        element("harness.findingPlus60").tap()
+        waitForLine(stillNotFound)
+        element("harness.roomFound").tap()
+        waitForReadout("finding", "found")
+        waitForReadout("markersShown", "true")
+        XCTAssertFalse(element("annotate.findingRoom").exists, "the screen of placing takes over")
+    }
+
+    /// Task 120 (audit S7): a room that stays dim gets one calm suggestion under the line.
+    func testADimRoomOfTheStandInGetsOneCalmSuggestion() {
+        element("harness.comeBack").tap()
+        waitForLine(lookAround)
+        element("harness.dimRoom").tap()
+        let light = element("annotate.lightLine")
+        XCTAssertTrue(light.waitUntilExists(timeout: 6))
+        XCTAssertEqual(light.label, "Turn on more lights if you can, so the iPad sees the room better.")
+        save("t120-dim-room")
+        element("harness.roomFound").tap()
+        waitForReadout("finding", "found")
+        waitForReadout("lightLine", "false")
+    }
+
+    /// Task 120 (audit S1): the stand-in check asks for the floor, then for the walls a moment later: the line shows
+    /// the floor, holds it, then asks for both, and never flips back.
+    func testTheLineDuringTheStandInCheckHoldsAndAsksForOneThing() {
+        element("harness.frameVerifying").tap()
+        let status = element("annotate.status")
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
+        element("harness.askFloor").tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Point the iPad at the floor"), on: status, timeout: 5), status.label)
+        save("t120-check-floor")
+        element("harness.askWalls").tap()
+        XCTAssertEqual(status.label, "Point the iPad at the floor", "held for at least 2.5 s")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Look around slowly at the walls and the floor"), on: status, timeout: 6), status.label)
+        save("t120-check-walls-and-floor")
+        element("harness.askFloor").tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        XCTAssertEqual(status.label, "Look around slowly at the walls and the floor", "no flip back")
+    }
+
+    /// Task 120 (audit m7): a visit that came back and whose checks gave up offers Find the Room Again.
+    func testAComeBackWhoseStandInChecksGaveUpOffersFindTheRoomAgain() {
+        element("harness.comeBack").tap()
+        waitForLine(lookAround)
+        element("harness.roomFound").tap()
+        waitForReadout("finding", "found")
+        element("harness.frameGaveUp").tap()
+        let again = element("annotate.findTheRoomAgain")
+        XCTAssertTrue(again.waitUntilExists(timeout: 5))
+        XCTAssertEqual(again.label, "Find the Room Again")
+        XCTAssertTrue(element("annotate.openReview").exists, "review m8: Open Review in 3D stays, smaller")
+        save("t120-review-given-up")
+        again.tap()
+        waitForLine(lookAround)
+        XCTAssertEqual(readout()["finding"], "lookingAround")
     }
 
     func testWhenTheStandInFindsTheRoomPlacingOpensAndTheSamplerSaysItWasPlacedAfterComingBack() {
         element("harness.comeBack").tap()
-        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
+        waitForLine(lookAround)
         element("harness.roomFound").tap()
         waitForReadout("finding", "found")
         waitForReadout("markersShown", "true")
@@ -132,7 +218,7 @@ final class RoomFindingUITests: XCTestCase {
 
     func testClosingTheScreenBeforeTheStandInFoundTheRoomEndsTheVisit() {
         element("harness.comeBack").tap()
-        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
+        waitForLine(lookAround)
         element("annotate.done").tap()
         waitForReadout("visitEnded", "true")
     }

@@ -50,15 +50,11 @@ struct ReviewUseSpotBar: View {
                 Button {
                     Task { await model.placeAtSelectedSuggestion() }
                 } label: {
-                    HStack(spacing: 8) {
-                        if state.isComputing {
-                            ProgressView()
-                                .tint(.white)
-                        }
-                        Text(title(state))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    // Task 120 (audit m9): the button stays Place Here (greyed while the spots are worked out); what
+                    // the search is doing is a line under it, not the button's title.
+                    Text("Place Here")
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: Self.minimumHeight)
                 }
@@ -87,13 +83,18 @@ struct ReviewUseSpotBar: View {
         }
     }
 
-    private func title(_ state: ReviewSuggestionState) -> String {
-        state.isComputing ? "Looking for good spots" : "Place Here"
-    }
-
     @ViewBuilder
     private func hint(_ state: ReviewSuggestionState) -> some View {
-        if state.useFailed {
+        // Review m6 of task 120: after the panel's own short delay, so a quick search doesn't flash the line.
+        if state.isComputing, state.showsProgress {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(ReviewScreenText.lookingForGoodSpots)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("review.suggestion.computing")
+        } else if state.useFailed {
             // Task b80 (item 17): a "tap elsewhere" hint, so calm, with a mark, not red.
             Label(ReviewScreenText.spotHasNothingBelow, systemImage: "info.circle")
                 .foregroundStyle(Color.primary)

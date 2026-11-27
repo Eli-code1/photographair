@@ -238,6 +238,11 @@ final class AppMessagesTests: XCTestCase {
         .annotateCornersCheckFailed: .shouldKnow,
         // Task 118: once per check, a calm ask to look at the wall on the other side.
         .annotateLookAtTheOtherWall: .information,
+        // Task 120: the suggestion in a dim room and the CO2 panel's lines while the green isn't drawn are plain lines;
+        // the iPad looking for its place is what the person would want to know.
+        .annotateTurnOnLights: .information,
+        .annotateFindItsPlaceAgain: .mustAct,
+        .co2PlacingHoldOverTheSpot: .information,
     ]
 
     func testEveryMessageHasItsKind() {

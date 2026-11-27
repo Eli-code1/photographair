@@ -313,13 +313,15 @@ public enum CO2PlacementRules {
         switch phase {
         case .lookingAround, .found: return []
         case .notFoundYet: return [.keepLooking, .backToTheReading]
-        case .notFound: return [.backToTheReading]
+        // Task 120 (audit M3): the search goes on after 180 s.
+        case .notFound: return [.keepLooking, .backToTheReading]
         }
     }
 
-    public static func findingLine(for phase: RoomFindingPhase) -> String? {
+    /// Task 120 (audit S10): the calm line names the room.
+    public static func findingLine(for phase: RoomFindingPhase, roomName: String? = nil) -> String? {
         switch phase {
-        case .lookingAround: return RoomFindingTexts.lookAround
+        case .lookingAround: return RoomFindingTexts.lookAround(roomName: roomName)
         case .notFoundYet: return RoomFindingTexts.sensorNotFoundYet
         case .notFound: return RoomFindingTexts.sensorNotFound
         case .found: return nil
