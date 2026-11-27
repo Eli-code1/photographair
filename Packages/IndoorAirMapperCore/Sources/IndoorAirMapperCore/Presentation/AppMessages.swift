@@ -797,7 +797,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .co2GuideAimAtTheTop:
             return [CO2GuideText.aimAtTheTop]
         case .co2GuideTurnCue:
-            return [CO2GuideText.arrowsThisWay, CO2GuideText.spotThisWay]
+            return [CO2GuideText.arrowsThisWay, CO2GuideText.spotThisWay] + CO2GuideText.arrowsDirectionTexts
         // Task b109.
         case .roomLocation:
             return RoomLocationText.allTexts

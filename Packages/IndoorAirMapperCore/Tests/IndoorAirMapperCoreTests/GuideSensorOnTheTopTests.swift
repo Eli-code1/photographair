@@ -13,11 +13,11 @@ final class GuideSensorOnTheTopTests: XCTestCase {
     // MARK: - The ring and the sensor
 
     func testTheRingNeverShowsWithTheSensor() {
-        XCTAssertFalse(GuideRing.isShown(stage: .close, ghostIsShown: true, isPlaced: false), "one thing at the spot, not a circle round a box")
-        XCTAssertFalse(GuideRing.isShown(stage: .onGreen, ghostIsShown: true, isPlaced: false))
-        XCTAssertTrue(GuideRing.isShown(stage: .close, ghostIsShown: false, isPlaced: false), "only while no sensor stands there")
-        XCTAssertFalse(GuideRing.isShown(stage: .far, ghostIsShown: false, isPlaced: false), "far away the pin shows the spot")
-        XCTAssertFalse(GuideRing.isShown(stage: .close, ghostIsShown: false, isPlaced: true))
+        XCTAssertFalse(GuideRing.isShown(stage: .close, ghostDistanceFromSpotMeters: 0, isPlaced: false), "one thing at the spot, not a circle round a box")
+        XCTAssertFalse(GuideRing.isShown(stage: .onGreen, ghostDistanceFromSpotMeters: 0.1, isPlaced: false))
+        XCTAssertTrue(GuideRing.isShown(stage: .close, ghostDistanceFromSpotMeters: nil, isPlaced: false), "only while no sensor stands there")
+        XCTAssertFalse(GuideRing.isShown(stage: .far, ghostDistanceFromSpotMeters: nil, isPlaced: false), "far away the pin shows the spot")
+        XCTAssertFalse(GuideRing.isShown(stage: .close, ghostDistanceFromSpotMeters: nil, isPlaced: true))
     }
 
     func testTheSensorIsMostlySolidWithAnOpaqueScreen() {

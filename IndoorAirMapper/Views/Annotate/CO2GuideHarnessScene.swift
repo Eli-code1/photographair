@@ -23,6 +23,8 @@ enum CO2GuideHarnessScene {
         let target: MonitorPlacementTarget
         let way: SensorSpotWay?
         let person: SIMD3<Float>
+        /// Review S7: how far along the way the faint strip goes, the person's own space.
+        let ownSpaceMeters: Float
     }
 
     static let room: Room? = {
@@ -31,7 +33,9 @@ enum CO2GuideHarnessScene {
         guard let target = MonitorPlacementTarget.targets(of: zones.spots).first else { return nil }
         let person = SIMD3<Float>(0.8, 1.3, 2.4)
         let guide = SensorSpotGuide(geometry: geometry, target: target.position, targetObjectID: target.objectID)
-        return Room(geometry: geometry, zones: zones, target: target, way: guide?.way(from: person), person: person)
+        let way = guide?.way(from: person)
+        let ownSpace = way.flatMap { way in guide?.ownSpaceMeters(along: way.points, from: person) } ?? 0
+        return Room(geometry: geometry, zones: zones, target: target, way: way, person: person, ownSpaceMeters: ownSpace)
     }()
 
     private static func geometry() throws -> RoomGeometry {
@@ -136,9 +140,13 @@ struct CO2GuideHarnessSceneView: View {
             let strip = ModelEntity(mesh: mesh, materials: [CO2GuideRenderer.chevronMaterial(texture)])
             strip.components.set(OpacityComponent(opacity: 0.9))
             world.addChild(strip)
-            let hidden = ModelEntity(mesh: mesh, materials: [CO2GuideRenderer.chevronMaterial(texture, overRealThings: true)])
-            hidden.components.set(OpacityComponent(opacity: CO2GuideRenderer.hiddenStripOpacity))
-            world.addChild(hidden)
+            if let way = room.way,
+               let faint = GuideRibbon.drawing(along: way.points, fromMeters: CO2GuideHarnessScene.stripStart, toMeters: room.ownSpaceMeters, floorY: 0),
+               let faintMesh = CO2GuideRenderer.mesh(for: faint) {
+                let hidden = ModelEntity(mesh: faintMesh, materials: [CO2GuideRenderer.chevronMaterial(texture, overRealThings: true)])
+                hidden.components.set(OpacityComponent(opacity: CO2GuideRenderer.hiddenStripOpacity))
+                world.addChild(hidden)
+            }
         }
         // The sensor at the spot, or off the green by the desk's edge, its screen toward the person.
         if view.hasPrefix("sensor") || view == "placed" {

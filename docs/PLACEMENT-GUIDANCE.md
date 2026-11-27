@@ -461,13 +461,29 @@ His flight log showed the way made again every second with a new length and new 
 | Hidden by real things | the strip lay 2 cm over the floor and the live mesh, a rug or a chair could hide parts of it | the same strip, plus a faint copy at 0.3 that real things don't hide, so it never looks cut off and its way on through a door shows |
 | Turned away | the small arrow at the edge only | when neither the drawn strip nor the spot are on the screen for 0.6 s, a big arrow (88 pt, twice the small one) at the edge on the side to turn to, with "The arrows are this way" (toward 1 m along the strip) or, up close or with no strip, "The spot is this way"; it grows into place once (not with Reduce Motion) and fades out the moment the arrows or the spot come into view (`CO2GuideTurnCue`) |
 | At the spot | a green ring round a see-through box | the ring shows only while no sensor stands there (`GuideRing.isShown`); the sensor is a 90 percent solid body, shaded per face and tinted green on the green, grey off it, with a dark solid screen on its front (`SensorGhost.bodyOpacity`, `screenBrightness`), fully solid with Reduce Transparency, white once placed |
-| The green near an edge | right up to the box's edge, so the sensor on its last row hung 1 cm over | 5 cm in from the box's edge (`MonitorPlacementSpots.edgeMarginMeters`, half the sensor plus its 1.5 cm), so the sensor anywhere on the green lies on the top; the marked square too |
+| The green near an edge | right up to the box's edge, so the sensor on its last row hung 1 cm over | cut 5 cm in from the box's edge (`MonitorPlacementSpots.edgeMarginMeters`, half the sensor plus its 1.5 cm), so the sensor anywhere on the green lies on the top; the marked square too |
 | The real edge | the green nearest a look that saw the floor wasn't drawn | a part of the green is drawn only while it lies 10 cm nearer to a reading of the top than to a look that saw through (`realEdgeMarginMeters`), and the spot the guide leads to moves in to where the whole sensor lies on drawn green (`MonitorPlacementTarget.footing`); a spot with no such place is left for the next |
 
 All numbers are about people and the sensor, not tuned to any room; the tests use made-up rooms (a table between the
 person and the spot, an L-shaped room, a doorway, the person walking along the way, a desk whose box reaches past its
 back edge). What only the iPad can show: how the faint copy looks through a real wall and over a rug, and how the
 big arrow feels while turning.
+
+The review of task 116 changed these:
+
+| Finding | Now |
+|---|---|
+| M1: on boxes that aren't a whole number of 5 cm cells the green started 8 to 10 cm in, and shelves 21 to 29 cm deep lost their spot | The green is cut at the line 5 cm in from the box's edge (`MonitorPlacementPatch.inset`), on the scan's green and on the live top, so it starts at 5 cm on any box; every shelf from 21 cm deep has a spot. |
+| S1: a target behind gave the same down arrow as "tilt down" | Straight behind, the big arrow sits at a side and points to the shorter turn; it keeps that side until the target is 15 degrees past straight behind. The down arrow is only for a target in front and below. |
+| S2: the strip's start was measured on the corner to corner way but drawn on the rounded one, so it stopped short after corners | The person's place is measured on the rounded way the strip is drawn on (`GuideRibbon.progressMeters`). |
+| S3: the spot could move along a long top away from where the route ends | When the spot moves more than 0.3 m to where the sensor fits, the target moves there and the route is made once again to end there. |
+| S4: early readings could take all the green away and the outline cut every side | The outline of where the top was read cuts only once every probe point had its look, and only the sides where a look saw through; a spot isn't left for that until then. |
+| S5: a spot behind a wall counted as in view | A spot with a wall of the scan between it and the person counts as out of view for the big arrow. |
+| S6: VoiceOver could say one side for the big arrow and another for the hidden small one | While the big arrow shows, VoiceOver says only its label, which names what it points at ("Arrows to your right", "Green spot behind you"); the line under it isn't read twice. |
+| S7: the faint strip showed through every wall | The faint copy is drawn only for the part of the way in the person's own space, up to the next wall or doorway (`SensorSpotGuide.ownSpaceMeters`). |
+| m1: nothing marked the spot up close while the aim was elsewhere | The ring marks the spot while the sensor stands more than 15 cm from it, never round the sensor. |
+| m2: an old way was kept after the person reached the spot from the far side | It is kept only while the person is within 0.8 m of it. |
+| m3: the big arrow's line had a fixed size | It follows the text size, wraps inside the screen, sits on the side of the arrow toward the screen's middle, and is solid with Reduce Transparency. |
 
 ## Changes
 

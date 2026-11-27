@@ -162,7 +162,9 @@ final class GuideRouteTests: XCTestCase {
             person.y = 1.3
             person.x += step % 2 == 0 ? 0.15 : -0.15
             XCTAssertFalse(search.shouldSearch(person: person, way: way, now: now), "walking along at \(walked) m: the same route")
-            let progress = way.progress(of: person).meters
+            // Review S2: measured along the same rounded way the strip is drawn on.
+            let progress = GuideRibbon.progressMeters(of: person, along: way.points)
+            XCTAssertEqual(progress, SensorSpotWay(points: rounded, chevrons: []).progress(of: person).meters, accuracy: 1e-4)
             let from = GuideRibbon.startMeters(progressMeters: progress, totalMeters: total)
             XCTAssertLessThanOrEqual(from, progress + GuideRibbon.startAheadMeters + 1e-4, "it starts near the feet")
             guard total - progress > 0.05 else { continue }
@@ -171,6 +173,11 @@ final class GuideRouteTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(drawing.lengthMeters, min(GuideRibbon.minimumShownMeters, total - progress) - 0.01,
                                         "never a stub of one chevron")
         }
+        // Review S2: 0.1 m before the end, after every corner, the strip is still drawn.
+        let nearTheEnd = SensorSpotWay(points: rounded, chevrons: []).lookAhead(from: rounded[0], meters: total - 0.1)
+        let progress = GuideRibbon.progressMeters(of: nearTheEnd, along: way.points)
+        XCTAssertEqual(progress, total - 0.1, accuracy: 0.02)
+        XCTAssertNotNil(GuideRibbon.drawing(along: way.points, fromMeters: GuideRibbon.startMeters(progressMeters: progress, totalMeters: total)))
     }
 
     func testTheRouteIsMadeAgainOnlyOnceThePersonLeavesIt() {

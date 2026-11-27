@@ -37,21 +37,26 @@ struct CO2GuideTurnCueView: View {
     let cue: CO2GuideTurnCue.Cue
     var reduceMotionOverride = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var hasGrown = false
 
     private static let size = CGFloat(CO2GuideTurnCue.diameterPoints)
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
+    /// Review m3: solid with Reduce Transparency.
+    private var fill: Double { reduceTransparency ? 1 : 0.62 }
 
     var body: some View {
         GeometryReader { geometry in
             let x = CGFloat(cue.pointer.position.x)
             let y = CGFloat(cue.pointer.position.y)
-            // Its line stays on the screen when the arrow sits at a side (it would run off the edge centred under it).
-            let half = CGFloat(CO2GuideTurnCue.lineHalfWidthPoints)
-            let lineX = min(max(x, half + 12), max(geometry.size.width - half - 12, half + 12))
+            // Review m3: the line follows the text size and wraps inside the screen; it sits on the side of the disc
+            // toward the screen's middle, so it never reaches the panel at the bottom or Done at the top.
+            let lineWidth = min(CGFloat(CO2GuideTurnCue.lineHalfWidthPoints) * 2 + 80, geometry.size.width - 24)
+            let lineX = min(max(x, lineWidth / 2 + 12), max(geometry.size.width - lineWidth / 2 - 12, lineWidth / 2 + 12))
+            let below = y < geometry.size.height / 2
             ZStack {
                 ZStack {
-                    Circle().fill(.black.opacity(0.62))
+                    Circle().fill(.black.opacity(fill))
                     Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2.5)
                     Image(systemName: "arrow.right")
                         .font(.system(size: 44, weight: .bold))
@@ -61,19 +66,26 @@ struct CO2GuideTurnCueView: View {
                 .frame(width: Self.size, height: Self.size)
                 .shadow(color: .black.opacity(0.45), radius: 6)
                 .scaleEffect(hasGrown || reduceMotion ? 1 : 0.8)
-                // VoiceOver: the arrow says which side, its line what is there.
+                // Review S6: one label that says what the arrow points at and on which side.
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(CO2GuideText.direction(cue.pointer.side)))
+                .accessibilityLabel(Text(CO2GuideTurnCue.label(for: cue)))
                 .accessibilityIdentifier("annotate.co2Guide.turnCue")
                 .position(x: x, y: y)
                 Text(CO2GuideTurnCue.line(for: cue.kind))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(.black.opacity(0.6), in: Capsule())
-                    .fixedSize()
-                    .position(x: lineX, y: y + Self.size / 2 + CGFloat(CO2GuideTurnCue.lineHeightPoints) / 2)
+                    .background(.black.opacity(reduceTransparency ? 1 : 0.6), in: RoundedRectangle(cornerRadius: 14))
+                    .frame(width: lineWidth)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                    // The disc says the same to VoiceOver.
+                    .accessibilityHidden(true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: below ? .topLeading : .bottomLeading)
+                    .offset(x: lineX - lineWidth / 2,
+                            y: below ? y + Self.size / 2 + 8 : -(geometry.size.height - (y - Self.size / 2 - 8)))
                     .accessibilityIdentifier("annotate.co2Guide.turnCue.line")
             }
         }

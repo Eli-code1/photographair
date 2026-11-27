@@ -78,7 +78,8 @@ final class CO2GuideTurnCueTests: XCTestCase {
     func testItsLinesAreCalmInformation() {
         let message = AppMessage.co2GuideTurnCue
         XCTAssertEqual(message.kind, .information)
-        XCTAssertEqual(Set(message.texts), [CO2GuideText.arrowsThisWay, CO2GuideText.spotThisWay])
+        // Review S6: and the big arrow's VoiceOver labels for the arrows.
+        XCTAssertEqual(Set(message.texts), Set([CO2GuideText.arrowsThisWay, CO2GuideText.spotThisWay] + CO2GuideText.arrowsDirectionTexts))
         for text in message.texts {
             XCTAssertFalse(text.contains("\u{2014}"))
             XCTAssertFalse(text.contains("!"))

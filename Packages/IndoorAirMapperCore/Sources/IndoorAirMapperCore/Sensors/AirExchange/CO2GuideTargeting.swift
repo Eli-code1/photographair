@@ -26,7 +26,7 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         case liveTopAllowed
     }
 
-    public let targets: [MonitorPlacementTarget]
+    public private(set) var targets: [MonitorPlacementTarget]
     public private(set) var index = 0
     /// Review S2 of task 108: every spot's live top was refused; the guide has no target and says to set the sensor
     /// on a table or shelf, as in a room with no spot to lead to.
@@ -127,6 +127,13 @@ public struct CO2GuideTargeting: Equatable, Sendable {
 
     /// "Another Spot". False when there is no other spot to go to.
     @discardableResult
+    /// Review S3 of task 116: the spot moved on its top to where the whole sensor lies on drawn green
+    /// (`MonitorPlacementTarget.footing`), so the phases, the route and Place Here measure from there.
+    public mutating func moveSpot(to position: SIMD3<Float>) {
+        guard targets.indices.contains(index), SpatialMath.isFinite(position) else { return }
+        targets[index].position = position
+    }
+
     public mutating func anotherSpot(person: SIMD3<Float>?, now: TimeInterval) -> Bool {
         let next = MonitorPlacementTarget.next(after: index, in: targets, person: person)
         guard next != index, targets.indices.contains(next) else { return false }

@@ -139,6 +139,8 @@ public struct SensorSpotGuide: Sendable {
     private let floors: [FloorRectangle]
     /// The doors and openings: their middles and the level way across them.
     private let doors: [(middle: SIMD2<Float>, across: SIMD2<Float>)]
+    /// Review S7: the doors and openings as lines across their gaps, seen from above.
+    private let doorways: [(SIMD2<Float>, SIMD2<Float>)]
     /// The spot's table seen from above; nil for a spot on the floor or with no table known.
     private let targetTop: Footprint?
 
@@ -198,6 +200,15 @@ public struct SensorSpotGuide: Sendable {
             let unit = simd_normalize(along)
             let position = surface.transform.position
             return (SIMD2(position.x, position.z), SIMD2(-unit.y, unit.x))
+        }
+        doorways = geometry.surfaces.compactMap { surface in
+            guard surface.kind == .door || surface.kind == .opening else { return nil }
+            let matrix = surface.transform.simdMatrix
+            let along = SIMD2(matrix.columns.0.x, matrix.columns.0.z)
+            guard simd_length(along) > 1e-4, surface.dimensions.x.isFinite else { return nil }
+            let half = simd_normalize(along) * abs(surface.dimensions.x) / 2
+            let middle = SIMD2(surface.transform.position.x, surface.transform.position.z)
+            return (middle - half, middle + half)
         }
         targetTop = targetObjectID.flatMap { id in
             geometry.objects.first { $0.id == id }.flatMap { Self.footprint(of: $0) }
@@ -287,6 +298,25 @@ public struct SensorSpotGuide: Sendable {
         if !isOutside(one) { return one }
         if !isOutside(other) { return other }
         return simd_distance(one, point) > simd_distance(other, point) ? one : other
+    }
+
+    /// Review S7 of task 116: how far along the drawn (rounded) way, from the person's place on it, it stays in the
+    /// person's own space: up to where the line from the person to the way first crosses a wall or a doorway. The faint
+    /// copy of the strip that real things don't hide is drawn only that far, so it never shows through a wall.
+    public func ownSpaceMeters(along points: [SIMD3<Float>], from person: SIMD3<Float>) -> Float {
+        let rounded = SensorSpotWay(points: GuideRibbon.rounded(points), chevrons: [])
+        let total = rounded.lengthMeters
+        let feet = SIMD2(person.x, person.z)
+        var along = rounded.progress(of: person).meters
+        let step: Float = 0.1
+        let blocks = wallPieces + doorways
+        while along < total {
+            let next = min(along + step, total)
+            let point = rounded.lookAhead(from: rounded.points[0], meters: next)
+            if blocks.contains(where: { Self.segmentsCross(feet, SIMD2(point.x, point.z), $0.0, $0.1) }) { return along }
+            along = next
+        }
+        return total
     }
 
     /// Nothing blocks the straight line from `person` to the spot on the plan: no wall between them (a door or
@@ -650,7 +680,14 @@ public struct SensorSpotWaySearch: Equatable, Sendable {
 
     /// Task 116: a search that found no way (the person stands where the spot can be reached, or is boxed in) keeps
     /// the way there was, which still leads there, so the strip doesn't vanish and come back each second.
-    public static func kept(_ made: SensorSpotWay?, old: SensorSpotWay?) -> SensorSpotWay? { made ?? old }
+    /// Review m2: only while the person is still within `routeLeaveMeters` of it; one who came round the other side
+    /// of the table gets no old way behind them.
+    public static func kept(_ made: SensorSpotWay?, old: SensorSpotWay?, person: SIMD3<Float>? = nil) -> SensorSpotWay? {
+        if let made { return made }
+        guard let old else { return nil }
+        if let person, old.progress(of: person).offMeters > CO2GuideConstants.routeLeaveMeters { return nil }
+        return old
+    }
 
     /// Task 116: with a way, a new one only once the person has left it, more than `routeLeaveMeters` off it (build 99
     /// made it again from 0.5 m, every second while the person walked), or when it no longer leads through free floor.

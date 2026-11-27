@@ -19,10 +19,14 @@ public enum CO2GuideTurnCue {
     public struct Cue: Equatable, Sendable {
         public var kind: Kind
         public var pointer: EdgePointer.Pointer
+        /// Review S1: a target behind the person: the arrow points to the shorter turn, `.left` or `.right`, at that
+        /// side's edge (never the down arrow, which means "tilt down"). Nil for a target in front or to a side.
+        public var behindTurn: EdgePointer.Side?
 
-        public init(kind: Kind, pointer: EdgePointer.Pointer) {
+        public init(kind: Kind, pointer: EdgePointer.Pointer, behindTurn: EdgePointer.Side? = nil) {
             self.kind = kind
             self.pointer = pointer
+            self.behindTurn = behindTurn
         }
     }
 
@@ -47,13 +51,18 @@ public enum CO2GuideTurnCue {
     /// Toward the arrows means toward this far along them from where they start (just ahead of the feet), where a
     /// person turning that way sees them.
     public static let lookAlongMeters: Float = 1.0
+    /// Review S1: a target behind keeps the turn last shown until it lies this far past straight behind (medium).
+    public static let turnHysteresisRadians: Float = 15 * .pi / 180
 
     /// `strip` is the drawn strip of chevrons along its middle, from where it starts to the spot (`GuideRibbonDrawing
     /// .middleLine`); empty with no strip. `isClose` is the guide's close phase. Nil while the arrows or the spot are on
-    /// the screen, or with no spot.
+    /// the screen, or with no spot. Review S5: `spotIsBehindAWall` (a wall of the scan between the person and the spot)
+    /// counts the spot as out of view even where it projects on the screen. Review S1: `lastBehindTurn` is the turn
+    /// last shown for a target behind, kept until the target is `turnHysteresisRadians` past straight behind.
     public static func cue(camera: ViewCamera, strip: [SIMD3<Float>], spot: SIMD3<Float>?, isClose: Bool,
+                           spotIsBehindAWall: Bool = false, lastBehindTurn: EdgePointer.Side? = nil,
                            bottomInset: Float = bottomInsetPoints) -> Cue? {
-        guard let spot, SpatialMath.isFinite(spot), !isInView(spot, camera: camera) else { return nil }
+        guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera) else { return nil }
         let line = strip.filter(SpatialMath.isFinite)
         let kind: Kind
         let aim: SIMD3<Float>
@@ -65,9 +74,35 @@ public enum CO2GuideTurnCue {
             kind = .toTheSpot
             aim = spot
         }
+        let bottom = max(bottomInset, bottomInsetPoints)
+        // Review S1: straight behind, turn to a side.
+        let local = camera.cameraToWorld.inverse * SIMD4<Float>(aim, 1)
+        if local.z > 0, atan2(abs(local.x), local.z) < CO2GuideConstants.behindHalfAngleRadians {
+            let pastBehind = atan2(local.x, local.z)
+            let turn: EdgePointer.Side
+            switch lastBehindTurn {
+            case .right?: turn = pastBehind < -turnHysteresisRadians ? .left : .right
+            case .left?: turn = pastBehind > turnHysteresisRadians ? .right : .left
+            default: turn = local.x < 0 ? .left : .right
+            }
+            let size = camera.viewportSize
+            let y = (topInsetPoints + (size.y - bottom)) / 2
+            let x = turn == .right ? size.x - sideInsetPoints : sideInsetPoints
+            let pointer = EdgePointer.Pointer(position: SIMD2(x, y), angle: turn == .right ? 0 : .pi, side: .behind)
+            return Cue(kind: kind, pointer: pointer, behindTurn: turn)
+        }
         guard let pointer = EdgePointer.pointer(camera: camera, target: aim, inset: sideInsetPoints,
-                                                bottomInset: max(bottomInset, bottomInsetPoints), topInset: topInsetPoints) else { return nil }
+                                                bottomInset: bottom, topInset: topInsetPoints) else { return nil }
         return Cue(kind: kind, pointer: pointer)
+    }
+
+    /// Review S6: what VoiceOver says for the big arrow: what it points at and on which side ("Arrows to your
+    /// right", "Green spot behind you").
+    public static func label(for cue: Cue) -> String {
+        switch cue.kind {
+        case .toTheArrows: return CO2GuideText.arrowsDirection(cue.pointer.side)
+        case .toTheSpot: return CO2GuideText.direction(cue.pointer.side)
+        }
     }
 
     /// The line under the big arrow.

@@ -153,6 +153,14 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
         return result
     }
 
+    /// Review S3 of task 116: the spot moved this far, seen from above, to where the sensor fits: the route is made
+    /// again to end there, so the pin, the sensor, the big arrow, Place Here and the route agree (medium).
+    public static let footingMovesRouteMeters: Float = 0.3
+
+    public static func footingMovesTheRoute(from spot: SIMD3<Float>, to footing: SIMD3<Float>) -> Bool {
+        simd_distance(SIMD2(spot.x, spot.z), SIMD2(footing.x, footing.z)) > footingMovesRouteMeters
+    }
+
     /// Task 116 (the owner: no green spot hanging off the table): where the sensor at this target stands on the green
     /// as the camera draws it (`MonitorSpotLiveTops.shown`): at the target, at the drawn height under it, while the
     /// whole sensor with its margin lies on drawn green there; else at the drawn green's point with the most room
@@ -348,10 +356,15 @@ public enum GuideRing {
         CO2GuideConstants.sensorWidthMeters + 2 * CO2GuideConstants.footprintMarginMeters
     }
 
-    /// Task 116 (the owner: "there's like a green circle in the thing. I don't understand what that is"): up close
-    /// the ring shows only while no sensor stands at the spot, so one thing marks it, never a circle round a box.
-    public static func isShown(stage: CO2GuidePhase.Stage, ghostIsShown: Bool, isPlaced: Bool) -> Bool {
-        stage != .far && !ghostIsShown && !isPlaced
+    /// Task 116 (the owner: "there's like a green circle in the thing. I don't understand what that is"): never a
+    /// circle round the sensor. Review m1: up close the ring marks the spot while the sensor stands elsewhere (the aim
+    /// on another table or the floor) or isn't shown, so the spot is always marked by one thing.
+    public static let awayFromTheSpotMeters: Float = 0.15
+
+    public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, isPlaced: Bool) -> Bool {
+        guard stage != .far, !isPlaced else { return false }
+        guard let distance = ghostDistanceFromSpotMeters else { return true }
+        return distance > awayFromTheSpotMeters
     }
 
     public static func diameter(distanceMeters: Float) -> Float {
@@ -502,4 +515,16 @@ public enum CO2GuideText {
     }
 
     public static var directionTexts: [String] { EdgePointer.Side.allCases.map(direction) }
+
+    /// Review S6 of task 116: the big arrow's VoiceOver label while it points at the floor arrows.
+    public static func arrowsDirection(_ side: EdgePointer.Side) -> String {
+        switch side {
+        case .ahead: return "Arrows ahead"
+        case .left: return "Arrows to your left"
+        case .right: return "Arrows to your right"
+        case .behind: return "Arrows behind you"
+        }
+    }
+
+    public static var arrowsDirectionTexts: [String] { EdgePointer.Side.allCases.map(arrowsDirection) }
 }

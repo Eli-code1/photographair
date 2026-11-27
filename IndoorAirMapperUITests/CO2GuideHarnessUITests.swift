@@ -171,21 +171,30 @@ final class CO2GuideHarnessUITests: XCTestCase {
         XCTAssertTrue(readout(app).contains("cue=toTheArrows"), readout(app))
         let cue = element("annotate.co2Guide.turnCue", in: app)
         XCTAssertTrue(cue.waitUntilExists(timeout: 5))
-        XCTAssertTrue(cue.label.hasPrefix("Green spot "), "the arrow says which way: \(cue.label)")
-        XCTAssertEqual(element("annotate.co2Guide.turnCue.line", in: app).label, "The arrows are this way")
+        // Review S6: one label, naming the arrows and where they are.
+        XCTAssertEqual(cue.label, "Arrows behind you")
         XCTAssertTrue(app.windows.firstMatch.frame.contains(cue.frame), "on the screen: \(cue.frame)")
         XCTAssertGreaterThanOrEqual(cue.frame.width, 88, "clearly bigger than the edge arrow")
+        // Review S1: behind, it turns the person to a side, never the down arrow at the bottom middle.
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(cue.frame.midX < window.width / 4 || cue.frame.midX > window.width * 3 / 4, "at a side: \(cue.frame)")
+        XCTAssertFalse(element("annotate.co2Guide.arrow", in: app).exists, "the small arrow gives way")
         _ = QuickWait.until(timeout: 1.5) { false }
         save("co2guide-116-turned-away-from-the-arrows")
         app.terminate()
 
         app = launch(["-co2GuidePhase", "close", "-co2GuideScene", "awayFromSpot"])
         XCTAssertTrue(readout(app).contains("cue=toTheSpot"), readout(app))
-        XCTAssertEqual(element("annotate.co2Guide.turnCue.line", in: app).label, "The spot is this way")
-        let line = element("annotate.co2Guide.turnCue.line", in: app)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(line.frame), "its line stays on the screen: \(line.frame)")
+        XCTAssertTrue(element("annotate.co2Guide.turnCue", in: app).label.hasPrefix("Green spot "))
         _ = QuickWait.until(timeout: 1.5) { false }
         save("co2guide-116-turned-away-from-the-spot")
+        app.terminate()
+
+        // Review m3: at the largest text the line wraps inside the screen, on the disc's side toward the middle.
+        app = launch(["-co2GuidePhase", "close", "-co2GuideScene", "awayFromSpot", "-co2GuideLargeText"])
+        XCTAssertTrue(element("annotate.co2Guide.turnCue", in: app).waitUntilExists(timeout: 5))
+        _ = QuickWait.until(timeout: 1.5) { false }
+        save("co2guide-116-turn-arrow-larger-text")
     }
 
     /// The owner: "there's like a green circle in the thing ... under the circle, it's like transparent". The sensor

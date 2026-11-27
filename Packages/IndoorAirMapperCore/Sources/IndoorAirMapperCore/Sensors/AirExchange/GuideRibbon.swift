@@ -23,6 +23,12 @@ public enum GuideRibbon {
     /// chevrons), so the strip never shrinks to a stub before the spot.
     public static let minimumShownMeters: Float = 0.9
 
+    /// Review S2 of task 116: how far along the rounded way (the one the strip is drawn on) the person's nearest point
+    /// lies, so the strip's start and end are measured on the path it is drawn along.
+    public static func progressMeters(of person: SIMD3<Float>, along points: [SIMD3<Float>]) -> Float {
+        SensorSpotWay(points: rounded(points), chevrons: []).progress(of: person).meters
+    }
+
     /// Task 116: where along the rounded path the strip starts for a person `progressMeters` along it: just ahead of
     /// the feet, or earlier so that `minimumShownMeters` stay drawn, never behind the person. The strip always runs on
     /// to the way's end.
@@ -41,13 +47,16 @@ public enum GuideRibbon {
     /// The strip along `points` (on the floor, the person's end first) from `fromMeters` along the rounded path to its
     /// end. Nil when less than a centimetre is left. Review M1: `floorY` is the real floor (`GuideFloor.y`), which can
     /// lie a few centimetres over or under the room model's floor the way's points have; the strip lies on it.
-    public static func drawing(along points: [SIMD3<Float>], fromMeters: Float, floorY: Float? = nil) -> GuideRibbonDrawing? {
+    /// Review S7 of task 116: `toMeters` ends it earlier along the rounded path (the faint copy, only in the person's
+    /// own space).
+    public static func drawing(along points: [SIMD3<Float>], fromMeters: Float, toMeters: Float? = nil, floorY: Float? = nil) -> GuideRibbonDrawing? {
         let realFloor = floorY.flatMap { $0.isFinite ? $0 : nil }
         let path = rounded(points.filter(SpatialMath.isFinite).map { point in realFloor.map { SIMD3(point.x, $0, point.z) } ?? point })
         guard path.count >= 2, fromMeters.isFinite else { return nil }
         var distances: [Float] = [0]
         for (a, b) in zip(path, path.dropFirst()) { distances.append(distances[distances.count - 1] + simd_distance(a, b)) }
-        let total = distances[distances.count - 1]
+        guard toMeters.map({ $0.isFinite }) ?? true else { return nil }
+        let total = min(distances[distances.count - 1], toMeters ?? .infinity)
         let start = max(0, fromMeters)
         guard total - start > 0.01 else { return nil }
         // The points from `start` on, the first cut into its segment.
@@ -56,6 +65,12 @@ public enum GuideRibbon {
             if kept.isEmpty {
                 let t = (start - distances[index - 1]) / max(distances[index] - distances[index - 1], 1e-6)
                 kept.append((path[index - 1] + (path[index] - path[index - 1]) * t, start))
+            }
+            if distances[index] >= total - 1e-5 {
+                // The end, cut into its segment.
+                let t = (total - distances[index - 1]) / max(distances[index] - distances[index - 1], 1e-6)
+                if total - kept[kept.count - 1].along > 1e-4 { kept.append((path[index - 1] + (path[index] - path[index - 1]) * t, total)) }
+                break
             }
             if distances[index] - kept[kept.count - 1].along > 1e-4 { kept.append((path[index], distances[index])) }
         }

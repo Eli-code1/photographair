@@ -354,6 +354,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// Task 116 too: once anything was seen through, the real top is known only where it was read, so a part is
         /// drawn only inside the outline round every place a level was read (on a rectangular top, all of it lies on
         /// the top), `MonitorPlacementSpots.edgeMarginMeters` in from it, so the sensor stood there lies on the top.
+        /// Review S4: only once every probe point of the top had its look (a few early readings never take the green
+        /// away), and only toward the sides where a look saw through, so a front nothing saw past keeps its green.
         private func liesOverTheFloor(_ place: SIMD2<Float>) -> Bool {
             let through = seenThrough.keys.compactMap { probePoints.indices.contains($0) ? probePoints[$0] : nil }
                 .map { simd_distance(SIMD2($0.x, $0.z), place) }.min() ?? .infinity
@@ -361,10 +363,15 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let places = (levels + stale).flatMap(\.places)
             let level = places.map { simd_distance($0, place) }.min() ?? .infinity
             if through < level + MonitorSpotLiveTops.realEdgeMarginMeters { return true }
+            guard everyPointLooked else { return false }
             let outline = MonitorSpotLiveTops.convexOutline(places)
             guard outline.count >= 3 else { return false }
-            return MonitorSpotLiveTops.inside(place, outline: outline) < MonitorPlacementSpots.edgeMarginMeters - 1e-4
+            let seen = seenThrough.keys.compactMap { probePoints.indices.contains($0) ? SIMD2(probePoints[$0].x, probePoints[$0].z) : nil }
+            return MonitorSpotLiveTops.inside(place, outline: outline, facing: seen) < MonitorPlacementSpots.edgeMarginMeters - 1e-4
         }
+
+        /// Review S4 of task 116: every probe point had at least one look.
+        var everyPointLooked: Bool { pointLooks.allSatisfy { $0 >= 1 } }
 
         /// More than one height is drawn on this top, or a part of it is refused. Third round SF-4: a top on its box is
         /// drawn at one height, though it keeps its levels so a later look can undo the glass rule.
@@ -851,6 +858,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// is refused (`refuses(_:)`). A target whose green is still looked for isn't refused.
     public func refuses(_ target: MonitorPlacementTarget, shown: MonitorPlacementSpots) -> Bool {
         if MonitorPlacementTarget.footing(of: target, in: shown) != nil { return false }
+        // Review S4: not while the top's points are still looked at; the green can grow back.
+        if let id = target.objectID, let top = tops.first(where: { $0.objectID == id }), !top.everyPointLooked { return refuses(target) }
         if let index = target.patchIndex, shown.patches.indices.contains(index), !shown.patches[index].rectangles.isEmpty { return true }
         return refuses(target)
     }
@@ -1130,6 +1139,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 loop.map { world(minX + (Float($0.x) - 0.5) * cellX, minZ + (Float($0.y) - 0.5) * cellZ, y: y) }
             }
         }
+        // Review M1 of task 116: cut at the line 5 cm in from the top's edge, as the scan's green was.
+        if let inset = patch.inset { split = split.cut(at: inset) }
         return split
     }
 
@@ -1207,8 +1218,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         return outline
     }
 
-    /// Task 116: how far `place` lies inside a counterclockwise convex outline (negative outside).
-    static func inside(_ place: SIMD2<Float>, outline: [SIMD2<Float>]) -> Float {
+    /// Task 116: how far `place` lies inside a counterclockwise convex outline (negative outside). Review S4: with
+    /// `facing`, only the sides that a place of `facing` lies beyond count (the sides toward what was seen through);
+    /// infinite when none does.
+    static func inside(_ place: SIMD2<Float>, outline: [SIMD2<Float>], facing: [SIMD2<Float>]? = nil) -> Float {
         var nearest = Float.infinity
         for index in outline.indices {
             let a = outline[index], b = outline[(index + 1) % outline.count]
@@ -1216,7 +1229,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let length = simd_length(edge)
             guard length > 1e-6 else { continue }
             // Left of a counterclockwise edge is inside.
-            nearest = min(nearest, (edge.x * (place.y - a.y) - edge.y * (place.x - a.x)) / length)
+            func signed(_ point: SIMD2<Float>) -> Float { (edge.x * (point.y - a.y) - edge.y * (point.x - a.x)) / length }
+            if let facing, !facing.contains(where: { signed($0) < 0 }) { continue }
+            nearest = min(nearest, signed(place))
         }
         return nearest
     }

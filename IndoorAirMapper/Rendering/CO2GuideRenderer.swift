@@ -44,8 +44,10 @@ final class CO2GuideRenderer {
     private var madeWithExtra: Float?
     /// Review m1: the strip's entity and material are kept for the visit; only its mesh is replaced as the person walks.
     private var stripShown = false
+    private var hiddenStripShown = false
     private var drawnRevision = -1
     private var drawnStart: Float = -1
+    private var drawnOwnSpaceEnd: Float = -1
     private var lastStripAt: TimeInterval = -.infinity
     private var startedAt: TimeInterval?
 
@@ -78,11 +80,14 @@ final class CO2GuideRenderer {
         // The strip, rebuilt when the way changes or the person has walked on along it. Task 116: from just ahead of
         // the feet, always on to the way's end.
         let start = guide.stripStartMeters
-        if guide.wayRevision != drawnRevision || (abs(start - drawnStart) >= 0.15 && now - lastStripAt >= 0.25) {
+        let ownSpaceEnd = guide.ownSpaceEndMeters
+        if guide.wayRevision != drawnRevision
+            || ((abs(start - drawnStart) >= 0.15 || abs(ownSpaceEnd - drawnOwnSpaceEnd) >= 0.15) && now - lastStripAt >= 0.25) {
             drawnRevision = guide.wayRevision
             drawnStart = start
+            drawnOwnSpaceEnd = ownSpaceEnd
             lastStripAt = now
-            rebuildStrip(guide.way, from: start, floorY: guide.stripFloorY, under: root)
+            rebuildStrip(guide.way, from: start, ownSpaceEnd: ownSpaceEnd, floorY: guide.stripFloorY, under: root)
         }
         let offset = reduceMotion ? 0 : GuideRibbon.textureOffset(atSeconds: now - (startedAt ?? now))
         if let chevrons {
@@ -91,7 +96,7 @@ final class CO2GuideRenderer {
             moveChevrons(chevrons, offset: offset)
         }
         if let hiddenChevrons {
-            hiddenChevrons.isEnabled = stripShown && !guide.isPlaced && !isClose
+            hiddenChevrons.isEnabled = hiddenStripShown && !guide.isPlaced && !isClose
             hiddenChevrons.components.set(OpacityComponent(opacity: min(1, Self.hiddenStripOpacity + extra / 2)))
             moveChevrons(hiddenChevrons, offset: offset)
         }
@@ -107,8 +112,9 @@ final class CO2GuideRenderer {
 
         // The ring up close, closing as the person comes nearer.
         let ring = ensureRing(under: root, extra: extra)
-        // Task 116: never a circle round the sensor.
-        ring.isEnabled = GuideRing.isShown(stage: stage, ghostIsShown: guide.ghost != nil, isPlaced: guide.isPlaced)
+        // Task 116: never a circle round the sensor. Review m1: it marks the spot while the sensor stands elsewhere.
+        let ghostAway = guide.ghost.map { simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(spot.x, spot.z)) }
+        ring.isEnabled = GuideRing.isShown(stage: stage, ghostDistanceFromSpotMeters: ghostAway, isPlaced: guide.isPlaced)
         ring.position = spot + SIMD3(0, MonitorPlacementSpots.drawingLiftMeters + 0.002, 0)
         let diameter = GuideRing.diameter(distanceMeters: guide.distanceMeters ?? CO2GuideConstants.ringFarMeters)
         ring.scale = SIMD3(diameter, 1, diameter)
@@ -144,8 +150,10 @@ final class CO2GuideRenderer {
         ghostLook = nil
         madeWithExtra = nil
         stripShown = false
+        hiddenStripShown = false
         drawnRevision = -1
         drawnStart = -1
+        drawnOwnSpaceEnd = -1
         startedAt = nil
     }
 
@@ -174,18 +182,22 @@ final class CO2GuideRenderer {
 
     /// Review M1: on the real floor (`GuideFloor`), not the room model's. Review m1: the one entity and its material are
     /// kept; walking only replaces the mesh.
-    private func rebuildStrip(_ way: SensorSpotWay?, from start: Float, floorY: Float?, under root: Entity) {
+    private func rebuildStrip(_ way: SensorSpotWay?, from start: Float, ownSpaceEnd: Float, floorY: Float?, under root: Entity) {
         guard let way, let drawing = GuideRibbon.drawing(along: way.points, fromMeters: start, floorY: floorY),
               let mesh = Self.mesh(for: drawing) else {
             stripShown = false
+            hiddenStripShown = false
             chevrons?.isEnabled = false
             hiddenChevrons?.isEnabled = false
             return
         }
         stripShown = true
+        // Review S7: the faint copy only in the person's own space, never through a wall or past a doorway.
+        let hiddenMesh = GuideRibbon.drawing(along: way.points, fromMeters: start, toMeters: ownSpaceEnd, floorY: floorY).flatMap(Self.mesh(for:))
+        hiddenStripShown = hiddenMesh != nil
         if let chevrons, chevrons.parent === root, let hiddenChevrons, hiddenChevrons.parent === root {
             chevrons.model?.mesh = mesh
-            hiddenChevrons.model?.mesh = mesh
+            if let hiddenMesh { hiddenChevrons.model?.mesh = hiddenMesh }
             return
         }
         chevrons?.removeFromParent()
@@ -196,7 +208,7 @@ final class CO2GuideRenderer {
         root.addChild(entity)
         chevrons = entity
         // Task 116: the faint copy real things don't hide.
-        let hidden = ModelEntity(mesh: mesh, materials: [Self.chevronMaterial(texture, overRealThings: true)])
+        let hidden = ModelEntity(mesh: hiddenMesh ?? mesh, materials: [Self.chevronMaterial(texture, overRealThings: true)])
         hidden.name = Self.hiddenChevronsName
         root.addChild(hidden)
         hiddenChevrons = hidden
