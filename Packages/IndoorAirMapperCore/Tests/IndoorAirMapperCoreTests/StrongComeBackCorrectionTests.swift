@@ -178,7 +178,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
             ) {
                 if run.lines.last != proposal.recordLine { run.lines.append(proposal.recordLine) }
                 if let facing = run.attempt.considerTheAsk(
-                    wallsToSee: ComeBackCorrection.wallsToSee(proposal), mayStartAnAsk: run.askedAt == nil, at: time
+                    wallsToSee: ComeBackCorrection.wallsToSee(proposal), asksLeft: run.askedAt == nil ? 2 : 1, at: time
                 ) {
                     run.asked = ComeBackCorrection.wayTo(wallFacing: facing, heading: run.attempt.latestHeading)
                     run.askedAt = run.askedAt ?? time
@@ -442,13 +442,13 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         let correction = strongCorrection(alongX: 0.25)
         var noise = Noise(state: 8)
         var samples: [ScanAlignmentSample] = []
-        // In the corrected numbers: the face of the bookcase, moved by the wrong correction onto x = 5 (the smaller part
-        // of the view: the third review judges each wall by its median).
-        for _ in 0..<40 {
+        // In the corrected numbers: the face of the bookcase, moved by the wrong correction onto x = 5 (most of the view;
+        // the fourth review: the real wall's samples well behind it still vote against).
+        for _ in 0..<60 {
             samples.append(ScanAlignmentSample(position: SIMD3(5 + noise.normal(0.01), noise.uniform(0.4, 1.8), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
         }
         // The real wall above the bookcase, which the wrong correction moved 25 cm behind its place.
-        for _ in 0..<70 {
+        for _ in 0..<45 {
             samples.append(ScanAlignmentSample(position: SIMD3(5.25 + noise.normal(0.01), noise.uniform(1.9, 2.4), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
         }
         let vote = ComeBackCorrection.vote(samples: samples, correction: correction, samplesAreInTheCorrectedFrame: true, geometry: room)
