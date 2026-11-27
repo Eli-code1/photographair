@@ -102,7 +102,9 @@ struct ScanFlowView: View {
                         ScanCameraStart.showsSpinner(isCapturing: model.phase == .starting || model.phase == .capturing, captureHasStarted: model.captureHasStarted)
                     },
                     onCancel: { leave(model) },
-                    onFinish: { model.finish() }
+                    onFinish: { model.finish() },
+                    // Task 115: taps again and again where no outline is can bring up a vent there.
+                    onCameraTap: { point in highlights?.tapOffOutline(atGlobal: point) }
                 )
                 // Task 37: what the detection finds is outlined over RoomPlan's view; a tap marks it.
                 // Off by default (Settings > Diagnostics) until it is proven on the iPad that the

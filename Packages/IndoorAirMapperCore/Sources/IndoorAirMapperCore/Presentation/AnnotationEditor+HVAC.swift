@@ -143,7 +143,9 @@ extension AnnotationEditor {
                 estimated: true,
                 markedDuringScan: markedDuringScan ? true : nil,
                 // Bug hunt 7: which search found it, and the candidate.
-                detectedBy: VentDetectionRecord(source: candidate.source, boxSource: candidate.boxSource, candidateID: candidate.id)
+                detectedBy: VentDetectionRecord(
+                    source: candidate.source, boxSource: candidate.boxSource, candidateID: candidate.id, broughtUpByTaps: candidate.broughtUpByTaps
+                )
             )
             let hvac = HVACAnnotation(
                 type: type,

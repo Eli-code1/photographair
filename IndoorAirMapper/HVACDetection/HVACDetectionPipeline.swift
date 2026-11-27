@@ -73,9 +73,12 @@ final class HVACDetectionPipeline {
         /// Task b119: the candidates the person tapped during this scan. They are kept and offered
         /// whatever the rules for offering say (`HVACCandidateSelection.select(_:rules:marked:)`).
         var marked: Set<UUID> = []
+        /// Task 115: the candidates whose outline taps again and again on their spot brought up during a scan. Every
+        /// copy of them says so (`HVACBroughtUpByTaps`), in hvac-candidates.json and in a vent saved from one.
+        var broughtUpByTaps: Set<UUID> = []
 
         /// What the tracker and the file list, before the join with the saved vents.
-        var listed: [HVACCandidate] { carried + tracker.stableCandidates }
+        var listed: [HVACCandidate] { HVACBroughtUpByTaps.stamp(carried + tracker.stableCandidates, with: broughtUpByTaps) }
         /// Task 65: without the candidates of a vent that was confirmed or placed.
         var published: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, spots: ventSpots).kept }
         var joinedWithConfirmedVent: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, spots: ventSpots).joined }
@@ -85,7 +88,7 @@ final class HVACDetectionPipeline {
         var fileContents: HVACCandidateFileContents {
             HVACCandidateFileContents.make(
                 published: published,
-                notStable: tracker.candidates.filter { $0.status != .stable },
+                notStable: HVACBroughtUpByTaps.stamp(tracker.candidates.filter { $0.status != .stable }, with: broughtUpByTaps),
                 carriedUnshown: carriedUnshown,
                 rules: rules,
                 joinedWithConfirmedVent: joinedWithConfirmedVent,
