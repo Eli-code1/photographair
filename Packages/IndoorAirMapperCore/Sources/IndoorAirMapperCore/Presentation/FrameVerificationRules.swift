@@ -219,7 +219,21 @@ public struct FrameVerificationAttempt: Sendable {
     /// Review of task 114, should-fix 2: while a correction waits for its confirmation, when the first sample with a
     /// new view came since the last restart, and how much time restarts have given back so far.
     private var newEvidenceSince: TimeInterval?
-    private var timeGivenBack: TimeInterval = 0
+    /// How much time restarts have given back to the confirmation of the correction in all, and at the last restart.
+    public private(set) var timeGivenBack: TimeInterval = 0
+    public private(set) var lastTimeGivenBack: TimeInterval = 0
+    /// When the correction of this attempt was applied, nil without one.
+    public private(set) var correctionAppliedAt: TimeInterval?
+    /// Second review minor 4: when the confirmation last started over (the correction, or a restart that threw its
+    /// samples away). A pass needs `minimumSeconds` since then.
+    private var confirmationSamplesSince: TimeInterval?
+
+    /// For the "starts over" line while a correction waits: what the confirmation got back, empty otherwise.
+    public var restartNote: String {
+        guard pendingCorrection != nil, lastTimeGivenBack > 0 else { return "" }
+        let locale = Locale(identifier: "en_US_POSIX")
+        return String(format: ", the correction's check got %.1f s back (%.1f s in all)", locale: locale, lastTimeGivenBack, timeGivenBack)
+    }
 
     public init(at time: TimeInterval, stamp: FrameStamp) {
         self.stamp = stamp
@@ -309,9 +323,13 @@ public struct FrameVerificationAttempt: Sendable {
     /// sample to `time`, within what is left of one confirmation's time. Nothing without new evidence.
     private mutating func giveBackTheTimeOfTheEvidence(thrownAwayAt time: TimeInterval) -> TimeInterval {
         defer { newEvidenceSince = nil }
+        // A second restart in the same look (the steady run and the stamp) keeps what the first gave back for its line.
+        if confirmationSamplesSince != time { lastTimeGivenBack = 0 }
         guard !samples.isEmpty, let since = newEvidenceSince else { return 0 }
         let given = min(max(time - since, 0), max(FrameVerificationRules.timeLimitSeconds - timeGivenBack, 0))
         timeGivenBack += given
+        lastTimeGivenBack = given
+        confirmationSamplesSince = time
         return given
     }
 
@@ -386,6 +404,9 @@ public struct FrameVerificationAttempt: Sendable {
         if let now { stamp = now }
         newEvidenceSince = nil
         timeGivenBack = 0
+        lastTimeGivenBack = 0
+        correctionAppliedAt = time
+        confirmationSamplesSince = time
         corrections += 1
         pendingCorrection = correction
         viewsOfTheEstimate = views.map { view in
@@ -406,6 +427,9 @@ public struct FrameVerificationAttempt: Sendable {
     public mutating func correctionWasTakenBack(at time: TimeInterval) {
         newEvidenceSince = nil
         timeGivenBack = 0
+        lastTimeGivenBack = 0
+        correctionAppliedAt = nil
+        confirmationSamplesSince = nil
         pendingCorrection = nil
         viewsOfTheEstimate = []
         sampleViews = []
@@ -440,7 +464,10 @@ public struct FrameVerificationAttempt: Sendable {
         }
         let elapsed = time - startedAt
         if pendingCorrection != nil {
-            if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds {
+            // Second review minor 4 (the controller's decision): also 1.5 s since the confirmation last started over.
+            let sinceTheLastRestart = time - (confirmationSamplesSince ?? startedAt)
+            if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds,
+               sinceTheLastRestart >= FrameVerificationRules.minimumSeconds {
                 return .passed
             }
             // Task 114: restarts give back the time of their evidence (at most 10 s), the longest attempt ends it.

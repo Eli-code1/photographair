@@ -42,29 +42,36 @@ public struct FrameMarkerKeeper: Equatable, Sendable {
 
     // MARK: - Review of task 114, must-fix 1: the frames right after the app's own move
 
-    /// An `ARFrame` is a snapshot, and ARKit needs a few frames to apply a new world origin
-    /// (`WorldFrameConstants.secondsBetweenCorrections`). A frame captured up to this long after the app moved the
-    /// origin (a correction, a take-back, the self test's shift, the keeper's own put-back) may still show the marker
-    /// in the numbers of before, and a keeper reading it would make the move a second time. Before task 114 a new
-    /// marker came only after the same wait, so this is the protection the old marker gave.
-    public static let staleSecondsAfterAnOriginMove: TimeInterval = FrameVerificationRules.secondsUntilTheMarkerIsSetAnew
+    /// Frames up to this long after the app moved the origin are not read (`AppOriginMove`).
+    public static let staleSecondsAfterAnOriginMove: TimeInterval = AppOriginMove.settleSeconds
 
-    /// Whether the keeper may read the marker from a camera frame captured at `frameTime`. `originMovedAtFrameTime` is
-    /// the time of the newest frame when the app last moved the origin, nil when it hasn't.
+    /// Whether the keeper may read the marker from a camera frame captured at `frameTime` (`AppOriginMove.isSettled`).
     public static func isReadable(frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?) -> Bool {
-        guard let moved = originMovedAtFrameTime else { return true }
-        return frameTime > moved + staleSecondsAfterAnOriginMove
+        AppOriginMove.isSettled(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime)
     }
 
-    /// The reading a correction, a take-back or a shift goes from: nil when there is no marker, tracking doesn't allow
-    /// reading anchors, or the frame is from right after the app's own move. Then the keeper's own numbers stand in,
-    /// which are exact right after an app move.
+    /// Second review minor 5: what the keeper does with a camera frame, the one decision `ARSessionManager.checkWorldFrame`
+    /// and `markerReading` both take.
+    public enum Look: Equatable, Sendable {
+        /// Read the marker from it.
+        case read
+        /// Don't: tracking doesn't allow reading anchors, or the frame is from right after the app's own move. The
+        /// monitor counts it as time passing, and a correction, take-back or shift goes from the keeper's numbers.
+        case skip
+    }
+
+    public static func look(frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?, trackingAllowsReading: Bool) -> Look {
+        trackingAllowsReading && isReadable(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime) ? .read : .skip
+    }
+
+    /// The reading a correction, a take-back or a shift goes from: nil when there is no marker or the keeper's `look`
+    /// skips the frame. Then the keeper's own numbers stand in, which are exact right after an app move.
     public static func reading(
         of marker: simd_float4x4?, frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?, trackingAllowsReading: Bool
     ) -> simd_float4x4? {
-        guard let marker, trackingAllowsReading, isReadable(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime) else {
-            return nil
-        }
+        guard let marker,
+              look(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime, trackingAllowsReading: trackingAllowsReading) == .read
+        else { return nil }
         return marker
     }
 
@@ -124,20 +131,21 @@ public struct FrameMarkerKeeper: Equatable, Sendable {
         return (change, self, true)
     }
 
-    /// Review minor 3: the recorder line at a put-back of the keeper while a correction is in force, nil without one.
-    /// It says whether the marker read where it was before the correction (ARKit went back to its saved map and dropped
-    /// the origin the app set) or somewhere else (the map moved). Recorder only.
+    /// Review minor 3, and the second review's minor 1: the recorder line at a put-back of the keeper while a
+    /// correction is in force, nil without one. It gives how far the marker read from where it was before the
+    /// correction and from where the correction put it, and names the nearer case: ARKit dropped the corrected origin
+    /// (it went back to its own frame, as in build 99), or the map moved. Recorder only.
     public func putBackRecordLine(markerReads observed: simd_float4x4) -> String? {
-        guard let inForce, let off = WorldFrameDeviation.between(expected: inForce.markerBefore, observed: observed) else { return nil }
-        let state = inForce.isConfirmed ? "confirmed" : "not confirmed yet"
-        if off.isWithinStableTolerance {
-            return "keeper puts the corrected origin back (correction \(state)): the marker read where it was before the correction, "
-                + "so ARKit went back to its saved map"
-        }
+        guard let inForce, let toBefore = WorldFrameDeviation.between(expected: inForce.markerBefore, observed: observed),
+              let toCorrected = deviation(markerReads: observed) else { return nil }
         let locale = Locale(identifier: "en_US_POSIX")
-        return "keeper puts the corrected origin back (correction \(state)): the marker read "
-            + String(format: "%.3f m and %.2f degrees", locale: locale, off.positionMeters, off.yawDegrees)
-            + " from where it was before the correction, so the map moved"
+        func size(_ off: WorldFrameDeviation) -> String {
+            String(format: "%.3f m and %.2f degrees", locale: locale, off.positionMeters, off.yawDegrees)
+        }
+        let nearer = toBefore.positionMeters < toCorrected.positionMeters ? "so ARKit dropped the corrected origin" : "so the map moved"
+        return "keeper puts the corrected origin back (correction \(inForce.isConfirmed ? "confirmed" : "not confirmed yet")): "
+            + "the marker read \(size(toBefore)) from where it was before the correction and \(size(toCorrected)) "
+            + "from where the correction put it, \(nearer)"
     }
 
     /// The change that takes the correction in force back, and the keeper once the origin has moved: afterwards the
@@ -152,5 +160,30 @@ public struct FrameMarkerKeeper: Equatable, Sendable {
         next.expected = inForce.expectedBefore
         next.inForce = nil
         return (change, next)
+    }
+}
+
+/// Second review of task 114, minors 3 and 5: the one rule for camera frames right after the app moved the world origin
+/// (a correction, a take-back, the self test's shift, the keeper's own put-back).
+///
+/// Measured on the iPad: the camera pose shows a move of the origin in the next frame
+/// (`WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove`), and the depth sampler saw a lag of one frame at most.
+/// 0.2 s (12 frames at 60 a second, the old wait before a new marker) is a margin on that, not a measurement. Neither the
+/// keeper (`FrameMarkerKeeper.look`) nor the depth samples of a check (`mayTakeDepthSamples`) use such a frame, so no
+/// sample lands under the stamp of a frame it wasn't taken in, and the keeper never makes the app's move a second time.
+/// Too long only costs time: the keeper sees a drop of ARKit's up to 0.2 s later, and a check waits 0.2 s for samples.
+public enum AppOriginMove {
+    public static let settleSeconds: TimeInterval = FrameVerificationRules.secondsUntilTheMarkerIsSetAnew
+
+    /// `originMovedAtFrameTime` is the time of the newest camera frame when the app last moved the origin, nil when it
+    /// hasn't. The frame of the move itself never counts.
+    public static func isSettled(frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?) -> Bool {
+        guard let moved = originMovedAtFrameTime else { return true }
+        return frameTime > moved + settleSeconds
+    }
+
+    /// Whether the depth sampler may take samples from a frame captured at `frameTime`.
+    public static func mayTakeDepthSamples(frameTime: TimeInterval, originMovedAtFrameTime: TimeInterval?) -> Bool {
+        isSettled(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime)
     }
 }
