@@ -227,6 +227,15 @@ public struct FrameVerificationAttempt: Sendable {
     /// Second review minor 4: when the confirmation last started over (the correction, or a restart that threw its
     /// samples away). A pass needs `minimumSeconds` since then.
     private var confirmationSamplesSince: TimeInterval?
+    /// Task 118: the pending correction's own evidence is strong (`ComeBackCorrection.evidence`), so every view counts
+    /// for it, and only samples that clearly disagree (`CorrectionVote`) take it back.
+    public private(set) var pendingCorrectionIsStrong = false
+    /// Task 118: a strong correction whose strict check didn't pass in its time, and that nothing disagreed with: the
+    /// check goes on as the check of the corrected frame by the ordinary rule.
+    public private(set) var strongCorrectionIsPastItsTime = false
+    /// Task 118: a strong correction that was taken back and said the frame is more than 3 cm off. The frame as it was
+    /// doesn't pass while samples don't show the correction was wrong (`holdsBackAPass`).
+    public private(set) var heldBackBy: FrameCorrection?
 
     /// For the "starts over" line while a correction waits: what the confirmation got back, empty otherwise.
     public var restartNote: String {
@@ -336,7 +345,7 @@ public struct FrameVerificationAttempt: Sendable {
     /// Before a correction every view counts. After it, only a view that is turned away from
     /// every view of the estimate.
     private func isNewEvidence(_ batch: DepthSampleBatch) -> Bool {
-        guard pendingCorrection != nil else { return true }
+        guard pendingCorrection != nil, !pendingCorrectionIsStrong else { return true }
         guard let heading = batch.heading else { return false }
         let limit = cos(FrameVerificationRules.turnBeforeCheckingACorrectionDegrees * .pi / 180)
         // At the limit itself the view counts, give or take the rounding of the numbers.
@@ -346,7 +355,36 @@ public struct FrameVerificationAttempt: Sendable {
     /// The rule for the samples kept now. `scan` is the result of the scan's own check: after a
     /// correction the strict rule is compared with it (task 110, fault 4).
     public func rule(basedOn rule: ScanAlignmentRule, scan: ScanAlignmentResult? = nil) -> ScanAlignmentRule {
-        pendingCorrection == nil ? rule : .afterACorrection(after: scan)
+        pendingCorrection == nil || strongCorrectionIsPastItsTime ? rule : .afterACorrection(after: scan)
+    }
+
+    /// Task 118: the correction the samples are compared with (`ComeBackCorrection.vote`), and whether they are in its
+    /// frame: a strong pending correction, or a strong one that was taken back and holds back a pass. Nil otherwise.
+    public var correctionToVoteOn: (correction: FrameCorrection, samplesAreInTheCorrectedFrame: Bool)? {
+        if let pendingCorrection, pendingCorrectionIsStrong { return (pendingCorrection, true) }
+        if let heldBackBy, pendingCorrection == nil { return (heldBackBy, false) }
+        return nil
+    }
+
+    /// Task 118: true while a pass of the frame as it was is held back, because a strong correction that was taken
+    /// back says it is more than 3 cm off and the samples since don't clearly say the correction was wrong.
+    public func holdsBackAPass(vote: CorrectionVote?) -> Bool {
+        heldBackBy != nil && pendingCorrection == nil && vote?.verdict != .againstTheCorrection
+    }
+
+    /// Task 118: a strong correction whose strict check hasn't passed in its time (10 s and what restarts gave back, or
+    /// the longest attempt) and that nothing disagreed with is not taken back for its time: from now on the check is the
+    /// check of the corrected frame by the ordinary rule, with its full time, as after a take-back. True once, when
+    /// that happens.
+    public mutating func strongCorrectionGoesOnPastItsTime(at time: TimeInterval) -> Bool {
+        guard pendingCorrection != nil, pendingCorrectionIsStrong, !strongCorrectionIsPastItsTime else { return false }
+        let isOver = time - startedAt >= FrameVerificationRules.timeLimitSeconds
+            || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
+        guard isOver else { return false }
+        strongCorrectionIsPastItsTime = true
+        startedAt = time
+        longestFrom = time
+        return true
     }
 
     /// What the app needs to see next, for the text on screen.
@@ -389,19 +427,30 @@ public struct FrameVerificationAttempt: Sendable {
     ///
     /// Task 114: `stamp` is the frame after the correction's own move of the origin, so the first samples in it are no
     /// restart (the log said "starts over" right after every correction). Nil keeps the stamp of before.
-    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval, stamp now: FrameStamp? = nil) {
+    ///
+    /// Task 118: `keptOnItsOwnEvidence` is true when the correction's own evidence is strong: every view counts for its
+    /// check, and only samples that clearly disagree take it back.
+    public mutating func correctionWasApplied(
+        _ correction: FrameCorrection, at time: TimeInterval, stamp now: FrameStamp? = nil, keptOnItsOwnEvidence: Bool = false
+    ) {
         let used = correction.usedSampleIndices.filter { sampleViews.indices.contains($0) }
         let views = used.isEmpty ? sampleViews : used.map { sampleViews[$0] }
-        correctionWasApplied(correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time, stamp: now)
+        correctionWasApplied(
+            correction, estimatedFromViews: Self.distinct(views.compactMap { $0 }), at: time, stamp: now, keptOnItsOwnEvidence: keptOnItsOwnEvidence
+        )
     }
 
     /// The same for a correction estimated from samples the attempt doesn't hold (the come back's
     /// settle, `ComeBackCorrection`): `views` are the ways the camera looked for them, in the frame
     /// of before the correction.
     public mutating func correctionWasApplied(
-        _ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval, stamp now: FrameStamp? = nil
+        _ correction: FrameCorrection, estimatedFromViews views: [SIMD3<Float>], at time: TimeInterval, stamp now: FrameStamp? = nil,
+        keptOnItsOwnEvidence: Bool = false
     ) {
         if let now { stamp = now }
+        pendingCorrectionIsStrong = keptOnItsOwnEvidence
+        strongCorrectionIsPastItsTime = false
+        heldBackBy = nil
         newEvidenceSince = nil
         timeGivenBack = 0
         lastTimeGivenBack = 0
@@ -424,7 +473,15 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 110: a come back's correction that was not confirmed in its time was taken back, and
     /// the check goes on as the check of the frame as it was, with its full time: its 10 s and the
     /// longest attempt both count from now. No second correction in this attempt.
+    ///
+    /// Task 118: a strong correction that said the frame is more than 3 cm off holds back a pass of the frame as it was
+    /// (`holdsBackAPass`).
     public mutating func correctionWasTakenBack(at time: TimeInterval) {
+        if let pendingCorrection, pendingCorrectionIsStrong, ComeBackCorrection.saysTheFrameIsOff(pendingCorrection) {
+            heldBackBy = pendingCorrection
+        }
+        pendingCorrectionIsStrong = false
+        strongCorrectionIsPastItsTime = false
         newEvidenceSince = nil
         timeGivenBack = 0
         lastTimeGivenBack = 0
@@ -458,7 +515,14 @@ public struct FrameVerificationAttempt: Sendable {
 
     /// How the attempt ends at `time` with `result` for its samples, nil while it goes on.
     /// Task 108: while the pose still settles (`poseSettled` false) nothing is decided, only the longest attempt ends.
-    public func outcome(of result: ScanAlignmentResult, at time: TimeInterval, poseSettled: Bool = true) -> FrameVerificationOutcome? {
+    ///
+    /// Task 118: `vote` is what the samples say about `correctionToVoteOn` (`ComeBackCorrection.vote`), nil without one.
+    /// A strong pending correction is taken back as soon as the samples clearly disagree, passes by the strict rule on
+    /// any view, and past its time (`strongCorrectionGoesOnPastItsTime`) by the ordinary rule. A pass of the frame as
+    /// it was waits while `holdsBackAPass`.
+    public func outcome(
+        of result: ScanAlignmentResult, at time: TimeInterval, poseSettled: Bool = true, vote: CorrectionVote? = nil
+    ) -> FrameVerificationOutcome? {
         guard poseSettled else {
             return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }
@@ -466,6 +530,20 @@ public struct FrameVerificationAttempt: Sendable {
         if pendingCorrection != nil {
             // Second review minor 4 (the controller's decision): also 1.5 s since the confirmation last started over.
             let sinceTheLastRestart = time - (confirmationSamplesSince ?? startedAt)
+            if pendingCorrectionIsStrong {
+                let hasLookedLongEnough = !samples.isEmpty && sinceTheLastRestart >= FrameVerificationRules.minimumSeconds
+                if hasLookedLongEnough, vote?.verdict == .againstTheCorrection {
+                    return .correctionTakenBack
+                }
+                if strongCorrectionIsPastItsTime {
+                    return ordinaryOutcome(of: result, at: time, elapsed: elapsed)
+                }
+                if result.verdict == .aligned, hasLookedLongEnough, elapsed >= FrameVerificationRules.minimumSeconds {
+                    return .passed
+                }
+                // Its time ends in `strongCorrectionGoesOnPastItsTime`, never in a take-back.
+                return nil
+            }
             if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds,
                sinceTheLastRestart >= FrameVerificationRules.minimumSeconds {
                 return .passed
@@ -475,6 +553,17 @@ public struct FrameVerificationAttempt: Sendable {
                 || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
             return isOver ? .correctionTakenBack : nil
         }
+        if holdsBackAPass(vote: vote), FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) == .passed {
+            // Task 118: no pass of the frame as it was; it fails at its time like a check that didn't pass.
+            guard elapsed >= FrameVerificationRules.timeLimitSeconds else {
+                return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
+            }
+            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: framesWithDepth, result: result)
+        }
+        return ordinaryOutcome(of: result, at: time, elapsed: elapsed)
+    }
+
+    private func ordinaryOutcome(of result: ScanAlignmentResult, at time: TimeInterval, elapsed: TimeInterval) -> FrameVerificationOutcome? {
         let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {
         case .passed, .failed:

@@ -66,6 +66,8 @@ public struct FrameCorrection: Equatable, Sendable {
     /// (`FrameVerificationAttempt`). Empty when not known: then every view of the kept samples is
     /// the estimate's.
     public var usedSampleIndices: [Int] = []
+    /// Task 118: how many of the matched wall samples each direction of walls had, most first. Empty when not known.
+    public var wallSamplesPerDirection: [Int] = []
 
     public var movedMeters: Float {
         simd_length(shift)
@@ -548,7 +550,8 @@ public enum FrameCorrectionEstimator {
             matchedWallSamples: matches.count,
             residualMeters: distances[distances.count / 2],
             shareWithinResidualLimit: share,
-            usedSampleIndices: matches.filter { abs($0.distance) <= limit }.map { indices[$0.offset] }
+            usedSampleIndices: matches.filter { abs($0.distance) <= limit }.map { indices[$0.offset] },
+            wallSamplesPerDirection: axes.map(\.all).sorted(by: >)
         ))
     }
 }
