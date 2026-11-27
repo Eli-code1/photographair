@@ -49,14 +49,23 @@ struct ProjectDetailView: View {
                 Section {
                     // Build 79 (status audit row 12): what was typed, as stacked lines at the top like a
                     // Calendar event's header: no labels, no values pushed to the right, no row.
+                    // Task 123 (the owner, 2026-11-27): every day the project was worked on, "November 24-27, 2026",
+                    // which VoiceOver reads as "November 24 to 27, 2026".
+                    let days = ProjectWorkedDays.project(project, rooms: rooms.map(\.workedDays))
                     let lines = ProjectScreenText.summaryLines(
                         site: project.site,
                         investigator: project.investigator,
-                        date: project.date.formatted(.dateTime.year().month(.wide).day())
+                        date: ProjectWorkedDays.text(days)
+                    )
+                    let spokenLines = ProjectScreenText.summaryLines(
+                        site: project.site,
+                        investigator: project.investigator,
+                        date: ProjectWorkedDays.spokenText(days)
                     )
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             Text(line)
+                                .accessibilityLabel(spokenLines.indices.contains(index) ? spokenLines[index] : line)
                                 .font(index == 0 && lines.count > 1 ? .title3.weight(.semibold) : .body)
                                 .foregroundStyle(index == 0 && lines.count > 1 ? Color.primary : Color.secondary)
                         }

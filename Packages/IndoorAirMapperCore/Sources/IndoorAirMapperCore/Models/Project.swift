@@ -61,12 +61,15 @@ public struct ProjectSummary: Identifiable, Equatable, Sendable {
     public var roomCount: Int
     public var samplerCount: Int
     public var hvacCount: Int
+    /// Task 123: the days the project was worked on (`ProjectWorkedDays`). Its own date alone when not given.
+    public var workedDays: WorkedDays
     public var id: UUID { project.id }
 
-    public init(project: Project, roomCount: Int, samplerCount: Int, hvacCount: Int) {
+    public init(project: Project, roomCount: Int, samplerCount: Int, hvacCount: Int, workedDays: WorkedDays? = nil) {
         self.project = project
         self.roomCount = roomCount
         self.samplerCount = samplerCount
         self.hvacCount = hvacCount
+        self.workedDays = workedDays ?? ProjectWorkedDays.project(project, rooms: [])
     }
 }

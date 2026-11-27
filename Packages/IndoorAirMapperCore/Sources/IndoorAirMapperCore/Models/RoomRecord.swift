@@ -85,12 +85,15 @@ public struct RoomSummary: Identifiable, Equatable, Sendable {
     public var samplerCount: Int
     public var hvacCount: Int
     public var photoCount: Int
+    /// Task 123: the days the room was worked on (`ProjectWorkedDays.room`). From room.json alone when not given.
+    public var workedDays: WorkedDays
     public var id: UUID { room.id }
 
-    public init(room: RoomRecord, samplerCount: Int, hvacCount: Int, photoCount: Int) {
+    public init(room: RoomRecord, samplerCount: Int, hvacCount: Int, photoCount: Int, workedDays: WorkedDays? = nil) {
         self.room = room
         self.samplerCount = samplerCount
         self.hvacCount = hvacCount
         self.photoCount = photoCount
+        self.workedDays = workedDays ?? ProjectWorkedDays.room(room)
     }
 }

@@ -45,6 +45,41 @@ final class DesignEProjectsUITests: XCTestCase {
         shot("projects-which-ipads", of: app)
     }
 
+    /// Task 123 (the owner, 2026-11-27): a project worked on over several days shows them all, on the projects list and
+    /// on the project screen. The demo's typed date is 3 days back and its room is from today, so VoiceOver reads
+    /// "<month> <day> to <day>, <year>" and never a long dash.
+    func testAProjectWorkedOnOverSeveralDaysShowsThemAll() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedProjectDateDaysEarlier"]
+        app.launch()
+        let today = Date()
+        let earlier = Calendar.current.date(byAdding: .day, value: -3, to: today)!
+        let english = Locale(identifier: "en_US")
+        let year = today.formatted(Date.FormatStyle(locale: english).year())
+        let thisMonth = today.formatted(Date.FormatStyle(locale: english).month(.wide))
+        let firstMonth = earlier.formatted(Date.FormatStyle(locale: english).month(.wide))
+        let firstDay = earlier.formatted(Date.FormatStyle(locale: english).day())
+        let lastDay = today.formatted(Date.FormatStyle(locale: english).day())
+        let firstYear = earlier.formatted(Date.FormatStyle(locale: english).year())
+        let start = firstYear == year ? "\(firstMonth) \(firstDay) to " : "\(firstMonth) \(firstDay), \(firstYear) to "
+
+        func check(_ label: String, where place: String) {
+            XCTAssertTrue(label.contains(start), "\(place): \(label)")
+            XCTAssertTrue(label.contains(lastDay) && label.contains(year) && label.contains(thisMonth), "\(place): \(label)")
+            XCTAssertFalse(label.contains("\u{2014}") || label.contains("\u{2013}"), "\(place): a long dash in \(label)")
+        }
+
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        check(card.label, where: "the projects list")
+        shot("projects-days", of: app)
+        card.tap()
+        let summary = element("project.summary", in: app)
+        XCTAssertTrue(summary.waitUntilExists(timeout: 5))
+        check(summary.label, where: "the project screen")
+        shot("project-days", of: app)
+    }
+
     /// The owner, 2026-11-02: the date on New Project looked a different font and out of place.
     func testTheNewProjectFormShowsItsDate() {
         let app = launch()
@@ -73,8 +108,8 @@ final class DesignEProjectsUITests: XCTestCase {
         export.tap()
         XCTAssertTrue(app.navigationBars["Export"].waitUntilExists(timeout: 5))
         for text in ["Project Files", "3D Models Only", "3D Models With Samplers and Vents",
-                     "Everything, as one ZIP file for the researchers", "One .usdz file per room, the room only",
-                     "One .usdz file per room, with what was placed"] {
+                     "Everything as one ZIP file", "One model file for each room",
+                     "One .usdz file for each room, with samplers and vents included"] {
             XCTAssertTrue(app.staticTexts[text].exists, "missing \(text)")
         }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Demo Classroom: '")).firstMatch.exists, "the summary names the project")

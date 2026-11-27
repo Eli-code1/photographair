@@ -63,7 +63,8 @@ public actor InMemoryProjectStore: ProjectStoring {
                     project: project,
                     roomCount: states.count,
                     samplerCount: states.reduce(0) { $0 + ($1.annotations?.samplers.count ?? 0) },
-                    hvacCount: states.reduce(0) { $0 + ($1.annotations?.hvac.count ?? 0) }
+                    hvacCount: states.reduce(0) { $0 + ($1.annotations?.hvac.count ?? 0) },
+                    workedDays: ProjectWorkedDays.project(project, rooms: states.map(Self.workedDays))
                 )
             }
     }
@@ -119,9 +120,15 @@ public actor InMemoryProjectStore: ProjectStoring {
                 room: state.record,
                 samplerCount: state.annotations?.samplers.count ?? 0,
                 hvacCount: state.annotations?.hvac.count ?? 0,
-                photoCount: state.annotations?.photos.count ?? 0
+                photoCount: state.annotations?.photos.count ?? 0,
+                workedDays: Self.workedDays(of: state)
             )
         }
+    }
+
+    /// Task 123: as on disk, without CO2 readings, which this store has no folder for.
+    private static func workedDays(of state: RoomState) -> WorkedDays {
+        ProjectWorkedDays.room(state.record, annotations: state.annotations, openingLog: state.openingStateLog)
     }
 
     public func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord {
