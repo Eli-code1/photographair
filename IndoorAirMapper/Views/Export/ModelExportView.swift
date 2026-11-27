@@ -86,7 +86,8 @@ struct ModelExportView: View {
         }
     }
 
-    private static func service(for environment: AppEnvironment, kind: ModelExportKind) -> any RoomModelExporting {
+    /// Internal, not private: the app tests run the very service this screen picks (task 124).
+    static func service(for environment: AppEnvironment, kind: ModelExportKind) -> any RoomModelExporting {
         switch kind {
         case .roomOnly:
             #if DEBUG
