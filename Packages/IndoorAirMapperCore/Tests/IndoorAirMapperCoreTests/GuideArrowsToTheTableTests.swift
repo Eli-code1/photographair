@@ -109,8 +109,11 @@ final class GuideArrowsToTheTableTests: XCTestCase {
         let trail = GuideChevronTrail(points: bentWay, floorY: 0.01)
         for chevron in trail.chevrons(fromMeters: 0, toMeters: trail.totalMeters, atSeconds: 0.37) {
             XCTAssertEqual(chevron.center.y, 0.01 + GuideRibbon.liftMeters, accuracy: 1e-5, "on the real floor")
-            let onTheWay = trail.points.map { simd_distance(SIMD2($0.x, $0.z), SIMD2(chevron.center.x, chevron.center.z)) }.min() ?? .infinity
-            XCTAssertLessThan(onTheWay, 0.08, "on the rounded way")
+            let flat = SIMD2(chevron.center.x, chevron.center.z)
+            let onTheWay = zip(trail.points, trail.points.dropFirst()).map { a, b in
+                SensorSpotGuide.distance(flat, toSegment: (SIMD2(a.x, a.z), SIMD2(b.x, b.z)))
+            }.min() ?? .infinity
+            XCTAssertLessThan(onTheWay, 0.005, "on the rounded way")
             let ahead = trail.place(at: min(chevron.alongMeters + 0.02, trail.totalMeters))!.point
             let behind = trail.place(at: max(chevron.alongMeters - 0.02, 0))!.point
             let tangent = simd_normalize(SIMD3(ahead.x - behind.x, 0, ahead.z - behind.z))
@@ -165,7 +168,7 @@ final class GuideArrowsToTheTableTests: XCTestCase {
         var log = GuideStripLog()
         let shown = GuideStrip.state(routeMeters: 1.62, progressMeters: 0, ownSpaceEndMeters: 1.0, stage: .far, hasSpot: true, isPlaced: false)
         let line = log.line(for: shown, now: 0)
-        XCTAssertEqual(line, "co2 guide strip drawn start=0.40 end=1.62 ofRoute=1.62 faintTo=1.00 opacity=0.90 hiddenBecause=none")
+        XCTAssertEqual(line, "co2 guide strip drawn start=0.25 end=1.62 ofRoute=1.62 faintTo=1.00 opacity=0.90 hiddenBecause=none")
         XCTAssertNil(log.line(for: shown, now: 0.1), "nothing changed")
         var moved = shown
         moved.startMeters += 0.1
@@ -275,7 +278,8 @@ final class GuideArrowsToTheTableTests: XCTestCase {
         XCTAssertEqual(timing.update(nil, now: 1.8)?.kind, .toTheArrows, "held again")
         XCTAssertNil(timing.update(nil, now: 0.66 + 2 * CO2GuideTurnCue.holdSeconds + 0.01), "then gone")
         XCTAssertNil(timing.update(cue(.toTheSpot), now: 2.7))
-        XCTAssertNil(timing.update(cue(.toTheSpot), now: 3.3 - 0.01), "and not back within a second of going")
+        XCTAssertNil(timing.update(cue(.toTheSpot), now: 3.4), "the usual wait has passed, but not a second since it went")
+        XCTAssertEqual(timing.update(cue(.toTheSpot), now: 3.7)?.kind, .toTheSpot)
     }
 
     func testWhileShownTheBigArrowStillFollowsTheTurnAtOnce() {

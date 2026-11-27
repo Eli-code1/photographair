@@ -78,17 +78,23 @@ public struct GuideChevronTrail: Equatable, Sendable {
         guard end > start else { return [] }
         let period = GuideRibbon.periodMeters, half = Self.lengthMeters / 2
         let phase = Self.phaseMeters(atSeconds: seconds)
-        // Build 100: the scrolling picture, cut where the strip starts and ends.
+        // Only chevrons that lie wholly between the start and the end, each faded as a whole near them (build 100
+        // scrolled one picture along the strip, so a chevron sliding past an end was sliced).
         var made: [Chevron] = []
-        var k = ((start - phase - half) / period).rounded(.down)
+        var k = ((start - phase) / period).rounded(.down)
         while true {
             let middle = phase + k * period + half
             k += 1
-            if middle - half >= end { break }
-            let from = max(start, middle - half), to = min(end, middle + half)
-            guard to > from, let place = place(at: middle) else { continue }
+            let from = middle - half, to = middle + half
+            if to > end + 1e-5 { break }
+            guard from >= start - 1e-5, let place = place(at: middle) else { continue }
+            let room = min(from - start, end - to)
+            let share = min(max(room / Self.fadeMeters, 0), 1)
+            // Smooth at both ends of the fade.
+            let opacity = share * share * (3 - 2 * share)
+            guard opacity > 0.001 else { continue }
             made.append(Chevron(center: place.point + SIMD3(0, GuideRibbon.liftMeters, 0), heading: place.heading,
-                                alongMeters: middle, fromMeters: from, toMeters: to, opacity: 1))
+                                alongMeters: middle, fromMeters: from, toMeters: to, opacity: opacity))
         }
         return made
     }
@@ -96,7 +102,8 @@ public struct GuideChevronTrail: Equatable, Sendable {
     /// The drawn start after `elapsed` seconds, following `target` from `shown` at most `startFollowMetersPerSecond`
     /// (back toward the person at once: a new way, or a step back).
     public static func followedStart(shown: Float?, target: Float, elapsed: TimeInterval) -> Float {
-        target
+        guard let shown, shown.isFinite, target.isFinite, target > shown, elapsed.isFinite, elapsed >= 0 else { return target }
+        return min(target, shown + startFollowMetersPerSecond * Float(elapsed))
     }
 }
 
@@ -119,8 +126,6 @@ public struct GuideStrip: Equatable, Sendable {
     /// The main strip's opacity (real things hide it) and its faint copy's (real things don't).
     public static let opacity: Float = 0.9
     public static let faintOpacity: Float = 0.3
-    /// Build 100: up close the strip faded to this.
-    static let closeOpacity: Float = 0.25
 
     /// Along the rounded way the strip is drawn on (`GuideChevronTrail`).
     public var startMeters: Float
@@ -160,17 +165,19 @@ public struct GuideStrip: Equatable, Sendable {
         guard !isPlaced else { return hidden(.placed) }
         guard let total = routeMeters, total.isFinite, total > 0 else { return hidden(.noRoute) }
         let start = GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: total)
-        guard total - start > 0.01 else {
+        // Task 119: hidden only once not one whole chevron is left ahead (build 100 kept a sliver of one).
+        guard total - start >= GuideChevronTrail.lengthMeters else {
             var made = hidden(.reachedTheEnd)
             made.startMeters = start
             made.endMeters = total
             return made
         }
-        // Build 100: faint up close, and no faint copy there.
-        let isClose = stage != .far
-        let faintEnd = isClose ? start : min(max(ownSpaceEndMeters, start), total)
+        // Task 119: the same in every phase (build 100 faded it to a quarter and dropped the faint copy from 1.6 m, so
+        // the arrows near the table all but went). `stage`, the guide's phase, changes nothing drawn.
+        _ = stage
+        let faintEnd = min(max(ownSpaceEndMeters, start), total)
         return GuideStrip(startMeters: start, endMeters: total, faintEndMeters: faintEnd, routeMeters: total,
-                          opacity: isClose ? closeOpacity : opacity, faintOpacity: isClose ? 0 : faintOpacity, hiddenBecause: nil)
+                          opacity: opacity, faintOpacity: faintOpacity, hiddenBecause: nil)
     }
 
     /// The length drawn.

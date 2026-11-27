@@ -156,6 +156,8 @@ public struct SensorSpotGuide: Sendable {
     private let doorways: [(SIMD2<Float>, SIMD2<Float>)]
     /// The spot's table seen from above; nil for a spot on the floor or with no table known.
     private let targetTop: Footprint?
+    /// Task 119: the furniture a person walks round, except the spot's table.
+    private let otherFootprints: [Footprint]
 
     /// Nil without a scan, a floor height, or walls. `targetObjectID` is the spot's table: the way ends
     /// `endBeforeTopMeters` before its nearest edge.
@@ -186,6 +188,7 @@ public struct SensorSpotGuide: Sendable {
         rows = max(1, Int(((high.y - low.y) / cell).rounded(.up)) + 2)
 
         let obstacles = Self.footprints(in: geometry, floorY: floorY)
+        otherFootprints = Self.footprints(in: geometry, floorY: floorY, except: targetObjectID)
         let floorRectangles = floors.map(FloorRectangle.init)
         var open = [Bool](repeating: false, count: columns * rows)
         var room = [Float](repeating: .infinity, count: columns * rows)
@@ -276,7 +279,36 @@ public struct SensorSpotGuide: Sendable {
     /// spot's table (`stripEndBeforeTopMeters`), or toward a spot on the floor, so the arrows reach the table instead
     /// of stopping 0.35 m short. The way itself (kept, measured for leaving it) is unchanged.
     public func stripPoints(for way: SensorSpotWay) -> [SIMD3<Float>] {
-        way.points
+        guard let last = way.points.last, SpatialMath.isFinite(last) else { return way.points }
+        let end = SIMD2(last.x, last.z)
+        // Toward the nearest point of the spot's table, to `stripEndBeforeTopMeters` before its edge; with no table,
+        // toward the spot, to `stripEndBeforeFloorSpotMeters` from it.
+        let aim: SIMD2<Float>
+        let keep: Float
+        if let targetTop {
+            aim = targetTop.closestPoint(to: end)
+            keep = SensorSpotGuideConstants.stripEndBeforeTopMeters
+        } else {
+            aim = SIMD2(target.x, target.z)
+            keep = SensorSpotGuideConstants.stripEndBeforeFloorSpotMeters
+        }
+        let gap = simd_distance(end, aim)
+        guard gap > keep + 0.02 else { return way.points }
+        let direction = (aim - end) / gap
+        let wanted = gap - keep
+        // As far as the floor is clear: other furniture `stripStepFurnitureMeters` away, no wall crossed.
+        let step: Float = 0.01
+        var reached: Float = 0
+        while reached < wanted - 1e-5 {
+            let next = min(reached + step, wanted)
+            let point = end + direction * next
+            if otherFootprints.contains(where: { $0.distance(to: point) < SensorSpotGuideConstants.stripStepFurnitureMeters })
+                || wallPieces.contains(where: { Self.segmentsCross(end, point, $0.0, $0.1) }) { break }
+            reached = next
+        }
+        guard reached > 0.02 else { return way.points }
+        let point = end + direction * reached
+        return way.points + [SIMD3(point.x, last.y, point.y)]
     }
 
     /// Task 116: the way still leads through free floor on this plan (at the tight clearance, its first point may lie
@@ -594,12 +626,21 @@ public struct SensorSpotGuide: Sendable {
             let local = SIMD2(abs(simd_dot(offset, axisX)), abs(simd_dot(offset, axisZ)))
             return simd_length(simd_max(local - half, SIMD2(repeating: 0)))
         }
+
+        /// Task 119: the footprint's point nearest `point` (itself when inside).
+        func closestPoint(to point: SIMD2<Float>) -> SIMD2<Float> {
+            let offset = point - center
+            let x = min(max(simd_dot(offset, axisX), -half.x), half.x)
+            let z = min(max(simd_dot(offset, axisZ), -half.y), half.y)
+            return center + axisX * x + axisZ * z
+        }
     }
 
     /// What a person walks around: furniture standing on the floor, not a step or mat walked over, nor a cabinet
     /// high on a wall walked under.
-    static func footprints(in geometry: RoomGeometry, floorY: Float) -> [Footprint] {
+    static func footprints(in geometry: RoomGeometry, floorY: Float, except excluded: UUID? = nil) -> [Footprint] {
         geometry.objects.compactMap { object in
+            guard object.id != excluded else { return nil }
             let size = simd_abs(object.dimensions.simd)
             let bottom = object.transform.position.y - size.y / 2
             guard SpatialMath.isFinite(size), size.x > 0, size.z > 0,

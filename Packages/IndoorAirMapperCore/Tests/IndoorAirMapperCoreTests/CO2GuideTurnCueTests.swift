@@ -59,14 +59,17 @@ final class CO2GuideTurnCueTests: XCTestCase {
 
     // MARK: - When it shows
 
-    func testItWaitsAMomentBeforeShowingAndGoesAtOnce() throws {
+    func testItWaitsAMomentBeforeShowingAndGoesAfterItsHold() throws {
         let cue = try XCTUnwrap(CO2GuideTurnCue.cue(camera: camera(at: SIMD3(0, 1.0, -2)), strip: stripBehind, spot: spotBehind, isClose: false))
         var timing = CO2GuideTurnCueTiming()
         XCTAssertNil(timing.update(cue, now: 0), "a sweep of the iPad past the arrows shows nothing")
         XCTAssertNil(timing.update(cue, now: CO2GuideTurnCue.appearAfterSeconds / 2))
         XCTAssertEqual(timing.update(cue, now: CO2GuideTurnCue.appearAfterSeconds + 0.01), cue)
-        XCTAssertNil(timing.update(nil, now: CO2GuideTurnCue.appearAfterSeconds + 0.05), "the arrows came into view: gone at once")
-        XCTAssertNil(timing.update(cue, now: CO2GuideTurnCue.appearAfterSeconds + 0.1), "and it waits again")
+        // Task 119: it stays a moment (`holdSeconds`) so it never flicks on and off at the arrows' edge, then goes.
+        XCTAssertEqual(timing.update(nil, now: CO2GuideTurnCue.appearAfterSeconds + 0.05), cue, "held")
+        let gone = CO2GuideTurnCue.appearAfterSeconds + 0.01 + CO2GuideTurnCue.holdSeconds
+        XCTAssertNil(timing.update(nil, now: gone), "the arrows came into view: gone after the hold")
+        XCTAssertNil(timing.update(cue, now: gone + 0.1), "and it waits again")
         // While shown, a turn of the iPad moves it at once.
         _ = timing.update(cue, now: 10)
         XCTAssertNotNil(timing.update(cue, now: 11))

@@ -62,7 +62,7 @@ public enum CO2GuideTurnCue {
 
     /// Task 119: the big arrow leads to the spot rather than the arrows (the `isClose` of `cue`).
     public static func leadsToTheSpot(stripMeters: Float) -> Bool {
-        !(stripMeters > 0)
+        !(stripMeters >= arrowsLeadMeters)
     }
 
     /// Second review S3: with a turn shown, "behind" reaches this much past the 30 degree cone.
@@ -167,25 +167,41 @@ public enum CO2GuideTurnCue {
     }
 }
 
-/// When the big arrow shows: after `appearAfterSeconds` with a cue every look, at once while it is shown (it follows the
-/// iPad's turn), and gone the moment there is no cue.
+/// When the big arrow shows: after `appearAfterSeconds` with a cue every look; while shown it follows the iPad's turn
+/// at once. Task 119: what it shows (which kind, or nothing) changes at most once every `holdSeconds`, so it never
+/// flicks between "the arrows" and "the spot" or on and off as the iPad sweeps past the arrows' edge; held, it stays
+/// as last shown.
 public struct CO2GuideTurnCueTiming: Equatable, Sendable {
     private var since: TimeInterval?
-    private var isShown = false
+    private var shown: CO2GuideTurnCue.Cue?
+    private var changedAt: TimeInterval = -.infinity
 
     public init() {}
 
     public mutating func update(_ cue: CO2GuideTurnCue.Cue?, now: TimeInterval) -> CO2GuideTurnCue.Cue? {
+        let canChange = now - changedAt >= CO2GuideTurnCue.holdSeconds - 1e-9
+        if let current = shown {
+            guard let cue else {
+                guard canChange else { return current }
+                shown = nil
+                since = nil
+                changedAt = now
+                return nil
+            }
+            guard cue.kind == current.kind || canChange else { return current }
+            if cue.kind != current.kind { changedAt = now }
+            shown = cue
+            return cue
+        }
         guard let cue else {
             since = nil
-            isShown = false
             return nil
         }
-        if isShown { return cue }
         let start = since ?? now
         since = start
-        guard now - start >= CO2GuideTurnCue.appearAfterSeconds - 1e-9 else { return nil }
-        isShown = true
+        guard now - start >= CO2GuideTurnCue.appearAfterSeconds - 1e-9, canChange else { return nil }
+        shown = cue
+        changedAt = now
         return cue
     }
 }

@@ -25,7 +25,8 @@ final class GuideSensorOnTheTopTests: XCTestCase {
         XCTAssertLessThan(SensorGhost.bodyOpacity(reduceTransparency: false), 1, "still a sensor to be, not the real one")
         XCTAssertEqual(SensorGhost.bodyOpacity(reduceTransparency: true), 1, "Reduce Transparency: fully solid")
         XCTAssertEqual(SensorGhost.screenOpacity, 1)
-        XCTAssertLessThan(SensorGhost.screenBrightness, 0.3, "a dark screen face")
+        // Task 119: the white box with a light e-ink screen (was a dark screen face).
+        XCTAssertGreaterThan(SensorGhost.screenBrightness, 0.7, "a light screen face")
         XCTAssertGreaterThan(SensorGhost.screenInsetMeters, 0)
         XCTAssertLessThan(SensorGhost.screenInsetMeters, CO2GuideConstants.sensorWidthMeters / 4)
     }
