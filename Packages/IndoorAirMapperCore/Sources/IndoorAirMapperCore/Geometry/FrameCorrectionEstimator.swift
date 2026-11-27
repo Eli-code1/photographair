@@ -84,6 +84,10 @@ public struct FrameCorrection: Equatable, Sendable {
     /// Task 118 (S4): wall facings whose samples didn't lie on their walls after the fit (shelves along a wall), left
     /// out of the judgment.
     public var facingsLeftOut = 0
+    /// Task 118 review: samples well in front of their (agreeing) wall after the fit, taken for furniture along it.
+    public var samplesInFrontLeftOut = 0
+    /// Review M1: how each facing of walls held the correction (`ComeBackCorrection.oneSidedAxes`).
+    public var facingSupport: [FacingSupport] = []
 
     public var movedMeters: Float {
         simd_length(shift)
@@ -389,6 +393,8 @@ public enum FrameCorrectionEstimator {
         var axisAngle: Float
         /// Where the sample is in the list of wall samples.
         var offset = 0
+        /// Task 118 review M1: its signed distance from the same wall in the frame before the fit (negative behind it).
+        var distanceBefore: Float = 0
     }
 
     /// `scan` is the result of the scan's own check (`scan-alignment.json`), nil when there is
@@ -484,7 +490,9 @@ public enum FrameCorrectionEstimator {
             }
             // What lies on furniture of the room model says nothing about the walls.
             guard !planes[found.index].isFurniture else { return nil }
-            return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: planes[found.index].axisAngle, offset: offset)
+            let plane = planes[found.index]
+            return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: plane.axisAngle, offset: offset,
+                         distanceBefore: simd_dot(sample.position - plane.center, found.facing))
         }
     }
 
@@ -588,20 +596,27 @@ public enum FrameCorrectionEstimator {
         let limit = FrameCorrectionConstants.residualLimitMeters
         let sameAxis = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
         let sameFacing = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
-        // Task 118 (the alignment audit's S4): judged per facing of walls, as the position check is. A facing whose
-        // samples don't lie on their walls after the fit (shelves along a wall) is left out, as long as facings of two
-        // axes at least 45 degrees apart agree; before, one such wall stopped the estimate in most furnished rooms.
-        var facings: [(degrees: Double, axis: Float, all: Int, close: Int)] = []
+        // Task 118 (the alignment audit's S4, and its review's M1): judged per facing of walls, as the position check is.
+        // Samples well in front of their wall after the fit (more than the check's 10 cm into the room) are furniture
+        // along it and are left out of the judgment, as long as most of the facing is on its wall. A facing that still
+        // disagrees, or is mostly in front of its wall, is left out when its opposite wall isn't in view; with both walls
+        // of an axis in view and one of them not on its wall, nothing tells which one has the furniture: cannot tell.
+        let inFront = Float(ScanAlignmentConstants.toleranceMeters)
+        var facings: [(degrees: Double, axis: Float, all: Int, front: Int, close: Int, behind: Int)] = []
         var facingOfMatch: [Int] = []
         for match in matches {
             let isClose = abs(match.distance) <= limit
+            let isInFront = match.distance > inFront
+            let wasBehind = isClose && match.distanceBefore < -CorrectionVote.tellingMeters
             let degrees = RoomModelPlanes.facingDegrees(of: match.facing)
             if let index = facings.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, degrees) <= sameFacing }) {
                 facings[index].all += 1
+                facings[index].front += isInFront ? 1 : 0
                 facings[index].close += isClose ? 1 : 0
+                facings[index].behind += wasBehind ? 1 : 0
                 facingOfMatch.append(index)
             } else {
-                facings.append((degrees, match.axisAngle, 1, isClose ? 1 : 0))
+                facings.append((degrees, match.axisAngle, 1, isInFront ? 1 : 0, isClose ? 1 : 0, wasBehind ? 1 : 0))
                 facingOfMatch.append(facings.count - 1)
             }
         }
@@ -626,12 +641,24 @@ public enum FrameCorrectionEstimator {
         guard axes(of: judged).count >= ScanAlignmentConstants.minimumWallDirections else {
             return .cannotTell(.wallsOfOneDirectionOnly)
         }
-        let agreeing = judged.filter { Float(facings[$0].close) / Float(facings[$0].all) >= required }
+        func agrees(_ index: Int) -> Bool {
+            let facing = facings[index]
+            let onTheWall = facing.all - facing.front
+            guard facing.front * 2 < facing.all, onTheWall > 0 else { return false }
+            return Float(facing.close) / Float(onTheWall) >= required
+        }
+        let agreeing = judged.filter(agrees)
+        // Review M1: an opposite pair in view with one of them not on its wall can't say which wall has the furniture.
+        for index in judged where !agreeing.contains(index) {
+            let hasItsOppositeInView = judged.contains { RoomModelPlanes.degreesBetween(facings[$0].degrees, facings[index].degrees) >= 180 - sameFacing }
+            if hasItsOppositeInView { return .cannotTell(.samplesDoNotAgree) }
+        }
         let agreeingAxes = axes(of: agreeing)
         guard spansTwoAxes(agreeingAxes) else {
             return .cannotTell(.samplesDoNotAgree)
         }
-        let kept = matches.indices.filter { agreeing.contains(facingOfMatch[$0]) }.map { matches[$0] }
+        let leftInFront = matches.indices.filter { agreeing.contains(facingOfMatch[$0]) && matches[$0].distance > inFront }.count
+        let kept = matches.indices.filter { agreeing.contains(facingOfMatch[$0]) && matches[$0].distance <= inFront }.map { matches[$0] }
         let close = kept.filter { abs($0.distance) <= limit }.count
         guard Float(close) / Float(max(kept.count, 1)) >= required else {
             return .cannotTell(.samplesDoNotAgree)
@@ -660,11 +687,18 @@ public enum FrameCorrectionEstimator {
             residualMeters: distances[distances.count / 2],
             shareWithinResidualLimit: Float(close) / Float(kept.count),
             usedSampleIndices: kept.filter { abs($0.distance) <= limit }.map { indices[$0.offset] },
-            wallSamplesPerDirection: agreeingAxes.map(\.all).sorted(by: >)
+            wallSamplesPerDirection: axes(of: agreeing).map { axis in
+                agreeing.filter { ScanAlignmentCheck.difference(facings[$0].axis, axis.angle) <= sameAxis }
+                    .reduce(0) { $0 + facings[$1].all - facings[$1].front }
+            }.sorted(by: >)
         )
         correction.turnErrorDegrees = turnError(of: kept.filter { abs($0.distance) <= limit })
         correction.middle = middle
         correction.facingsLeftOut = judged.count - agreeing.count
+        correction.samplesInFrontLeftOut = leftInFront
+        correction.facingSupport = agreeing.map {
+            FacingSupport(degrees: facings[$0].degrees, samples: facings[$0].all - facings[$0].front, behindBefore: facings[$0].behind)
+        }
         return .correction(correction)
     }
 }

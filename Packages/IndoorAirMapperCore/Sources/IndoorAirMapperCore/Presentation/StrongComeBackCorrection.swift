@@ -87,6 +87,7 @@ public extension ComeBackCorrection {
             lacks.append("\(held) direction\(held == 1 ? "" : "s") of walls with \(strongSamplesPerDirection) samples or more, "
                 + "\(strongDirections) needed (\(perDirection(correction)))")
         }
+        lacks += oneSidedAxes(of: correction)
         let check = ScanAlignmentCheck.evaluate(
             samples: correction.moving(settleSamples), geometry: geometry, rule: .afterACorrection(after: scan)
         )
@@ -100,6 +101,45 @@ public extension ComeBackCorrection {
             text: "evidence=strong (residual \(meters(correction.residualMeters)) m, \(correction.matchedWallSamples) wall samples, "
                 + "\(perDirection(correction)) per direction, the settle samples agree in the corrected frame)"
         )
+    }
+
+    /// Review M1 of task 118: a flat thing the room model doesn't have (a bookcase, a wardrobe, a whiteboard, a curtain)
+    /// in front of one wall fits as well as the wall, so the fit can slide the room by its depth with a residual of a
+    /// centimeter. Along every floor-plan axis the correction moves by more than `strongOffsetMeters`, it must be held by
+    /// the walls on both sides of the axis (`strongSamplesPerDirection` each), or by samples that lay behind their wall
+    /// before it (nothing standing in a room is behind its wall). Otherwise the evidence is weak. What it lacked, empty
+    /// when every axis is held.
+    static func oneSidedAxes(of correction: FrameCorrection) -> [String] {
+        let support = correction.facingSupport
+        guard !support.isEmpty else { return ["the walls on each side are not known"] }
+        let sameAxis = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
+        var axes: [[FacingSupport]] = []
+        for facing in support {
+            if let index = axes.firstIndex(where: { group in
+                let apart = RoomModelPlanes.degreesBetween(group[0].degrees, facing.degrees)
+                return apart <= sameAxis || apart >= 180 - sameAxis
+            }) {
+                axes[index].append(facing)
+            } else {
+                axes.append([facing])
+            }
+        }
+        let locale = Locale(identifier: "en_US_POSIX")
+        var lacks: [String] = []
+        for axis in axes {
+            let radians = axis[0].degrees * .pi / 180
+            let across = abs(Double(correction.shift.x) * cos(radians) + Double(correction.shift.z) * sin(radians))
+            guard across > Double(strongOffsetMeters) else { continue }
+            let held = axis.filter { $0.samples >= strongSamplesPerDirection }
+            let bothSides = held.contains { first in
+                held.contains { RoomModelPlanes.degreesBetween(first.degrees, $0.degrees) >= 180 - sameAxis }
+            }
+            let behind = axis.reduce(0) { $0 + $1.behindBefore }
+            guard !bothSides, behind < strongSamplesPerDirection else { continue }
+            lacks.append(String(format: "the shift of %.3f m across the wall facing %d is held by one wall only, which furniture in front of it could fake",
+                                locale: locale, across, Int(axis[0].degrees.rounded()) % 360))
+        }
+        return lacks
     }
 
     private static func perDirection(_ correction: FrameCorrection) -> String {
@@ -124,6 +164,9 @@ public extension ComeBackCorrection {
         public var estimate: FrameCorrectionEstimate
         public var evidence: Evidence?
         public var decision: Decision
+        /// True when an applied correction is kept on its own evidence (a measured scan frame and strong evidence); false
+        /// when it needs a view 30 degrees away, as in build 100 (a room whose scan frame was never measured).
+        public var keptOnItsOwnEvidence: Bool
         /// "come back correction: applied ... evidence=strong (...)" or "none reason=weakEvidence ...".
         public var recordLine: String
     }
@@ -145,6 +188,13 @@ public extension ComeBackCorrection {
         "come back correction taken back: " + vote.text + ", so its evidence was wrong; the check goes on as before, with its full time"
     }
 
+    /// Review S1 of task 118: a strong correction the strict rule never confirmed in its time, without a vote for it.
+    static func takenBackLine(notConfirmedIn seconds: TimeInterval, vote: CorrectionVote?) -> String {
+        String(format: "come back correction taken back: not confirmed by the strict rule in %.1f s and the samples since don't vote for it",
+               locale: Locale(identifier: "en_US_POSIX"), seconds)
+            + " (" + (vote?.text ?? "no samples to compare") + "); the check goes on as before, with its full time"
+    }
+
     /// The weak correction's take-back for its time, with what its evidence lacked.
     static func takenBackLine(secondsSinceTheCorrection seconds: TimeInterval, givenBack: TimeInterval, evidence: Evidence?) -> String {
         let line = takenBackLine(secondsSinceTheCorrection: seconds, givenBack: givenBack)
@@ -155,7 +205,7 @@ public extension ComeBackCorrection {
 
     /// A strong correction whose strict check didn't pass in its time, and that nothing disagreed with.
     static func goesOnLine(seconds: TimeInterval) -> String {
-        String(format: "come back correction stays: its evidence is strong and nothing in the %.1f s since disagreed; "
+        String(format: "come back correction stays: its evidence is strong, the strict rule didn't pass in %.1f s, and the samples vote for it; "
             + "the check goes on as the check of the corrected frame by the ordinary rule, with its full time",
             locale: Locale(identifier: "en_US_POSIX"), seconds)
     }
@@ -185,26 +235,36 @@ public extension ComeBackCorrection {
         let walls = samples.filter { $0.source == .depth && $0.isOnVerticalSurface == true && $0.normal != nil }
         let corrected = samplesAreInTheCorrectedFrame ? walls : correction.moving(walls)
         let before = samplesAreInTheCorrectedFrame ? correction.takingBack(walls) : walls
-        func distance(_ sample: ScanAlignmentSample) -> Float {
+        func distance(_ sample: ScanAlignmentSample) -> (meters: Float, facing: Int?) {
             guard let normal = sample.normal, let found = RoomModelPlanes.match(
                 position: sample.position, normal: normal, planes: planes,
                 searchDistance: FrameCorrectionConstants.searchDistanceMeters,
                 normalLimitDegrees: ScanAlignmentConstants.parallelNormalLimitDegrees
-            ) else { return .infinity }
-            return abs(found.distance)
+            ) else { return (.infinity, nil) }
+            return (abs(found.distance), Int(RoomModelPlanes.facingDegrees(of: found.facing).rounded()) % 360)
         }
         var vote = CorrectionVote(forIt: 0, againstIt: 0, onAWall: 0)
+        // Review M1: per facing of walls too, so one wall clearly against (the opposite wall of a bookcase the fit took
+        // for its wall) takes the correction back, whatever the other walls say.
+        var perFacing: [Int: (forIt: Int, againstIt: Int)] = [:]
         for index in walls.indices {
             let inTheCorrected = distance(corrected[index])
             let inTheOneBefore = distance(before[index])
-            guard min(inTheCorrected, inTheOneBefore) <= CorrectionVote.onAWallMeters else { continue }
+            guard min(inTheCorrected.meters, inTheOneBefore.meters) <= CorrectionVote.onAWallMeters else { continue }
             vote.onAWall += 1
-            if inTheOneBefore - inTheCorrected >= CorrectionVote.tellingMeters {
+            let facing = inTheCorrected.facing ?? inTheOneBefore.facing ?? -1
+            if inTheOneBefore.meters - inTheCorrected.meters >= CorrectionVote.tellingMeters {
                 vote.forIt += 1
-            } else if inTheCorrected - inTheOneBefore >= CorrectionVote.tellingMeters {
+                perFacing[facing, default: (0, 0)].forIt += 1
+            } else if inTheCorrected.meters - inTheOneBefore.meters >= CorrectionVote.tellingMeters {
                 vote.againstIt += 1
+                perFacing[facing, default: (0, 0)].againstIt += 1
             }
         }
+        vote.facingsAgainst = perFacing.filter { _, counts in
+            let telling = counts.forIt + counts.againstIt
+            return telling >= CorrectionVote.samplesNeeded && Float(counts.againstIt) >= CorrectionVote.clearShare * Float(telling)
+        }.keys.filter { $0 >= 0 }.sorted()
         return vote
     }
 }
@@ -227,11 +287,14 @@ public struct CorrectionVote: Equatable, Sendable {
     public var againstIt: Int
     /// Samples on a wall in at least one of the two frames.
     public var onAWall: Int
+    /// Review M1: the facings of walls (degrees) whose own telling samples are clearly against the correction.
+    public var facingsAgainst: [Int]
 
-    public init(forIt: Int, againstIt: Int, onAWall: Int) {
+    public init(forIt: Int, againstIt: Int, onAWall: Int, facingsAgainst: [Int] = []) {
         self.forIt = forIt
         self.againstIt = againstIt
         self.onAWall = onAWall
+        self.facingsAgainst = facingsAgainst
     }
 
     public enum Verdict: String, Equatable, Sendable {
@@ -241,6 +304,7 @@ public struct CorrectionVote: Equatable, Sendable {
     public var telling: Int { forIt + againstIt }
 
     public var verdict: Verdict {
+        if !facingsAgainst.isEmpty { return .againstTheCorrection }
         guard telling >= Self.samplesNeeded else { return .cannotTell }
         if Float(forIt) >= Self.clearShare * Float(telling) { return .forTheCorrection }
         if Float(againstIt) >= Self.clearShare * Float(telling) { return .againstTheCorrection }
@@ -254,11 +318,27 @@ public struct CorrectionVote: Equatable, Sendable {
         case .forTheCorrection:
             return "the samples since it lie closer to the corrected frame (\(forIt) of \(telling) " + counts
         case .againstTheCorrection:
-            return "the samples since it lie closer to the frame before (\(againstIt) of \(telling) " + counts
+            let walls = facingsAgainst.isEmpty ? "" : ", the wall facing \(facingsAgainst.map { "facing \($0)" }.joined(separator: " and ")) clearly"
+            return "the samples since it lie closer to the frame before (\(againstIt) of \(telling) " + counts + walls
         case .cannotTell:
             return "the samples since it can't tell the two frames apart yet (\(forIt) closer to the corrected frame, "
                 + "\(againstIt) to the frame before, \(onAWall) on a wall)"
         }
+    }
+}
+
+/// Review M1 of task 118: how a facing of walls held a correction: its samples on the wall after the fit, and how many of
+/// them lay behind it before (nothing standing in a room is behind its wall, so those can only be the frame).
+public struct FacingSupport: Equatable, Sendable {
+    /// The way the wall faces on the floor plan, 0 to 360 degrees.
+    public var degrees: Double
+    public var samples: Int
+    public var behindBefore: Int
+
+    public init(degrees: Double, samples: Int, behindBefore: Int) {
+        self.degrees = degrees
+        self.samples = samples
+        self.behindBefore = behindBefore
     }
 }
 
@@ -293,31 +373,68 @@ public extension FrameCorrection {
     }
 }
 
-public extension FrameVerificationAttempt {
-    /// Task 118 (the alignment audit's M1 to M3): every look of a check estimates the offset from its samples, once the
-    /// pose has settled (with the samples of the steady run) or the check has looked for its shortest time, until the
-    /// check has corrected. A strong estimate is applied; a weak one is not, and the check goes on by its ordinary rule.
-    /// While a strong estimate says the frame is off and it isn't applied (outside the limits, the session not ready),
-    /// the frame as it is doesn't pass (`strongEstimateHoldsBackAPass`). Nil when it is not the time to estimate.
-    mutating func estimateTheOffset(
-        geometry: RoomGeometry, scan: ScanAlignmentResult?, isEnabled: Bool, poseSettled: Bool, sampledWhileSettling: Bool, at time: TimeInterval
-    ) -> ComeBackCorrection.Proposal? {
-        guard ComeBackCorrection.correctsTheCheck(isEnabled: isEnabled), pendingCorrection == nil,
-              ComeBackCorrection.decidesNow(
-                  isComeBack: true, alreadyDecided: corrections >= FrameVerificationRules.maximumCorrectionsPerAttempt,
-                  poseSettled: poseSettled, sampledWhileSettling: sampledWhileSettling, secondsOfTheCheck: time - startedAt
-              ) else { return nil }
+public extension ComeBackCorrection {
+    /// One look's proposal from its samples (pure, so the app runs it off the main thread). `scanFrameIsKnown`: the
+    /// room's scan frame was measured at the end of its scan; then only strong evidence is applied, and kept on its own.
+    /// Otherwise (rooms scanned before task 118) build 100's decision: a small correction skipped when the check passes
+    /// without it, anything else applied and needing a view 30 degrees away (review M2).
+    static func propose(
+        samples: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?, isEnabled: Bool, correctionsSoFar: Int,
+        scanFrameIsKnown: Bool, passesWithoutIt: Bool = false
+    ) -> Proposal {
         let estimate = FrameCorrectionEstimator.estimate(samples: samples, geometry: geometry, scan: scan)
-        let evidence = estimate.proposedCorrection.map {
-            ComeBackCorrection.evidence(of: $0, settleSamples: samples, geometry: geometry, scan: scan)
+        let evidence = estimate.proposedCorrection.map { evidence(of: $0, settleSamples: samples, geometry: geometry, scan: scan) }
+        guard scanFrameIsKnown else {
+            let decision = decision(
+                estimate: estimate, isComeBack: true, isEnabled: isEnabled, correctionsSoFar: correctionsSoFar, checkPassesWithoutIt: passesWithoutIt
+            )
+            return Proposal(
+                estimate: estimate, evidence: evidence, decision: decision, keptOnItsOwnEvidence: false,
+                recordLine: recordLine(decision, settleSamples: samples.count, evidence: evidence)
+                    + " (scan frame not measured, so build 100's rule: kept only after a view 30 degrees away)"
+            )
         }
-        let decision = ComeBackCorrection.decision(
-            estimate: estimate, isComeBack: true, isEnabled: isEnabled, correctionsSoFar: corrections, evidence: evidence
+        let decision = decision(estimate: estimate, isComeBack: true, isEnabled: isEnabled, correctionsSoFar: correctionsSoFar, evidence: evidence)
+        return Proposal(
+            estimate: estimate, evidence: evidence, decision: decision, keptOnItsOwnEvidence: decision.correction != nil,
+            recordLine: recordLine(decision, settleSamples: samples.count, evidence: evidence)
         )
-        estimateSays(strongAndOff: evidence?.isStrong == true)
-        return ComeBackCorrection.Proposal(
-            estimate: estimate, evidence: evidence, decision: decision,
-            recordLine: ComeBackCorrection.recordLine(decision, settleSamples: samples.count, evidence: evidence)
+    }
+}
+
+public extension FrameVerificationAttempt {
+    /// Task 118 (the alignment audit's M1 to M3, its review's M2 and S4): whether this look estimates. In a room whose scan
+    /// frame was measured, every look of every check, once the pose has settled (with the samples of the steady run) or
+    /// the check has looked for its shortest time, until the check has corrected. Otherwise build 100's rule: once, in a
+    /// come back's check before the visit's first pass.
+    mutating func estimatesNow(
+        isEnabled: Bool, scanFrameIsKnown: Bool, isComeBackCheck: Bool, poseSettled: Bool, sampledWhileSettling: Bool, at time: TimeInterval
+    ) -> Bool {
+        guard ComeBackCorrection.correctsTheCheck(isEnabled: isEnabled, scanFrameIsKnown: scanFrameIsKnown, isComeBackCheck: isComeBackCheck),
+              pendingCorrection == nil,
+              ComeBackCorrection.decidesNow(
+                  isComeBack: true,
+                  alreadyDecided: corrections >= FrameVerificationRules.maximumCorrectionsPerAttempt || (!scanFrameIsKnown && estimatedOnce),
+                  poseSettled: poseSettled, sampledWhileSettling: sampledWhileSettling, secondsOfTheCheck: time - startedAt
+              ) else { return false }
+        if !scanFrameIsKnown { markEstimatedOnce() }
+        // Review S3: only a refusal of the session holds a pass back; the app says so after it asked (`estimateSays`).
+        estimateSays(strongAndOff: false)
+        return true
+    }
+
+    /// `estimatesNow` and `ComeBackCorrection.propose` in one call, for the tests' copy of the gate.
+    mutating func estimateTheOffset(
+        geometry: RoomGeometry, scan: ScanAlignmentResult?, isEnabled: Bool, poseSettled: Bool, sampledWhileSettling: Bool, at time: TimeInterval,
+        scanFrameIsKnown: Bool = true, isComeBackCheck: Bool = true, passesWithoutIt: Bool = false
+    ) -> ComeBackCorrection.Proposal? {
+        guard estimatesNow(
+            isEnabled: isEnabled, scanFrameIsKnown: scanFrameIsKnown, isComeBackCheck: isComeBackCheck, poseSettled: poseSettled,
+            sampledWhileSettling: sampledWhileSettling, at: time
+        ) else { return nil }
+        return ComeBackCorrection.propose(
+            samples: samples, geometry: geometry, scan: scan, isEnabled: isEnabled, correctionsSoFar: corrections,
+            scanFrameIsKnown: scanFrameIsKnown, passesWithoutIt: passesWithoutIt
         )
     }
 }

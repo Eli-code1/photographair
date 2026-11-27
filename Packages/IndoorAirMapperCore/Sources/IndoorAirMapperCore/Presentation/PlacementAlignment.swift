@@ -36,27 +36,54 @@ public struct ScanFrameOffset: Codable, Equatable, Sendable {
     }
 
     /// The scan's own samples (the capture's, in its frame) against the model the scan saved. The offset is nil unless
-    /// the estimate is a correction with strong evidence (`ComeBackCorrection.evidence`); the line says what was found
-    /// either way, for the iPad walks that tell whether the two disagree.
-    public static func measure(samples: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?) -> (offset: ScanFrameOffset?, line: String) {
+    /// the estimate is a correction with strong evidence (`ComeBackCorrection.evidence`) within the come back's own
+    /// limits (30 cm, 5 degrees; review m3: beyond them it is not believed, so not measured); the outcome is always
+    /// stored (review M2), and the line says what was found, for the iPad walks that tell whether the two disagree.
+    public static func measure(samples: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?)
+        -> (offset: ScanFrameOffset?, outcome: ScanFrameMeasured, line: String) {
         let prefix = "scan frame against the room model: "
         let estimate = FrameCorrectionEstimator.estimate(samples: samples, geometry: geometry, scan: scan)
         switch estimate {
         case .notNeeded:
-            return (nil, prefix + "notNeeded (within 2 cm and 0.3 degrees) samples=\(samples.count)")
+            return (nil, .withinTwoCentimeters, prefix + "notNeeded (within 2 cm and 0.3 degrees) samples=\(samples.count)")
         case .cannotTell(let reason):
-            return (nil, prefix + "unmeasured (\(reason.rawValue)) samples=\(samples.count)")
+            return (nil, .notMeasured, prefix + "unmeasured (\(reason.rawValue)) samples=\(samples.count)")
         case .correction(let correction):
+            guard ComeBackCorrection.isWithinTheLimits(correction) else {
+                return (nil, .notMeasured, prefix + correction.fullLine + " outside the limits of a correction, so not measured samples=\(samples.count)")
+            }
             let evidence = ComeBackCorrection.evidence(of: correction, settleSamples: samples, geometry: geometry, scan: scan)
             let line = prefix + correction.fullLine + " " + evidence.text + " samples=\(samples.count)"
-            guard evidence.isStrong else { return (nil, line + ", not used") }
+            guard evidence.isStrong else { return (nil, .weak, line + ", not used") }
             let offset = ScanFrameOffset(
                 turnDegrees: Double(correction.yawDegrees), shiftXMeters: Double(correction.transform.columns.3.x),
                 shiftZMeters: Double(correction.transform.columns.3.z), turnErrorDegrees: correction.turnErrorDegrees.map(Double.init),
                 residualMeters: Double(correction.residualMeters), wallSamples: correction.matchedWallSamples
             )
-            return (offset, line + ", the come back lines up with the scan's frame")
+            return (offset, .strong, line + ", the come back lines up with the scan's frame")
         }
+    }
+}
+
+/// Task 118 review M2: how the end of the scan's measurement of its own frame came out, always kept in
+/// `scan-alignment.json`, so "the model is the scan's frame" and "nobody knows" are told apart.
+public enum ScanFrameMeasured: String, Codable, Sendable, CaseIterable {
+    /// Measured with strong evidence, off by `scanFrameOffset`.
+    case strong
+    /// Measured: the model lies on the scan's frame within 2 cm and 0.3 degrees.
+    case withinTwoCentimeters
+    /// A measurement whose evidence was weak: not used.
+    case weak
+    /// Not measured (too little seen, no depth, beyond the limits of a correction).
+    case notMeasured
+}
+
+public extension ScanAlignmentDocument {
+    /// True when the scan's frame was measured (strong or within 2 cm): then a strong correction is kept on its own
+    /// evidence and every check of a visit corrects. False for rooms scanned before task 118 and weak or missing
+    /// measurements: build 100's rule (review M2).
+    var scanFrameIsKnown: Bool {
+        scanFrameMeasured == .strong || scanFrameMeasured == .withinTwoCentimeters
     }
 }
 
@@ -174,6 +201,16 @@ public struct FrameAlignmentRecord: Codable, Hashable, Sendable {
             turnDegrees: rounded(correction.yawDegrees), residualMeters: rounded(correction.residualMeters),
             evidence: evidence.map { $0.isStrong ? .strong : .weak }, reason: reason
         )
+    }
+
+    /// Review m2 of task 118: the record for what is placed after a check, given the visit's record before it. A kept
+    /// correction from an earlier check stays the record while it is in force (a later check that finds the frame within
+    /// 2 cm doesn't make the frame uncorrected), with what the later check found in its reason.
+    static func forTheVisit(_ new: FrameAlignmentRecord, previous: FrameAlignmentRecord?, correctionInForce: Bool) -> FrameAlignmentRecord {
+        guard new.correction == .none, correctionInForce, var kept = previous, kept.correction == .appliedAndKept else { return new }
+        let earlier = (kept.reason ?? "kept").components(separatedBy: "; a later check: ").first ?? "kept"
+        kept.reason = earlier + "; a later check: " + (new.reason ?? "none")
+        return kept
     }
 
     /// No correction; `measured` is what the estimate found when it found one (weak, or outside the limits).

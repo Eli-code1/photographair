@@ -16,6 +16,9 @@ extension ScanAlignmentGate {
         if let correction = decision.correction {
             decision = ComeBackCorrection.decision(decision, afterTheOriginMoved: sessionManager.putFrameBack(correction, forComeBack: true))
         }
+        // Review S3: only a strong correction within the limits that the session refused holds a pass back; it is tried
+        // again on the next look.
+        attempt.estimateSays(strongAndOff: proposal.keptOnItsOwnEvidence && decision.correction == nil)
         let kind: String
         switch decision {
         case .apply: kind = "applied"
@@ -32,7 +35,7 @@ extension ScanAlignmentGate {
         // Task 114: the samples after the correction's own move of the origin are no restart.
         attempt.correctionWasApplied(
             correction, at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp,
-            keptOnItsOwnEvidence: proposal.evidence?.isStrong == true
+            keptOnItsOwnEvidence: proposal.keptOnItsOwnEvidence
         )
         sessionManager.frameVerificationAsks(for: .toLookAround)
         return (correction, proposal.evidence)

@@ -238,6 +238,12 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var heldBackBy: FrameCorrection?
     /// Task 118 (the alignment audit's M1): the latest estimate of this check is a strong correction that wasn't applied.
     public private(set) var strongEstimateHoldsBackAPass = false
+    /// Task 118 review M2: in a room whose scan frame was never measured, the check estimates once, as in build 100.
+    public private(set) var estimatedOnce = false
+
+    public mutating func markEstimatedOnce() {
+        estimatedOnce = true
+    }
 
     /// For the "starts over" line while a correction waits: what the confirmation got back, empty otherwise.
     public var restartNote: String {
@@ -368,11 +374,12 @@ public struct FrameVerificationAttempt: Sendable {
         return nil
     }
 
-    /// Task 118: true while a pass of the frame as it was is held back, because a strong correction that was taken
-    /// back says it is more than 3 cm off and the samples since don't clearly say the correction was wrong.
+    /// Task 118: true while a pass of the frame as it is is held back: the session refused a strong correction within
+    /// the limits (review S3), or a strong correction of more than 3 cm was taken back and the samples since clearly say
+    /// it was right. A check whose samples can't tell the two frames apart passes as in build 100 (review S2).
     public func holdsBackAPass(vote: CorrectionVote?) -> Bool {
         guard pendingCorrection == nil else { return false }
-        return strongEstimateHoldsBackAPass || (heldBackBy != nil && vote?.verdict != .againstTheCorrection)
+        return strongEstimateHoldsBackAPass || (heldBackBy != nil && vote?.verdict == .forTheCorrection)
     }
 
     /// Task 118 (the alignment audit's M1): what the latest estimate said (`estimateTheOffset`). The frame as it is
@@ -382,11 +389,12 @@ public struct FrameVerificationAttempt: Sendable {
     }
 
     /// Task 118: a strong correction whose strict check hasn't passed in its time (10 s and what restarts gave back, or
-    /// the longest attempt) and that nothing disagreed with is not taken back for its time: from now on the check is the
-    /// check of the corrected frame by the ordinary rule, with its full time, as after a take-back. True once, when
-    /// that happens.
-    public mutating func strongCorrectionGoesOnPastItsTime(at time: TimeInterval) -> Bool {
-        guard pendingCorrection != nil, pendingCorrectionIsStrong, !strongCorrectionIsPastItsTime else { return false }
+    /// the longest attempt) is kept only when the samples vote for it (review S1): then the check is the check of the
+    /// corrected frame by the ordinary rule, with its full time, as after a take-back. Without that vote it is taken
+    /// back (`outcome`). True once, when it goes on.
+    public mutating func strongCorrectionGoesOnPastItsTime(at time: TimeInterval, vote: CorrectionVote?) -> Bool {
+        guard pendingCorrection != nil, pendingCorrectionIsStrong, !strongCorrectionIsPastItsTime,
+              vote?.verdict == .forTheCorrection else { return false }
         let isOver = time - startedAt >= FrameVerificationRules.timeLimitSeconds
             || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
         guard isOver else { return false }
@@ -551,8 +559,10 @@ public struct FrameVerificationAttempt: Sendable {
                 if result.verdict == .aligned, hasLookedLongEnough, elapsed >= FrameVerificationRules.minimumSeconds {
                     return .passed
                 }
-                // Its time ends in `strongCorrectionGoesOnPastItsTime`, never in a take-back.
-                return nil
+                // Review S1: at its time without a vote for it (which `strongCorrectionGoesOnPastItsTime` keeps), back.
+                let isOver = elapsed >= FrameVerificationRules.timeLimitSeconds
+                    || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
+                return isOver ? .correctionTakenBack : nil
             }
             if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds,
                sinceTheLastRestart >= FrameVerificationRules.minimumSeconds {

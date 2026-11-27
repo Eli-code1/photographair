@@ -992,7 +992,9 @@ final class ScanFlowModel {
             var warnings = Self.warnings(for: summary)
             var checked = alignmentDocument(for: summary, frameKept: frameKept)
             // Task 118 (the alignment audit's M4): the scan's own frame measured against the model it saved.
-            checked.scanFrameOffset = await measureTheScanFrame(of: checked, geometry: summary.geometry)
+            let measured = await measureTheScanFrame(of: checked, geometry: summary.geometry)
+            checked.scanFrameOffset = measured.offset
+            checked.scanFrameMeasured = measured.outcome
             let alignment = await gate.record(checked, projectID: projectID)
             guard phase == .processing else { return }
             // Task 53: the map is taken while the capture is still alive, as the scan left it,
@@ -1156,16 +1158,19 @@ final class ScanFlowModel {
     /// against the room model it saved. The recorder gets the full estimate either way; the offset is kept only when
     /// the estimate is strong, so that every later check of the room lines up with the scan's frame. Off the main thread:
     /// the capture keeps up to 12,000 samples.
-    private func measureTheScanFrame(of document: ScanAlignmentDocument, geometry: RoomGeometry) async -> ScanFrameOffset? {
+    private func measureTheScanFrame(of document: ScanAlignmentDocument, geometry: RoomGeometry) async -> (offset: ScanFrameOffset?, outcome: ScanFrameMeasured) {
         let samples = samplesOfTheScansCheck
         samplesOfTheScansCheck = []
-        guard document.notChecked == nil, document.result.depthSampleCount > 0 else { return nil }
+        guard document.notChecked == nil, document.result.depthSampleCount > 0 else {
+            AppLog.record("scan", "scan frame against the room model: unmeasured (the check of the scan did not run on depth)")
+            return (nil, .notMeasured)
+        }
         let scan = document.result
         let measured = await Task.detached(priority: .utility) {
             ScanFrameOffset.measure(samples: samples, geometry: geometry, scan: scan)
         }.value
         AppLog.record("scan", measured.line)
-        return measured.offset
+        return (measured.offset, measured.outcome)
     }
 
     private func fail(with error: any Error) {

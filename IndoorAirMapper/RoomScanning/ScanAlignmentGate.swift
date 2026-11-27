@@ -128,6 +128,15 @@ struct ScanAlignmentGate {
         // were taken in: the room model moved into the scan's own frame, when the end of the scan measured that the two
         // disagree (`ScanFrameOffset`).
         let geometry = savedModel.inTheFrameOfTheScan(document?.scanFrameOffset)
+        // Review M2 and S4 of task 118: only a room whose scan frame was measured keeps strong corrections on their own
+        // evidence and corrects in every check; a room scanned before keeps build 100's rule.
+        let scanFrameIsKnown = document?.scanFrameIsKnown ?? false
+        let isComeBackCheck = ComeBackCorrection.isAComeBackCheck(
+            cameBackFromTheSavedMap: sessionManager.cameBackFromTheSavedMap(for: roomID), hasPassedAPositionCheck: sessionManager.hasPassedPositionCheck
+        )
+        AppLog.record("ar", "position check scan frame: \(document?.scanFrameMeasured?.rawValue ?? "notMeasured (scanned before it was measured)"), "
+            + (scanFrameIsKnown ? "strong corrections kept on their own evidence in every check"
+                : (isComeBackCheck ? "build 100's rule: one correction at the settle, kept only after a view 30 degrees away" : "no correction in this check")))
         if let offset = document?.scanFrameOffset {
             AppLog.record("ar", "position check target: the room model moved into the scan's frame, turn="
                 + "\(String(format: "%.2f", offset.turnDegrees)) degrees shift=(\(String(format: "%.3f", offset.shiftXMeters)) "
@@ -189,9 +198,11 @@ struct ScanAlignmentGate {
             if attempt.restarts != restartsBefore {
                 AppLog.record("ar", "position check starts over, the frame changed during it\(attempt.restartNote) \(sessionManager.sessionDescription)")
             }
-            // Task 118: a strong correction is never taken back for its time alone; past it, the check goes on as the
-            // check of the corrected frame by the ordinary rule.
-            if attempt.strongCorrectionGoesOnPastItsTime(at: now) {
+            // Task 118: what the samples say about a strong correction (pending, or taken back), off the main thread.
+            let vote = await Self.vote(on: attempt, geometry: geometry)
+            guard canGoOn() else { break }
+            // Review S1: past its time a strong correction stays only on a vote for it.
+            if attempt.strongCorrectionGoesOnPastItsTime(at: now, vote: vote) {
                 AppLog.record("ar", ComeBackCorrection.goesOnLine(seconds: attempt.correctionAppliedAt.map { now - $0 } ?? FrameVerificationRules.timeLimitSeconds))
             }
             // After a correction the strict rule of the estimate applies, and only samples
@@ -200,10 +211,28 @@ struct ScanAlignmentGate {
             sessionManager.frameVerificationAsks(for: attempt.request(for: result))
             // Task 110 and 118: the estimate of this look, once the pose has settled (with the samples of its steady run),
             // or once the check has looked for its shortest time when the pose was settled from the start.
-            if let proposal = attempt.estimateTheOffset(
-                geometry: geometry, scan: scan, isEnabled: sessionManager.correctsComeBacks, poseSettled: settled,
-                sampledWhileSettling: saidItSettles, at: now
+            if attempt.estimatesNow(
+                isEnabled: sessionManager.correctsComeBacks, scanFrameIsKnown: scanFrameIsKnown, isComeBackCheck: isComeBackCheck,
+                poseSettled: settled, sampledWhileSettling: saidItSettles, at: now
             ) {
+                // Review m5: the estimate, its evidence and the record line off the main thread (the cost per look is in
+                // the report); nothing is applied when the frame changed meanwhile.
+                let samples = attempt.samples
+                let stampOfTheSamples = attempt.stamp
+                let isEnabled = sessionManager.correctsComeBacks
+                let correctionsSoFar = attempt.corrections
+                let passesWithoutIt = ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: now - attempt.startedAt)
+                let proposal = await Task.detached(priority: .userInitiated) {
+                    ComeBackCorrection.propose(
+                        samples: samples, geometry: geometry, scan: scan, isEnabled: isEnabled, correctionsSoFar: correctionsSoFar,
+                        scanFrameIsKnown: scanFrameIsKnown, passesWithoutIt: passesWithoutIt
+                    )
+                }.value
+                guard canGoOn() else { break }
+                guard sessionManager.frameStamp == stampOfTheSamples else {
+                    try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
+                    continue
+                }
                 lastProposal = proposal
                 if let applied = applyTheEstimate(proposal, to: &attempt, roomID: roomID, saidTheDecision: &saidTheDecision) {
                     comeBackCorrection = applied.correction
@@ -221,13 +250,6 @@ struct ScanAlignmentGate {
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
-            // Task 118: what the samples say about a strong correction (pending, or taken back and holding back a pass).
-            let vote = attempt.correctionToVoteOn.map {
-                ComeBackCorrection.vote(
-                    samples: attempt.samples, correction: $0.correction, samplesAreInTheCorrectedFrame: $0.samplesAreInTheCorrectedFrame,
-                    geometry: geometry
-                )
-            }
             if !saidAPassIsHeldBack, let heldBackBy = attempt.heldBackBy, attempt.holdsBackAPass(vote: vote),
                FrameVerificationRules.step(result: result, elapsedSeconds: now - attempt.startedAt) == .passed {
                 saidAPassIsHeldBack = true
@@ -241,9 +263,14 @@ struct ScanAlignmentGate {
             // the check of the frame as it was, with its full time and no attempt used up.
             if outcome == .correctionTakenBack, let pending = attempt.pendingCorrection, pending == comeBackCorrection {
                 comeBackCorrection = nil
-                // Task 118: a strong correction is taken back only because the samples disagreed; a weak one for its time.
-                let why = attempt.pendingCorrectionIsStrong ? vote.map(ComeBackCorrection.takenBackLine(becauseOf:)) : nil
-                takenBackInThisCheck = (pending, comeBackEvidence, attempt.pendingCorrectionIsStrong ? "samplesDisagreed" : "notConfirmed")
+                // Task 118: a strong correction is taken back when the samples disagree, or at its time without a vote for it
+                // (review S1); one of build 100's rule for its time.
+                let disagreed = vote?.verdict == .againstTheCorrection
+                let why: String? = attempt.pendingCorrectionIsStrong
+                    ? (disagreed ? vote.map(ComeBackCorrection.takenBackLine(becauseOf:))
+                        : ComeBackCorrection.takenBackLine(notConfirmedIn: attempt.correctionAppliedAt.map { now - $0 } ?? FrameVerificationRules.timeLimitSeconds, vote: vote))
+                    : nil
+                takenBackInThisCheck = (pending, comeBackEvidence, attempt.pendingCorrectionIsStrong && disagreed ? "samplesDisagreed" : "notConfirmed")
                 if takeComeBackCorrectionBack(&attempt, correction: pending, generation: generation, why: why, evidence: comeBackEvidence) {
                     sessionManager.frameVerificationAsks(for: attempt.request(for: result))
                     try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
@@ -264,8 +291,12 @@ struct ScanAlignmentGate {
                 sessionManager.frameCorrectionWasConfirmed(confirmed)
             }
             // Task 118 (the alignment audit's M1 and m4): what the check measured at its end, "unmeasured" when it couldn't.
-            let measured = FrameCorrectionEstimator.estimate(samples: attempt.samples, geometry: geometry, scan: scan)
-            AppLog.record("ar", FrameEstimateLines.checkLine(measured, samples: attempt.samples, geometry: geometry))
+            let endSamples = attempt.samples
+            let measuredLine = await Task.detached(priority: .utility) {
+                FrameEstimateLines.checkLine(FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan),
+                                             samples: endSamples, geometry: geometry)
+            }.value
+            AppLog.record("ar", measuredLine)
             // Task 118 (the flow audit's M2): how the frame is lined up for what is placed from now on.
             if outcome == .passed {
                 sessionManager.frameWasLinedUp(Self.frameRecord(
@@ -301,6 +332,17 @@ struct ScanAlignmentGate {
         }
         let wasTakenBack = sessionManager.takeFrameCorrectionBack(correction, madeInGeneration: generation)
         return FrameVerificationOutcome.afterTheTakeBack(of: outcome, wasTakenBack: wasTakenBack)
+    }
+
+    /// Task 118: the vote on the attempt's correction, off the main thread (review m5); nil without one.
+    private static func vote(on attempt: FrameVerificationAttempt, geometry: RoomGeometry) async -> CorrectionVote? {
+        guard let subject = attempt.correctionToVoteOn else { return nil }
+        let samples = attempt.samples
+        return await Task.detached(priority: .userInitiated) {
+            ComeBackCorrection.vote(
+                samples: samples, correction: subject.correction, samplesAreInTheCorrectedFrame: subject.samplesAreInTheCorrectedFrame, geometry: geometry
+            )
+        }.value
     }
 
     /// Task 118 (the flow audit's M2): the record of how a check that passed left the frame.

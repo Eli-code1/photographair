@@ -890,7 +890,9 @@ final class ARSessionManager {
     }
 
     /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
-    func frameWasLinedUp(_ record: FrameAlignmentRecord) {
+    func frameWasLinedUp(_ new: FrameAlignmentRecord) {
+        // Review m2: a correction kept earlier in the visit stays the record while it is in force.
+        let record = FrameAlignmentRecord.forTheVisit(new, previous: frameAlignment, correctionInForce: correctionInForce)
         frameAlignment = record
         let locale = Locale(identifier: "en_US_POSIX")
         func number(_ value: Double?) -> String { value.map { String(format: "%.3f", locale: locale, $0) } ?? "none" }

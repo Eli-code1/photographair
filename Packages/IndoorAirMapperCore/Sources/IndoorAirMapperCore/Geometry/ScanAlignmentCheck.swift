@@ -722,6 +722,9 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
     /// up with the model moved into the scan's frame. Missing when the two agree, the measurement was weak, and in files
     /// written before.
     public var scanFrameOffset: ScanFrameOffset?
+    /// Task 118 review M2: how the end of the scan's measurement of its own frame came out (`ScanFrameMeasured`). Missing in
+    /// files written before it.
+    public var scanFrameMeasured: ScanFrameMeasured?
 
     public init(
         schemaVersion: Int = SchemaVersion.current,
@@ -748,7 +751,7 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, roomID, checkedAt, result, userOverride, acknowledgedUnchecked, notChecked, scanFrameOffset
+        case schemaVersion, roomID, checkedAt, result, userOverride, acknowledgedUnchecked, notChecked, scanFrameOffset, scanFrameMeasured
     }
 
     public init(from decoder: Decoder) throws {
@@ -761,6 +764,7 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
         acknowledgedUnchecked = try container.decodeIfPresent(Bool.self, forKey: .acknowledgedUnchecked) ?? false
         notChecked = try container.decodeIfPresent(ScanAlignmentNotCheckedReason.self, forKey: .notChecked)
         scanFrameOffset = try container.decodeIfPresent(ScanFrameOffset.self, forKey: .scanFrameOffset)
+        scanFrameMeasured = try container.decodeIfPresent(ScanFrameMeasured.self, forKey: .scanFrameMeasured)
     }
 
     /// Placing needs a scan that lines up or has small findings only, or the recorded choice
