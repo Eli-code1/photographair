@@ -11,6 +11,8 @@ import simd
 /// - `-co2GuideSpots N`: how many spots the room has (Another Spot shows with two or more)
 /// - `-co2GuideArrows`: the edge arrow at eight angles round the screen, and one for a spot straight behind
 /// - `-co2GuideLargeText`: Larger Text; `-co2GuideReduceMotion`: the marker changes colour without growing
+/// - `-co2GuideScene <view>` (task 116): the made-up room through a virtual camera, with the strip, the green, the
+///   sensor and the big arrow (`CO2GuideHarnessScene`)
 enum CO2GuideHarness {
     static let launchArgument = "-co2GuideHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
@@ -59,6 +61,7 @@ private struct CO2GuideHarnessView: View {
     private let showsArrows = CO2GuideHarness.has("-co2GuideArrows")
     private let largeText = CO2GuideHarness.has("-co2GuideLargeText")
     private let reduceMotion = CO2GuideHarness.has("-co2GuideReduceMotion")
+    private let sceneView = CO2GuideHarness.value(after: CO2GuideHarnessScene.argument)
 
     private var stage: CO2GuidePhase.Stage {
         switch phase {
@@ -95,8 +98,17 @@ private struct CO2GuideHarnessView: View {
             let camera = CO2GuideHarness.camera(in: geometry.size)
             let pointers = showsArrows ? CO2GuideHarness.arrowTargets().map { EdgePointer.pointer(camera: camera, target: $0, bottomInset: CO2GuideConstants.panelClearancePoints,
                                                                                                               topInset: CO2GuideConstants.topClearancePoints) } : []
+            let room = sceneView == nil ? nil : CO2GuideHarnessScene.room
+            let cue = sceneView.flatMap { view in room.flatMap { CO2GuideHarnessScene.cue(view, room: $0, size: geometry.size) } }
             ZStack {
-                LinearGradient(colors: [Color(white: 0.35), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)
+                if let sceneView, let room {
+                    CO2GuideHarnessSceneView(view: sceneView, room: room)
+                } else {
+                    LinearGradient(colors: [Color(white: 0.35), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)
+                }
+                if let cue {
+                    CO2GuideTurnCueView(cue: cue, reduceMotionOverride: reduceMotion)
+                }
                 ForEach(Array(pointers.enumerated()), id: \.offset) { index, pointer in
                     if let pointer {
                         CO2GuideEdgeArrow(pointer: pointer, identifier: "annotate.co2Guide.arrow.\(index)")
@@ -113,7 +125,7 @@ private struct CO2GuideHarnessView: View {
                         onCancel: {}, onAnotherSpot: { target = (target + 1) % max(spots, 1) }, onPlace: { phase = "placed" }
                     )
                     .padding(.horizontal, 16)
-                    Text(readout(pointers))
+                    Text(readout(pointers) + (sceneView.map { " scene=\($0) cue=\(cue?.kind.rawValue ?? "none")" } ?? ""))
                         .font(.caption.monospaced())
                         .padding(6)
                         .background(.black.opacity(0.4))

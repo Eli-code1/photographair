@@ -96,8 +96,9 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertNil(spots.patches.first { $0.objectID == room.nightstand.id })
         XCTAssertNil(spots.patches.first { $0.objectID == room.desk.id })
         XCTAssertEqual(dresser.topY, 0.8, accuracy: 1e-5)
-        // The 25 cm strip by the wall, and two cells at its far corner where the chair's metre ends sooner.
-        XCTAssertEqual(dresser.areaSquareMeters, 1.0 * 0.25 + 2 * 0.05 * 0.05, accuracy: 1e-4)
+        // The 25 cm strip by the wall, and two cells at its far corner where the chair's metre ends sooner. Task 116:
+        // 5 cm in from the top's edge, so 0.9 m by 0.2 m and one corner cell.
+        XCTAssertEqual(dresser.areaSquareMeters, 0.9 * 0.2 + 0.05 * 0.05, accuracy: 1e-4)
         XCTAssertTrue(dresser.points.allSatisfy { $0.z < 0.3 })
         // One best patch: the one with the most room.
         XCTAssertEqual(spots.patches.filter(\.isBest).count, 1)
@@ -105,18 +106,22 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(best.areaSquareMeters, spots.patches.map(\.areaSquareMeters).max() ?? 0, accuracy: 1e-9)
     }
 
-    /// Every grid point of every top: in a patch exactly when the check passes it. The green and the check agree.
+    /// Every grid point of every top: in a patch exactly when the check passes it (task 116: and its cell lies 5 cm in
+    /// from the top's edge). The green and the check agree.
     func testEveryPointOfATopIsInAPatchExactlyWhenTheCheckPassesIt() throws {
         let room = try bedroom()
         let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: room.vents)
         let inPatches = spots.patches.flatMap(\.points)
         for top in [room.nightstand, room.desk, room.dresser] {
-            let points = MonitorPlacementSpots.gridPoints(on: top)
-            XCTAssertGreaterThan(points.count, 20)
-            for point in points {
-                let passes = check(point, room).verdict == .fine
-                let drawn = inPatches.contains { simd_distance($0, point) < 1e-4 }
-                XCTAssertEqual(drawn, passes, "\(top.category) at \(point)")
+            let grid = try XCTUnwrap(TopGrid(top))
+            XCTAssertGreaterThan(grid.columns * grid.rows, 20)
+            for row in 0..<grid.rows {
+                for column in 0..<grid.columns {
+                    let point = grid.point(column: column, row: row)
+                    let passes = check(point, room).verdict == .fine && grid.isInFromTheEdge(column: column, row: row)
+                    let drawn = inPatches.contains { simd_distance($0, point) < 1e-4 }
+                    XCTAssertEqual(drawn, passes, "\(top.category) at \(point)")
+                }
             }
         }
     }
@@ -147,15 +152,16 @@ final class MonitorPlacementSpotsTests: XCTestCase {
                 XCTAssertEqual(patch.rectangles.filter { $0.contains(point) }.count, 1, "\(point)")
             }
         }
-        // The dresser's strip is one rectangle 1 m along the wall and 25 cm deep, and its corner one more.
+        // The dresser's strip is one rectangle along the wall, and its corner one more. Task 116: 5 cm in from the
+        // top's edge, so 0.9 m along and 20 cm deep, and the corner one cell.
         let dresser = try XCTUnwrap(spots.patches.first { $0.objectID == room.dresser.id })
         XCTAssertEqual(dresser.rectangles.count, 2)
-        XCTAssertEqual(dresser.rectangles[0].width, 1.0, accuracy: 1e-4)
-        XCTAssertEqual(dresser.rectangles[0].depth, 0.25, accuracy: 1e-4)
-        XCTAssertEqual(dresser.rectangles[0].transform.position.z, 0.125, accuracy: 1e-4)
-        XCTAssertEqual(dresser.rectangles[1].width, 0.1, accuracy: 1e-4)
+        XCTAssertEqual(dresser.rectangles[0].width, 0.9, accuracy: 1e-4)
+        XCTAssertEqual(dresser.rectangles[0].depth, 0.2, accuracy: 1e-4)
+        XCTAssertEqual(dresser.rectangles[0].transform.position.z, 0.15, accuracy: 1e-4)
+        XCTAssertEqual(dresser.rectangles[1].width, 0.05, accuracy: 1e-4)
         XCTAssertEqual(dresser.rectangles[1].depth, 0.05, accuracy: 1e-4)
-        XCTAssertEqual(dresser.rectangles[1].transform.position.x, 1.45, accuracy: 1e-4)
+        XCTAssertEqual(dresser.rectangles[1].transform.position.x, 1.425, accuracy: 1e-4)
     }
 
     func testATurnedTableKeepsItsTurnAndTheLargerPatchIsTheBest() throws {
@@ -166,7 +172,8 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
         XCTAssertEqual(spots.patches.count, 2)
         let big = try XCTUnwrap(spots.patches.first { $0.objectID == table.id })
-        XCTAssertEqual(big.areaSquareMeters, 1.2 * 0.8, accuracy: 1e-4)
+        // Task 116: all of it but 5 cm round its edge.
+        XCTAssertEqual(big.areaSquareMeters, 1.1 * 0.7, accuracy: 1e-4)
         XCTAssertTrue(big.isBest)
         XCTAssertFalse(try XCTUnwrap(spots.patches.first { $0.objectID == side.id }).isBest)
         for rectangle in big.rectangles {
@@ -204,7 +211,8 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(fallback.position.y, 0.55, accuracy: 1e-5)
         // It breaks one rule (the bed), and it is the point of the top farthest from the bed.
         XCTAssertEqual(fallback.check.verdict, .advice([.fartherFromSeatOrBed]))
-        XCTAssertEqual(fallback.position.x, 0.675 + 0.025, accuracy: 1e-4)
+        // Task 116: moved in from the edge cell (0.675 + 0.025) to 5 cm from the edge, so the sensor lies on the top.
+        XCTAssertEqual(fallback.position.x, 0.675 + MonitorPlacementSpots.edgeMarginMeters, accuracy: 1e-4)
         let gridPoints = MonitorPlacementSpots.gridPoints(on: nightstand)
         let farthest = gridPoints.map { MonitorPlacementCheck.check(position: CodableVector3($0), statedHeightMeters: nil, geometry: geometry, vents: []).nearestSeatOrBedMeters ?? 0 }.max() ?? 0
         XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, farthest, accuracy: 1e-6)
@@ -357,11 +365,15 @@ final class MonitorPlacementSpotsTests: XCTestCase {
             XCTAssertFalse(overTheBasin(point, sink), "green over the basin at \(point)")
             XCTAssertEqual(point.y, 0.85, accuracy: 1e-4, "on the counter, at its height")
         }
-        // Every cell of the counter around the basin is green, and only those.
-        let counter = MonitorPlacementSpots.gridPoints(on: vanity).filter { !overTheBasin($0, sink) }
+        // Every cell of the counter around the basin is green (task 116: 5 cm in from the top's edge), and only those.
+        let grid = try XCTUnwrap(TopGrid(vanity))
+        let counter = (0..<grid.rows).flatMap { row in (0..<grid.columns).compactMap { column -> SIMD3<Float>? in
+            let point = grid.point(column: column, row: row)
+            return !overTheBasin(point, sink) && grid.isInFromTheEdge(column: column, row: row) ? point : nil
+        } }
         XCTAssertLessThan(counter.count, MonitorPlacementSpots.gridPoints(on: vanity).count)
         XCTAssertEqual(spots.patches.flatMap(\.points).count, counter.count)
-        XCTAssertGreaterThanOrEqual(patch.areaSquareMeters, 0.4 * 0.55 - 1e-3, "the counter beside the basin, 0.4 m by 0.55 m, at least")
+        XCTAssertGreaterThanOrEqual(patch.areaSquareMeters, 0.35 * 0.45 - 1e-3, "the counter beside the basin, 0.35 m by 0.45 m in from its edge, at least")
         // A stove top set into a counter is no place for a sensor either.
         let stove = RoomObject(category: "stove", transform: try transform(1.8, 0.75, 2.25), dimensions: CodableVector3(x: 0.5, y: 0.2, z: 0.4))
         let kitchen = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [vanity, stove], capturedAt: date)
@@ -402,7 +414,10 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         let check = { (point: SIMD3<Float>) in
             MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: withTheChair, vents: []).verdict == .fine
         }
-        let expected = MonitorPlacementSpots.gridPoints(on: table).filter(check).count
+        // Task 116: of the cells 5 cm in from the top's edge.
+        let grid = try XCTUnwrap(TopGrid(table))
+        let expected = (0..<grid.rows).flatMap { row in (0..<grid.columns).filter { grid.isInFromTheEdge(column: $0, row: row) }
+            .map { grid.point(column: $0, row: row) } }.filter(check).count
         XCTAssertGreaterThan(expected, 0)
         XCTAssertEqual(MonitorPlacementSpots.find(geometry: withTheChair, vents: []).patches.flatMap(\.points).count, expected)
     }
@@ -415,13 +430,14 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
         let largePatch = try XCTUnwrap(spots.patches.first { $0.objectID == large.id })
         let smallPatch = try XCTUnwrap(spots.patches.first { $0.objectID == small.id })
-        XCTAssertEqual(largePatch.areaSquareMeters, 1.2 * 0.8, accuracy: 1e-4)
-        XCTAssertEqual(smallPatch.areaSquareMeters, 0.7 * 0.8, accuracy: 1e-4)
+        // Task 116: 5 cm in from each top's edge; the small one also gives the larger its cells up to x 2.1.
+        XCTAssertEqual(largePatch.areaSquareMeters, 1.1 * 0.7, accuracy: 1e-4)
+        XCTAssertEqual(smallPatch.areaSquareMeters, 0.65 * 0.7, accuracy: 1e-4)
         XCTAssertTrue(smallPatch.points.allSatisfy { $0.x > 2.1 })
         // A top 10 cm higher over the same spot is a different surface: both keep their cells.
         let raised = RoomObject(category: "table", transform: try transform(2.4, 0.425, 2.0), dimensions: CodableVector3(x: 0.8, y: 0.85, z: 0.8))
         let apart = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [raised, large], capturedAt: date), vents: [])
-        XCTAssertEqual(apart.patches.first { $0.objectID == raised.id }?.areaSquareMeters ?? 0, 0.8 * 0.8, accuracy: 1e-4)
+        XCTAssertEqual(apart.patches.first { $0.objectID == raised.id }?.areaSquareMeters ?? 0, 0.7 * 0.7, accuracy: 1e-4)
     }
 
     /// One drawing per top: every rectangle of its patches as two triangles facing up, 2 cm above the top, the best
@@ -474,8 +490,9 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(dresser.outline.count, 1)
         let loop = try XCTUnwrap(dresser.outline.first)
         XCTAssertEqual(loop.count, 6)
-        // The strip is 1 m by 25 cm; the two cells at its far end add their two 5 cm sides.
-        XCTAssertEqual(loopLength(loop), 2 * (1.0 + 0.25) + 2 * 0.05, accuracy: 1e-4)
+        // The strip is 0.9 m by 20 cm (task 116: 5 cm in from the top's edge); the cell at its far end adds its two 5 cm
+        // sides.
+        XCTAssertEqual(loopLength(loop), 2 * (0.9 + 0.2) + 2 * 0.05, accuracy: 1e-4)
         for point in loop {
             XCTAssertEqual(point.y, dresser.topY, accuracy: 1e-5)
             XCTAssertTrue((0.5 - 1e-4...1.5 + 1e-4).contains(point.x))
@@ -494,7 +511,7 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         }
     }
 
-    /// A whole turned table: its outline is the table's own four corners, turned with it.
+    /// A whole turned table: its outline is the table's own four corners 5 cm in (task 116), turned with it.
     func testATurnedTablesOutlineIsItsFourCorners() throws {
         let turned = try transform(2.0, 0.375, 2.0).rotatedAboutWorldY(radians: 0.4)
         let table = RoomObject(category: "table", transform: turned, dimensions: CodableVector3(x: 1.2, y: 0.75, z: 0.8))
@@ -503,9 +520,9 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(patch.outline.count, 1)
         let loop = try XCTUnwrap(patch.outline.first)
         XCTAssertEqual(loop.count, 4)
-        XCTAssertEqual(loopLength(loop), 2 * (1.2 + 0.8), accuracy: 1e-4)
+        XCTAssertEqual(loopLength(loop), 2 * (1.1 + 0.7), accuracy: 1e-4)
         let matrix = turned.simdMatrix
-        for (x, z) in [(-0.6, -0.4), (0.6, -0.4), (0.6, 0.4), (-0.6, 0.4)] as [(Float, Float)] {
+        for (x, z) in [(-0.55, -0.35), (0.55, -0.35), (0.55, 0.35), (-0.55, 0.35)] as [(Float, Float)] {
             let corner4 = matrix * SIMD4<Float>(x, 0.375, z, 1)
             let corner = SIMD3(corner4.x, corner4.y, corner4.z)
             XCTAssertTrue(loop.contains { simd_distance($0, corner) < 1e-4 }, "\(corner)")

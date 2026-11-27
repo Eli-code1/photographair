@@ -24,14 +24,17 @@ public enum CO2GuideConstants {
     public static let pinHeightMeters: Float = 0.45
     public static let pinLineMeters: Float = 0.005
     public static let pinDotMeters: Float = 0.06
-    /// The see-through sensor (low: tune by eye), and the more it gets with Reduce Transparency.
-    public static let ghostOpacity: Float = 0.45
+    /// What the chevrons, the pin and the ring get with Reduce Transparency (the sensor's body is solid then,
+    /// `SensorGhost.bodyOpacity`).
     public static let reduceTransparencyBoost: Float = 0.2
     /// The ghost follows the aim at most this often (medium).
     public static let ghostLooksPerSecond: Double = 15
     /// The path is made again once the person is this far off it, at most once in `pathRemakeSeconds` (medium).
     public static let pathRemakeOffMeters: Float = 0.5
     public static let pathRemakeSeconds: Double = 1
+    /// Task 116: a way is kept while the person stays within this of it, seen from above (medium: a person walking
+    /// wide of it round a table, the iPad swinging, stays on it).
+    public static let routeLeaveMeters: Float = 0.8
     /// Another Spot skips spots this close to the current one (medium).
     public static let anotherSpotSkipMeters: Float = 0.5
     /// The edge arrow: a disc this wide, its middle this far in from the screen's edge.
@@ -113,7 +116,8 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
             for index in corners.indices { edges.append((corners[index], corners[(index + 1) % corners.count])) }
         }
         guard !edges.isEmpty else { return nil }
-        let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse)
+        // Second review: only points on the drawn green (a patch cut on the live top keeps its points of the scan).
+        let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse).filter { point in patch.rectangles.contains { $0.contains(point) } }
         let rooms = candidates.map { point in edges.map { Self.squareDistance(local(point), to: $0) }.min() ?? 0 }
         guard let most = rooms.max() else { return nil }
         let tied = candidates.indices.filter { rooms[$0] >= most - 1e-4 }
@@ -148,6 +152,40 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
             }
         }
         return result
+    }
+
+    /// Review S3 of task 116: the spot moved this far, seen from above, to where the sensor fits: the route is made
+    /// again to end there, so the pin, the sensor, the big arrow, Place Here and the route agree (medium).
+    public static let footingMovesRouteMeters: Float = 0.3
+
+    /// Second review m3: where the spot moves to (and the route with it), nil while it stays: the footing on the drawn
+    /// green when it lies more than `footingMovesRouteMeters` from the target.
+    public static func followedSpot(of target: MonitorPlacementTarget, in shown: MonitorPlacementSpots) -> SIMD3<Float>? {
+        guard let footing = footing(of: target, in: shown), footingMovesTheRoute(from: target.position, to: footing) else { return nil }
+        return footing
+    }
+
+    public static func footingMovesTheRoute(from spot: SIMD3<Float>, to footing: SIMD3<Float>) -> Bool {
+        simd_distance(SIMD2(spot.x, spot.z), SIMD2(footing.x, footing.z)) > footingMovesRouteMeters
+    }
+
+    /// Task 116 (the owner: no green spot hanging off the table): where the sensor at this target stands on the green
+    /// as the camera draws it (`MonitorSpotLiveTops.shown`): at the target, at the drawn height under it, while the
+    /// whole sensor with its margin lies on drawn green there; else at the drawn green's point with the most room
+    /// (part of it is left out over the floor past the real edge); nil when nothing of its patch is drawn or the
+    /// sensor fits nowhere on it. The marked spot keeps its place.
+    public static func footing(of target: MonitorPlacementTarget, in shown: MonitorPlacementSpots) -> SIMD3<Float>? {
+        guard let index = target.patchIndex else {
+            guard target.objectID != nil else { return target.position }
+            return shown.fallback.map { SIMD3(target.position.x, $0.position.y, target.position.z) }
+        }
+        guard shown.patches.indices.contains(index) else { return nil }
+        let patch = shown.patches[index]
+        guard !patch.rectangles.isEmpty else { return nil }
+        if let under = SensorGhost.drawnHeight(under: target.position, alongX: target.alongX, in: patch) {
+            return SIMD3(target.position.x, under, target.position.z)
+        }
+        return Self.target(in: patch, index: index)?.position
     }
 
     /// Every target of the room: the best patch first, then the rest by area (the scan's order for equal ones), or
@@ -218,6 +256,28 @@ public enum SensorGhost {
     public static func fits(at center: SIMD3<Float>, alongX: SIMD3<Float>, in patch: MonitorPlacementPatch) -> Bool {
         samples(at: center, alongX: alongX, halfMeters: CO2GuideConstants.sensorWidthMeters / 2, steps: [-1, 0, 1])
             .allSatisfy { point in patch.rectangles.contains { $0.contains(point) } }
+    }
+
+    /// Task 116 (the owner: "under the circle, it's like transparent. I feel like that's just kind of confusing"): the
+    /// sensor reads as the real one: a mostly solid body tinted to say good spot or not (low: tune by eye), fully
+    /// solid with Reduce Transparency.
+    public static func bodyOpacity(reduceTransparency: Bool) -> Float { reduceTransparency ? 1 : 0.9 }
+    /// Its screen face toward the person: dark and solid, as the real sensor's screen reads from a step away.
+    public static let screenOpacity: Float = 1
+    /// The screen's grey, 0 black to 1 white.
+    public static let screenBrightness: Float = 0.12
+    /// The body's rim round the screen, on each side.
+    public static let screenInsetMeters: Float = 0.008
+
+    /// Task 116: the height of the drawn green under `center` when the whole footprint with its margin lies on the
+    /// patch's drawn rectangles, seen from above (a patch on two levels has rectangles at two heights); nil otherwise.
+    static func drawnHeight(under center: SIMD3<Float>, alongX: SIMD3<Float>, in patch: MonitorPlacementPatch) -> Float? {
+        let half = CO2GuideConstants.sensorWidthMeters / 2 + CO2GuideConstants.footprintMarginMeters
+        let onTheGreen = samples(at: center, alongX: alongX, halfMeters: half, steps: [-1, 0, 1]).allSatisfy { point in
+            patch.rectangles.contains { $0.contains(point, heightToleranceMeters: .greatestFiniteMagnitude) }
+        }
+        guard onTheGreen else { return nil }
+        return patch.rectangles.first { $0.contains(center, heightToleranceMeters: .greatestFiniteMagnitude) }?.transform.position.y
     }
 
     /// Where the see-through sensor stands.
@@ -302,6 +362,27 @@ public enum GuideRing {
     /// The footprint with its margin: the ring's smallest.
     public static var nearDiameterMeters: Float {
         CO2GuideConstants.sensorWidthMeters + 2 * CO2GuideConstants.footprintMarginMeters
+    }
+
+    /// Task 116 (the owner: "there's like a green circle in the thing. I don't understand what that is"): never a
+    /// circle round the sensor. Review m1: up close the ring marks the spot while the sensor stands elsewhere (the aim
+    /// on another table or the floor) or isn't shown, so the spot is always marked by one thing.
+    public static let awayFromTheSpotMeters: Float = 0.15
+
+    /// Second review m1: the ring's line keeps clear of the sensor: the sensor stands outside the ring by half its
+    /// width and a few centimetres more.
+    public static let clearOfTheSensorMeters: Float = 0.03
+
+    public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, ringDiameterMeters: Float, isPlaced: Bool) -> Bool {
+        guard isShown(stage: stage, ghostDistanceFromSpotMeters: ghostDistanceFromSpotMeters, isPlaced: isPlaced) else { return false }
+        guard let distance = ghostDistanceFromSpotMeters else { return true }
+        return distance > ringDiameterMeters / 2 + CO2GuideConstants.sensorWidthMeters / 2 + clearOfTheSensorMeters
+    }
+
+    public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, isPlaced: Bool) -> Bool {
+        guard stage != .far, !isPlaced else { return false }
+        guard let distance = ghostDistanceFromSpotMeters else { return true }
+        return distance > awayFromTheSpotMeters
     }
 
     public static func diameter(distanceMeters: Float) -> Float {
@@ -434,6 +515,9 @@ public enum CO2GuideText {
     public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
     /// Review 2, M1: Place Here with the see-through sensor on the spot, and no top found under it.
     public static let aimAtTheTop = "Aim at the top the sensor is on"
+    /// Task 116: under the big arrow, when neither the floor arrows nor the spot are on the screen.
+    public static let arrowsThisWay = "The arrows are this way"
+    public static let spotThisWay = "The spot is this way"
     /// Button titles, in Title Case.
     public static let placeHere = "Place Here"
     public static let anotherSpot = "Another Spot"
@@ -449,4 +533,16 @@ public enum CO2GuideText {
     }
 
     public static var directionTexts: [String] { EdgePointer.Side.allCases.map(direction) }
+
+    /// Review S6 of task 116: the big arrow's VoiceOver label while it points at the floor arrows.
+    public static func arrowsDirection(_ side: EdgePointer.Side) -> String {
+        switch side {
+        case .ahead: return "Arrows ahead"
+        case .left: return "Arrows to your left"
+        case .right: return "Arrows to your right"
+        case .behind: return "Arrows behind you"
+        }
+    }
+
+    public static var arrowsDirectionTexts: [String] { EdgePointer.Side.allCases.map(arrowsDirection) }
 }

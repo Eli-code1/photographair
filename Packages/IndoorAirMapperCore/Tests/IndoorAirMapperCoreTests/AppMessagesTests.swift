@@ -200,6 +200,8 @@ final class AppMessagesTests: XCTestCase {
         .co2GuideNoSpot: .information,
         // Review 2 of task 104: Place Here found no top under the see-through sensor; nothing was stored.
         .co2GuideAimAtTheTop: .shouldKnow,
+        // Task 116: the line under the big arrow that says which way to turn.
+        .co2GuideTurnCue: .information,
         // Task b98: the iPad ID row in Settings, under Sync, with its Copy button and footer.
         .settingsDeviceID: .information,
         // Task b107: the callout beside the first box of the scan, once on this iPad.
