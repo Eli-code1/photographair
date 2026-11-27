@@ -1,5 +1,37 @@
 [
   {
+    "build": 102,
+    "date": "2026-11-27",
+    "title": "Arrows that stay in the room",
+    "lines": [
+      "The arrows to the CO2 spot never go through a wall. They go round through a doorway, and when there's no way through, the big arrow at the edge points the way.",
+      "The arrows are never drawn on furniture, and they end in front of the spot.",
+      "The CO2 sensor stands on the real table top and holds still.",
+      "No green circle on the floor any more.",
+      "When the iPad can't find a spot for the CO2 sensor in a room, the screen says so.",
+      "Fewer scans are asked to be scanned again just because furniture stands along a wall.",
+      "A project shows every day it was worked on, like November 24-27, 2026.",
+      "Plainer words on the Export screen."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows that stay in the room",
+        "text": "The arrows to the CO2 spot never go through a wall or over furniture."
+      },
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A sensor on the real table",
+        "text": "The CO2 sensor stands on the table top itself and holds still."
+      },
+      {
+        "image": "whatsnew-scan-first",
+        "title": "Fewer asks to scan again",
+        "text": "Furniture along a wall no longer makes a good scan look wrong."
+      }
+    ]
+  },
+  {
     "build": 101,
     "date": "2026-11-27",
     "title": "Placing that lines up",
