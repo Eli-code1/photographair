@@ -16,6 +16,8 @@ public struct PositionCheckLine: Equatable, Sendable {
     private enum Line: Equatable, Sendable {
         /// The source's own line (on the iPad "Checking the walls").
         case source, floor, walls, wallsAndFloor
+        /// Task 118: the ask for the wall on the other side, in the way it is put now.
+        case ask(WorldFrameTexts.Request)
 
         var text: String? {
             switch self {
@@ -23,6 +25,7 @@ public struct PositionCheckLine: Equatable, Sendable {
             case .floor: return WorldFrameTexts.pointAtTheFloor
             case .walls: return WorldFrameTexts.lookAroundSlowly
             case .wallsAndFloor: return PositionCheckLine.wallsAndFloor
+            case .ask(let request): return WorldFrameTexts.verifyingMessage(asking: request)
             }
         }
     }
@@ -30,7 +33,10 @@ public struct PositionCheckLine: Equatable, Sendable {
     /// While `observe` says nil, the source's own line, except a request of its own: that waits for the hold too, so
     /// the plain "Checking the walls" stands in for it.
     public static func sourceLine(_ line: String) -> String {
-        line == WorldFrameTexts.pointAtTheFloor || line == WorldFrameTexts.lookAroundSlowly ? WorldFrameTexts.checkingTheWalls : line
+        let asks = [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall]
+            .map { WorldFrameTexts.verifyingMessage(asking: $0) }
+        return line == WorldFrameTexts.pointAtTheFloor || line == WorldFrameTexts.lookAroundSlowly || asks.contains(line)
+            ? WorldFrameTexts.checkingTheWalls : line
     }
 
     private var shown: Line?
@@ -51,15 +57,17 @@ public struct PositionCheckLine: Equatable, Sendable {
         switch request {
         case .forTheFloor: askedForTheFloor = true
         case .toLookAround: askedForTheWalls = true
-        case .toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAhead, .toSeeTheWallAcross, nil: break
+        case .toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall, nil: break
         }
-        let wanted: Line
+        var wanted: Line
         switch (askedForTheFloor, askedForTheWalls) {
         case (true, true): wanted = .wallsAndFloor
         case (true, false): wanted = .floor
         case (false, true): wanted = .walls
         case (false, false): wanted = .source
         }
+        // Task 118: the ask for the wall on the other side takes the line while it lasts, under the same hold.
+        if let request, request.isTheAskForTheOtherWall { wanted = .ask(request) }
         // Review m9: the first request leaves the neutral line at once; the hold is only between requests.
         if shown == nil || shown == .source || (wanted != shown && time - shownSince >= Self.holdSeconds - 1e-9) {
             shown = wanted

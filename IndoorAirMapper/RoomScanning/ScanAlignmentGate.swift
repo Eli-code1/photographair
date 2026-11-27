@@ -201,6 +201,8 @@ struct ScanAlignmentGate {
             // Task 118: what the samples say about a strong correction (pending, or taken back), off the main thread.
             let vote = await Self.vote(on: attempt, geometry: geometry)
             guard canGoOn() else { break }
+            // Second review M2: the frame changed during the wait, so these samples no longer stand: look again.
+            guard attempt.samplesStillStand(stampNow: sessionManager.frameStamp) else { continue }
             // Review S1: past its time a strong correction stays only on a vote for it.
             if attempt.strongCorrectionGoesOnPastItsTime(at: now, vote: vote) {
                 AppLog.record("ar", ComeBackCorrection.goesOnLine(seconds: attempt.correctionAppliedAt.map { now - $0 } ?? FrameVerificationRules.timeLimitSeconds))
@@ -234,11 +236,17 @@ struct ScanAlignmentGate {
                     continue
                 }
                 lastProposal = proposal
+                // Second review m1: a room scanned before this build marks its one estimate done once it was used.
+                if !scanFrameIsKnown { attempt.markEstimatedOnce() }
                 // Task 118 follow-up: weak only because an axis rests on one wall, and the room seems more than 3 cm off
-                // along it: ask once, calmly, to look at the wall on the other side, and keep sampling for a few seconds.
-                if scanFrameIsKnown, let request = ComeBackCorrection.askForTheOtherWall(proposal, heading: attempt.latestHeading),
-                   attempt.askForTheOtherWall(request, at: now) {
-                    AppLog.record("ar", "position check asks once to look at the wall on the other side (\(request.rawValue)) for up to "
+                // along it: ask, calmly, to look at the wall on the other side (then the next such wall, m2), and keep
+                // sampling for a few seconds each; a first ask at most once per visit (m3).
+                if scanFrameIsKnown, let wall = attempt.considerTheAsk(
+                    wallsToSee: ComeBackCorrection.wallsToSee(proposal), mayStartAnAsk: !sessionManager.hasAskedForTheOtherWallThisVisit, at: now
+                ) {
+                    sessionManager.noteTheAskForTheOtherWall()
+                    let request = ComeBackCorrection.wayTo(wallFacing: wall, heading: attempt.latestHeading)
+                    AppLog.record("ar", "position check asks to look at the wall facing \(Int(wall.rounded()) % 360) (\(request.rawValue)) for up to "
                         + "\(Int(FrameVerificationRules.askForTheOtherWallSeconds)) s: \(proposal.evidence?.text ?? "")")
                     sessionManager.frameVerificationAsks(for: request)
                 }
@@ -298,13 +306,6 @@ struct ScanAlignmentGate {
                 }
                 sessionManager.frameCorrectionWasConfirmed(confirmed)
             }
-            // Task 118 (the alignment audit's M1 and m4): what the check measured at its end, "unmeasured" when it couldn't.
-            let endSamples = attempt.samples
-            let measuredLine = await Task.detached(priority: .utility) {
-                FrameEstimateLines.checkLine(FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan),
-                                             samples: endSamples, geometry: geometry)
-            }.value
-            AppLog.record("ar", measuredLine)
             // Task 118 (the flow audit's M2): how the frame is lined up for what is placed from now on.
             if outcome == .passed {
                 sessionManager.frameWasLinedUp(Self.frameRecord(
@@ -313,9 +314,18 @@ struct ScanAlignmentGate {
                 ))
             }
             Self.log(result, outcome: outcome, seconds: now - attempt.firstStartedAt, framesWithDepth: attempt.framesWithDepth)
+            // Second review M2: the pass carries the stamp its samples were taken in, so a frame change after them voids it.
             sessionManager.frameVerificationEnded(
-                outcome: outcome, result: result, measuredUnder: sessionManager.frameStamp, judgedBy: attempt.rule(basedOn: rule, scan: scan)
+                outcome: outcome, result: result, measuredUnder: attempt.stamp, judgedBy: attempt.rule(basedOn: rule, scan: scan)
             )
+            // Task 118 (the alignment audit's M1 and m4): what the check measured at its end, "unmeasured" when it couldn't;
+            // logged after the check ended, off the main thread, so no wait comes between the samples and the outcome.
+            let endSamples = attempt.samples
+            Task.detached(priority: .utility) {
+                let line = FrameEstimateLines.checkLine(FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan),
+                                                        samples: endSamples, geometry: geometry)
+                await MainActor.run { AppLog.record("ar", line) }
+            }
             return outcome
         }
         // The session moved on, the app was interrupted again, or the screen of the check was

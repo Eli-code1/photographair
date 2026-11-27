@@ -662,6 +662,8 @@ public enum WorldFrameTexts {
     /// Only when the check asks for the floor.
     public static let pointAtTheFloor = "Point the iPad at the floor"
     /// Task 118: once per check, when the walls seen so far hold the room on one side only along a way it seems off.
+    public static let holdOnThisWall = "Hold the iPad on this wall for a moment"
+
     public static func lookAtTheWall(_ place: String) -> String {
         "Look at the wall \(place) for a moment so the iPad can line the room up"
     }
@@ -676,7 +678,17 @@ public enum WorldFrameTexts {
         case toLookAround
         /// Task 118: the one wall on the other side of an axis the estimate rests on one wall of, the way to look from
         /// the person (`ComeBackCorrection.askForTheOtherWall`).
-        case toSeeTheWallBehind, toSeeTheWallOnTheLeft, toSeeTheWallOnTheRight, toSeeTheWallAhead, toSeeTheWallAcross
+        case toSeeTheWallBehind, toSeeTheWallOnTheLeft, toSeeTheWallOnTheRight, toSeeTheWallAcross
+        /// Second review S2: the camera looks at the wall asked for: a steady line to hold it there.
+        case toHoldOnThatWall
+
+        /// The ask for the wall on the other side, in any of its ways.
+        public var isTheAskForTheOtherWall: Bool {
+            switch self {
+            case .toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall: return true
+            case .forTheFloor, .toLookAround: return false
+            }
+        }
     }
 
     /// The text while the app confirms the position, with what it needs to see next.
@@ -692,8 +704,8 @@ public enum WorldFrameTexts {
             return lookAtTheWall("on your left")
         case .toSeeTheWallOnTheRight:
             return lookAtTheWall("on your right")
-        case .toSeeTheWallAhead:
-            return lookAtTheWall("in front of you")
+        case .toHoldOnThatWall:
+            return holdOnThisWall
         case .toSeeTheWallAcross:
             return lookAtTheWall("across the room")
         case nil:

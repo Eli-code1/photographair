@@ -478,6 +478,7 @@ public enum FrameCorrectionEstimator {
 
     private static func matched(_ vertical: [ScanAlignmentSample], pose: Pose, lift: Float, planes: [ModelPlane]) -> [Match] {
         let normalLimit = FrameCorrectionConstants.largestTurnDegrees + FrameCorrectionConstants.normalSlackDegrees
+        let openings = planes.filter(\.isOpening)
         return vertical.enumerated().compactMap { offset, sample -> Match? in
             guard let normal = sample.normal else { return nil }
             var position = pose.apply(sample.position)
@@ -488,9 +489,13 @@ public enum FrameCorrectionEstimator {
             ) else {
                 return nil
             }
-            // What lies on furniture of the room model says nothing about the walls.
-            guard !planes[found.index].isFurniture else { return nil }
+            // What lies on furniture of the room model says nothing about the walls. Task 118 second review M1: nor does
+            // what is seen in a door, a window or an opening (a window sits back in its wall, blinds hang in it, a door
+            // sits back in its frame, glass shows what is behind it), as the scan's own check already leaves out.
             let plane = planes[found.index]
+            guard !plane.isFurniture, !plane.isOpening else { return nil }
+            let onThePlane = ScanAlignmentSample(position: position, normal: sample.normal, source: sample.source)
+            guard !ScanAlignmentCheck.meetsAnOpening(onThePlane, plane: plane, facing: found.facing, openings: openings) else { return nil }
             return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: plane.axisAngle, offset: offset,
                          distanceBefore: simd_dot(sample.position - plane.center, found.facing))
         }
@@ -624,21 +629,28 @@ public enum FrameCorrectionEstimator {
         // disagrees, or is mostly in front of its wall, is left out when its opposite wall isn't in view; with both walls
         // of an axis in view and one of them not on its wall, nothing tells which one has the furniture: cannot tell.
         let inFront = Float(ScanAlignmentConstants.toleranceMeters)
-        var facings: [(degrees: Double, axis: Float, all: Int, front: Int, close: Int, behind: Int)] = []
+        // Second review M1: "behind" counts only for a facing that moved as a whole (a real offset moves every sample of a
+        // wall; a recess leaves the wall face on its plane), and samples well behind the fitted wall say the fit sits on
+        // something in front of it.
+        var facings: [(degrees: Double, axis: Float, all: Int, front: Int, close: Int, behind: Int, notBehindBefore: Int, behindAfter: Int)] = []
         var facingOfMatch: [Int] = []
         for match in matches {
             let isClose = abs(match.distance) <= limit
             let isInFront = match.distance > inFront
             let wasBehind = isClose && match.distanceBefore < -CorrectionVote.tellingMeters
+            let wasNotBehind = match.distanceBefore >= -CorrectionVote.tellingMeters ? 1 : 0
+            let isBehindAfter = match.distance < -limit ? 1 : 0
             let degrees = RoomModelPlanes.facingDegrees(of: match.facing)
             if let index = facings.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, degrees) <= sameFacing }) {
                 facings[index].all += 1
                 facings[index].front += isInFront ? 1 : 0
                 facings[index].close += isClose ? 1 : 0
                 facings[index].behind += wasBehind ? 1 : 0
+                facings[index].notBehindBefore += wasNotBehind
+                facings[index].behindAfter += isBehindAfter
                 facingOfMatch.append(index)
             } else {
-                facings.append((degrees, match.axisAngle, 1, isInFront ? 1 : 0, isClose ? 1 : 0, wasBehind ? 1 : 0))
+                facings.append((degrees, match.axisAngle, 1, isInFront ? 1 : 0, isClose ? 1 : 0, wasBehind ? 1 : 0, wasNotBehind, isBehindAfter))
                 facingOfMatch.append(facings.count - 1)
             }
         }
@@ -720,8 +732,12 @@ public enum FrameCorrectionEstimator {
         correction.middle = middle
         correction.facingsLeftOut = judged.count - agreeing.count
         correction.samplesInFrontLeftOut = leftInFront
-        correction.facingSupport = agreeing.map {
-            FacingSupport(degrees: facings[$0].degrees, samples: facings[$0].all - facings[$0].front, behindBefore: facings[$0].behind)
+        correction.facingSupport = agreeing.map { index in
+            let facing = facings[index]
+            // A quarter or more of the facing on or in front of its wall before: it didn't move as a whole.
+            let movedAsAWhole = facing.notBehindBefore * 4 < facing.all
+            return FacingSupport(degrees: facing.degrees, samples: facing.all - facing.front, behindBefore: movedAsAWhole ? facing.behind : 0,
+                                 behindAfter: facing.behindAfter)
         }
         return .correction(correction)
     }

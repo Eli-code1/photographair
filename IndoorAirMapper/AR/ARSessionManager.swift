@@ -85,6 +85,12 @@ final class ARSessionManager {
     /// Task 118 (the alignment audit's S7): the room counts as found once ARKit has held the match for a moment.
     @ObservationIgnored private var comeBackMatchSettling = RoomMatchSettling()
     @ObservationIgnored private var cameraJumpedSinceTheComeBackLooked = false
+    /// Task 118 second review m3: the ask to look at the wall on the other side is made at most once per visit.
+    @ObservationIgnored private(set) var hasAskedForTheOtherWallThisVisit = false
+
+    func noteTheAskForTheOtherWall() {
+        hasAskedForTheOtherWallThisVisit = true
+    }
     /// When the come back of this visit began, also after a line up by corners started its own clock.
     @ObservationIgnored private var comeBackFirstStartedAt: TimeInterval?
     /// Task 110: true from Line Up by Corners until the corners found the room (or the visit ended).
@@ -843,6 +849,7 @@ final class ARSessionManager {
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
         floorReadings = FloorReadings()
         frameAlignment = nil
+        hasAskedForTheOtherWallThisVisit = false
         comeBackMatchSettling = RoomMatchSettling()
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
         comeBackFoundAfterSeconds = nil
@@ -935,6 +942,7 @@ final class ARSessionManager {
         if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
         floorReadings = FloorReadings()
         frameAlignment = nil
+        hasAskedForTheOtherWallThisVisit = false
         keptWorldMap = record
         worldMapWatch?.cancel()
         worldMapWatch = nil

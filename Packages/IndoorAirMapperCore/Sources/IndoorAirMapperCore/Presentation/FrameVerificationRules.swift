@@ -244,18 +244,28 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var strongEstimateHoldsBackAPass = false
     /// Task 118 review M2: in a room whose scan frame was never measured, the check estimates once, as in build 100.
     public private(set) var estimatedOnce = false
-    /// Task 118 follow-up: the ask to look at the wall on the other side, once per check, and when.
-    public private(set) var otherWallRequest: WorldFrameTexts.Request?
+    /// Task 118 follow-up and its second review (m2, m3): the walls asked for in this check (the ways they face), the one
+    /// asked for now, and since when.
+    public private(set) var wallsAskedFor: [Double] = []
+    public private(set) var wallAskedFor: Double?
     public private(set) var askedForTheOtherWallAt: TimeInterval?
     /// The way the camera looked in the newest batch with a heading.
     public private(set) var latestHeading: SIMD3<Float>?
 
-    /// True when the ask is new (once per check).
-    public mutating func askForTheOtherWall(_ request: WorldFrameTexts.Request, at time: TimeInterval) -> Bool {
-        guard askedForTheOtherWallAt == nil else { return false }
-        otherWallRequest = request
+    /// One look's ask: `wallsToSee` are the walls this look's estimate needs (`ComeBackCorrection.wallsToSee`). While the
+    /// wall asked for is still needed and its 6 s run, nothing changes. Otherwise the next wall not asked for yet is asked
+    /// for, with 6 s of its own (m2: both axes on one wall each). A first ask starts only when `mayStartAnAsk` (m3: at most
+    /// once per visit). Returns the wall newly asked for, nil otherwise.
+    public mutating func considerTheAsk(wallsToSee: [Double], mayStartAnAsk: Bool, at time: TimeInterval) -> Double? {
+        let same = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
+        func isAmong(_ wall: Double, _ walls: [Double]) -> Bool { walls.contains { RoomModelPlanes.degreesBetween($0, wall) <= same } }
+        if let asked = wallAskedFor, waitsForTheOtherWall(at: time), isAmong(asked, wallsToSee) { return nil }
+        guard wallsAskedFor.isEmpty ? mayStartAnAsk : true,
+              let next = wallsToSee.first(where: { !isAmong($0, wallsAskedFor) }) else { return nil }
+        wallsAskedFor.append(next)
+        wallAskedFor = next
         askedForTheOtherWallAt = time
-        return true
+        return next
     }
 
     /// True while the check waits for the wall on the other side (`askForTheOtherWallSeconds`) and nothing was applied.
@@ -429,10 +439,16 @@ public struct FrameVerificationAttempt: Sendable {
     }
 
     /// What the app needs to see next, for the text on screen. Task 118: while the check waits for the wall on the other
-    /// side, that ask.
+    /// side, the way to it from where the camera looks now (second review S2).
     public func request(for result: ScanAlignmentResult, at time: TimeInterval) -> WorldFrameTexts.Request? {
-        if waitsForTheOtherWall(at: time), let otherWallRequest { return otherWallRequest }
+        if waitsForTheOtherWall(at: time), let wallAskedFor { return ComeBackCorrection.wayTo(wallFacing: wallAskedFor, heading: latestHeading) }
         return request(for: result)
+    }
+
+    /// Second review M2: the samples were taken in the frame the session is in now. After every wait the check goes on
+    /// only when this holds, and it reports a pass with the stamp of its samples.
+    public func samplesStillStand(stampNow: FrameStamp) -> Bool {
+        stamp == stampNow
     }
 
     /// What the app needs to see next, for the text on screen.

@@ -572,7 +572,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateFindingThePlace:
             return [WorldFrameTexts.checkingTheWalls, WorldFrameTexts.lookAroundSlowly, WorldFrameTexts.pointAtTheFloor, PositionCheckLine.wallsAndFloor]
         case .annotateLookAtTheOtherWall:
-            return [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAhead, .toSeeTheWallAcross]
+            return [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall]
                 .map { WorldFrameTexts.verifyingMessage(asking: $0) }
         case .annotatePositionNotConfirmed: return [WorldFrameTexts.unverifiedMessage]
         case .annotatePositionLost: return [WorldFrameTexts.lostMessage]
