@@ -128,6 +128,9 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         var passedAt: TimeInterval?
         var takenBackAt: TimeInterval?
         var lastVote: CorrectionVote?
+        /// The ask to look at the wall on the other side (task 118, the coordinator's follow-up), and when.
+        var asked: WorldFrameTexts.Request?
+        var askedAt: TimeInterval?
     }
 
     /// `scanFrameIsKnown`: the room's scan frame was measured at the end of its scan (task 118, review M2); false is a room
@@ -136,7 +139,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
     private func replay(
         offset: simd_float4x4, sigma: Float, checkBegan: TimeInterval, settled settledAt: TimeInterval, steadySince: TimeInterval,
         until end: TimeInterval, seed: UInt64, scanFrameIsKnown: Bool = true, alsoTheOppositeWall: Bool = false,
-        looks: ((inout Noise) -> [ScanAlignmentSample])? = nil
+        looks: ((inout Noise) -> [ScanAlignmentSample])? = nil, turnsAfterTheAsk: TimeInterval? = nil
     ) -> ComeBackReplay {
         var noise = Noise(state: seed)
         var run = ComeBackReplay(sessionFromScan: offset.inverse, attempt: FrameVerificationAttempt(at: checkBegan, stamp: before))
@@ -149,7 +152,10 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         while time <= end, run.passedAt == nil {
             let settled = time >= settledAgainAt
             run.attempt.poseSteady(since: steady, at: time)
-            let truth = looks?(&noise) ?? look(&noise, sigma: sigma, alsoTheOppositeWall: alsoTheOppositeWall)
+            // The person turns to the wall on the other side when asked (after `turnsAfterTheAsk`), and looks at the
+            // opposite wall as well as the corner from then on.
+            let turned = run.askedAt.map { asked in turnsAfterTheAsk.map { time >= asked + $0 } ?? false } ?? false
+            let truth = looks?(&noise) ?? look(&noise, sigma: sigma, alsoTheOppositeWall: alsoTheOppositeWall || turned)
             run.attempt.add(batch(moved(truth, by: run.sessionFromScan)), at: time, stamp: stamp)
             var vote = run.attempt.correctionToVoteOn.map {
                 ComeBackCorrection.vote(
@@ -167,6 +173,11 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                 passesWithoutIt: ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: time - run.attempt.startedAt)
             ) {
                 if run.lines.last != proposal.recordLine { run.lines.append(proposal.recordLine) }
+                if let request = ComeBackCorrection.askForTheOtherWall(proposal, heading: run.attempt.latestHeading),
+                   run.attempt.askForTheOtherWall(request, at: time) {
+                    run.asked = request
+                    run.askedAt = time
+                }
                 if let applied = proposal.decision.correction {
                     // The session moves its origin (`WorldOriginChange.applying`): from now on it reports corrected numbers.
                     run.sessionFromScan = applied.transform * run.sessionFromScan
@@ -258,8 +269,82 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertNil(run.correction, lines(run))
         XCTAssertTrue(run.lines.first?.contains("none reason=weakEvidence") == true, lines(run))
         XCTAssertTrue(run.lines.first?.contains("held by one wall only") == true, lines(run))
+        // The follow-up: the person is asked once to look at the wall behind; without it in 6 s the check carries on.
         let passedAt = try XCTUnwrap(run.passedAt, lines(run))
-        XCTAssertLessThanOrEqual(passedAt - 26.578, 0.6, "no wait for a confirmation")
+        XCTAssertLessThanOrEqual(passedAt - 26.578, FrameVerificationRules.askForTheOtherWallSeconds + 0.6, "no wait for a confirmation")
+    }
+
+    /// The coordinator's follow-up: the corner view's estimate is weak only because the wall along x rests on one side,
+    /// and it says the room is 7.6 cm off along x, so the person is asked once, calmly, to look at the wall behind them
+    /// (the wall at x = 0, behind someone facing the far corner). They turn 2 s later; the estimate becomes strong and is
+    /// applied and kept as usual.
+    func testTheCornerViewAsksForTheWallBehindAndKeepsTheCorrectionWhenItIsSeen() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
+        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100,
+                         turnsAfterTheAsk: 2)
+        XCTAssertEqual(run.asked, .toSeeTheWallBehind, lines(run))
+        let askedAt = try XCTUnwrap(run.askedAt)
+        XCTAssertEqual(askedAt, 26.578, accuracy: 0.01, "asked at the settle")
+        let correction = try XCTUnwrap(run.correction, lines(run))
+        XCTAssertEqual(correction.movedMeters, 0.077, accuracy: 0.01)
+        XCTAssertEqual(run.evidence?.isStrong, true, lines(run))
+        XCTAssertNil(run.takenBackAt)
+        let passedAt = try XCTUnwrap(run.passedAt, lines(run))
+        XCTAssertLessThan(passedAt - askedAt, FrameVerificationRules.askForTheOtherWallSeconds + PoseSettling.settleSeconds + 0.6)
+        XCTAssertLessThan(offMeters(run), 0.015)
+    }
+
+    /// The person doesn't turn: after the ask's 6 s the check carries on as before (placing opens on the frame as it is,
+    /// nothing blocks), and the ask isn't repeated.
+    func testWhenTheWallBehindIsNotSeenInTimeTheCheckCarriesOn() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
+        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100)
+        XCTAssertEqual(run.asked, .toSeeTheWallBehind)
+        XCTAssertNil(run.correction, lines(run))
+        let passedAt = try XCTUnwrap(run.passedAt, lines(run))
+        let askedAt = try XCTUnwrap(run.askedAt)
+        XCTAssertGreaterThanOrEqual(passedAt - askedAt, FrameVerificationRules.askForTheOtherWallSeconds)
+        XCTAssertLessThan(passedAt - askedAt, FrameVerificationRules.askForTheOtherWallSeconds + 0.6)
+    }
+
+    /// Which way to look, from the way the camera looks: the wall to see lies the way the one wall that held the axis
+    /// faces (its face points across the room to the other one).
+    func testTheAskNamesTheWayToLook() {
+        let weakOneSided = ComeBackCorrection.Evidence(isStrong: false, text: "evidence=weak (...)", wallToSee: 180)
+        let proposal = ComeBackCorrection.Proposal(
+            estimate: .correction(strongCorrection(alongX: 0.076)), evidence: weakOneSided,
+            decision: .none(.weakEvidence, detail: ""), keptOnItsOwnEvidence: false, recordLine: ""
+        )
+        func heading(_ degrees: Float) -> SIMD3<Float> { SIMD3(cos(degrees * .pi / 180), 0, sin(degrees * .pi / 180)) }
+        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(0)), .toSeeTheWallBehind)
+        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(180)), .toSeeTheWallAhead)
+        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(90)), .toSeeTheWallOnTheRight)
+        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(270)), .toSeeTheWallOnTheLeft)
+        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: nil), .toSeeTheWallAcross)
+        // Weak for anything else (the residual, too few samples): no ask, as before.
+        var otherwiseWeak = proposal
+        otherwiseWeak.evidence = ComeBackCorrection.Evidence(isStrong: false, text: "evidence=weak (residual 0.021 m over 0.015 m)")
+        XCTAssertNil(ComeBackCorrection.askForTheOtherWall(otherwiseWeak, heading: heading(0)))
+        var applied = proposal
+        applied.decision = .apply(strongCorrection(alongX: 0.076))
+        XCTAssertNil(ComeBackCorrection.askForTheOtherWall(applied, heading: heading(0)))
+    }
+
+    func testTheAskIsOneCalmLineOfInformation() {
+        XCTAssertEqual(AppMessage.annotateLookAtTheOtherWall.kind, .information)
+        let lines = AppMessage.annotateLookAtTheOtherWall.texts
+        XCTAssertTrue(lines.contains("Look at the wall behind you for a moment so the iPad can line the room up"), "\(lines)")
+        XCTAssertEqual(lines.count, 5)
+        for request in [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAhead, .toSeeTheWallAcross] {
+            XCTAssertTrue(lines.contains(WorldFrameTexts.verifyingMessage(asking: request)), request.rawValue)
+        }
+        for line in lines {
+            XCTAssertFalse(line.contains("\u{2014}"))
+            for word in ["tracking", "frame", "coordinate", "relocalize", "features"] {
+                XCTAssertFalse(line.lowercased().contains(word), line)
+            }
+        }
+        XCTAssertEqual(FrameVerificationRules.askForTheOtherWallSeconds, 6)
     }
 
     /// The same offset the other way: the walls are seen behind where the scan has them, which nothing standing in the
