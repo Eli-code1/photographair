@@ -131,7 +131,9 @@ final class CO2GuideRenderer {
         let ghostAway = guide.ghost.map { simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(spot.x, spot.z)) }
         let diameter = GuideRing.diameter(distanceMeters: guide.distanceMeters ?? CO2GuideConstants.ringFarMeters)
         // Second review m1: the ring's line keeps clear of the sensor.
-        let ringShown = GuideRing.isShown(stage: stage, ghostDistanceFromSpotMeters: ghostAway, ringDiameterMeters: diameter, isPlaced: guide.isPlaced)
+        // Task 122: never a ring on the floor.
+        let ringShown = GuideRing.isShown(stage: stage, ghostDistanceFromSpotMeters: ghostAway, ringDiameterMeters: diameter, isPlaced: guide.isPlaced,
+                                          targetIsOnTheFloor: target.isOnTheFloor)
         ringFade = GuideEase.fade(ringFade, toward: ringShown ? 1 : 0, elapsed: elapsed, reduceMotion: reduceMotion)
         ring.isEnabled = ringFade > 0.001
         ring.components.set(OpacityComponent(opacity: ringFade))
@@ -209,7 +211,7 @@ final class CO2GuideRenderer {
             stripFade = 0
             shownStart = nil
             shownFaintEnd = nil
-            trail = guide.stripPoints.map { GuideChevronTrail(points: $0, floorY: 0) }
+            trail = guide.stripPoints.map { GuideChevronTrail(points: $0, floorY: 0, blocked: guide.stripBlockedMeters) }
         }
         // Audit S2: the floor glides to a new reading instead of the strip being made again.
         if let target = guide.stripFloorY {

@@ -205,7 +205,7 @@ struct CO2GuideHarnessSceneView: View {
         // The whole chevrons and their faint copy (task 119), as the camera screen draws them, not for the sensor views.
         if !view.hasPrefix("sensor"), view != "placed", !room.stripPoints.isEmpty {
             let state = CO2GuideHarnessScene.strip(view, room: room)
-            let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+            let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0, blocked: room.guide?.chevronBlockedMeters(along: room.stripPoints) ?? [])
             let seconds = CO2GuideHarnessScene.seconds
             let main = Entity()
             main.name = CO2GuideRenderer.chevronsName
