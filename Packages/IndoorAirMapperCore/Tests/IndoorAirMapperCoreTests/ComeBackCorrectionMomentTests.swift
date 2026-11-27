@@ -4,12 +4,11 @@ import XCTest
 /// Task 110: when the position check of a come back decides its correction (the moment the pose has settled, with the
 /// samples of the settle), and which checks are a come back's.
 final class ComeBackCorrectionMomentTests: XCTestCase {
-    func testOnlyTheChecksBeforeTheVisitsFirstPassAreAComeBacks() {
-        XCTAssertTrue(ComeBackCorrection.isAComeBackCheck(cameBackFromTheSavedMap: true, hasPassedAPositionCheck: false))
-        // An interruption later in the visit is not a come back: nothing changes there.
-        XCTAssertFalse(ComeBackCorrection.isAComeBackCheck(cameBackFromTheSavedMap: true, hasPassedAPositionCheck: true))
-        // A scan's own session.
-        XCTAssertFalse(ComeBackCorrection.isAComeBackCheck(cameBackFromTheSavedMap: false, hasPassedAPositionCheck: false))
+    /// Task 118 (the alignment audit's M3): every check of a visit estimates and corrects, also after its first pass and
+    /// in the scan's own session. Only the switch turns it off.
+    func testEveryCheckCorrects() {
+        XCTAssertTrue(ComeBackCorrection.correctsTheCheck(isEnabled: true))
+        XCTAssertFalse(ComeBackCorrection.correctsTheCheck(isEnabled: false))
     }
 
     func testItDecidesTheMomentThePoseHasSettledWithTheSamplesOfTheSettle() {

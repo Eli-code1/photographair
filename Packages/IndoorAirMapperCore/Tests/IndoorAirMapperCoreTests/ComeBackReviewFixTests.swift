@@ -179,17 +179,12 @@ final class ComeBackReviewFixTests: XCTestCase {
         XCTAssertEqual(attempt.samples.count, 50)
     }
 
-    // MARK: - The observation: a correction never makes a come back slower
+    // MARK: - The observation, task 118: a correction never makes a come back slower, so none is skipped
 
-    func testNoCorrectionWhenTheCheckWouldPassWithoutIt() {
+    func testACorrectionIsAppliedWhetherOrNotTheCheckWouldPassWithoutIt() {
         let estimate = FrameCorrectionEstimate.correction(correction())
         XCTAssertEqual(
-            ComeBackCorrection.decision(estimate: estimate, isComeBack: true, isEnabled: true, correctionsSoFar: 0, checkPassesWithoutIt: true),
-            .none(.passesWithoutIt, detail: ComeBackCorrection.sizeText(correction())),
-            "a check that passes on the settle's samples would only wait for a turn or 10 s more"
-        )
-        XCTAssertEqual(
-            ComeBackCorrection.decision(estimate: estimate, isComeBack: true, isEnabled: true, correctionsSoFar: 0, checkPassesWithoutIt: false),
+            ComeBackCorrection.decision(estimate: estimate, isComeBack: true, isEnabled: true, correctionsSoFar: 0),
             .apply(correction())
         )
     }

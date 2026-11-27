@@ -134,22 +134,14 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                 run.lines.append("goes on past its time")
             }
             let result = ScanAlignmentCheck.evaluate(samples: run.attempt.samples, geometry: room, rule: run.attempt.rule(basedOn: rule))
-            if ComeBackCorrection.decidesNow(
-                isComeBack: true, alreadyDecided: run.decided, poseSettled: settled, sampledWhileSettling: true,
-                secondsOfTheCheck: time - run.attempt.startedAt
+            // Task 118 and the audits: every look estimates once the pose has settled, until the check corrects.
+            if let proposal = run.attempt.estimateTheOffset(
+                geometry: room, scan: nil, isEnabled: true, poseSettled: settled, sampledWhileSettling: true, at: time
             ) {
                 run.decided = true
-                let passesNow = ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: time - run.attempt.startedAt)
-                let estimate = FrameCorrectionEstimator.estimate(samples: run.attempt.samples, geometry: room)
-                let evidence = estimate.proposedCorrection.map {
-                    ComeBackCorrection.evidence(of: $0, settleSamples: run.attempt.samples, geometry: room, scan: nil)
-                }
-                let decision = ComeBackCorrection.decision(
-                    estimate: estimate, isComeBack: true, isEnabled: true, correctionsSoFar: run.attempt.corrections,
-                    checkPassesWithoutIt: passesNow, evidence: evidence
-                )
-                run.lines.append(ComeBackCorrection.recordLine(decision, settleSamples: run.attempt.samples.count, evidence: evidence))
-                if let applied = decision.correction {
+                let evidence = proposal.evidence
+                if run.lines.last != proposal.recordLine { run.lines.append(proposal.recordLine) }
+                if let applied = proposal.decision.correction {
                     // The session moves its origin (`WorldOriginChange.applying`): from now on it reports corrected numbers.
                     run.sessionFromScan = applied.transform * run.sessionFromScan
                     run.correction = applied
@@ -241,17 +233,18 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertLessThan(offMeters(run), 0.02)
     }
 
-    /// The same visit with noisier walls (residual about 2 cm): the evidence is weak, so as before it needs a view 30
-    /// degrees away, and a person who stands still sees it taken back after 10 s.
-    func testWeakEvidenceStillNeedsANewView() throws {
+    /// The same visit with noisier walls (residual about 2 cm): the evidence is weak, so the correction is not applied
+    /// (the flow audit's M1: placing never waits behind a confirmation), the visit is logged as measured weakly, and the
+    /// check passes by the ordinary rule as soon as it can.
+    func testWeakEvidenceIsNotAppliedAndPlacingDoesNotWait() throws {
         let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
         let run = replay(offset: offset, sigma: 0.03, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 40, seed: 7)
-        let correction = try XCTUnwrap(run.correction, run.lines.joined(separator: "\n"))
-        XCTAssertGreaterThan(correction.residualMeters, ComeBackCorrection.strongResidualMeters)
-        XCTAssertEqual(run.evidence?.isStrong, false)
+        XCTAssertNil(run.correction, run.lines.joined(separator: "\n"))
+        XCTAssertTrue(run.lines.first?.contains("none reason=weakEvidence") == true, run.lines.joined(separator: "\n"))
         XCTAssertTrue(run.lines.first?.contains("evidence=weak (residual") == true, run.lines.joined(separator: "\n"))
-        let takenBack = try XCTUnwrap(run.takenBackAt)
-        XCTAssertEqual(takenBack - 26.578, FrameVerificationRules.timeLimitSeconds, accuracy: 0.6)
+        let passedAt = try XCTUnwrap(run.passedAt)
+        XCTAssertLessThanOrEqual(passedAt - 26.578, 0.6, "no wait for a confirmation")
+        XCTAssertNil(run.takenBackAt)
     }
 
     /// A strong correction that the next samples clearly disagree with is taken back at once, and the recorder says why.
@@ -408,23 +401,21 @@ final class StrongComeBackCorrectionTests: XCTestCase {
 
     // MARK: - The decision
 
-    private func decision(_ correction: FrameCorrection, passes: Bool, strong: Bool) -> ComeBackCorrection.Decision {
+    private func decision(_ correction: FrameCorrection, strong: Bool) -> ComeBackCorrection.Decision {
         let evidence = ComeBackCorrection.Evidence(isStrong: strong, text: strong ? "evidence=strong" : "evidence=weak")
         return ComeBackCorrection.decision(
-            estimate: .correction(correction), isComeBack: true, isEnabled: true, correctionsSoFar: 0, checkPassesWithoutIt: passes,
-            evidence: evidence
+            estimate: .correction(correction), isComeBack: true, isEnabled: true, correctionsSoFar: 0, evidence: evidence
         )
     }
 
-    /// A strong correction costs no wait for a turn, so above 3 cm it is applied even when the check would pass without
-    /// it. Weak ones are skipped as before (at most 5 cm and 1 degree).
-    func testAStrongCorrectionOver3CentimetersIsAppliedEvenWhenTheCheckWouldPassWithoutIt() {
+    /// The alignment audit's M2: a strong correction of any size above the estimate's own floor is applied (it costs no
+    /// wait); a weak one never is.
+    func testEveryStrongCorrectionIsAppliedAndNoWeakOne() {
         let four = strongCorrection(alongX: 0.04)
-        XCTAssertEqual(decision(four, passes: true, strong: true), .apply(four))
-        XCTAssertEqual(decision(four, passes: true, strong: false), .none(.passesWithoutIt, detail: ComeBackCorrection.sizeText(four)))
+        XCTAssertEqual(decision(four, strong: true), .apply(four))
+        XCTAssertEqual(decision(four, strong: false), .none(.weakEvidence, detail: ComeBackCorrection.sizeText(four) + " evidence=weak"))
         let two = strongCorrection(alongX: 0.025)
-        XCTAssertEqual(decision(two, passes: true, strong: true), .none(.passesWithoutIt, detail: ComeBackCorrection.sizeText(two)))
-        XCTAssertEqual(decision(two, passes: false, strong: true), .apply(two))
+        XCTAssertEqual(decision(two, strong: true), .apply(two))
     }
 
     // MARK: - A strong correction whose check doesn't pass the strict rule in its time
