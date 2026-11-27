@@ -7,9 +7,8 @@ import simd
 /// variable the test is skipped. It checks the general rules only (no wall crossed, no furniture passed through).
 final class GuideRoomReplayTests: XCTestCase {
     private func geometry() throws -> RoomGeometry {
-        guard let folder = ProcessInfo.processInfo.environment["IAM_REPLAY_ROOM"] else { throw XCTSkip("no IAM_REPLAY_ROOM") }
-        let url = URL(fileURLWithPath: folder).appendingPathComponent("room-geometry.json")
-        guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("no room at \(url.path)") }
+        let url = ProcessInfo.processInfo.environment["IAM_REPLAY_ROOM"].map { URL(fileURLWithPath: $0).appendingPathComponent("room-geometry.json") }
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("no room folder in IAM_REPLAY_ROOM") }
         return try JSONCoding.decoder().decode(RoomGeometry.self, from: Data(contentsOf: url))
     }
 
