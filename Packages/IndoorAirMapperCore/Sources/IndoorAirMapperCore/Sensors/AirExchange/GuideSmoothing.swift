@@ -118,5 +118,7 @@ public struct GuideFloorReadings: Equatable, Sendable {
 /// Task 119 (audit S1): a small soft mark on the floor where the route ends, where to stand to reach the spot; the
 /// strip goes on past it to the table's edge.
 public enum GuideStandMark {
-    public static let diameterMeters: Float = 0.32
+    /// Small and faint, so it reads as a place on the floor, not another thing to aim at (low: tune by eye).
+    public static let diameterMeters: Float = 0.24
+    public static let opacity: Float = 0.55
 }

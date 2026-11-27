@@ -296,7 +296,7 @@ final class CO2GuideRenderer {
         if let place {
             mark.position = SIMD3(place.x, (floorY ?? place.y) + GuideRibbon.liftMeters - 0.002, place.z)
         }
-        mark.components.set(OpacityComponent(opacity: min(1, 0.75 + extra) * standFade))
+        mark.components.set(OpacityComponent(opacity: min(1, GuideStandMark.opacity + extra) * standFade))
     }
 
     /// Audit S1: the stand-here mark, a soft green disc with a brighter rim, lying flat (also for the harness).
@@ -308,6 +308,7 @@ final class CO2GuideRenderer {
             material.color = .init(tint: RenderStyle.sensorSpotOutline)
         }
         material.blending = .transparent(opacity: .init(floatLiteral: 1))
+        material.writesDepth = false
         let size = GuideStandMark.diameterMeters
         let mark = ModelEntity(mesh: .generatePlane(width: size, depth: size), materials: [material])
         mark.name = standMarkName
@@ -395,6 +396,7 @@ final class CO2GuideRenderer {
             material.color = .init(tint: RenderStyle.sensorSpotOutline)
         }
         material.blending = .transparent(opacity: .init(floatLiteral: min(1, 0.9 + extra)))
+        material.writesDepth = false
         let made = ModelEntity(mesh: .generatePlane(width: 1, depth: 1), materials: [material])
         made.name = Self.ringName
         Self.sortOnTheTable(made, .ring)
@@ -446,6 +448,7 @@ final class CO2GuideRenderer {
             shadowMaterial.color = .init(tint: .black)
         }
         shadowMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.3))
+        shadowMaterial.writesDepth = false
         let shadow = ModelEntity(mesh: .generatePlane(width: width * 1.5, depth: width * 1.5), materials: [shadowMaterial])
         shadow.position = SIMD3(0, 0.0008, 0)
         sortOnTheTable(shadow, .shadow)
@@ -475,7 +478,7 @@ final class CO2GuideRenderer {
     static func glowColor(_ look: CO2GuideModel.Ghost.Look) -> UIColor {
         switch look {
         case .green: return UIColor(red: 0.20, green: 0.78, blue: 0.40, alpha: 1)
-        case .grey, .placed: return UIColor(white: 0.45, alpha: 1)
+        case .grey, .placed: return UIColor(white: 0.3, alpha: 1)
         }
     }
 
@@ -487,6 +490,7 @@ final class CO2GuideRenderer {
             material.color = .init(tint: glowColor(look))
         }
         material.blending = .transparent(opacity: .init(floatLiteral: 1))
+        material.writesDepth = false
         return material
     }
 
@@ -515,10 +519,10 @@ final class CO2GuideRenderer {
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture, sampler: smoothSampler(repeating: false)))
         material.blending = .transparent(opacity: .init(floatLiteral: 1))
-        if overRealThings {
-            material.readsDepth = false
-            material.writesDepth = false
-        }
+        // Task 119: the clear corners of a chevron's piece never hide what lies under it (the stand-here mark, the faint
+        // copy), so no square shows round a chevron.
+        material.writesDepth = false
+        if overRealThings { material.readsDepth = false }
         return material
     }
 

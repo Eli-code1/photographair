@@ -23,9 +23,10 @@ public struct GuideChevronTrail: Equatable, Sendable {
     /// One chevron's picture, its length along the way and its width across (inside the strip's width).
     public static let lengthMeters: Float = GuideRibbon.chevronMeters
     public static let widthMeters: Float = GuideRibbon.widthMeters
-    /// A chevron fades in over this much after the strip's start and out over this much before its end (half a
-    /// period, so about half a second at the strip's speed; low: tune by eye).
-    public static let fadeMeters: Float = 0.15
+    /// A chevron fades in over this much after the strip's start and out over this much before its end (a third of a
+    /// period, so about a third of a second at the strip's speed, and the last chevrons by the table stay strong; low:
+    /// tune by eye).
+    public static let fadeMeters: Float = 0.1
     /// The strip's drawn start follows the person at most this fast, so chevrons at the start fade rather than pop
     /// when a look moves it on (a brisk walk).
     public static let startFollowMetersPerSecond: Float = 2

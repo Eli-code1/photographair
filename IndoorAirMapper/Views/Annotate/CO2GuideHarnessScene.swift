@@ -220,7 +220,7 @@ struct CO2GuideHarnessSceneView: View {
                 if let end = room.way?.points.last, room.stripPoints.count > (room.way?.points.count ?? 0) {
                     let mark = CO2GuideRenderer.makeStandMark()
                     mark.position = SIMD3(end.x, GuideRibbon.liftMeters - 0.002, end.z)
-                    mark.components.set(OpacityComponent(opacity: 0.75))
+                    mark.components.set(OpacityComponent(opacity: GuideStandMark.opacity))
                     world.addChild(mark)
                 }
             }
@@ -228,7 +228,8 @@ struct CO2GuideHarnessSceneView: View {
             world.addChild(faint)
         }
         // The sensor at the spot, or off the green by the desk's edge, its screen toward the person.
-        if view.hasPrefix("sensor") || view == "placed" {
+        // Task 119: at the desk the sensor at the spot takes over from the arrows.
+        if view.hasPrefix("sensor") || view == "placed" || view == "walkAtTable" {
             let look: CO2GuideModel.Ghost.Look = view == "sensorGrey" ? .grey : (view == "placed" ? .placed : .green)
             let parts = CO2GuideRenderer.makeSensor(look: look, reduceTransparency: view == "sensorClearer")
             var position = room.target.position
