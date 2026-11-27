@@ -127,20 +127,32 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertTrue(correction.fullLine.contains("turn left out"), correction.fullLine)
     }
 
-    /// S4: a wall with shelves along half of it (half its samples 25 cm in front of it, so only half of them on it) no
-    /// longer stops the estimate, as long as walls of two directions at least 45 degrees apart agree.
-    func testAWallWithThingsInFrontOfItNoLongerStopsTheEstimate() throws {
+    /// S4: shelves along part of a wall (15 of its 50 samples 25 cm in front of it) no longer stop the estimate: what
+    /// lies well in front of a wall after the fit is taken for furniture and left out of the judgment, as long as most of
+    /// the wall is seen on it.
+    func testShelvesAlongPartOfAWallNoLongerStopTheEstimate() throws {
         var noise = SeededNoise(state: 9)
-        let truth = onWall(.west, count: 25, sigma: 0.01, noise: &noise) + onWall(.west, count: 25, sigma: 0.01, noise: &noise, inFront: 0.25)
-            + [Wall.east, .south, .north].flatMap { onWall($0, count: 50, sigma: 0.01, noise: &noise) }
+        let truth = onWall(.west, count: 35, sigma: 0.01, noise: &noise) + onWall(.west, count: 15, sigma: 0.01, noise: &noise, inFront: 0.25)
+            + [Wall.south, .north].flatMap { onWall($0, count: 50, sigma: 0.01, noise: &noise) }
             + onTheFloor(count: 80, sigma: 0.01, noise: &noise)
         let live = moved(truth, by: offset(turnDegrees: 0, shift: SIMD3(0.06, 0, 0.04)))
         let correction = try XCTUnwrap(FrameCorrectionEstimator.estimate(samples: live, geometry: room).proposedCorrection)
         XCTAssertEqual(correction.shift.x, -0.06, accuracy: 0.01)
         XCTAssertEqual(correction.shift.z, -0.04, accuracy: 0.01)
-        XCTAssertEqual(correction.facingsLeftOut, 1)
-        XCTAssertEqual(correction.wallSamplesPerDirection.sorted(), [50, 100])
-        XCTAssertEqual(correction.matchedWallSamples, 150)
+        XCTAssertEqual(correction.samplesInFrontLeftOut, 15)
+        XCTAssertEqual(correction.wallSamplesPerDirection.sorted(), [35, 100])
+        XCTAssertEqual(correction.matchedWallSamples, 135)
+    }
+
+    /// Review M1: with both walls of one axis in view and one of them covered (a wardrobe along it), the estimate can't
+    /// tell which wall carries the furniture, so it says so.
+    func testOneOfTwoOppositeWallsCoveredCannotTell() {
+        var noise = SeededNoise(state: 12)
+        let truth = onWall(.west, count: 50, sigma: 0.01, noise: &noise, inFront: 0.25)
+            + [Wall.east, .south, .north].flatMap { onWall($0, count: 50, sigma: 0.01, noise: &noise) }
+            + onTheFloor(count: 80, sigma: 0.01, noise: &noise)
+        let live = moved(truth, by: offset(turnDegrees: 0, shift: SIMD3(0.06, 0, 0.04)))
+        XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: room), .cannotTell(.samplesDoNotAgree))
     }
 
     func testBothWallsOfOneAxisDisagreeingStillCannotTell() {
@@ -191,6 +203,7 @@ final class PlacementAlignmentTests: XCTestCase {
     func testTheEndOfTheScanMeasuresTheScansFrameAgainstTheModel() throws {
         let scan = scanSamples()
         let measured = ScanFrameOffset.measure(samples: scan.inTheScan, geometry: room, scan: nil)
+        XCTAssertEqual(measured.outcome, .strong)
         let found = try XCTUnwrap(measured.offset, measured.line)
         XCTAssertTrue(measured.line.hasPrefix("scan frame against the room model: "), measured.line)
         XCTAssertTrue(measured.line.contains("turnError="), measured.line)
@@ -201,10 +214,37 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertLessThan(largestDistance(onTheModel, scan.onTheModel), 0.015)
     }
 
-    func testAScanThatLinesUpWithItsModelStoresNothing() {
+    func testAScanThatLinesUpWithItsModelIsMeasuredWithinTwoCentimeters() {
         let measured = ScanFrameOffset.measure(samples: wholeRoom(perWall: 80, floor: 120, seed: 22), geometry: room, scan: nil)
         XCTAssertNil(measured.offset)
+        XCTAssertEqual(measured.outcome, .withinTwoCentimeters)
         XCTAssertTrue(measured.line.contains("notNeeded"), measured.line)
+    }
+
+    /// Review M2: how the measurement came out is always stored, so "the model is the scan's frame" and "nobody knows"
+    /// are told apart. Only a measured frame (strong or within 2 cm) lets a strong correction stay on its own evidence.
+    func testEveryOutcomeOfTheMeasurementIsStoredAndOnlyAMeasuredFrameCounts() {
+        XCTAssertEqual(ScanFrameOffset.measure(samples: [], geometry: room, scan: nil).outcome, .notMeasured)
+        var noise = SeededNoise(state: 23)
+        let noisy = [Wall.west, .east, .south, .north].flatMap { onWall($0, count: 80, sigma: 0.035, noise: &noise) }
+            + onTheFloor(count: 120, sigma: 0.01, noise: &noise)
+        let weak = ScanFrameOffset.measure(samples: moved(noisy, by: offset(turnDegrees: 0, shift: SIMD3(0.08, 0, 0))), geometry: room, scan: nil)
+        XCTAssertEqual(weak.outcome, .weak, weak.line)
+        var document = ScanAlignmentDocument.notChecked(roomID: UUID(), at: Date(timeIntervalSince1970: 1_800_000_000), reason: .frameNotHeld)
+        XCTAssertFalse(document.scanFrameIsKnown, "a file from before this build")
+        for (outcome, known) in [(ScanFrameMeasured.strong, true), (.withinTwoCentimeters, true), (.weak, false), (.notMeasured, false)] {
+            document.scanFrameMeasured = outcome
+            XCTAssertEqual(document.scanFrameIsKnown, known, outcome.rawValue)
+        }
+    }
+
+    /// Review m3: an offset beyond the come back's own limits (30 cm, 5 degrees) is not believed: not measured.
+    func testAnOffsetBeyondTheCorrectionLimitsIsNotMeasured() {
+        let onTheModel = wholeRoom(perWall: 80, floor: 120, sigma: 0.01, seed: 24)
+        let far = ScanFrameOffset.measure(samples: moved(onTheModel, by: offset(turnDegrees: 0, shift: SIMD3(0.40, 0, 0))), geometry: room, scan: nil)
+        XCTAssertNil(far.offset)
+        XCTAssertEqual(far.outcome, .notMeasured, far.line)
+        XCTAssertTrue(far.line.contains("outside the limits"), far.line)
     }
 
     func testTheModelIsMovedIntoTheScansFrame() throws {
@@ -235,13 +275,18 @@ final class PlacementAlignmentTests: XCTestCase {
         let found = try XCTUnwrap(ScanFrameOffset.measure(samples: scan.inTheScan, geometry: room, scan: nil).offset)
         var document = ScanAlignmentDocument.notChecked(roomID: UUID(), at: Date(timeIntervalSince1970: 1_800_000_000), reason: .frameNotHeld)
         document.scanFrameOffset = found
+        document.scanFrameMeasured = .strong
         let data = try JSONEncoder().encode(document)
         let read = try JSONDecoder().decode(ScanAlignmentDocument.self, from: data)
         XCTAssertEqual(read.scanFrameOffset, found)
+        XCTAssertEqual(read.scanFrameMeasured, .strong)
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         json["scanFrameOffset"] = nil
+        json["scanFrameMeasured"] = nil
         let older = try JSONDecoder().decode(ScanAlignmentDocument.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertNil(older.scanFrameOffset)
+        XCTAssertNil(older.scanFrameMeasured)
+        XCTAssertFalse(older.scanFrameIsKnown)
     }
 
     // MARK: - Every check estimates (M1 to M3)
@@ -251,6 +296,37 @@ final class PlacementAlignmentTests: XCTestCase {
         transform.columns.3 = SIMD4(meters, 0, 0, 1)
         return FrameCorrection(transform: transform, yawDegrees: 0, shift: SIMD3(meters, 0, 0), matchedWallSamples: 200, residualMeters: 0.008,
                                shareWithinResidualLimit: 0.97, wallSamplesPerDirection: [100, 100])
+    }
+
+    /// Review M2 and S4: which checks correct. With the room's scan frame measured, every check of a visit; without it
+    /// (rooms scanned before this build), build 100's rule: a come back's checks before the visit's first pass, never
+    /// a check in the scan's own session.
+    func testWhichChecksCorrect() {
+        XCTAssertTrue(ComeBackCorrection.correctsTheCheck(isEnabled: true, scanFrameIsKnown: true, isComeBackCheck: false))
+        XCTAssertTrue(ComeBackCorrection.correctsTheCheck(isEnabled: true, scanFrameIsKnown: false, isComeBackCheck: true))
+        XCTAssertFalse(ComeBackCorrection.correctsTheCheck(isEnabled: true, scanFrameIsKnown: false, isComeBackCheck: false))
+        XCTAssertFalse(ComeBackCorrection.correctsTheCheck(isEnabled: false, scanFrameIsKnown: true, isComeBackCheck: true))
+    }
+
+    /// Review M2: an unmeasured room keeps build 100's behaviour: decided once at the settle, a small correction skipped
+    /// when the check passes without it, and whatever its evidence a correction needs a view 30 degrees away.
+    func testAnUnmeasuredRoomKeepsBuild100sDecision() throws {
+        let live = moved(wholeRoom(sigma: 0.03), by: offset(turnDegrees: 0, shift: SIMD3(0.08, 0, 0.03)))
+        var attempt = FrameVerificationAttempt(at: 0, stamp: stamp)
+        attempt.add(DepthSampleBatch(status: .sampled, samples: live, cameraForward: SIMD3(1, 0, 0)), at: 0.5, stamp: stamp)
+        let proposal = try XCTUnwrap(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true,
+                                                               at: 1, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: false))
+        XCTAssertNotNil(proposal.decision.correction, proposal.recordLine)
+        XCTAssertFalse(proposal.keptOnItsOwnEvidence)
+        XCTAssertTrue(proposal.recordLine.contains("scan frame not measured"), proposal.recordLine)
+        XCTAssertNil(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true,
+                                               at: 1.5, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: false), "once per check")
+        var small = FrameVerificationAttempt(at: 0, stamp: stamp)
+        small.add(DepthSampleBatch(status: .sampled, samples: moved(wholeRoom(), by: offset(turnDegrees: 0, shift: SIMD3(0.03, 0, 0))),
+                                   cameraForward: SIMD3(1, 0, 0)), at: 0.5, stamp: stamp)
+        let skipped = try XCTUnwrap(small.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true,
+                                                            at: 2, scanFrameIsKnown: false, isComeBackCheck: true, passesWithoutIt: true))
+        XCTAssertEqual(skipped.decision, .none(.passesWithoutIt, detail: ComeBackCorrection.sizeText(try XCTUnwrap(skipped.estimate.proposedCorrection))))
     }
 
     func testAWeakEstimateIsNotAppliedSoNothingWaitsForIt() {
@@ -278,13 +354,26 @@ final class PlacementAlignmentTests: XCTestCase {
         let proposal = try XCTUnwrap(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true, at: 1))
         let correction = try XCTUnwrap(proposal.decision.correction, proposal.recordLine)
         XCTAssertEqual(proposal.evidence?.isStrong, true)
-        XCTAssertTrue(attempt.strongEstimateHoldsBackAPass, "until it is applied")
+        XCTAssertTrue(proposal.keptOnItsOwnEvidence)
+        XCTAssertFalse(attempt.strongEstimateHoldsBackAPass, "only a refusal of the session holds a pass back (review S3)")
         attempt.correctionWasApplied(correction, at: 1, stamp: stamp, keptOnItsOwnEvidence: true)
         XCTAssertNil(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true, at: 2),
                      "one correction per check")
     }
 
-    /// Audit M1: the frame as it is passes only when a strong estimate doesn't say it is off.
+    /// Review S3: an estimate over the come back's limits (a wardrobe 40 to 70 cm deep is inside the estimator's
+    /// search) never holds anything back; the ordinary rule decides.
+    func testAnEstimateOutsideTheLimitsHoldsNothingBack() throws {
+        var attempt = FrameVerificationAttempt(at: 0, stamp: stamp)
+        attempt.add(DepthSampleBatch(status: .sampled, samples: moved(wholeRoom(), by: offset(turnDegrees: 0, shift: SIMD3(0.40, 0, 0))),
+                                     cameraForward: SIMD3(1, 0, 0)), at: 0.5, stamp: stamp)
+        let proposal = try XCTUnwrap(attempt.estimateTheOffset(geometry: room, scan: nil, isEnabled: true, poseSettled: true, sampledWhileSettling: true, at: 1))
+        guard case .none(.outsideTheLimits, _) = proposal.decision else { return XCTFail(proposal.recordLine) }
+        XCTAssertFalse(attempt.strongEstimateHoldsBackAPass)
+    }
+
+    /// Audit M1 and review S3: the frame as it is doesn't pass while the session refused a strong correction within the
+    /// limits (it is tried again on the next look).
     func testAStrongEstimateThatWasNotAppliedHoldsBackAPass() {
         var attempt = FrameVerificationAttempt(at: 0, stamp: stamp)
         attempt.add(DepthSampleBatch(status: .sampled, samples: wholeRoom(), cameraForward: SIMD3(1, 0, 0)), at: 0.5, stamp: stamp)
@@ -325,6 +414,42 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(FrameAlignmentRecord.self, from: data), kept)
     }
 
+    /// Review m2: after a kept correction, a later check that finds the frame within 2 cm leaves the record of the kept
+    /// correction, saying what the later check found.
+    func testAKeptCorrectionStaysInTheRecordForTheRestOfTheVisit() {
+        let kept = FrameAlignmentRecord.correction(strong(0.077), kept: true, evidence: .init(isStrong: true, text: "evidence=strong"), reason: "keptOnItsOwnEvidence")
+        let later = FrameAlignmentRecord.none(reason: "notNeeded")
+        let visit = FrameAlignmentRecord.forTheVisit(later, previous: kept, correctionInForce: true)
+        XCTAssertEqual(visit.correction, .appliedAndKept)
+        XCTAssertEqual(visit.shiftMeters, kept.shiftMeters)
+        XCTAssertEqual(visit.reason, "keptOnItsOwnEvidence; a later check: notNeeded")
+        XCTAssertEqual(FrameAlignmentRecord.forTheVisit(later, previous: kept, correctionInForce: false), later, "a new frame since")
+        let newer = FrameAlignmentRecord.correction(strong(0.03), kept: true, evidence: nil)
+        XCTAssertEqual(FrameAlignmentRecord.forTheVisit(newer, previous: kept, correctionInForce: true), newer)
+    }
+
+    /// Review m5: what one look costs (the estimate, its evidence and the vote on 1,200 samples), on the machine the tests
+    /// run on. The app runs it off the main thread whatever it costs; the number is for the report.
+    func testTheCostOfOneLook() throws {
+        var noise = SeededNoise(state: 40)
+        var samples: [ScanAlignmentSample] = []
+        while samples.count < 1_200 {
+            samples += [Wall.west, .east, .south, .north].flatMap { onWall($0, count: 40, sigma: 0.012, noise: &noise) }
+                + onTheFloor(count: 60, sigma: 0.012, noise: &noise)
+        }
+        let live = moved(Array(samples.prefix(1_200)), by: offset(turnDegrees: 0.3, shift: SIMD3(0.05, 0, 0.03)))
+        let started = Date()
+        let rounds = 5
+        for _ in 0..<rounds {
+            let proposal = ComeBackCorrection.propose(samples: live, geometry: room, scan: nil, isEnabled: true, correctionsSoFar: 0, scanFrameIsKnown: true)
+            let correction = try XCTUnwrap(proposal.decision.correction)
+            _ = ComeBackCorrection.vote(samples: correction.moving(live), correction: correction, samplesAreInTheCorrectedFrame: true, geometry: room)
+        }
+        let milliseconds = Date().timeIntervalSince(started) * 1000 / Double(rounds)
+        print("task 118 cost of one look: \(String(format: "%.1f", milliseconds)) ms for 1,200 samples")
+        XCTAssertLessThan(milliseconds, 2_000)
+    }
+
     func testAPositionPlacedWithTheCameraKeepsTheRecordOfTheFrame() async throws {
         let store = InMemoryProjectStore()
         let editor = AnnotationEditor(store: store, projectID: UUID(), roomID: UUID())
@@ -358,6 +483,7 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertTrue(text.contains("frameAlignment"), text)
         XCTAssertTrue(text.contains("later visit"), text)
         XCTAssertFalse(text.contains("The app never moves the frame to fit the room model."), text)
+        XCTAssertTrue(text.contains("scanFrameOffset"), "review m4")
         XCTAssertTrue(ExportReadme.text(projectName: "Test", appVersion: "1.0-test", exportedAt: Date(timeIntervalSince1970: 1_790_000_000)).contains("frameAlignment"))
     }
 

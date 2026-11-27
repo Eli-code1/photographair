@@ -14,21 +14,48 @@ final class ComeBackReviewTwoTests: XCTestCase {
         )
     }
 
-    private func decision(_ correction: FrameCorrection) -> ComeBackCorrection.Decision {
-        ComeBackCorrection.decision(estimate: .correction(correction), isComeBack: true, isEnabled: true, correctionsSoFar: 0)
+    private func decision(_ correction: FrameCorrection, passes: Bool) -> ComeBackCorrection.Decision {
+        ComeBackCorrection.decision(
+            estimate: .correction(correction), isComeBack: true, isEnabled: true, correctionsSoFar: 0, checkPassesWithoutIt: passes
+        )
     }
 
-    // MARK: - Should-fix 1, and task 118 (the alignment audit's M2): nothing is skipped because the check would pass
+    // MARK: - Should-fix 1: only a small correction is skipped when the check passes without it
 
     func testACheckThatPassesWithARealOffsetIsStillCorrected() {
         // Apple's map found the room 8 cm off, and the ordinary rule lets that pass: the placed positions would carry it.
         let eightCentimeters = correction(meters: 0.08, degrees: 0.2)
-        XCTAssertEqual(decision(eightCentimeters), .apply(eightCentimeters))
+        XCTAssertEqual(decision(eightCentimeters, passes: true), .apply(eightCentimeters))
         let twoDegrees = correction(meters: 0.02, degrees: 2)
-        XCTAssertEqual(decision(twoDegrees), .apply(twoDegrees))
-        // Task 118: small ones too; with the evidence kept, a correction costs no wait.
-        let small = correction(meters: 0.03, degrees: 0.5)
-        XCTAssertEqual(decision(small), .apply(small))
+        XCTAssertEqual(decision(twoDegrees, passes: true), .apply(twoDegrees))
+    }
+
+    func testOnlyASmallCorrectionIsSkippedWhenTheCheckPassesWithoutIt() {
+        XCTAssertEqual(ComeBackCorrection.smallestWorthAWaitMeters, 0.05)
+        XCTAssertEqual(ComeBackCorrection.smallestWorthAWaitDegrees, 1)
+        let atTheLimit = correction(meters: 0.05, degrees: 1)
+        XCTAssertEqual(decision(atTheLimit, passes: true), .none(.passesWithoutIt, detail: ComeBackCorrection.sizeText(atTheLimit)))
+        XCTAssertEqual(decision(atTheLimit, passes: false), .apply(atTheLimit), "a check that wouldn't pass gets the correction")
+        let justOver = correction(meters: 0.051, degrees: 0)
+        XCTAssertEqual(decision(justOver, passes: true), .apply(justOver))
+        let turnedLeft = correction(meters: 0.01, degrees: -1.2)
+        XCTAssertEqual(decision(turnedLeft, passes: true), .apply(turnedLeft))
+    }
+
+    // MARK: - Minor 3: "would pass" only once the check's shortest time is up
+
+    func testACheckPassesWithoutTheCorrectionOnlyAfterItsShortestTime() {
+        let aligned = ScanAlignmentResult(
+            sampleCount: 400, agreeingCount: 380, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned,
+            floorSampleCount: 200, floorOffsetMeters: 0.004, wallDirectionCount: 3
+        )
+        XCTAssertFalse(ComeBackCorrection.checkPassesNow(aligned, secondsOfTheCheck: FrameVerificationRules.minimumSeconds - 0.1))
+        XCTAssertTrue(ComeBackCorrection.checkPassesNow(aligned, secondsOfTheCheck: FrameVerificationRules.minimumSeconds))
+        let wrong = ScanAlignmentResult(
+            sampleCount: 400, agreeingCount: 20, ignoredSampleCount: 0, medianDistanceMeters: 0.2, verdict: .suspect,
+            reason: .wallsDoNotMatch, wallDirectionCount: 3
+        )
+        XCTAssertFalse(ComeBackCorrection.checkPassesNow(wrong, secondsOfTheCheck: 5))
     }
 
     // MARK: - Minor 2: no corners while Find the Room reads the map

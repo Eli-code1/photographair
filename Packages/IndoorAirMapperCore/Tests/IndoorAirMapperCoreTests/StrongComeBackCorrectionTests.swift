@@ -10,8 +10,13 @@ import simd
 /// ordinary check (median up to 15 cm) passed the frame as it was. Placing opened with the room 7.7 cm off. Build 99
 /// (2026-11-26, 21:38:43.882) took back an 11.1 cm correction the same way (residual 0.013 m, 195 wall samples).
 ///
-/// The room here is made up (5 by 3.5 m, `MadeUpRooms.rectangle`), and so is the noise; only the logs' offsets, sample
-/// counts and times are replayed. Nothing is tuned to the owner's rooms.
+/// What these replays are, honestly (the review's m1): they are MODELLED ON the two logs, not the logs' own samples,
+/// which were never stored. The room is made up (5 by 3.5 m, `MadeUpRooms.rectangle`); the logs' offsets, times, sample
+/// counts and the share of each wall direction the logs' checks found (0.98 and 0.99) are used; the sensor noise is
+/// chosen to give the logs' residuals (1.2 and 1.9 cm, so the median distances 0.008 and 0.013 m). The loop below is a
+/// copy of what the gate does each look (`ScanAlignmentGate.verifyFrame`), calling the same package functions. They show
+/// what the rules do with a clean offset in a clean room seen as the logs saw it; they don't show that the logs' own
+/// samples were strong. Nothing is tuned to the owner's rooms.
 final class StrongComeBackCorrectionTests: XCTestCase {
     // MARK: - A made-up room, a person who stands still, and a depth sensor with noise
 
@@ -39,7 +44,20 @@ final class StrongComeBackCorrectionTests: XCTestCase {
     }
 
     private let room = MadeUpRooms.rectangle()
-    private let rule = ScanAlignmentRule.forThePositionCheck(after: nil)
+    /// The logs' checks: "facing=78 ... share=0.98" and "facing=168 ... share=0.99", here the room's walls facing 180
+    /// (x = 5) and 270 (z = 3.5) degrees, as the scan's own result the rules compare with.
+    private let scan: ScanAlignmentResult = {
+        var result = ScanAlignmentResult(sampleCount: 195, agreeingCount: 192, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned,
+                                         floorSampleCount: 87, floorOffsetMeters: 0.006, wallDirectionCount: 2)
+        result.depthSampleCount = 282
+        result.ruleVersion = ScanAlignmentConstants.ruleVersion
+        result.directions = [
+            ScanAlignmentDirection(facingDegrees: 180, sampleCount: 89, agreeingCount: 87, inFrontCount: 2, behindCount: 0),
+            ScanAlignmentDirection(facingDegrees: 270, sampleCount: 106, agreeingCount: 105, inFrontCount: 1, behindCount: 0),
+        ]
+        return result
+    }()
+    private var rule: ScanAlignmentRule { ScanAlignmentRule.forThePositionCheck(after: scan) }
     private let up = SIMD3<Float>(0, 1, 0)
     /// The person stands near the middle of the room and looks at its far corner, as in the logs: two walls (the logs'
     /// "facing=78" and "facing=168") and the floor in front of them.
@@ -48,8 +66,13 @@ final class StrongComeBackCorrectionTests: XCTestCase {
     /// One look of the depth sensor at the corner, in the numbers of the scan: about 49 samples on the two walls and 50
     /// on the floor, each off its surface by the sensor's noise.
     private func look(_ noise: inout Noise, sigma: Float, onTheSideWall: Int = 25, onTheEndWall: Int = 24, onTheFloor: Int = 50,
-                      sideWallOnly: Bool = false) -> [ScanAlignmentSample] {
+                      sideWallOnly: Bool = false, alsoTheOppositeWall: Bool = false) -> [ScanAlignmentSample] {
         var samples: [ScanAlignmentSample] = []
+        // The wall at x = 0, facing into the room (+x), when the person also turns to it.
+        for _ in 0..<(alsoTheOppositeWall ? 40 : 0) {
+            let position = SIMD3<Float>(noise.normal(sigma), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3.0))
+            samples.append(ScanAlignmentSample(position: position, normal: SIMD3(1, 0, 0), source: .depth))
+        }
         // The wall at x = 5, facing into the room (-x).
         for _ in 0..<onTheSideWall {
             let position = SIMD3<Float>(5 + noise.normal(sigma), noise.uniform(0.4, 2.2), noise.uniform(1.6, 3.2))
@@ -96,12 +119,9 @@ final class StrongComeBackCorrectionTests: XCTestCase {
     /// What the gate does on every look (`ScanAlignmentGate.verifyFrame`), with the session of a come back whose saved
     /// map is off by `offset` (the inverse of the correction the log measured). The person stands still the whole time.
     private struct ComeBackReplay {
-        let geometry: RoomGeometry
-        let rule: ScanAlignmentRule
         /// From the numbers of the scan to the numbers the session reports now.
         var sessionFromScan: simd_float4x4
         var attempt: FrameVerificationAttempt
-        var decided = false
         var correction: FrameCorrection?
         var evidence: ComeBackCorrection.Evidence?
         var lines: [String] = []
@@ -110,15 +130,16 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         var lastVote: CorrectionVote?
     }
 
+    /// `scanFrameIsKnown`: the room's scan frame was measured at the end of its scan (task 118, review M2); false is a room
+    /// scanned before this build, which keeps build 100's behaviour. `looks` replaces what the camera sees (in the
+    /// numbers of the scan) on every look.
     private func replay(
         offset: simd_float4x4, sigma: Float, checkBegan: TimeInterval, settled settledAt: TimeInterval, steadySince: TimeInterval,
-        until end: TimeInterval, seed: UInt64, lookAfterTheCorrection: ((inout Noise) -> [ScanAlignmentSample])? = nil
+        until end: TimeInterval, seed: UInt64, scanFrameIsKnown: Bool = true, alsoTheOppositeWall: Bool = false,
+        looks: ((inout Noise) -> [ScanAlignmentSample])? = nil
     ) -> ComeBackReplay {
         var noise = Noise(state: seed)
-        var run = ComeBackReplay(
-            geometry: room, rule: rule, sessionFromScan: offset.inverse,
-            attempt: FrameVerificationAttempt(at: checkBegan, stamp: before)
-        )
+        var run = ComeBackReplay(sessionFromScan: offset.inverse, attempt: FrameVerificationAttempt(at: checkBegan, stamp: before))
         var stamp = before
         var steady = steadySince
         var settledAgainAt = settledAt
@@ -128,26 +149,31 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         while time <= end, run.passedAt == nil {
             let settled = time >= settledAgainAt
             run.attempt.poseSteady(since: steady, at: time)
-            let truth = run.correction != nil ? (lookAfterTheCorrection?(&noise) ?? look(&noise, sigma: sigma)) : look(&noise, sigma: sigma)
+            let truth = looks?(&noise) ?? look(&noise, sigma: sigma, alsoTheOppositeWall: alsoTheOppositeWall)
             run.attempt.add(batch(moved(truth, by: run.sessionFromScan)), at: time, stamp: stamp)
-            if run.attempt.strongCorrectionGoesOnPastItsTime(at: time) {
+            var vote = run.attempt.correctionToVoteOn.map {
+                ComeBackCorrection.vote(
+                    samples: run.attempt.samples, correction: $0.correction, samplesAreInTheCorrectedFrame: $0.samplesAreInTheCorrectedFrame,
+                    geometry: room
+                )
+            }
+            if run.attempt.strongCorrectionGoesOnPastItsTime(at: time, vote: vote) {
                 run.lines.append("goes on past its time")
             }
-            let result = ScanAlignmentCheck.evaluate(samples: run.attempt.samples, geometry: room, rule: run.attempt.rule(basedOn: rule))
-            // Task 118 and the audits: every look estimates once the pose has settled, until the check corrects.
+            let result = ScanAlignmentCheck.evaluate(samples: run.attempt.samples, geometry: room, rule: run.attempt.rule(basedOn: rule, scan: scan))
             if let proposal = run.attempt.estimateTheOffset(
-                geometry: room, scan: nil, isEnabled: true, poseSettled: settled, sampledWhileSettling: true, at: time
+                geometry: room, scan: scan, isEnabled: true, poseSettled: settled, sampledWhileSettling: true, at: time,
+                scanFrameIsKnown: scanFrameIsKnown, isComeBackCheck: true,
+                passesWithoutIt: ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: time - run.attempt.startedAt)
             ) {
-                run.decided = true
-                let evidence = proposal.evidence
                 if run.lines.last != proposal.recordLine { run.lines.append(proposal.recordLine) }
                 if let applied = proposal.decision.correction {
                     // The session moves its origin (`WorldOriginChange.applying`): from now on it reports corrected numbers.
                     run.sessionFromScan = applied.transform * run.sessionFromScan
                     run.correction = applied
-                    run.evidence = evidence
+                    run.evidence = proposal.evidence
                     stamp = afterTheCorrection
-                    run.attempt.correctionWasApplied(applied, at: time, stamp: stamp, keptOnItsOwnEvidence: evidence?.isStrong ?? false)
+                    run.attempt.correctionWasApplied(applied, at: time, stamp: stamp, keptOnItsOwnEvidence: proposal.keptOnItsOwnEvidence)
                     // The app's own move of the origin begins a new steady run of the pose (2 s), and the depth samples
                     // wait 0.2 s after it (`AppOriginMove`); the gate looks again 0.5 s later.
                     steady = time
@@ -156,7 +182,7 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                     continue
                 }
             }
-            let vote = run.attempt.correctionToVoteOn.map {
+            vote = run.attempt.correctionToVoteOn.map {
                 ComeBackCorrection.vote(
                     samples: run.attempt.samples, correction: $0.correction, samplesAreInTheCorrectedFrame: $0.samplesAreInTheCorrectedFrame,
                     geometry: room
@@ -192,143 +218,220 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         return points.map { simd_distance(simd_make_float3(run.sessionFromScan * SIMD4($0, 1)), $0) }.max() ?? .infinity
     }
 
-    // MARK: - The two logs, replayed
+    private var lines: (ComeBackReplay) -> String { { $0.lines.joined(separator: "\n") } }
 
-    /// Build 100: the check began at 25.057, sampled while the pose settled, settled at 26.578 (steady for 2.0 s).
-    func testBuild100TheStrongCorrectionOf7CentimetersIsKeptAndPlacingOpensAbout2SecondsAfterTheSettle() throws {
+    // MARK: - The two logs: rooms scanned before this build keep build 100's behaviour (review M2)
+
+    /// Build 100 as it happened: room B was scanned before this build, so its scan frame was never measured. The come
+    /// back's correction is applied once at the settle and needs a view 30 degrees away, as in build 100; a person who
+    /// stands still sees it taken back after about 10 s (the log: 10.1 s), and the frame as it was passes.
+    func testBuild100AsLoggedARoomScannedBeforeThisBuildKeepsBuild100sBehaviour() throws {
         let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
-        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100)
-
-        let correction = try XCTUnwrap(run.correction, "the come back measured the map's offset")
+        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100,
+                         scanFrameIsKnown: false)
+        let correction = try XCTUnwrap(run.correction, lines(run))
         XCTAssertEqual(correction.movedMeters, 0.077, accuracy: 0.008)
         XCTAssertEqual(correction.residualMeters, 0.008, accuracy: 0.003)
-        XCTAssertGreaterThanOrEqual(correction.matchedWallSamples, 150)
-        XCTAssertEqual(run.evidence?.isStrong, true, run.lines.joined(separator: "\n"))
-        XCTAssertTrue(run.lines.first?.contains("evidence=strong") == true, run.lines.joined(separator: "\n"))
+        XCTAssertTrue(run.lines.first?.contains("scan frame not measured") == true, lines(run))
+        let takenBack = try XCTUnwrap(run.takenBackAt, lines(run))
+        XCTAssertEqual(takenBack - 26.578, FrameVerificationRules.timeLimitSeconds, accuracy: 0.6)
+        XCTAssertNotNil(run.passedAt)
+    }
 
-        // Kept: the check passes on the next samples of the same view, and the room is where the scan has it.
-        let passedAt = try XCTUnwrap(run.passedAt, run.lines.joined(separator: "\n"))
+    func testBuild99AsLoggedARoomScannedBeforeThisBuildKeepsBuild100sBehaviour() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(0.080, -0.032, 0.071), turnDegrees: -0.94)
+        let run = replay(offset: offset, sigma: 0.0193, checkBegan: 41.847, settled: 43.881, steadySince: 41.581, until: 60, seed: 99,
+                         scanFrameIsKnown: false)
+        let correction = try XCTUnwrap(run.correction, lines(run))
+        XCTAssertEqual(correction.movedMeters, 0.111, accuracy: 0.01)
+        XCTAssertNotNil(run.takenBackAt, lines(run))
+    }
+
+    // MARK: - Modelled on the logs, in a room whose scan frame was measured
+
+    /// The view of both logs: the corner of two walls only, and the walls seen in front of where the scan has them. Along
+    /// x the correction rests on one wall, which a bookcase in front of it would fake just as well (review M1): weak, so
+    /// not applied, and the check passes at once, with no wait (build 100 opened placing 12.1 s after the settle).
+    func testModelledOnBuild100TheCornerViewAloneIsNotEnough() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
+        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100)
+        XCTAssertNil(run.correction, lines(run))
+        XCTAssertTrue(run.lines.first?.contains("none reason=weakEvidence") == true, lines(run))
+        XCTAssertTrue(run.lines.first?.contains("held by one wall only") == true, lines(run))
+        let passedAt = try XCTUnwrap(run.passedAt, lines(run))
+        XCTAssertLessThanOrEqual(passedAt - 26.578, 0.6, "no wait for a confirmation")
+    }
+
+    /// The same offset the other way: the walls are seen behind where the scan has them, which nothing standing in the
+    /// room can fake. Strong, kept, and placing opens about 2 s after the settle.
+    func testModelledOnBuild100WallsSeenBehindTheirPlaceAreStrongAndKept() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(-0.076, -0.005, 0.014), turnDegrees: -0.07)
+        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100)
+        let correction = try XCTUnwrap(run.correction, lines(run))
+        XCTAssertEqual(correction.movedMeters, 0.077, accuracy: 0.008)
+        XCTAssertEqual(run.evidence?.isStrong, true, lines(run))
+        let passedAt = try XCTUnwrap(run.passedAt, lines(run))
         XCTAssertNil(run.takenBackAt)
         XCTAssertNotNil(run.attempt.pendingCorrection, "the check passes with the correction pending, so it is confirmed")
         XCTAssertGreaterThanOrEqual(passedAt - 26.578, FrameVerificationRules.minimumSeconds)
-        XCTAssertLessThanOrEqual(passedAt - 26.578, 2.6, "placing opens about 2 s after the settle (build 100: 12.1 s)")
-        XCTAssertLessThan(offMeters(run), 0.015, "build 100 opened placing with the room 7.7 cm off")
+        XCTAssertLessThanOrEqual(passedAt - 26.578, 2.6, "about 2 s after the settle (build 100: 12.1 s)")
+        XCTAssertLessThan(offMeters(run), 0.015)
         XCTAssertEqual(run.lastVote?.verdict, .forTheCorrection)
     }
 
-    /// Build 99: the check began at 41.847, settled at 43.881 (steady for 2.3 s), corrected at 43.882 by 11.1 cm and
-    /// -0.94 degrees (residual 0.013 m, 195 wall samples). ARKit dropped the corrected origin only at 48.808.
-    func testBuild99TheStrongCorrectionOf11CentimetersIsKept() throws {
-        let offset = offsetOfTheLog(shift: SIMD3(0.080, -0.032, 0.071), turnDegrees: -0.94)
-        let run = replay(offset: offset, sigma: 0.0193, checkBegan: 41.847, settled: 43.881, steadySince: 41.581, until: 60, seed: 99)
+    /// The log's own offset, with the opposite wall in view too: both walls of the axis hold it. Strong and kept.
+    func testModelledOnBuild100WithTheOppositeWallInViewTooItIsKept() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
+        let run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 45, seed: 100,
+                         alsoTheOppositeWall: true)
+        XCTAssertNotNil(run.correction, lines(run))
+        XCTAssertEqual(run.evidence?.isStrong, true, lines(run))
+        let passedAt = try XCTUnwrap(run.passedAt, lines(run))
+        XCTAssertLessThanOrEqual(passedAt - 26.578, 2.6)
+        XCTAssertLessThan(offMeters(run), 0.015)
+    }
 
-        let correction = try XCTUnwrap(run.correction)
+    /// Build 99's offset (11.1 cm and -0.94 degrees, residual about 0.013 m), the walls seen behind their place: kept
+    /// before ARKit's own move at 48.808.
+    func testModelledOnBuild99WallsSeenBehindTheirPlaceAreKept() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(-0.080, -0.032, -0.071), turnDegrees: -0.94)
+        let run = replay(offset: offset, sigma: 0.0193, checkBegan: 41.847, settled: 43.881, steadySince: 41.581, until: 60, seed: 99)
+        let correction = try XCTUnwrap(run.correction, lines(run))
         XCTAssertEqual(correction.movedMeters, 0.111, accuracy: 0.01)
         XCTAssertEqual(correction.yawDegrees, -0.94, accuracy: 0.2)
         XCTAssertEqual(correction.residualMeters, 0.013, accuracy: 0.002)
-        XCTAssertEqual(run.evidence?.isStrong, true, run.lines.joined(separator: "\n"))
-        let passedAt = try XCTUnwrap(run.passedAt, run.lines.joined(separator: "\n"))
+        XCTAssertEqual(run.evidence?.isStrong, true, lines(run))
+        let passedAt = try XCTUnwrap(run.passedAt, lines(run))
         XCTAssertNil(run.takenBackAt)
         XCTAssertLessThan(passedAt, 48.808, "kept before ARKit's own move of its frame")
         XCTAssertLessThan(offMeters(run), 0.02)
     }
 
-    /// The same visit with noisier walls (residual about 2 cm): the evidence is weak, so the correction is not applied
-    /// (the flow audit's M1: placing never waits behind a confirmation), the visit is logged as measured weakly, and the
-    /// check passes by the ordinary rule as soon as it can.
+    /// Noisier walls (residual about 2 cm) seen from both sides: weak, so not applied, and nothing waits.
     func testWeakEvidenceIsNotAppliedAndPlacingDoesNotWait() throws {
         let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
-        let run = replay(offset: offset, sigma: 0.03, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 40, seed: 7)
-        XCTAssertNil(run.correction, run.lines.joined(separator: "\n"))
-        XCTAssertTrue(run.lines.first?.contains("none reason=weakEvidence") == true, run.lines.joined(separator: "\n"))
-        XCTAssertTrue(run.lines.first?.contains("evidence=weak (residual") == true, run.lines.joined(separator: "\n"))
+        let run = replay(offset: offset, sigma: 0.03, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 40, seed: 7,
+                         alsoTheOppositeWall: true)
+        XCTAssertNil(run.correction, lines(run))
+        XCTAssertTrue(run.lines.first?.contains("none reason=weakEvidence") == true, lines(run))
+        XCTAssertTrue(run.lines.first?.contains("evidence=weak (residual") == true, lines(run))
         let passedAt = try XCTUnwrap(run.passedAt)
         XCTAssertLessThanOrEqual(passedAt - 26.578, 0.6, "no wait for a confirmation")
-        XCTAssertNil(run.takenBackAt)
     }
 
-    /// A strong correction that the next samples clearly disagree with is taken back at once, and the recorder says why.
-    func testAStrongCorrectionTheNextSamplesDisagreeWithIsTakenBack() throws {
-        let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
-        // After the correction the session's map jumps back by the correction (as if the map had been right and the
-        // settle had seen something else): what the camera sees lies on the walls in the frame before.
-        var noise = Noise(state: 5)
-        var run = replay(offset: offset, sigma: 0.012, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 26.6, seed: 100)
-        let correction = try XCTUnwrap(run.correction)
-        XCTAssertTrue(run.attempt.pendingCorrectionIsStrong)
-        // Samples in the corrected numbers that lie on the walls only when taken back.
-        var time = 27.08
-        var outcome: FrameVerificationOutcome?
-        var vote: CorrectionVote?
-        while outcome == nil, time < 40 {
-            let seen = moved(look(&noise, sigma: 0.012), by: correction.transform)
-            run.attempt.poseSteady(since: 26.578, at: time)
-            run.attempt.add(batch(seen), at: time, stamp: afterTheCorrection)
-            let result = ScanAlignmentCheck.evaluate(samples: run.attempt.samples, geometry: room, rule: run.attempt.rule(basedOn: rule))
-            vote = ComeBackCorrection.vote(samples: run.attempt.samples, correction: correction, samplesAreInTheCorrectedFrame: true, geometry: room)
-            outcome = run.attempt.outcome(of: result, at: time, poseSettled: time >= 28.578, vote: vote)
-            time += 0.5
+    // MARK: - Flat things the room model doesn't have, in front of one wall (review M1)
+
+    /// A bookcase, a wardrobe, a whiteboard on a stand, a drawn curtain: 15 to 30 cm in front of the wall at x = 5, which
+    /// the model doesn't have there. The frame is right. Seen with only that wall and its neighbour, as in the logs, the
+    /// fit could slide the room by the thing's depth; it must not be applied.
+    func testAFlatThingInFrontOfOneWallNeverMovesTheRoom() {
+        let things: [(name: String, depth: Float, sigma: Float)] = [
+            ("bookcase", 0.25, 0.012), ("wardrobe", 0.30, 0.010), ("whiteboard", 0.15, 0.008), ("curtain", 0.20, 0.02),
+        ]
+        for thing in things {
+            let run = replay(
+                offset: matrix_identity_float4x4, sigma: thing.sigma, checkBegan: 25.057, settled: 26.578, steadySince: 24.578, until: 40,
+                seed: 31, looks: { noise in
+                    var seen = self.look(&noise, sigma: thing.sigma, sideWallOnly: true)
+                    // Its face, where the wall is in the model.
+                    seen = seen.map { sample in
+                        guard sample.normal == SIMD3(-1, 0, 0) else { return sample }
+                        var front = sample
+                        front.position.x -= thing.depth
+                        return front
+                    }
+                    for _ in 0..<24 {
+                        let position = SIMD3<Float>(noise.uniform(3.0, 4.6), noise.uniform(0.4, 2.2), 3.5 + noise.normal(thing.sigma))
+                        seen.append(ScanAlignmentSample(position: position, normal: SIMD3(0, 0, -1), source: .depth))
+                    }
+                    return seen
+                }
+            )
+            XCTAssertNil(run.correction, "\(thing.name): \(lines(run))")
+            XCTAssertLessThan(offMeters(run), 0.0001, thing.name)
         }
-        XCTAssertEqual(outcome, .correctionTakenBack)
-        XCTAssertLessThan(time, 30, "at once, not after the confirmation's 10 s")
-        let line = ComeBackCorrection.takenBackLine(becauseOf: try XCTUnwrap(vote))
-        XCTAssertTrue(line.hasPrefix("come back correction taken back: the samples since it lie closer to the frame before"), line)
     }
 
-    // MARK: - After a strong correction was taken back
+    /// The vote, per facing: a strong correction, then a view with the furniture's face (for it) and the opposite wall
+    /// (clearly against it). The opposite wall alone takes it back.
+    func testOneFacingClearlyAgainstTakesTheCorrectionBack() throws {
+        let correction = strongCorrection(alongX: 0.25)
+        var noise = Noise(state: 8)
+        var samples: [ScanAlignmentSample] = []
+        // In the corrected numbers: the face of a bookcase 25 cm in front of x = 5, moved by the wrong correction onto x = 5.
+        for _ in 0..<60 {
+            samples.append(ScanAlignmentSample(position: SIMD3(5 + noise.normal(0.01), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
+        }
+        // The real wall at x = 0, which the wrong correction moved to x = 0.25.
+        for _ in 0..<45 {
+            samples.append(ScanAlignmentSample(position: SIMD3(0.25 + noise.normal(0.01), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3)), normal: SIMD3(1, 0, 0), source: .depth))
+        }
+        let vote = ComeBackCorrection.vote(samples: samples, correction: correction, samplesAreInTheCorrectedFrame: true, geometry: room)
+        XCTAssertEqual(vote.verdict, .againstTheCorrection, vote.text)
+        XCTAssertEqual(vote.facingsAgainst, [0])
+        XCTAssertTrue(vote.text.contains("facing 0"), vote.text)
+    }
+
+    // MARK: - The checks after a correction (review S1, S2, S3)
 
     private func strongCorrection(alongX meters: Float) -> FrameCorrection {
         var transform = matrix_identity_float4x4
         transform.columns.3 = SIMD4(meters, 0, 0, 1)
-        return FrameCorrection(
+        var correction = FrameCorrection(
             transform: transform, yawDegrees: 0, shift: SIMD3(meters, 0, 0), matchedWallSamples: 200, residualMeters: 0.008,
             shareWithinResidualLimit: 0.97, wallSamplesPerDirection: [100, 100]
         )
+        correction.facingSupport = [0, 90, 180, 270].map { FacingSupport(degrees: $0, samples: 50, behindBefore: 0) }
+        return correction
     }
 
-    /// The brief: never pass the frame as it was while a strong correction says it is more than 3 cm off, unless the
-    /// samples show otherwise. Walls along the correction can't tell the two frames apart.
-    func testTheFrameAsItWasDoesNotPassWhileAStrongCorrectionSaysItIsOff() {
-        let correction = strongCorrection(alongX: 0.077)
+    private let aligned = ScanAlignmentResult(sampleCount: 300, agreeingCount: 280, ignoredSampleCount: 0, medianDistanceMeters: 0.02,
+                                              verdict: .aligned, floorSampleCount: 70, floorOffsetMeters: 0.01, wallDirectionCount: 2)
+    private let suspect = ScanAlignmentResult(sampleCount: 300, agreeingCount: 100, ignoredSampleCount: 0, medianDistanceMeters: 0.06,
+                                              verdict: .suspect, floorSampleCount: 70, floorOffsetMeters: 0.01, reason: .wallsDoNotMatch,
+                                              wallDirectionCount: 2)
+    private let unsure = CorrectionVote(forIt: 5, againstIt: 4, onAWall: 200)
+    private let forIt = CorrectionVote(forIt: 80, againstIt: 3, onAWall: 200)
+    private let against = CorrectionVote(forIt: 3, againstIt: 80, onAWall: 200)
+
+    private func strongPending() -> FrameVerificationAttempt {
         var attempt = FrameVerificationAttempt(at: 0, stamp: before)
-        attempt.correctionWasApplied(correction, estimatedFromViews: [], at: 1, stamp: afterTheCorrection, keptOnItsOwnEvidence: true)
-        attempt.correctionWasTakenBack(at: 2)
-        XCTAssertEqual(attempt.heldBackBy, correction)
-        XCTAssertFalse(attempt.pendingCorrectionIsStrong)
+        attempt.correctionWasApplied(strongCorrection(alongX: 0.077), estimatedFromViews: [], at: 10, stamp: afterTheCorrection, keptOnItsOwnEvidence: true)
+        attempt.add(batch([ScanAlignmentSample(position: SIMD3(5, 1, 2), normal: SIMD3(-1, 0, 0), source: .depth)]), at: 12, stamp: afterTheCorrection)
+        return attempt
+    }
 
-        // In the frame as it is (the frame before): 120 samples on the walls along x, 10 on the wall across it.
-        var noise = Noise(state: 3)
-        var samples: [ScanAlignmentSample] = []
-        for _ in 0..<60 {
-            samples.append(ScanAlignmentSample(position: SIMD3(noise.uniform(0.5, 4.5), noise.uniform(0.4, 2.2), 3.5 + noise.normal(0.008)), normal: SIMD3(0, 0, -1), source: .depth))
-            samples.append(ScanAlignmentSample(position: SIMD3(noise.uniform(0.5, 4.5), noise.uniform(0.4, 2.2), noise.normal(0.008)), normal: SIMD3(0, 0, 1), source: .depth))
-        }
-        for _ in 0..<10 {
-            samples.append(ScanAlignmentSample(position: SIMD3(5 + noise.normal(0.008), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
-        }
-        for _ in 0..<60 {
-            samples.append(ScanAlignmentSample(position: SIMD3(noise.uniform(1, 4), noise.normal(0.008), noise.uniform(0.5, 3)), normal: up, source: .depth))
-        }
-        attempt.add(batch(samples), at: 3, stamp: afterTheTakeBack)
-        let result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: room, rule: attempt.rule(basedOn: rule))
-        XCTAssertTrue(result.passes, "the ordinary rule alone would pass it")
-        let vote = ComeBackCorrection.vote(samples: attempt.samples, correction: correction, samplesAreInTheCorrectedFrame: false, geometry: room)
-        XCTAssertEqual(vote.verdict, .cannotTell)
-        XCTAssertTrue(attempt.holdsBackAPass(vote: vote))
-        XCTAssertNil(attempt.outcome(of: result, at: 5, vote: vote))
-        XCTAssertEqual(attempt.outcome(of: result, at: 3 + FrameVerificationRules.timeLimitSeconds, vote: vote), .failed, "10 s from its first samples")
+    /// S1: a strong correction the strict rule never confirmed in its time is kept only when the samples vote for it.
+    func testPastItsTimeAStrongCorrectionStaysOnlyWhenTheVoteIsForIt() {
+        var split = strongPending()
+        XCTAssertEqual(split.rule(basedOn: rule).toleranceMeters, Double(FrameCorrectionConstants.residualLimitMeters), "strict at first")
+        XCTAssertNil(split.outcome(of: suspect, at: 19.9, vote: unsure))
+        XCTAssertFalse(split.strongCorrectionGoesOnPastItsTime(at: 20.1, vote: unsure))
+        XCTAssertEqual(split.outcome(of: suspect, at: 20.1, vote: unsure), .correctionTakenBack, "not confirmed, and no vote for it")
 
-        // Samples on the wall across the correction, on it in the frame as it is: they show the correction was wrong.
-        var more: [ScanAlignmentSample] = []
-        for _ in 0..<60 {
-            more.append(ScanAlignmentSample(position: SIMD3(5 + noise.normal(0.008), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
-        }
-        attempt.add(batch(more), at: 3.5, stamp: afterTheTakeBack)
-        let now = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: room, rule: attempt.rule(basedOn: rule))
-        let shown = ComeBackCorrection.vote(samples: attempt.samples, correction: correction, samplesAreInTheCorrectedFrame: false, geometry: room)
-        XCTAssertEqual(shown.verdict, .againstTheCorrection)
-        XCTAssertFalse(attempt.holdsBackAPass(vote: shown))
-        XCTAssertEqual(attempt.outcome(of: now, at: 5, vote: shown), .passed)
+        var voted = strongPending()
+        XCTAssertTrue(voted.strongCorrectionGoesOnPastItsTime(at: 20.1, vote: forIt))
+        XCTAssertFalse(voted.strongCorrectionGoesOnPastItsTime(at: 20.6, vote: forIt), "once")
+        XCTAssertEqual(voted.rule(basedOn: rule), rule, "the ordinary rule for the corrected frame")
+        XCTAssertNil(voted.outcome(of: aligned, at: 21, vote: forIt), "its shortest time again")
+        XCTAssertEqual(voted.outcome(of: aligned, at: 21.7, vote: forIt), .passed)
+        XCTAssertEqual(voted.outcome(of: suspect, at: 22, vote: against), .correctionTakenBack, "still taken back when the samples disagree")
+        XCTAssertEqual(voted.outcome(of: suspect, at: 20.1 + FrameVerificationRules.timeLimitSeconds, vote: forIt), .failed)
+        XCTAssertTrue(voted.mustUndoCorrection(whenEndingWith: .failed))
+    }
+
+    /// S2: after a strong correction was taken back, a check that can't tell the two frames apart passes as build 100's
+    /// did; only samples that clearly say the correction was right hold the frame as it was back.
+    func testAfterATakeBackOnlyAClearVoteForTheCorrectionHoldsBackAPass() {
+        var attempt = strongPending()
+        attempt.correctionWasTakenBack(at: 13)
+        XCTAssertNotNil(attempt.heldBackBy)
+        attempt.add(batch([ScanAlignmentSample(position: SIMD3(5, 1, 2), normal: SIMD3(-1, 0, 0), source: .depth)]), at: 13.5, stamp: afterTheTakeBack)
+        XCTAssertFalse(attempt.holdsBackAPass(vote: unsure))
+        XCTAssertEqual(attempt.outcome(of: aligned, at: 15.1, vote: unsure), .passed)
+        XCTAssertFalse(attempt.holdsBackAPass(vote: against))
+        XCTAssertTrue(attempt.holdsBackAPass(vote: forIt))
+        XCTAssertNil(attempt.outcome(of: aligned, at: 15.1, vote: forIt))
     }
 
     func testASmallOrWeakCorrectionHoldsNothingBack() {
@@ -380,6 +483,27 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertTrue(disagree.text.contains("settle samples"), disagree.text)
     }
 
+    /// Review M1: along each axis the correction moves by more than 3 cm, both walls of the axis hold it, or samples that
+    /// lay behind their wall before it (nothing standing in a room is behind its wall).
+    func testEveryAxisTheCorrectionMovesAlongIsHeldFromBothSidesOrFromBehind() {
+        let good = strongCorrection(alongX: 0.077)
+        var oneSide = good
+        oneSide.facingSupport = [FacingSupport(degrees: 180, samples: 100, behindBefore: 0), FacingSupport(degrees: 270, samples: 100, behindBefore: 0)]
+        let weak = ComeBackCorrection.evidence(of: oneSide, settleSamples: settleSamples(of: good), geometry: room, scan: nil)
+        XCTAssertFalse(weak.isStrong)
+        XCTAssertTrue(weak.text.contains("held by one wall only"), weak.text)
+
+        var behind = oneSide
+        behind.facingSupport[0].behindBefore = 60
+        XCTAssertTrue(ComeBackCorrection.evidence(of: behind, settleSamples: settleSamples(of: good), geometry: room, scan: nil).isStrong)
+
+        // Along z it moves 1 cm only, so one wall is enough there.
+        var smallAcross = oneSide
+        smallAcross.facingSupport = [FacingSupport(degrees: 0, samples: 50, behindBefore: 0), FacingSupport(degrees: 180, samples: 50, behindBefore: 0),
+                                     FacingSupport(degrees: 270, samples: 100, behindBefore: 0)]
+        XCTAssertTrue(ComeBackCorrection.evidence(of: smallAcross, settleSamples: settleSamples(of: good), geometry: room, scan: nil).isStrong)
+    }
+
     func testTheLimitsOfStrongEvidence() {
         XCTAssertEqual(ComeBackCorrection.strongResidualMeters, 0.015)
         XCTAssertEqual(ComeBackCorrection.strongWallSamples, 150)
@@ -387,8 +511,8 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertEqual(ComeBackCorrection.strongOffsetMeters, 0.03)
     }
 
-    func testTheEstimateNamesItsWallSamplesPerDirection() throws {
-        let offset = offsetOfTheLog(shift: SIMD3(0.076, -0.005, -0.014), turnDegrees: -0.07)
+    func testTheEstimateNamesItsWallSamplesPerDirectionAndWhatLayBehind() throws {
+        let offset = offsetOfTheLog(shift: SIMD3(-0.076, -0.005, 0.014), turnDegrees: -0.07)
         var noise = Noise(state: 1)
         var samples: [ScanAlignmentSample] = []
         for _ in 0..<4 { samples += look(&noise, sigma: 0.012) }
@@ -397,6 +521,8 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertEqual(correction.wallSamplesPerDirection.count, 2)
         XCTAssertEqual(correction.wallSamplesPerDirection.reduce(0, +), correction.matchedWallSamples)
         XCTAssertGreaterThanOrEqual(correction.wallSamplesPerDirection.min() ?? 0, 90)
+        let east = try XCTUnwrap(correction.facingSupport.first { Int($0.degrees.rounded()) == 180 })
+        XCTAssertGreaterThan(east.behindBefore, 80, "seen 7.6 cm behind the wall at x = 5")
     }
 
     // MARK: - The decision
@@ -408,8 +534,8 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         )
     }
 
-    /// The alignment audit's M2: a strong correction of any size above the estimate's own floor is applied (it costs no
-    /// wait); a weak one never is.
+    /// The alignment audit's M2, in a measured room: a strong correction of any size above the estimate's own floor is
+    /// applied (it costs no wait); a weak one never is.
     func testEveryStrongCorrectionIsAppliedAndNoWeakOne() {
         let four = strongCorrection(alongX: 0.04)
         XCTAssertEqual(decision(four, strong: true), .apply(four))
@@ -418,46 +544,14 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         XCTAssertEqual(decision(two, strong: true), .apply(two))
     }
 
-    // MARK: - A strong correction whose check doesn't pass the strict rule in its time
-
-    func testAStrongCorrectionNobodyDisagreesWithStaysAndTheCheckGoesOnByTheOrdinaryRule() {
-        let correction = strongCorrection(alongX: 0.077)
-        var attempt = FrameVerificationAttempt(at: 0, stamp: before)
-        attempt.correctionWasApplied(correction, estimatedFromViews: [], at: 10, stamp: afterTheCorrection, keptOnItsOwnEvidence: true)
-        XCTAssertEqual(attempt.rule(basedOn: rule).toleranceMeters, Double(FrameCorrectionConstants.residualLimitMeters), "strict at first")
-        let suspect = ScanAlignmentResult(
-            sampleCount: 300, agreeingCount: 100, ignoredSampleCount: 0, medianDistanceMeters: 0.06, verdict: .suspect,
-            floorSampleCount: 70, floorOffsetMeters: 0.01, reason: .wallsDoNotMatch, wallDirectionCount: 2
-        )
-        let unsure = CorrectionVote(forIt: 5, againstIt: 4, onAWall: 200)
-        attempt.add(batch([ScanAlignmentSample(position: SIMD3(5, 1, 2), normal: SIMD3(-1, 0, 0), source: .depth)]), at: 12, stamp: afterTheCorrection)
-        XCTAssertNil(attempt.outcome(of: suspect, at: 19.9, vote: unsure))
-        XCTAssertFalse(attempt.strongCorrectionGoesOnPastItsTime(at: 19.9))
-        XCTAssertNil(attempt.outcome(of: suspect, at: 20.1, vote: unsure), "never taken back for its time alone")
-        XCTAssertTrue(attempt.strongCorrectionGoesOnPastItsTime(at: 20.1))
-        XCTAssertFalse(attempt.strongCorrectionGoesOnPastItsTime(at: 20.6), "once")
-        XCTAssertNotNil(attempt.pendingCorrection)
-        XCTAssertEqual(attempt.rule(basedOn: rule), rule, "the ordinary rule for the corrected frame")
-        let aligned = ScanAlignmentResult(
-            sampleCount: 300, agreeingCount: 280, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned,
-            floorSampleCount: 70, floorOffsetMeters: 0.01
-        )
-        XCTAssertNil(attempt.outcome(of: aligned, at: 21, vote: unsure), "its shortest time again")
-        XCTAssertEqual(attempt.outcome(of: aligned, at: 21.7, vote: unsure), .passed)
-        // Still taken back at once when the samples disagree.
-        let against = CorrectionVote(forIt: 3, againstIt: 80, onAWall: 200)
-        XCTAssertEqual(attempt.outcome(of: suspect, at: 22, vote: against), .correctionTakenBack)
-        // And the ordinary check of the corrected frame ends as any check does.
-        XCTAssertEqual(attempt.outcome(of: suspect, at: 20.1 + FrameVerificationRules.timeLimitSeconds, vote: unsure), .failed)
-        XCTAssertTrue(attempt.mustUndoCorrection(whenEndingWith: .failed))
-    }
-
     func testTheVoteNeedsEnoughTellingSamplesAndAClearMajority() {
         XCTAssertEqual(CorrectionVote(forIt: 39, againstIt: 0, onAWall: 100).verdict, .cannotTell)
         XCTAssertEqual(CorrectionVote(forIt: 40, againstIt: 0, onAWall: 100).verdict, .forTheCorrection)
         XCTAssertEqual(CorrectionVote(forIt: 30, againstIt: 10, onAWall: 100).verdict, .forTheCorrection)
         XCTAssertEqual(CorrectionVote(forIt: 29, againstIt: 11, onAWall: 100).verdict, .cannotTell)
         XCTAssertEqual(CorrectionVote(forIt: 10, againstIt: 30, onAWall: 100).verdict, .againstTheCorrection)
+        XCTAssertEqual(CorrectionVote(forIt: 60, againstIt: 45, onAWall: 120, facingsAgainst: [0]).verdict, .againstTheCorrection,
+                       "one facing clearly against is enough")
     }
 
     func testTheRecorderLinesSayWhy() {
@@ -470,7 +564,9 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         let weak = ComeBackCorrection.Evidence(isStrong: false, text: "evidence=weak (residual 0.021 m over 0.015 m)")
         let takenBack = ComeBackCorrection.takenBackLine(secondsSinceTheCorrection: 10.1, givenBack: 0, evidence: weak)
         XCTAssertTrue(takenBack.contains("its evidence was weak (residual 0.021 m over 0.015 m), so it needed a view 30 degrees away"), takenBack)
-        for line in [applied, kept, takenBack, ComeBackCorrection.goesOnLine(seconds: 10), ComeBackCorrection.heldBackLine(correction)] {
+        let notVoted = ComeBackCorrection.takenBackLine(notConfirmedIn: 10, vote: unsure)
+        XCTAssertTrue(notVoted.hasPrefix("come back correction taken back: not confirmed by the strict rule in 10.0 s and the samples since"), notVoted)
+        for line in [applied, kept, takenBack, notVoted, ComeBackCorrection.goesOnLine(seconds: 10), ComeBackCorrection.heldBackLine(correction)] {
             XCTAssertFalse(line.contains("\u{2014}"), "no em dash")
         }
     }

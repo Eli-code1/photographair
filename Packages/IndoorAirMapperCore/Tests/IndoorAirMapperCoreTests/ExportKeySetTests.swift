@@ -448,6 +448,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         // Task 118 (the alignment audit's M4): the scan's frame against its room model, measured at the end of the scan.
         alignment.scanFrameOffset = ScanFrameOffset(turnDegrees: 0.5, shiftXMeters: 0.08, shiftZMeters: -0.02, turnErrorDegrees: 0.04,
                                                     residualMeters: 0.009, wallSamples: 320)
+        alignment.scanFrameMeasured = .strong
         try await store.saveArtifact(try JSONCoding.encoder().encode(alignment), kind: .scanAlignment, projectID: projectID, roomID: roomID)
         let worldMap = WorldMapRecord(roomID: roomID, savedAt: now, mappingStatus: .mapped, bytes: 1, anchorCount: 1, includesTheMarker: true,
                                       secondsToGetTheMap: 0.1, savedOn: .endOfScan, session: .scan)
@@ -763,7 +764,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "result.medianDistanceMeters", "result.reason", "result.ruleVersion", "result.sampleCount",
         "result.samplesAtModelFloorCount", "result.underFloorSampleCount", "result.uprightFacingsSeen",
         "result.verdict", "result.wallDirectionCount", "result.wallDirectionsHardlySeenCount", "roomID",
-        "scanFrameOffset", "scanFrameOffset.residualMeters", "scanFrameOffset.shiftXMeters", "scanFrameOffset.shiftZMeters",
+        "scanFrameMeasured", "scanFrameOffset", "scanFrameOffset.residualMeters", "scanFrameOffset.shiftXMeters", "scanFrameOffset.shiftZMeters",
         "scanFrameOffset.turnDegrees", "scanFrameOffset.turnErrorDegrees", "scanFrameOffset.wallSamples",
         "schemaVersion", "userOverride"
     ]
