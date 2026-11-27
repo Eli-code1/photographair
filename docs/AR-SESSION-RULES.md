@@ -882,9 +882,9 @@ correction's own evidence is strong, that risk is small and the price of the gua
 | Moment | Strong evidence | Weak evidence |
 |---|---|---|
 | A room whose scan frame was measured at the end of its scan (`scanFrameMeasured` strong or within 2 cm): any check of a visit, every look once the pose has settled (the alignment audit's M1 to M3) | The estimate is applied (once per check) and kept: every view counts for its check, the person's own included | Not applied: nothing waits for a confirming view (the flow audit's M1); the check goes on by its ordinary rule and the recorder says `none reason=weakEvidence` with the size and what the evidence lacked |
-| A room whose scan frame was not measured (every room scanned before task 118, and weak or missing measurements; review M2) | Build 100's rule: one correction at the settle in a come back's checks before the first pass, a small one skipped when the check passes without it, kept only after a view 30 degrees away, else taken back after 10 s; never a correction in the scan's own session (review S4). Rescanning such a room gives it the rule above | same |
+| A room whose scan frame was not measured (every room scanned before task 118, and weak or missing measurements; review M2) | Build 100's decision rules with task 118's estimator: one correction, once the check has 1.5 s of samples (at the settle, or after a restart), in a come back's checks before the first pass, a small one skipped when the check passes without it, kept only after a view 30 degrees away, else taken back after 10 s; never a correction in the scan's own session (review S4). Rescanning such a room gives it the rule above | same |
 | The check after it | Passes by the strict rule on the next samples, 1.5 s after the correction at the soonest (and after the pose settled again, about 2 s: builds 99 and 100 would have opened placing about 2 s after the settle instead of 16.5 and 25.7 s) | |
-| The samples since clearly lie closer to the frame before (`ComeBackCorrection.vote`, `CorrectionVote`), in all or on any one facing of walls with 40 telling samples (review M1: the opposite wall of a bookcase the fit took for its wall) | Taken back at once (the take-back lands on the frame before, task 114) | |
+| A wall clearly votes against it (`ComeBackCorrection.vote`, `CorrectionVote`): its median lies more than 2 cm behind it in the corrected frame and on it before, or 40 of its samples (or a quarter of them) lie more than 5 cm behind it in the corrected frame and on it before (the real wall above or beside furniture the fit took for it) | Taken back at once (the take-back lands on the frame before, task 114) | |
 | 10 s (plus what restarts gave back) or the longest attempt without a pass by the strict rule | Kept only when the samples vote for it (review S1): then the check goes on as the check of the corrected frame by the ordinary rule, with its full time, as after a take-back (`strongCorrectionGoesOnPastItsTime`); otherwise taken back, and the frame as it was is judged by the ordinary rule | |
 | The frame as it is would pass by the ordinary rule | Not while the session refused a strong correction within the limits (tried again next look; review S3: an estimate over 30 cm never holds anything back), nor, after a strong correction of more than 3 cm was taken back, while the samples since clearly vote for it (review S2: a check that can't tell the two frames apart passes as build 100's did) | Passes as before; the check is logged as measured weakly |
 
@@ -908,7 +908,7 @@ Second review of task 118 (`task-118-review2.md`), with the coordinator's decisi
 
 | What | Now |
 |---|---|
-| The building can fake "seen behind" (a window set back in its wall, blinds in it, a door back in its frame, glass, an alcove the model flattened) | Samples in a door, a window or an opening of the model are left out of the fit and of every count, as the scan's own check does. "Behind" counts only for a wall that moved as a whole (under a quarter of its samples on or in front of it before). An axis with 40 or more samples more than 5 cm behind the fitted wall is not held: the fit sits on something in front of the wall (a bookcase 10 cm deep over a wall that is really 20 cm off) |
+| (Replaced by the third review's rule below.) The building can fake "seen behind" (a window set back in its wall, blinds in it, a door back in its frame, glass, an alcove the model flattened) | Samples in a door, a window or an opening of the model are left out of the fit and of every count, as the scan's own check does. "Behind" counts only for a wall that moved as a whole (under a quarter of its samples on or in front of it before). An axis with 40 or more samples more than 5 cm behind the fitted wall is not held: the fit sits on something in front of the wall (a bookcase 10 cm deep over a wall that is really 20 cm off) |
 | A pass after a wait | The check reports a pass with the stamp its samples were taken in; after the vote's wait and the estimate's it looks again when the frame changed; the end-of-check estimate is logged after the check has ended |
 | The vote | A sample votes only when it lies behind its wall in one frame and on it in the other; furniture in front of a wall in both frames (a radiator, shelves) is no vote. Grouped per facing within 15 degrees |
 | The ask | Goes through the steady line (`PositionCheckLine`, task 120). Its direction is worked out again on every look; once the camera looks within 45 degrees of the wall asked for, the line is "Hold the iPad on this wall for a moment". When both axes rest on one wall each, the second wall is asked for after the first, with 6 s of its own. At most once per visit. A room scanned before task 118 marks its one estimate done only after it was used |
@@ -930,11 +930,28 @@ several anchors (M5). M5's lower keeper triggers wait for the several anchors: w
 the room follow that anchor's local refinements more often, the fault M5 describes, and every put-back blanks the
 drawing for a quarter second (the flow audit's m11).
 
-The vote: every wall sample is put in both frames and measured from the nearest wall of the room model that faces its
-way (furniture, doors, windows and openings left out). It counts when it lies on a wall (within 10 cm, the check's own
-tolerance) in at least one frame, and tells the two apart when one frame puts it at least 2 cm closer (twice the
-sensor's noise). Clear means at least 40 telling samples (what the estimate needs) and three in four of them one way.
-A wall along the correction can't tell the frames apart.
+The vote (since the third and fourth reviews): every wall sample is put in both frames and measured from the nearest
+wall of the room model that faces its way (furniture, doors, windows and openings left out, the opening test along the
+camera's ray). Each wall (a facing within 15 degrees, at least 40 samples) votes as a whole: against when its median lies
+more than 2 cm behind it in the corrected frame and on it (1.5 cm) in the frame before, or when 40 of its samples, or a
+quarter of them, lie more than 5 cm behind it in the corrected frame and on it before; for the other way round by its
+median. Furniture in front of a wall in both frames, a noise tail, or a model a centimeter or two off is no vote. A wall
+along the correction can't tell the frames apart.
+
+Known limit (fourth review S1): a wardrobe or bookcase over the whole of one wall in view, facing a recess of the same
+depth (within about 3 cm) that the model drew flat on the opposite wall, fits as a shift of that depth: both walls'
+medians land on their walls, and nothing in view tells it from a real offset. Where any of the real wall shows above or
+beside the furniture, its samples lie well behind the fitted wall and refuse it (`FacingSupport.behindAfter`, 40 samples
+or a quarter of the wall); only the case where none shows remains. The test
+`testKnownLimitAWardrobeOverAWholeWallFacingARecessOfTheSameDepth` records it.
+
+Fourth review, the last fixes: where the wall on the other side is missing from the room model or beyond the sensor's
+5 m, nothing is asked, nothing applied, nothing waits, and the recorder says why once per check (`position check asks for
+no wall, so nothing is applied: ...`: no wall that way in the room model, the nearest wall that way beyond 5 m, or both
+walls of that way in view and disagreeing), so a log tells it apart from a person who didn't turn. A wall with the room on
+both sides of it (an L's inner corner, a partition) counts in the reach test. At most two asks per visit; the second shows
+at once with its full 6 s, and the ask stays on the line until the look's estimate has decided whether another follows,
+so it never flickers between two asks.
 
 Recorder lines: `come back correction: applied ... settleSamples=412 evidence=strong (residual 0.008 m, 195 wall
 samples, 106 and 89 per direction, the settle samples agree in the corrected frame)` or `evidence=weak (residual

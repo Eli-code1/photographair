@@ -261,12 +261,12 @@ public extension ComeBackCorrection {
         "come back correction taken back: the check ended \(outcome.rawValue) before it was confirmed"
     }
 
-    /// Which of the two frames, the corrected one or the one before, the samples lie closer to (task 118).
+    /// Which of the two frames, the corrected one or the one before, the walls in view say is right (task 118).
     ///
-    /// Every wall sample is put in both frames and measured from the nearest wall of the room model that faces its
-    /// way (furniture, doors, windows and openings left out: they may have moved or stand open). It counts when it lies
-    /// on a wall (within `voteOnAWallMeters`) in at least one of them, and it tells the two apart when one frame puts it
-    /// at least `voteTellingMeters` closer than the other. A wall along the correction can't tell them apart.
+    /// Every wall sample is put in both frames and measured from the nearest wall of the room model that faces its way
+    /// (furniture, doors, windows and openings left out, the opening test along the camera's ray). Each wall (a facing,
+    /// 40 samples) votes as a whole: by its median, or, against, by 40 samples or a quarter of them well behind it in the
+    /// corrected frame and on it before (the third and fourth reviews). A wall along the correction can't tell them apart.
     static func vote(
         samples: [ScanAlignmentSample], correction: FrameCorrection, samplesAreInTheCorrectedFrame: Bool, geometry: RoomGeometry
     ) -> CorrectionVote {
@@ -342,10 +342,11 @@ public struct CorrectionVote: Equatable, Sendable {
     /// So many samples must tell the frames apart: as many as the estimate needs in all
     /// (`FrameCorrectionConstants.minimumMatchedWallSamples`).
     public static let samplesNeeded = FrameCorrectionConstants.minimumMatchedWallSamples
-    /// And three in four of them one way, so that a picture on a wall or a skirting board can't swing it.
+    /// For a vote given as counts only (no wall clearly against): three in four of the telling samples one way.
     public static let clearShare: Float = 0.75
 
-    /// Samples closer to the corrected frame, and closer to the frame before.
+    /// The samples of the walls that vote for the corrected frame, and of those that vote against it (each wall votes as
+    /// a whole, `ComeBackCorrection.vote`); in made-up votes, counts of samples.
     public var forIt: Int
     public var againstIt: Int
     /// Samples on a wall in at least one of the two frames.
