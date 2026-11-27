@@ -236,6 +236,8 @@ final class AppMessagesTests: XCTestCase {
         .annotateCornersAgain: .shouldKnow,
         .annotateCornersNotPossible: .shouldKnow,
         .annotateCornersCheckFailed: .shouldKnow,
+        // Task 118: once per check, a calm ask to look at the wall on the other side.
+        .annotateLookAtTheOtherWall: .information,
     ]
 
     func testEveryMessageHasItsKind() {
