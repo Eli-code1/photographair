@@ -22,12 +22,17 @@ public enum CO2SessionPurpose: String, Codable, Sendable, CaseIterable {
 public struct CO2SensorPlacement: Codable, Equatable, Hashable, Sendable {
     public var position: CodableVector3?
     public var heightMeters: Double?
+    /// Task 118 (the flow audit's M2): how the frame was lined up when the camera placed the sensor
+    /// (`FrameAlignmentRecord`). Nil without a position, for a place from the scan's own session, and in files written
+    /// before it existed.
+    public var frameAlignment: FrameAlignmentRecord?
 
     /// Review of task 99: a position or height that isn't a number (NaN, infinite, from the camera) is left out here,
     /// where the placement is made, so it reads "not placed" and the sessions file can always be saved.
-    public init(position: CodableVector3?, heightMeters: Double?) {
+    public init(position: CodableVector3?, heightMeters: Double?, frameAlignment: FrameAlignmentRecord? = nil) {
         self.position = position.flatMap { [$0.x, $0.y, $0.z].allSatisfy(\.isFinite) ? $0 : nil }
         self.heightMeters = heightMeters.flatMap { $0.isFinite ? $0 : nil }
+        self.frameAlignment = self.position == nil ? nil : frameAlignment
     }
 
     public static func notPlaced(heightMeters: Double?) -> CO2SensorPlacement {

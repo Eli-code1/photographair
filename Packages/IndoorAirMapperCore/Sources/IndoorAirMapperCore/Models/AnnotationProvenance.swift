@@ -81,6 +81,9 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     /// Bug hunt 7: for a vent saved from a candidate, which search found it. Nil otherwise, and in files written
     /// before it existed.
     public var detectedBy: VentDetectionRecord?
+    /// Task 118 (the flow audit's M2): for a position taken with the camera after a position check, how the frame was
+    /// lined up then (`FrameAlignmentRecord`). Nil otherwise, and in files written before it existed.
+    public var frameAlignment: FrameAlignmentRecord?
 
     public init(
         placementMethod: PlacementMethod,
@@ -92,7 +95,8 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         facing: SamplerFacingSource? = nil,
         placedAfterRelocalization: Bool? = nil,
         markedDuringScan: Bool? = nil,
-        detectedBy: VentDetectionRecord? = nil
+        detectedBy: VentDetectionRecord? = nil,
+        frameAlignment: FrameAlignmentRecord? = nil
     ) {
         self.placementMethod = placementMethod
         self.classificationMethod = classificationMethod
@@ -104,5 +108,6 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         self.placedAfterRelocalization = placedAfterRelocalization
         self.markedDuringScan = markedDuringScan
         self.detectedBy = detectedBy
+        self.frameAlignment = frameAlignment
     }
 }

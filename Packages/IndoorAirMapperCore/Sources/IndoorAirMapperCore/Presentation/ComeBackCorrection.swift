@@ -7,9 +7,10 @@ import simd
 // offset instead of only passing or failing it. It replaces the height-only true floor shift on
 // a come back: the height is corrected from the floor itself.
 //
-// Accuracy of the placed positions wins over speed (the controller, second review of the app side): a correction is
-// skipped only when it is small (at most 5 cm and 1 degree) AND the check passes without it now. Anything larger is
-// applied even when the check would pass, since every position placed on the visit would carry the offset.
+// Accuracy of the placed positions wins over speed (the controller, second review of the app side). Task 118 (the
+// alignment audit's M2 and M3): nothing is skipped because the check would pass without it any more, and every check of
+// a visit estimates and corrects, not only a come back's checks before their first pass. Only a correction with strong
+// evidence is applied (`ComeBackCorrection.evidence`), so none waits for a confirming view.
 
 /// Whether a come back puts the frame back, and by how much at most.
 public enum ComeBackCorrection {
@@ -18,22 +19,6 @@ public enum ComeBackCorrection {
     /// far more (up to 1 m in build 73); only the first is safe to correct without a person.
     public static let largestShiftMeters: Float = 0.30
     public static let largestTurnDegrees: Float = 5
-    /// A correction this small is not worth the wait for a turn or 10 s when the check passes without it. A judgment
-    /// (the controller's): a few centimeters lie within what a person can mark by eye. Not tuned to any room.
-    public static let smallestWorthAWaitMeters: Float = 0.05
-    public static let smallestWorthAWaitDegrees: Float = 1
-
-    /// True when the correction is small enough to skip for a check that passes without it.
-    public static func isTooSmallToWaitFor(_ correction: FrameCorrection) -> Bool {
-        correction.movedMeters <= smallestWorthAWaitMeters && abs(correction.yawDegrees) <= smallestWorthAWaitDegrees
-    }
-
-    /// Whether the check passes now without a correction: the same step the check ends with, so never before its
-    /// shortest time (second review, minor 3).
-    public static func checkPassesNow(_ result: ScanAlignmentResult, secondsOfTheCheck: TimeInterval) -> Bool {
-        FrameVerificationRules.step(result: result, elapsedSeconds: secondsOfTheCheck) == .passed
-    }
-
     public enum Reason: String, Equatable, Sendable {
         /// Switched off by the launch argument (debug builds only).
         case switchedOff
@@ -50,10 +35,10 @@ public enum ComeBackCorrection {
         /// The session refused to move the origin at that moment (the camera stalled, the frame was being put back
         /// onto the marker): nothing was applied (review of task 110, minor 2).
         case sessionNotReady
-        /// The correction is small (`isTooSmallToWaitFor`) and the check passes by its ordinary rule on the samples of
-        /// the settle already: it would only make the come back wait for a turn or for its time (the review's
-        /// observation). The size stays in the detail, for the numbers.
-        case passesWithoutIt
+        /// Task 118: the estimate's own evidence is weak (`ComeBackCorrection.evidence`): not applied, so nothing waits
+        /// for a confirming view (the flow audit's M1); the check goes on by its ordinary rule and the visit is logged
+        /// as measured weakly. The size and the evidence stay in the detail.
+        case weakEvidence
     }
 
     public enum Decision: Equatable, Sendable {
@@ -67,7 +52,7 @@ public enum ComeBackCorrection {
     }
 
     public static func decision(
-        estimate: FrameCorrectionEstimate, isComeBack: Bool, isEnabled: Bool, correctionsSoFar: Int, checkPassesWithoutIt: Bool = false
+        estimate: FrameCorrectionEstimate, isComeBack: Bool, isEnabled: Bool, correctionsSoFar: Int
     ) -> Decision {
         guard isEnabled else { return .none(.switchedOff, detail: "") }
         guard isComeBack else { return .none(.notAComeBack, detail: "") }
@@ -80,9 +65,6 @@ public enum ComeBackCorrection {
         case .correction(let correction):
             guard isWithinTheLimits(correction) else {
                 return .none(.outsideTheLimits, detail: sizeText(correction))
-            }
-            guard !(checkPassesWithoutIt && isTooSmallToWaitFor(correction)) else {
-                return .none(.passesWithoutIt, detail: sizeText(correction))
             }
             return .apply(correction)
         }
@@ -132,9 +114,10 @@ public enum ComeBackCorrection {
 
 /// Task 110: when a position check decides the come back's correction, and which checks are a come back's.
 public extension ComeBackCorrection {
-    /// Only the checks before the visit's first pass: a later check (an interruption during the visit) changes nothing.
-    static func isAComeBackCheck(cameBackFromTheSavedMap: Bool, hasPassedAPositionCheck: Bool) -> Bool {
-        cameBackFromTheSavedMap && !hasPassedAPositionCheck
+    /// Task 118 (the alignment audit's M3): every check of a visit estimates and corrects (a come back's, a later one
+    /// after an interruption, one in the scan's own session), unless the feature is switched off.
+    static func correctsTheCheck(isEnabled: Bool) -> Bool {
+        isEnabled
     }
 
     /// Once per check, the moment the pose has settled, from the samples of its settle (task 108). A check whose pose

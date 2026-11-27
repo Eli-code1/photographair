@@ -370,6 +370,14 @@ enum ExportReadme {
                                    scan brought up its outline). Missing otherwise.
             facing                 For a sampler: who chose the way it faces (suggested,
                                    suggestedThenTurnedByUser, setByUser), or missing.
+            frameAlignment         For a position taken with the camera after a position check: how
+                                   the frame was lined up then. correction is appliedAndKept (the
+                                   walls and floor were measured and the frame moved onto the scan),
+                                   appliedAndTakenBack, or none; shiftMeters and turnDegrees are what
+                                   the check measured, residualMeters how well the walls fit,
+                                   evidence strong or weak, reason the app's word for it. Missing for
+                                   positions placed right after the scan, typed in, or tapped on the
+                                   room model.
                                    The facing is in the transform: its third column is the front.
             derived                Computed by the app from other stored values (derivedMetrics).
             qualitativeJetAndDraw  The airflow model. qualitativeFanAndDraw in a file written by

@@ -33,6 +33,10 @@ public enum FrameCorrectionConstants {
     /// A frame that is off by less than both needs no correction.
     public static let smallestShiftMeters: Float = 0.02
     public static let smallestTurnDegrees: Float = 0.3
+    /// Task 118 (the alignment audit's S3): a turn whose standard error is larger than this is left out, and only the
+    /// shift is applied. 0.15 degrees moves a point 4 m away by 1 cm, the depth sensor's noise; a turn known worse than
+    /// that, from short pieces of wall, does more harm far away than good (1 cm over 0.3 m of wall is 1.9 degrees).
+    public static let largestTurnErrorDegrees: Float = 0.15
 
     /// Task 110, fault 4 of review 5: the share of the samples that must lie within
     /// `residualLimitMeters` of their walls after a correction, of all together and of every
@@ -68,6 +72,18 @@ public struct FrameCorrection: Equatable, Sendable {
     public var usedSampleIndices: [Int] = []
     /// Task 118: how many of the matched wall samples each direction of walls had, most first. Empty when not known.
     public var wallSamplesPerDirection: [Int] = []
+    /// Task 118 (the alignment audit's S3): the standard error of the turn the fit found, from its own scatter (nil when
+    /// not known). Samples of one camera frame share its error, so the real error can be larger; the limit allows for it.
+    public var turnErrorDegrees: Float?
+    /// True when the turn was left out for its error (`largestTurnErrorDegrees`): `yawDegrees` is 0 and only the shift
+    /// is applied; `measuredTurnDegrees` is the turn the fit found.
+    public var turnLeftOut = false
+    public var measuredTurnDegrees: Float?
+    /// The middle of the wall samples, in the frame of before, where `shift` is measured.
+    public var middle: SIMD3<Float>?
+    /// Task 118 (S4): wall facings whose samples didn't lie on their walls after the fit (shelves along a wall), left
+    /// out of the judgment.
+    public var facingsLeftOut = 0
 
     public var movedMeters: Float {
         simd_length(shift)
@@ -80,6 +96,24 @@ public struct FrameCorrection: Equatable, Sendable {
 
     /// For the recording: "frame put back: shifted 0.231 m, turned 0.2 degrees, 412 wall
     /// samples, residual 0.012 m".
+ /// Task 118 (the alignment audit's m4): everything needed to compare two visits: the turn and its error, the
+    /// transform's own shift at the origin, the middle of the samples and the shift there, the residual, the samples.
+    public var fullLine: String {
+        let locale = Locale(identifier: "en_US_POSIX")
+        func number(_ value: Float, _ digits: Int = 3) -> String { String(format: "%.\(digits)f", locale: locale, value) }
+        func point(_ value: SIMD3<Float>) -> String { "(\(number(value.x)) \(number(value.y)) \(number(value.z)))" }
+        let origin = SIMD3<Float>(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
+        var line = "turn=\(number(yawDegrees, 2)) degrees turnError=\(turnErrorDegrees.map { number($0, 2) } ?? "unknown") degrees "
+            + "origin=\(point(origin)) middle=\(middle.map(point) ?? "unknown") shiftAtMiddle=\(point(shift)) "
+            + "residual=\(number(residualMeters)) m wallSamples=\(matchedWallSamples) "
+            + "perDirection=\(wallSamplesPerDirection.map(String.init).joined(separator: ",")) facingsLeftOut=\(facingsLeftOut)"
+        if turnLeftOut {
+            line += " turn left out: measured \(measuredTurnDegrees.map { number($0, 2) } ?? "unknown") degrees, its error over "
+                + "\(number(FrameCorrectionConstants.largestTurnErrorDegrees, 2)) degrees"
+        }
+        return line
+    }
+
     public var recordLine: String {
         let locale = Locale(identifier: "en_US_POSIX")
         return "frame put back: shifted " + String(format: "%.3f", locale: locale, movedMeters) + " m, turned "
@@ -360,7 +394,27 @@ public enum FrameCorrectionEstimator {
     /// `scan` is the result of the scan's own check (`scan-alignment.json`), nil when there is
     /// none: the height goes to where that check found the floor, and the share asked of the fit
     /// is compared with its share (task 110).
+    ///
+    /// Task 118 (the alignment audit's S3): when the turn's standard error is over `largestTurnErrorDegrees`, the fit is
+    /// made again with the turn held at 0, and only the shift is applied (`FrameCorrection.turnLeftOut`).
     public static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult? = nil) -> FrameCorrectionEstimate {
+        let free = estimate(samples: all, geometry: geometry, scan: scan, lockTurn: false)
+        guard case .correction(let correction) = free, let error = correction.turnErrorDegrees,
+              error > FrameCorrectionConstants.largestTurnErrorDegrees else { return free }
+        switch estimate(samples: all, geometry: geometry, scan: scan, lockTurn: true) {
+        case .correction(var shiftOnly):
+            shiftOnly.turnLeftOut = true
+            shiftOnly.measuredTurnDegrees = correction.yawDegrees
+            shiftOnly.turnErrorDegrees = error
+            return .correction(shiftOnly)
+        case .notNeeded:
+            return .notNeeded
+        case .cannotTell(let reason):
+            return .cannotTell(reason)
+        }
+    }
+
+    private static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?, lockTurn: Bool) -> FrameCorrectionEstimate {
         let samples = all.filter { $0.source == .depth }
         let verticalIndices = all.indices.filter { all[$0].source == .depth && all[$0].isOnVerticalSurface == true }
         let vertical = verticalIndices.map { all[$0] }
@@ -392,7 +446,7 @@ public enum FrameCorrectionEstimator {
             guard matches.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
                 return .cannotTell(.tooFewWallSamples)
             }
-            switch step(for: matches) {
+            switch step(for: matches, lockTurn: lockTurn) {
             case .failure(let reason):
                 return .cannotTell(reason)
             case .success(let update):
@@ -441,7 +495,7 @@ public enum FrameCorrectionEstimator {
     }
 
     /// One step of least squares, with the samples that stay far from their walls left out.
-    private static func step(for matches: [Match]) -> Result<Update, FrameCorrectionEstimate.Reason> {
+    private static func step(for matches: [Match], lockTurn: Bool = false) -> Result<Update, FrameCorrectionEstimate.Reason> {
         let count = Float(matches.count)
         let pivot = matches.reduce(SIMD2<Float>(0, 0)) { $0 + SIMD2($1.position.x, $1.position.z) } / count
         // Row of a sample: what a small turn and a small shift do to its distance from its wall.
@@ -475,11 +529,18 @@ public enum FrameCorrectionEstimator {
             guard weakest > 0, (mean + root) / weakest <= Double(FrameCorrectionConstants.largestConditionNumber) else {
                 return .failure(.wallsOfOneDirectionOnly)
             }
-            guard (leverSquares / usedCount).squareRoot() >= Double(FrameCorrectionConstants.smallestLeverMeters),
-                  abs(normal.determinant) > 1e-9 else {
-                return .failure(.tooLittleOfTheRoomSeen)
+            if lockTurn {
+                // Task 118 (S3): the turn held at 0, only the shift.
+                guard abs(hold.determinant) > 1e-12 else { return .failure(.tooLittleOfTheRoomSeen) }
+                let shift = hold.inverse * SIMD2(right.y, right.z)
+                solution = SIMD3(0, shift.x, shift.y)
+            } else {
+                guard (leverSquares / usedCount).squareRoot() >= Double(FrameCorrectionConstants.smallestLeverMeters),
+                      abs(normal.determinant) > 1e-9 else {
+                    return .failure(.tooLittleOfTheRoomSeen)
+                }
+                solution = normal.inverse * right
             }
-            solution = normal.inverse * right
 
             let left = rows.enumerated().map { abs(Double(matches[$0.offset].distance) + simd_dot($0.element, solution)) }
             let sorted = left.enumerated().filter { used[$0.offset] }.map(\.element).sorted()
@@ -494,6 +555,27 @@ public enum FrameCorrectionEstimator {
         return .success(Update(turn: Float(solution.x), shift: SIMD2(Float(solution.y), Float(solution.z)), pivot: pivot))
     }
 
+    /// Task 118 (S3): the standard error of the turn, from the least squares of the samples on their walls after the fit:
+    /// the scatter of their distances times the inverse of the normal matrix (turn, two shifts). Nil when it can't be told.
+    private static func turnError(of inliers: [Match]) -> Float? {
+        guard inliers.count > 3 else { return nil }
+        let count = Float(inliers.count)
+        let pivot = inliers.reduce(SIMD2<Float>(0, 0)) { $0 + SIMD2($1.position.x, $1.position.z) } / count
+        var normal = simd_double3x3(0)
+        var squares = 0.0
+        for match in inliers {
+            let lever = match.facing.x * (match.position.z - pivot.y) - match.facing.z * (match.position.x - pivot.x)
+            let row = SIMD3(Double(lever), Double(match.facing.x), Double(match.facing.z))
+            normal += simd_double3x3(columns: (row * row.x, row * row.y, row * row.z))
+            squares += Double(match.distance * match.distance)
+        }
+        guard abs(normal.determinant) > 1e-12 else { return nil }
+        let variance = squares / Double(inliers.count - 3)
+        let turnVariance = variance * normal.inverse.columns.0.x
+        guard turnVariance.isFinite, turnVariance >= 0 else { return nil }
+        return Float(turnVariance.squareRoot() * 180 / .pi)
+    }
+
     private static func result(
         pose: Pose, lift: Float, vertical: [ScanAlignmentSample], indices: [Int], planes: [ModelPlane], required: Float
     ) -> FrameCorrectionEstimate {
@@ -505,26 +587,53 @@ public enum FrameCorrectionEstimator {
         // their walls now. Otherwise the fit followed something that is not the walls.
         let limit = FrameCorrectionConstants.residualLimitMeters
         let sameAxis = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
-        var axes: [(angle: Float, all: Int, close: Int)] = []
+        let sameFacing = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
+        // Task 118 (the alignment audit's S4): judged per facing of walls, as the position check is. A facing whose
+        // samples don't lie on their walls after the fit (shelves along a wall) is left out, as long as facings of two
+        // axes at least 45 degrees apart agree; before, one such wall stopped the estimate in most furnished rooms.
+        var facings: [(degrees: Double, axis: Float, all: Int, close: Int)] = []
+        var facingOfMatch: [Int] = []
         for match in matches {
             let isClose = abs(match.distance) <= limit
-            if let index = axes.firstIndex(where: { ScanAlignmentCheck.difference($0.angle, match.axisAngle) <= sameAxis }) {
-                axes[index].all += 1
-                axes[index].close += isClose ? 1 : 0
+            let degrees = RoomModelPlanes.facingDegrees(of: match.facing)
+            if let index = facings.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, degrees) <= sameFacing }) {
+                facings[index].all += 1
+                facings[index].close += isClose ? 1 : 0
+                facingOfMatch.append(index)
             } else {
-                axes.append((match.axisAngle, 1, isClose ? 1 : 0))
+                facings.append((degrees, match.axisAngle, 1, isClose ? 1 : 0))
+                facingOfMatch.append(facings.count - 1)
             }
         }
-        let close = matches.filter { abs($0.distance) <= limit }.count
-        let share = Float(close) / Float(matches.count)
-        let judged = axes.filter { $0.all >= ScanAlignmentConstants.minimumSamplesPerDirection }
-        guard judged.count >= ScanAlignmentConstants.minimumWallDirections else {
+        func axes(of chosen: [Int]) -> [(angle: Float, all: Int)] {
+            var axes: [(angle: Float, all: Int)] = []
+            for index in chosen {
+                if let found = axes.firstIndex(where: { ScanAlignmentCheck.difference($0.angle, facings[index].axis) <= sameAxis }) {
+                    axes[found].all += facings[index].all
+                } else {
+                    axes.append((facings[index].axis, facings[index].all))
+                }
+            }
+            return axes
+        }
+        func spansTwoAxes(_ axes: [(angle: Float, all: Int)]) -> Bool {
+            let apart = ScanAlignmentConstants.minimumAngleBetweenDirectionsDegrees * .pi / 180
+            return axes.indices.contains { first in
+                axes.indices.contains { ScanAlignmentCheck.difference(axes[first].angle, axes[$0].angle) >= apart - 1e-4 }
+            }
+        }
+        let judged = facings.indices.filter { facings[$0].all >= ScanAlignmentConstants.minimumSamplesPerDirection }
+        guard axes(of: judged).count >= ScanAlignmentConstants.minimumWallDirections else {
             return .cannotTell(.wallsOfOneDirectionOnly)
         }
-        let everyAxisAgrees = judged.allSatisfy {
-            Float($0.close) / Float($0.all) >= required
+        let agreeing = judged.filter { Float(facings[$0].close) / Float(facings[$0].all) >= required }
+        let agreeingAxes = axes(of: agreeing)
+        guard spansTwoAxes(agreeingAxes) else {
+            return .cannotTell(.samplesDoNotAgree)
         }
-        guard share >= required, everyAxisAgrees else {
+        let kept = matches.indices.filter { agreeing.contains(facingOfMatch[$0]) }.map { matches[$0] }
+        let close = kept.filter { abs($0.distance) <= limit }.count
+        guard Float(close) / Float(max(kept.count, 1)) >= required else {
             return .cannotTell(.samplesDoNotAgree)
         }
 
@@ -542,17 +651,21 @@ public enum FrameCorrectionEstimator {
         }
         var transform = simd_float4x4(simd_quatf(angle: pose.yaw, axis: SIMD3(0, 1, 0)))
         transform.columns.3 = SIMD4(pose.shift.x, lift, pose.shift.y, 1)
-        let distances = matches.map { abs($0.distance) }.sorted()
-        return .correction(FrameCorrection(
+        let distances = kept.map { abs($0.distance) }.sorted()
+        var correction = FrameCorrection(
             transform: transform,
             yawDegrees: yawDegrees,
             shift: shift,
-            matchedWallSamples: matches.count,
+            matchedWallSamples: kept.count,
             residualMeters: distances[distances.count / 2],
-            shareWithinResidualLimit: share,
-            usedSampleIndices: matches.filter { abs($0.distance) <= limit }.map { indices[$0.offset] },
-            wallSamplesPerDirection: axes.map(\.all).sorted(by: >)
-        ))
+            shareWithinResidualLimit: Float(close) / Float(kept.count),
+            usedSampleIndices: kept.filter { abs($0.distance) <= limit }.map { indices[$0.offset] },
+            wallSamplesPerDirection: agreeingAxes.map(\.all).sorted(by: >)
+        )
+        correction.turnErrorDegrees = turnError(of: kept.filter { abs($0.distance) <= limit })
+        correction.middle = middle
+        correction.facingsLeftOut = judged.count - agreeing.count
+        return .correction(correction)
     }
 }
 

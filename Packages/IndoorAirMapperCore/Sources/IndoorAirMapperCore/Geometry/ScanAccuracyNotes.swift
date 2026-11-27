@@ -23,7 +23,7 @@ public enum ScanAccuracyNotes {
         let floorSamples = ScanAlignmentConstants.minimumFloorSampleCount
         let directions = ScanAlignmentConstants.minimumWallDirections
         let margin = Int((ScanAlignmentConstants.openingMarginMeters * 100).rounded())
-        let smallestShift = Int((TrueFloorShift.smallestMeters * 100).rounded())
+        let smallestShift = String(format: "%g", locale: Locale(identifier: "en_US_POSIX"), TrueFloorShift.smallestOfTheMedianMeters * 100)
         let largestShift = Int((TrueFloorShift.largestMeters * 100).rounded())
 
         return """
@@ -40,10 +40,14 @@ public enum ScanAccuracyNotes {
         the app puts the frame back on the marker by itself. Placing closes while it does and opens again after \
         \(stableReadings) readings in a row within \(stablePosition) mm and \(stableYaw) degrees, with no new position \
         check against the room model. Smaller differences are not acted on. \
-        The app never moves the frame to fit the room model. So a position can be off by up to \(position) cm plus \
+        So a position can be off by up to \(position) cm plus \
         the distance from the origin of the scan times the tangent of \(yaw) degrees: \(examples) \
         from the origin. The origin of the scan is where the iPad was when the scan started. \
-        The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
+        The error of the LiDAR raycast itself, usually a few centimeters, comes on top. \
+        On a later visit the iPad finds the room with the map saved at the scan, which can land about 10 cm off, so \
+        every check measures the walls and the floor and moves the frame back onto the scan's own frame when that \
+        measurement is strong, and frameAlignment in a position's provenance says whether that was done, by how much, \
+        and how sure it was.
 
         After every scan the app checks whether the room model lines up with positions from the \
         camera. Points on walls that the depth sensor measured must lie within \(tolerance) cm of a wall, door, window, or \
@@ -63,8 +67,8 @@ public enum ScanAccuracyNotes {
         (steps going down, a sunken area, the reflections in a glossy floor) is counted in underFloorSampleCount. When it was not compared, floorWasJudged is false in the file and the \
         verdict comes from the walls alone. The same check is repeated with the saved room \
         model whenever the app was interrupted or tracking was lost, before anything can be placed \
-        again. When that check passes and finds the floor between \(smallestShift) and \(largestShift) cm \
-        higher or lower than the check of the scan found it, the camera view draws the samplers and \
+        again. When those checks pass and the median of the floor they found on a visit lies between \(smallestShift) and \
+        \(largestShift) cm higher or lower than the check of the scan found it, the camera view draws the samplers and \
         vents of the room shifted up or down by that difference for the visit; the stored positions \
         and this export are not changed. The result of the check after the scan is in \
         scan-alignment.json of each room. Read it before trusting positions relative to the room model:

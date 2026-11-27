@@ -717,6 +717,11 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
     public var acknowledgedUnchecked: Bool
     /// Set when the check did not run at all. The check is then due as soon as it can run.
     public var notChecked: ScanAlignmentNotCheckedReason?
+    /// Task 118 (the alignment audit's M4): the scan's own frame against its room model, measured at the end of the scan
+    /// (`ScanFrameOffset.measure`), when that measurement was strong. Every later check and correction of the room lines
+    /// up with the model moved into the scan's frame. Missing when the two agree, the measurement was weak, and in files
+    /// written before.
+    public var scanFrameOffset: ScanFrameOffset?
 
     public init(
         schemaVersion: Int = SchemaVersion.current,
@@ -743,7 +748,7 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, roomID, checkedAt, result, userOverride, acknowledgedUnchecked, notChecked
+        case schemaVersion, roomID, checkedAt, result, userOverride, acknowledgedUnchecked, notChecked, scanFrameOffset
     }
 
     public init(from decoder: Decoder) throws {
@@ -755,6 +760,7 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
         userOverride = try container.decodeIfPresent(Bool.self, forKey: .userOverride) ?? false
         acknowledgedUnchecked = try container.decodeIfPresent(Bool.self, forKey: .acknowledgedUnchecked) ?? false
         notChecked = try container.decodeIfPresent(ScanAlignmentNotCheckedReason.self, forKey: .notChecked)
+        scanFrameOffset = try container.decodeIfPresent(ScanFrameOffset.self, forKey: .scanFrameOffset)
     }
 
     /// Placing needs a scan that lines up or has small findings only, or the recorded choice

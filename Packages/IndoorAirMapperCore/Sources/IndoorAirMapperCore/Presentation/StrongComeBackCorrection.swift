@@ -36,9 +36,8 @@ public extension ComeBackCorrection {
     static let strongSamplesPerDirection = 40
     static let strongDirections = 2
     /// A strong correction of more than this (shift at the middle of the samples) or `strongOffsetDegrees` (0.6 degrees
-    /// turns a point 3 m away, half a room, by 3 cm) says the frame is off by more than a person marks by eye. It is
-    /// applied even when the check would pass without it (it costs no wait for a turn), and after a take-back it holds
-    /// back a pass of the frame as it was until samples show the frame is right.
+    /// turns a point 3 m away, half a room, by 3 cm) says the frame is off by more than a person marks by eye. After a
+    /// take-back it holds back a pass of the frame as it was until samples show the frame is right.
     static let strongOffsetMeters: Float = 0.03
     static let strongOffsetDegrees: Float = 0.6
 
@@ -110,18 +109,23 @@ public extension ComeBackCorrection {
         return counts.dropLast().map(String.init).joined(separator: ", ") + " and \(counts[counts.count - 1])"
     }
 
-    /// Task 118: with the evidence. A strong correction that says the frame is off by more than 3 cm
-    /// (`saysTheFrameIsOff`) is never skipped as `passesWithoutIt`: it costs no wait for a turn, and the placed
-    /// positions would carry the offset. Without evidence (nil) or with weak evidence, as before.
+    /// Task 118: with the evidence. A correction with weak evidence is not applied (`weakEvidence`), so nothing waits for
+    /// a confirming view (the flow audit's M1). Without evidence (nil), as the decision without it.
     static func decision(
-        estimate: FrameCorrectionEstimate, isComeBack: Bool, isEnabled: Bool, correctionsSoFar: Int, checkPassesWithoutIt: Bool,
-        evidence: Evidence?
+        estimate: FrameCorrectionEstimate, isComeBack: Bool, isEnabled: Bool, correctionsSoFar: Int, evidence: Evidence?
     ) -> Decision {
-        let strongAndOff = evidence?.isStrong == true && estimate.proposedCorrection.map(saysTheFrameIsOff) == true
-        return decision(
-            estimate: estimate, isComeBack: isComeBack, isEnabled: isEnabled, correctionsSoFar: correctionsSoFar,
-            checkPassesWithoutIt: checkPassesWithoutIt && !strongAndOff
-        )
+        let decided = decision(estimate: estimate, isComeBack: isComeBack, isEnabled: isEnabled, correctionsSoFar: correctionsSoFar)
+        guard case .apply(let correction) = decided, let evidence, !evidence.isStrong else { return decided }
+        return .none(.weakEvidence, detail: sizeText(correction) + " " + evidence.text)
+    }
+
+    /// What one look of a check decided (`FrameVerificationAttempt.estimateTheOffset`).
+    struct Proposal: Equatable, Sendable {
+        public var estimate: FrameCorrectionEstimate
+        public var evidence: Evidence?
+        public var decision: Decision
+        /// "come back correction: applied ... evidence=strong (...)" or "none reason=weakEvidence ...".
+        public var recordLine: String
     }
 
     /// The line when the correction is decided, with its evidence when it was applied.
@@ -286,5 +290,34 @@ public extension FrameCorrection {
             moved.viewpoint = sample.viewpoint.map(point)
             return moved
         }
+    }
+}
+
+public extension FrameVerificationAttempt {
+    /// Task 118 (the alignment audit's M1 to M3): every look of a check estimates the offset from its samples, once the
+    /// pose has settled (with the samples of the steady run) or the check has looked for its shortest time, until the
+    /// check has corrected. A strong estimate is applied; a weak one is not, and the check goes on by its ordinary rule.
+    /// While a strong estimate says the frame is off and it isn't applied (outside the limits, the session not ready),
+    /// the frame as it is doesn't pass (`strongEstimateHoldsBackAPass`). Nil when it is not the time to estimate.
+    mutating func estimateTheOffset(
+        geometry: RoomGeometry, scan: ScanAlignmentResult?, isEnabled: Bool, poseSettled: Bool, sampledWhileSettling: Bool, at time: TimeInterval
+    ) -> ComeBackCorrection.Proposal? {
+        guard ComeBackCorrection.correctsTheCheck(isEnabled: isEnabled), pendingCorrection == nil,
+              ComeBackCorrection.decidesNow(
+                  isComeBack: true, alreadyDecided: corrections >= FrameVerificationRules.maximumCorrectionsPerAttempt,
+                  poseSettled: poseSettled, sampledWhileSettling: sampledWhileSettling, secondsOfTheCheck: time - startedAt
+              ) else { return nil }
+        let estimate = FrameCorrectionEstimator.estimate(samples: samples, geometry: geometry, scan: scan)
+        let evidence = estimate.proposedCorrection.map {
+            ComeBackCorrection.evidence(of: $0, settleSamples: samples, geometry: geometry, scan: scan)
+        }
+        let decision = ComeBackCorrection.decision(
+            estimate: estimate, isComeBack: true, isEnabled: isEnabled, correctionsSoFar: corrections, evidence: evidence
+        )
+        estimateSays(strongAndOff: evidence?.isStrong == true)
+        return ComeBackCorrection.Proposal(
+            estimate: estimate, evidence: evidence, decision: decision,
+            recordLine: ComeBackCorrection.recordLine(decision, settleSamples: samples.count, evidence: evidence)
+        )
     }
 }

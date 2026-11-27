@@ -256,11 +256,15 @@ extension AnnotationEditor {
             // Audit PRES-5: only turned (the same place), nothing was placed, so the visit mark stays as it was.
             let onlyTurned = simd_distance(hvac.transform.position, transform.position) <= 0.001
             let visitMark = hvac.provenance.placedAfterRelocalization
+            let frameMark = hvac.provenance.frameAlignment
             hvac.transform = transform
             hvac.provenance.placementMethod = placementMethod
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
             hvac.provenance = markedForTheVisit(hvac.provenance)
-            if onlyTurned { hvac.provenance.placedAfterRelocalization = visitMark }
+            if onlyTurned {
+                hvac.provenance.placedAfterRelocalization = visitMark
+                hvac.provenance.frameAlignment = frameMark
+            }
             hvac.updatedAt = now
             let (placed, move) = await intoRoom(hvac)
             annotations.hvac[index] = placed

@@ -236,6 +236,8 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 118: a strong correction that was taken back and said the frame is more than 3 cm off. The frame as it was
     /// doesn't pass while samples don't show the correction was wrong (`holdsBackAPass`).
     public private(set) var heldBackBy: FrameCorrection?
+    /// Task 118 (the alignment audit's M1): the latest estimate of this check is a strong correction that wasn't applied.
+    public private(set) var strongEstimateHoldsBackAPass = false
 
     /// For the "starts over" line while a correction waits: what the confirmation got back, empty otherwise.
     public var restartNote: String {
@@ -369,7 +371,14 @@ public struct FrameVerificationAttempt: Sendable {
     /// Task 118: true while a pass of the frame as it was is held back, because a strong correction that was taken
     /// back says it is more than 3 cm off and the samples since don't clearly say the correction was wrong.
     public func holdsBackAPass(vote: CorrectionVote?) -> Bool {
-        heldBackBy != nil && pendingCorrection == nil && vote?.verdict != .againstTheCorrection
+        guard pendingCorrection == nil else { return false }
+        return strongEstimateHoldsBackAPass || (heldBackBy != nil && vote?.verdict != .againstTheCorrection)
+    }
+
+    /// Task 118 (the alignment audit's M1): what the latest estimate said (`estimateTheOffset`). The frame as it is
+    /// passes only when no strong estimate says it is off.
+    public mutating func estimateSays(strongAndOff: Bool) {
+        strongEstimateHoldsBackAPass = strongAndOff
     }
 
     /// Task 118: a strong correction whose strict check hasn't passed in its time (10 s and what restarts gave back, or
@@ -451,6 +460,7 @@ public struct FrameVerificationAttempt: Sendable {
         pendingCorrectionIsStrong = keptOnItsOwnEvidence
         strongCorrectionIsPastItsTime = false
         heldBackBy = nil
+        strongEstimateHoldsBackAPass = false
         newEvidenceSince = nil
         timeGivenBack = 0
         lastTimeGivenBack = 0
