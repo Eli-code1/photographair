@@ -173,10 +173,11 @@ final class StrongComeBackCorrectionTests: XCTestCase {
                 passesWithoutIt: ComeBackCorrection.checkPassesNow(result, secondsOfTheCheck: time - run.attempt.startedAt)
             ) {
                 if run.lines.last != proposal.recordLine { run.lines.append(proposal.recordLine) }
-                if let request = ComeBackCorrection.askForTheOtherWall(proposal, heading: run.attempt.latestHeading),
-                   run.attempt.askForTheOtherWall(request, at: time) {
-                    run.asked = request
-                    run.askedAt = time
+                if let facing = run.attempt.considerTheAsk(
+                    wallsToSee: ComeBackCorrection.wallsToSee(proposal), mayStartAnAsk: run.askedAt == nil, at: time
+                ) {
+                    run.asked = ComeBackCorrection.wayTo(wallFacing: facing, heading: run.attempt.latestHeading)
+                    run.askedAt = run.askedAt ?? time
                 }
                 if let applied = proposal.decision.correction {
                     // The session moves its origin (`WorldOriginChange.applying`): from now on it reports corrected numbers.
@@ -310,14 +311,14 @@ final class StrongComeBackCorrectionTests: XCTestCase {
     /// Which way to look, from the way the camera looks: the wall to see lies the way the one wall that held the axis
     /// faces (its face points across the room to the other one).
     func testTheAskNamesTheWayToLook() {
-        let weakOneSided = ComeBackCorrection.Evidence(isStrong: false, text: "evidence=weak (...)", wallToSee: 180)
+        let weakOneSided = ComeBackCorrection.Evidence(isStrong: false, text: "evidence=weak (...)", wallsToSee: [180])
         let proposal = ComeBackCorrection.Proposal(
             estimate: .correction(strongCorrection(alongX: 0.076)), evidence: weakOneSided,
             decision: .none(.weakEvidence, detail: ""), keptOnItsOwnEvidence: false, recordLine: ""
         )
         func heading(_ degrees: Float) -> SIMD3<Float> { SIMD3(cos(degrees * .pi / 180), 0, sin(degrees * .pi / 180)) }
         XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(0)), .toSeeTheWallBehind)
-        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(180)), .toSeeTheWallAhead)
+        XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(180)), .toHoldOnThatWall, "already facing it")
         XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(90)), .toSeeTheWallOnTheRight)
         XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: heading(270)), .toSeeTheWallOnTheLeft)
         XCTAssertEqual(ComeBackCorrection.askForTheOtherWall(proposal, heading: nil), .toSeeTheWallAcross)
@@ -335,7 +336,8 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         let lines = AppMessage.annotateLookAtTheOtherWall.texts
         XCTAssertTrue(lines.contains("Look at the wall behind you for a moment so the iPad can line the room up"), "\(lines)")
         XCTAssertEqual(lines.count, 5)
-        for request in [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAhead, .toSeeTheWallAcross] {
+        XCTAssertTrue(lines.contains("Hold the iPad on this wall for a moment"), "\(lines)")
+        for request in [WorldFrameTexts.Request.toSeeTheWallBehind, .toSeeTheWallOnTheLeft, .toSeeTheWallOnTheRight, .toSeeTheWallAcross, .toHoldOnThatWall] {
             XCTAssertTrue(lines.contains(WorldFrameTexts.verifyingMessage(asking: request)), request.rawValue)
         }
         for line in lines {
@@ -437,24 +439,25 @@ final class StrongComeBackCorrectionTests: XCTestCase {
         }
     }
 
-    /// The vote, per facing: a strong correction, then a view with the furniture's face (for it) and the opposite wall
-    /// (clearly against it). The opposite wall alone takes it back.
+    /// The vote, per facing: a wrong correction fitted to a bookcase 25 cm in front of the wall at x = 5, then a view
+    /// with the bookcase's face and the real wall above it. The real wall now lies behind its place in the corrected
+    /// frame, which nothing in a room can do (second review S1), so that facing alone takes it back.
     func testOneFacingClearlyAgainstTakesTheCorrectionBack() throws {
         let correction = strongCorrection(alongX: 0.25)
         var noise = Noise(state: 8)
         var samples: [ScanAlignmentSample] = []
-        // In the corrected numbers: the face of a bookcase 25 cm in front of x = 5, moved by the wrong correction onto x = 5.
+        // In the corrected numbers: the face of the bookcase, moved by the wrong correction onto x = 5.
         for _ in 0..<60 {
-            samples.append(ScanAlignmentSample(position: SIMD3(5 + noise.normal(0.01), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
+            samples.append(ScanAlignmentSample(position: SIMD3(5 + noise.normal(0.01), noise.uniform(0.4, 1.8), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
         }
-        // The real wall at x = 0, which the wrong correction moved to x = 0.25.
+        // The real wall above the bookcase, which the wrong correction moved 25 cm behind its place.
         for _ in 0..<45 {
-            samples.append(ScanAlignmentSample(position: SIMD3(0.25 + noise.normal(0.01), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3)), normal: SIMD3(1, 0, 0), source: .depth))
+            samples.append(ScanAlignmentSample(position: SIMD3(5.25 + noise.normal(0.01), noise.uniform(1.9, 2.4), noise.uniform(0.5, 3)), normal: SIMD3(-1, 0, 0), source: .depth))
         }
         let vote = ComeBackCorrection.vote(samples: samples, correction: correction, samplesAreInTheCorrectedFrame: true, geometry: room)
         XCTAssertEqual(vote.verdict, .againstTheCorrection, vote.text)
-        XCTAssertEqual(vote.facingsAgainst, [0])
-        XCTAssertTrue(vote.text.contains("facing 0"), vote.text)
+        XCTAssertEqual(vote.facingsAgainst, [180])
+        XCTAssertTrue(vote.text.contains("facing 180"), vote.text)
     }
 
     // MARK: - The checks after a correction (review S1, S2, S3)
