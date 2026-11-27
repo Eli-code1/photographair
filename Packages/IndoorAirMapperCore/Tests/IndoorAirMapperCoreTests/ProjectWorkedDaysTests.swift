@@ -230,7 +230,8 @@ final class ProjectWorkedDaysTests: XCTestCase {
         var session = CO2Session(roomID: second.id, sensorID: "Aranet4 12345", purpose: .spotReading, startedAt: noon(2026, 11, 26),
                                  placement: .notPlaced(heightMeters: nil), notes: "")
         session.stoppedAt = noon(2026, 11, 26)
-        let folder = try XCTUnwrap(await store.roomDirectoryURL(projectID: made.id, roomID: second.id))
+        let secondFolder = await store.roomDirectoryURL(projectID: made.id, roomID: second.id)
+        let folder = try XCTUnwrap(secondFolder)
         try CO2SessionsFile.save([session], to: folder)
 
         let entry = OpeningStateLogEntry.change(target: .allWindows, targetName: "Windows", surfaceKind: nil, from: nil, to: OpeningState.closed.rawValue,
@@ -249,7 +250,8 @@ final class ProjectWorkedDaysTests: XCTestCase {
         let store = ProjectStore(rootDirectory: try temporaryRoot(), now: { start })
         let made = try await store.createProject(ProjectDraft(name: "Library", date: noon(2026, 11, 24)))
         let room = try await store.createRoom(projectID: made.id, name: "Room 1")
-        let folder = try XCTUnwrap(await store.roomDirectoryURL(projectID: made.id, roomID: room.id))
+        let roomFolder = await store.roomDirectoryURL(projectID: made.id, roomID: room.id)
+        let folder = try XCTUnwrap(roomFolder)
         try Data("not json".utf8).write(to: folder.appendingPathComponent(CO2SessionsFile.fileName))
         try Data("not json".utf8).write(to: folder.appendingPathComponent(OpeningStateLog.fileName))
         let rooms = try await store.roomListing(projectID: made.id).rooms
