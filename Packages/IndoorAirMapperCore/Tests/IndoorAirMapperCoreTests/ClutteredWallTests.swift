@@ -168,10 +168,25 @@ final class ClutteredWallTests: XCTestCase {
         XCTAssertEqual(later.verdict, .suspect)
     }
 
-    func testTwoWallsThatFaceEachOtherAndBothFailAreSuspect() {
+    func testTwoWallsThatFaceEachOtherAndBothFailWithThingsInFrontAreSmall() {
+        // Changed with task 125: the misses of both walls lie 0.35 m in front of them. A shift
+        // would put the surface of one of them behind it (`SteadyVerdictTests`), so this is
+        // furniture along both walls, and the scan of a room like it was called serious.
         let model = classroom()
         let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) || self.isEast($0) ? 30 : 90 }, geometry: model)
-        XCTAssertEqual(result.verdict, .suspect)
+        XCTAssertEqual(result.verdict, .aligned)
+        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertEqual(result.clutteredDirections.count, 2)
+    }
+
+    func testTheRoomWithThingsInFrontOfTwoWallsThatFaceEachOtherIsSuspectWhenTurned() {
+        let model = classroom()
+        for degrees: Float in [10, -10, 20] {
+            let samples = moved(room(model) { self.isWest($0) || self.isEast($0) ? 30 : 90 }, turnedDegrees: degrees)
+            let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: model)
+            XCTAssertEqual(result.verdict, .suspect, "\(degrees)")
+            XCTAssertFalse(result.passes, "\(degrees)")
+        }
     }
 
     func testAWallWhoseOppositeWasNotSeenIsNotExcused() {

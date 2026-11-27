@@ -296,7 +296,7 @@ final class AppMessagesTests: XCTestCase {
     func testTheTextsAreTheOnesTheAppShows() {
         // The table is not a copy: it reads the texts where the screens read them.
         XCTAssertEqual(AppMessage.scanSeriousFinding.texts.first, ScanRules.alignmentSuspectMessage)
-        XCTAssertEqual(AppMessage.scanSmallFinding.texts, ScanFinding.allCases.compactMap(ScanRules.note(for:)))
+        XCTAssertEqual(AppMessage.scanSmallFinding.texts, ScanFinding.allCases.compactMap(ScanRules.note(for:)) + [ScanRules.clutteredWallsNote(count: 2)])
         XCTAssertEqual(AppMessage.roomSessionEnded.texts, [SessionLifetimeRules.sessionEndedNote])
         XCTAssertEqual(AppMessage.ventsRoomModelMayNotLineUp.texts, [HVACCandidateText.alignmentWarning])
         XCTAssertEqual(AppMessage.reviewVentNote.texts.count, AirflowVentNoteKind.allCases.count)

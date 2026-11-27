@@ -190,6 +190,15 @@ public enum ScanFindings {
         return findings
     }
 
+    /// Task 125: how many wall directions are excused as cluttered, as the file marks them or
+    /// as the rule of today judges a stored file again (`today`).
+    public static func clutteredWallCount(of result: ScanAlignmentResult) -> Int {
+        let judged = ScanAlignmentCheck.directionsJudged(
+            result.directions, by: .ofToday, floorDisagrees: ScanAlignmentCheck.floorDisagreesToday(result)
+        )
+        return zip(result.directions, judged).filter { $0.isCluttered || $1.isCluttered }.count
+    }
+
     public static func kindToday(of result: ScanAlignmentResult, notChecked: ScanAlignmentNotCheckedReason? = nil) -> ScanFindingKind? {
         kind(of: today(of: result, notChecked: notChecked))
     }
