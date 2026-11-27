@@ -61,7 +61,9 @@ final class FrameMarkerKeeperLagTests: XCTestCase {
         }
 
         mutating func checkWorldFrame(_ session: inout LaggingSession, at frameTime: TimeInterval) {
-            if skipsStaleFrames, !FrameMarkerKeeper.isReadable(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime) {
+            // Second review minor 5: the app's own decision (`FrameMarkerKeeper.look`), not a copy of it.
+            if skipsStaleFrames,
+               FrameMarkerKeeper.look(frameTime: frameTime, originMovedAtFrameTime: originMovedAtFrameTime, trackingAllowsReading: true) == .skip {
                 machine.handle(.timePassed, at: frameTime)
                 return
             }
@@ -199,7 +201,7 @@ final class FrameMarkerKeeperLagTests: XCTestCase {
         XCTAssertEqual(app.putBacks, 1, "only ARKit's drop is put back")
         XCTAssertLessThan(largestDifference(session, correction.transform), 0.0005)
         XCTAssertEqual(app.lines.count, 1)
-        XCTAssertTrue(app.lines[0].contains("went back to its saved map"), app.lines[0])
+        XCTAssertTrue(app.lines[0].contains("so ARKit dropped the corrected origin"), app.lines[0])
 
         let takeBack = try XCTUnwrap(app.keeper.takeBack(correction, markerReads: app.reading(session, at: 57.921)))
         app.move(&session, by: takeBack.change, keeper: takeBack.keeper, at: 57.921)
@@ -251,10 +253,10 @@ final class FrameMarkerKeeperLagTests: XCTestCase {
         XCTAssertNil(FrameMarkerKeeper().putBackRecordLine(markerReads: matrix_identity_float4x4), "no line without a correction")
         let keeper = try XCTUnwrap(FrameMarkerKeeper().applying(correction, markerReads: matrix_identity_float4x4)).keeper
         let back = try XCTUnwrap(keeper.putBackRecordLine(markerReads: matrix_identity_float4x4))
-        XCTAssertTrue(back.contains("went back to its saved map"), back)
+        XCTAssertTrue(back.contains("so ARKit dropped the corrected origin"), back)
         let drift = try XCTUnwrap(keeper.putBackRecordLine(markerReads: correction.transform * turn(0.7, shift: SIMD3(0.035, 0, 0))))
-        XCTAssertTrue(drift.contains("moved"), drift)
-        XCTAssertFalse(drift.contains("went back"), drift)
+        XCTAssertTrue(drift.contains("so the map moved"), drift)
+        XCTAssertFalse(drift.contains("dropped"), drift)
         for line in [back, drift] {
             XCTAssertFalse(line.contains("\u{2014}"), "no em dash")
         }
