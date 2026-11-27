@@ -58,6 +58,37 @@ extension ScanAlignmentCheck {
         /// Sorted by distance.
         var inFront: [(distance: Double, weight: Double)]
         var behind: [(distance: Double, weight: Double)]
+        /// The weight of the samples in front of their walls and behind them, beyond the
+        /// tolerance. From the lists above in a check, from the counts of a stored file.
+        var frontWeight: Double
+        var behindWeight: Double
+
+        init(
+            facingDegrees: Double, share: Double?, passes: Bool, isClean: Bool, weight: Double,
+            inFront: [(distance: Double, weight: Double)], behind: [(distance: Double, weight: Double)],
+            frontWeight: Double? = nil, behindWeight: Double? = nil
+        ) {
+            self.facingDegrees = facingDegrees
+            self.share = share
+            self.passes = passes
+            self.isClean = isClean
+            self.weight = weight
+            self.inFront = inFront
+            self.behind = behind
+            self.frontWeight = frontWeight ?? inFront.reduce(0) { $0 + $1.weight }
+            self.behindWeight = behindWeight ?? behind.reduce(0) { $0 + $1.weight }
+        }
+
+        /// Task 125: true when the wall fails the way a wall with things in front of it does: it
+        /// keeps a quarter of its samples on it, and of those that miss it at most a quarter lie
+        /// behind it. A frame that is shifted along the axis of the wall puts the surface of one
+        /// of the two walls of that axis behind it and leaves nothing of the other on it, and a
+        /// frame that is turned about a place in the room puts some of every wall behind it.
+        var failsLikeAWallWithThingsInFront: Bool {
+            guard !passes, let share, share >= ScanAlignmentConstants.minimumShareOfAClutteredDirection else { return false }
+            let misses = frontWeight + behindWeight
+            return misses <= 0 || behindWeight <= ScanAlignmentConstants.largestShareBehindOfAClutteredWall * misses
+        }
     }
 
     /// True when the ray from the camera to the sample meets the plane of its wall inside a
@@ -134,16 +165,31 @@ extension ScanAlignmentCheck {
     /// two walls that fail on two axes were never excused, and neither was a wall whose
     /// opposite was not seen: 4 of the 5 scans the iPad called serious in builds 91 to 96 were
     /// furnished rooms with clean walls on two axes.
+    ///
+    /// Task 125: both walls of one axis that fail are no shift when both fail the way a wall
+    /// with things in front of it does (`failsLikeAWallWithThingsInFront`): a shift puts the
+    /// surface of one of them behind it, or leaves nothing on it. Such an axis then also holds
+    /// for the two axes, next to an axis with a clean wall. The owner's bedroom (2026-11-27,
+    /// a bed and two cabinets along one wall, a desk and a sofa along the walls opposite) was
+    /// called serious by both rules, with 31 and 48 percent on the two walls and about a tenth
+    /// of their misses behind them.
     static func excusedInTheCheckOfAScan(_ readings: [WallReading], floorDisagrees: Bool) -> [Bool] {
         let none = Array(repeating: false, count: readings.count)
         let failing = readings.filter { !$0.passes }
         guard !failing.isEmpty, !floorDisagrees else { return none }
         let leftNothing = failing.contains { ($0.share ?? 0) < ScanAlignmentConstants.minimumShareOfAClutteredDirection }
-        let axisFails = failing.contains { wall in failing.contains { areOpposite(wall, $0) } }
+        let isClutteredPair = { (first: WallReading, second: WallReading) in
+            first.failsLikeAWallWithThingsInFront && second.failsLikeAWallWithThingsInFront
+        }
+        let axisFails = failing.contains { wall in
+            failing.contains { areOpposite(wall, $0) && !isClutteredPair(wall, $0) }
+        }
         let clean = readings.filter { $0.passes && $0.isClean }
+        let clutteredAxes = failing.filter { wall in failing.contains { areOpposite(wall, $0) && isClutteredPair(wall, $0) } }
+        let holding = clean.isEmpty ? [] : clean + clutteredAxes
         let least = Double(ScanAlignmentConstants.minimumAngleBetweenDirectionsDegrees)
-        let twoAxesHold = clean.contains { first in
-            clean.contains { degreesBetweenAxes(first.facingDegrees, $0.facingDegrees) >= least }
+        let twoAxesHold = holding.contains { first in
+            holding.contains { degreesBetweenAxes(first.facingDegrees, $0.facingDegrees) >= least }
         }
         guard !leftNothing, !axisFails, twoAxesHold else { return none }
         return readings.map { !$0.passes }
@@ -164,7 +210,8 @@ extension ScanAlignmentCheck {
         return WallReading(
             facingDegrees: direction.facingDegrees, share: share, passes: passes,
             isClean: (share ?? 0) >= ScanAlignmentRule.ofToday.minimumShare, weight: Double(direction.sampleCount),
-            inFront: [], behind: []
+            inFront: [], behind: [],
+            frontWeight: Double(direction.inFrontCount ?? 0), behindWeight: Double(direction.behindCount ?? 0)
         )
     }
 

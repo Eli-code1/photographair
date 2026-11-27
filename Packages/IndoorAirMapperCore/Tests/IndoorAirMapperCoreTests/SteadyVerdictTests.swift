@@ -132,15 +132,49 @@ final class SteadyVerdictTests: XCTestCase {
         XCTAssertEqual(withEast.findingKind, .small)
     }
 
-    func testAnAxisWhoseBothWallsFailIsSeriousWhateverTheOtherAxisSays() {
-        // Task 91, rule A: the shift signature. Both walls keep 40 percent, so neither left
-        // nothing on it, and the other axis is clean.
+    func testAnAxisWhoseBothWallsFailWithThingsInFrontOfBothIsSmall() {
+        // Changed with task 125. Before, rule A of task 91 called this serious: both walls of
+        // one axis fail, taken for the shift signature. But a shift along an axis puts the
+        // surface of one of its two walls behind that wall, and here the misses of both walls
+        // lie 0.35 m in front of them: furniture along two walls that face each other, as in
+        // the owner's bedroom of 2026-11-27 (`FurnishedRoomScanTests`). Each wall keeps 40
+        // percent on it and the other axis is clean.
         let model = classroom()
         let result = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
             Wall(count: 100, onWall: self.isWest(wall) || self.isEast(wall) ? 40 : 95, offWallAt: 0.35)
         }, geometry: model)
+        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertTrue(result.passes)
+        XCTAssertEqual(result.clutteredDirections.count, 2)
+    }
+
+    func testAnAxisWhoseBothWallsFailIsSeriousWhenOneHasItsSurfaceBehindIt() {
+        // Task 91, rule A, as task 125 keeps it: the shift signature. The east wall's misses lie
+        // behind it, where nothing real is but through glass or an opening.
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: room(model) { wall in
+            if self.isEast(wall) { return Wall(count: 100, onWall: 40, offWallAt: -0.35) }
+            return Wall(count: 100, onWall: self.isWest(wall) ? 40 : 95, offWallAt: 0.35)
+        }, geometry: model)
         XCTAssertEqual(result.findingKind, .serious)
+        XCTAssertFalse(result.passes)
         XCTAssertTrue(result.clutteredDirections.isEmpty)
+    }
+
+    func testAnAxisWithThingsInFrontOfBothWallsIsSeriousOnceTheFrameIsShiftedAlongIt() {
+        // Task 125: the room of the test above, its frame shifted. Whatever the size and the
+        // way of the shift, one wall of the axis keeps nothing on it or has its surface behind it.
+        let model = classroom()
+        let cluttered = room(model) { wall in
+            Wall(count: 100, onWall: self.isWest(wall) || self.isEast(wall) ? 40 : 95, offWallAt: 0.35)
+        }
+        for distance: Float in [0.13, 0.2, 0.35, 0.5] {
+            for shift in [SIMD3<Float>(distance, 0, 0), SIMD3(-distance, 0, 0), SIMD3(0, 0, distance), SIMD3(0, 0, -distance)] {
+                let result = ScanAlignmentCheck.evaluate(samples: moved(cluttered, by: shift), geometry: model)
+                XCTAssertEqual(result.findingKind, .serious, "\(shift)")
+                XCTAssertFalse(result.passes, "\(shift)")
+            }
+        }
     }
 
     func testAWallThatReadsBadlyTogetherWithAFloorThatDoesNotMatchIsSerious() {

@@ -67,6 +67,13 @@ public enum ScanAlignmentConstants {
     /// any more. A wall with things in front of it still has its own samples on it. A quarter,
     /// as the least that a position check ever asks for. The owner's cluttered wall had 0.29.
     public static let minimumShareOfAClutteredDirection: Double = 0.25
+    /// Task 125: in the check of a scan, a wall that fails reads like a wall with things in
+    /// front of it only when at most this share of its samples that miss it lie behind it.
+    /// Nothing real lies behind a wall but through glass, slats, an open door, or a recess. A
+    /// frame that is shifted along the axis of the wall puts the surface of one of its two
+    /// walls behind it, all of it beyond the tolerance. A quarter, a judgment, as the least
+    /// share on a cluttered wall.
+    public static let largestShareBehindOfAClutteredWall: Double = 0.25
     /// A wall sample whose ray meets the wall inside a door, a window, or an opening of the
     /// room model, or within this margin of one, says nothing about the wall and is left out.
     /// A door can sit back in its frame, stand open, or be glass. In the owner's room "Huddle"
