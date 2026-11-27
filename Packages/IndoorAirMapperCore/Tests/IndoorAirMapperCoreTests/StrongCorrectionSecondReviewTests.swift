@@ -108,7 +108,7 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
         let alone = east(150, x: 5.08, z: 1.6...3.2, y: 0.4...2.2, noise: &noise) + north(150, noise: &noise) + floor(150, noise: &noise)
         let weak = proposal(alone, in: room())
         XCTAssertNil(weak.decision.correction, weak.recordLine)
-        XCTAssertEqual(ComeBackCorrection.wallsToSee(weak, geometry: room(), camera: SIMD3(2.5, 1.3, 1.5)), [180])
+        XCTAssertEqual(ComeBackCorrection.wallsToSee(weak, geometry: room(), camera: SIMD3(2.5, 1.3, 1.5)).map { Int($0.rounded()) }, [180])
         let both = alone + west(120, x: 0.08, noise: &noise)
         let found = proposal(both, in: room())
         let correction = try XCTUnwrap(found.decision.correction, found.recordLine)

@@ -68,10 +68,14 @@ final class StrongComeBackCorrectionTests: XCTestCase {
     private func look(_ noise: inout Noise, sigma: Float, onTheSideWall: Int = 25, onTheEndWall: Int = 24, onTheFloor: Int = 50,
                       sideWallOnly: Bool = false, alsoTheOppositeWall: Bool = false) -> [ScanAlignmentSample] {
         var samples: [ScanAlignmentSample] = []
-        // The wall at x = 0, facing into the room (+x), when the person also turns to it.
+        // The corner behind when the person turns round: the wall at x = 0 (facing +x) and the wall at z = 0 (facing +z).
         for _ in 0..<(alsoTheOppositeWall ? 40 : 0) {
             let position = SIMD3<Float>(noise.normal(sigma), noise.uniform(0.4, 2.2), noise.uniform(0.5, 3.0))
             samples.append(ScanAlignmentSample(position: position, normal: SIMD3(1, 0, 0), source: .depth))
+        }
+        for _ in 0..<(alsoTheOppositeWall ? 40 : 0) {
+            let position = SIMD3<Float>(noise.uniform(0.5, 2.0), noise.uniform(0.4, 2.2), noise.normal(sigma))
+            samples.append(ScanAlignmentSample(position: position, normal: SIMD3(0, 0, 1), source: .depth))
         }
         // The wall at x = 5, facing into the room (-x).
         for _ in 0..<onTheSideWall {
