@@ -207,7 +207,9 @@ private struct ProjectCardView: View {
         VStack(alignment: .leading, spacing: 4) {
             // Task b80 (item 9): a body title and one grey size under it.
             Text(summary.project.name)
-            Text(summary.project.date, format: .dateTime.year().month(.wide).day())
+            // Task 123 (the owner, 2026-11-27): every day the project was worked on, "November 24-27, 2026".
+            Text(ProjectWorkedDays.text(summary.workedDays))
+                .accessibilityLabel(ProjectWorkedDays.spokenText(summary.workedDays))
                 .detailLine()
             Text(ProjectCardFormatter.subtitle(for: summary))
                 .detailLine()
