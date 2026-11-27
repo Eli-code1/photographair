@@ -16,7 +16,9 @@ public enum GuideRibbon {
     /// Above the real floor (`GuideFloor`). The design says 1 cm; 2 cm as the green on the tops has, so the floor's
     /// live mesh doesn't hide it or make it flicker while real things hide what is behind them (fix round 1 of task
     /// b91).
-    public static let liftMeters: Float = 0.02
+    /// Task 119 (audit S2): 3 cm, so a live floor reading's noise doesn't sink it under the real floor while real things
+    /// hide what is behind them.
+    public static let liftMeters: Float = 0.03
     /// The strip starts this far along the path ahead of the person. Task 116: near the feet (build 99 started it
     /// 0.8 m ahead, where a chest-high iPad first sees the floor, so on a short way only a chevron or two was left).
     /// Task 119: 0.25 m (was 0.4): the person's place is the iPad's, held out ahead of the body, and the first chevron

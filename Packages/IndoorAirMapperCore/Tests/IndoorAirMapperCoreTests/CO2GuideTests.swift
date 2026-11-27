@@ -375,7 +375,7 @@ final class CO2GuideTests: XCTestCase {
     func testTheGuideSaysLittleAndCalmly() {
         XCTAssertEqual(CO2GuideText.goToSpot, "Go to the green spot")
         XCTAssertEqual(CO2GuideText.setOnGreen, "Set the sensor on the green")
-        XCTAssertEqual(CO2GuideText.noTopHere, "Set it on something table high here")
+        XCTAssertEqual(CO2GuideText.noTopHere, "Set it on a table or shelf near here", "task 119, audit m5")
         XCTAssertEqual(CO2GuideText.placeHere, "Place Here")
         XCTAssertEqual(CO2GuideText.anotherSpot, "Another Spot")
         XCTAssertEqual(EdgePointer.Side.allCases.map(CO2GuideText.direction),

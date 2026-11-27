@@ -22,7 +22,8 @@ public enum CO2GuideConstants {
     public static let ringNearMeters: Float = 0.6
     /// The pin over the spot (low: tune by eye).
     public static let pinHeightMeters: Float = 0.45
-    public static let pinLineMeters: Float = 0.005
+    /// Task 119 (audit m1): 9 mm, so across a room it is more than a pixel or two and doesn't shimmer.
+    public static let pinLineMeters: Float = 0.009
     public static let pinDotMeters: Float = 0.06
     /// What the chevrons, the pin and the ring get with Reduce Transparency (the sensor's body is solid then,
     /// `SensorGhost.bodyOpacity`).
@@ -283,7 +284,15 @@ public enum SensorGhost {
     /// between its low and high, steady at its high with Reduce Motion, solid with Reduce Transparency.
     /// Task 119 (audit M2): how far over the surface under it the sensor stands: on the drawn green (its fill and its
     /// dashed edge lie 2 to 2.3 cm over the top) it stands on them, not 1.8 cm inside them; elsewhere on the surface.
-    public static func standLiftMeters(onDrawnGreen: Bool) -> Float { 0.002 }
+    public static func standLiftMeters(onDrawnGreen: Bool) -> Float {
+        onDrawnGreen ? MonitorSpotOutline.liftMeters + 0.002 : 0.002
+    }
+
+    /// Task 119 (audit M2): where the sensor is drawn for a place on a surface: on the drawn green it stands on it. The
+    /// camera screen and the harness both use this.
+    public static func standingPoint(_ position: SIMD3<Float>, spots: MonitorPlacementSpots) -> SIMD3<Float> {
+        position + SIMD3(0, standLiftMeters(onDrawnGreen: isOnDrawnGreen(position, in: spots)), 0)
+    }
 
     /// Task 119: the point lies on drawn green (a patch or the marked spot), seen from above, at its height.
     public static func isOnDrawnGreen(_ point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Bool {
@@ -513,6 +522,7 @@ public struct CO2GuidePhase: Equatable, Sendable {
     /// doesn't send the person to a green they can't see.
     /// Task 119 (audit m4): `isPlaced` says "Placed" for the half second the white sensor shows.
     public static func message(for stage: Stage, target: MonitorPlacementTarget?, greenIsShown: Bool, isPlaced: Bool = false) -> AppMessage {
+        if isPlaced { return .co2GuidePlaced }
         guard target != nil, !greenIsShown else { return message(for: stage, target: target) }
         return .co2GuideFindingSpot
     }
@@ -539,7 +549,8 @@ public enum CO2GuideText {
     /// Task 119 (audit m4): the panel's line for the half second after Place Here.
     public static let placed = "Placed"
     public static let setOnGreen = "Set the sensor on the green"
-    public static let noTopHere = "Set it on something table high here"
+    /// Task 119 (audit m5): plainer, as the other lines (was "Set it on something table high here").
+    public static let noTopHere = "Set it on a table or shelf near here"
     /// Review S4: while the spots are worked out (a few seconds in a furnished room).
     public static let findingSpot = "Finding the best spot"
     /// Review S4: a room with no spot to lead to (no scan to work one out from).

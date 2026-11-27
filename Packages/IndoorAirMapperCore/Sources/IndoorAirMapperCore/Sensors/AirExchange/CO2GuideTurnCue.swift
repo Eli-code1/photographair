@@ -78,13 +78,15 @@ public enum CO2GuideTurnCue {
                            stripIsInSight: (SIMD3<Float>) -> Bool = { _ in true },
                            bottomInset: Float = bottomInsetPoints,
                            coveredTopPoints: Float = 0, coveredBottomPoints: Float = 0) -> Cue? {
-        guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera) else { return nil }
+        // Task 119 (audit S10): the hint card at the bottom and Done at the top cover what lies under them.
+        let covered = (top: max(coveredTopPoints, 0), bottom: max(coveredBottomPoints, 0))
+        guard let spot, SpatialMath.isFinite(spot), spotIsBehindAWall || !isInView(spot, camera: camera, covered: covered) else { return nil }
         let line = strip.filter(SpatialMath.isFinite)
         let kind: Kind
         let aim: SIMD3<Float>
         if !isClose, line.count >= 2 {
             // Second review S1: a part of the strip behind a wall of the scan isn't in view either.
-            guard !resampled(line).contains(where: { isInView($0, camera: camera) && stripIsInSight($0) }) else { return nil }
+            guard !resampled(line).contains(where: { isInView($0, camera: camera, covered: covered) && stripIsInSight($0) }) else { return nil }
             kind = .toTheArrows
             aim = point(along: line, meters: lookAlongMeters)
         } else {
@@ -112,7 +114,15 @@ public enum CO2GuideTurnCue {
             return Cue(kind: kind, pointer: pointer, behindTurn: turn)
         }
         guard let pointer = EdgePointer.pointer(camera: camera, target: aim, inset: sideInsetPoints,
-                                                bottomInset: bottom, topInset: topInsetPoints) else { return nil }
+                                                bottomInset: bottom, topInset: topInsetPoints) else {
+            // Task 119 (audit S10): the aim is on the screen but under the hint card or Done: point down (or up) to it.
+            guard let projected = camera.project(aim) else { return nil }
+            let size = camera.viewportSize
+            let x = min(max(projected.x, sideInsetPoints), size.x - sideInsetPoints)
+            let isLow = projected.y > size.y / 2
+            let y = isLow ? max(size.y - bottom, topInsetPoints) : topInsetPoints
+            return Cue(kind: kind, pointer: EdgePointer.Pointer(position: SIMD2(x, y), angle: isLow ? .pi / 2 : -.pi / 2, side: .ahead))
+        }
         return Cue(kind: kind, pointer: pointer)
     }
 
@@ -138,11 +148,12 @@ public enum CO2GuideTurnCue {
     }
 
     /// In front of the camera and inside the screen, a little in from its edges.
-    static func isInView(_ point: SIMD3<Float>, camera: ViewCamera) -> Bool {
+    /// Task 119 (audit S10): and not under what covers the screen's top and bottom.
+    static func isInView(_ point: SIMD3<Float>, camera: ViewCamera, covered: (top: Float, bottom: Float) = (0, 0)) -> Bool {
         guard let projected = camera.project(point) else { return false }
         let margin = camera.viewportSize * edgeShare
-        return projected.x >= margin.x && projected.y >= margin.y
-            && projected.x <= camera.viewportSize.x - margin.x && projected.y <= camera.viewportSize.y - margin.y
+        return projected.x >= margin.x && projected.y >= max(margin.y, covered.top)
+            && projected.x <= camera.viewportSize.x - margin.x && projected.y <= camera.viewportSize.y - max(margin.y, covered.bottom)
     }
 
     /// The line's corners and a point every `sampleMeters` between them.

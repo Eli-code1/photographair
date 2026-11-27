@@ -116,7 +116,25 @@ public struct SensorSpotWay: Equatable, Sendable {
     /// anywhere on the way once the person is off that part by more than `routeLeaveMeters`.
     public static let nearMeters: Float = 1.0
     public func progress(of person: SIMD3<Float>, near previous: Float?) -> (meters: Float, offMeters: Float) {
-        progress(of: person)
+        let anywhere = progress(of: person)
+        guard let previous, previous.isFinite, points.count >= 2 else { return anywhere }
+        let feet = SIMD2(person.x, person.z)
+        let low = previous - Self.nearMeters, high = previous + Self.nearMeters
+        var best: (meters: Float, offMeters: Float)?
+        var walked: Float = 0
+        for (a3, b3) in zip(points, points.dropFirst()) {
+            let a = SIMD2(a3.x, a3.z), b = SIMD2(b3.x, b3.z)
+            let length = simd_distance(a, b)
+            defer { walked += length }
+            // The part of this piece inside the window round `previous`.
+            let from = max(0, low - walked), to = min(length, high - walked)
+            guard length > 1e-6, to >= from else { continue }
+            let t = min(max(simd_dot(feet - a, b - a) / length, from), to)
+            let off = simd_distance(feet, a + (b - a) * (t / length))
+            if off < (best?.offMeters ?? .infinity) - 1e-6 { best = (walked + t, off) }
+        }
+        guard let best, best.offMeters <= CO2GuideConstants.routeLeaveMeters else { return anywhere }
+        return best
     }
 
     /// The point `meters` further along the way than the person, held at the way's end.

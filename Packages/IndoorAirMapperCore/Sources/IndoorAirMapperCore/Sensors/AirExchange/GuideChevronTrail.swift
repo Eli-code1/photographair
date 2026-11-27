@@ -125,7 +125,8 @@ public struct GuideStrip: Equatable, Sendable {
 
     /// The main strip's opacity (real things hide it) and its faint copy's (real things don't).
     public static let opacity: Float = 0.9
-    public static let faintOpacity: Float = 0.3
+    /// Task 119 (audit S2): 0.35, in every phase in the person's own space, so a rug or a table's edge never leaves a hole.
+    public static let faintOpacity: Float = 0.35
 
     /// Along the rounded way the strip is drawn on (`GuideChevronTrail`).
     public var startMeters: Float
