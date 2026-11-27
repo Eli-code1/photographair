@@ -35,6 +35,56 @@ public struct MonitorPlacementPatch: Equatable, Sendable {
     public var outline: [[SIMD3<Float>]]
     /// The patch with the most room inside it, drawn a little stronger.
     public var isBest: Bool
+    /// Review M1 of task 116: the top's own frame and the half size of its part `edgeMarginMeters` in from its edge.
+    /// The green is cut at that line (`cut(_:)`), also when it is drawn again on the live top. Nil: not cut.
+    public var inset: Inset? = nil
+
+    public struct Inset: Equatable, Sendable {
+        public var transform: SpatialTransform
+        public var halfSize: SIMD2<Float>
+    }
+
+    /// Review M1 of task 116: the rectangle cut at the inset line, nil when nothing of it is left.
+    func cut(_ rectangle: Rectangle) -> Rectangle? {
+        guard let inset else { return rectangle }
+        let top = inset.transform.simdMatrix
+        guard abs(top.determinant) > 1e-9 else { return rectangle }
+        let center = top.inverse * SIMD4<Float>(rectangle.transform.position, 1)
+        let low = SIMD2(max(center.x - rectangle.width / 2, -inset.halfSize.x), max(center.z - rectangle.depth / 2, -inset.halfSize.y))
+        let high = SIMD2(min(center.x + rectangle.width / 2, inset.halfSize.x), min(center.z + rectangle.depth / 2, inset.halfSize.y))
+        guard high.x - low.x > 1e-4, high.y - low.y > 1e-4 else { return nil }
+        let middle = top * SIMD4<Float>((low.x + high.x) / 2, center.y, (low.y + high.y) / 2, 1)
+        var placed = rectangle.transform.simdMatrix
+        placed.columns.3 = SIMD4(middle.x, rectangle.transform.position.y, middle.z, 1)
+        guard let transform = try? SpatialTransform(validating: placed) else { return nil }
+        return Rectangle(transform: transform, width: high.x - low.x, depth: high.y - low.y)
+    }
+
+    /// Review M1 of task 116: an outline corner moved onto the inset line when it lies outside it.
+    func cut(_ corner: SIMD3<Float>) -> SIMD3<Float> {
+        guard let inset else { return corner }
+        let top = inset.transform.simdMatrix
+        guard abs(top.determinant) > 1e-9 else { return corner }
+        let local = top.inverse * SIMD4<Float>(corner, 1)
+        let world = top * SIMD4<Float>(min(max(local.x, -inset.halfSize.x), inset.halfSize.x), local.y,
+                                       min(max(local.z, -inset.halfSize.y), inset.halfSize.y), 1)
+        return SIMD3(world.x, corner.y, world.z)
+    }
+
+    /// Review M1 of task 116: the patch with its rectangles and outline cut at `inset`, its area what is left.
+    func cut(at inset: Inset) -> MonitorPlacementPatch {
+        var patch = self
+        patch.inset = inset
+        patch.rectangles = rectangles.compactMap { patch.cut($0) }
+        patch.outline = outline.map { loop in
+            var cut: [SIMD3<Float>] = []
+            for corner in loop.map({ patch.cut($0) }) where cut.last.map({ simd_distance($0, corner) > 1e-5 }) ?? true { cut.append(corner) }
+            while cut.count > 1, simd_distance(cut[0], cut[cut.count - 1]) <= 1e-5 { cut.removeLast() }
+            return cut
+        }.filter { $0.count >= 3 }
+        patch.areaSquareMeters = patch.rectangles.reduce(0) { $0 + Double($1.width * $1.depth) }
+        return patch
+    }
 }
 
 /// Task b91: where the CO2 sensor can go, as the camera draws it while the person places it. Every table, desk,
@@ -110,6 +160,11 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     /// Fix round 1: the drawn green lies this far above the scanned top (moved here from the renderer, so it is
     /// tested), so the real table's live mesh doesn't hide it or make it flicker while occlusion is on.
     public static let drawingLiftMeters: Float = 0.02
+    /// Task 116 (the owner, build 99: no green spot hanging off the table): the green keeps this far in from a top's
+    /// edge, so the sensor stood anywhere on it (its middle where the aim meets the green) lies fully on the top with
+    /// its 1.5 cm to spare: half its footprint and the margin. A cell of the grid counts only when all of it lies this
+    /// far in, and the marked square stays this far in too. A fact about the sensor, not tuned to any room.
+    public static let edgeMarginMeters: Float = CO2GuideConstants.sensorWidthMeters / 2 + CO2GuideConstants.footprintMarginMeters
 
     public init(patches: [MonitorPlacementPatch], fallback: Fallback?, waitingForTheirTop: Int = 0) {
         self.patches = patches
@@ -133,6 +188,9 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             var passes = [Bool](repeating: false, count: grid.columns * grid.rows)
             for row in 0..<grid.rows {
                 for column in 0..<grid.columns {
+                    // Task 116: a cell by the top's edge is never green (the sensor on it would hang over the edge); it
+                    // can still lead to the room's marked spot, which is then moved in from the edge.
+                    let inFromTheEdge = grid.isInFromTheEdge(column: column, row: row)
                     let point = grid.point(column: column, row: row)
                     // Furniture the scan saw through a door is not in this room, a top under something standing
                     // on it is not free, and where two tops overlap at one height the larger one keeps the cell.
@@ -141,7 +199,7 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                           !isSetIntoTheTop(point, in: geometry, excluding: object.id),
                           !isOnALargerTop(point, index: index, of: tops) else { continue }
                     let check = judge(point)
-                    if check.verdict == .fine {
+                    if check.verdict == .fine, inFromTheEdge {
                         passes[row * grid.columns + column] = true
                     } else {
                         candidates.append((point, check, object))
@@ -151,7 +209,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             // Task 104, the guide's first version: a patch must hold the sensor's footprint with its margin
             // (`MonitorPlacementTarget`); a smaller one isn't offered, and its cells, which pass every rule, can still
             // be the room's marked spot.
-            for patch in grid.patches(passing: passes, objectID: object.id) {
+            // Review M1 of task 116: the green cut at the line 5 cm in from the top's edge, whatever its cells' size.
+            for patch in grid.patches(passing: passes, objectID: object.id).map({ $0.cut(at: grid.inset) }) {
                 if MonitorPlacementTarget.target(in: patch, index: patches.count) != nil {
                     patches.append(patch)
                 } else {
@@ -166,11 +225,34 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             return MonitorPlacementSpots(patches: patches, fallback: nil)
         }
 
-        if let index = leastBroken(candidates.map(\.check)) {
+        // Task 116: the marked spot in from the top's edge, its square off any sink, stove or thing standing on the
+        // top: smaller where it must be, and kept to the top's edge (not 5 cm in) only where nothing else fits, as
+        // on a vanity whose sink leaves a 10 cm strip. A candidate whose square fits somewhere comes first.
+        func markedSquare(_ candidate: (point: SIMD3<Float>, check: MonitorPlacementCheck, top: RoomObject))
+            -> (position: SIMD3<Float>, rectangle: MonitorPlacementPatch.Rectangle)? {
+            guard let grid = TopGrid(candidate.top) else { return nil }
+            func isFree(_ point: SIMD3<Float>) -> Bool {
+                !isCovered(point, in: geometry, excluding: candidate.top.id) && !isSetIntoTheTop(point, in: geometry, excluding: candidate.top.id)
+            }
+            var position = grid.inward(candidate.point)
+            if !isFree(position) { position = candidate.point }
+            for inset in [true, false] {
+                for side in [MonitorPlacementSpots.fallbackSideMeters, 0.15, 0.1] {
+                    guard let square = grid.square(around: position, side: side, inset: inset),
+                          MonitorPlacementSpots.samples(of: square).allSatisfy(isFree) else { continue }
+                    return (square.contains(position) ? position : square.transform.position, square)
+                }
+            }
+            return nil
+        }
+        let fitting = candidates.indices.filter { markedSquare(candidates[$0]) != nil }
+        if let index = leastBroken(fitting.map { candidates[$0].check }).map({ fitting[$0] }) ?? leastBroken(candidates.map(\.check)) {
             let pick = candidates[index]
-            let rectangle = TopGrid(pick.top)?.square(around: pick.point)
-            return MonitorPlacementSpots(patches: [], fallback: rectangle.map {
-                Fallback(position: pick.point, objectID: pick.top.id, check: pick.check, rectangle: $0)
+            let marked = markedSquare(pick) ?? TopGrid(pick.top).flatMap { grid in
+                grid.square(around: pick.point, side: 0.1).map { (pick.point, $0) }
+            }
+            return MonitorPlacementSpots(patches: [], fallback: marked.map {
+                Fallback(position: $0.position, objectID: pick.top.id, check: pick.check, rectangle: $0.rectangle)
             })
         }
         // No tops: the floor.
@@ -334,6 +416,15 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         return simd_float4x4(SIMD4(x, 0), SIMD4(y, 0), SIMD4(z, 0), SIMD4(0, 0, 0, 1))
     }
 
+    /// Task 116: a rectangle's corners, the middles of its sides and its middle, on it.
+    static func samples(of rectangle: MonitorPlacementPatch.Rectangle) -> [SIMD3<Float>] {
+        let matrix = rectangle.transform.simdMatrix
+        return [-1, 0, 1].flatMap { a in [-1, 0, 1].map { b -> SIMD3<Float> in
+            let point = matrix * SIMD4<Float>(Float(a) * rectangle.width / 2 * 0.98, 0, Float(b) * rectangle.depth / 2 * 0.98, 1)
+            return SIMD3(point.x, point.y, point.z)
+        } }
+    }
+
     /// The middles of equal cells no wider than `spacing` that tile a side of `length`, centred on 0.
     static func cellMiddles(across length: Float, spacing: Float) -> [Float] {
         guard length.isFinite, length > 0 else { return [] }
@@ -399,13 +490,41 @@ struct TopGrid {
         return MonitorPlacementPatch.Rectangle(transform: transform, width: width, depth: depth)
     }
 
-    /// The fallback's square holding `point`, kept on the top.
-    func square(around point: SIMD3<Float>) -> MonitorPlacementPatch.Rectangle? {
+    /// Task 116, review M1: part of the cell (more than a millimetre) lies `edgeMarginMeters` or more in from the
+    /// top's edge, so it can be green; the green is then cut at that line (`inset`).
+    func isInFromTheEdge(column: Int, row: Int) -> Bool {
+        let reach = MonitorPlacementSpots.edgeMarginMeters + 0.001
+        return (min(Float(column), Float(columns - 1 - column)) + 1) * cellWidth > reach
+            && (min(Float(row), Float(rows - 1 - row)) + 1) * cellDepth > reach
+    }
+
+    /// Review M1 of task 116: the part of the top `edgeMarginMeters` in from its edge.
+    var inset: MonitorPlacementPatch.Inset {
+        let margin = MonitorPlacementSpots.edgeMarginMeters
+        return MonitorPlacementPatch.Inset(transform: object.transform,
+                                           halfSize: simd_max(SIMD2(size.x, size.z) / 2 - SIMD2(repeating: margin), SIMD2(repeating: 0)))
+    }
+
+    /// Task 116: `point` moved in to `edgeMarginMeters` from the top's edge, or to the top's middle line where the top
+    /// is narrower than twice that.
+    func inward(_ point: SIMD3<Float>) -> SIMD3<Float> {
         let local4 = matrix.inverse * SIMD4<Float>(point, 1)
-        let width = min(MonitorPlacementSpots.fallbackSideMeters, size.x)
-        let depth = min(MonitorPlacementSpots.fallbackSideMeters, size.z)
-        let x = min(max(local4.x, -size.x / 2 + width / 2), size.x / 2 - width / 2)
-        let z = min(max(local4.z, -size.z / 2 + depth / 2), size.z / 2 - depth / 2)
+        let margin = MonitorPlacementSpots.edgeMarginMeters
+        let reachX = max(size.x / 2 - margin, 0), reachZ = max(size.z / 2 - margin, 0)
+        return world(local(x: min(max(local4.x, -reachX), reachX), z: min(max(local4.z, -reachZ), reachZ)))
+    }
+
+    /// The fallback's square holding `point`, kept on the top, `edgeMarginMeters` in from its edge (task 116) where
+    /// the top is big enough for that.
+    func square(around point: SIMD3<Float>, side: Float = MonitorPlacementSpots.fallbackSideMeters, inset: Bool = true) -> MonitorPlacementPatch.Rectangle? {
+        let local4 = matrix.inverse * SIMD4<Float>(point, 1)
+        let margin = inset ? MonitorPlacementSpots.edgeMarginMeters : 0
+        let roomX = size.x - 2 * margin > 0 ? size.x - 2 * margin : size.x
+        let roomZ = size.z - 2 * margin > 0 ? size.z - 2 * margin : size.z
+        let width = min(side, roomX)
+        let depth = min(side, roomZ)
+        let x = min(max(local4.x, -roomX / 2 + width / 2), roomX / 2 - width / 2)
+        let z = min(max(local4.z, -roomZ / 2 + depth / 2), roomZ / 2 - depth / 2)
         return rectangle(centerX: x, centerZ: z, width: width, depth: depth)
     }
 

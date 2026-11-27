@@ -62,9 +62,18 @@ final class CO2GuideTests: XCTestCase {
         let middle = try XCTUnwrap(MonitorPlacementTarget.target(in: square, index: 0), "two by two cells, 10 cm square")
         XCTAssertEqual(middle.position.x, 0, accuracy: 1e-4, "its middle, where the four cells meet")
         XCTAssertEqual(middle.position.z, 0, accuracy: 1e-4)
-        let spots = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: [], objects: [try table(width: 0.6, depth: 0.10)],
+        // Task 116: the room's green keeps 5 cm in from a top's edge, so a 10 cm shelf has none (the sensor on its edge
+        // cells would hang over); its middle is the room's marked spot instead. From 20 cm deep it is green (two rows of
+        // cells in from the edge, the sensor on the line between them).
+        let narrow = try table(width: 0.6, depth: 0.10)
+        let spots = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: [], objects: [narrow],
                                                                       capturedAt: Date(timeIntervalSince1970: 0)), vents: [])
-        XCTAssertEqual(spots.patches.count, 1, "the shelf is offered")
+        XCTAssertTrue(spots.patches.isEmpty)
+        XCTAssertEqual(spots.fallback?.objectID, narrow.id)
+        XCTAssertEqual(spots.fallback?.position.z ?? 1, 0, accuracy: 1e-4, "on its middle line")
+        let deeper = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: [], objects: [try table(width: 0.6, depth: 0.20)],
+                                                                       capturedAt: Date(timeIntervalSince1970: 0)), vents: [])
+        XCTAssertEqual(deeper.patches.count, 1, "a 20 cm shelf is offered")
     }
 
     func testTheTargetOfAPatchWithAHoleStaysOutOfTheHole() throws {
@@ -109,8 +118,10 @@ final class CO2GuideTests: XCTestCase {
         let spots = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: [], objects: [shelf], capturedAt: Date(timeIntervalSince1970: 0)), vents: [])
         XCTAssertTrue(spots.patches.isEmpty, "no green that can't hold the sensor")
         XCTAssertEqual(spots.fallback?.objectID, shelf.id, "the best spot in this room is still marked, on the shelf")
+        XCTAssertEqual(spots.fallback?.position.z ?? 1, 0, accuracy: 1e-4, "task 116: on its middle line, not by its edge")
         let targets = MonitorPlacementTarget.targets(of: spots)
         XCTAssertEqual(targets.count, 1)
+        guard targets.count == 1 else { return }
         XCTAssertTrue(targets[0].isMarkedSpot)
         XCTAssertFalse(targets[0].isOnTheFloor)
     }
