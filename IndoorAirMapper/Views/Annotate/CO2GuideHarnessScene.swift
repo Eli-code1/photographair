@@ -205,7 +205,7 @@ struct CO2GuideHarnessSceneView: View {
         // The whole chevrons and their faint copy (task 119), as the camera screen draws them, not for the sensor views.
         if !view.hasPrefix("sensor"), view != "placed", !room.stripPoints.isEmpty {
             let state = CO2GuideHarnessScene.strip(view, room: room)
-            let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+            let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0, blocked: room.guide?.chevronBlockedMeters(along: room.stripPoints) ?? [])
             let seconds = CO2GuideHarnessScene.seconds
             let main = Entity()
             main.name = CO2GuideRenderer.chevronsName
@@ -223,13 +223,6 @@ struct CO2GuideHarnessSceneView: View {
                 CO2GuideRenderer.place(trail.chevrons(fromMeters: state.startMeters, toMeters: state.faintEndMeters, atSeconds: seconds)
                                         .filter { $0.fromMeters < stepFrom },
                                        in: faint, opacity: state.faintOpacity, overRealThings: true, order: .faint)
-                // Audit S1: where to stand, at the route's end.
-                if let end = room.way?.points.last, room.stripPoints.count > (room.way?.points.count ?? 0) {
-                    let mark = CO2GuideRenderer.makeStandMark()
-                    mark.position = SIMD3(end.x, GuideRibbon.liftMeters - 0.002, end.z)
-                    mark.components.set(OpacityComponent(opacity: GuideStandMark.opacity))
-                    world.addChild(mark)
-                }
             }
             world.addChild(main)
             world.addChild(step)

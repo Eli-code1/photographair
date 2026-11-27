@@ -10,11 +10,12 @@ final class GuideAuditFixesTests: XCTestCase {
 
     // MARK: - M2: the sensor stands on the green
 
-    func testTheSensorStandsOnTheDrawnGreenNotInsideIt() throws {
+    /// Task 122 (the owner, build 101: "the box is too high above the countertop"): it stands on the real top under the
+    /// green, drawn after the green in the table's fixed order, not on the green 2.5 cm up.
+    func testTheSensorStandsOnTheRealTopUnderTheDrawnGreen() throws {
         let onGreen = SensorGhost.standLiftMeters(onDrawnGreen: true)
-        XCTAssertGreaterThan(onGreen, MonitorPlacementSpots.drawingLiftMeters, "over the green's fill")
-        XCTAssertGreaterThan(onGreen, MonitorSpotOutline.liftMeters, "and over its dashed edge")
-        XCTAssertLessThan(onGreen, MonitorSpotOutline.liftMeters + 0.01, "not floating")
+        XCTAssertGreaterThan(onGreen, 0, "never inside the top")
+        XCTAssertLessThanOrEqual(onGreen, 0.005, "on it, not floating")
         let elsewhere = SensorGhost.standLiftMeters(onDrawnGreen: false)
         XCTAssertGreaterThan(elsewhere, 0)
         XCTAssertLessThan(elsewhere, 0.005, "on the real surface off the green")

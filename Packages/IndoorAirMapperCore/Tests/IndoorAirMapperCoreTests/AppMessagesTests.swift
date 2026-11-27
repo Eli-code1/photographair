@@ -197,7 +197,8 @@ final class AppMessagesTests: XCTestCase {
         .co2GuideDirection: .information,
         // Review S4 of task 104: while the spots are worked out, and in a room with none.
         .co2GuideFindingSpot: .information,
-        .co2GuideNoSpot: .information,
+        // Task 122: no best spot found, worth knowing.
+        .co2GuideNoSpot: .shouldKnow,
         // Review 2 of task 104: Place Here found no top under the see-through sensor; nothing was stored.
         .co2GuideAimAtTheTop: .shouldKnow,
         // Task 116: the line under the big arrow that says which way to turn.

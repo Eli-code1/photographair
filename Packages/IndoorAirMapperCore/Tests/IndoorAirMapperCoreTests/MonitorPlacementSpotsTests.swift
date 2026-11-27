@@ -264,7 +264,8 @@ final class MonitorPlacementSpotsTests: XCTestCase {
 
     // MARK: - Fix round 1
 
-    /// The controller's ruling: only tops from 0.5 m up to 1.5 m, which a person sees from above and can reach.
+    /// The controller's ruling: only tops from 0.5 m up to 1.25 m (task 122, was 1.5 m), which a person sees from above
+    /// and can reach.
     func testATallWardrobeTopIsNeverDrawnOrChosenEvenWithMoreRoom() throws {
         let table = RoomObject(category: "table", transform: try transform(1.0, 0.375, 1.5), dimensions: CodableVector3(x: 1.0, y: 0.75, z: 0.6))
         // 1.2 m by 0.6 m, more room than the table, 1.9 m up, far from everything.
@@ -276,7 +277,7 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(spots.patches.map(\.objectID), [table.id])
         XCTAssertEqual(spots.best?.objectID, table.id)
         XCTAssertEqual(spots.drawings.map(\.objectID), [table.id])
-        XCTAssertEqual(MonitorPlacementSpots.highestTopMeters, 1.5)
+        XCTAssertEqual(MonitorPlacementSpots.highestTopMeters, 1.25)
 
         // Nor is it the marked spot when the only reachable top is by the bed.
         let bed = RoomObject(category: "bed", transform: try transform(2.0, 0.3, 3.5), dimensions: CodableVector3(x: 1.6, y: 0.6, z: 2.0))
@@ -286,9 +287,9 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertTrue(fallback.patches.isEmpty)
         XCTAssertEqual(fallback.fallback?.objectID, nightstand.id)
 
-        // A top right at 1.5 m still counts; one a little higher doesn't.
-        let shelf = RoomObject(category: "shelf", transform: try transform(3.0, 0.75, 1.5), dimensions: CodableVector3(x: 0.8, y: 1.5, z: 0.4))
-        let higher = RoomObject(category: "shelf", transform: try transform(1.0, 0.78, 3.0), dimensions: CodableVector3(x: 0.8, y: 1.56, z: 0.4))
+        // A top right at 1.25 m still counts; one a little higher doesn't.
+        let shelf = RoomObject(category: "shelf", transform: try transform(3.0, 0.625, 1.5), dimensions: CodableVector3(x: 0.8, y: 1.25, z: 0.4))
+        let higher = RoomObject(category: "shelf", transform: try transform(1.0, 0.655, 3.0), dimensions: CodableVector3(x: 0.8, y: 1.31, z: 0.4))
         let shelves = MonitorPlacementSpots.find(geometry: RoomGeometry(source: .fixture, surfaces: try walls(), objects: [shelf, higher], capturedAt: date), vents: [])
         XCTAssertEqual(shelves.patches.map(\.objectID), [shelf.id])
     }

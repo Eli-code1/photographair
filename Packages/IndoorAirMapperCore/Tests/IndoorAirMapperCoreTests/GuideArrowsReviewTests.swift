@@ -18,7 +18,8 @@ final class GuideArrowsReviewTests: XCTestCase {
         let rectangle = try XCTUnwrap(patch.rectangles.first)
         let level = rectangle.transform.position.y
         let point = SIMD3<Float>(rectangle.transform.position.x, level, rectangle.transform.position.z)
-        let wanted = level + MonitorSpotOutline.liftMeters + 0.002
+        // Task 122: on the real top, not on the drawn green 2.5 cm over it.
+        let wanted = level + SensorGhost.standLiftMeters(onDrawnGreen: true)
         for offset: Float in [-0.01, 0, 0.01] {
             let hit = point + SIMD3(0.01, offset, -0.01)
             let standing = SensorGhost.standingPoint(hit, spots: spots)

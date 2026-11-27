@@ -369,8 +369,8 @@ What the camera shows while placing:
   stores the shelf. On the iPad the sign is a `co2 sensor green live top found` line on a table with `dy` 8 cm or more
   under the box. The green is drawn 2 cm over each level's middle height and moves only when it moves by 1 cm. Until a top is measured its green isn't drawn, the aim gets no check mark over it, the line says
   "Finding the best spot" and the see-through sensor on it is grey. A real top (or a part of one) under 0.5 m or over
-  1.5 m is never green, whatever its box says, and the guide moves on from a spot on it; when every top is refused
-  the guide leads nowhere and says "Set the sensor on a table or shelf, then tap Place Here", and the aim is judged as
+  1.25 m (task 122, was 1.5 m) is never green, whatever its box says, and the guide moves on from a spot on it; when every top is refused
+  the guide leads nowhere and says "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here" (task 122), and the aim is judged as
   in a room without green. Only points on the screen are looked at (a top out of view waits and costs no raycast);
   tops still looked for and found tops read a second time take turns, and the looks stop once every top in view is
   found and each of its points in view was read twice. The looks are counted per point, so a part of the green that
@@ -397,7 +397,7 @@ What the camera shows while placing:
   drawn too tall, never a lone shelf under glass or a bench under the box's overhang), else the box. On a top drawn on
   its box it stores the drawn height, or the real surface the ray met when that lies higher (a book on a glass top),
   never a shelf seen through the glass.
-- Only tops from 0.5 m up to 1.5 m count: a person holding the iPad sees those from above and can reach them. A
+- Only tops from 0.5 m up to 1.25 m count (task 122, was 1.5 m: about the iPad's own height): a person holding the iPad sees those from above and can reach them. A
   wardrobe or upper cabinet top higher up is never green and never the marked spot, though a sensor held there on
   the wall still passes the check (up to 2.2 m).
 - Where two tops overlap at one height (tables pushed together), each part is green once, on the larger top.
@@ -410,7 +410,7 @@ What the camera shows while placing:
 - Nothing marks where the sensor can't go: no amber zones and no stripe on the walls (build 84 had them, and in a
   bedroom the zones covered nearly the whole room).
 - When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
-  1.5 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
+  1.25 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
   says "Best spot in this room".
 - The aim marker in the middle shows a check mark over the drawn green (VoiceOver hears "Good spot"), and nothing
   over a place that passes off the green, such as a sink's basin (task 104 review), or what to change
@@ -444,7 +444,7 @@ Eli's two open questions are one line each there: Another Spot goes to the next 
 (`anotherSpotOrder`), and no sound in this version (`playsSounds`). Review fixes: `CO2GuideTargeting` (which spot,
 Another Spot never undone by an aim still on the old spot, shown only when it goes somewhere), `SensorSpotWaySearch`
 (no search again from where no way was found), `GuideFloor` (the floor the strip lies on). A room with no spot at all
-says "Set the sensor on a table or shelf, then tap Place Here".
+says "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here" (task 122).
 
 ### Task 116: steady arrows, a big arrow to turn by, the sensor as it is, and nothing off the edge
 
@@ -499,13 +499,13 @@ the co2 monitor a bit to make it more like the white box from before". An indepe
 |---|---|---|
 | How the chevrons are drawn | one picture scrolling along one strip, so a chevron sliding into its end, out of its start, or past the faint copy's end was sliced | each chevron is a small whole picture of its own placed along the rounded way (`GuideChevronTrail`); only chevrons wholly between the start and the end are drawn, and each fades in over its first 10 cm after the start and out over its last 10 cm before the end |
 | The strip's start | jumped 15 cm at a time as the person walked, slicing the nearest chevron; 0.4 m ahead of the iPad | glides with the person at most 2 m a second, forward and back (so turning round fades chevrons in near the feet); 0.25 m ahead of the iPad, which is held out ahead of the body; the faint copy's end glides too |
-| Where it ends | 0.35 m before the table, where the route ends | the route still ends there (where a person stands); the strip goes on in a straight step to 10 cm before the table's edge, short of a chair in the way and never through a wall (`SensorSpotGuide.stripPoints`); a small soft mark lies where the route ends, where to stand (`GuideStandMark`); the chevrons of that last step are drawn over real things at full strength, so the table's live mesh or a threshold never cuts them in two; once hidden at the end the strip shows again only 10 cm back, so the mark doesn't shimmer while the person stands on it |
+| Where it ends | 0.35 m before the table, where the route ends | the route still ends there (where a person stands); the strip goes on in a straight step to 10 cm before the table's edge, short of a chair in the way and never through a wall (`SensorSpotGuide.stripPoints`) (task 122: the small soft mark where to stand, `GuideStandMark`, is gone, as the owner didn't know what the green circle on the floor was); the chevrons of that last step are drawn over real things at full strength, so the table's live mesh or a threshold never cuts them in two; once hidden at the end the strip shows again only 10 cm back, so the strip doesn't shimmer while the person stands at its end |
 | Up close | from 1.6 m the strip dropped to a quarter strength and its faint copy went | the same strength (0.9) and faint copy (0.35, in the person's own space) in every phase (`GuideStrip`) |
 | Its floor | a reading straight down under the iPad, taken within 5 cm of the scan's floor, the strip rebuilt for every centimetre | readings over the strip 0.6 to 1.4 m ahead, the middle of the last five within 2 cm of the scan's found floor (`GuideFloorReadings`), the strip gliding to a new height over 0.3 s, 3 cm over the floor |
 | A new route or another spot | the strip blinked out until the new route was found, then snapped | the old strip stays until the new one is ready, then fades out while the new one fades in |
 | The big arrow | "the spot" up close and "the arrows" far, so it flicked between them at the 1.6 m line (70 ms apart in the log) | "the arrows" while at least 0.6 m of them is drawn, else "the spot"; what it shows changes at most once a second (`CO2GuideTurnCue.holdSeconds`); the hint card and Done count as covering the strip |
 | The sensor | tinted green or grey, a dark screen, standing 1.8 cm inside the drawn green | a white box with a light grey screen, standing on the drawn green at the green's own height whatever the aim's reading (`SensorGhost.standingPoint`, the same for the app and the harness), a soft green or grey glow at its base breathing gently (steady with Reduce Motion, solid with Reduce Transparency), solid white with no glow once placed; it glides to its place and turns smoothly, and fades in after a jump |
-| On a table and on the floor | drawn in whatever order distance gave | one fixed order on a table (the green, its dashed edge, the ring, the shadow, the glow, the sensor) and on the floor (the stand-here mark, the chevrons, the last step, the faint copy); see-through pieces write no depth, so none notches another |
+| On a table and on the floor | drawn in whatever order distance gave | one fixed order on a table (the green, its dashed edge, the ring, the shadow, the glow, the sensor) and on the floor (the chevrons, the last step, the faint copy); see-through pieces write no depth, so none notches another |
 | The 1.6 m line | the pin, the ring and the sensor popped | each fades over 0.3 s (0.2 s with Reduce Motion) |
 | The green | appeared and moved at once | fades in and out over 0.25 s; a little stronger (0.25 and 0.4), near solid with Reduce Transparency |
 | Pictures | small, without smaller sizes, so soft up close and shimmering far | four times the pixels with mipmaps and some anisotropy (chevrons, dashes, ring); a lighter chevron green with a wider white rim |
@@ -520,6 +520,25 @@ end as drawn (glided) and the drawn strength (with Reduce Transparency), at once
 drawn (a flip back to what it just left at most once a second), otherwise when an end moved 25 cm and a second has
 passed. The big arrow keeps its kind for a second but follows the iPad's turn at once; VoiceOver hears "Good spot"
 each time the green is reached again, at most once every 3 seconds.
+
+### Task 122: the sensor on the counter, arrows that never cross a wall, and no green on the floor
+
+The owner, build 101: "the box is too high above the countertop", "the arrows arent going around furniture sometimes",
+"Really it's more that the arrows shouldnt go through walls if possible", "there was a green circle on the floor and I
+dont know why", and in a living room the arrows did not show at all.
+
+| What | Build 101 | Task 122 |
+|---|---|---|
+| The sensor's height | stood on the drawn green, 2.5 cm over the measured top | stands on the measured top, 4 mm up; the green is drawn first and writes no depth, so the sensor shows whole over it |
+| The top's height | the lowest group of readings that agreed; the LiDAR reads one top 2 to 4 cm higher or lower from look to look, so the green and the sensor hopped | the mean of the middle half of the top's 40 newest readings within 4 cm of the level (`MonitorSpotLiveTops.sameLevelMeters`), so it holds still in the middle of them |
+| A reading near the top | within 3 cm counted as the green, so a high reading put the sensor on itself now and then | within 4 cm is the top (a book 6 cm high still keeps its own height), for the sensor and Place Here alike |
+| The green's shape | the aim's readings (wherever the aim lands) moved the outline of where the top was read, so the green near an edge was redrawn many times a second and the guide gave up and took the spot back | only the probes' readings say where the top is |
+| Where the route starts | the nearest free floor within a metre, even across a wall (from a bathtub's box by a wall the route went through the wall and round through the next room) | the nearest free floor on the person's side of every wall; with none, the straight line toward the spot when it crosses no wall, else nothing, and the big arrow points |
+| Where the route ends | within 0.35 m of any edge of the spot's table, so on a long cabinet it ended at the far end, out of reach | in front of the spot: within arm's reach of it, or at the table's edge nearest it |
+| The chevrons | could lie on furniture (from the feet in a box the scan drew big, a rounded corner, a chevron wider than the way's line) or on a wall (from the feet by a wall) | never on a wall or a piece of furniture: those parts are left out, and the chevrons fade out before them and in after them, as at the strip's ends (`SensorSpotGuide.chevronBlockedMeters`) |
+| Green on the floor | a soft disc where the route ends (`GuideStandMark`); a green square, a dashed ring, the ring and a green glow for the marked spot of a room with no tops | none: the disc is gone, and a marked spot on the floor draws nothing green (it still leads the arrows and the words) |
+| The line under the aim | named the nearest sofa, bed, chair or door first, even on the floor, so it flipped as the aim crossed the room | too low or too high comes first: on the floor or a seat it says "Put it on a table or shelf" |
+| The recorder | | `co2 guide sensor heights` (the base, the green, the live top and the reading, above the floor), the route's straight line and how far the spot is, why there is no route, the marked spot's top and its height |
 
 ## Changes
 

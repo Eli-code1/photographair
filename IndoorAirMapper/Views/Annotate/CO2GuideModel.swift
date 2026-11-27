@@ -59,10 +59,14 @@ final class CO2GuideModel {
     /// Task 119: the points the strip is drawn along: the way, then a straight step on to just before the spot's table
     /// (`SensorSpotGuide.stripPoints`), so the arrows reach the table.
     @ObservationIgnored private(set) var stripPoints: [SIMD3<Float>]?
+    /// Task 122: the parts of the strip where a chevron would lie on a wall or a piece of furniture
+    /// (`SensorSpotGuide.chevronBlockedMeters`); no chevron is drawn there.
+    @ObservationIgnored private(set) var stripBlockedMeters: [ClosedRange<Float>] = []
     /// Task 119: what the strip draws now (`GuideStrip`), the same for the camera screen, the big arrow and the
     /// recorder; never changed by the phase.
     @ObservationIgnored private(set) var strip = GuideStrip.hidden
     /// Task 119 (audit S1): where the route ends, where to stand to reach the spot, while the strip goes on past it.
+    /// Task 122: nothing is drawn there (the owner didn't understand the mark); the last step's rule measures from it.
     var standHere: SIMD3<Float>? {
         guard let way, let stripPoints, stripPoints.count > way.points.count, strip.hiddenBecause == nil else { return nil }
         return way.points.last
@@ -135,7 +139,7 @@ final class CO2GuideModel {
         targeting = CO2GuideTargeting(targets: targets)
         self.geometry = geometry
         self.scanFloor = scanFloor
-        AppLog.record("sensor", "co2 guide targets=\(targets.count) first=\(targets.first.map(Self.facts) ?? "none")")
+        AppLog.record("sensor", "co2 guide targets=\(targets.count) first=\(targets.first.map { Self.facts($0, geometry: geometry) } ?? "none")")
         PlacementFeel.shared.recordOnce()
         makeGuide()
     }
@@ -238,7 +242,7 @@ final class CO2GuideModel {
         stage = targeting.stage
         loggedLiveTopY = nil
         liveTopReadAt = -.infinity
-        AppLog.record("sensor", "co2 guide target \(index + 1) of \(targets.count) reason=\(reason) " + Self.facts(targets[index]))
+        AppLog.record("sensor", "co2 guide target \(index + 1) of \(targets.count) reason=\(reason) " + Self.facts(targets[index], geometry: geometry))
         makeGuide(keepingTheWay: sameSpot)
     }
 
@@ -265,14 +269,16 @@ final class CO2GuideModel {
         // Review S3 of task 116: the route ends where the sensor goes.
         let spot = spotOnTheLiveTop(target)
         guideTask = Task { [weak self] in
-            let made = await Task.detached(priority: .userInitiated) {
-                SensorSpotGuide(geometry: geometry, target: spot, targetObjectID: target.objectID)
+            // Review of task 122: the kept way's strip on the new plan is worked out here too, away from the main thread.
+            let (made, keptPlan) = await Task.detached(priority: .userInitiated) { () -> (SensorSpotGuide?, StripPlan?) in
+                let guide = SensorSpotGuide(geometry: geometry, target: spot, targetObjectID: target.objectID)
+                return (guide, kept.map { Self.stripPlan(for: $0, guide: guide) })
             }.value
             guard let self, !Task.isCancelled else { return }
             self.guide = made
             self.guideTask = nil
             // Task 119: a kept way's step on to the table, on the new plan.
-            if let kept, self.way == kept { self.setStripPoints(for: kept, guide: made) }
+            if let kept, self.way == kept { self.setStripPoints(keptPlan) }
             // No floor plan: no route will come, so the last one's strip goes.
             if made == nil, self.stripIsFromTheLastRoute { self.dropTheLastRoutesStrip() }
             if let kept, self.way == kept, replanning || !(made?.isOpen(kept) ?? false) {
@@ -344,17 +350,23 @@ final class CO2GuideModel {
         // doesn't flip with the phase near the green.
         // Task 119 (audit S10): what lies under the hint card or under Done isn't in view.
         let coveredBottom = panelTopPoints.map { max(camera.viewportSize.y - $0, 0) } ?? CO2GuideConstants.panelClearancePoints
+        // Review of task 122: only the chevrons drawn count, so the parts with none are left out, measured from the
+        // strip's start.
+        let blocked = stripBlockedMeters.map { ($0.lowerBound - strip.startMeters)...($0.upperBound - strip.startMeters) }
+        let visible = strip.hiddenBecause == nil
+            ? GuideStrip.visibleMeters(fromMeters: strip.startMeters, toMeters: strip.endMeters, blocked: stripBlockedMeters) : 0
         let made = CO2GuideTurnCue.cue(camera: camera, strip: line, spot: spotOnTheTop,
-                                       isClose: CO2GuideTurnCue.leadsToTheSpot(stripMeters: strip.drawnMeters),
+                                       isClose: CO2GuideTurnCue.leadsToTheSpot(stripMeters: visible),
                                        spotIsBehindAWall: behindAWall, lastBehindTurn: turnCue?.behindTurn,
                                        stripIsInSight: { [guide] point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom,
-                                       coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom)
+                                       coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom, blocked: blocked)
         // Second review m1: during the hold the cue is worked out for the held kind, so its words and direction agree.
         let rounded = turnCueTiming.update(made, now: now, heldKind: { [guide, spotOnTheTop, turnCue] kind in
             CO2GuideTurnCue.cue(camera: camera, strip: line, spot: spotOnTheTop, isClose: false, spotIsBehindAWall: behindAWall,
                                 lastBehindTurn: turnCue?.behindTurn,
                                 stripIsInSight: { point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom,
-                                coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom, kind: kind)
+                                coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom, kind: kind,
+                                blocked: blocked)
         }).map { cue in
             CO2GuideTurnCue.Cue(kind: cue.kind, pointer: EdgePointer.Pointer(position: cue.pointer.position.rounded(.toNearestOrEven),
                                                                              angle: (cue.pointer.angle / 0.05).rounded() * 0.05, side: cue.pointer.side),
@@ -380,7 +392,11 @@ final class CO2GuideModel {
         guard waySearch.shouldSearch(person: person, way: way, wayIsOpen: wayIsOpen, now: now) else { return }
         waySearch.started(from: person, at: now)
         wayTask = Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated) { guide.way(from: person) }.value
+            // Review of task 122: the strip and where no chevron may lie, with the way, away from the main thread.
+            let (found, plan) = await Task.detached(priority: .userInitiated) { () -> (SensorSpotWay?, StripPlan?) in
+                let way = guide.way(from: person)
+                return (way, way.map { Self.stripPlan(for: $0, guide: guide) })
+            }.value
             guard let self, !Task.isCancelled else { return }
             self.wayTask = nil
             self.waySearch.ended()
@@ -395,28 +411,47 @@ final class CO2GuideModel {
             }
             self.way = made
             self.wayIsOpen = true
-            self.setStripPoints(for: made, guide: guide)
+            // `made` is the way found here (the kept old way is the one already drawn, above).
+            self.setStripPoints(made == found ? plan : made.map { Self.stripPlan(for: $0, guide: guide) })
             self.progressMeters = self.roundedWay.map { $0.progress(of: self.lastPerson ?? person).meters } ?? 0
             self.ownSpaceEndMeters = self.stripPoints.map { guide.ownSpaceMeters(along: $0, from: self.lastPerson ?? person) } ?? 0
             self.updateStrip()
             if let made {
                 self.hasLoggedNoWay = false
-                AppLog.record("sensor", "co2 guide path made length=\(String(format: "%.2f", made.lengthMeters)) corners=\(max(made.points.count - 2, 0)) fromADoor=\(made.startsAtADoor)")
+                // Task 122: how far the spot is, so a way much shorter than that shows plainly, and whether it is the
+                // straight line (no way through the free floor).
+                let away = self.distanceMeters.map { String(format: "%.2f", $0) } ?? "none"
+                AppLog.record("sensor", "co2 guide path made length=\(String(format: "%.2f", made.lengthMeters)) corners=\(max(made.points.count - 2, 0)) "
+                              + "fromADoor=\(made.startsAtADoor) straight=\(made.isStraightLine) spotAway=\(away)")
             } else if hadOne || !self.hasLoggedNoWay {
                 self.hasLoggedNoWay = true
-                AppLog.record("sensor", "co2 guide path none: the arrow and the pin lead in a straight line")
+                // Task 122: why there is no way: the spot is within reach, or the way is walled off.
+                let why = guide.isWithinReach(self.lastPerson ?? person) ? "the spot is within reach" : "no way without crossing a wall, the big arrow points"
+                AppLog.record("sensor", "co2 guide path none: \(why) spotAway=\(self.distanceMeters.map { String(format: "%.2f", $0) } ?? "none")")
             }
         }
     }
 
-    /// Task 119: the strip's points for a way (with the step on to the table's edge), and the rounded way the person's
-    /// progress is measured on.
-    private func setStripPoints(for made: SensorSpotWay?, guide: SensorSpotGuide?) {
-        let points = made.map { way in guide?.stripPoints(for: way) ?? way.points }
+    /// Task 119: the strip's points for a way (with the step on to the table's edge). Task 122: and where along it no
+    /// chevron may lie (on a wall or a piece of furniture). Review of task 122: made away from the main thread.
+    struct StripPlan: Sendable {
+        var points: [SIMD3<Float>]
+        var blocked: [ClosedRange<Float>]
+    }
+
+    nonisolated static func stripPlan(for way: SensorSpotWay, guide: SensorSpotGuide?) -> StripPlan {
+        let points = guide?.stripPoints(for: way) ?? way.points
+        return StripPlan(points: points, blocked: guide?.chevronBlockedMeters(along: points) ?? [])
+    }
+
+    /// The strip of a plan, and the rounded way the person's progress is measured on.
+    private func setStripPoints(_ plan: StripPlan?) {
+        let points = plan?.points
         let wasTheLastRoutes = stripIsFromTheLastRoute
         stripIsFromTheLastRoute = false
         guard points != stripPoints || wasTheLastRoutes else { return }
         stripPoints = points
+        stripBlockedMeters = plan?.blocked ?? []
         roundedWay = points.map { SensorSpotWay(points: GuideRibbon.rounded($0), chevrons: []) }
         stripPathMeters = roundedWay?.lengthMeters ?? 0
         wayRevision += 1
@@ -424,7 +459,7 @@ final class CO2GuideModel {
 
     /// Audit S4: the new search found nothing (or there is no floor plan): the last route's strip goes.
     private func dropTheLastRoutesStrip() {
-        setStripPoints(for: nil, guide: nil)
+        setStripPoints(nil)
         progressMeters = 0
         ownSpaceEndMeters = 0
         updateStrip()
@@ -577,12 +612,31 @@ final class CO2GuideModel {
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: hit.position, to: person), alongX: fit?.alongX ?? target.alongX)
             // Second review m2 of task 119: over a top drawn on its box, the ghost stands where it is judged (on the
             // box's green), as Place Here stores it there.
-            ghost = Ghost(position: judged, facing: facing, look: fits ? .green : .grey)
+            // Task 122: never a green glow on the floor (a room with no tops has its marked spot there).
+            let green = SensorGhost.glowsGreen(fitsTheGreen: fits, onTheFloor: target.isOnTheFloor)
+            ghost = Ghost(position: judged, facing: facing, look: green ? .green : .grey)
         case .atTheSpot:
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: target.position, to: person), alongX: target.alongX)
             // Review m5 of task 108: grey, like the ghost off the green, until the top's green shows.
-            ghost = Ghost(position: spotOnTheLiveTop(target), facing: facing, look: greenIsShownUnderTheTarget ? .green : .grey)
+            let green = SensorGhost.glowsGreen(fitsTheGreen: greenIsShownUnderTheTarget, onTheFloor: target.isOnTheFloor)
+            ghost = Ghost(position: spotOnTheLiveTop(target), facing: facing, look: green ? .green : .grey)
         }
+        logSensorHeights()
+    }
+
+    /// Task 122: the recorder says where the sensor's base stands, where the green is drawn and the live top they use,
+    /// above the scan's floor (in the scan's numbers, before the visit's true floor shift), when the base moves by
+    /// half a centimetre or more.
+    @ObservationIgnored private var loggedSensorBaseY: Float?
+    private func logSensorHeights() {
+        guard let ghost, !isPlaced else { return }
+        let heights = SensorGhost.heights(at: ghost.position, spots: spots)
+        guard loggedSensorBaseY.map({ abs($0 - heights.base) >= 0.005 }) ?? true else { return }
+        loggedSensorBaseY = heights.base
+        let floor = geometry?.floorY ?? 0
+        func above(_ y: Float?) -> String { y.map { String(format: "%.3f", $0 - floor) } ?? "none" }
+        AppLog.record("sensor", "co2 guide sensor heights aboveFloor base=\(above(heights.base)) green=\(above(heights.green)) "
+                      + "liveTop=\(above(heights.top)) reading=\(above(ghost.position.y)) at=\(ghostPlace.rawValue)")
     }
 
     /// Review S1 of task 108: the height the green of that top is drawn at (its agreed live height, or its box until
@@ -709,7 +763,11 @@ final class CO2GuideModel {
     }
 
     /// For the flight recorder only.
-    static func facts(_ target: MonitorPlacementTarget) -> String {
-        "on=\(target.isOnTheFloor ? "floor" : (target.isMarkedSpot ? "markedTop" : "patch")) room=\(String(format: "%.3f", target.roomMeters)) area=\(String(format: "%.2f", target.areaSquareMeters))"
+    /// Task 122: with the top's kind and how high its spot is over the floor, so a marked spot on a tall cabinet shows.
+    static func facts(_ target: MonitorPlacementTarget, geometry: RoomGeometry? = nil) -> String {
+        let kind = target.objectID.flatMap { id in geometry?.objects.first { $0.id == id } }.map(\.category) ?? "none"
+        let high = geometry?.floorY.map { String(format: "%.2f", target.position.y - $0) } ?? "none"
+        return "on=\(target.isOnTheFloor ? "floor" : (target.isMarkedSpot ? "markedTop" : "patch")) room=\(String(format: "%.3f", target.roomMeters)) "
+            + "area=\(String(format: "%.2f", target.areaSquareMeters)) top=\(kind) aboveFloor=\(high)"
     }
 }

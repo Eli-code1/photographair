@@ -112,6 +112,9 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
 
         /// The aim is over the drawn spot.
         public func contains(_ point: SIMD3<Float>) -> Bool { rectangle.contains(point) }
+
+        /// Task 122: the room has no tops, so the spot lies on the floor, where nothing green is drawn.
+        public var isOnTheFloor: Bool { objectID == nil }
     }
 
     public private(set) var patches: [MonitorPlacementPatch]
@@ -140,12 +143,14 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     /// The aim counts as over a spot this far above or below it: a real top is seldom exactly where the scan put its
     /// box.
     public static let heightToleranceMeters: Float = 0.1
-    /// Fix round 1 (the controller's ruling): the highest top the camera draws or picks a spot on, above the floor. A
-    /// person holding the iPad at about 1.3 m sees a top up to here from above and can reach it; a wardrobe or
-    /// upper cabinet top at 1.8 to 2.1 m is seen from below, so its green couldn't be seen or aimed at. A fact about
-    /// people and furniture, not tuned to any room. The check itself still passes up to 2.2 m (a sensor held on a
-    /// wall). The low end is the check's own 0.5 m.
-    public static let highestTopMeters: Float = 1.5
+    /// Fix round 1 (the controller's ruling): the highest top the camera draws or picks a spot on, above the floor.
+    /// Task 122 (the owner agreed): about the height of the iPad as a person holds it (the position check measures it
+    /// 1.25 to 1.3 m over the floor), so the top is never seen from below: the iPad looks across it or down onto it, and
+    /// the green on it can be seen and aimed at.
+    /// Build 101 allowed 1.5 m, and in one room the guide led to a cabinet 1.45 m high, its top seen from below: its
+    /// green couldn't be seen and its real top couldn't be read. A fact about people and furniture, not tuned to any
+    /// room. The check itself still passes up to 2.2 m (a sensor held on a wall). The low end is the check's own 0.5 m.
+    public static let highestTopMeters: Float = 1.25
     /// Fix round 1: two tops whose scanned boxes overlap within this height are one surface (tables pushed together,
     /// a box reported inside a table). Each cell is kept on the larger top only, so no green is drawn twice there.
     public static let sameTopHeightMeters: Float = 0.02
@@ -160,6 +165,9 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     /// Fix round 1: the drawn green lies this far above the scanned top (moved here from the renderer, so it is
     /// tested), so the real table's live mesh doesn't hide it or make it flicker while occlusion is on.
     public static let drawingLiftMeters: Float = 0.02
+    /// Review S1 of task 119, pinned in the review of task 122: the green's fill and dashed edge write no depth, so what
+    /// is drawn after them on a table (`MonitorTableDrawOrder`) is never notched or hidden by them.
+    public static let greenWritesDepth = false
     /// Task 116 (the owner, build 99: no green spot hanging off the table): the green keeps this far in from a top's
     /// edge, so the sensor stood anywhere on it (its middle where the aim meets the green) lies fully on the top with
     /// its 1.5 cm to spare: half its footprint and the margin. A cell of the grid counts only when all of it lies this
@@ -639,7 +647,9 @@ extension MonitorPlacementSpots {
             }
         }
         var drawings = order.compactMap { byTop[$0] }
-        if let fallback {
+        // Task 122 (the owner, build 101: "there was a green circle on the floor and I dont know why"): no green is
+        // ever drawn on the floor. The marked spot of a room with no tops still leads the guide and its words.
+        if let fallback, !fallback.isOnTheFloor {
             var drawing = MonitorSpotDrawing(objectID: fallback.objectID, positions: [], triangles: [], strong: [])
             drawing.add(fallback.rectangle, strong: true)
             drawings.append(drawing)

@@ -194,7 +194,12 @@ public struct MonitorPlacementZones: Equatable, Sendable {
         let first: MonitorPlacementCheck.Advice?
         switch check.verdict {
         case .fine: first = nil
-        case .advice(let advice): first = advice.first { $0 != .unknown }
+        // Task 122 (the owner's living room, build 101: the line flipped every second or two between "A bit farther
+        // from the sofa", "... the bed", "... the chair", "... the door" and "Put it on a table or shelf" as the aim
+        // crossed the floor): too low or too high is said first. On the floor or a seat, what to do is to put it on
+        // a table or shelf, wherever the sofa is.
+        case .advice(let advice):
+            first = advice.first { $0 == .raiseToHeadHeight || $0 == .lowerToHeadHeight } ?? advice.first { $0 != .unknown }
         case .notPlaced, .unknown: return nil
         }
         if first != nil, spots.fallback?.contains(point) == true {

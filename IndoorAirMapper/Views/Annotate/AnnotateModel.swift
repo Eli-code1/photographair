@@ -844,7 +844,11 @@ final class AnnotateModel {
         co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
         showTheLiveTops()
         if let live {
-            let boxes = live.objectIDs.compactMap { id in zones.spots.patches.first { $0.objectID == id }.map { String(format: "%.3f", $0.topY - (roomFloorY ?? 0)) } }
+            // Task 122: the marked spot's top too (it was left out, so a room with no green showed no height at all).
+            let boxes = live.objectIDs.compactMap { id in
+                zones.spots.patches.first { $0.objectID == id }.map { String(format: "%.3f", $0.topY - (roomFloorY ?? 0)) }
+                    ?? zones.spots.fallback.flatMap { $0.objectID == id ? String(format: "%.3f", $0.position.y - (roomFloorY ?? 0)) : nil }
+            }
             // Second review m-new-1: whether the scan found a sink or stove set into each top.
             let cutOuts = live.objectIDs.map { String(live.cutOutCount(of: $0)) }.joined(separator: ",")
             AppLog.record("sensor", "co2 sensor green waits for the real tops tops=\(live.objectIDs.count) boxTopsAboveFloor=\(boxes.joined(separator: ",")) cutOuts=\(cutOuts)")
@@ -893,8 +897,9 @@ final class AnnotateModel {
                                     camera: SIMD3<Float>, imagePoint: (SIMD3<Float>) -> CGPoint?) {
         guard var live = liveTops, let plannedSensorZones else { return }
         var changed = false
-        if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal, from: .aim) || changed }
-        if let underTheSpot { changed = live.read(underTheSpot.position, normal: underTheSpot.normal, from: .probe) || changed }
+        // Second review of task 122: with the time, so a level moves only for a change that lasts.
+        if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal, from: .aim, at: now) || changed }
+        if let underTheSpot { changed = live.read(underTheSpot.position, normal: underTheSpot.normal, from: .probe, at: now) || changed }
         // Second review S-new-2: only tops with a point on the screen are looked at; one out of view waits. S-new-4:
         // a camera ray that lands off a small green is followed by one to the green at the height it met, then one
         // straight down (`MonitorSpotLiveTops.reading`).

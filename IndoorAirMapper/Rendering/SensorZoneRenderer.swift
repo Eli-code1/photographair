@@ -193,8 +193,8 @@ enum SensorZoneRenderer {
     private static func material(opacity: Float) -> UnlitMaterial {
         var material = RenderStyle.unlit(RenderStyle.sensorSpot, opacity: opacity)
         // Review S1 of task 119: in the table's fixed draw order, so it needs no depth of its own, and the ring, the glow
-        // and the shadow are never notched where they cross it.
-        material.writesDepth = false
+        // and the shadow are never notched where they cross it (the package's rule).
+        material.writesDepth = MonitorPlacementSpots.greenWritesDepth
         return material
     }
 
@@ -206,7 +206,7 @@ enum SensorZoneRenderer {
         material.color = .init(tint: RenderStyle.sensorSpotOutline, texture: .init(dashes, sampler: CO2GuideRenderer.smoothSampler(repeating: true)))
         material.blending = .transparent(opacity: .init(floatLiteral: opacity))
         // Review S1 of task 119: the dashes and their clear gaps don't notch what lies over them.
-        material.writesDepth = false
+        material.writesDepth = MonitorPlacementSpots.greenWritesDepth
         return material
     }
 

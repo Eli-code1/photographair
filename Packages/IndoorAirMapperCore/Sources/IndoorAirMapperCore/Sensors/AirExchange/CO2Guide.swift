@@ -245,6 +245,12 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
     }
 }
 
+/// Task 119 (audit M2), moved here in the review of task 122 so it is tested: one fixed draw order for everything on a
+/// table (the camera screen's `CO2GuideRenderer.sortOnTheTable`), so what shows never depends on distance sorting. The
+/// sensor comes after the green, which writes no depth (`MonitorPlacementSpots.greenWritesDepth`), so the sensor
+/// standing on the real top under the lifted green shows whole over it.
+public enum MonitorTableDrawOrder: Int32, CaseIterable, Sendable { case greenFill = 0, greenEdge, ring, shadow, glow, sensorBody, sensorScreen }
+
 /// The see-through sensor: where its footprint's corners lie, and whether the whole footprint is on the green.
 public enum SensorGhost {
     /// The four corners of the footprint around `center`, square to `alongX`.
@@ -280,17 +286,22 @@ public enum SensorGhost {
     /// Task 119: the glow round the base reaches this many times the sensor's width across.
     public static let glowWidthShare: Float = 2.2
 
-    /// Task 119 (audit M2): how far over the surface under it the sensor stands: on the drawn green (its fill and its
-    /// dashed edge lie 2 to 2.3 cm over the top) it stands on them, not 1.8 cm inside them; elsewhere on the surface.
+    /// How far over the surface under it the sensor stands. Task 122 (the owner, build 101: "the box is too high above
+    /// the countertop"): on the real top, a few millimetres up, also on the drawn green. Task 119 (audit M2) stood it on
+    /// the green's fill and dashed edge, which lie 2 to 2.3 cm over the top so the table's live mesh doesn't hide
+    /// them, so its base floated 2.5 cm over the counter. The green is drawn first in the table's fixed order and
+    /// writes no depth, so the sensor drawn after it shows whole over it.
     public static func standLiftMeters(onDrawnGreen: Bool) -> Float {
-        onDrawnGreen ? MonitorSpotOutline.liftMeters + 0.002 : 0.002
+        onDrawnGreen ? 0.004 : 0.002
     }
 
     /// Task 119 (audit M2): where the sensor is drawn for a place on a surface: on the drawn green it stands on it. The
     /// camera screen and the harness both use this.
     /// Second review S1 of task 119: a reading this much or less over the green (or under it) is the green; higher
     /// (a book, a laptop) keeps its own height, as Place Here does.
-    public static let snapToGreenAboveMeters: Float = 0.03
+    /// Review of task 122: 3 cm, the same band as Place Here (`MonitorSpotLiveTops.onTheTopMeters`), so a thing 3 to
+    /// 4 cm thick is never taken for the table.
+    public static var snapToGreenAboveMeters: Float { MonitorSpotLiveTops.onTheTopMeters }
 
     /// Review M1 of task 119: on the green it stands on the green's own height (where its fill and dashed edge are
     /// drawn), not on the aim's reading, which wanders a centimetre or two round it; seen from above it stays at the aim.
@@ -302,12 +313,23 @@ public enum SensorGhost {
         return SIMD3(position.x, level + standLiftMeters(onDrawnGreen: true), position.z)
     }
 
+    /// Task 122, for the recorder: where the sensor's base stands for a place on a surface, the live top under it
+    /// (the drawn green's own height, nil off the green) and where the green's fill is drawn over it.
+    public static func heights(at position: SIMD3<Float>, spots: MonitorPlacementSpots) -> (base: Float, top: Float?, green: Float?) {
+        let top = drawnGreenLevel(under: position, in: spots)
+        return (standingPoint(position, spots: spots).y, top, top.map { $0 + MonitorPlacementSpots.drawingLiftMeters })
+    }
+
     /// Review M1 of task 119: the height of the drawn green (a patch's rectangle or the marked spot) under `point`, the
     /// one nearest its height; nil off the green.
     static func drawnGreenLevel(under point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Float? {
         let rectangles = spots.patches.flatMap(\.rectangles) + (spots.fallback.map { [$0.rectangle] } ?? [])
         return rectangles.filter { $0.contains(point) }.map { $0.transform.position.y }.min { abs($0 - point.y) < abs($1 - point.y) }
     }
+
+    /// Task 122: the glow at the sensor's base is green only on drawn green, never on the floor (a room with no tops
+    /// has its marked spot there, with nothing green drawn).
+    public static func glowsGreen(fitsTheGreen: Bool, onTheFloor: Bool) -> Bool { fitsTheGreen && !onTheFloor }
 
     /// Task 119: the point lies on drawn green (a patch or the marked spot), seen from above, at its height.
     public static func isOnDrawnGreen(_ point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Bool {
@@ -426,6 +448,14 @@ public enum GuideRing {
     /// Second review m1: the ring's line keeps clear of the sensor: the sensor stands outside the ring by half its
     /// width and a few centimetres more.
     public static let clearOfTheSensorMeters: Float = 0.03
+
+    /// Task 122 (the owner, build 101: "there was a green circle on the floor and I dont know why"): never a ring on
+    /// the floor (the marked spot of a room with no tops).
+    public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, ringDiameterMeters: Float, isPlaced: Bool,
+                               targetIsOnTheFloor: Bool) -> Bool {
+        !targetIsOnTheFloor
+            && isShown(stage: stage, ghostDistanceFromSpotMeters: ghostDistanceFromSpotMeters, ringDiameterMeters: ringDiameterMeters, isPlaced: isPlaced)
+    }
 
     public static func isShown(stage: CO2GuidePhase.Stage, ghostDistanceFromSpotMeters: Float?, ringDiameterMeters: Float, isPlaced: Bool) -> Bool {
         guard isShown(stage: stage, ghostDistanceFromSpotMeters: ghostDistanceFromSpotMeters, isPlaced: isPlaced) else { return false }
@@ -571,7 +601,9 @@ public enum CO2GuideText {
     /// Review S4: while the spots are worked out (a few seconds in a furnished room).
     public static let findingSpot = "Finding the best spot"
     /// Review S4: a room with no spot to lead to (no scan to work one out from).
-    public static let noSpot = "Set the sensor on a table or shelf, then tap Place Here"
+    /// Task 122 (the owner: "unless there is no spot in which case say that the app cant find the best spot"): Place Here
+    /// still works anywhere, so the next step stays.
+    public static let noSpot = "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here"
     /// Review 2, M1: Place Here with the see-through sensor on the spot, and no top found under it.
     public static let aimAtTheTop = "Aim at where the sensor sits"
     /// Task 116: under the big arrow, when neither the floor arrows nor the spot are on the screen.

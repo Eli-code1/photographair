@@ -216,8 +216,8 @@ final class CO2GuideHarnessUITests: XCTestCase {
     // MARK: - Task 119: the arrows to the table
 
     /// The owner, build 100: "why do the arrows seem to get cut off and stopped??". Walking to the desk (far, 1 m and
-    /// 0.5 m from its edge, at the route's end): the whole chevrons run on to the desk's edge at full strength, with a
-    /// small mark where to stand, until the person is there.
+    /// 0.5 m from its edge, at the route's end): the whole chevrons run on to the desk's edge at full strength until
+    /// the person is there. Task 122: no mark on the floor where to stand.
     func testWalkingToTheTableTheArrowsReachTheTable() {
         for view in ["walkFar", "walk1m", "walkHalf", "walkAtTable"] {
             let app = launch(["-co2GuidePhase", view == "walkFar" ? "far" : "close", "-co2GuideScene", view])

@@ -171,17 +171,18 @@ final class MonitorPlacementZonesTests: XCTestCase {
         return ((geometry, zones), SIMD3(0, 0.75, 0))
     }
 
-    func testBesideTheBedTheBedZoneIsStrongAndTheMarkerShowsABed() throws {
+    func testBesideTheBedTheMarkerSaysToPutItOnATableFirst() throws {
         let (geometry, vents) = try bedroom()
         let zones = MonitorPlacementZones(geometry: geometry, vents: vents)
-        // Low and beside the bed: people come first, as in the check.
+        // Low and beside the bed. Task 122 (the owner, build 101: the line flipped between the sofa, the bed, the chair
+        // and the door as the aim crossed the floor): what to do first is to put it on a table or shelf.
         let aim = try XCTUnwrap(zones.aim(at: SIMD3(1.0, 0.3, 1.7)))
-        XCTAssertEqual(aim.check.verdict, .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]))
-        XCTAssertEqual(aim.look, .advice(.fartherFromSeatOrBed))
+        XCTAssertEqual(aim.check.verdict, .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]), "the check itself is unchanged")
+        XCTAssertEqual(aim.look, .advice(.raiseToHeadHeight))
         XCTAssertFalse(aim.isGood)
-        XCTAssertEqual(aim.nearestZoneID, geometry.objects[0].id)
-        XCTAssertEqual(aim.symbol, "bed.double.fill")
-        XCTAssertEqual(aim.line, "A bit farther from the bed")
+        XCTAssertNil(aim.nearestZoneID)
+        XCTAssertEqual(aim.symbol, "arrow.up")
+        XCTAssertEqual(aim.line, "Put it on a table or shelf")
     }
 
     func testTheNearestSeatIsTheStrongOneWhenTwoReach() throws {
