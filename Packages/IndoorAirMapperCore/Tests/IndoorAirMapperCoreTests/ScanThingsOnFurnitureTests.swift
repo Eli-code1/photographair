@@ -2,7 +2,8 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 125: what stands on or in the furniture of the room model is no evidence against a wall.
+/// Task 125: what stands on or in the furniture of the room model is no evidence against a wall
+/// in the check of a fresh scan. The stored counts keep it, and so does every position check.
 ///
 /// In the owner's bedroom of 2026-11-27 the two walls that failed had their misses 0.36 and
 /// 0.43 m in front of them in the median. Along the one wall the room model had a bed 2.1 m
@@ -73,15 +74,22 @@ final class ScanThingsOnFurnitureTests: XCTestCase {
     /// Every wall seen with nothing in front of it, the pillows on the bed (facing the foot of
     /// the bed, 0.25 m from the wall, 0.65 to 0.85 m high) and what stands on the desk (facing
     /// the room, 0.4 m from the wall, 0.8 to 1.0 m high), and the floor.
-    private func samples(pillows: Int = 70, onTheDesk: Int = 70) -> [ScanAlignmentSample] {
-        var samples = onWall(60, at: { SIMD3(0, 0, $0 * self.depth) }, facing: SIMD3(1, 0, 0))
-        samples += onWall(60, at: { SIMD3(self.width, 0, $0 * self.depth) }, facing: SIMD3(-1, 0, 0))
-        samples += onWall(100, at: { SIMD3($0 * self.width, 0, 0) }, facing: SIMD3(0, 0, 1))
-        samples += onWall(100, at: { SIMD3($0 * self.width, 0, self.depth) }, facing: SIMD3(0, 0, -1))
-        samples += (0..<pillows).map { index in
-            sample(SIMD3(0.25, 0.65 + Float(index % 3) * 0.1, 1.4 + Float(index % 13) * 0.1), facing: SIMD3(1, 0, 0))
+    private enum Side { case west, east, north, south }
+
+    private func samples(
+        pillows: Int = 70, pillowsAt pillowDistances: [Float] = [0.25], onTheDesk: Int = 70,
+        seen: Set<Side> = [.west, .east, .north, .south]
+    ) -> [ScanAlignmentSample] {
+        var samples: [ScanAlignmentSample] = []
+        if seen.contains(.west) { samples += onWall(60, at: { SIMD3(0, 0, $0 * self.depth) }, facing: SIMD3(1, 0, 0)) }
+        if seen.contains(.east) { samples += onWall(60, at: { SIMD3(self.width, 0, $0 * self.depth) }, facing: SIMD3(-1, 0, 0)) }
+        if seen.contains(.south) { samples += onWall(100, at: { SIMD3($0 * self.width, 0, 0) }, facing: SIMD3(0, 0, 1)) }
+        if seen.contains(.north) { samples += onWall(100, at: { SIMD3($0 * self.width, 0, self.depth) }, facing: SIMD3(0, 0, -1)) }
+        samples += (0..<(seen.contains(.west) ? pillows : 0)).map { index in
+            let away = pillowDistances[index % pillowDistances.count]
+            return sample(SIMD3(away, 0.65 + Float(index % 3) * 0.1, 1.4 + Float(index % 13) * 0.1), facing: SIMD3(1, 0, 0))
         }
-        samples += (0..<onTheDesk).map { index in
+        samples += (0..<(seen.contains(.east) ? onTheDesk : 0)).map { index in
             sample(SIMD3(4.6, 0.8 + Float(index % 3) * 0.1, 1.5 + Float(index % 11) * 0.1), facing: SIMD3(-1, 0, 0))
         }
         samples += (0..<60).map { index in
@@ -103,38 +111,59 @@ final class ScanThingsOnFurnitureTests: XCTestCase {
 
     // MARK: - What lies on the furniture
 
-    func testPillowsOnTheBedAndThingsOnTheDeskCountNeitherForNorAgainstTheWalls() throws {
+    func testPillowsOnTheBedAndThingsOnTheDeskAreNotHeldAgainstTheWalls() throws {
+        // The stored numbers are those of build-2: the west and east walls have 60 of 130 on
+        // them. Judged without the pillows and what stands on the desk they have all of theirs,
+        // so they are marked as cluttered (a small finding) and nothing asks for a new scan.
         let model = try room(objects: [bed(), desk()])
         let result = ScanAlignmentCheck.evaluate(samples: samples(), geometry: model)
         XCTAssertEqual(result.verdict, .aligned)
-        XCTAssertNil(result.findingKind, "nothing found")
-        XCTAssertTrue(result.clutteredDirections.isEmpty)
-        XCTAssertEqual(result.furnitureSampleCount, 140)
-        XCTAssertEqual(result.sampleCount, 320)
+        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertEqual(result.clutteredDirections.map { Int($0.facingDegrees.rounded()) }.sorted(), [0, 180])
+        XCTAssertEqual(result.furnitureSampleCount, 0, "the stored counts keep them")
+        XCTAssertEqual(result.sampleCount, 460)
         XCTAssertEqual(result.agreeingCount, 320)
+        let west = result.directions.first { RoomModelPlanes.degreesBetween($0.facingDegrees, 0) < 5 }
+        XCTAssertEqual(west?.sampleCount, 130)
+        XCTAssertEqual(west?.agreeingCount, 60)
+        // Read back from the file, as the completion screen and the room screen read it.
+        XCTAssertEqual(ScanFindings.kindToday(of: try JSONDecoder().decode(ScanAlignmentResult.self, from: JSONEncoder().encode(result))), .small)
     }
 
-    func testWithoutTheFurnitureInTheRoomModelTheSameThingsCountAgainstTheWalls() throws {
-        // Nothing of the room model says what they stand on, so they are things in front of
-        // the walls, as before: both walls of the axis fail with their misses in front, a small
-        // finding since task 125.
-        let model = try room(objects: [])
-        let result = ScanAlignmentCheck.evaluate(samples: samples(), geometry: model)
-        XCTAssertEqual(result.furnitureSampleCount, 0)
-        XCTAssertEqual(result.findingKind, .small)
-        XCTAssertEqual(result.clutteredDirections.count, 2)
+    func testTheBedAlongTheOnlyWestWallIsJudgedThroughItsBox() throws {
+        // The east wall is not seen, so no pair of facing walls can excuse the west wall, and
+        // the axis of north and south is the only one with a clean wall (rule B). Only the box
+        // of the bed keeps the scan from being serious.
+        let model = try room(objects: [bed(), desk()])
+        let seen = samples(seen: [.west, .north, .south])
+        let withBoxes = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
+        XCTAssertEqual(withBoxes.findingKind, .small)
+        XCTAssertTrue(withBoxes.passes)
+        XCTAssertEqual(withBoxes.clutteredDirections.map { Int($0.facingDegrees.rounded()) }, [0])
+        let withoutBoxes = ScanAlignmentCheck.evaluate(samples: seen, geometry: try room(objects: []))
+        XCTAssertEqual(withoutBoxes.findingKind, .serious)
+        XCTAssertFalse(withoutBoxes.passes)
+    }
+
+    func testWhatLiesWithinTwiceTheToleranceOfTheWallIsNeverLeftOut() throws {
+        // Pillows 0.15 m from the wall could be the wall itself in a room model that is a little
+        // off. They count against the wall as before, box or not.
+        let model = try room(objects: [bed(), desk()])
+        let result = ScanAlignmentCheck.evaluate(samples: samples(pillowsAt: [0.15], seen: [.west, .north, .south]), geometry: model)
+        XCTAssertEqual(result.findingKind, .serious)
+        XCTAssertFalse(result.passes)
     }
 
     func testThingsWellAboveTheFurnitureStillCountAgainstTheWall() throws {
         // A picture on the wall 0.4 m over the bed, 0.25 m in front of the wall, is no pillow.
         let model = try room(objects: [bed(), desk()])
-        var seen = samples(pillows: 0, onTheDesk: 0)
+        var seen = samples(pillows: 0, seen: [.west, .north, .south])
         seen += (0..<70).map { index in sample(SIMD3(0.25, 1.0 + Float(index % 3) * 0.1, 1.4 + Float(index % 13) * 0.1), facing: SIMD3(1, 0, 0)) }
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
-        XCTAssertEqual(result.furnitureSampleCount, 0)
         let west = result.directions.first { RoomModelPlanes.degreesBetween($0.facingDegrees, 0) < 5 }
         XCTAssertEqual(west?.sampleCount, 130)
         XCTAssertEqual(west?.inFrontCount, 70)
+        XCTAssertEqual(result.findingKind, .serious)
     }
 
     func testTheWallBehindTheFurnitureStillCountsForItself() throws {
@@ -143,9 +172,33 @@ final class ScanThingsOnFurnitureTests: XCTestCase {
         var seen = samples()
         seen += (0..<20).map { index in sample(SIMD3(0, 0.7, 1.5 + Float(index) * 0.05), facing: SIMD3(1, 0, 0)) }
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
-        XCTAssertEqual(result.furnitureSampleCount, 140)
         XCTAssertEqual(result.agreeingCount, 340)
         XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testPositionChecksAndTheCheckAfterACorrectionKeepWhatLiesOnFurniture() {
+        XCTAssertTrue(ScanAlignmentRule.ofToday.leavesOutWhatLiesOnFurniture)
+        XCTAssertFalse(ScanAlignmentRule.fixedForAPositionCheck.leavesOutWhatLiesOnFurniture)
+        XCTAssertFalse(ScanAlignmentRule.forThePositionCheck(after: nil).leavesOutWhatLiesOnFurniture)
+        XCTAssertFalse(ScanAlignmentRule.afterACorrection.leavesOutWhatLiesOnFurniture)
+        XCTAssertFalse(ScanAlignmentRule.afterACorrection(after: nil).leavesOutWhatLiesOnFurniture)
+    }
+
+    func testAComeBackShifted25CentimetersTowardTheBedFailsAsOnBuild2() throws {
+        // The reviewer's case. Only the west wall (with the bed and its pillows, 0.25 and 0.45 m
+        // out) and the north wall are in view; the scan stored 60 of 130 on the west wall. A
+        // come back shifted 25 cm either way across the bed's wall must fail as on build-2.
+        let model = try room(objects: [bed(), desk()])
+        let seen = samples(pillowsAt: [0.25, 0.45], seen: [.west, .north])
+        let scan = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
+        let west = scan.directions.first { RoomModelPlanes.degreesBetween($0.facingDegrees, 0) < 5 }
+        XCTAssertEqual(west?.sampleCount, 130)
+        XCTAssertEqual(west?.agreeingCount, 60)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        for shift in [SIMD3<Float>(0.25, 0, 0), SIMD3(-0.25, 0, 0)] {
+            let later = ScanAlignmentCheck.evaluate(samples: moved(seen, by: shift), geometry: model, rule: rule)
+            XCTAssertFalse(later.passes, "\(shift)")
+        }
     }
 
     // MARK: - What stays serious
@@ -164,7 +217,7 @@ final class ScanThingsOnFurnitureTests: XCTestCase {
 
     func testTheFurnishedRoomWithItsFrameTurnedIsSerious() throws {
         let model = try room(objects: [bed(), desk()])
-        for degrees: Float in [10, -10, 20, -20] {
+        for degrees: Float in [5, -5, 10, -10, 20, -20] {
             let result = ScanAlignmentCheck.evaluate(samples: moved(samples(), turnedDegrees: degrees), geometry: model)
             XCTAssertEqual(result.verdict, .suspect, "\(degrees)")
             XCTAssertFalse(result.passes, "\(degrees)")

@@ -62,12 +62,17 @@ extension ScanAlignmentCheck {
         /// tolerance. From the lists above in a check, from the counts of a stored file.
         var frontWeight: Double
         var behindWeight: Double
+        /// Task 125: how far the samples that lie on the walls of the direction are turned against
+        /// them on the floor plan, in radians, the way `simd_quatf` turns about straight up. Nil
+        /// in a stored file and when too little of the walls was seen to say (`TurnFit`).
+        var turn: Double?
 
         init(
             facingDegrees: Double, share: Double?, passes: Bool, isClean: Bool, weight: Double,
             inFront: [(distance: Double, weight: Double)], behind: [(distance: Double, weight: Double)],
-            frontWeight: Double? = nil, behindWeight: Double? = nil
+            frontWeight: Double? = nil, behindWeight: Double? = nil, turn: Double? = nil
         ) {
+            self.turn = turn
             self.facingDegrees = facingDegrees
             self.share = share
             self.passes = passes
@@ -168,31 +173,106 @@ extension ScanAlignmentCheck {
     ///
     /// Task 125: both walls of one axis that fail are no shift when both fail the way a wall
     /// with things in front of it does (`failsLikeAWallWithThingsInFront`): a shift puts the
-    /// surface of one of them behind it, or leaves nothing on it. Such an axis then also holds
-    /// for the two axes, next to an axis with a clean wall. The owner's bedroom (2026-11-27,
-    /// a bed and two cabinets along one wall, a desk and a sofa along the walls opposite) was
-    /// called serious by both rules, with 31 and 48 percent on the two walls and about a tenth
-    /// of their misses behind them.
+    /// surface of one of them behind it, or leaves nothing on it. The owner's bedroom
+    /// (2026-11-27, a bed and two cabinets along one wall, a desk and a sofa along the walls
+    /// opposite) was called serious by both rules, with 31 and 48 percent on the two walls and
+    /// about a tenth of their misses behind them. Such a pair is excused only when:
+    ///
+    /// - it is the only such pair: two axes of walls with things in front of both of their walls
+    ///   are more than furniture explains,
+    /// - a clean wall stands on the other axis, at least 60 degrees from the pair's
+    ///   (`smallestAngleOfATurnGuardDegrees`), with a tenth of the wall samples at least
+    ///   (`smallestShareOfATurnGuard`): a bay or the side of a chimney breast is no guard,
+    /// - and the samples on the walls show no turn (`turnShows`). A turn about a place in the
+    ///   room, with the two walls of the pair seen on opposite sides of it, puts the misses of
+    ///   both in front, and only the lean of the walls tells it from furniture. Stored files keep
+    ///   no samples, so for them this is not asked.
+    ///
+    /// The pair then holds its axis for the two axes.
     static func excusedInTheCheckOfAScan(_ readings: [WallReading], floorDisagrees: Bool) -> [Bool] {
         let none = Array(repeating: false, count: readings.count)
         let failing = readings.filter { !$0.passes }
         guard !failing.isEmpty, !floorDisagrees else { return none }
         let leftNothing = failing.contains { ($0.share ?? 0) < ScanAlignmentConstants.minimumShareOfAClutteredDirection }
-        let isClutteredPair = { (first: WallReading, second: WallReading) in
-            first.failsLikeAWallWithThingsInFront && second.failsLikeAWallWithThingsInFront
+        var pairs: [(WallReading, WallReading)] = []
+        for first in failing.indices {
+            for second in failing.indices where second > first && areOpposite(failing[first], failing[second]) {
+                pairs.append((failing[first], failing[second]))
+            }
         }
-        let axisFails = failing.contains { wall in
-            failing.contains { areOpposite(wall, $0) && !isClutteredPair(wall, $0) }
-        }
+        let clutteredPairs = pairs.filter { $0.0.failsLikeAWallWithThingsInFront && $0.1.failsLikeAWallWithThingsInFront }
+        let axisFails = clutteredPairs.count < pairs.count
         let clean = readings.filter { $0.passes && $0.isClean }
-        let clutteredAxes = failing.filter { wall in failing.contains { areOpposite(wall, $0) && isClutteredPair(wall, $0) } }
-        let holding = clean.isEmpty ? [] : clean + clutteredAxes
+        var holding = clean
+        if let pair = clutteredPairs.first {
+            let sameAxis = clutteredPairs.allSatisfy { degreesBetweenAxes($0.0.facingDegrees, pair.0.facingDegrees) < 15 }
+            let all = readings.reduce(0) { $0 + $1.weight }
+            let guarded = clean.contains {
+                degreesBetweenAxes($0.facingDegrees, pair.0.facingDegrees) >= ScanAlignmentConstants.smallestAngleOfATurnGuardDegrees
+                    && all > 0 && $0.weight / all >= ScanAlignmentConstants.smallestShareOfATurnGuard
+            }
+            guard sameAxis, guarded, !turnShows(readings) else { return none }
+            holding += [pair.0, pair.1]
+        }
         let least = Double(ScanAlignmentConstants.minimumAngleBetweenDirectionsDegrees)
         let twoAxesHold = holding.contains { first in
             holding.contains { degreesBetweenAxes(first.facingDegrees, $0.facingDegrees) >= least }
         }
         guard !leftNothing, !axisFails, twoAxesHold else { return none }
         return readings.map { !$0.passes }
+    }
+
+    /// Task 125: true when the samples on some wall lean against it by more than
+    /// `largestTurnOfAnExcusedPairDegrees`, and no wall on another axis (at least 45 degrees
+    /// away) that shows its lean leans less, or the other way. A turned room model leans every
+    /// wall the same way; things on one crooked wall don't lean the others. The walls of the
+    /// pair often agree over too short a stretch to show a lean (`TurnFit`), so a lean of the
+    /// clean walls alone is enough.
+    static func turnShows(_ readings: [WallReading]) -> Bool {
+        let limit = ScanAlignmentConstants.largestTurnOfAnExcusedPairDegrees * .pi / 180
+        let least = Double(ScanAlignmentConstants.minimumAngleBetweenDirectionsDegrees)
+        return readings.contains { leaning in
+            guard let turn = leaning.turn, abs(turn) > limit else { return false }
+            return !readings.contains { other in
+                guard let otherTurn = other.turn, degreesBetweenAxes(leaning.facingDegrees, other.facingDegrees) >= least else { return false }
+                return abs(otherTurn) <= limit || (otherTurn > 0) != (turn > 0)
+            }
+        }
+    }
+
+    /// Task 125: the turn of the samples that lie on the walls of one direction against those
+    /// walls, from a straight line through their distances from the wall along it. A turn of
+    /// the samples by an angle about straight up tilts that line by the angle, the same for
+    /// every wall. Sums by weight.
+    struct TurnFit {
+        var weight = 0.0
+        var along = 0.0
+        var away = 0.0
+        var alongSquared = 0.0
+        var alongTimesAway = 0.0
+        var count = 0
+
+        /// `along` from the middle of the wall, along `up` crossed with the way the wall faces;
+        /// `away` from the plane of the wall, toward the way it faces.
+        mutating func add(along: Double, away: Double, weight: Double) {
+            self.weight += weight
+            self.along += weight * along
+            self.away += weight * away
+            alongSquared += weight * along * along
+            alongTimesAway += weight * along * away
+            count += 1
+        }
+
+        /// Nil with fewer than `minimumSamplesOfATurnFit` samples, or when they spread less
+        /// than `smallestSpreadOfATurnFitMeters` along the walls.
+        var turn: Double? {
+            guard count >= ScanAlignmentConstants.minimumSamplesOfATurnFit, weight > 0 else { return nil }
+            let spread = alongSquared - along * along / weight
+            let least = Double(ScanAlignmentConstants.smallestSpreadOfATurnFitMeters)
+            guard spread.isFinite, spread / weight >= least * least else { return nil }
+            let slope = (alongTimesAway - along * away / weight) / spread
+            return slope.isFinite ? -atan(slope) : nil
+        }
     }
 
     /// The angle between the axes of two walls, from 0 to 90 degrees: a wall and the wall
@@ -228,7 +308,7 @@ extension ScanAlignmentCheck {
     }
 
     /// Task 125: the box of a piece of furniture of the room model, upright, for leaving out of
-    /// the wall test what lies on or in it.
+    /// the judging of a wall in the check of a fresh scan what lies on or in it.
     struct FurnitureBox {
         var center: SIMD3<Float>
         /// Unit, horizontal, along the box's width and depth.
@@ -236,11 +316,10 @@ extension ScanAlignmentCheck {
         var depth: SIMD3<Float>
         var half: SIMD3<Float>
 
-        /// True when the point lies in the box grown by `furnitureBoxMarginMeters` to the sides
-        /// and below, and by `furnitureHeadroomMeters` above.
-        func holds(_ point: SIMD3<Float>) -> Bool {
+        /// True when the point lies in the box grown by `margin` (the tolerance of the wall test)
+        /// to the sides and below, and by `furnitureHeadroomMeters` above.
+        func holds(_ point: SIMD3<Float>, margin: Float) -> Bool {
             let offset = point - center
-            let margin = ScanAlignmentConstants.furnitureBoxMarginMeters
             return abs(simd_dot(offset, width)) <= half.x + margin
                 && abs(simd_dot(offset, depth)) <= half.z + margin
                 && offset.y >= -half.y - margin
