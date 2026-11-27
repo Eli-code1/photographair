@@ -14,6 +14,10 @@ public enum FrameVerificationRules {
     /// No attempt passes on the very first look.
     public static let minimumSeconds: TimeInterval = 1.5
     public static let secondsBetweenSamples: TimeInterval = 0.5
+    /// Task 118 follow-up: after asking to look at the wall on the other side, a pass of the frame as it is waits this
+    /// long for that wall, then the check carries on as before. Long enough to turn round and look (a turn of half a
+    /// circle and the 2 s the pose takes to settle), short enough that placing never feels blocked.
+    public static let askForTheOtherWallSeconds: TimeInterval = 6
     /// An attempt that is started over again and again by changes of the frame ends after this
     /// long. It does not count as a failed attempt.
     public static let longestAttemptSeconds: TimeInterval = 30
@@ -240,6 +244,25 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var strongEstimateHoldsBackAPass = false
     /// Task 118 review M2: in a room whose scan frame was never measured, the check estimates once, as in build 100.
     public private(set) var estimatedOnce = false
+    /// Task 118 follow-up: the ask to look at the wall on the other side, once per check, and when.
+    public private(set) var otherWallRequest: WorldFrameTexts.Request?
+    public private(set) var askedForTheOtherWallAt: TimeInterval?
+    /// The way the camera looked in the newest batch with a heading.
+    public private(set) var latestHeading: SIMD3<Float>?
+
+    /// True when the ask is new (once per check).
+    public mutating func askForTheOtherWall(_ request: WorldFrameTexts.Request, at time: TimeInterval) -> Bool {
+        guard askedForTheOtherWallAt == nil else { return false }
+        otherWallRequest = request
+        askedForTheOtherWallAt = time
+        return true
+    }
+
+    /// True while the check waits for the wall on the other side (`askForTheOtherWallSeconds`) and nothing was applied.
+    public func waitsForTheOtherWall(at time: TimeInterval) -> Bool {
+        guard pendingCorrection == nil, let asked = askedForTheOtherWallAt else { return false }
+        return time - asked < FrameVerificationRules.askForTheOtherWallSeconds
+    }
 
     public mutating func markEstimatedOnce() {
         estimatedOnce = true
@@ -327,6 +350,7 @@ public struct FrameVerificationAttempt: Sendable {
         if batch.hadDepth {
             framesWithDepth += 1
         }
+        if let heading = batch.heading { latestHeading = heading }
         guard isNewEvidence(batch) else { return }
         if pendingCorrection != nil, samples.isEmpty, !batch.samples.isEmpty, newEvidenceSince == nil {
             newEvidenceSince = time
@@ -402,6 +426,13 @@ public struct FrameVerificationAttempt: Sendable {
         startedAt = time
         longestFrom = time
         return true
+    }
+
+    /// What the app needs to see next, for the text on screen. Task 118: while the check waits for the wall on the other
+    /// side, that ask.
+    public func request(for result: ScanAlignmentResult, at time: TimeInterval) -> WorldFrameTexts.Request? {
+        if waitsForTheOtherWall(at: time), let otherWallRequest { return otherWallRequest }
+        return request(for: result)
     }
 
     /// What the app needs to see next, for the text on screen.
@@ -572,6 +603,10 @@ public struct FrameVerificationAttempt: Sendable {
             let isOver = elapsed >= FrameVerificationRules.timeLimitSeconds
                 || time - longestFrom >= FrameVerificationRules.longestAttemptSeconds
             return isOver ? .correctionTakenBack : nil
+        }
+        // Task 118 follow-up: a pass waits for the wall on the other side for its few seconds, then goes on as before.
+        if waitsForTheOtherWall(at: time), FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) == .passed {
+            return time - longestFrom >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }
         if holdsBackAPass(vote: vote), FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) == .passed {
             // Task 118: no pass of the frame as it was; it fails at its time like a check that didn't pass.

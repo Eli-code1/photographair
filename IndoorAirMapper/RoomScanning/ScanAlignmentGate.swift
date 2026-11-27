@@ -208,7 +208,7 @@ struct ScanAlignmentGate {
             // After a correction the strict rule of the estimate applies, and only samples
             // from views that the estimate did not have are in `attempt.samples`.
             result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry, rule: attempt.rule(basedOn: rule, scan: scan))
-            sessionManager.frameVerificationAsks(for: attempt.request(for: result))
+            sessionManager.frameVerificationAsks(for: attempt.request(for: result, at: ProcessInfo.processInfo.systemUptime))
             // Task 110 and 118: the estimate of this look, once the pose has settled (with the samples of its steady run),
             // or once the check has looked for its shortest time when the pose was settled from the start.
             if attempt.estimatesNow(
@@ -234,6 +234,14 @@ struct ScanAlignmentGate {
                     continue
                 }
                 lastProposal = proposal
+                // Task 118 follow-up: weak only because an axis rests on one wall, and the room seems more than 3 cm off
+                // along it: ask once, calmly, to look at the wall on the other side, and keep sampling for a few seconds.
+                if scanFrameIsKnown, let request = ComeBackCorrection.askForTheOtherWall(proposal, heading: attempt.latestHeading),
+                   attempt.askForTheOtherWall(request, at: now) {
+                    AppLog.record("ar", "position check asks once to look at the wall on the other side (\(request.rawValue)) for up to "
+                        + "\(Int(FrameVerificationRules.askForTheOtherWallSeconds)) s: \(proposal.evidence?.text ?? "")")
+                    sessionManager.frameVerificationAsks(for: request)
+                }
                 if let applied = applyTheEstimate(proposal, to: &attempt, roomID: roomID, saidTheDecision: &saidTheDecision) {
                     comeBackCorrection = applied.correction
                     comeBackEvidence = applied.evidence
@@ -246,7 +254,7 @@ struct ScanAlignmentGate {
             if attempt.shouldTryCorrection(for: result, at: now, isEnabled: sessionManager.putsFrameBack, poseSettled: settled),
                let correction = putFrameBack(by: attempt.samples, geometry: geometry, scan: scan) {
                 attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
-                sessionManager.frameVerificationAsks(for: attempt.request(for: result))
+                sessionManager.frameVerificationAsks(for: attempt.request(for: result, at: ProcessInfo.processInfo.systemUptime))
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
@@ -272,7 +280,7 @@ struct ScanAlignmentGate {
                     : nil
                 takenBackInThisCheck = (pending, comeBackEvidence, attempt.pendingCorrectionIsStrong && disagreed ? "samplesDisagreed" : "notConfirmed")
                 if takeComeBackCorrectionBack(&attempt, correction: pending, generation: generation, why: why, evidence: comeBackEvidence) {
-                    sessionManager.frameVerificationAsks(for: attempt.request(for: result))
+                    sessionManager.frameVerificationAsks(for: attempt.request(for: result, at: ProcessInfo.processInfo.systemUptime))
                     try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                     continue
                 }

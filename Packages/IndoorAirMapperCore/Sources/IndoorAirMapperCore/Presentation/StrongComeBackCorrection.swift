@@ -53,10 +53,14 @@ public extension ComeBackCorrection {
         /// "evidence=strong (residual 0.008 m, 195 wall samples, 106 and 89 per direction, the settle samples agree in
         /// the corrected frame)" or "evidence=weak (residual 0.021 m over 0.015 m)".
         public var text: String
+        /// Task 118 follow-up: weak only because an axis it moves along by more than 3 cm rests on one wall: the way that
+        /// wall faces (degrees), which is the way to the wall on the other side. Nil otherwise.
+        public var wallToSee: Double?
 
-        public init(isStrong: Bool, text: String) {
+        public init(isStrong: Bool, text: String, wallToSee: Double? = nil) {
             self.isStrong = isStrong
             self.text = text
+            self.wallToSee = wallToSee
         }
 
         /// What the weak evidence lacked, for the take-back line ("residual 0.021 m over 0.015 m").
@@ -87,7 +91,9 @@ public extension ComeBackCorrection {
             lacks.append("\(held) direction\(held == 1 ? "" : "s") of walls with \(strongSamplesPerDirection) samples or more, "
                 + "\(strongDirections) needed (\(perDirection(correction)))")
         }
-        lacks += oneSidedAxes(of: correction)
+        let oneSided = oneSidedAxes(of: correction)
+        let otherLacks = lacks
+        lacks += oneSided.map(\.line)
         let check = ScanAlignmentCheck.evaluate(
             samples: correction.moving(settleSamples), geometry: geometry, rule: .afterACorrection(after: scan)
         )
@@ -95,7 +101,12 @@ public extension ComeBackCorrection {
         if !agree {
             lacks.append("the settle samples don't agree in the corrected frame (\(check.reason?.rawValue ?? check.verdict.rawValue))")
         }
-        guard lacks.isEmpty else { return Evidence(isStrong: false, text: "evidence=weak (" + lacks.joined(separator: "; ") + ")") }
+        guard lacks.isEmpty else {
+            // The follow-up: weak only for one-sided axes, so the person can be asked to look at the other side.
+            let onlyOneSided = otherLacks.isEmpty && agree && !oneSided.isEmpty
+            return Evidence(isStrong: false, text: "evidence=weak (" + lacks.joined(separator: "; ") + ")",
+                            wallToSee: onlyOneSided ? oneSided.max { $0.across < $1.across }?.facing : nil)
+        }
         return Evidence(
             isStrong: true,
             text: "evidence=strong (residual \(meters(correction.residualMeters)) m, \(correction.matchedWallSamples) wall samples, "
@@ -109,9 +120,9 @@ public extension ComeBackCorrection {
     /// the walls on both sides of the axis (`strongSamplesPerDirection` each), or by samples that lay behind their wall
     /// before it (nothing standing in a room is behind its wall). Otherwise the evidence is weak. What it lacked, empty
     /// when every axis is held.
-    static func oneSidedAxes(of correction: FrameCorrection) -> [String] {
+    static func oneSidedAxes(of correction: FrameCorrection) -> [(facing: Double, across: Double, line: String)] {
         let support = correction.facingSupport
-        guard !support.isEmpty else { return ["the walls on each side are not known"] }
+        guard !support.isEmpty else { return [(0, 0, "the walls on each side are not known")] }
         let sameAxis = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
         var axes: [[FacingSupport]] = []
         for facing in support {
@@ -125,7 +136,7 @@ public extension ComeBackCorrection {
             }
         }
         let locale = Locale(identifier: "en_US_POSIX")
-        var lacks: [String] = []
+        var lacks: [(facing: Double, across: Double, line: String)] = []
         for axis in axes {
             let radians = axis[0].degrees * .pi / 180
             let across = abs(Double(correction.shift.x) * cos(radians) + Double(correction.shift.z) * sin(radians))
@@ -136,8 +147,11 @@ public extension ComeBackCorrection {
             }
             let behind = axis.reduce(0) { $0 + $1.behindBefore }
             guard !bothSides, behind < strongSamplesPerDirection else { continue }
-            lacks.append(String(format: "the shift of %.3f m across the wall facing %d is held by one wall only, which furniture in front of it could fake",
-                                locale: locale, across, Int(axis[0].degrees.rounded()) % 360))
+            let heldWall = held.max { $0.samples < $1.samples } ?? axis[0]
+            lacks.append((heldWall.degrees, across, String(
+                format: "the shift of %.3f m across the wall facing %d is held by one wall only, which furniture in front of it could fake",
+                locale: locale, across, Int(heldWall.degrees.rounded()) % 360
+            )))
         }
         return lacks
     }
@@ -399,6 +413,26 @@ public extension ComeBackCorrection {
             estimate: estimate, evidence: evidence, decision: decision, keptOnItsOwnEvidence: decision.correction != nil,
             recordLine: recordLine(decision, settleSamples: samples.count, evidence: evidence)
         )
+    }
+}
+
+public extension ComeBackCorrection {
+    /// Task 118 follow-up (the coordinator): the corner view, Eli's usual one, leaves the room uncorrected when one axis
+    /// rests on one wall. When that is the only weakness, ask once, calmly, to look at the wall on the other side,
+    /// named from the way the camera looks (`heading`, on the floor plan). Nil when there is nothing to ask.
+    static func askForTheOtherWall(_ proposal: Proposal, heading: SIMD3<Float>?) -> WorldFrameTexts.Request? {
+        guard case .none(.weakEvidence, _) = proposal.decision, let facing = proposal.evidence?.wallToSee else { return nil }
+        guard let heading, simd_length(SIMD2(heading.x, heading.z)) > 0.2 else { return .toSeeTheWallAcross }
+        let looking = Double(atan2(heading.z, heading.x)) * 180 / .pi
+        var turn = (facing - looking).truncatingRemainder(dividingBy: 360)
+        if turn > 180 { turn -= 360 }
+        if turn <= -180 { turn += 360 }
+        // On the floor plan (x, z) with y up, the right of a heading at angle a is at a + 90 degrees.
+        switch abs(turn) {
+        case ..<45: return .toSeeTheWallAhead
+        case 135...: return .toSeeTheWallBehind
+        default: return turn > 0 ? .toSeeTheWallOnTheRight : .toSeeTheWallOnTheLeft
+        }
     }
 }
 
