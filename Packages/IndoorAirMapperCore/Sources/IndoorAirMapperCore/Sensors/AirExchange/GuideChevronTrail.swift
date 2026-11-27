@@ -38,7 +38,13 @@ public struct GuideChevronTrail: Equatable, Sendable {
 
     /// `points` is the way the strip is drawn along (corners only, the person's end first); `floorY` the real floor
     /// (`GuideFloor.y`).
-    public init(points: [SIMD3<Float>], floorY: Float? = nil) {
+    /// Task 122: where along the rounded way a chevron's middle may not lie, because its piece would lie on a wall or
+    /// a piece of furniture (`SensorSpotGuide.chevronBlockedMeters`). Chevrons fade out before such a part and in after
+    /// it, as at the strip's ends, so none is ever cut.
+    public let blocked: [ClosedRange<Float>]
+
+    public init(points: [SIMD3<Float>], floorY: Float? = nil, blocked: [ClosedRange<Float>] = []) {
+        self.blocked = blocked
         let realFloor = floorY.flatMap { $0.isFinite ? $0 : nil }
         let path = GuideRibbon.rounded(points.filter(SpatialMath.isFinite).map { point in realFloor.map { SIMD3(point.x, $0, point.z) } ?? point })
         var distances: [Float] = path.isEmpty ? [] : [0]
@@ -89,7 +95,10 @@ public struct GuideChevronTrail: Equatable, Sendable {
             let from = middle - half, to = middle + half
             if to > end + 1e-5 { break }
             guard from >= start - 1e-5, let place = place(at: middle) else { continue }
-            let room = min(from - start, end - to)
+            // Task 122: none on a part over a wall or furniture, and each fades out before it and in after it.
+            guard !blocked.contains(where: { $0.contains(middle) }) else { continue }
+            let clearOfTheBlocked = blocked.map { middle < $0.lowerBound ? $0.lowerBound - middle : middle - $0.upperBound }.min() ?? .infinity
+            let room = min(from - start, end - to, clearOfTheBlocked)
             let share = min(max(room / Self.fadeMeters, 0), 1)
             // Smooth at both ends of the fade.
             let opacity = share * share * (3 - 2 * share)
