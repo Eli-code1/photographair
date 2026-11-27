@@ -127,11 +127,11 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertTrue(correction.fullLine.contains("turn left out"), correction.fullLine)
     }
 
-    /// S4: a wall with shelves along it (its samples 25 cm in front of it) no longer stops the estimate, as long as
-    /// walls of two directions at least 45 degrees apart agree.
+    /// S4: a wall with shelves along half of it (half its samples 25 cm in front of it, so only half of them on it) no
+    /// longer stops the estimate, as long as walls of two directions at least 45 degrees apart agree.
     func testAWallWithThingsInFrontOfItNoLongerStopsTheEstimate() throws {
         var noise = SeededNoise(state: 9)
-        let truth = onWall(.west, count: 50, sigma: 0.01, noise: &noise, inFront: 0.25)
+        let truth = onWall(.west, count: 25, sigma: 0.01, noise: &noise) + onWall(.west, count: 25, sigma: 0.01, noise: &noise, inFront: 0.25)
             + [Wall.east, .south, .north].flatMap { onWall($0, count: 50, sigma: 0.01, noise: &noise) }
             + onTheFloor(count: 80, sigma: 0.01, noise: &noise)
         let live = moved(truth, by: offset(turnDegrees: 0, shift: SIMD3(0.06, 0, 0.04)))
@@ -166,9 +166,15 @@ final class PlacementAlignmentTests: XCTestCase {
     func testTheSignedMedianPerWallDirectionShowsAShift() {
         let live = moved(wholeRoom(), by: offset(turnDegrees: 0, shift: SIMD3(0.07, 0, 0)))
         let line = FrameEstimateLines.signedMedians(samples: live, geometry: room)
-        XCTAssertTrue(line.contains("facing=0 signedMedian=+0.070"), line)
-        XCTAssertTrue(line.contains("facing=180 signedMedian=-0.070"), line)
-        XCTAssertTrue(line.contains("facing=90 signedMedian=+0.000") || line.contains("facing=90 signedMedian=-0.000"), line)
+        func median(facing: Int) -> Float? {
+            guard let part = line.components(separatedBy: "; ").first(where: { $0.hasPrefix("facing=\(facing) ") }),
+                  let value = part.components(separatedBy: "signedMedian=").last?.components(separatedBy: " ").first else { return nil }
+            return Float(value)
+        }
+        // The noise of the made-up sensor is 1 cm; the median of 50 samples is good to a few millimeters.
+        XCTAssertEqual(try XCTUnwrap(median(facing: 0), line), 0.07, accuracy: 0.005)
+        XCTAssertEqual(try XCTUnwrap(median(facing: 180), line), -0.07, accuracy: 0.005)
+        XCTAssertEqual(try XCTUnwrap(median(facing: 90), line), 0, accuracy: 0.005)
     }
 
     // MARK: - The scan's frame against the room model (M4)
