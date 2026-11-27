@@ -187,9 +187,9 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
     // MARK: - Too low, too high
 
     func testARealTopTooHighOrTooLowForASensorIsNeverDrawn() throws {
-        // A shelf whose box says 1.45 m (green from the scan) but the real top reads 1.6 m; a low table whose box
-        // says 0.52 m but reads 0.44 m.
-        let shelf = try standing("shelf", x: 2.5, z: 0.35, width: 0.6, depth: 0.4, height: 1.45)
+        // A shelf whose box says 1.2 m (green from the scan) but the real top reads 1.35 m (task 122: the highest top
+        // is 1.25 m, was 1.5 m with a 1.45 m box reading 1.6 m); a low table whose box says 0.52 m but reads 0.44 m.
+        let shelf = try standing("shelf", x: 2.5, z: 0.35, width: 0.6, depth: 0.4, height: 1.2)
         let low = try standing("table", x: 1.2, z: 1.6, width: 0.6, depth: 0.5, height: 0.52)
         let room = try bathroom(extra: [shelf, low])
         let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: [])
@@ -200,9 +200,9 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
             let points = MonitorSpotLiveTops.spread(spots.patches.filter { $0.objectID == object.id }.flatMap(\.points), count: 3)
             for point in points { live.read(SIMD3(point.x, y, point.z), normal: up) }
         }
-        readThrice(shelf, at: floorY + 1.6)
+        readThrice(shelf, at: floorY + 1.35)
         readThrice(low, at: floorY + 0.44)
-        XCTAssertEqual(live.state(of: shelf.id), .tooHigh(y: floorY + 1.6))
+        XCTAssertEqual(live.state(of: shelf.id), .tooHigh(y: floorY + 1.35))
         XCTAssertEqual(live.state(of: low.id), .tooLow(y: floorY + 0.44))
         XCTAssertTrue(live.state(of: shelf.id).isRefused)
         let shown = live.shown(spots)
@@ -240,7 +240,8 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
     // MARK: - The guide
 
     func testTheGuideLeavesASpotWhoseTopIsRefused() throws {
-        let shelf = try standing("shelf", x: 2.5, z: 0.35, width: 0.6, depth: 0.4, height: 1.45)
+        // Task 122: 1.2 m, under the highest top (1.25 m, was 1.5 m with a 1.45 m shelf).
+        let shelf = try standing("shelf", x: 2.5, z: 0.35, width: 0.6, depth: 0.4, height: 1.2)
         let room = try bathroom(extra: [shelf])
         let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: [])
         let targets = MonitorPlacementTarget.targets(of: spots)
