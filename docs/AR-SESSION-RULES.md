@@ -904,6 +904,15 @@ What every check and every scan now records, and the other fixes of the two audi
 
 The estimate, its evidence and the vote run off the main thread (review m5; about 31 ms a look for 1,200 samples in a test build on the Mac, see the task 118 report).
 
+Second review of task 118 (`task-118-review2.md`), with the coordinator's decisions:
+
+| What | Now |
+|---|---|
+| The building can fake "seen behind" (a window set back in its wall, blinds in it, a door back in its frame, glass, an alcove the model flattened) | Samples in a door, a window or an opening of the model are left out of the fit and of every count, as the scan's own check does. "Behind" counts only for a wall that moved as a whole (under a quarter of its samples on or in front of it before). An axis with 40 or more samples more than 5 cm behind the fitted wall is not held: the fit sits on something in front of the wall (a bookcase 10 cm deep over a wall that is really 20 cm off) |
+| A pass after a wait | The check reports a pass with the stamp its samples were taken in; after the vote's wait and the estimate's it looks again when the frame changed; the end-of-check estimate is logged after the check has ended |
+| The vote | A sample votes only when it lies behind its wall in one frame and on it in the other; furniture in front of a wall in both frames (a radiator, shelves) is no vote. Grouped per facing within 15 degrees |
+| The ask | Goes through the steady line (`PositionCheckLine`, task 120). Its direction is worked out again on every look; once the camera looks within 45 degrees of the wall asked for, the line is "Hold the iPad on this wall for a moment". When both axes rest on one wall each, the second wall is asked for after the first, with 6 s of its own. At most once per visit. A room scanned before task 118 marks its one estimate done only after it was used |
+
 Left for later, on purpose: holding the visit's correction in the app as one transform instead of in ARKit's origin
 (S1), estimating again all the time while placing (S2), saving the map again after a tightly measured visit (S5), and
 several anchors (M5). M5's lower keeper triggers wait for the several anchors: with one anchor a lower trigger would make
