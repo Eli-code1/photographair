@@ -155,8 +155,7 @@ public enum VentBoxHintLayout {
         )
         var mustAvoid = [box] + keptClear
         if let badgeCenter {
-            let half = VentHighlightBadgeLayout.hitDiameter / 2
-            mustAvoid.append(ScreenRect(minimum: badgeCenter - SIMD2(repeating: half), maximum: badgeCenter + SIMD2(repeating: half)))
+            mustAvoid.append(VentHighlightBadgeLayout.hitArea(around: badgeCenter))
         }
         // Fix round 1 (review finding 7): the side and slide of the refresh before come first while
         // they still fit, so a box moving a little doesn't make the callout jump.

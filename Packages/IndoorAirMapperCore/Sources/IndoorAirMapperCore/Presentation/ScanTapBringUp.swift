@@ -221,7 +221,7 @@ public struct ScanBroughtUpOutlines: Equatable, Sendable {
         Set(lastTouched.filter { time >= $0.value && time - $0.value <= ScanTapBringUpConstants.withinSeconds }.keys)
     }
 
-    /// Review 2, finding 2: on a small far outline the badge's hit circle covers its middle, so while the outline is
+    /// Review 2, finding 2: on a small far outline the badge's hit square covers its middle, so while the outline is
     /// quick its badge takes no taps (they go to the outline, or its halo, and keep it). After that, and on every other
     /// outline, the badge works as before.
     public func badgeTakesTaps(_ id: UUID, at time: TimeInterval) -> Bool {

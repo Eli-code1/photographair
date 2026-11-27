@@ -35,8 +35,15 @@ public extension VentHighlight {
 public enum VentHighlightBadgeLayout {
     /// The circle that is drawn, in points.
     public static let drawnDiameter: Float = 28
-    /// The area a finger can hit, in points.
+    /// The area a finger can hit, in points: the side of the square around the badge (`hitArea`).
     public static let hitDiameter: Float = 44
+
+    /// Task 121: the square a finger can hit, around the badge's center. The view takes taps in all of it, and the
+    /// safe area, the kept clear bars and the first-box hint keep all of it clear.
+    public static func hitArea(around center: SIMD2<Float>) -> ScreenRect {
+        let half = SIMD2<Float>(repeating: hitDiameter / 2)
+        return ScreenRect(minimum: center - half, maximum: center + half)
+    }
 
     /// A rectangle in the view's points.
     public struct ScreenRect: Equatable, Sendable {
@@ -46,6 +53,11 @@ public enum VentHighlightBadgeLayout {
         public init(minimum: SIMD2<Float>, maximum: SIMD2<Float>) {
             self.minimum = minimum
             self.maximum = maximum
+        }
+
+        /// True when the point is inside or on the edge.
+        public func contains(_ point: SIMD2<Float>) -> Bool {
+            point.x >= minimum.x && point.x <= maximum.x && point.y >= minimum.y && point.y <= maximum.y
         }
 
         /// True when the two overlap; touching edges do not.
@@ -75,8 +87,8 @@ public enum VentHighlightBadgeLayout {
         let high = simd_max(safeArea.maximum - SIMD2(repeating: half), low)
         for corner in cornersInOrder(of: highlight) {
             let spot = simd_clamp(corner, low, high)
-            let hitArea = ScreenRect(minimum: spot - SIMD2(repeating: half), maximum: spot + SIMD2(repeating: half))
-            if !keptClear.contains(where: { $0.meets(hitArea) }) { return spot }
+            let area = hitArea(around: spot)
+            if !keptClear.contains(where: { $0.meets(area) }) { return spot }
         }
         return nil
     }
