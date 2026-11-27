@@ -354,12 +354,29 @@ final class FurnishedRoomScanTests: XCTestCase {
         }
     }
 
-    func testTheFileOfTheBedroomThatBuild101CalledSeriousIsSmallToday() throws {
-        let stored = try storedByBuild96(build101Beide)
-        XCTAssertEqual(ScanFindings.kindToday(of: stored), .small)
-        XCTAssertTrue(ScanFindings.today(of: stored).contains(.clutteredWall))
-        XCTAssertTrue(ScanFindings.passesToday(stored))
-        XCTAssertTrue(ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: stored).allowsPlacement)
+    func testTheFileOfTheBedroomThatBuild101WroteStaysAsItWas() throws {
+        // Review 2 of task 125: a stored file keeps no samples, so the axis excuse is given to a
+        // file only where the check that wrote it said so. Build 101's file has no such mark.
+        var stored = try storedByBuild96(build101Beide)
+        stored.directions = stored.directions.map { direction in
+            var old = direction
+            old.turnDegrees = nil
+            old.excusedWithTheWallOpposite = nil
+            return old
+        }
+        XCTAssertEqual(ScanFindings.kindToday(of: stored), .serious)
+        XCTAssertFalse(ScanFindings.passesToday(stored))
+        XCTAssertFalse(ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: stored).allowsPlacement)
+    }
+
+    func testAFreshScanOfTheBedroomIsSmallAndReadsSmallFromItsFile() throws {
+        let fresh = try check(build101Beide)
+        XCTAssertEqual(fresh.findingKind, .small)
+        XCTAssertEqual(fresh.directions.filter { $0.excusedWithTheWallOpposite == true }.map { Int($0.facingDegrees.rounded()) }.sorted(), [3, 183])
+        let document = ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: fresh)
+        let read = try JSONDecoder().decode(ScanAlignmentDocument.self, from: JSONEncoder().encode(document))
+        XCTAssertEqual(ScanFindings.kindToday(of: read.result), .small)
+        XCTAssertTrue(read.allowsPlacement)
     }
 
     // MARK: - Files that build 96 wrote

@@ -444,6 +444,9 @@ final class ExportKeySetTests: ExportServiceTestCase {
         check.directions[0].inFrontMedianMeters = 0.2
         check.directions[0].behindMedianMeters = 0.1
         check.directions[0].inOpeningCount = 2
+        // Task 125: what the check of the scan read and decided about the lean and the pair of facing walls.
+        check.directions[0].turnDegrees = 0.4
+        check.directions[0].excusedWithTheWallOpposite = false
         var alignment = ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: check, notChecked: .frameNotHeld)
         // Task 118 (the alignment audit's M4): the scan's frame against its room model, measured at the end of the scan.
         alignment.scanFrameOffset = ScanFrameOffset(turnDegrees: 0.5, shiftXMeters: 0.08, shiftZMeters: -0.02, turnErrorDegrees: 0.04,
@@ -756,7 +759,8 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "result.directions[].behindCount", "result.directions[].behindMedianMeters",
         "result.directions[].facingDegrees", "result.directions[].inFrontCount",
         "result.directions[].inFrontMedianMeters", "result.directions[].inOpeningCount",
-        "result.directions[].isCluttered", "result.directions[].sampleCount", "result.facingNoWallCount",
+        "result.directions[].excusedWithTheWallOpposite", "result.directions[].isCluttered", "result.directions[].sampleCount",
+        "result.directions[].turnDegrees", "result.facingNoWallCount",
         "result.findingKind", "result.floorFoundMeters",
         "result.floorHasALevelUnderIt", "result.floorHighestMeters", "result.floorLevelBelowCameraMeters",
         "result.floorLowestMeters", "result.floorOffsetMeters",

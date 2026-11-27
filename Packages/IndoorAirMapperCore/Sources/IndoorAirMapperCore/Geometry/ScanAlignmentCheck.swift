@@ -494,6 +494,16 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
     /// back in its frame, stand open, or be glass, a window is glass, an opening is empty. They
     /// are not in `sampleCount`. Nil in files written before they were left out.
     public var inOpeningCount: Int?
+    /// Task 125: how far the samples on the walls of this direction were turned against them, in
+    /// degrees, as the check of a scan read it (`ScanAlignmentCheck.TurnFit`). Nil when too little
+    /// was seen to say, in a position check, and in files written before.
+    public var turnDegrees: Double?
+    /// Task 125: true when the check of a scan excused this direction together with the walls
+    /// opposite, both with things in front of them; false when the two had that shape and were
+    /// not excused (a turn, no clean wall on the other axis, a second such pair, or another reason
+    /// the scan was serious). Nil otherwise, and in files written before: a file is excused that
+    /// way again only when it says true.
+    public var excusedWithTheWallOpposite: Bool?
 
     public init(
         facingDegrees: Double,
@@ -504,8 +514,12 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
         behindCount: Int? = nil,
         inFrontMedianMeters: Double? = nil,
         behindMedianMeters: Double? = nil,
-        inOpeningCount: Int? = nil
+        inOpeningCount: Int? = nil,
+        turnDegrees: Double? = nil,
+        excusedWithTheWallOpposite: Bool? = nil
     ) {
+        self.turnDegrees = turnDegrees
+        self.excusedWithTheWallOpposite = excusedWithTheWallOpposite
         self.facingDegrees = facingDegrees
         self.sampleCount = sampleCount
         self.agreeingCount = agreeingCount
@@ -520,6 +534,7 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case facingDegrees, sampleCount, agreeingCount, isCluttered
         case inFrontCount, behindCount, inFrontMedianMeters, behindMedianMeters, inOpeningCount
+        case turnDegrees, excusedWithTheWallOpposite
     }
 
     public init(from decoder: Decoder) throws {
@@ -533,6 +548,8 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
         inFrontMedianMeters = try container.decodeIfPresent(Double.self, forKey: .inFrontMedianMeters)
         behindMedianMeters = try container.decodeIfPresent(Double.self, forKey: .behindMedianMeters)
         inOpeningCount = try container.decodeIfPresent(Int.self, forKey: .inOpeningCount)
+        turnDegrees = try container.decodeIfPresent(Double.self, forKey: .turnDegrees)
+        excusedWithTheWallOpposite = try container.decodeIfPresent(Bool.self, forKey: .excusedWithTheWallOpposite)
     }
 
     /// Nil when the direction has no samples.
@@ -1113,8 +1130,18 @@ public enum ScanAlignmentCheck {
         /// out only when the direction is judged in the check of a fresh scan.
         var onFurnitureFrontWeight = 0.0
         var onFurnitureBehindWeight = 0.0
-        /// Task 125: the samples that lie on the walls, for the turn they show.
-        var turnFit = TurnFit()
+        /// Task 125: the samples that lie on the walls, for the turn they show, each wall of the
+        /// direction by itself (by its index among the walls of the room model).
+        var turnFits: [Int: TurnFit] = [:]
+
+        /// The turn of the walls of the direction, every wall's weighted by its samples, with that
+        /// weight. Nil when no wall showed one.
+        var turn: (radians: Double, weight: Double)? {
+            let read = turnFits.values.compactMap { fit in fit.turn.map { (turn: $0, weight: fit.weight) } }
+            let weight = read.reduce(0) { $0 + $1.weight }
+            guard weight > 0 else { return nil }
+            return (read.reduce(0) { $0 + $1.turn * $1.weight } / weight, weight)
+        }
 
         func isJudged(amongWallSamplesOfWeight all: Double) -> Bool {
             sampleCount >= ScanAlignmentConstants.minimumSamplesPerDirection
@@ -1480,7 +1507,7 @@ public enum ScanAlignmentCheck {
                 directions[index].agreeingCount += 1
                 directions[index].agreeingWeight += weight
                 let along = simd_dot(sample.position - center, simd_cross(SIMD3<Float>(0, 1, 0), wall.facing))
-                directions[index].turnFit.add(along: Double(along), away: Double(away), weight: weight)
+                directions[index].turnFits[wall.index, default: TurnFit()].add(along: Double(along), away: Double(away), weight: weight)
             } else if away >= 0 {
                 // The side of the plane of the wall, on which the room lies or not. A sample
                 // beside the edge of the wall counts to the side of its plane.
@@ -1529,14 +1556,14 @@ public enum ScanAlignmentCheck {
                 isClean: (share ?? 0) >= ScanAlignmentRule.ofToday.minimumShare, weight: weight,
                 inFront: direction.inFront.sorted { $0.distance < $1.distance },
                 behind: direction.behind.sorted { $0.distance < $1.distance },
-                frontWeight: max(front, 0), behindWeight: max(behind, 0), turn: direction.turnFit.turn
+                frontWeight: max(front, 0), behindWeight: max(behind, 0),
+                turn: direction.turn?.radians, turnWeight: direction.turn?.weight ?? 0
             )
         }
         // The check of a scan goes by the rule of task 91, a position check by the rule of
         // tasks 38 and 43, which compares with what the scan found.
-        let excused = rule.needsTheFloor
-            ? excused(readings, floorDisagrees: floorDisagrees)
-            : excusedInTheCheckOfAScan(readings, floorDisagrees: floorDisagrees)
+        let judgedByTheScanRule = rule.needsTheFloor ? nil : judgedInTheCheckOfAScan(readings, floorDisagrees: floorDisagrees)
+        let excused = judgedByTheScanRule?.excused ?? excused(readings, floorDisagrees: floorDisagrees)
         let directionsAgree = zip(readings, excused).allSatisfy { $0.passes || $1 }
         test.directions = judged.indices.map { index in
             // Task 125: a direction that fails on its stored numbers and passes without what lies
@@ -1552,7 +1579,9 @@ public enum ScanAlignmentCheck {
                 behindCount: Int(reading.behind.reduce(0) { $0 + $1.weight }.rounded()),
                 inFrontMedianMeters: median(of: reading.inFront),
                 behindMedianMeters: median(of: reading.behind),
-                inOpeningCount: Int(direction.inOpeningWeight.rounded())
+                inOpeningCount: Int(direction.inOpeningWeight.rounded()),
+                turnDegrees: judgedByTheScanRule == nil ? nil : reading.turn.map { $0 * 180 / .pi },
+                excusedWithTheWallOpposite: judgedByTheScanRule?.pairs[index]
             )
         }
         let upright = comparedWeight + facingNoWall

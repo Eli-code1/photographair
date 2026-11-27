@@ -178,7 +178,7 @@ final class ScanAxisExcuseTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(readings, floorDisagrees: false), [false, false, false, false])
     }
 
-    func testAPairWithATurnOnTwoAxesIsNotExcused() {
+    func testAPairWithATurnIsNotExcused() {
         let turned = 3 * Double.pi / 180
         let readings = [reading(0, share: 0.4, turn: turned), reading(180, share: 0.4), reading(90, share: 0.9, turn: turned), reading(270, share: 0.9)]
         XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(readings, floorDisagrees: false), [false, false, false, false])
@@ -186,12 +186,77 @@ final class ScanAxisExcuseTests: XCTestCase {
         // a stretch to show their lean.
         let guardsOnly = [reading(0, share: 0.4), reading(180, share: 0.4), reading(90, share: 0.9, turn: turned), reading(270, share: 0.9, turn: turned)]
         XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(guardsOnly, floorDisagrees: false), [false, false, false, false])
-        // A lean on one axis that a wall on the other axis doesn't show, or opposite leans, is a
-        // crooked wall or things on it.
-        let oneAxis = [reading(0, share: 0.4, turn: turned), reading(180, share: 0.4, turn: turned), reading(90, share: 0.9, turn: 0), reading(270, share: 0.9)]
+        // Weighted together: a lean that the other walls don't share stays under the limit.
+        let oneAxis = [reading(0, share: 0.4, turn: turned), reading(180, share: 0.4, turn: turned), reading(90, share: 0.9, turn: 0), reading(270, share: 0.9, turn: 0)]
         XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(oneAxis, floorDisagrees: false), [true, true, false, false])
         let opposite = [reading(0, share: 0.4, turn: turned), reading(180, share: 0.4), reading(90, share: 0.9, turn: -turned), reading(270, share: 0.9)]
         XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(opposite, floorDisagrees: false), [true, true, false, false])
+    }
+
+    func testAPairReadFromAFileIsExcusedOnlyWhereTheFileSaysSo() {
+        func stored(_ facing: Double, share: Double, mark: Bool?) -> ScanAlignmentCheck.WallReading {
+            var read = reading(facing, share: share)
+            read.isFromAFile = true
+            read.excusedWithTheWallOpposite = mark
+            return read
+        }
+        let unmarked = [stored(0, share: 0.4, mark: nil), stored(180, share: 0.4, mark: nil), stored(90, share: 0.9, mark: nil), stored(270, share: 0.9, mark: nil)]
+        XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(unmarked, floorDisagrees: false), [false, false, false, false])
+        let refused = [stored(0, share: 0.4, mark: false), stored(180, share: 0.4, mark: false), stored(90, share: 0.9, mark: nil), stored(270, share: 0.9, mark: nil)]
+        XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(refused, floorDisagrees: false), [false, false, false, false])
+        let excused = [stored(0, share: 0.4, mark: true), stored(180, share: 0.4, mark: true), stored(90, share: 0.9, mark: nil), stored(270, share: 0.9, mark: nil)]
+        XCTAssertEqual(ScanAlignmentCheck.excusedInTheCheckOfAScan(excused, floorDisagrees: false), [true, true, false, false])
+    }
+
+    // MARK: - Read back from the file
+
+    private func readBack(_ result: ScanAlignmentResult) throws -> ScanAlignmentDocument {
+        let document = ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: result)
+        return try JSONDecoder().decode(ScanAlignmentDocument.self, from: JSONEncoder().encode(document))
+    }
+
+    private func turnedOnOppositeHalves(_ degrees: Float, books: Int = 0) -> [ScanAlignmentSample] {
+        var real = wall(.west, count: 150, from: -0.85, to: 0, onWall: 100) + wall(.east, count: 150, from: -0.85, to: 0, onWall: 100)
+            + wall(.south, count: 150, from: -0.2, to: 0.2, onWall: 100) + wall(.north, count: 150, from: -0.2, to: 0.2, onWall: 100)
+            + floor()
+        // Books on a shelf of the west wall, 8 cm out, near the middle of the room.
+        real += wall(.west, count: books, from: -0.15, to: 0, onWall: 0, front: 0.08)
+        return moved(real, turnedDegrees: degrees)
+    }
+
+    func testTheTurnedScanReadBackFromItsFileStillDoesNotAllowPlacing() throws {
+        let model = try room()
+        for degrees: Float in [4, 5, 6] {
+            let fresh = ScanAlignmentCheck.evaluate(samples: turnedOnOppositeHalves(degrees), geometry: model)
+            XCTAssertEqual(fresh.findingKind, .serious, "\(degrees)")
+            XCTAssertEqual(fresh.directions.compactMap(\.excusedWithTheWallOpposite), [false, false], "\(degrees): the pair is marked refused")
+            let read = try readBack(fresh)
+            XCTAssertEqual(ScanFindings.kindToday(of: read.result), .serious, "\(degrees)")
+            XCTAssertFalse(ScanFindings.passesToday(read.result), "\(degrees)")
+            XCTAssertFalse(read.allowsPlacement, "\(degrees)")
+        }
+    }
+
+    func testAnExcusedScanReadBackFromItsFileIsStillSmall() throws {
+        let fresh = ScanAlignmentCheck.evaluate(samples: clutteredAcrossX(noise: 0.02), geometry: try room())
+        XCTAssertEqual(fresh.findingKind, .small)
+        let read = try readBack(fresh)
+        XCTAssertEqual(read.result, fresh)
+        XCTAssertEqual(ScanFindings.kindToday(of: read.result), .small)
+        XCTAssertTrue(read.allowsPlacement)
+        XCTAssertEqual(read.result.directions.filter { $0.excusedWithTheWallOpposite == true }.count, 2)
+        XCTAssertTrue(read.result.directions.allSatisfy { abs($0.turnDegrees ?? 0) < 0.5 }, "no lean")
+    }
+
+    func testBooksOnOneWallDoNotHideAFourDegreeTurn() throws {
+        // Review 2 of task 125: the west wall's own samples on it include books within 10 cm, so
+        // that wall alone reads well under 2 degrees. Weighted with the other walls the turn shows.
+        let fresh = ScanAlignmentCheck.evaluate(samples: turnedOnOppositeHalves(4, books: 60), geometry: try room())
+        let west = fresh.directions.first { RoomModelPlanes.degreesBetween($0.facingDegrees, 0) < 10 }
+        XCTAssertLessThan(abs(west?.turnDegrees ?? 9), 2, "the books flatten the west wall's lean")
+        XCTAssertLessThan(west?.share ?? 1, 0.5, "the west wall still fails")
+        XCTAssertEqual(fresh.findingKind, .serious)
+        XCTAssertFalse(fresh.passes)
     }
 
     func testTheLineUnderMoreCountsSides() {

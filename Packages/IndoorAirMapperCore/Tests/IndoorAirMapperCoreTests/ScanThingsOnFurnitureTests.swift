@@ -270,5 +270,7 @@ final class ScanThingsOnFurnitureTests: XCTestCase {
         XCTAssertNil(result.findingKind)
         XCTAssertEqual(result.agreeingCount, 180)
         XCTAssertEqual(result.directions.count, 4)
+        // Each wall of a direction of two walls is fitted for its lean by itself: none leans.
+        XCTAssertTrue(result.directions.allSatisfy { abs($0.turnDegrees ?? 9) < 0.1 }, "\(result.directions.map(\.turnDegrees))")
     }
 }
