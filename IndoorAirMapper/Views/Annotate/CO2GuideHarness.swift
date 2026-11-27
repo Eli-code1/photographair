@@ -12,7 +12,8 @@ import simd
 /// - `-co2GuideArrows`: the edge arrow at eight angles round the screen, and one for a spot straight behind
 /// - `-co2GuideLargeText`: Larger Text; `-co2GuideReduceMotion`: the marker changes colour without growing
 /// - `-co2GuideScene <view>` (task 116): the made-up room through a virtual camera, with the strip, the green, the
-///   sensor and the big arrow (`CO2GuideHarnessScene`)
+///   sensor and the big arrow (`CO2GuideHarnessScene`); task 119: `-co2GuideSeconds <s>` for a moment of the chevrons'
+///   motion
 enum CO2GuideHarness {
     static let launchArgument = "-co2GuideHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
@@ -114,8 +115,9 @@ private struct CO2GuideHarnessView: View {
                         CO2GuideEdgeArrow(pointer: pointer, identifier: "annotate.co2Guide.arrow.\(index)")
                     }
                 }
+                // Task 119 (audit S7): with the sensor drawn at the aim, a small dot.
                 SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: phase == "placed",
-                                reduceMotionOverride: reduceMotion)
+                                stepsBack: sceneView?.hasPrefix("sensor") == true, reduceMotionOverride: reduceMotion)
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 VStack(spacing: 8) {
                     Spacer()
@@ -125,7 +127,8 @@ private struct CO2GuideHarnessView: View {
                         onCancel: {}, onAnotherSpot: { target = (target + 1) % max(spots, 1) }, onPlace: { phase = "placed" }
                     )
                     .padding(.horizontal, 16)
-                    Text(readout(pointers) + (sceneView.map { " scene=\($0) cue=\(cue?.kind.rawValue ?? "none")" } ?? ""))
+                    Text(readout(pointers) + (sceneView.map { " scene=\($0) cue=\(cue?.kind.rawValue ?? "none")" } ?? "")
+                         + (sceneView.flatMap { view in room.map { " " + stripReadout(view, room: $0) } } ?? ""))
                         .font(.caption.monospaced())
                         .padding(6)
                         .background(.black.opacity(0.4))
@@ -137,6 +140,15 @@ private struct CO2GuideHarnessView: View {
         }
         .ignoresSafeArea()
         .dynamicTypeSize(largeText ? .accessibility3 : .large)
+    }
+
+    /// Task 119: what the strip draws in a scene view and how far its end lies from the desk's edge.
+    private func stripReadout(_ view: String, room: CO2GuideHarnessScene.Room) -> String {
+        let strip = CO2GuideHarnessScene.strip(view, room: room)
+        let trail = GuideChevronTrail(points: room.stripPoints, floorY: 0)
+        let end = trail.place(at: strip.endMeters).map { CO2GuideHarnessScene.distanceToTheDesk($0.point, room: room) } ?? -1
+        return "stripHidden=\(strip.hiddenBecause?.rawValue ?? "none") stripOpacity=\(String(format: "%.2f", strip.opacity)) "
+            + "stripEndToDesk=\(String(format: "%.2f", end))"
     }
 
     private func readout(_ pointers: [EdgePointer.Pointer?]) -> String {
