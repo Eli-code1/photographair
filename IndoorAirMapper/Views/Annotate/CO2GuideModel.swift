@@ -63,6 +63,7 @@ final class CO2GuideModel {
     /// recorder; never changed by the phase.
     @ObservationIgnored private(set) var strip = GuideStrip.hidden
     /// Task 119 (audit S1): where the route ends, where to stand to reach the spot, while the strip goes on past it.
+    /// Task 122: nothing is drawn there (the owner didn't understand the mark); the last step's rule measures from it.
     var standHere: SIMD3<Float>? {
         guard let way, let stripPoints, stripPoints.count > way.points.count, strip.hiddenBecause == nil else { return nil }
         return way.points.last

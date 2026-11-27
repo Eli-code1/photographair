@@ -13,7 +13,8 @@ import simd
 ///   sliced. The strip runs from near the feet on to just before the table's edge at the same strength in every phase
 ///   (`GuideStrip`), its start glides with the person, a new route fades in while the old one fades out, and its floor
 ///   height glides to a new reading. A faint copy that real things don't hide (task 116) follows the same rule at its
-///   own end. A small soft mark lies where the route ends, where to stand (`GuideStandMark`).
+///   own end. Task 122 (the owner, build 101: "there was a green circle on the floor and I dont know why"): no mark
+///   lies on the floor where the route ends; nothing green is drawn on the floor but the chevrons.
 /// - The pin over the spot, seen from anywhere in the room: a line 45 cm up and a green dot, its slow glow still with
 ///   Reduce Motion. Far only, faded in and out (task 119).
 /// - The ring lying on the top round the spot up close while no sensor stands there (task 116), faded in and out.
@@ -31,7 +32,6 @@ final class CO2GuideRenderer {
     static let ringName = "co2Guide-ring"
     static let ghostName = "co2Guide-ghost"
     static let hiddenChevronsName = "co2Guide-chevrons-hidden"
-    static let standMarkName = "co2Guide-standHere"
     /// Review S2 of task 119: the chevrons of the last step, past where to stand, drawn over real things.
     static let stepChevronsName = "co2Guide-chevrons-step"
     /// Task 116: the faint copy of the strip that real things don't hide (task 119: the package's number).
@@ -45,10 +45,9 @@ final class CO2GuideRenderer {
         entity.components.set(ModelSortGroupComponent(group: tableSortGroup, order: order.rawValue))
     }
 
-    /// Review m4 of task 119: one fixed order on the floor too: the stand-here mark, the chevrons, the last step's
-    /// chevrons, the faint copy.
+    /// Review m4 of task 119: one fixed order on the floor too: the chevrons, the last step's chevrons, the faint copy.
     static let floorSortGroup = ModelSortGroup(depthPass: nil)
-    enum FloorOrder: Int32 { case standMark = 0, chevrons, stepChevrons, faint }
+    enum FloorOrder: Int32 { case chevrons = 0, stepChevrons, faint }
 
     private var root: Entity?
     /// The chevrons of the current route and their faint copy, each a container of whole chevrons.
@@ -66,8 +65,6 @@ final class CO2GuideRenderer {
     private var stripFade: Float = 0
     private var shownStart: Float?
     private var floorY: Float?
-    private var standMark: ModelEntity?
-    private var standFade: Float = 0
     private var pin: Entity?
     private var pinDot: ModelEntity?
     private var pinFade: Float = 0
@@ -173,8 +170,6 @@ final class CO2GuideRenderer {
         stripFade = 0
         shownStart = nil
         floorY = nil
-        standMark = nil
-        standFade = 0
         pin = nil
         pinDot = nil
         pinFade = 0
@@ -238,7 +233,6 @@ final class CO2GuideRenderer {
         stripFade = GuideEase.fade(stripFade, toward: shown ? 1 : 0, elapsed: elapsed, reduceMotion: reduceMotion)
         guard let trail, stripFade > 0.001 else {
             for container in [chevrons, stepChevrons, hiddenChevrons] { container.isEnabled = false }
-            syncStandMark(guide, strip: strip, shown: false, under: root, elapsed: elapsed, reduceMotion: reduceMotion, extra: extra)
             logStrip(strip, now: now)
             return
         }
@@ -274,7 +268,6 @@ final class CO2GuideRenderer {
         Self.place(main, in: chevrons, opacity: mainOpacity, overRealThings: false, order: .chevrons)
         Self.place(step, in: stepChevrons, opacity: mainOpacity, overRealThings: true, order: .stepChevrons)
         Self.place(faint, in: hiddenChevrons, opacity: faintOpacity, overRealThings: true, order: .faint)
-        syncStandMark(guide, strip: strip, shown: shown, under: root, elapsed: elapsed, reduceMotion: reduceMotion, extra: extra)
         // Review m7: the recorder says what is drawn: the glided start and faint end, the drawn strength (second review
         // S3: without the fade, so a fade in or out writes no line a frame).
         var drawn = strip
@@ -322,44 +315,6 @@ final class CO2GuideRenderer {
 
     /// At most this many chevrons are drawn, the nearest first (a long way stays calm).
     static let maximumChevrons = 40
-
-    /// Audit S1: a small soft mark on the floor where the route ends, where to stand, while the strip shows.
-    private func syncStandMark(_ guide: CO2GuideModel, strip: GuideStrip, shown: Bool, under root: Entity,
-                               elapsed: TimeInterval, reduceMotion: Bool, extra: Float) {
-        let place = guide.standHere
-        standFade = GuideEase.fade(standFade, toward: shown && place != nil ? 1 : 0, elapsed: elapsed, reduceMotion: reduceMotion)
-        guard standFade > 0.001 || standMark != nil else { return }
-        let mark: ModelEntity
-        if let standMark, standMark.parent === root {
-            mark = standMark
-        } else {
-            mark = Self.makeStandMark()
-            root.addChild(mark)
-            standMark = mark
-        }
-        mark.isEnabled = standFade > 0.001
-        if let place {
-            mark.position = SIMD3(place.x, (floorY ?? place.y) + GuideRibbon.liftMeters - 0.002, place.z)
-        }
-        mark.components.set(OpacityComponent(opacity: min(1, GuideStandMark.opacity + extra) * standFade))
-    }
-
-    /// Audit S1: the stand-here mark, a soft green disc with a brighter rim, lying flat (also for the harness).
-    static func makeStandMark() -> ModelEntity {
-        var material = UnlitMaterial()
-        if let texture = standTexture {
-            material.color = .init(tint: RenderStyle.sensorSpotOutline, texture: .init(texture, sampler: smoothSampler(repeating: false)))
-        } else {
-            material.color = .init(tint: RenderStyle.sensorSpotOutline)
-        }
-        material.blending = .transparent(opacity: .init(floatLiteral: 1))
-        material.writesDepth = false
-        let size = GuideStandMark.diameterMeters
-        let mark = ModelEntity(mesh: .generatePlane(width: size, depth: size), materials: [material])
-        mark.name = standMarkName
-        mark.components.set(ModelSortGroupComponent(group: floorSortGroup, order: FloorOrder.standMark.rawValue))
-        return mark
-    }
 
     // MARK: - The sensor
 
@@ -565,8 +520,8 @@ final class CO2GuideRenderer {
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture, sampler: smoothSampler(repeating: false)))
         material.blending = .transparent(opacity: .init(floatLiteral: 1))
-        // Task 119: the clear corners of a chevron's piece never hide what lies under it (the stand-here mark, the faint
-        // copy), so no square shows round a chevron.
+        // Task 119: the clear corners of a chevron's piece never hide what lies under it (the faint copy), so no square
+        // shows round a chevron.
         material.writesDepth = false
         if overRealThings { material.readsDepth = false }
         return material
@@ -644,9 +599,6 @@ final class CO2GuideRenderer {
 
     /// Task 119: the glow at the sensor's base: brightest just round the sensor's footprint, fading out.
     private static let glowTexture: TextureResource? = radialTexture(stops: [(0, 0.85), (0.3, 1), (0.6, 0.45), (1, 0)])
-
-    /// Task 119 (audit S1): the stand-here mark: a soft filled disc with a brighter rim.
-    private static let standTexture: TextureResource? = radialTexture(stops: [(0, 0.35), (0.75, 0.45), (0.86, 1), (1, 0)])
 
     /// A white round picture on clear whose strength follows `stops` (share of the radius, strength).
     private static func radialTexture(stops: [(CGFloat, CGFloat)]) -> TextureResource? {

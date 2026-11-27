@@ -223,13 +223,6 @@ struct CO2GuideHarnessSceneView: View {
                 CO2GuideRenderer.place(trail.chevrons(fromMeters: state.startMeters, toMeters: state.faintEndMeters, atSeconds: seconds)
                                         .filter { $0.fromMeters < stepFrom },
                                        in: faint, opacity: state.faintOpacity, overRealThings: true, order: .faint)
-                // Audit S1: where to stand, at the route's end.
-                if let end = room.way?.points.last, room.stripPoints.count > (room.way?.points.count ?? 0) {
-                    let mark = CO2GuideRenderer.makeStandMark()
-                    mark.position = SIMD3(end.x, GuideRibbon.liftMeters - 0.002, end.z)
-                    mark.components.set(OpacityComponent(opacity: GuideStandMark.opacity))
-                    world.addChild(mark)
-                }
             }
             world.addChild(main)
             world.addChild(step)
