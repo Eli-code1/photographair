@@ -224,8 +224,9 @@ public struct GuideStripLog: Equatable, Sendable {
         // Review S3 of task 119: a flip back to the reason it just left is written at most once a second (still at once
         // for placed, no spot and no route).
         let firm: Set<GuideStrip.Hidden> = [.placed, .noSpot, .noRoute]
+        // A new route is always written at once.
         if last.hiddenBecause != strip.hiddenBecause, strip.hiddenBecause == before, now - lastAt < Self.quietSeconds - 1e-9,
-           !(strip.hiddenBecause.map(firm.contains) ?? false) {
+           abs(last.routeMeters - strip.routeMeters) <= 0.02, !(strip.hiddenBecause.map(firm.contains) ?? false) {
             return nil
         }
         let changed = last.hiddenBecause != strip.hiddenBecause || abs(last.opacity - strip.opacity) > 1e-3
