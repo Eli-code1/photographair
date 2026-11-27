@@ -199,10 +199,48 @@ final class FurnishedRoomScanTests: XCTestCase {
         ], levels: [(-0.035, 0.065, 542), (0.42, 0.48, 23)]),
     ]
 
+    // MARK: - Task 125: the scans of builds 98 to 101
+
+    /// 2026-11-25 21:07:36, 111 s: every wall on its walls.
+    private let build98Clean = Logged(name: "2026-11-25 21:07", sides: [
+        Side(8, 543, onWall: 451, front: 0.558, behind: 34, at: 2.382),
+        Side(98, 758, onWall: 666, front: 0.121, behind: 8, at: 1.046),
+        Side(188, 618, onWall: 587, front: 0.134),
+        Side(278, 555, onWall: 516, front: 0.228, behind: 13, at: 1.759),
+    ], levels: [(-0.034, 0.060, 565), (0.72, 0.78, 19), (0.82, 0.88, 61)])
+
+    /// 2026-11-26 21:37:56, 53 s: one wall with things 0.14 m in front of it.
+    private let build100OneWall = Logged(name: "2026-11-26 21:37", sides: [
+        Side(78, 237, onWall: 209, front: 1.623, behind: 3, at: 1.918),
+        Side(168, 264, onWall: 173, front: 0.164, behind: 5, at: 0.159),
+        Side(258, 190, onWall: 134, front: 0.164, behind: 28, at: 1.524),
+        Side(348, 184, onWall: 74, front: 0.144, behind: 7, at: 1.907),
+    ], levels: [(-0.028, 0.068, 415), (0.72, 0.78, 69), (0.82, 0.88, 32)])
+
+    /// 2026-11-27 20:08:11, 53 s, the room "Tester": one wall with things 0.13 m in front of it.
+    private let build101Tester = Logged(name: "2026-11-27 20:08", sides: [
+        Side(66, 110, onWall: 105, front: 0.776),
+        Side(156, 297, onWall: 259, front: 0.786, behind: 7, at: 0.838),
+        Side(246, 250, onWall: 218, front: 1.715, behind: 2, at: 1.605),
+        Side(336, 290, onWall: 82, front: 0.132, behind: 22, at: 1.901),
+    ], levels: [(-0.007, 0.083, 347), (0.72, 0.78, 65), (0.82, 0.88, 63)])
+
+    /// 2026-11-27 20:10:59, 80 s, the room "Beide", called serious by build 101: a bed with
+    /// pillows and two small cabinets along the wall that faces 3 degrees, a desk and a sofa
+    /// along the walls that face 183. Both walls of that axis fail, each with its misses in
+    /// front of it (0.36 and 0.43 m in the median, inside the boxes of that furniture in the
+    /// room model) and about a tenth of them behind.
+    private let build101Beide = Logged(name: "2026-11-27 20:10", sides: [
+        Side(3, 240, onWall: 74, front: 0.364, behind: 15, at: 2.037),
+        Side(93, 202, onWall: 112, front: 0.176, behind: 24, at: 0.213),
+        Side(183, 534, onWall: 258, front: 0.433, behind: 30, at: 0.457),
+        Side(273, 244, onWall: 210, front: 0.199, behind: 1, at: 0.1003),
+    ], levels: [(-0.027, 0.073, 428), (0.62, 0.68, 87), (0.72, 0.78, 19)])
+
     // MARK: - The rooms read as the recorder read them
 
     func testTheMadeUpRoomsHaveTheLoggedNumbers() throws {
-        for logged in [build91Shift, build91Corner, stepsDown, glassAndFarFront, bedroom] + passed {
+        for logged in [build91Shift, build91Corner, stepsDown, glassAndFarFront, bedroom] + passed + task125 {
             let result = try check(logged)
             XCTAssertEqual(result.directions.count, logged.sides.count, logged.name)
             for side in logged.sides {
@@ -272,6 +310,73 @@ final class FurnishedRoomScanTests: XCTestCase {
             XCTAssertTrue(result.floorWasJudged, logged.name)
             XCTAssertLessThanOrEqual(result.floorOffsetMeters ?? 1, ScanAlignmentConstants.floorToleranceMeters, logged.name)
         }
+    }
+
+    // MARK: - What the rule of task 125 makes of them
+
+    private var task125: [Logged] { [build98Clean, build100OneWall, build101Tester, build101Beide] }
+
+    func testTheBedroomWithFurnitureAlongBothWallsOfOneAxisIsSmall() throws {
+        // Build 101 called it serious by rule A (both walls of the axis 3 and 183 fail) and by
+        // rule B (only the axis 93 and 273 has a clean wall). A shift along that axis would put
+        // the surface of one of the two walls behind it, and the misses of both lie in front.
+        let result = try check(build101Beide)
+        XCTAssertEqual(result.verdict, .aligned)
+        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertTrue(result.passes)
+        XCTAssertEqual(result.clutteredDirections.map { Int($0.facingDegrees.rounded()) }.sorted(), [3, 183])
+    }
+
+    func testTheBedroomsLineUnderMoreSaysTwoSides() throws {
+        let result = try check(build101Beide)
+        let notices = ScanCompletionNotices.of(
+            choiceError: nil, verdict: result.verdict, notChecked: nil, result: result, positionIsConfirmed: true, warnings: []
+        )
+        XCTAssertNil(notices.headline)
+        XCTAssertEqual(notices.more.map(\.text), [ScanRules.clutteredWallsNote(count: 2)])
+        XCTAssertEqual(
+            ScanRules.clutteredWallsNote(count: 2),
+            "Walls on two sides couldn't be read well (glass, slats, or things in front of them, probably). It doesn't change the result."
+        )
+        XCTAssertEqual(ScanRules.clutteredWallsNote(count: 1), ScanRules.clutteredWallNote)
+        let tester = try check(build101Tester)
+        XCTAssertEqual(ScanRules.note(for: .clutteredWall, of: tester), ScanRules.clutteredWallNote)
+    }
+
+    func testTheOtherScansOfBuilds98To101ReadAsBefore() throws {
+        let clean = try check(build98Clean)
+        XCTAssertEqual(clean.verdict, .aligned)
+        XCTAssertNil(clean.findingKind)
+        for (logged, wall) in [(build100OneWall, 348), (build101Tester, 336)] {
+            let result = try check(logged)
+            XCTAssertEqual(result.findingKind, .small, logged.name)
+            XCTAssertEqual(result.clutteredDirections.map { Int($0.facingDegrees.rounded()) }, [wall], logged.name)
+        }
+    }
+
+    func testTheFileOfTheBedroomThatBuild101WroteStaysAsItWas() throws {
+        // Review 2 of task 125: a stored file keeps no samples, so the axis excuse is given to a
+        // file only where the check that wrote it said so. Build 101's file has no such mark.
+        var stored = try storedByBuild96(build101Beide)
+        stored.directions = stored.directions.map { direction in
+            var old = direction
+            old.turnDegrees = nil
+            old.excusedWithTheWallOpposite = nil
+            return old
+        }
+        XCTAssertEqual(ScanFindings.kindToday(of: stored), .serious)
+        XCTAssertFalse(ScanFindings.passesToday(stored))
+        XCTAssertFalse(ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: stored).allowsPlacement)
+    }
+
+    func testAFreshScanOfTheBedroomIsSmallAndReadsSmallFromItsFile() throws {
+        let fresh = try check(build101Beide)
+        XCTAssertEqual(fresh.findingKind, .small)
+        XCTAssertEqual(fresh.directions.filter { $0.excusedWithTheWallOpposite == true }.map { Int($0.facingDegrees.rounded()) }.sorted(), [3, 183])
+        let document = ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: fresh)
+        let read = try JSONDecoder().decode(ScanAlignmentDocument.self, from: JSONEncoder().encode(document))
+        XCTAssertEqual(ScanFindings.kindToday(of: read.result), .small)
+        XCTAssertTrue(read.allowsPlacement)
     }
 
     // MARK: - Files that build 96 wrote

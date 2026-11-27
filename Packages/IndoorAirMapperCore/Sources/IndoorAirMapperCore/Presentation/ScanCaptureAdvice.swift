@@ -308,9 +308,27 @@ public extension ScanRules {
 
     /// The check does not know why one wall reads badly: things in front of it, or glass or
     /// slats that the room model does not have as a window or an opening (task 43). So the
-    /// line names what it may be. At most one wall is ever excused, so "One wall" is true.
+    /// line names what it may be. For one wall excused; since tasks 91 and 125 two or three can
+    /// be (`clutteredWallsNote`).
     static let clutteredWallNote = "One wall couldn't be read well (glass, slats, or things in front of it, probably). "
         + "It doesn't change the result."
+
+    /// Task 125: the same line when the check excused walls on more than one side (a direction of
+    /// walls can be more than one wall, so it counts sides). At most three: one pair of facing
+    /// sides and one more side.
+    static func clutteredWallsNote(count: Int) -> String {
+        guard count > 1 else { return clutteredWallNote }
+        let words = [2: "two", 3: "three", 4: "four"]
+        return "Walls on \(words[count] ?? String(count)) sides couldn't be read well (glass, slats, or things in front of them, "
+            + "probably). It doesn't change the result."
+    }
+
+    /// The line under "More" for a small finding of this result, with the number of walls the
+    /// check excused.
+    static func note(for finding: ScanFinding, of result: ScanAlignmentResult?) -> String? {
+        guard finding == .clutteredWall, let result else { return note(for: finding) }
+        return clutteredWallsNote(count: ScanFindings.clutteredWallCount(of: result))
+    }
 
     static let wallHardlySeenNote = "One wall was barely seen, which doesn't change the result."
 
@@ -536,7 +554,7 @@ public struct ScanCompletionNotices: Equatable, Sendable {
 
         var notes: [ScanCompletionNotice] = []
         if positionIsConfirmed, !isSerious {
-            notes = findings.compactMap(ScanRules.note(for:)).map { ScanCompletionNotice(text: $0, kind: .note) }
+            notes = findings.compactMap { ScanRules.note(for: $0, of: result) }.map { ScanCompletionNotice(text: $0, kind: .note) }
         }
         if warnings.contains(ScanRules.modelFileWarning) {
             notes.append(ScanCompletionNotice(text: ScanRules.modelFileWarning, kind: .note))

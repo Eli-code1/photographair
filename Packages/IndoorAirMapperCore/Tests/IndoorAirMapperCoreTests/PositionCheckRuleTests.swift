@@ -355,10 +355,14 @@ extension PositionCheckRuleTests {
         let oneWall = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
         XCTAssertEqual(oneWall.verdict, .aligned)
         XCTAssertEqual(oneWall.clutteredDirections.map { self.share($0) }, [0.4])
-        // Both walls across one axis at 40 percent: together they are under one half of that
-        // axis, and neither can speak for the other.
+        // Both walls across one axis at 40 percent, the misses of both 0.35 m in front of them.
+        // Changed with task 125: a shift would put the surface of one of them behind it, so
+        // this is furniture along both walls, and both are named as cluttered
+        // (`SteadyVerdictTests` keeps the axis whose one wall has its surface behind it serious).
         let both = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) || self.isWest($0) ? 40 : 90 }, geometry: model)
-        XCTAssertEqual(both.verdict, .suspect)
+        XCTAssertEqual(both.verdict, .aligned)
+        XCTAssertEqual(both.findingKind, .small)
+        XCTAssertEqual(both.clutteredDirections.map { self.share($0) }, [0.4, 0.4])
     }
 
     func testOlderResultsDecodeWithoutDirections() throws {

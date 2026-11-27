@@ -542,7 +542,7 @@ Positions of samplers, vents, measurements, and reference points were determined
 
 While annotations are placed, the app keeps the coordinate frame on the frame of the scan. When a scan ends, the app sets a marker on the origin of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards, when the marker is found off by more than 3 cm or 0.5 degrees, the app puts the frame back on the marker by itself. Placing closes while it does and opens again after 15 readings in a row within 4 mm and 0.15 degrees, with no new position check against the room model. Smaller differences are not acted on. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top. On a later visit the iPad finds the room with the map saved at the scan, which can land about 10 cm off, so every check measures the walls and the floor and moves the frame back onto the scan's own frame when that measurement is strong, and frameAlignment in a position's provenance says whether that was done, by how much, and how sure it was.
 
-After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. A position whose ray meets a wall inside a door, a window, or an opening of the room model, or within 10 cm of one, is left out: a door can sit back in its frame, stand open, or be glass. The file counts them per direction (inOpeningCount). A direction of walls may have less than its share when it still has a quarter of its positions on its walls, the walls opposite to it do not fail too, and walls of two directions at least 45 degrees apart have their share: then things stand in front of those walls, and the file marks the direction with isCluttered. A room model that is shifted moves both walls of one axis off, and one that is turned moves all of them. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When that many lie at the floor of the room model, they are the floor, and a level under it (steps going down, a sunken area, the reflections in a glossy floor) is counted in underFloorSampleCount. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. When those checks pass and the median of the floor they found on a visit lies between 1.5 and 10 cm higher or lower than the check of the scan found it, the camera view draws the samplers and vents of the room shifted up or down by that difference for the visit; the stored positions and this export are not changed. The result of the check after the scan is in scan-alignment.json of each room. When the end of a scan measured the room model lying off the scan's own frame, that file keeps how far as scanFrameOffset (a turn about the vertical axis and a shift on the floor plan, from the scan's frame to the room model; positions taken with the camera lie in the scan's frame), and scanFrameMeasured says how that measurement came out. Read it before trusting positions relative to the room model:
+After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. A position whose ray meets a wall inside a door, a window, or an opening of the room model, or within 10 cm of one, is left out: a door can sit back in its frame, stand open, or be glass. The file counts them per direction (inOpeningCount). A direction of walls may have less than its share when it still has a quarter of its positions on its walls, the walls opposite to it do not fail too, and walls of two directions at least 45 degrees apart have their share: then things stand in front of those walls, and the file marks the direction with isCluttered. A room model that is shifted moves both walls of one axis off, and one that is turned moves all of them. After a scan, two walls that face each other may both fail and be marked when each still has a quarter on it and at most a quarter of the positions that miss it lie behind it, since a shift puts one of them behind its wall, as long as a clean wall stands on the other axis and the walls show no turn. After a scan, a direction is also marked when it has its share once the positions that miss it and lie in or just over a piece of furniture of the room model are left out; the counts in the file still include them. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When that many lie at the floor of the room model, they are the floor, and a level under it (steps going down, a sunken area, the reflections in a glossy floor) is counted in underFloorSampleCount. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. When those checks pass and the median of the floor they found on a visit lies between 1.5 and 10 cm higher or lower than the check of the scan found it, the camera view draws the samplers and vents of the room shifted up or down by that difference for the visit; the stored positions and this export are not changed. The result of the check after the scan is in scan-alignment.json of each room. When the end of a scan measured the room model lying off the scan's own frame, that file keeps how far as scanFrameOffset (a turn about the vertical axis and a shift on the floor plan, from the scan's frame to the room model; positions taken with the camera lie in the scan's frame), and scanFrameMeasured says how that measurement came out. Read it before trusting positions relative to the room model:
 
 verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
@@ -688,6 +688,69 @@ What the rule of task 91 no longer catches, in the check of a scan only: a shift
 one wall was seen and a quarter or more of what stands in front of that wall lands on it after the shift,
 while two other axes are clean. At scan time a shift is not expected (one session).
 
+Task 125 (the owner, 2026-11-27: "please investigate whether we can do things to minimize the scan again
+message showing up"). His bedroom "Beide" was called serious by build 101: a bed with pillows and two small
+cabinets along the wall that faces 3 degrees, a desk and a sofa along the walls that face 183. Those two
+walls had 31 and 48 percent on them, their misses 0.36 and 0.43 m in front of them in the median and about a
+tenth behind; the other axis had 55 and 86 percent and the floor agreed within 3 cm. A come back a minute
+later in the same room passed. Two changes, and the version of the rule stays 2 again (more lenient only):
+
+- What lies on or in the furniture of the room model, in the check of a fresh scan only. A wall sample that
+  misses its wall, lies more than twice the tolerance from the wall's plane, and lies in the box of a piece of
+  furniture of the room model (grown by the tolerance to the sides and below, and by 30 cm over its top) is
+  left out when that wall direction is judged (`ScanAlignmentRule.leavesOutWhatLiesOnFurniture`,
+  `ScanAlignmentCheck.FurnitureBox`, `furnitureHeadroomMeters`). Pillows and a headboard over a bed, what
+  stands on a desk, and the inside of a shelf lie in the box, and they counted against the wall behind. In the
+  bedroom the median misses of both failing walls lay inside the boxes of that furniture. The stored counts
+  keep these samples, as before, and the overall share and median count them too; a direction that fails on
+  its stored counts and passes without them is marked `isCluttered`, so the file reads as the check judged it.
+  Every position check, the check after a correction, and the settle check of a strong come back correction
+  keep build-2's behaviour exactly: they never leave such samples out, so they compare with the stored counts
+  of the scan the way they always did. (Review of task 125: leaving them out there too would have let a come
+  back shifted 25 cm toward a bed pass, `ScanThingsOnFurnitureTests`.)
+- Both walls of one axis that fail. Rule A of task 91 took that for a shift. A shift along an axis puts the
+  surface of one of its two walls behind that wall, or leaves nothing on it (the quarter rule), while
+  furniture along both walls puts the misses of both in front. So in the check of a scan both walls of an
+  axis that fail are excused when each keeps a quarter on it and at most a quarter of its misses lie behind it
+  (`WallReading.failsLikeAWallWithThingsInFront`, `largestShareBehindOfAClutteredWall`), and only when
+  (review of task 125) it is the only such pair, a clean wall stands on the other axis (at least 60 degrees
+  from the pair's, with a tenth of the wall samples, so a bay or the side of a chimney breast is no guard),
+  and the samples on the walls show no turn: the walls of the pair and their guards, each wall
+  fitted by itself and weighted together by their samples, lean against their walls by more than 2 degrees
+  (`turnShows`, `TurnFit`): a turned room model. Weighted together, one wall with books on it can't hide the
+  turn of the others, and the walls of the pair, which often agree over too short a stretch to show a lean,
+  leave it to the guards. A turn about a place in the
+  room with the two walls of the pair seen on opposite sides of it puts the misses of both in front, and only
+  that lean tells it from furniture (`ScanAxisExcuseTests`). The pair then holds its axis for rule B. The
+  position check keeps the rule of tasks 38 and 43.
+- Stored files (review 2 of task 125). A file keeps no samples, so neither the lean nor the furniture that the
+  check left out can be read again, and its counts hold the misses on furniture in front. So the check of a scan
+  writes what it read and decided with each direction: `turnDegrees`, and `excusedWithTheWallOpposite` (true for
+  a pair it excused, false for a pair of that shape it refused). A pair read back from a file is excused only
+  where the file says true. A file without the mark (every file written before) never gets the axis excuse, so
+  the bedroom's file of build 101 stays as it was; a fresh scan of that shape is small. The fields are optional,
+  so older builds read the file as before.
+- The line under More counts sides when walls of more than one side couldn't be read well ("Walls on two sides
+  couldn't be read well", `ScanRules.clutteredWallsNote`; a side can be more than one wall). The message for a
+  serious finding says what Scan Again does: the new scan takes this one's place once it's saved, the old
+  "If a new scan is cancelled or fails, this one comes back", and a room with things already placed offers
+  Scan as New Room, so what was placed before stays in the old room (the vents tapped during this scan go
+  with the new one).
+
+The logged checks of builds 88 to 101, as made-up rooms with the same numbers per direction
+(`FurnishedRoomScanTests`):
+
+| Check | Build 101 | Task 125 |
+|---|---|---|
+| Build 91, 2026-11-23 01:46 | serious | serious (124 has 0.12 on it) |
+| Build 91, 2026-11-23 01:47 | small | small |
+| Developer copy, 2026-11-24 17:36 | small | small |
+| Developer copy, 2026-11-25 01:27 | serious | serious (79 has half its misses 1.9 m behind it, its opposite unseen) |
+| Developer copy, 2026-11-25 01:44 | small | small |
+| 2026-11-26 21:37 and 2026-11-27 20:08 ("Tester") | small | small |
+| 2026-11-27 20:10 ("Beide") | serious | old file: unchanged (serious); fresh scan of that shape: small (3 and 183 cluttered) |
+| The 6 that passed (2026-11-19, 2026-11-20, 2026-11-24 twice, 2026-11-25 twice) | aligned | aligned |
+
 Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
 says so). A finding is small only when the walls pass. Small findings: one cluttered wall
 direction, a wall direction that was hardly seen, a floor that was found at another height
@@ -732,6 +795,8 @@ It cannot see:
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
 | A shift under 10 cm sideways or under 5 cm in height | The tolerances |
+| In the check of a scan (task 125): a turn of 2 degrees or less about a place in the room where the two walls of one axis were seen only on opposite sides of that place, each with a quarter on it, while the other axis has a clean wall | Both walls then have their misses in front and are excused as cluttered. The lean of the walls tells a larger turn apart. 2 degrees moves a point 3 m from the turn by the tolerance |
+| In the check of a scan with a room model that is off (task 125): the part of a wall within 30 cm over a piece of furniture of the room model, more than twice the tolerance in front of the wall, when the room model's offset put it inside that furniture's box | It is left out with the pillows and what stands on the furniture when that wall is judged. The rest of the wall and the overall share still show it |
 | A turn of less than about 3 degrees about the user in a room of 8 by 6 m | More than half of the samples of every wall stay within 10 cm. At 4 m from the user that is an error of 20 cm |
 | Slow drift while the iPad reports that all is well | Nothing starts a check |
 
