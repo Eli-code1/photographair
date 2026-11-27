@@ -206,7 +206,7 @@ public struct FrameAlignmentRecord: Codable, Hashable, Sendable {
     /// Review m2 of task 118: the record for what is placed after a check, given the visit's record before it. A kept
     /// correction from an earlier check stays the record while it is in force (a later check that finds the frame within
     /// 2 cm doesn't make the frame uncorrected), with what the later check found in its reason.
-    static func forTheVisit(_ new: FrameAlignmentRecord, previous: FrameAlignmentRecord?, correctionInForce: Bool) -> FrameAlignmentRecord {
+    public static func forTheVisit(_ new: FrameAlignmentRecord, previous: FrameAlignmentRecord?, correctionInForce: Bool) -> FrameAlignmentRecord {
         guard new.correction == .none, correctionInForce, var kept = previous, kept.correction == .appliedAndKept else { return new }
         let earlier = (kept.reason ?? "kept").components(separatedBy: "; a later check: ").first ?? "kept"
         kept.reason = earlier + "; a later check: " + (new.reason ?? "none")
