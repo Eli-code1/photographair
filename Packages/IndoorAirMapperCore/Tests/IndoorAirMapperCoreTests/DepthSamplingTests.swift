@@ -200,10 +200,7 @@ final class DepthSamplingTests: XCTestCase {
     }
 
     func testTheResultSaysWhereItsSamplesCameFrom() {
-        // Task 125: without the furniture, whose table stands where these samples lie: a sample
-        // that misses its wall in the box of furniture counts as furniture.
-        var model = DemoClassroom.make(now: Date(timeIntervalSince1970: 1_790_000_000)).geometry
-        model.objects = []
+        let model = DemoClassroom.make(now: Date(timeIntervalSince1970: 1_790_000_000)).geometry
         let live = (0..<10).map { ScanAlignmentSample(position: SIMD3(Float($0) * 0.1, 1, 0), normal: SIMD3(1, 0, 0), source: .depth) }
         let stale = (0..<3).map { ScanAlignmentSample(position: SIMD3(Float($0) * 0.1, 1, 0), normal: SIMD3(1, 0, 0), source: .anchor) }
         let result = ScanAlignmentCheck.evaluate(samples: live + stale, geometry: model)
