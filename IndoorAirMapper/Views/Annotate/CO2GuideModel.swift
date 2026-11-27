@@ -742,7 +742,7 @@ final class CO2GuideModel {
     /// For the flight recorder only.
     /// Task 122: with the top's kind and how high its spot is over the floor, so a marked spot on a tall cabinet shows.
     static func facts(_ target: MonitorPlacementTarget, geometry: RoomGeometry? = nil) -> String {
-        let kind = target.objectID.flatMap { id in geometry?.objects.first { $0.id == id } }.map { MonitorPlacementCheck.seatCategory(of: $0) } ?? "none"
+        let kind = target.objectID.flatMap { id in geometry?.objects.first { $0.id == id } }.map(\.category) ?? "none"
         let high = geometry?.floorY.map { String(format: "%.2f", target.position.y - $0) } ?? "none"
         return "on=\(target.isOnTheFloor ? "floor" : (target.isMarkedSpot ? "markedTop" : "patch")) room=\(String(format: "%.3f", target.roomMeters)) "
             + "area=\(String(format: "%.2f", target.areaSquareMeters)) top=\(kind) aboveFloor=\(high)"
