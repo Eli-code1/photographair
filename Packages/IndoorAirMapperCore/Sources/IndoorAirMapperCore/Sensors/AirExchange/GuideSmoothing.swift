@@ -127,7 +127,7 @@ public struct GuideGoodSpotLine: Equatable, Sendable {
     /// True when the line should be said now.
     public mutating func update(onGreen: Bool, now: Double) -> Bool {
         defer { wasOnGreen = onGreen }
-        guard onGreen, !wasOnGreen, saidAt == nil else { return false }
+        guard onGreen, !wasOnGreen, saidAt.map({ now - $0 >= Self.minimumSeconds - 1e-9 }) ?? true else { return false }
         saidAt = now
         return true
     }

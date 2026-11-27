@@ -102,9 +102,11 @@ public struct GuideChevronTrail: Equatable, Sendable {
 
     /// The drawn start after `elapsed` seconds, following `target` from `shown` at most `startFollowMetersPerSecond`
     /// (back toward the person at once: a new way, or a step back).
+    /// Review m1 of task 119: back toward the person at the same glide (at once popped whole chevrons in near the feet).
     public static func followedStart(shown: Float?, target: Float, elapsed: TimeInterval) -> Float {
-        guard let shown, shown.isFinite, target.isFinite, target > shown, elapsed.isFinite, elapsed >= 0 else { return target }
-        return min(target, shown + startFollowMetersPerSecond * Float(elapsed))
+        guard let shown, shown.isFinite, target.isFinite, elapsed.isFinite, elapsed >= 0 else { return target }
+        let step = startFollowMetersPerSecond * Float(elapsed)
+        return target > shown ? min(target, shown + step) : max(target, shown - step)
     }
 }
 
@@ -171,8 +173,10 @@ public struct GuideStrip: Equatable, Sendable {
         guard !isPlaced else { return hidden(.placed) }
         guard let total = routeMeters, total.isFinite, total > 0 else { return hidden(.noRoute) }
         let start = GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: total)
-        // Task 119: hidden only once not one whole chevron is left ahead (build 100 kept a sliver of one).
-        guard total - start >= GuideChevronTrail.lengthMeters else {
+        // Task 119: hidden only once not one whole chevron is left ahead (build 100 kept a sliver of one). Review S3:
+        // once hidden there, shown again only `showAgainMeters` back, so it doesn't flicker as the iPad moves a little.
+        let needed = GuideChevronTrail.lengthMeters + (last?.hiddenBecause == .reachedTheEnd ? showAgainMeters : 0)
+        guard total - start >= needed - 1e-5 else {
             var made = hidden(.reachedTheEnd)
             made.startMeters = start
             made.endMeters = total
@@ -206,6 +210,8 @@ public struct GuideStripLog: Equatable, Sendable {
     public static let quietSeconds: TimeInterval = 1
     private var last: GuideStrip?
     private var lastAt: TimeInterval = -.infinity
+    /// The reason written before the last one.
+    private var before: GuideStrip.Hidden??
 
     public init() {}
 
@@ -215,11 +221,19 @@ public struct GuideStripLog: Equatable, Sendable {
             lastAt = now
             return strip.line
         }
+        // Review S3 of task 119: a flip back to the reason it just left is written at most once a second (still at once
+        // for placed, no spot and no route).
+        let firm: Set<GuideStrip.Hidden> = [.placed, .noSpot, .noRoute]
+        if last.hiddenBecause != strip.hiddenBecause, strip.hiddenBecause == before, now - lastAt < Self.quietSeconds - 1e-9,
+           !(strip.hiddenBecause.map(firm.contains) ?? false) {
+            return nil
+        }
         let changed = last.hiddenBecause != strip.hiddenBecause || abs(last.opacity - strip.opacity) > 1e-3
             || abs(last.faintOpacity - strip.faintOpacity) > 1e-3 || abs(last.routeMeters - strip.routeMeters) > 0.02
         let moved = abs(last.startMeters - strip.startMeters) >= Self.moveMeters || abs(last.endMeters - strip.endMeters) >= Self.moveMeters
             || abs(last.faintEndMeters - strip.faintEndMeters) >= Self.moveMeters
         guard changed || (moved && now - lastAt >= Self.quietSeconds - 1e-9) else { return nil }
+        if last.hiddenBecause != strip.hiddenBecause { before = last.hiddenBecause }
         self.last = strip
         lastAt = now
         return strip.line

@@ -387,7 +387,7 @@ public struct SensorSpotGuide: Sendable {
         let rounded = SensorSpotWay(points: GuideRibbon.rounded(points), chevrons: [])
         let total = rounded.lengthMeters
         let feet = SIMD2(person.x, person.z)
-        var along = rounded.progress(of: person).meters
+        var along = progressMeters.map { min(max($0, 0), total) } ?? rounded.progress(of: person).meters
         let step: Float = 0.1
         let blocks = wallPieces + doorways
         while along < total {

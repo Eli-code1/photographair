@@ -200,7 +200,12 @@ public struct CO2GuideTurnCueTiming: Equatable, Sendable {
                 changedAt = now
                 return nil
             }
-            guard cue.kind == current.kind || canChange else { return current }
+            // Review m5 of task 119: held, it keeps its kind but follows the iPad's turn.
+            guard cue.kind == current.kind || canChange else {
+                let followed = CO2GuideTurnCue.Cue(kind: current.kind, pointer: cue.pointer, behindTurn: cue.behindTurn)
+                shown = followed
+                return followed
+            }
             if cue.kind != current.kind { changedAt = now }
             shown = cue
             return cue

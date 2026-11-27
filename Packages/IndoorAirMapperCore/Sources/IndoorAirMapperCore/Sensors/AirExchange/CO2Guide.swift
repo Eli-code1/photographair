@@ -288,8 +288,20 @@ public enum SensorGhost {
 
     /// Task 119 (audit M2): where the sensor is drawn for a place on a surface: on the drawn green it stands on it. The
     /// camera screen and the harness both use this.
+    /// Review M1 of task 119: on the green it stands on the green's own height (where its fill and dashed edge are
+    /// drawn), not on the aim's reading, which wanders a centimetre or two round it; seen from above it stays at the aim.
     public static func standingPoint(_ position: SIMD3<Float>, spots: MonitorPlacementSpots) -> SIMD3<Float> {
-        position + SIMD3(0, standLiftMeters(onDrawnGreen: isOnDrawnGreen(position, in: spots)), 0)
+        guard let level = drawnGreenLevel(under: position, in: spots) else {
+            return position + SIMD3(0, standLiftMeters(onDrawnGreen: false), 0)
+        }
+        return SIMD3(position.x, level + standLiftMeters(onDrawnGreen: true), position.z)
+    }
+
+    /// Review M1 of task 119: the height of the drawn green (a patch's rectangle or the marked spot) under `point`, the
+    /// one nearest its height; nil off the green.
+    static func drawnGreenLevel(under point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Float? {
+        let rectangles = spots.patches.flatMap(\.rectangles) + (spots.fallback.map { [$0.rectangle] } ?? [])
+        return rectangles.filter { $0.contains(point) }.map { $0.transform.position.y }.min { abs($0 - point.y) < abs($1 - point.y) }
     }
 
     /// Task 119: the point lies on drawn green (a patch or the marked spot), seen from above, at its height.
