@@ -99,6 +99,18 @@ final class StrongCorrectionSecondReviewTests: XCTestCase {
                       found.recordLine)
     }
 
+    /// The rule itself: 40 or more samples well behind a fitted wall leave its axis unheld, whatever lay behind before.
+    func testSamplesBehindTheFittedWallLeaveItsAxisUnheld() {
+        var transform = matrix_identity_float4x4
+        transform.columns.3 = SIMD4(-0.10, 0, 0, 1)
+        var correction = FrameCorrection(transform: transform, yawDegrees: 0, shift: SIMD3(-0.10, 0, 0), matchedWallSamples: 245,
+                                         residualMeters: 0.008, shareWithinResidualLimit: 0.9, wallSamplesPerDirection: [145, 100])
+        correction.facingSupport = [FacingSupport(degrees: 180, samples: 145, behindBefore: 145, behindAfter: 45),
+                                    FacingSupport(degrees: 270, samples: 100, behindBefore: 0, behindAfter: 0)]
+        let lacks = ComeBackCorrection.oneSidedAxes(of: correction).map(\.line)
+        XCTAssertTrue(lacks.contains { $0.contains("45 samples lie more than 5 cm behind the wall facing 180 after the fit") }, "\(lacks)")
+    }
+
     /// A real offset moves a wall as a whole: every sample of it behind its place. That still holds the axis.
     func testAWallSeenWhollyBehindItsPlaceStillHoldsTheAxis() throws {
         var noise = Noise(state: 55)
