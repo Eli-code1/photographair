@@ -45,6 +45,11 @@ struct VentHighlightOverlay: View {
                     .accessibilityIdentifier("ventHighlight.\(highlight.candidateID.uuidString)")
                 if style == .scan, let onDismiss {
                     badge(for: highlight, onDismiss: onDismiss)
+                        // Task 121: after its outline in the accessibility order. On iOS 27 the outline's box answered
+                        // for the badge's middle (by position the badge, on the outline's top corner, came first), so UI
+                        // tests tapped the badge near the corner of its frame, outside the round area that takes taps,
+                        // and since task 115 that tap reaches the camera view underneath.
+                        .accessibilitySortPriority(-1)
                 }
                 if highlight.isMarked, style == .annotation {
                     Text(VentHighlightPlanner.markedLabel)
