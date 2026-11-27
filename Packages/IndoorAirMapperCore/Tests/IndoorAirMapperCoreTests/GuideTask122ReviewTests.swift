@@ -174,6 +174,29 @@ final class GuideTask122ReviewTests: XCTestCase {
         }
     }
 
+    // MARK: - A spot reached only by the narrow way
+
+    func testASpotReachedOnlyThroughANarrowGapIsLedToNotStoppedShortOf() throws {
+        // A cabinet against the north wall, the spot near its west end, and a bed 40 cm in front of it: only the
+        // narrow way (`tightFurnitureClearanceMeters`) gets within reach of the spot.
+        var surfaces: [RoomSurface] = []
+        for (a, b) in [(SIMD2<Float>(0, 0), SIMD2<Float>(4, 0)), (SIMD2(4, 0), SIMD2(4, 4)), (SIMD2(4, 4), SIMD2(0, 4)), (SIMD2(0, 4), SIMD2(0, 0))] {
+            surfaces.append(try wall(from: a, to: b))
+        }
+        var matrix = simd_float4x4(simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(1, 0, 0)))
+        matrix.columns.3 = SIMD4<Float>(2, 0, 2, 1)
+        surfaces.append(RoomSurface(kind: .floor, transform: try SpatialTransform(validating: matrix), dimensions: CodableVector3(x: 4, y: 4, z: 0)))
+        let cabinet = try box("storage", x: 0.5, z: 0.25, width: 1.0, depth: 0.5, height: 0.75)
+        let bed = try box("bed", x: 1.25, z: 1.95, width: 2.5, depth: 2.1, height: 0.6)
+        let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [cabinet, bed], capturedAt: date)
+        let spot = SIMD3<Float>(0.3, 0.75, 0.25)
+        let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: spot, targetObjectID: cabinet.id))
+        let way = try XCTUnwrap(guide.way(from: SIMD3(3.5, 1.3, 0.4)))
+        let end = try XCTUnwrap(way.points.last)
+        XCTAssertLessThanOrEqual(simd_distance(SIMD2(end.x, end.z), SIMD2(spot.x, spot.z)), SensorSpotGuideConstants.reachMeters + 1e-3,
+                                 "on into the narrow gap to the spot, not stopped a metre short: \(way.points)")
+    }
+
     // MARK: - 7. The sensor is drawn over the green
 
     func testTheSensorIsDrawnAfterTheGreenWhichWritesNoDepth() {

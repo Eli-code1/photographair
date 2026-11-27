@@ -293,8 +293,14 @@ public struct SensorSpotGuide: Sendable {
         guard SpatialMath.isFinite(person) else { return nil }
         let feet = SIMD2(person.x, person.z)
         guard !isReached(feet) else { return nil }
-        for clearance in [SensorSpotGuideConstants.furnitureClearanceMeters, SensorSpotGuideConstants.tightFurnitureClearanceMeters] {
-            if let way = way(from: feet, clearance: clearance) { return way }
+        // Task 122 (the owner's living room, build 101 replayed): within arm's reach first, the narrow way too, and only
+        // then twice as far. Trying twice as far at the wide way first ended the route over a metre short of a cabinet
+        // in a corner that only the narrow way reaches.
+        let reach = SensorSpotGuideConstants.reachMeters
+        for range in [reach, 2 * reach] {
+            for clearance in [SensorSpotGuideConstants.furnitureClearanceMeters, SensorSpotGuideConstants.tightFurnitureClearanceMeters] {
+                if let way = way(from: feet, clearance: clearance, reach: range) { return way }
+            }
         }
         return straightLine(from: feet)
     }
@@ -318,8 +324,7 @@ public struct SensorSpotGuide: Sendable {
         return SensorSpotWay(points: points, chevrons: chevrons(along: points), isStraightLine: true)
     }
 
-    private func way(from feet: SIMD2<Float>, clearance: Float) -> SensorSpotWay? {
-        let reach = SensorSpotGuideConstants.reachMeters
+    private func way(from feet: SIMD2<Float>, clearance: Float, reach: Float) -> SensorSpotWay? {
         // Outside the room: from just inside its nearest door. Inside a furniture box or by a wall: on from the
         // nearest free floor.
         var first = feet
@@ -329,7 +334,7 @@ public struct SensorSpotGuide: Sendable {
             fromADoor = true
         }
         guard let start = nearestFreeCell(to: first, clearance: clearance) else { return nil }
-        guard let cells = search(from: start, clearance: clearance, reach: reach) ?? search(from: start, clearance: clearance, reach: reach * 2) else { return nil }
+        guard let cells = search(from: start, clearance: clearance, reach: reach) else { return nil }
         // Task 116: the way starts at the person's feet, also beside a wall or a table (build 99 started at the nearest
         // free floor up to a metre away, so the person stood off the way and it was made again every second).
         var path = (fromADoor ? [] : [feet]) + cells.map(center)
