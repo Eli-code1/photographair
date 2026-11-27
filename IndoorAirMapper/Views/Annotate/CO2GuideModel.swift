@@ -54,8 +54,40 @@ final class CO2GuideModel {
     /// Task 116: the length of the way with its corners rounded, as the strip is drawn along it.
     @ObservationIgnored private var stripPathMeters: Float = 0
     /// Review S2 of task 116: the way with its corners rounded, as the strip is drawn; the person's progress is
-    /// measured on it.
+    /// measured on it. Task 119: with the step on to the table's edge.
     @ObservationIgnored private var roundedWay: SensorSpotWay?
+    /// Task 119: the points the strip is drawn along: the way, then a straight step on to just before the spot's table
+    /// (`SensorSpotGuide.stripPoints`), so the arrows reach the table.
+    @ObservationIgnored private(set) var stripPoints: [SIMD3<Float>]?
+    /// Task 119: what the strip draws now (`GuideStrip`), the same for the camera screen, the big arrow and the
+    /// recorder; never changed by the phase.
+    @ObservationIgnored private(set) var strip = GuideStrip.hidden
+    /// Task 119 (audit S1): where the route ends, where to stand to reach the spot, while the strip goes on past it.
+    var standHere: SIMD3<Float>? {
+        guard let way, let stripPoints, stripPoints.count > way.points.count, strip.hiddenBecause == nil else { return nil }
+        return way.points.last
+    }
+    /// Second review M1 of task 119: how far the person is from where to stand, seen from above.
+    var personToStandMeters: Float? {
+        guard let standHere, let lastPerson else { return nil }
+        return simd_distance(SIMD2(standHere.x, standHere.z), SIMD2(lastPerson.x, lastPerson.z))
+    }
+    /// Review S2 of task 119: how far along the drawn way the route ends (where to stand); the last step past it is
+    /// drawn over real things. Nil without a step on to the table.
+    var standHereMeters: Float? {
+        guard let way, let stripPoints, stripPoints.count > way.points.count, let end = way.points.last, let roundedWay else { return nil }
+        return roundedWay.progress(of: end).meters
+    }
+    /// Task 119 (audit S4): the strip of the last route stays drawn while the new one is looked for (another spot, a
+    /// new target), and the first search replaces it.
+    @ObservationIgnored private var stripIsFromTheLastRoute = false
+    /// Task 119 (audit S2): the floor readings where the strip is in view, and which point ahead is read next.
+    @ObservationIgnored private var floorReadings = GuideFloorReadings()
+    @ObservationIgnored private var floorReadIndex = 0
+    /// Task 119 (audit S7): the sensor stands where the aim meets a surface, so the aim marker steps back to a small dot.
+    private(set) var sensorStandsAtTheAim = false
+    /// Task 119 (audit m9, review m6): VoiceOver hears "Good spot" each time the aim lands on the green again, paced.
+    @ObservationIgnored private var goodLine = GuideGoodSpotLine()
     /// Review S7 of task 116: how far along the rounded way the faint copy of the strip is drawn, the part in the
     /// person's own space (up to the next wall or doorway).
     @ObservationIgnored private(set) var ownSpaceEndMeters: Float = 0
@@ -118,7 +150,9 @@ final class CO2GuideModel {
     /// "Finding the best spot" while the green under the target isn't drawn yet.
     var hint: String { message.texts[0] }
     var hintKind: MessageKind { message.kind }
-    private var message: AppMessage { CO2GuidePhase.message(for: stage, target: target, greenIsShown: greenIsShownUnderTheTarget) }
+    private var message: AppMessage {
+        CO2GuidePhase.message(for: stage, target: target, greenIsShown: greenIsShownUnderTheTarget, isPlaced: isPlaced)
+    }
     /// Review m2 and m5: the green under the target is drawn (always without live tops, and for the floor's spot).
     /// Task 116: with room for the whole sensor on it (`MonitorPlacementTarget.footing`).
     var greenIsShownUnderTheTarget: Bool {
@@ -126,12 +160,8 @@ final class CO2GuideModel {
         return MonitorPlacementTarget.footing(of: target, in: spots) != nil
     }
     /// Task 116: where the strip starts along the rounded way: just ahead of the feet, and always on to its end
-    /// (`GuideRibbon.startMeters`).
-    /// Second review m3: through the package's tested `GuideRibbon.stripStartMeters`, on the rounded way.
-    var stripStartMeters: Float {
-        guard let way, let lastPerson else { return GuideRibbon.startMeters(progressMeters: progressMeters, totalMeters: stripPathMeters) }
-        return GuideRibbon.stripStartMeters(of: lastPerson, along: way.points)
-    }
+    /// (`GuideRibbon.startMeters`). Task 119: from the strip's state (`GuideStrip`).
+    var stripStartMeters: Float { strip.startMeters }
     /// Another Spot shows only when it would go to another spot (review m4).
     var showsAnotherSpot: Bool { targeting.canGoToAnotherSpot && !isPlaced }
     /// Up close to any spot the aim marker judges the aim; far away the person follows the arrows. Always in a room
@@ -224,9 +254,8 @@ final class CO2GuideModel {
         let kept = keepingTheWay ? way : nil
         if kept == nil {
             way = nil
-            roundedWay = nil
-            stripPathMeters = 0
-            wayRevision += 1
+            // Audit S4: the last route's strip stays until the new one is found, then fades out as it fades in.
+            stripIsFromTheLastRoute = stripPoints != nil
         }
         waySearch = SensorSpotWaySearch()
         hasLoggedNoWay = false
@@ -242,6 +271,10 @@ final class CO2GuideModel {
             guard let self, !Task.isCancelled else { return }
             self.guide = made
             self.guideTask = nil
+            // Task 119: a kept way's step on to the table, on the new plan.
+            if let kept, self.way == kept { self.setStripPoints(for: kept, guide: made) }
+            // No floor plan: no route will come, so the last one's strip goes.
+            if made == nil, self.stripIsFromTheLastRoute { self.dropTheLastRoutesStrip() }
             if let kept, self.way == kept, replanning || !(made?.isOpen(kept) ?? false) {
                 self.wayIsOpen = false
                 if !replanning { AppLog.record("sensor", "co2 guide path blocked on the new floor plan") }
@@ -276,8 +309,11 @@ final class CO2GuideModel {
             AppLog.record("sensor", "co2 guide phase \(before.rawValue) to \(newStage.rawValue) distance=\(String(format: "%.2f", distance))")
             if newStage == .onGreen { PlacementFeel.shared.light() }
         }
+        // Review m6 of task 119: "Good spot" each time the green is reached again, at most once every few seconds.
+        if goodLine.update(onGreen: stage == .onGreen, now: now) { announceGoodSpot() }
         giveUpASpotWithNoRoom(camera: camera, now: now)
         updateWay(person: person, now: now)
+        updateStrip()
         // Review S6 of task 116: the big arrow first, so the small one stays silent while it shows.
         updateTurnCue(camera: camera, person: person, now: now)
         updateArrow(camera: camera, person: person)
@@ -292,9 +328,10 @@ final class CO2GuideModel {
             if turnCue != nil { turnCue = nil }
             return
         }
-        let strip = way.flatMap { way in
-            GuideRibbon.drawing(along: way.points, fromMeters: stripStartMeters, floorY: stripFloorY)?.middleLine
-        } ?? []
+        // Task 119: the strip as drawn, from its start on to the table's edge.
+        let line = strip.hiddenBecause == nil ? stripPoints.flatMap { points in
+            GuideRibbon.drawing(along: points, fromMeters: strip.startMeters, toMeters: strip.endMeters, floorY: stripFloorY)?.middleLine
+        } ?? [] : []
         var bottom = CO2GuideTurnCue.bottomInsetPoints
         if let panelTopPoints, panelTopPoints.isFinite, panelTopPoints > 0 {
             bottom = max(bottom, camera.viewportSize.y - panelTopPoints + CO2GuideTurnCue.diameterPoints / 2 + CO2GuideTurnCue.lineHeightPoints + 12)
@@ -303,10 +340,22 @@ final class CO2GuideModel {
         // keeps the turn last shown until it is well past straight behind.
         let behindAWall = guide.map { !$0.hasClearView(from: person) } ?? false
         // Second review S1: a part of the strip behind a wall of the scan isn't in view.
-        let made = CO2GuideTurnCue.cue(camera: camera, strip: strip, spot: spotOnTheTop, isClose: stage != .far,
+        // Task 119: to the arrows while enough of them are drawn, else to the spot; the phase doesn't decide it, so it
+        // doesn't flip with the phase near the green.
+        // Task 119 (audit S10): what lies under the hint card or under Done isn't in view.
+        let coveredBottom = panelTopPoints.map { max(camera.viewportSize.y - $0, 0) } ?? CO2GuideConstants.panelClearancePoints
+        let made = CO2GuideTurnCue.cue(camera: camera, strip: line, spot: spotOnTheTop,
+                                       isClose: CO2GuideTurnCue.leadsToTheSpot(stripMeters: strip.drawnMeters),
                                        spotIsBehindAWall: behindAWall, lastBehindTurn: turnCue?.behindTurn,
-                                       stripIsInSight: { [guide] point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom)
-        let rounded = turnCueTiming.update(made, now: now).map { cue in
+                                       stripIsInSight: { [guide] point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom,
+                                       coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom)
+        // Second review m1: during the hold the cue is worked out for the held kind, so its words and direction agree.
+        let rounded = turnCueTiming.update(made, now: now, heldKind: { [guide, spotOnTheTop, turnCue] kind in
+            CO2GuideTurnCue.cue(camera: camera, strip: line, spot: spotOnTheTop, isClose: false, spotIsBehindAWall: behindAWall,
+                                lastBehindTurn: turnCue?.behindTurn,
+                                stripIsInSight: { point in guide?.isInSight(point, from: person) ?? true }, bottomInset: bottom,
+                                coveredTopPoints: CO2GuideConstants.topClearancePoints, coveredBottomPoints: coveredBottom, kind: kind)
+        }).map { cue in
             CO2GuideTurnCue.Cue(kind: cue.kind, pointer: EdgePointer.Pointer(position: cue.pointer.position.rounded(.toNearestOrEven),
                                                                              angle: (cue.pointer.angle / 0.05).rounded() * 0.05, side: cue.pointer.side),
                                 behindTurn: cue.behindTurn)
@@ -323,8 +372,10 @@ final class CO2GuideModel {
     private func updateWay(person: SIMD3<Float>, now: TimeInterval) {
         guard let guide else { return }
         // Review S2: on the rounded way the strip is drawn along. Review S7: the faint strip's own space.
-        if let roundedWay { progressMeters = roundedWay.progress(of: person).meters }
-        if let way { ownSpaceEndMeters = guide.ownSpaceMeters(along: way.points, from: person) }
+        // Audit m10: near where the person was on it, so a way that loops near itself doesn't make the start jump.
+        if let roundedWay, !stripIsFromTheLastRoute { progressMeters = roundedWay.progress(of: person, near: progressMeters).meters }
+        // Review m2 of task 119: from the person's place on the way as kept here (near where they were).
+        if let stripPoints { ownSpaceEndMeters = guide.ownSpaceMeters(along: stripPoints, from: person, progressMeters: progressMeters) }
         // Task 116: only once the person has left the way (`CO2GuideConstants.routeLeaveMeters`) or it is blocked.
         guard waySearch.shouldSearch(person: person, way: way, wayIsOpen: wayIsOpen, now: now) else { return }
         waySearch.started(from: person, at: now)
@@ -338,14 +389,16 @@ final class CO2GuideModel {
             // Review m2: only while the person is still near it.
             let made = SensorSpotWaySearch.kept(found, old: self.wayIsOpen ? self.way : nil, person: self.lastPerson ?? person)
             // Review 2, S4: the same way again changes nothing drawn and says nothing.
-            if made == self.way { return }
+            if made == self.way {
+                if self.stripIsFromTheLastRoute { self.dropTheLastRoutesStrip() }
+                return
+            }
             self.way = made
             self.wayIsOpen = true
-            self.roundedWay = made.map { SensorSpotWay(points: GuideRibbon.rounded($0.points), chevrons: []) }
-            self.stripPathMeters = self.roundedWay?.lengthMeters ?? 0
-            self.wayRevision += 1
+            self.setStripPoints(for: made, guide: guide)
             self.progressMeters = self.roundedWay.map { $0.progress(of: self.lastPerson ?? person).meters } ?? 0
-            self.ownSpaceEndMeters = made.map { guide.ownSpaceMeters(along: $0.points, from: self.lastPerson ?? person) } ?? 0
+            self.ownSpaceEndMeters = self.stripPoints.map { guide.ownSpaceMeters(along: $0, from: self.lastPerson ?? person) } ?? 0
+            self.updateStrip()
             if let made {
                 self.hasLoggedNoWay = false
                 AppLog.record("sensor", "co2 guide path made length=\(String(format: "%.2f", made.lengthMeters)) corners=\(max(made.points.count - 2, 0)) fromADoor=\(made.startsAtADoor)")
@@ -356,30 +409,67 @@ final class CO2GuideModel {
         }
     }
 
+    /// Task 119: the strip's points for a way (with the step on to the table's edge), and the rounded way the person's
+    /// progress is measured on.
+    private func setStripPoints(for made: SensorSpotWay?, guide: SensorSpotGuide?) {
+        let points = made.map { way in guide?.stripPoints(for: way) ?? way.points }
+        let wasTheLastRoutes = stripIsFromTheLastRoute
+        stripIsFromTheLastRoute = false
+        guard points != stripPoints || wasTheLastRoutes else { return }
+        stripPoints = points
+        roundedWay = points.map { SensorSpotWay(points: GuideRibbon.rounded($0), chevrons: []) }
+        stripPathMeters = roundedWay?.lengthMeters ?? 0
+        wayRevision += 1
+    }
+
+    /// Audit S4: the new search found nothing (or there is no floor plan): the last route's strip goes.
+    private func dropTheLastRoutesStrip() {
+        setStripPoints(for: nil, guide: nil)
+        progressMeters = 0
+        ownSpaceEndMeters = 0
+        updateStrip()
+    }
+
+    /// Task 119: what the strip draws now, from the person's place on it; the phase changes nothing.
+    private func updateStrip() {
+        // Review S3: with the last look's state, for the hysteresis at the strip's end.
+        strip = GuideStrip.state(routeMeters: stripPoints == nil ? nil : stripPathMeters, progressMeters: progressMeters,
+                                 ownSpaceEndMeters: ownSpaceEndMeters, stage: stage, hasSpot: target != nil, isPlaced: isPlaced, last: strip)
+    }
+
     // MARK: - The real floor (review M1)
 
-    /// A reading straight down from the iPad, at most once a second while the strip is drawn. In the scan's numbers.
+    /// A reading straight down, at most once a second while the strip is drawn, in the scan's numbers. Task 119 (audit
+    /// S2): over a point of the strip ahead (0.6, 1.0 and 1.4 m past its start in turn), where the camera sees the floor,
+    /// not under the iPad, from the iPad's height.
+    static let floorReadAheadMeters: [Float] = [0.6, 1.0, 1.4]
     func wantsLiveFloor(now: TimeInterval) -> SIMD3<Float>? {
-        guard guide != nil, way != nil, !isPlaced, let lastPerson, now - liveFloorReadAt >= 1 else { return nil }
+        guard guide != nil, let roundedWay, strip.hiddenBecause == nil, !isPlaced, let lastPerson, now - liveFloorReadAt >= 1 else { return nil }
         liveFloorReadAt = now
-        return lastPerson
+        floorReadIndex = (floorReadIndex + 1) % Self.floorReadAheadMeters.count
+        let along = min(strip.startMeters + Self.floorReadAheadMeters[floorReadIndex], strip.endMeters)
+        let point = roundedWay.lookAhead(from: roundedWay.points[0], meters: along)
+        return SIMD3(point.x, lastPerson.y, point.z)
     }
 
     func liveFloor(_ hit: RaycastHit?) {
         guard let hit, let normal = hit.normal, normal.y > 0.9 else { return }
-        // Review 2, m2: a reading on a bed or a desk keeps the last good one.
-        if let guide { liveFloorY = GuideFloor.kept(reading: hit.position.y, last: liveFloorY, modelFloorY: guide.floorY, scan: scanFloor) }
+        // Review 2, m2: a reading on a bed or a desk keeps the last good one. Task 119 (audit S2): the middle of the last
+        // few readings that agree with the scan's floor within 2 cm.
+        if let guide, let floor = floorReadings.add(hit.position.y, modelFloorY: guide.floorY, scan: scanFloor) { liveFloorY = floor }
         updateStripFloor()
     }
 
-    /// The strip is drawn again only when its floor moves by a centimetre or more.
+    /// The strip's floor, when it moves by 2 mm or more. Task 119 (audit S2): the camera screen glides the strip to it
+    /// instead of making it again; logged when it moves a centimetre.
     private func updateStripFloor() {
         guard let guide else { return }
         let floor = GuideFloor.y(modelFloorY: guide.floorY, scan: scanFloor, liveFloorY: liveFloorY)
-        guard stripFloorY.map({ abs($0 - floor) >= 0.01 }) ?? true else { return }
-        AppLog.record("sensor", "co2 guide floor dy=\(String(format: "%.3f", floor - guide.floorY)) live=\(liveFloorY.map { abs($0 - floor) < 1e-6 } ?? false)")
+        guard stripFloorY.map({ abs($0 - floor) >= 0.002 }) ?? true else { return }
+        if stripFloorY.map({ abs($0 - floor) >= 0.01 }) ?? true {
+            AppLog.record("sensor", "co2 guide floor dy=\(String(format: "%.3f", floor - guide.floorY)) live=\(liveFloorY.map { abs($0 - floor) < 1e-6 } ?? false)")
+        }
         stripFloorY = floor
-        wayRevision += 1
     }
 
     private func updateArrow(camera: ViewCamera, person: SIMD3<Float>) {
@@ -420,6 +510,13 @@ final class CO2GuideModel {
         }
     }
 
+    /// Task 119 (audit m9): "Good spot" once when the aim lands on the green, paced as the side lines are, so VoiceOver
+    /// hears what the check mark shows.
+    private func announceGoodSpot() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        UIAccessibility.post(notification: .announcement, argument: SensorSpotText.good)
+    }
+
     /// VoiceOver says the side when it changes, paced as the aim line is. Review S3: a side the pacing holds back
     /// waits and is spoken then, the newest one, and counts as said only once it was.
     private func announce(_ line: String) {
@@ -456,9 +553,17 @@ final class CO2GuideModel {
     /// green. While the aim meets no level surface it stands on the spot to show where to go, and Place Here then
     /// takes the top straight down under the spot (review 2, M1), so it always stores where the ghost stands.
     private func updateGhost(aimedHit: RaycastHit?, person: SIMD3<Float>) {
-        guard let target else { ghost = nil; ghostPlace = .none; return }
+        guard let target else {
+            ghost = nil
+            ghostPlace = .none
+            if sensorStandsAtTheAim { sensorStandsAtTheAim = false }
+            return
+        }
         let levelHit = aimedHit.flatMap { hit in (hit.normal?.y ?? 0) > 0.9 ? hit : nil }
         ghostPlace = SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil)
+        // Audit S7: the sensor at the aim says where it would go, so the aim marker steps back.
+        let atTheAim = ghostPlace == .atTheAim
+        if atTheAim != sensorStandsAtTheAim { sensorStandsAtTheAim = atTheAim }
         switch ghostPlace {
         case .none:
             ghost = nil
@@ -470,7 +575,9 @@ final class CO2GuideModel {
             let fit = SensorGhost.fit(at: judged, in: spots)
             let fits = fit?.fits == true || (target.isMarkedSpot && spots.fallback?.contains(judged) == true)
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: hit.position, to: person), alongX: fit?.alongX ?? target.alongX)
-            ghost = Ghost(position: hit.position, facing: facing, look: fits ? .green : .grey)
+            // Second review m2 of task 119: over a top drawn on its box, the ghost stands where it is judged (on the
+            // box's green), as Place Here stores it there.
+            ghost = Ghost(position: judged, facing: facing, look: fits ? .green : .grey)
         case .atTheSpot:
             let facing = SensorGhost.squareFacing(toward: Self.facing(from: target.position, to: person), alongX: target.alongX)
             // Review m5 of task 108: grey, like the ghost off the green, until the top's green shows.
@@ -585,6 +692,8 @@ final class CO2GuideModel {
         isPlaced = true
         arrow = nil
         turnCue = nil
+        if sensorStandsAtTheAim { sensorStandsAtTheAim = false }
+        updateStrip()
         currentLine = nil
         sideTask?.cancel()
         sideTask = nil

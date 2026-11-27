@@ -76,6 +76,7 @@ struct AnnotateARView: UIViewRepresentable {
         private var renderedSensorZones: MonitorPlacementZones?
         /// Task b96: when the spots' dashed outlines were drawn, so their dashes move on from there.
         private var sensorOutlinesDrawnAt: TimeInterval = 0
+        private var lastZoneFadeAt: TimeInterval?
         /// Task 104, the guide's first version: the chevrons, the pin, the ring and the see-through sensor, under the
         /// marker anchor.
         private let co2GuideRenderer = CO2GuideRenderer()
@@ -324,14 +325,23 @@ struct AnnotateARView: UIViewRepresentable {
                 child.removeFromParent()
             }
             let annotations = model.annotations
-            for sampler in annotations.samplers { markerAnchor.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, showsFacingArrow: true)) }
+            // Task 119 (audit m6): while the CO2 sensor is placed (occlusion is on only then) the samplers and vents are
+            // drawn faint, so they don't compete with the green and the arrows; the vents still show what the green
+            // keeps away from.
+            let faintWhilePlacing: Float? = isOcclusionOn ? 0.35 : nil
+            for sampler in annotations.samplers {
+                let marker = AnnotationMarkerFactory.samplerMarker(for: sampler, showsFacingArrow: true)
+                if let faintWhilePlacing { marker.components.set(OpacityComponent(opacity: faintWhilePlacing)) }
+                markerAnchor.addChild(marker)
+            }
             // Task 104: turned with the room model, as Review in 3D draws them, at their saved place (review S7), and
             // over real things while they hide what they cover, as the labels are.
             let overRealThings = isOcclusionOn
             let ventRoom = VentPlateDrawing.Room(geometry: model.roomGeometry)
             for hvac in annotations.hvac {
-                markerAnchor.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, room: ventRoom, drawnOverRealThings: overRealThings,
-                                                                         inTheCamera: true))
+                let marker = AnnotationMarkerFactory.hvacMarker(for: hvac, room: ventRoom, drawnOverRealThings: overRealThings, inTheCamera: true)
+                if let faintWhilePlacing { marker.components.set(OpacityComponent(opacity: faintWhilePlacing)) }
+                markerAnchor.addChild(marker)
             }
             for measurement in annotations.measurements { markerAnchor.addChild(AnnotationMarkerFactory.measurementMarker(for: measurement)) }
             for point in annotations.referencePoints { markerAnchor.addChild(AnnotationMarkerFactory.referencePointMarker(for: point)) }
@@ -378,7 +388,7 @@ struct AnnotateARView: UIViewRepresentable {
             // Review m3 of task 108: a live top found or moved remakes only its own fill and outline.
             if let zones, let rendered = renderedSensorZones, zones != rendered, let root = sensorZoneRoot {
                 renderedSensorZones = zones
-                let made = SensorZoneRenderer.update(root, from: rendered, to: zones)
+                let made = SensorZoneRenderer.update(root, from: rendered, to: zones, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
                 AppLog.record("annotate", "sensor spots redrawn made=\(made) planes=\(root.children.filter { $0.name.hasPrefix(SensorZoneRenderer.spotPrefix) }.count)")
                 return
             }
@@ -388,7 +398,8 @@ struct AnnotateARView: UIViewRepresentable {
                 sensorZoneRoot = nil
                 if zones == nil { co2GuideRenderer.remove() }
                 if let zones {
-                    let root = SensorZoneRenderer.root(for: zones)
+                    // Task 119 (audit S8, m3): faded in, and stronger with Reduce Transparency.
+                    let root = SensorZoneRenderer.root(for: zones, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled, fadesIn: true)
                     markerAnchor.addChild(root)
                     sensorZoneRoot = root
                     sensorOutlinesDrawnAt = ProcessInfo.processInfo.systemUptime
@@ -483,6 +494,12 @@ struct AnnotateARView: UIViewRepresentable {
             if let sensorZoneRoot, !UIAccessibility.isReduceMotionEnabled {
                 SensorZoneRenderer.moveOutlines(in: sensorZoneRoot, seconds: ProcessInfo.processInfo.systemUptime - sensorOutlinesDrawnAt)
             }
+            // Task 119 (audit S8): new green fades in and old green out.
+            if let sensorZoneRoot {
+                let now = ProcessInfo.processInfo.systemUptime
+                SensorZoneRenderer.fade(in: sensorZoneRoot, elapsed: min(max(now - (lastZoneFadeAt ?? now), 0), 0.25))
+                lastZoneFadeAt = now
+            }
             updateCO2Guide()
             guard let arView else { return }
             let now = ProcessInfo.processInfo.systemUptime
@@ -507,8 +524,13 @@ struct AnnotateARView: UIViewRepresentable {
         /// every frame, only while the sensor is placed, its spots are drawn and the iPad's place is confirmed. The
         /// camera is handed over in the scan's numbers: the true floor shift taken off, as the aim is.
         private func updateCO2Guide() {
-            guard let arView, sensorZoneRoot != nil, model.mode == .placingCO2Sensor, let guide = model.co2Guide, markerAnchor.isEnabled else { return }
+            guard let arView, sensorZoneRoot != nil, model.mode == .placingCO2Sensor, let guide = model.co2Guide else { return }
             let now = ProcessInfo.processInfo.systemUptime
+            // Task 119: the recorder says the strip is hidden while the iPad's place isn't confirmed.
+            guard markerAnchor.isEnabled else {
+                co2GuideRenderer.noteHidden(guide, now: now)
+                return
+            }
             let reduceMotion = UIAccessibility.isReduceMotionEnabled
             if now - lastCO2GuideLook >= 1 / CO2GuideConstants.ghostLooksPerSecond, let fov = verticalFieldOfView(of: arView) {
                 lastCO2GuideLook = now

@@ -16,13 +16,18 @@ struct SensorAimMarker: View {
     /// Off on the green, where the check mark says it (`CO2GuidePhase.showsLine`).
     var showsLine = true
     var isPlaced = false
+    /// Task 119 (audit S7): the sensor stands where the aim meets the surface and says good or not itself, so the marker
+    /// steps back to a small dot at the very middle (where Place Here measures) and doesn't hide the sensor's screen.
+    var stepsBack = false
     /// The harness sets it; the app follows the iPad's setting.
     var reduceMotionOverride: Bool?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotionSetting
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var grown = false
 
     private static let size: CGFloat = 54
+    private static let smallSize: CGFloat = 14
     private static let amber = Color(red: 1.0, green: 0.72, blue: 0.0)
     /// Fix round 1: dark enough for the white checkmark to read in a bright room (about 5 to 1).
     private static let green = Color(red: 0.0, green: 0.48, blue: 0.20)
@@ -74,7 +79,17 @@ struct SensorAimMarker: View {
     }
 
     private func marker(_ aim: MonitorAim) -> some View {
-        disc(fill: aim.isGood ? Self.green : Self.amber, symbol: aim.symbol, symbolColor: aim.isGood ? Color.white : Color.black.opacity(0.85))
+        Group {
+            if stepsBack {
+                Circle()
+                    .fill(aim.isGood ? Self.green : Self.amber)
+                    .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
+                    .frame(width: Self.smallSize, height: Self.smallSize)
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+            } else {
+                disc(fill: aim.isGood ? Self.green : Self.amber, symbol: aim.symbol, symbolColor: aim.isGood ? Color.white : Color.black.opacity(0.85))
+            }
+        }
             .scaleEffect(grown ? 1.15 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: grown)
             // Under the marker without moving it: the middle of the circle stays the middle of the screen, where
@@ -87,10 +102,11 @@ struct SensorAimMarker: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(.black.opacity(0.55), in: Capsule())
+                        // Task 119 (audit m3): solid with Reduce Transparency.
+                        .background(.black.opacity(reduceTransparency ? 1 : 0.55), in: Capsule())
                         .frame(width: 320)
                         .fixedSize(horizontal: false, vertical: true)
-                        .offset(y: Self.size + 8)
+                        .offset(y: (stepsBack ? Self.smallSize : Self.size) + 8)
                         .accessibilityHidden(true)
                 }
             }

@@ -22,7 +22,8 @@ public enum CO2GuideConstants {
     public static let ringNearMeters: Float = 0.6
     /// The pin over the spot (low: tune by eye).
     public static let pinHeightMeters: Float = 0.45
-    public static let pinLineMeters: Float = 0.005
+    /// Task 119 (audit m1): 9 mm, so across a room it is more than a pixel or two and doesn't shimmer.
+    public static let pinLineMeters: Float = 0.009
     public static let pinDotMeters: Float = 0.06
     /// What the chevrons, the pin and the ring get with Reduce Transparency (the sensor's body is solid then,
     /// `SensorGhost.bodyOpacity`).
@@ -259,15 +260,68 @@ public enum SensorGhost {
     }
 
     /// Task 116 (the owner: "under the circle, it's like transparent. I feel like that's just kind of confusing"): the
-    /// sensor reads as the real one: a mostly solid body tinted to say good spot or not (low: tune by eye), fully
-    /// solid with Reduce Transparency.
-    public static func bodyOpacity(reduceTransparency: Bool) -> Float { reduceTransparency ? 1 : 0.9 }
-    /// Its screen face toward the person: dark and solid, as the real sensor's screen reads from a step away.
+    /// sensor reads as the real one, mostly solid (low: tune by eye), fully solid with Reduce Transparency. Task 119 (the
+    /// owner, build 100: "restyle the co2 monitor a bit to make it more like the white box from before"): a white body
+    /// as the real Aranet4 and the earlier box, with its light e-ink screen; good spot or not shows as a soft green or
+    /// grey glow at its base, not by tinting the body.
+    public static func bodyOpacity(reduceTransparency: Bool) -> Float { reduceTransparency ? 1 : 0.92 }
+    /// Its screen face toward the person, solid.
     public static let screenOpacity: Float = 1
-    /// The screen's grey, 0 black to 1 white.
-    public static let screenBrightness: Float = 0.12
+    /// The screen's grey, 0 black to 1 white: a light e-ink grey, a little darker than the body so it reads.
+    public static let screenBrightness: Float = 0.8
     /// The body's rim round the screen, on each side.
     public static let screenInsetMeters: Float = 0.008
+    /// Task 119: the body's white (the same for every look; placed, it is fully solid).
+    public static let bodyBrightness: Float = 0.96
+    /// Task 119: the glow at the base breathes between these, once every `glowBreathSeconds` (gentle, as the pin's).
+    public static let glowLowOpacity: Float = 0.55
+    public static let glowHighOpacity: Float = 0.9
+    public static let glowBreathSeconds: Double = 2.4
+    /// Task 119: the glow round the base reaches this many times the sensor's width across.
+    public static let glowWidthShare: Float = 2.2
+
+    /// Task 119 (audit M2): how far over the surface under it the sensor stands: on the drawn green (its fill and its
+    /// dashed edge lie 2 to 2.3 cm over the top) it stands on them, not 1.8 cm inside them; elsewhere on the surface.
+    public static func standLiftMeters(onDrawnGreen: Bool) -> Float {
+        onDrawnGreen ? MonitorSpotOutline.liftMeters + 0.002 : 0.002
+    }
+
+    /// Task 119 (audit M2): where the sensor is drawn for a place on a surface: on the drawn green it stands on it. The
+    /// camera screen and the harness both use this.
+    /// Second review S1 of task 119: a reading this much or less over the green (or under it) is the green; higher
+    /// (a book, a laptop) keeps its own height, as Place Here does.
+    public static let snapToGreenAboveMeters: Float = 0.03
+
+    /// Review M1 of task 119: on the green it stands on the green's own height (where its fill and dashed edge are
+    /// drawn), not on the aim's reading, which wanders a centimetre or two round it; seen from above it stays at the aim.
+    public static func standingPoint(_ position: SIMD3<Float>, spots: MonitorPlacementSpots) -> SIMD3<Float> {
+        // Second review S1: a reading well over the green (a book, a laptop) keeps its own height, as Place Here does.
+        guard let level = drawnGreenLevel(under: position, in: spots), position.y <= level + snapToGreenAboveMeters + 1e-5 else {
+            return position + SIMD3(0, standLiftMeters(onDrawnGreen: false), 0)
+        }
+        return SIMD3(position.x, level + standLiftMeters(onDrawnGreen: true), position.z)
+    }
+
+    /// Review M1 of task 119: the height of the drawn green (a patch's rectangle or the marked spot) under `point`, the
+    /// one nearest its height; nil off the green.
+    static func drawnGreenLevel(under point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Float? {
+        let rectangles = spots.patches.flatMap(\.rectangles) + (spots.fallback.map { [$0.rectangle] } ?? [])
+        return rectangles.filter { $0.contains(point) }.map { $0.transform.position.y }.min { abs($0 - point.y) < abs($1 - point.y) }
+    }
+
+    /// Task 119: the point lies on drawn green (a patch or the marked spot), seen from above, at its height.
+    public static func isOnDrawnGreen(_ point: SIMD3<Float>, in spots: MonitorPlacementSpots) -> Bool {
+        spots.patches.contains { patch in patch.rectangles.contains { $0.contains(point) } } || spots.fallback?.contains(point) == true
+    }
+
+    /// Task 119: how strongly the soft glow at its base shows (green on the green, grey off it): breathing gently
+    /// between its low and high, steady at its high with Reduce Motion, solid with Reduce Transparency.
+    public static func baseGlowOpacity(seconds: Double, reduceMotion: Bool, reduceTransparency: Bool) -> Float {
+        if reduceTransparency { return 1 }
+        guard !reduceMotion, seconds.isFinite else { return glowHighOpacity }
+        let wave = Float(0.5 - 0.5 * cos(2 * Double.pi * seconds / glowBreathSeconds))
+        return glowLowOpacity + (glowHighOpacity - glowLowOpacity) * wave
+    }
 
     /// Task 116: the height of the drawn green under `center` when the whole footprint with its margin lies on the
     /// patch's drawn rectangles, seen from above (a patch on two levels has rectangles at two heights); nil otherwise.
@@ -483,7 +537,9 @@ public struct CO2GuidePhase: Equatable, Sendable {
 
     /// Review m2 of task 108: while the green under the target isn't drawn yet (its live top not found), the line
     /// doesn't send the person to a green they can't see.
-    public static func message(for stage: Stage, target: MonitorPlacementTarget?, greenIsShown: Bool) -> AppMessage {
+    /// Task 119 (audit m4): `isPlaced` says "Placed" for the half second the white sensor shows.
+    public static func message(for stage: Stage, target: MonitorPlacementTarget?, greenIsShown: Bool, isPlaced: Bool = false) -> AppMessage {
+        if isPlaced { return .co2GuidePlaced }
         guard target != nil, !greenIsShown else { return message(for: stage, target: target) }
         return .co2GuideFindingSpot
     }
@@ -507,8 +563,11 @@ public struct CO2GuidePhase: Equatable, Sendable {
 /// The guide's words. Every one is in an `AppMessage`.
 public enum CO2GuideText {
     public static let goToSpot = "Go to the green spot"
+    /// Task 119 (audit m4): the panel's line for the half second after Place Here.
+    public static let placed = "Placed"
     public static let setOnGreen = "Set the sensor on the green"
-    public static let noTopHere = "Set it on something table high here"
+    /// Task 119 (audit m5): plainer, as the other lines (was "Set it on something table high here").
+    public static let noTopHere = "Set it on a table or shelf near here"
     /// Review S4: while the spots are worked out (a few seconds in a furnished room).
     public static let findingSpot = "Finding the best spot"
     /// Review S4: a room with no spot to lead to (no scan to work one out from).

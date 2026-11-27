@@ -114,7 +114,7 @@ final class CO2GuideHarnessUITests: XCTestCase {
         save("co2guide-H-best-in-room")
         best.terminate()
         let floor = launch(["-co2GuidePhase", "floor"])
-        XCTAssertEqual(element("annotate.hint", in: floor).label, "Set it on something table high here")
+        XCTAssertEqual(element("annotate.hint", in: floor).label, "Set it on a table or shelf near here")
         save("co2guide-H-floor")
     }
 
@@ -197,9 +197,10 @@ final class CO2GuideHarnessUITests: XCTestCase {
         save("co2guide-116-turn-arrow-larger-text")
     }
 
-    /// The owner: "there's like a green circle in the thing ... under the circle, it's like transparent". The sensor
-    /// at the spot, mostly solid with a dark screen, green on the green, grey off it, solid with Reduce Transparency,
-    /// white once placed; no ring round it.
+    /// The owner: "there's like a green circle in the thing ... under the circle, it's like transparent". Task 119 (the
+    /// owner, build 100: "more like the white box from before"): a white box with a light grey screen standing on the
+    /// green, a soft green glow at its base on the green and a grey one off it, solid with Reduce Transparency, solid
+    /// white once placed; no ring round it; the aim marker a small dot so it doesn't hide the sensor's screen.
     func testTheSensorAtTheSpotReadsAsTheRealOne() {
         for (view, phase) in [("sensorGreen", "onGreen"), ("sensorGrey", "offGreen"), ("sensorClearer", "onGreen"), ("placed", "placed")] {
             let app = launch(["-co2GuidePhase", phase, "-co2GuideScene", view])
@@ -207,7 +208,42 @@ final class CO2GuideHarnessUITests: XCTestCase {
             XCTAssertTrue(readout(app).contains("cue=none"), readout(app))
             // Let the scene draw before the picture.
             _ = QuickWait.until(timeout: 1.5) { false }
-            save("co2guide-116-\(view)")
+            save("co2guide-119-\(view)")
+            app.terminate()
+        }
+    }
+
+    // MARK: - Task 119: the arrows to the table
+
+    /// The owner, build 100: "why do the arrows seem to get cut off and stopped??". Walking to the desk (far, 1 m and
+    /// 0.5 m from its edge, at the route's end): the whole chevrons run on to the desk's edge at full strength, with a
+    /// small mark where to stand, until the person is there.
+    func testWalkingToTheTableTheArrowsReachTheTable() {
+        for view in ["walkFar", "walk1m", "walkHalf", "walkAtTable"] {
+            let app = launch(["-co2GuidePhase", view == "walkFar" ? "far" : "close", "-co2GuideScene", view])
+            XCTAssertTrue(element("co2GuideHarness.scene", in: app).waitUntilExists(timeout: 5), view)
+            let line = readout(app)
+            if view != "walkAtTable" {
+                XCTAssertTrue(line.contains("stripHidden=none"), "\(view): \(line)")
+                XCTAssertTrue(line.contains("stripOpacity=0.90"), "full strength up close too: \(line)")
+                XCTAssertTrue(line.contains("stripEndToDesk=0.1"), "the arrows reach the desk's edge: \(line)")
+            } else {
+                XCTAssertTrue(line.contains("stripHidden=reachedTheEnd"), "at the table the sensor takes over: \(line)")
+            }
+            _ = QuickWait.until(timeout: 1.5) { false }
+            save("co2guide-119-\(view)")
+            app.terminate()
+        }
+    }
+
+    /// The owner: "as if the arrows are animated within a box ... cut off as they move and hit the edge". Three moments
+    /// of the chevrons' motion a third of a period apart: every chevron whole, faint as it nears the strip's ends.
+    func testTheMovingChevronsAreNeverCutOff() {
+        for (index, seconds) in ["0.0", "0.33", "0.66"].enumerated() {
+            let app = launch(["-co2GuidePhase", "close", "-co2GuideScene", "walk1m", "-co2GuideSeconds", seconds])
+            XCTAssertTrue(element("co2GuideHarness.scene", in: app).waitUntilExists(timeout: 5))
+            _ = QuickWait.until(timeout: 1.5) { false }
+            save("co2guide-119-moving-\(index + 1)")
             app.terminate()
         }
     }
