@@ -61,7 +61,8 @@ struct ScanCaptureView: View {
                             Button(name, action: onLookForAVent)
                         }
                     }
-                    .accessibilitySortPriority(-1)
+                    // Build 104: no sort priority, as on the placing screen. Sorted after the buttons, this full screen
+                    // element answered touch over Cancel, Finish and the vent badges on iOS 27.
             }
             // Redrawn every second so the hints follow what the iPad has seen.
             TimelineView(.periodic(from: .now, by: 1)) { timeline in

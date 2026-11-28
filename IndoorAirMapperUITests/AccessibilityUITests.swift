@@ -119,6 +119,11 @@ final class AccessibilityUITests: XCTestCase {
         let camera = element("annotate.camera", in: app)
         XCTAssertTrue(camera.waitUntilExists(timeout: 15), "the camera is one element for VoiceOver")
         XCTAssertEqual(camera.label, "Camera")
+        // Build 104: the camera lies under the buttons. Touching Done, a tool or the More menu finds that button, not
+        // the camera (on iOS 27 a camera sorted last in the order answered for the whole screen).
+        for id in ["annotate.done", "annotate.tool.sampler", "annotate.tool.hvac", "annotate.tool.more"] {
+            XCTAssertTrue(element(id, in: app).isHittable, "the camera covers \(id)")
+        }
         let actions = element("harness.cameraActions", in: app)
 
         // A sampler: Place Sampler at the Center opens its form, as the button would.
