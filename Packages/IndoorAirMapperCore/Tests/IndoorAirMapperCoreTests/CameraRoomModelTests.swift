@@ -2,21 +2,16 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 133: a made-up 5 by 5 m room around the scan's origin, with a desk, a bed and a door. Its scan measured the
-/// room model off the scan's own frame by a turn of 3 degrees and a shift of 30 cm and -10 cm (`ScanFrameOffset`), so
-/// the saved model is the real room moved by that offset. Every position the camera takes lies in the real room. The
-/// camera screens must draw and decide from the model moved back into the scan's frame (`CameraRoomModel`).
-final class CameraRoomModelTests: XCTestCase {
-    private let floorY: Float = -1.25
-    private let roomID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
-    private let deskID = UUID(uuidString: "00000000-0000-0000-0000-0000000000D1")!
-    private let offset = ScanFrameOffset(turnDegrees: 3, shiftXMeters: 0.30, shiftZMeters: -0.10, turnErrorDegrees: 0.05,
-                                         residualMeters: 0.008, wallSamples: 400)
-
-    // MARK: - The room
+/// The made-up room of these tests: 5 by 5 m around the scan's origin, a desk, a bed and a door, and the offset its
+/// scan measured (3 degrees, 30 cm and -10 cm). Shared with the export tests below.
+enum OffsetRoomFixture {
+    static let floorY: Float = -1.25
+    static let deskID = UUID(uuidString: "00000000-0000-0000-0000-0000000000D1")!
+    static let offset = ScanFrameOffset(turnDegrees: 3, shiftXMeters: 0.30, shiftZMeters: -0.10, turnErrorDegrees: 0.05,
+                                        residualMeters: 0.008, wallSamples: 400)
 
     /// The room as it really is, in the scan's frame: where every raycast lands.
-    private func realRoom() throws -> RoomGeometry {
+    static func realRoom() throws -> RoomGeometry {
         let middle = floorY + 1.2
         func at(_ x: Float, _ y: Float, _ z: Float) throws -> SpatialTransform { try SpatialTransform(translation: SIMD3(x, y, z)) }
         func id(_ last: String) -> UUID { UUID(uuidString: "00000000-0000-0000-0000-0000000000" + last)! }
@@ -40,7 +35,7 @@ final class CameraRoomModelTests: XCTestCase {
     }
 
     /// What RoomPlan saved: the real room moved by the offset, from the scan's frame to the model's.
-    private func savedModel() throws -> RoomGeometry {
+    static func savedModel() throws -> RoomGeometry {
         let real = try realRoom()
         let modelFromScan = offset.modelFromScan
         var saved = real
@@ -56,6 +51,22 @@ final class CameraRoomModelTests: XCTestCase {
         }
         return saved
     }
+}
+
+/// Task 133: a made-up 5 by 5 m room around the scan's origin, with a desk, a bed and a door. Its scan measured the
+/// room model off the scan's own frame by a turn of 3 degrees and a shift of 30 cm and -10 cm (`ScanFrameOffset`), so
+/// the saved model is the real room moved by that offset. Every position the camera takes lies in the real room. The
+/// camera screens must draw and decide from the model moved back into the scan's frame (`CameraRoomModel`).
+final class CameraRoomModelTests: XCTestCase {
+    private let floorY = OffsetRoomFixture.floorY
+    private let roomID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+    private let deskID = OffsetRoomFixture.deskID
+    private let offset = OffsetRoomFixture.offset
+
+    // MARK: - The room
+
+    private func realRoom() throws -> RoomGeometry { try OffsetRoomFixture.realRoom() }
+    private func savedModel() throws -> RoomGeometry { try OffsetRoomFixture.savedModel() }
 
     private func alignment(_ offset: ScanFrameOffset?, measured: ScanFrameMeasured?, roomID: UUID? = nil) -> ScanAlignmentDocument {
         var document = ScanAlignmentDocument.notChecked(roomID: roomID ?? self.roomID, at: Date(timeIntervalSince1970: 1_800_000_000), reason: .frameNotHeld)
@@ -350,40 +361,236 @@ final class CameraRoomModelTests: XCTestCase {
         XCTAssertGreaterThan(simd_distance(try XCTUnwrap(try tapOnTheMiddleOfTheDrawnDesk(try savedModel())), realMiddle), 0.25)
     }
 
-    /// A file from before, in a room with an offset: its hand-placed sampler and vent were on the saved model's numbers.
-    /// The first opening moves them into the scan's frame once, marks the file, and leaves the camera's alone.
+    /// The offset's turn alone, from the model's numbers to the scan's frame, for facings and directions.
+    private func turnedIntoTheScan(_ vector: SIMD3<Float>) -> SIMD3<Float> {
+        let turned = offset.modelFromScan.inverse * SIMD4<Float>(vector, 0)
+        return SIMD3(turned.x, turned.y, turned.z)
+    }
+
+    private func onTheModel(_ point: SIMD3<Float>) -> SIMD3<Float> {
+        let moved = offset.modelFromScan * SIMD4<Float>(point, 1)
+        return SIMD3(moved.x, moved.y, moved.z)
+    }
+
+    private func turnedOnTheModel(_ vector: SIMD3<Float>) -> SIMD3<Float> {
+        let moved = offset.modelFromScan * SIMD4<Float>(vector, 0)
+        return SIMD3(moved.x, moved.y, moved.z)
+    }
+
+    private let date = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// An older file of a room with an offset, written when Review in 3D placed on the model's numbers: a sampler tapped
+    /// there and turned to face +x, a sampler from a used suggestion, a vent tapped there with a direction, a camera
+    /// sampler, and a camera sampler whose height was typed later (`manualEntry` without a suggestion).
+    private func olderFile(roomID: UUID) throws -> RoomAnnotations {
+        var file = RoomAnnotations(roomID: roomID)
+        var facing = simd_float4x4(simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0)))
+        let tapped = onTheModel(realSpot)
+        facing = offset.modelFromScan * simd_float4x4(simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0)))
+        facing.columns.3 = SIMD4(tapped, 1)
+        var suggested = provenance(.manualEntry)
+        suggested.suggestion = PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 6, relaxedPrinciples: [],
+                                                         offsetFromSuggestedSpot: CodableVector3(turnedOnTheModel(SIMD3(0.1, 0, 0))))
+        file.samplers = [
+            SamplerAnnotation(samplerID: "Tapped", transform: try SpatialTransform(validating: facing),
+                              surfaceNormal: CodableVector3(turnedOnTheModel(SIMD3(1, 0, 0))), createdAt: date, updatedAt: date, provenance: provenance(.roomModelTap)),
+            SamplerAnnotation(samplerID: "Suggested", transform: try SpatialTransform(translation: onTheModel(realSpot + SIMD3(0.2, 0, 0))),
+                              createdAt: date, updatedAt: date, provenance: suggested),
+            SamplerAnnotation(samplerID: "Camera", transform: try SpatialTransform(translation: realSpot + SIMD3(0, 0, 0.1)), createdAt: date,
+                              updatedAt: date, provenance: provenance(.lidarRaycast)),
+            SamplerAnnotation(samplerID: "Typed", transform: try SpatialTransform(translation: realSpot + SIMD3(0, 0.05, 0.2)), createdAt: date,
+                              updatedAt: date, provenance: provenance(.manualEntry)),
+        ]
+        file.hvac = [HVACAnnotation(type: .supply, transform: try SpatialTransform(translation: onTheModel(realSpot + SIMD3(0, 1, 0))),
+                                    surfaceNormal: CodableVector3(turnedOnTheModel(SIMD3(1, 0, 0))),
+                                    direction: CodableVector3(turnedOnTheModel(simd_normalize(SIMD3(1, -1, 0)))), detectionMethod: .manual,
+                                    userConfirmed: true, createdAt: date, updatedAt: date, provenance: provenance(.roomModelTap))]
+        return file
+    }
+
+    private func sampler(_ name: String, in annotations: RoomAnnotations) throws -> SamplerAnnotation {
+        try XCTUnwrap(annotations.samplers.first { $0.samplerID == name })
+    }
+
+    /// The first opening moves what was placed on the model into the scan's frame once (position, facing, normal, a
+    /// suggestion's offset, a vent's direction), marks each and the file, and leaves the camera's alone, also a camera
+    /// sampler whose height was typed (review 1, I1).
     func testAnOlderFileIsMovedIntoTheScansFrameOnceAndMarked() async throws {
         let (store, projectID, roomID) = try await storeWithTheRoom(offset: offset)
-        let onTheModel = offset.modelFromScan * SIMD4<Float>(realSpot, 1)
-        let modelNormal = offset.modelFromScan * SIMD4<Float>(1, 0, 0, 0)
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        var older = RoomAnnotations(roomID: roomID)
-        older.samplers = [
-            SamplerAnnotation(samplerID: "Review", transform: try SpatialTransform(translation: SIMD3(onTheModel.x, onTheModel.y, onTheModel.z)),
-                              createdAt: date, updatedAt: date, provenance: provenance(.roomModelTap)),
-            SamplerAnnotation(samplerID: "Camera", transform: try SpatialTransform(translation: realSpot), createdAt: date, updatedAt: date,
-                              provenance: provenance(.lidarRaycast)),
-        ]
-        older.hvac = [HVACAnnotation(type: .supply, transform: try SpatialTransform(translation: SIMD3(onTheModel.x, onTheModel.y + 1, onTheModel.z)),
-                                     surfaceNormal: CodableVector3(SIMD3(modelNormal.x, modelNormal.y, modelNormal.z)), detectionMethod: .manual,
-                                     userConfirmed: true, createdAt: date, updatedAt: date, provenance: provenance(.manualEntry))]
+        let older = try olderFile(roomID: roomID)
         try await store.saveAnnotations(older, projectID: projectID)
 
         let opened = try await AnnotationEditor(store: store, projectID: projectID, roomID: roomID).load()
         let file = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
         XCTAssertEqual(file.handPlacedInTheScansFrame, true, "saved once, marked")
         for annotations in [opened, file] {
-            let review = try XCTUnwrap(annotations.samplers.first { $0.samplerID == "Review" }).transform.position
-            XCTAssertLessThan(simd_distance(review, realSpot), 1e-4)
-            XCTAssertEqual(try XCTUnwrap(annotations.samplers.first { $0.samplerID == "Camera" }).transform.position, realSpot)
+            let tapped = try sampler("Tapped", in: annotations)
+            XCTAssertLessThan(simd_distance(tapped.transform.position, realSpot), 1e-4)
+            let front = tapped.transform.simdMatrix.columns.2
+            XCTAssertLessThan(simd_distance(SIMD3(front.x, front.y, front.z), turnedIntoTheScan(turnedOnTheModel(SIMD3(1, 0, 0)))), 1e-4)
+            XCTAssertLessThan(simd_distance(SIMD3(front.x, front.y, front.z), SIMD3(1, 0, 0)), 1e-4, "its facing turns with it")
+            XCTAssertLessThan(simd_distance(try XCTUnwrap(tapped.surfaceNormal).simd, SIMD3(1, 0, 0)), 1e-4, "its normal turns with it")
+            XCTAssertEqual(tapped.provenance.inTheScansFrame, true)
+            let suggested = try sampler("Suggested", in: annotations)
+            XCTAssertLessThan(simd_distance(suggested.transform.position, realSpot + SIMD3(0.2, 0, 0)), 1e-4)
+            XCTAssertLessThan(simd_distance(try XCTUnwrap(suggested.provenance.suggestion?.offsetFromSuggestedSpot).simd, SIMD3(0.1, 0, 0)), 1e-5,
+                              "the move from the suggested spot turns with it")
+            XCTAssertEqual(suggested.provenance.inTheScansFrame, true)
+            XCTAssertEqual(try sampler("Camera", in: annotations).transform, older.samplers[2].transform)
+            XCTAssertNil(try sampler("Camera", in: annotations).provenance.inTheScansFrame)
+            XCTAssertEqual(try sampler("Typed", in: annotations).transform, older.samplers[3].transform, "a typed position is never moved")
+            XCTAssertNil(try sampler("Typed", in: annotations).provenance.inTheScansFrame)
             let vent = try XCTUnwrap(annotations.hvac.first)
             XCTAssertLessThan(simd_distance(vent.transform.position, realSpot + SIMD3(0, 1, 0)), 1e-4)
             XCTAssertLessThan(simd_distance(try XCTUnwrap(vent.surfaceNormal).simd, SIMD3(1, 0, 0)), 1e-4, "the facing turns with it")
+            XCTAssertLessThan(simd_distance(try XCTUnwrap(vent.direction).simd, simd_normalize(SIMD3(1, -1, 0))), 1e-4, "the direction turns with it")
+            XCTAssertEqual(vent.provenance.inTheScansFrame, true)
         }
         // Marked: the next opening moves nothing again.
         let again = try await AnnotationEditor(store: store, projectID: projectID, roomID: roomID).load()
         XCTAssertEqual(again.samplers, file.samplers)
         XCTAssertEqual(again.hvac.map(\.transform), file.hvac.map(\.transform))
+    }
+
+    /// Review 1, Minor 5: a position marked in the scan's frame never moves again, also when the file's own mark was lost
+    /// (a file saved again by a build that doesn't know the mark keeps nothing else to go by).
+    func testAMarkedPositionNeverMovesAgainWithoutTheFilesMark() async throws {
+        let (store, projectID, roomID) = try await storeWithTheRoom(offset: offset)
+        var file = try olderFile(roomID: roomID)
+        file.samplers[0].provenance.inTheScansFrame = true
+        file.samplers[0].transform = try SpatialTransform(translation: realSpot)
+        try await store.saveAnnotations(file, projectID: projectID)
+        let opened = try await AnnotationEditor(store: store, projectID: projectID, roomID: roomID).load()
+        XCTAssertEqual(try sampler("Tapped", in: opened).transform.position, realSpot)
+        XCTAssertLessThan(simd_distance(try sampler("Suggested", in: opened).transform.position, realSpot + SIMD3(0.2, 0, 0)), 1e-4)
+    }
+
+    /// Review 1, I2: the first opening clears a saved estimate of the air movement in the same step that saves the mark.
+    func testTheFirstOpeningClearsTheOldAirflowEstimate() async throws {
+        let (store, projectID, roomID) = try await storeWithTheRoom(offset: offset)
+        try await store.saveAnnotations(try olderFile(roomID: roomID), projectID: projectID)
+        var airflow = AirflowDocument(roomID: roomID)
+        airflow.estimate = AirflowEstimate(arrows: [], streamlines: [], generatedAt: date)
+        try await store.saveAirflow(airflow, projectID: projectID)
+        _ = try await AnnotationEditor(store: store, projectID: projectID, roomID: roomID).load()
+        let after = try await store.loadAirflow(projectID: projectID, roomID: roomID)
+        XCTAssertNil(after.estimate, "worked out on the model's own numbers, so taken out")
+        // A room without an offset keeps its estimate.
+        let (plain, plainProject, plainRoom) = try await storeWithTheRoom(offset: nil)
+        try await plain.saveAnnotations(try olderFile(roomID: plainRoom), projectID: plainProject)
+        var kept = AirflowDocument(roomID: plainRoom)
+        kept.estimate = AirflowEstimate(arrows: [], streamlines: [], generatedAt: date)
+        try await plain.saveAirflow(kept, projectID: plainProject)
+        _ = try await AnnotationEditor(store: plain, projectID: plainProject, roomID: plainRoom).load()
+        let plainAfter = try await plain.loadAirflow(projectID: plainProject, roomID: plainRoom)
+        XCTAssertNotNil(plainAfter.estimate)
+    }
+
+    /// Review 1, Minor 9: the save at the first opening fails; the next edit starts from the file again and moves each
+    /// position once.
+    func testAFailedSaveAtTheFirstOpeningMovesNothingTwice() async throws {
+        let (backing, projectID, roomID) = try await storeWithTheRoom(offset: offset)
+        try await backing.saveAnnotations(try olderFile(roomID: roomID), projectID: projectID)
+        let store = FailingProjectStore(wrapping: backing)
+        await store.setFailSaveAnnotations(true)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        let unsaved = try await backing.loadAnnotations(projectID: projectID, roomID: roomID)
+        XCTAssertNil(unsaved.handPlacedInTheScansFrame, "the failed save left the file as it was")
+        await store.setFailSaveAnnotations(false)
+        try await editor.addSampler(values: SamplerFormValues(samplerID: "New"), transform: try SpatialTransform(translation: realSpot + SIMD3(0.3, 0, 0)),
+                                    surfaceNormal: SIMD3(0, 1, 0), provenance: provenance(.roomModelTap), now: date)
+        let file = try await backing.loadAnnotations(projectID: projectID, roomID: roomID)
+        XCTAssertLessThan(simd_distance(try sampler("Tapped", in: file).transform.position, realSpot), 1e-4, "moved once")
+        XCTAssertEqual(try sampler("New", in: file).transform.position, realSpot + SIMD3(0.3, 0, 0), "placed on the moved model, kept")
+        XCTAssertEqual(try sampler("New", in: file).provenance.inTheScansFrame, true, "marked when saved")
+        let reopened = try await AnnotationEditor(store: backing, projectID: projectID, roomID: roomID).load()
+        XCTAssertEqual(reopened.samplers, file.samplers)
+    }
+
+    /// Review 1, Minor 5: a scan-alignment.json that is there but can't be read moves nothing, and a save that adds a
+    /// position placed on the model is refused; other edits still save.
+    func testAnUnreadableAlignmentFileMovesNothingAndRefusesANewPlacement() async throws {
+        let (store, projectID, roomID) = try await storeWithTheRoom(offset: offset)
+        let older = try olderFile(roomID: roomID)
+        try await store.saveAnnotations(older, projectID: projectID)
+        try await store.saveArtifact(Data("not json".utf8), kind: .scanAlignment, projectID: projectID, roomID: roomID)
+        let reading = await store.readScanAlignment(projectID: projectID, roomID: roomID)
+        XCTAssertEqual(reading, .unreadable)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let opened = try await editor.load()
+        XCTAssertEqual(opened.samplers, older.samplers, "nothing moved")
+        do {
+            try await editor.addSampler(values: SamplerFormValues(samplerID: "New"), transform: try SpatialTransform(translation: realSpot),
+                                        surfaceNormal: nil, provenance: provenance(.roomModelTap), now: date)
+            XCTFail("a position placed on the model isn't saved in an unknown frame")
+        } catch {}
+        try await editor.addSampler(values: SamplerFormValues(samplerID: "FromTheCamera"), transform: try SpatialTransform(translation: realSpot),
+                                    surfaceNormal: nil, provenance: provenance(.lidarRaycast), now: date)
+        let file = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+        XCTAssertNotNil(file.samplers.first { $0.samplerID == "FromTheCamera" })
+        XCTAssertNil(file.handPlacedInTheScansFrame)
+    }
+
+    /// Review 1, Minor 8: a position whose matrix can't be carried leaves the whole file unmoved and unmarked.
+    func testAPositionThatCantBeCarriedLeavesTheFileUnmarked() throws {
+        var file = try olderFile(roomID: roomID)
+        file.samplers[1].transform = try SpatialTransform(translation: SIMD3(3.3e38, 0, 3.3e38))
+        guard case .couldNotMove(let id) = HandPlacedFrame.moving(file, offset: offset) else { return XCTFail("refused") }
+        XCTAssertEqual(id, file.samplers[1].id)
+        XCTAssertEqual(HandPlacedFrame.inTheScansFrame(file, offset: offset), file)
+    }
+
+    /// Review 1, Minor 4: the one reader outside the editor gives the moved positions and saves nothing.
+    func testTheCentralReaderMovesInMemoryOnly() async throws {
+        let (store, projectID, roomID) = try await storeWithTheRoom(offset: offset)
+        let older = try olderFile(roomID: roomID)
+        try await store.saveAnnotations(older, projectID: projectID)
+        let read = try await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID)
+        XCTAssertLessThan(simd_distance(try sampler("Tapped", in: read).transform.position, realSpot), 1e-4)
+        let file = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+        XCTAssertEqual(file, older, "the file is only read")
+        // The annotated USDZ draws what this reader and the moved model give.
+        let (drawn, model) = try await AnnotatedRoomModelExportService.contents(store: store, projectID: projectID, roomID: roomID)
+        XCTAssertEqual(drawn, read)
+        XCTAssertEqual(model, try cameraModel())
+    }
+
+    /// Review 1, I3: the lab sync's vent and sampler rows are built in the scan's frame from an older file too.
+    func testTheSyncRowsAreInTheScansFrame() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-rows-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func file(_ name: String, _ data: Data) throws -> SyncFile {
+            let url = folder.appendingPathComponent(name)
+            try data.write(to: url)
+            let hash = SyncManifest.sha256(of: data)
+            return SyncFile(kind: .roomFile, localURL: url, relativePath: name, sha256: hash, bytes: Int64(data.count), labKeyPath: name, picture: nil)
+        }
+        let annotations = try file("annotations.json", try JSONCoding.encoder().encode(try olderFile(roomID: roomID)))
+        let alignmentFile = try file("scan-alignment.json", try JSONCoding.encoder().encode(alignment(offset, measured: .strong)))
+        XCTAssertNil(annotations.scanAlignmentForRows(roomID: roomID), "only scan-alignment.json answers")
+        let read = try XCTUnwrap(alignmentFile.scanAlignmentForRows(roomID: roomID))
+        let rows = SyncRows.samplerRows(try annotations.annotationsForRows(alignment: read), sentAt: date)
+        let tapped = try XCTUnwrap(rows.first { $0["label"] == .text("Tapped") })
+        guard case .number(let x)? = tapped["x"], case .number(let z)? = tapped["z"] else { return XCTFail("x and z") }
+        XCTAssertEqual(x, Double(realSpot.x), accuracy: 1e-4)
+        XCTAssertEqual(z, Double(realSpot.z), accuracy: 1e-4)
+        let vents = SyncRows.ventRows(try annotations.annotationsForRows(alignment: read), sentAt: date)
+        guard case .number(let ventY)? = vents.first?["y"] else { return XCTFail("y") }
+        XCTAssertEqual(ventY, Double(realSpot.y + 1), accuracy: 1e-4)
+        // Without the room's alignment, the rows are the file's numbers.
+        XCTAssertEqual(try annotations.annotationsForRows(alignment: nil), try annotations.annotationsForRows())
+    }
+
+    /// Review 1, Minor 7: the delayed check of a scan keeps the scan's measurement of its frame.
+    func testTheDelayedCheckKeepsTheOffset() {
+        let previous = alignment(offset, measured: .strong)
+        let result = ScanAlignmentResult(sampleCount: 200, agreeingCount: 180, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned)
+        let checked = ScanRules.documentAfterDelayedCheck(previous: previous, result: result, at: date)
+        XCTAssertEqual(checked.result, result)
+        XCTAssertEqual(checked.scanFrameOffset, offset)
+        XCTAssertEqual(checked.scanFrameMeasured, .strong)
     }
 
     /// A room without an offset (every room today): the file is never marked or moved, and stays as it was to the byte.
@@ -445,5 +652,51 @@ final class CameraRoomModelTests: XCTestCase {
         XCTAssertEqual(after.geometry, try cameraModel())
         let read = await store.loadScanAlignment(projectID: project.id, roomID: room.id)
         XCTAssertEqual(read?.scanFrameOffset, offset)
+    }
+}
+
+/// Review 1, Minor 9: the export of a room with a scan frame offset whose file an older build wrote: positions in the
+/// scan's frame, the samplers' distances on the moved model, room-geometry.json as RoomPlan made it, and no frame mark
+/// in the exported annotations.json.
+final class ExportInTheScansFrameTests: ExportServiceTestCase {
+    func testAnOlderFileIsExportedInTheScansFrame() async throws {
+        let store = InMemoryProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "Made up", date: PersistenceFixtures.start))
+        let room = try await store.createRoom(projectID: project.id, name: "Room")
+        let saved = try OffsetRoomFixture.savedModel()
+        try await store.saveGeometry(saved, projectID: project.id, roomID: room.id)
+        var document = ScanAlignmentDocument.notChecked(roomID: room.id, at: PersistenceFixtures.start, reason: .frameNotHeld)
+        document.scanFrameOffset = OffsetRoomFixture.offset
+        document.scanFrameMeasured = .strong
+        try await store.saveArtifact(try JSONCoding.encoder().encode(document), kind: .scanAlignment, projectID: project.id, roomID: room.id)
+        let realSpot = SIMD3<Float>(-0.8, OffsetRoomFixture.floorY + 0.75, -0.9)
+        let onTheModel = OffsetRoomFixture.offset.modelFromScan * SIMD4<Float>(realSpot, 1)
+        var annotations = RoomAnnotations(roomID: room.id)
+        let provenance = AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        annotations.samplers = [SamplerAnnotation(samplerID: "Tapped", transform: try SpatialTransform(translation: SIMD3(onTheModel.x, onTheModel.y, onTheModel.z)),
+                                                  createdAt: PersistenceFixtures.start, updatedAt: PersistenceFixtures.start, provenance: provenance)]
+        try await store.saveAnnotations(annotations, projectID: project.id)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+        let rooms = try XCTUnwrap(try jsonObject(result, "manifest.json")["rooms"] as? [[String: Any]])
+        let folder = try XCTUnwrap(rooms.first?["folder"] as? String)
+        let exported = try jsonObject(result, folder + "/annotations.json")
+        XCTAssertNil(exported["handPlacedInTheScansFrame"], "the file's mark stays on the iPad")
+        let sampler = try XCTUnwrap((exported["samplers"] as? [[String: Any]])?.first)
+        let position = try XCTUnwrap(sampler["position"] as? [String: Any])
+        XCTAssertEqual(try XCTUnwrap(position["x"] as? Double), Double(realSpot.x), accuracy: 1e-4)
+        XCTAssertEqual(try XCTUnwrap(position["z"] as? Double), Double(realSpot.z), accuracy: 1e-4)
+        // The distances are the real room's.
+        var real = annotations
+        real.samplers[0].transform = try SpatialTransform(translation: realSpot)
+        let wanted = DerivedMetrics.samplerMetrics(for: real.samplers[0], annotations: real, geometry: try OffsetRoomFixture.realRoom())
+        let metrics = try XCTUnwrap(sampler["derivedMetrics"] as? [String: Any])
+        XCTAssertEqual(try XCTUnwrap(metrics["nearestWallMeters"] as? Double), try XCTUnwrap(wanted.nearestWallMeters), accuracy: 0.002)
+        // room-geometry.json as RoomPlan made it.
+        let geometry = try JSONCoding.decoder().decode(RoomGeometry.self, from: try entry(result, folder + "/room-geometry.json"))
+        XCTAssertEqual(geometry, saved)
+        // The room's own file is only read.
+        let file = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(file, annotations)
     }
 }
