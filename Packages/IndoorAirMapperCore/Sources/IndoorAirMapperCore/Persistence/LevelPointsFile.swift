@@ -5,7 +5,8 @@ import Synchronization
 /// Task 129: level-points.json, the measured points of level surfaces of a room's scan (`LevelPoints`). The format is
 /// agreed with the offline room checks (task 128):
 /// `{"version":1,"savedAt":"<ISO date>","gridMeters":0.02,"points":[[x,y,z],...]}`, meters to the millimeter, written
-/// without spaces so a room's file stays under 600 kB. Only rooms scanned since task 129 have it. Since task 142 it also
+/// without spaces: the points under 600 kB, and since task 142 the floor and ceiling parts under 200 kB more, so under
+/// 800 kB in all. Only rooms scanned since task 129 have it. Since task 142 it also
 /// holds the level parts of the floor and the ceiling (`parts`), which the vent list after the scan reads; nothing else
 /// in the app reads it.
 ///
@@ -145,7 +146,7 @@ public enum LevelPointsSkipReason: String, Sendable, CaseIterable {
     case noMesh
     /// The room model has no floor and no wall, so there is no height to measure from.
     case noFloor
-    /// The mesh has no level surface 0.3 to 1.6 m above the floor inside the room.
+    /// The mesh has no level surface 0.3 to 1.6 m above the floor inside the room, and (task 142) no floor or ceiling part.
     case noLevelSurface
     /// The file of this scan already holds more points.
     case fewerThanSaved
@@ -276,10 +277,12 @@ public enum LevelPointsSaveRule {
     }
 
     /// After the points were worked out: a file with none is not written, and a later take replaces the file of the
-    /// same scan only with at least as many points (the newer mesh wins a tie).
-    public static func skipAfterTaking(pointCount: Int, savedPointCount: Int?) -> LevelPointsSkipReason? {
-        if pointCount == 0 { return .noLevelSurface }
-        if let saved = savedPointCount, pointCount < saved { return .fewerThanSaved }
+    /// same scan only with at least as many points (the newer mesh wins a tie). Task 142, fix round 1 (review 1, M2): the
+    /// floor and ceiling parts count too: a take with parts and no points is written, and a later take with fewer
+    /// points but more parts is written (`LevelPointsSaving` then keeps the saved points with the newer parts).
+    public static func skipAfterTaking(pointCount: Int, partCount: Int = 0, savedPointCount: Int?, savedPartCount: Int = 0) -> LevelPointsSkipReason? {
+        if pointCount == 0, partCount == 0 { return .noLevelSurface }
+        if let saved = savedPointCount, pointCount < saved, partCount <= savedPartCount { return .fewerThanSaved }
         return nil
     }
 
@@ -325,6 +328,11 @@ public enum LevelPointsFiles {
     public static func read(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> LevelPointsFile? {
         guard let data = await store.loadArtifact(.levelPoints, projectID: projectID, roomID: roomID) else { return nil }
         return try? LevelPointsFile.decode(from: data)
+    }
+
+    /// Task 142: the room's floor and ceiling parts for the vent rules, nil without them.
+    public static func readParts(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> RoomLevelParts? {
+        await read(store: store, projectID: projectID, roomID: roomID)?.parts
     }
 }
 
@@ -385,16 +393,30 @@ public enum LevelPointsSaving {
             return skip(.noFloor)
         }
         let take = LevelPoints.take(from: meshes, room: room)
-        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: nil) {
+        // Task 142: the level parts of the floor and the ceiling, for the vent search's room rules.
+        let parts = RoomLevelParts.take(from: meshes, room: room)
+        let partCount = parts.map { $0.floorPoints.count + $0.ceilingPoints.count } ?? 0
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partCount: partCount, savedPointCount: nil) {
             return skip(reason)
         }
-        // Task 142: the level parts of the floor and the ceiling ride along, for the vent search's room rules.
-        let parts = RoomLevelParts.take(from: meshes, room: room)
-        let data = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points, parts: parts).encoded()
-        let saved = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.points.count
-        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: saved) {
+        let savedFile = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        let saved = savedFile?.points.count
+        let savedPartCount = savedFile?.parts.map { $0.floorPoints.count + $0.ceilingPoints.count } ?? 0
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partCount: partCount, savedPointCount: saved,
+                                                            savedPartCount: savedPartCount) {
             return skip(reason, count: take.points.count, saved: saved)
         }
+        // Fix round 1 (review 1, M2): each list from the take with more of it. Both takes are of this scan's session and
+        // frame, so the saved points and the newer parts (or the other way round) belong together.
+        var file = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points, parts: parts)
+        if let savedFile {
+            if take.points.count < savedFile.points.count {
+                file.points = savedFile.points
+                file.gridMeters = savedFile.gridMeters
+            }
+            if partCount < savedPartCount { file.parts = savedFile.parts }
+        }
+        let data = file.encoded()
         guard await stillCurrent() else { return skip(.scanMovedOn) }
         do {
             try await store.saveArtifact(data, kind: .levelPoints, projectID: projectID, roomID: roomID)
@@ -404,7 +426,7 @@ public enum LevelPointsSaving {
         let elapsed = clock.now - started
         let ownSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         return LevelPointsSaveRule.savedLine(
-            count: take.points.count, bytes: data.count, milliseconds: Int(((ownSeconds + mainThreadSeconds) * 1000).rounded()),
+            count: file.points.count, bytes: data.count, milliseconds: Int(((ownSeconds + mainThreadSeconds) * 1000).rounded()),
             mainThreadMilliseconds: mainMs, moment: moment, take: take, floorIsTheScans: room.floorIsTheScans,
             meshAnchorCount: meshAnchorCount
         )

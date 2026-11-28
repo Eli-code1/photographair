@@ -96,7 +96,8 @@ public struct LevelPointsTake: Equatable, Sendable {
 /// nothing), at the face's height there. A cell keeps one point per surface: a point closer than a cell in height to one
 /// already kept in its cell is the same surface seen again (two anchors overlap), while a shelf over a desk keeps both.
 /// A room with more than `mostPoints` at 2 cm is filled again at 3 cm, then 4 cm, and so on to 10 cm; beyond that only
-/// every n-th point is kept, so the file never holds more than `mostPoints` (under 600 kB).
+/// every n-th point is kept, so the file never holds more than `mostPoints` (under 600 kB; task 142's floor and ceiling
+/// parts add under 200 kB, `RoomLevelParts`).
 public enum LevelPoints {
     public static let lowestAboveFloorMeters: Float = 0.3
     public static let highestAboveFloorMeters: Float = 1.6
