@@ -147,7 +147,7 @@ These are the parts of the app that the automated device self-test (a debug tool
 If anything above fails, or behaves unexpectedly, please include:
 
 - **The exported ZIP file**, if you got far enough to export (even a failed or incomplete one, if the app allowed you to save it).
-- **A screenshot of Settings > Diagnostics** from right after the problem happened. It shows the AR position state, RoomPlan state, HVAC candidate count, last save and export status, and other live details that are otherwise gone the moment you leave the screen.
+- **A screenshot of Settings > Diagnostics** from right after the problem happened. It shows the last vent answer, the HVAC candidate count, the last save and export status, and other live details that are otherwise gone the moment you leave the screen.
 - **A screenshot of Settings > Diagnostics > System Status.**
 - **The exact text of any error message or alert** the app showed (a screenshot is fine, or copy it out if you can).
 - Roughly what you were doing right before it happened (which step in this checklist, what room, how big it was, and anything unusual about the room, like lots of glass or very low light).
@@ -171,6 +171,7 @@ If anything above fails, or behaves unexpectedly, please include:
 - [ ] With the sensor near the iPad, the room's CO2 page finds it; Start asks where the sensor sits, then the reading runs and the chart fills minute by minute.
 - [ ] Leave the app for a while and come back: the reading still runs, and the minutes from while you were away come in by themselves.
 - [ ] Stop reads the sensor's log with a line and a percent, and the past reading shows its minutes and chart. The "Outdoor air" caption doesn't sit on the curve.
+- [ ] With an Aranet4 on older firmware (one whose log comes the V1 way; the flight recorder's "history ... way=v1" line says so), Stop reads the whole log in one try (task 140). The flight recorder shows "history v1 ... asking=1" for each of the four parameters and "ended: complete", with no "notifications never confirmed on", "refused" or "out of time". An "asking=2" line means the first pass came back short and the iPad asked for the rest on the same connection (the safeguard most likely to matter; waiting for notifications to be on first is ordinary Bluetooth practice, though the community client writes the command first). Run it twice in a row: the second read starts cleanly too. If no such sensor is at hand, say so in the report; the newer sensors don't use this path.
 - [ ] Time a long reading's save on the iPad (audit CO2UI-6): with a reading that has run for about 3.5 days on the CO2 page, the app writes the whole readings file again once a minute (task 92 kept that, so a cut-short write never loses rows). Scroll the chart and tap around the page across a minute change, and time any pause with a stopwatch. Write the time down; a pause you can feel is worth reporting.
 
 ## Sending to the lab

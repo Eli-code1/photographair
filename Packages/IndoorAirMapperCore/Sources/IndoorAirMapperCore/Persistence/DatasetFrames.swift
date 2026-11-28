@@ -71,6 +71,32 @@ public enum DatasetFrames {
     }
 }
 
+/// Task 139 (store recheck, pass 17): the numbers of a room's dataset pictures. Each scan's recorder read the highest
+/// number on disk when it started, so a picture of the scan before that was still being written when Scan Again
+/// started had the same number as the new scan's first, and the later write replaced it. Numbers now come from one
+/// place for the whole app: a room's first number goes on after its files, and a number once handed out is never
+/// handed out again, whether or not its file is on disk yet.
+public final class DatasetFrameNumbers: @unchecked Sendable {
+    /// The one the app's recorders share.
+    public static let shared = DatasetFrameNumbers()
+
+    private let lock = NSLock()
+    private var highestHandedOut: [String: Int] = [:]
+
+    public init() {}
+
+    /// The next free number of the room's pictures.
+    public func next(inRoomDirectory roomDirectory: URL) -> Int {
+        let key = roomDirectory.standardizedFileURL.path
+        return lock.withLock {
+            let highest = highestHandedOut[key] ?? DatasetFrames.highestNumber(inRoomDirectory: roomDirectory)
+            let number = highest + 1
+            highestHandedOut[key] = number
+            return number
+        }
+    }
+}
+
 /// When the next picture of a scan is due. One per scan, started with the capture.
 public struct DatasetFrameSchedule: Equatable, Sendable {
     public private(set) var savedCount = 0

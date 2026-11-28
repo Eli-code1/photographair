@@ -312,6 +312,23 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(readout()["closeActions"], "stopCandidateDetection")
     }
 
+    /// Task 137: a small spinner while the camera picture is still black (the harness's camera is a black stand-in,
+    /// and its buttons play the picture's readings), with every button still there to tap; it goes once the picture
+    /// shows.
+    func testTheCameraSpinnerShowsWhileThePictureIsBlackAndGoesWhenItShows() {
+        let spinner = element("annotate.cameraLoading")
+        XCTAssertFalse(spinner.exists, "a spinner before the picture was known black")
+        element("harness.cameraBlack").tap()
+        XCTAssertTrue(spinner.waitUntilExists(timeout: 5), "no spinner while the picture is black")
+        XCTAssertTrue(element("annotate.done").isHittable, "the spinner covers Done")
+        saveScreenshot("annotate-camera-spinner")
+        element("harness.cameraShows").tap()
+        spinner.assertCloses("the spinner", staysGoneFor: 1)
+        element("annotate.done").tap()
+        assertAppAlive()
+        XCTAssertTrue(readout()["events"]?.contains("done") ?? false)
+    }
+
     // MARK: Frame not verified
 
     func testUnverifiedFrameHidesMarkersDisablesToolsAndStoresNoPhotoPose() {

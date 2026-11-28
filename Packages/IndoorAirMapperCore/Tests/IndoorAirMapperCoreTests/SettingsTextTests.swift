@@ -57,4 +57,13 @@ final class SettingsTextTests: XCTestCase {
         XCTAssertEqual(SettingsText.releaseNotesEntryTitle(build: 9, title: "B"), "Build 9, B")
         XCTAssertEqual(SettingsText.releaseNotesBuildLabel(build: 9), "Build 9")
     }
+
+    /// Task 139: from the store version on, the row and the page say the version people see in the App Store.
+    func testTheReleaseNotesSayTheVersionWhenAnEntryHasOne() {
+        XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: 104, version: "1.0"), "Version 1.0")
+        XCTAssertEqual(SettingsText.releaseNotesBuildLabel(build: 104, version: "1.0"), "Version 1.0")
+        XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: 9, version: nil), "Build 9")
+        XCTAssertEqual(SettingsText.releaseNotesBuildLabel(build: 9, version: nil), "Build 9")
+        XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: nil, version: nil), "")
+    }
 }

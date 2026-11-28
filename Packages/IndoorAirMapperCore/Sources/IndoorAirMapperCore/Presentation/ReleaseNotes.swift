@@ -13,21 +13,25 @@ public struct ReleaseNoteEntry: Codable, Equatable, Sendable {
     public let build: Int
     /// ISO, year-month-day.
     public let date: String
+    /// Task 139: the version people see in the App Store ("1.0"), from the store version on. Nil for the test builds,
+    /// whose notes said "Build N".
+    public let version: String?
     public let title: String
     public let lines: [String]
     /// Task 70: up to three pictures with a title and a text, shown in the "What's new" dialog.
     public let highlights: [ReleaseNoteHighlight]
 
-    public init(build: Int, date: String, title: String, lines: [String], highlights: [ReleaseNoteHighlight] = []) {
-        self.build = build; self.date = date; self.title = title; self.lines = lines; self.highlights = highlights
+    public init(build: Int, date: String, version: String? = nil, title: String, lines: [String], highlights: [ReleaseNoteHighlight] = []) {
+        self.build = build; self.date = date; self.version = version; self.title = title; self.lines = lines; self.highlights = highlights
     }
 
-    private enum CodingKeys: String, CodingKey { case build, date, title, lines, highlights }
+    private enum CodingKeys: String, CodingKey { case build, date, version, title, lines, highlights }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         build = try c.decode(Int.self, forKey: .build)
         date = try c.decode(String.self, forKey: .date)
+        version = try c.decodeIfPresent(String.self, forKey: .version)
         title = try c.decode(String.self, forKey: .title)
         lines = try c.decode([String].self, forKey: .lines)
         highlights = try c.decodeIfPresent([ReleaseNoteHighlight].self, forKey: .highlights) ?? []
