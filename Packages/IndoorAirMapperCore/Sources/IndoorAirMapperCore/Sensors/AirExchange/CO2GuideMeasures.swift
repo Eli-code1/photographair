@@ -154,6 +154,19 @@ public enum GreenSupport {
         /// nothing was probed.
         public var overhangMeters: Float?
         public var share: Float { probed == 0 ? 0 : Float(supported) / Float(probed) }
+        /// Task 135: of the points not held, those whose ray met a level surface more than `supportMeters` over the
+        /// green (a thing on the top, a hand), and those whose ray met nothing level. The rest met something under it.
+        public var over = 0
+        public var missed = 0
+    }
+
+    /// Task 135, for the recorder: what each ray met, over (+) or under (-) its point in metres, or `none`, so a line
+    /// with little support says whether the green hangs off (far under), lies under something (over) or the rays met
+    /// nothing.
+    public static func heightsLine(points: [SIMD3<Float>], hits: [SIMD3<Float>?]) -> String {
+        zip(points, hits).map { point, hit in
+            hit.map { String(format: "%+.2f", locale: Locale(identifier: "en_US_POSIX"), $0.y - point.y) } ?? "none"
+        }.joined(separator: ",")
     }
 
     /// `hits` are the level surfaces each probe met (nil: none, or not level), in the order of `points`.
@@ -172,7 +185,9 @@ public enum GreenSupport {
         } else {
             overhang = loose.map { point in held.map { flat(point, $0) }.min() ?? 0 }.max() ?? 0
         }
-        return Result(probed: pairs.count, supported: held.count, overhangMeters: overhang)
+        let over = zip(points, hits).filter { point, hit in hit.map { $0.y - point.y > CO2GuideMeasureConstants.supportMeters + 1e-6 } ?? false }.count
+        return Result(probed: pairs.count, supported: held.count, overhangMeters: overhang, over: over,
+                      missed: zip(points, hits).filter { $0.1 == nil }.count)
     }
 }
 
@@ -192,6 +207,15 @@ public struct LevelPlane: Equatable, Sendable {
         self.width = width
         self.depth = depth
         self.kind = kind
+    }
+
+    /// Task 135: seen from above, how far `place` (x and z) lies in from the rectangle's nearest edge, measured square
+    /// to it; negative outside.
+    public func inside(_ place: SIMD2<Float>) -> Float {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        let offset = SIMD3<Float>(place.x - center.x, 0, place.y - center.z)
+        return min(width / 2 - abs(simd_dot(offset, x)), depth / 2 - abs(simd_dot(offset, z)))
     }
 
     /// Over the plane's rectangle, seen from above.

@@ -31,6 +31,10 @@ public struct CO2GuideTargeting: Equatable, Sendable {
     /// Review S2 of task 108: every spot's live top was refused; the guide has no target and says to set the sensor
     /// on a table or shelf, as in a room with no spot to lead to.
     public private(set) var everySpotIsRefused = false
+    /// Task 135 (the owner's room 96ECB1A8, build 103: the guide switched spots three times in 7 seconds): the spots
+    /// whose top was refused at the last redraw (`leaveARefusedSpot`). The aim resting on such a spot's green never
+    /// takes the guide there, and Another Spot skips it, until a redraw allows it again (a new reading changed it).
+    public private(set) var refused: Set<Int> = []
     public private(set) var phase = CO2GuidePhase()
     /// Within `closeEnterMeters` of a spot other than the target, until past `closeLeaveMeters`.
     public private(set) var isNearAnother = false
@@ -66,7 +70,19 @@ public struct CO2GuideTargeting: Equatable, Sendable {
 
     /// Another Spot shows only when it would really go somewhere else (review m4).
     public var canGoToAnotherSpot: Bool {
-        target != nil && targets.count > 1 && MonitorPlacementTarget.next(after: index, in: targets, person: nil) != index
+        target != nil && targets.count > 1 && nextAllowed(after: index, person: nil) != nil
+    }
+
+    /// The spot Another Spot goes to after `start` (`MonitorPlacementTarget.next`), skipping refused ones (task 135).
+    /// Nil when there is none.
+    private func nextAllowed(after start: Int, person: SIMD3<Float>?) -> Int? {
+        var next = start
+        for _ in targets.indices {
+            next = MonitorPlacementTarget.next(after: next, in: targets, person: person)
+            guard next != start, targets.indices.contains(next) else { return nil }
+            if !refused.contains(next) { return next }
+        }
+        return nil
     }
 
     /// Seen from above, from `person` to the target.
@@ -118,7 +134,7 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         }
         guard judgesTheAim, aim == .green, let patch = aimPatch, patch != target.patchIndex, patch != heldOffPatch,
               now - max(aimPatchSince, changedAt) >= CO2GuideConstants.aimRestSeconds - 1e-9,
-              let next = targets.firstIndex(where: { $0.patchIndex == patch }),
+              let next = targets.firstIndex(where: { $0.patchIndex == patch }), !refused.contains(next),
               Self.flatDistance(person, targets[next].position) <= CO2GuideConstants.closeEnterMeters else { return nil }
         change(to: next, now: now, person: person)
         phase.update(distanceMeters: Self.flatDistance(person, targets[next].position), aim: aim, now: now)
@@ -135,8 +151,7 @@ public struct CO2GuideTargeting: Equatable, Sendable {
     /// "Another Spot". False when there is no other spot to go to.
     @discardableResult
     public mutating func anotherSpot(person: SIMD3<Float>?, now: TimeInterval) -> Bool {
-        let next = MonitorPlacementTarget.next(after: index, in: targets, person: person)
-        guard next != index, targets.indices.contains(next) else { return false }
+        guard let next = nextAllowed(after: index, person: person) else { return false }
         heldOffPatch = aimPatch
         offTheHeldPatchSince = nil
         change(to: next, now: now, person: person ?? lastPerson)
@@ -151,24 +166,21 @@ public struct CO2GuideTargeting: Equatable, Sendable {
     public mutating func leaveARefusedSpot(_ isRefused: (MonitorPlacementTarget) -> Bool, person: SIMD3<Float>?,
                                            now: TimeInterval) -> Reason? {
         guard targets.indices.contains(index) else { return nil }
+        // Task 135: every spot is judged at each redraw, so one refused stays refused until a redraw allows it.
+        refused = Set(targets.indices.filter { isRefused(targets[$0]) })
         if everySpotIsRefused {
-            guard let allowed = ([index] + targets.indices.filter { $0 != index }).first(where: { !isRefused(targets[$0]) }) else { return nil }
+            guard let allowed = ([index] + targets.indices.filter { $0 != index }).first(where: { !refused.contains($0) }) else { return nil }
             everySpotIsRefused = false
             change(to: allowed, now: now, person: person ?? lastPerson)
             return .liveTopAllowed
         }
-        guard isRefused(targets[index]) else { return nil }
-        var next = index
-        for _ in targets.indices {
-            next = MonitorPlacementTarget.next(after: next, in: targets, person: person)
-            guard next != index, targets.indices.contains(next) else { break }
-            if !isRefused(targets[next]) {
-                change(to: next, now: now, person: person ?? lastPerson)
-                return .liveTopRefused
-            }
+        guard refused.contains(index) else { return nil }
+        if let next = nextAllowed(after: index, person: person) {
+            change(to: next, now: now, person: person ?? lastPerson)
+            return .liveTopRefused
         }
         // `next` skips spots close to the current one: look at every spot before saying none is left.
-        if let other = targets.indices.first(where: { $0 != index && !isRefused(targets[$0]) }) {
+        if let other = targets.indices.first(where: { $0 != index && !refused.contains($0) }) {
             change(to: other, now: now, person: person ?? lastPerson)
             return .liveTopRefused
         }
