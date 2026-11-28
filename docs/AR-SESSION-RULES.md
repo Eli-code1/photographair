@@ -194,7 +194,9 @@ and the real floor agree with the saved room model (rule 11).
    | The scan's own check, its delayed run, and the measurement of the offset (`ScanFlowModel`, `ScanAlignmentGate.prepareForPlacement`) | they measure the saved model against the scan; that is what they are for |
    | Heights only (`spatialContext`, the floor, a room's size) | the offset has no height part |
    | Door and window names (`OpeningNumbering`) | ordered around the walls' middle, which the move keeps |
-   | Whether a room has a model, its scan date, two scans compared | no position involved | The live world is held on the scan's own frame, and every position the
+   | Whether a room has a model, its scan date, two scans compared | no position involved |
+
+   The live world is held on the scan's own frame, and every position the
    camera takes lies in it. When the end of the scan measured RoomPlan's model off that frame (`scanFrameOffset` in
    `scan-alignment.json`, up to 30 cm and 5 degrees), whatever is drawn or decided from the model's numbers in the
    camera, or compared with a position from the camera, uses the model moved into the scan's frame
