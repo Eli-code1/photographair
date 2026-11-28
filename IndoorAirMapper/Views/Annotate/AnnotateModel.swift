@@ -1002,7 +1002,7 @@ final class AnnotateModel {
         // Task 120 (audit S11): in CO2 mode only up close and while the sensor doesn't stand on the spot.
         let watches = AimWatch.watches(
             isPlacingCO2Sensor: mode == .placingCO2Sensor, guideJudgesTheAim: co2Guide?.judgesTheAim ?? true,
-            sensorStandsOnTheSpot: co2Guide?.placeHereOriginUnderTheSpot != nil
+            sensorStandsOnTheSpot: co2Guide.map { $0.placeHereOriginUnderTheSpot != nil || $0.placeHereOriginUnderTheGhost != nil } ?? false
         )
         if placeButtonTitle != nil, canPlace, watches {
             aimWatch.observe(surfaceInAim: raycaster.hasSurfaceInAim(), at: now)
@@ -1272,6 +1272,19 @@ final class AnnotateModel {
             case .success, .failure:
                 AppLog.record("sensor", "co2 sensor place here found no top under the spot")
                 // Task 120 (audit m1): said in the panel, not in an alert.
+                showCO2PanelNote(CO2GuideText.aimAtTheTop)
+            }
+            return
+        }
+        // Task 127: the ghost is held where the aim was (the cross has just left that surface): Place Here takes the
+        // surface straight down under it, never the cross.
+        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, let origin = co2Guide.placeHereOriginUnderTheGhost {
+            switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+            case .success(let hit) where co2Guide.isUnderTheGhost(hit):
+                AppLog.record("sensor", "co2 sensor place here took the surface under the held sensor")
+                handle(hit)
+            case .success, .failure:
+                AppLog.record("sensor", "co2 sensor place here found no surface under the held sensor")
                 showCO2PanelNote(CO2GuideText.aimAtTheTop)
             }
             return

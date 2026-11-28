@@ -385,6 +385,9 @@ public enum SensorGhost {
         case theAim
         /// The top straight down under the spot, where the ghost stands.
         case theTopUnderTheSpot
+        /// Task 127: the surface straight down under the ghost, held where the aim was while the cross has just left
+        /// it (`SensorGhostHold`).
+        case theSurfaceUnderTheGhost
     }
 
     /// Review 2, M1: whenever the ghost is shown, Place Here stores where it stands, which is where the person set the

@@ -175,11 +175,30 @@ final class CO2GuideModel {
     var spotOnTheTop: SIMD3<Float>? { target.map(spotOnTheLiveTop) }
     /// Review 2, M1: where the ghost stands now, so Place Here stores that point and no other.
     @ObservationIgnored private(set) var ghostPlace: SensorGhost.Place = .none
-    var placeHereTakes: SensorGhost.PlaceHere { SensorGhost.placeHereTakes(ghost == nil ? .none : ghostPlace) }
+    /// Task 127 (A3): the ghost keeps its place until another has held for 0.3 s (`SensorGhostHold`).
+    @ObservationIgnored private var ghostHold = SensorGhostHold()
+    /// Task 127: the level hit the ghost stands on at the aim (the raw reading, as Place Here would store it), kept
+    /// while it is held there after the cross left.
+    @ObservationIgnored private var ghostAimHit: SIMD3<Float>?
+    var placeHereTakes: SensorGhost.PlaceHere {
+        SensorGhost.placeHereTakes(ghost == nil ? .none : ghostPlace, followsTheAim: ghostHold.followsTheAim)
+    }
     /// Review 2, M1: the ray straight down onto the top under the spot, for Place Here while the ghost stands there.
     var placeHereOriginUnderTheSpot: SIMD3<Float>? {
         guard placeHereTakes == .theTopUnderTheSpot, let spot = spotOnTheTop else { return nil }
         return spot + SIMD3(0, 0.3, 0)
+    }
+    /// Task 127: the ray straight down onto the surface under the ghost, for Place Here while it is held where the aim
+    /// was (the cross has just left that surface).
+    var placeHereOriginUnderTheGhost: SIMD3<Float>? {
+        guard placeHereTakes == .theSurfaceUnderTheGhost, let ghostAimHit else { return nil }
+        return ghostAimHit + SIMD3(0, 0.3, 0)
+    }
+
+    /// Task 127: the surface found straight down for Place Here is the one the held ghost stands on.
+    func isUnderTheGhost(_ hit: RaycastHit) -> Bool {
+        guard let ghostAimHit else { return false }
+        return SensorGhost.isUnderTheGhost(hit.position, normalY: hit.normal?.y ?? 0, ghost: ghostAimHit)
     }
 
     /// The top found straight down for Place Here is where the ghost stands. Review S5 of task 108: over a top drawn on
@@ -323,7 +342,7 @@ final class CO2GuideModel {
         // Review S6 of task 116: the big arrow first, so the small one stays silent while it shows.
         updateTurnCue(camera: camera, person: person, now: now)
         updateArrow(camera: camera, person: person)
-        updateGhost(aimedHit: aimedHit, person: person)
+        updateGhost(aimedHit: aimedHit, person: person, now: now)
     }
 
     /// Task 116: the big arrow, when neither the drawn strip nor the spot are on the screen, toward the strip (or the
@@ -587,23 +606,40 @@ final class CO2GuideModel {
     /// Place Here puts the sensor (the same raycast at the middle of the screen); green only when all of it is on
     /// green. While the aim meets no level surface it stands on the spot to show where to go, and Place Here then
     /// takes the top straight down under the spot (review 2, M1), so it always stores where the ghost stands.
-    private func updateGhost(aimedHit: RaycastHit?, person: SIMD3<Float>) {
+    /// Task 127 (A3): the ghost holds still. It changes place (the aim or the spot, or another surface at the aim)
+    /// only once the new place has held 0.3 s (`SensorGhostHold`), and never goes to the floor while the spot is on a
+    /// top (`SensorGhost.aimCanTakeTheSensor`). Held where the aim was, it stays there and Place Here takes the surface
+    /// straight down under it.
+    private func updateGhost(aimedHit: RaycastHit?, person: SIMD3<Float>, now: TimeInterval) {
         guard let target else {
             ghost = nil
             ghostPlace = .none
+            ghostHold = SensorGhostHold()
+            ghostAimHit = nil
             if sensorStandsAtTheAim { sensorStandsAtTheAim = false }
             return
         }
-        let levelHit = aimedHit.flatMap { hit in (hit.normal?.y ?? 0) > 0.9 ? hit : nil }
-        ghostPlace = SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil)
-        // Audit S7: the sensor at the aim says where it would go, so the aim marker steps back.
+        let floorY = stripFloorY ?? geometry?.floorY
+        let levelHit = aimedHit.flatMap { hit -> RaycastHit? in
+            guard (hit.normal?.y ?? 0) > 0.9 else { return nil }
+            let judged = liveTops?.onItsBox(hit.position) ?? hit.position
+            return SensorGhost.aimCanTakeTheSensor(aimY: hit.position.y, floorY: floorY, targetIsOnTheFloor: target.isOnTheFloor,
+                                                   onDrawnGreen: SensorGhost.isOnDrawnGreen(judged, in: spots)) ? hit : nil
+        }
+        ghostPlace = ghostHold.update(SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil),
+                                      aimY: levelHit?.position.y, now: now)
+        // Audit S7: the sensor at the aim says where it would go, so the aim marker steps back. Task 127: by the held
+        // place, so the marker doesn't flicker either.
         let atTheAim = ghostPlace == .atTheAim
         if atTheAim != sensorStandsAtTheAim { sensorStandsAtTheAim = atTheAim }
+        if ghostPlace != .atTheAim { ghostAimHit = nil }
         switch ghostPlace {
         case .none:
             ghost = nil
         case .atTheAim:
-            guard let hit = levelHit else { return }
+            // Task 127: held where the aim was (the cross has just left its surface): it stands still, turned to the person.
+            guard ghostHold.followsTheAim, let hit = levelHit else { break }
+            ghostAimHit = hit.position
             // Review 2, m5: the fit along the top under the aim, and the ghost drawn square to it. Review S5 of task
             // 108: over a top drawn on its box, judged on the green under the real surface the aim meets.
             let judged = liveTops?.onItsBox(hit.position) ?? hit.position
