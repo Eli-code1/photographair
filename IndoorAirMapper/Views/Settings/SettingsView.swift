@@ -22,7 +22,8 @@ struct SettingsView: View {
                     ReleaseNotesView()
                 } label: {
                     LabeledContent {
-                        Text(SettingsText.releaseNotesValue(newestBuild: ReleaseNotesFile.load()?.newest?.build))
+                        let newest = ReleaseNotesFile.load()?.newest
+                        Text(SettingsText.releaseNotesValue(newestBuild: newest?.build, version: newest?.version))
                     } label: {
                         Label(SettingsText.releaseNotesRow, systemImage: "sparkles")
                     }

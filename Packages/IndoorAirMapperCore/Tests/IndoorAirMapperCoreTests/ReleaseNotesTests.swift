@@ -45,18 +45,80 @@ final class ReleaseNotesTests: XCTestCase {
     }
 
     /// App Review (2026-11-16): the app carries only notes for builds people can install, so the Release Notes page
-    /// says nothing about test builds. The history of builds 46 to 86 is kept in docs/release-history.json.
+    /// says nothing about test builds. The history of builds 46 to 103 is kept in docs/release-history.json
+    /// (task 139: the store version, 1.0, starts the public notes at build 104).
     func testTheShippedNotesHaveNoTestBuildTalk() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")
         let notes = try ReleaseNotes(data: Data(contentsOf: url))
-        XCTAssertTrue(notes.entries.allSatisfy { $0.build >= 87 }, "only builds from the UW app on")
+        XCTAssertTrue(notes.entries.allSatisfy { $0.build >= 104 }, "only builds from the store version on")
         let text = try String(contentsOf: url, encoding: .utf8).lowercased()
         for bad in ["testflight", "tester", "development build", "never installed", "a draft", "later build", "debug", "simulator"] {
             XCTAssertFalse(text.contains(bad), bad)
         }
+    }
+
+    /// Task 139: an entry may carry the version people see in the App Store ("1.0"); older entries have none.
+    func testAnEntryMayCarryItsVersion() throws {
+        let json = """
+        [
+         {"build": 104, "date": "2026-11-28", "version": "1.0", "title": "A", "lines": ["a"]},
+         {"build": 103, "date": "2026-11-27", "title": "B", "lines": ["b"]}
+        ]
+        """
+        let notes = try ReleaseNotes(data: Data(json.utf8))
+        XCTAssertEqual(notes.entry(forBuild: 104)?.version, "1.0")
+        XCTAssertNil(notes.entry(forBuild: 103)?.version)
+        let again = try JSONDecoder().decode(ReleaseNoteEntry.self, from: JSONEncoder().encode(notes.entries[0]))
+        XCTAssertEqual(again, notes.entries[0])
+    }
+
+    /// Task 139: the store version's entry, 1.0, is written for people who never used a test build. It says what the
+    /// app does, with no build numbers and no talk of what changed. It still carries build 104, so a test copy (which
+    /// says build 1) reports build 104 in its logs, and an update from build 103 shows its card.
+    func testTheStoreVersionEntryIsForPublicUsers() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let notes = try ReleaseNotes(data: Data(contentsOf: root.appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")))
+        let entry = try XCTUnwrap(notes.entry(forBuild: 104), "the store version is build 104")
+        XCTAssertEqual(entry.version, "1.0")
+        XCTAssertEqual(notes.entries.last?.build, 104, "nothing older ships")
+        XCTAssertGreaterThanOrEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: notes.newest?.build) ?? 0, 104)
+        XCTAssertFalse(entry.highlights.isEmpty, "an update from build 103 shows a card")
+        XCTAssertFalse(notes.highlights(after: 103, upTo: 104).isEmpty)
+        XCTAssertTrue(notes.highlights(after: nil, upTo: 104).isEmpty, "a first install shows no card")
+        let texts = [entry.title] + entry.lines + entry.highlights.flatMap { [$0.title, $0.text] }
+        for text in texts {
+            XCTAssertNil(text.range(of: #"\bbuild"#, options: [.regularExpression, .caseInsensitive]), text)
+            XCTAssertNil(text.range(of: #"\b(house|home)\b"#, options: [.regularExpression, .caseInsensitive]), text)
+            for bad in ["no longer", "any more", "anymore", "fewer", "earlier app", "old app", "this version", "update", "fix"] {
+                XCTAssertFalse(text.lowercased().contains(bad), "\"\(bad)\" in: \(text)")
+            }
+            XCTAssertFalse(text.contains("!"), text)
+            XCTAssertFalse(text.lowercased().contains("please"), text)
+            // Review 1 of task 139, M3: the owner writes US English.
+            XCTAssertFalse(text.lowercased().contains("walk round"), text)
+        }
+        // M3: the page and the card don't say the same sentence twice.
+        let highlightTexts = Set(entry.highlights.map(\.text))
+        for line in entry.lines { XCTAssertFalse(highlightTexts.contains(line), line) }
+    }
+
+    /// Task 139: the history keeps every build the app no longer carries, newest first, each once.
+    func testTheHistoryKeepsTheTestBuilds() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("docs/release-history.json"))
+        let all = try JSONDecoder().decode([ReleaseNoteEntry].self, from: data)
+        let builds = all.map(\.build)
+        XCTAssertEqual(builds, builds.sorted(by: >))
+        XCTAssertEqual(Set(builds).count, builds.count)
+        XCTAssertEqual(builds.first, 103)
+        for build in 87...103 { XCTAssertTrue(builds.contains(build), "build \(build)") }
     }
 
     func testTheShippedFileIsWholeAndPlain() throws {

@@ -207,6 +207,12 @@ final class AranetAnswer<Value: Sendable> {
     }
 }
 
+/// Task 140: what `didUpdateNotificationStateFor` said.
+struct AranetNotifyState: Sendable {
+    var isNotifying: Bool
+    var refused: Bool
+}
+
 /// One download of a sensor's log, start to end, over one connection.
 @MainActor
 final class AranetHistoryDownload: NSObject {
@@ -239,6 +245,10 @@ final class AranetHistoryDownload: NSObject {
     /// V1: the notifications of one parameter, collected until the log is complete.
     private var notifications: [AranetHistoryChunk] = []
     private var notified = AranetAnswer<Void>()
+    /// Task 140, V1: the sensor's answers when notifications are asked for, kept until taken in (review 1, M5), and
+    /// the wait for the next one.
+    private var notifyStates: [AranetNotifyState] = []
+    private var subscription = AranetAnswer<Void>()
     private var failure: (CO2SensorError, String)?
 
     init(peripheral: CBPeripheral, sensorID: String) {
@@ -345,31 +355,84 @@ final class AranetHistoryDownload: NSObject {
         }
     }
 
-    /// Turns notifications on for the V1 characteristic, writes 0x82 with the parameter and the
-    /// whole range, and collects the notifications until the log is complete or they stop.
+    /// Task 140: turns notifications on for the V1 characteristic and waits until the sensor says they are on, then
+    /// writes 0x82 with the parameter and the range still missing, and collects the notifications until the log is
+    /// complete or they stop. The order, when to ask again and the time limit are `AranetV1LogRead`'s. Only a
+    /// disconnect throws; any other end leaves what came to `AranetHistory.canBeKept`.
     private func downloadV1(_ parameter: AranetHistoryParameter, into history: inout AranetHistory) async throws {
         guard let characteristic = characteristics[AranetBluetooth.historyV1Characteristic] else { throw CO2SensorError.noCharacteristic(AranetBluetooth.historyV1Characteristic) }
-        notifications = []
+        if let failure { throw failure.0 }
+        var read = AranetV1LogRead(parameter: parameter, totalReadings: history.totalReadings, startedAt: Date())
+        // Off again at every end; a connection already gone takes no command.
+        defer { if peripheral.state == .connected { peripheral.setNotifyValue(false, for: characteristic) } }
+        notifyStates = []
         peripheral.setNotifyValue(true, for: characteristic)
-        try await writeCommand(AranetHistoryCommand.v1(parameter, start: 1, end: history.totalReadings))
-        while !history.isComplete(parameter) {
-            // A notification that came while the last ones were taken in waits in the list.
-            if notifications.isEmpty {
-                notified = AranetAnswer<Void>()
+        var step = AranetV1LogRead.Step.wait
+        while step == .wait {
+            if let late = read.outOfTime(now: Date()) {
+                step = late
+                break
+            }
+            // Review 1, M5: an answer that came while the last one was taken in waits in the list.
+            if notifyStates.isEmpty {
+                if let failure { throw failure.0 }
+                subscription = AranetAnswer<Void>()
                 do {
-                    try await notified.wait(seconds: Self.answerSeconds)
+                    try await subscription.wait(seconds: min(Self.answerSeconds, read.secondsLeft(now: Date())))
                 } catch CO2SensorError.timedOut {
-                    break
+                    step = read.outOfTime(now: Date()) ?? read.subscriptionTimedOut(isNotifyingNow: characteristic.isNotifying, history: history)
+                    continue
+                } catch {
+                    _ = read.disconnected()
+                    throw error
                 }
             }
-            let pending = notifications
-            notifications = []
-            for chunk in pending where chunk.parameter == parameter {
-                history.add(chunk)
+            while step == .wait, !notifyStates.isEmpty {
+                let state = notifyStates.removeFirst()
+                step = read.notificationState(isNotifying: state.isNotifying, refused: state.refused, history: history)
             }
-            report(history)
         }
-        peripheral.setNotifyValue(false, for: characteristic)
+        // Anything that came before the ask isn't this request's.
+        notifications = []
+        while case .askForLog(let start, let end) = step {
+            if let late = read.outOfTime(now: Date()) {
+                step = late
+                break
+            }
+            AppLog.record("sensor", "history v1 sensor=\(sensorID) parameter=\(parameter) asking=\(read.askings) start=\(start) end=\(end)")
+            try await writeCommand(AranetHistoryCommand.v1(parameter, start: start, end: end))
+            step = .wait
+            while step == .wait {
+                // Review 1, M6: a sensor that keeps sending can't hold the connection past the limit.
+                if let late = read.outOfTime(now: Date()) {
+                    step = late
+                    break
+                }
+                // A notification that came while the last ones were taken in waits in the list.
+                if notifications.isEmpty {
+                    if let failure { throw failure.0 }
+                    notified = AranetAnswer<Void>()
+                    do {
+                        try await notified.wait(seconds: min(Self.answerSeconds, read.secondsLeft(now: Date())))
+                    } catch CO2SensorError.timedOut {
+                        step = read.outOfTime(now: Date()) ?? read.quiet(history)
+                        continue
+                    } catch {
+                        _ = read.disconnected()
+                        throw error
+                    }
+                }
+                let pending = notifications
+                notifications = []
+                // Review 1, M3: the sensor's end-of-log packet among them asks again at once.
+                step = read.take(pending, into: &history)
+                report(history)
+            }
+        }
+        if case .end(let end) = step {
+            AppLog.record("sensor", "history v1 sensor=\(sensorID) parameter=\(parameter) ended: \(end.logLine) askings=\(read.askings)")
+            if end.endsTheDownload { throw failure?.0 ?? CO2SensorError.disconnected }
+        }
     }
 
     // MARK: One answer at a time
@@ -411,6 +474,7 @@ final class AranetHistoryDownload: NSObject {
         discovery.finish(.failure(error))
         write.finish(.failure(error))
         notified.finish(.failure(error))
+        subscription.finish(.failure(error))
         for answer in reads.values { answer.finish(.failure(error)) }
         reads = [:]
     }
@@ -457,6 +521,14 @@ extension AranetHistoryDownload: @preconcurrency CBPeripheralDelegate {
         } else {
             answer.finish(.success(characteristic.value ?? Data()))
         }
+    }
+
+    /// Task 140: the V1 log is asked for only once this says notifications are on.
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?) {
+        guard key(characteristic) == AranetBluetooth.historyV1Characteristic else { return }
+        if let error { AppLog.record("sensor", "notifications refused characteristic=\(key(characteristic)): \(error.localizedDescription)") }
+        notifyStates.append(AranetNotifyState(isNotifying: characteristic.isNotifying, refused: error != nil))
+        subscription.finish(.success(()))
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {

@@ -28,7 +28,8 @@ public enum AranetBluetooth {
     public static let intervalCharacteristic = "f0cd2002-95da-4f4b-9ac8-aa55d312af0c"
     /// Seconds since the newest reading, unsigned 16-bit little endian.
     public static let secondsSinceUpdateCharacteristic = "f0cd2004-95da-4f4b-9ac8-aa55d312af0c"
-    /// The history, the older way: notifications after a 0x82 command.
+    /// The history, the older way: notifications after a 0x82 command, written only once the sensor says they are on
+    /// (`AranetV1LogRead`, task 140).
     public static let historyV1Characteristic = "f0cd2003-95da-4f4b-9ac8-aa55d312af0c"
     /// The history, the newer way: read in chunks after a 0x61 command. Used when present.
     public static let historyV2Characteristic = "f0cd2005-95da-4f4b-9ac8-aa55d312af0c"
