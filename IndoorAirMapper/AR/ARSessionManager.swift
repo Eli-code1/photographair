@@ -925,7 +925,7 @@ final class ARSessionManager {
     /// for another scan or another visit's session is dropped.
     func passedCheckWasMeasured(_ estimate: FrameCorrectionEstimateWithTheTurn, inScanGeneration generation: Int) {
         guard generation == scanGeneration else { return }
-        passedChecksSinceTheScan.measured(estimate.estimate, turnHeldAtZero: estimate.turnHeldAtZero)
+        passedChecksSinceTheScan.measured(estimate)
     }
 
     /// Task 127: a position check's estimate at its end, for the recorder only (nothing is moved by it). Review 1,
