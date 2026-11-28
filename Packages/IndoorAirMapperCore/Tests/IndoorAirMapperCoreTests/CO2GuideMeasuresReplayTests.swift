@@ -11,11 +11,13 @@ final class CO2GuideMeasuresReplayTests: XCTestCase {
     private func inputs() throws -> (RoomGeometry, shift: SIMD3<Float>, turn: Float, middle: SIMD3<Float>) {
         let environment = ProcessInfo.processInfo.environment
         let url = environment["IAM_REPLAY_ROOM"].map { URL(fileURLWithPath: $0).appendingPathComponent("room-geometry.json") }
-        guard let url, FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("no room folder in IAM_REPLAY_ROOM") }
-        guard let check = environment["IAM_REPLAY_CHECK"] else { throw XCTSkip("no check numbers in IAM_REPLAY_CHECK") }
+        guard let url, FileManager.default.fileExists(atPath: url.path), let check = environment["IAM_REPLAY_CHECK"] else {
+            throw XCTSkip("no room folder in IAM_REPLAY_ROOM or no check numbers in IAM_REPLAY_CHECK")
+        }
         let parts = check.split(separator: ";").map { $0.split(separator: ",").compactMap { Float($0.trimmingCharacters(in: .whitespaces)) } }
         guard parts.count == 3, parts[0].count == 3, parts[1].count == 1, parts[2].count == 3 else {
-            throw XCTSkip("IAM_REPLAY_CHECK is not shiftX,shiftY,shiftZ;turn;middleX,middleY,middleZ")
+            XCTFail("IAM_REPLAY_CHECK is not shiftX,shiftY,shiftZ;turn;middleX,middleY,middleZ")
+            throw CocoaError(.formatting)
         }
         let geometry = try JSONCoding.decoder().decode(RoomGeometry.self, from: Data(contentsOf: url))
         return (geometry, SIMD3(parts[0][0], parts[0][1], parts[0][2]), parts[1][0], SIMD3(parts[2][0], parts[2][1], parts[2][2]))

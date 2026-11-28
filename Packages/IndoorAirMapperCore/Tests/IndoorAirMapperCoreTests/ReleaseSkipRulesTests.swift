@@ -16,6 +16,7 @@ final class ReleaseSkipRulesTests: XCTestCase {
         "SitOnFurnitureTests.swift": 1, // after XCTFail
         "CornerLineUpTests.swift": 1, // after XCTFail (task 110)
         "GuideRoomReplayTests.swift": 1, // IAM_REPLAY_ROOM, a diagnosis switch: a room folder read from disk, never in the repository (task 122)
+        "CO2GuideMeasuresReplayTests.swift": 1, // IAM_REPLAY_ROOM and IAM_REPLAY_CHECK, the same diagnosis switch (task 127)
     ]
 
     private var testsFolder: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent() }
