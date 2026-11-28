@@ -605,7 +605,8 @@ enum FrozenRoomChecks {
     struct PointIndex {
         private var buckets: [SIMD2<Int32>: [SIMD3<Float>]] = [:]
         static let bucketMeters: Float = 0.05
-        /// Review 2, m3: how far apart the points lie, from the file's `gridMeters`, else measured. A cell looks for a
+        /// Review 2, m3: how far apart the points lie, the larger of the file's `gridMeters` and the measured spacing
+        /// (task 129, review 3). A cell looks for a
         /// point this much wider (half on each side), so a cell turned against the points' grid always meets one where
         /// the surface was measured, whatever the grid (task 129 writes 2 cm, and up to 10 cm in a big room).
         let spacingMeters: Float
@@ -614,6 +615,16 @@ enum FrozenRoomChecks {
         init(_ points: [SIMD3<Float>], spacingMeters: Float? = nil) {
             for point in points where SpatialMath.isFinite(point) { buckets[Self.key(point.x, point.z), default: []].append(point) }
             self.spacingMeters = spacingMeters ?? Self.spacing(of: points, in: buckets)
+        }
+
+        /// Task 129, review 3, minor 3: the file's `gridMeters` or the spacing measured from the points, whichever is
+        /// larger, so a file whose points lie farther apart than its grid (every n-th point kept) never makes a cell
+        /// look too narrow.
+        init(_ points: [SIMD3<Float>], fileGridMeters: Float?) {
+            self.init(points)
+            if let fileGridMeters, fileGridMeters > spacingMeters {
+                self = PointIndex(points, spacingMeters: fileGridMeters)
+            }
         }
 
         /// The median distance, seen from above, from a point to its nearest neighbour at its level (within the 3 cm
@@ -705,7 +716,7 @@ enum FrozenRoomChecks {
         let green = green(of: target, in: choice.spots)
         guard let first = green.first else { return nil }
         let topY = target.patchIndex.map { choice.spots.patches[$0].topY } ?? first.transform.position.y
-        return supportShare(rectangles: green, topY: topY, points: PointIndex(points, spacingMeters: room.levelPointsGridMeters))
+        return supportShare(rectangles: green, topY: topY, points: PointIndex(points, fileGridMeters: room.levelPointsGridMeters))
     }
 
     /// C5's line for a room: the chosen green's share, then every other green's.
@@ -714,7 +725,7 @@ enum FrozenRoomChecks {
         guard let points = room.levelPoints else { return room.hasLevelPointsFile ? (room.levelPointsError ?? "level-points.json unreadable") : "no measured points" }
         guard let chosen = chosenSupportShare(for: room) else { return "\(points.count) measured points, no spot on a top" }
         let choice = choice(in: geometry(saved, in: .asDrawn, offset: room.scanFrameOffset))
-        let index = PointIndex(points, spacingMeters: room.levelPointsGridMeters)
+        let index = PointIndex(points, fileGridMeters: room.levelPointsGridMeters)
         let others = choice.spots.patches.indices.filter { $0 != choice.target?.patchIndex }
             .map { String(format: "%.0f%%", supportShare(of: choice.spots.patches[$0], points: index) * 100) }
         var line = String(format: "chosen green %.0f%% on measured points where it is drawn", chosen * 100)

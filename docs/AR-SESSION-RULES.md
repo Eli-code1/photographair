@@ -1180,6 +1180,26 @@ measured on an iPad: how soon iPadOS restarts a camera it stopped for a moment s
 run of a session; if a camera ever restarts within 0.25 s of stopping, such a moment would be missed
 (DEVICE-TEST-CHECKLIST).
 
+Task 129: the measured points of level surfaces (`level-points.json`, docs/EXPORT-FORMAT.md) are copied out of the
+mesh anchors of `currentFrameWhileRunning` on the main actor, at two moments: right after the scan is saved (after the
+capture view was let go and the annotation configuration ran again) and when the camera screen of the scan's session
+closes, before the session ends (`LevelPointsRecorder`). The points are worked out and written in the background; the
+session is never run, paused or changed for them. Only the session of the scan, with its place held, writes them;
+a come back never does. Reviews 1 and 2 of task 129: nor does the scan's own session once its numbers are no longer
+the scan's: with a correction applied or in force, a true floor shift (`trueFloorShiftMeters` not 0), or a position
+check that passed since the scan and found the floor more than 1.5 cm or the walls 2 cm or 0.3 degrees off, or didn't
+judge the floor, or couldn't tell, the turn included (review 3: an estimate with the turn left out, or from the fit
+with the turn held at 0, `FrameCorrectionEstimator.estimateSayingTheTurn`; review 4: or a free fit whose turn error
+is unknown or over 0.15 degrees, also when it said "not needed") (`ARSessionManager.passedChecksSinceTheScan`, `PassedChecksSinceTheScan`, cleared
+where `hasPassedPositionCheck` is; the gate hands in the estimate of each pass the session counted, once it is worked
+out, and until then the check counts as moved). The recorder line says `frameMovedSinceTheScan` with `floorChange=`, `checkShift=` and
+`checkTurn=`. A check that found nothing moved (after the screen locked, Control Center) keeps the take. The marker putting the origin back after a run of the session keeps
+the scan's frame and doesn't count. The points are the session's raw numbers, the scan's frame, like every position
+taken with the camera; the takes of a room are written one after another (`LevelPointsWriter`), and only a new scan of
+the same room (`scansBegun(of:)`), not a come back nor a scan of another room, makes a take belong to no scan on disk. RoomPlan's own configuration has no mesh (task 10: no mesh anchors until the annotation
+configuration runs), so the first take holds only the seconds after the capture. These points are for offline checks
+of the furniture boxes. They never feed a check of the scan or of the position (rule 8b).
+
 ## What to show the user
 
 One rule for every message of the app (task 39): a message looks like a warning (a color, a
