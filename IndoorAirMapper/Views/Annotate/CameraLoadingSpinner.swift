@@ -11,7 +11,10 @@ final class CameraPictureLoadingSign {
     @ObservationIgnored private var loading = CameraPictureLoading()
     @ObservationIgnored private var openedAt: TimeInterval = ProcessInfo.processInfo.systemUptime
 
-    var wantsReadings: Bool { loading.wantsReadings }
+    /// When the camera view reads its picture next, nil once the picture has shown (`CameraPictureLoading.nextReading`).
+    func nextReading(cameraIsLive: Bool) -> CameraPictureLoading.NextReading? {
+        loading.nextReading(secondsSinceOpen: ProcessInfo.processInfo.systemUptime - openedAt, cameraIsLive: cameraIsLive)
+    }
 
     /// The camera view was put on the screen: its picture is not known yet.
     func opened() {
@@ -26,8 +29,8 @@ final class CameraPictureLoadingSign {
         if showsSpinner { showsSpinner = false }
     }
 
-    func readView(brightness: Double?) {
-        loading.readView(brightness: brightness)
+    func readView(brightness: Double?, cameraIsLive: Bool) {
+        loading.readView(brightness: brightness, cameraIsLive: cameraIsLive)
         update()
     }
 
@@ -63,16 +66,21 @@ final class CameraPictureLoadingSign {
     #endif
 }
 
-/// Task 137: a small system spinner in the middle of the camera picture while it is still black. No text, no box;
-/// it takes no taps, so every button stays as it is. It fades in and out.
+/// Task 137: a small system spinner on the camera picture while it is still black. No text, no box; it takes no taps,
+/// so every button stays as it is. It fades in and out. Review 1: a little above the middle, so it never sits on the
+/// cross or the sensor's aim marker (54 pt, its line below it); hidden from VoiceOver (the screen is black anyway, and
+/// a bare "in progress" says nothing), except in the form harness, whose screen test looks for it.
 struct CameraLoadingSpinner: View {
     let shows: Bool
+    static let pointsAboveTheMiddle: CGFloat = 64
 
     var body: some View {
         ZStack {
             if shows {
                 ProgressView()
                     .tint(.white)
+                    .offset(y: -Self.pointsAboveTheMiddle)
+                    .accessibilityHidden(!Self.isSeenByScreenTests)
                     .accessibilityIdentifier("annotate.cameraLoading")
                     .transition(.opacity)
             }
@@ -80,5 +88,13 @@ struct CameraLoadingSpinner: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.3), value: shows)
+    }
+
+    private static var isSeenByScreenTests: Bool {
+        #if DEBUG
+        AnnotateFormHarness.isRequested
+        #else
+        false
+        #endif
     }
 }

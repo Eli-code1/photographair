@@ -91,6 +91,7 @@ struct AnnotateARView: UIViewRepresentable {
         private var livenessTask: Task<Void, Never>?
         /// Task 137: quicker readings of the picture while it is still black, for the spinner only.
         private var loadingTask: Task<Void, Never>?
+        private var loadingGeneration = 0
         private var renderedUpdates = 0
         /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
         private var pictureWatch = CameraPictureWatch()
@@ -164,26 +165,32 @@ struct AnnotateARView: UIViewRepresentable {
             watchAgainWhenActive()
         }
 
-        /// Task 137: while the picture doesn't show, it is read every 0.2 s (`CameraPictureLoading`), so the spinner
-        /// goes soon after the picture comes. Only RealityKit's picture is read; the own picture says it drew a frame
-        /// itself. Nothing is recorded: the watch's ticks do that. Ends once the picture shows.
+        /// Task 137: until the picture has shown once, it is read every 0.2 s for the first 3 s and every 0.5 s after
+        /// (`CameraPictureLoading.nextReading`), so the spinner goes soon after the picture comes. Only RealityKit's
+        /// picture is read, and only while frames arrive (review 1: each reading is a full snapshot, and with the
+        /// camera off nothing can change); the own picture says it drew a frame itself. Nothing is recorded: the
+        /// watch's ticks do that. Ends once the picture has shown.
         private func startLoadingReadings() {
             guard loadingTask == nil else { return }
+            loadingGeneration += 1
+            let generation = loadingGeneration
             loadingTask = Task { [weak self] in
-                defer { self?.loadingTask = nil }
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(CameraPictureLoading.secondsBetweenReadings))
-                    guard let self, !Task.isCancelled, let arView = self.arView else { return }
+                    guard let next = self.flatMap({ $0.model.cameraPictureLoading.nextReading(cameraIsLive: $0.model.sessionManager.isCameraLive) }) else { break }
+                    try? await Task.sleep(for: .seconds(next.afterSeconds))
+                    guard let self, !Task.isCancelled, let arView = self.arView else { break }
                     let sign = self.model.cameraPictureLoading
-                    if self.pictureSwitch.isDrawing {
-                        sign.update()
-                    } else {
+                    let manager = self.model.sessionManager
+                    if next.readsPicture, manager.isCameraLive, !self.pictureSwitch.isDrawing {
                         let brightness = CameraPictureReading.mean(await CameraPictureReading.snapshotGrid(of: arView))
-                        guard !Task.isCancelled else { return }
-                        sign.readView(brightness: brightness)
+                        guard !Task.isCancelled else { break }
+                        sign.readView(brightness: brightness, cameraIsLive: manager.isCameraLive)
+                    } else {
+                        sign.update()
                     }
-                    if !sign.wantsReadings { return }
                 }
+                // Review 1, Minor 5: only this loop's own handle, never a newer loop's.
+                if let self, self.loadingGeneration == generation { self.loadingTask = nil }
             }
         }
 
@@ -249,15 +256,13 @@ struct AnnotateARView: UIViewRepresentable {
                         "camera view tick=\(tick) drawn=\(updates) brightness=\(text) picture=\(self.pictureSwitch.recordName)\(seen) "
                             + "inWindow=\(window) size=\(size) sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
-                    // Task 137: the spinner reads the same picture the user sees, and its quick readings start again
-                    // when a picture that showed turns black.
+                    // Task 137: the spinner reads the same picture the user sees.
                     let sign = self.model.cameraPictureLoading
                     if self.pictureSwitch.isDrawing {
                         sign.readSeen(brightness: seenBrightness, cameraIsLive: manager.isCameraLive)
                     } else {
-                        sign.readView(brightness: brightness)
+                        sign.readView(brightness: brightness, cameraIsLive: manager.isCameraLive)
                     }
-                    if sign.wantsReadings { self.startLoadingReadings() }
                     // While the app draws its own picture over a fine one (-ownPictureAlways, or the
                     // self test ownPicture forcing it), the snapshot of the view does not show
                     // RealityKit's picture, so it must not challenge the fine verdict.
