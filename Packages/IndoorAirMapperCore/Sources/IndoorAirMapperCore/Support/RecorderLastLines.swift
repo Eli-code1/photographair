@@ -5,7 +5,11 @@ import Foundation
 public enum RecorderLastLines {
     public static let visitScorePrefix = "visit score:"
     public static let ventScorePrefix = VentOutlineScore.linePrefix
-    public static let diagnosticsPrefixes = [visitScorePrefix, ventScorePrefix, TestWalkText.linePrefix]
+    /// Review 1, M5: the test walk's only where it can be (a dev copy), so a TestFlight build neither shows its row nor
+    /// reads every file looking for it.
+    public static func prefixes(testWalk: Bool) -> [String] {
+        [visitScorePrefix, ventScorePrefix] + (testWalk ? [TestWalkText.linePrefix] : [])
+    }
 
     /// One row of Diagnostics: its label and the line without its start, or "None yet".
     public struct Row: Equatable, Sendable {
@@ -52,10 +56,10 @@ public enum RecorderLastLines {
         return message.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
     }
 
-    /// Diagnostics' three rows, in this order: visit score, vent score, test walk.
-    public static func rows(_ found: [String: String]) -> [Row] {
+    /// Diagnostics' rows, in this order: visit score, vent score, and test walk on a dev copy.
+    public static func rows(_ found: [String: String], testWalk: Bool) -> [Row] {
         let labels = [TestWalkText.visitScoreRow, TestWalkText.ventScoreRow, TestWalkText.testWalkRow]
-        return zip(diagnosticsPrefixes, labels).map { prefix, label in
+        return zip(prefixes(testWalk: testWalk), labels).map { prefix, label in
             Row(label: label, value: found[prefix].map { value(of: $0, prefix: prefix) } ?? TestWalkText.noLineYet)
         }
     }

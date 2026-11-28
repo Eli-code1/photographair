@@ -7,8 +7,13 @@ import simd
 /// through the walk, a Mark Corner button for two corners of the top, and two questions at the end. When the screen
 /// closes, one recorder line holds the answers and the corners for the scorer. With the switch off nothing changes.
 public enum TestWalkConstants {
-    /// Within this of the spot (seen from above) the walk asks to hold still: about where a person stands at a table.
-    public static let nearMeters: Float = 1.0
+    /// Review 1, I1: the hold starts when the guide's own stage says the person is close (`CO2GuidePhase`, from
+    /// `CO2GuideConstants.closeEnterMeters` to the spot). It goes on until the person is clearly away again: farther
+    /// than this from the edge of the spot's top, seen from above. So a spot deep inside a big top can't stick the walk,
+    /// and readings round a metre never stop it.
+    public static let awayMeters: Float = 1.2
+    /// Review 1, M1: a mark more than this under the top of its box met the floor behind the edge, not the corner.
+    public static let cornerBelowTheTopMeters: Float = 0.10
     /// How long the iPad is held still at the spot before the corners are asked for.
     public static let holdSeconds: TimeInterval = 5
     /// The iPad counts as held still while it stays within this of where the hold began.
@@ -53,15 +58,19 @@ public enum TestWalkText {
 
     public static let lookAround = "Look at the walls on your left, ahead and on your right, then the floor"
     public static let followArrows = "Follow the arrows"
-    public static let holdStill = "Hold still at the spot for 5 seconds"
-    public static let tapCorners = "Tap two corners of the top"
-    public static let tapOneMoreCorner = "Tap one more corner of the top"
+    /// Review 1, I3: the plan's step 4 holds still aimed at the green; step 5 aims at the near left corner, then the
+    /// near right one, the same two on every visit.
+    public static let holdStill = "Hold the iPad still over the green for 5 seconds"
+    public static let tapCorners = "Aim at the near left corner of the top, then tap Mark Corner"
+    public static let tapOneMoreCorner = "Now aim at the near right corner, then tap Mark Corner"
     public static let markCorner = "Mark Corner"
     public static let greenQuestion = "The green was:"
     public static let sensorQuestion = "The white sensor was:"
 
-    public static let switchTitle = "Test Walk"
-    public static let switchFooter = "Shows the steps of a short fixed walk on the CO2 sensor's camera screen, with Mark Corner and two questions at the end, so builds can be compared fairly."
+    /// Review 1, M6 and M7: the switch's section has a header, and a short line under it.
+    public static let switchSection = "Test walk"
+    public static let switchTitle = "Show the Steps"
+    public static let switchFooter = "Shows the steps of a short walk on the CO2 sensor's camera screen, so builds can be compared fairly."
     public static let lastScoresSection = "Last scores"
     public static let visitScoreRow = "Visit score"
     public static let ventScoreRow = "Vent score"
@@ -76,7 +85,7 @@ public enum TestWalkText {
 
     /// What Settings > Diagnostics shows.
     public static var settingsTexts: [String] {
-        [switchTitle, switchFooter, lastScoresSection, visitScoreRow, ventScoreRow, testWalkRow, noLineYet]
+        [switchSection, switchTitle, switchFooter, lastScoresSection, visitScoreRow, ventScoreRow, testWalkRow, noLineYet]
     }
 }
 
@@ -86,6 +95,21 @@ public struct TestWalk: Equatable, Sendable {
         case lookAround, followArrows, holdStill, tapCorners, questions
     }
 
+    /// A marked corner, with the box of the top it was marked on (review 1, I2: the guide's target can change after).
+    public struct Corner: Equatable, Sendable {
+        public let point: SIMD3<Float>
+        public let box: RoomObject?
+    }
+
+    /// What Mark Corner did.
+    public enum CornerMark: String, Equatable, Sendable {
+        case marked
+        /// Not at this step, or both corners are marked.
+        case notAskedFor
+        /// Review 1, M1: well under the top of its box (the floor behind the edge).
+        case belowTheTop
+    }
+
     private struct Hold: Equatable, Sendable {
         var startedAt: TimeInterval
         var at: SIMD3<Float>
@@ -93,7 +117,7 @@ public struct TestWalk: Equatable, Sendable {
     }
 
     public private(set) var step: Step = .lookAround
-    public private(set) var corners: [SIMD3<Float>] = []
+    public private(set) var corners: [Corner] = []
     public private(set) var green: TestWalkGreenAnswer?
     public private(set) var sensor: TestWalkSensorAnswer?
     private var hold: Hold?
@@ -114,15 +138,20 @@ public struct TestWalk: Equatable, Sendable {
     /// Mark Corner shows from the spot on, until the two corners are marked.
     public var showsMarkCorner: Bool { step == .holdStill || step == .tapCorners }
     public var asksTheQuestions: Bool { step == .questions }
+    /// The coordinator, review 1: a visit counts once placing opened. One closed before is still written, with
+    /// `visit=none step=lookAround`.
+    public var countsAsAVisit: Bool { step != .lookAround }
 
-    /// Every look of the camera screen: whether placing is open (the room found and the iPad's place checked), how
-    /// far the spot is seen from above (nil in a room with no spot to lead to), and where the iPad is. The walk only
+    /// Every look of the camera screen: whether placing is open (the room found and the iPad's place checked), whether
+    /// the guide's own stage says the person is close (true in a room with no spot to lead to), how far the person is
+    /// from the edge of the spot's top seen from above (nil when there's no box), and where the iPad is. The walk only
     /// goes forward, never back a step.
-    public mutating func look(placingIsOpen: Bool, spotMeters: Float?, camera: SIMD3<Float>, now: TimeInterval) {
+    public mutating func look(placingIsOpen: Bool, isClose: Bool, awayMeters: Float?, camera: SIMD3<Float>, now: TimeInterval) {
         if step == .lookAround, placingIsOpen { step = .followArrows }
-        if step == .followArrows, placingIsOpen, spotMeters.map({ $0 <= TestWalkConstants.nearMeters }) ?? true { step = .holdStill }
+        if step == .followArrows, placingIsOpen, isClose { step = .holdStill }
         guard step == .holdStill else { return }
-        guard placingIsOpen, spotMeters.map({ $0 <= TestWalkConstants.nearMeters }) ?? true else {
+        let clearlyAway = awayMeters.map { $0 > TestWalkConstants.awayMeters } ?? !isClose
+        guard placingIsOpen, !clearlyAway else {
             hold = nil
             return
         }
@@ -139,14 +168,16 @@ public struct TestWalk: Equatable, Sendable {
         }
     }
 
-    /// Mark Corner: where the middle of the screen met something, in the scan's numbers. False when it isn't asked for.
+    /// Mark Corner: where the middle of the screen met something, in the scan's numbers, with the box of the spot's
+    /// top at that moment (nil for a spot on the floor or none).
     @discardableResult
-    public mutating func markCorner(_ point: SIMD3<Float>) -> Bool {
-        guard showsMarkCorner, corners.count < TestWalkConstants.cornerCount else { return false }
-        corners.append(point)
+    public mutating func markCorner(_ point: SIMD3<Float>, box: RoomObject?) -> CornerMark {
+        guard showsMarkCorner, corners.count < TestWalkConstants.cornerCount else { return .notAskedFor }
+        if let box, point.y < Self.topY(of: box) - TestWalkConstants.cornerBelowTheTopMeters { return .belowTheTop }
+        corners.append(Corner(point: point, box: box))
         hold = nil
         step = corners.count >= TestWalkConstants.cornerCount ? .questions : .tapCorners
-        return true
+        return .marked
     }
 
     /// An answer may change until the screen closes.
@@ -167,49 +198,77 @@ public struct TestWalk: Equatable, Sendable {
         }
     }
 
+    /// The height of the box's top.
+    static func topY(of box: RoomObject) -> Float {
+        topCorners(of: box).map(\.y).max() ?? 0
+    }
+
     /// How far a marked corner lies from the nearest top corner of the box, seen from above.
     public static func cornerToBox(_ corner: SIMD3<Float>, box: RoomObject) -> Float {
         topCorners(of: box).map { simd_distance(SIMD2($0.x, $0.z), SIMD2(corner.x, corner.z)) }.min() ?? .infinity
     }
 
+    /// Review 1, I1: how far a point lies from the box's outline seen from above, 0 over the box.
+    public static func distanceToTop(from point: SIMD3<Float>, box: RoomObject) -> Float {
+        let inverse = box.transform.simdMatrix.inverse
+        let local = inverse * SIMD4<Float>(point, 1)
+        let half = box.dimensions.simd / 2
+        let outside = SIMD2<Float>(max(abs(local.x) - half.x, 0), max(abs(local.z) - half.z, 0))
+        return simd_length(outside)
+    }
+
     /// The recorder line, every key in this order, "none" where nothing was given:
-    /// `test walk: build=103 copy=dev room=1A2B3C4D visit=1 green=onTheTop sensor=still corner1=(x,y,z) corner2=(x,y,z)
-    /// cornerToBox1=0.042m cornerToBox2=0.031m`. `build` and `copy` are the visit score line's (the coordinator, task
-    /// 127's review: the same build number, then a dev copy or the archive, `CO2GuideVisitMeasures.Copy`). The corners are in the scan's numbers (as
-    /// room-geometry.json), in metres to the millimetre; the room is the first 8 of its id, as other lines give it.
-    /// `box` is the furniture of the spot the guide led to.
-    public func recordLine(build: Int?, copy: CO2GuideVisitMeasures.Copy?, roomID: UUID, visit: Int, box: RoomObject?) -> String {
+    /// `test walk: build=103 copy=dev room=1A2B3C4D visit=1 step=questions green=onTheTop sensor=still corner1=(x,y,z)
+    /// corner2=(x,y,z) box1=D35C0001 box2=D35C0001 cornerToBox1=0.042m cornerToBox2=0.031m`. `build` and `copy` are the
+    /// visit score line's (the coordinator, task 127's review: the same build number, then a dev copy or the archive,
+    /// `CO2GuideVisitMeasures.Copy`). `visit` is nil for a visit that never opened placing. `step` is the last step
+    /// reached. The corners are in the scan's numbers (as room-geometry.json), in metres to the millimetre; each is
+    /// measured against the box it was marked on, named by the first 8 of its id; the room is the first 8 of its id, as
+    /// other lines give it.
+    public func recordLine(build: Int?, copy: CO2GuideVisitMeasures.Copy?, roomID: UUID, visit: Int?) -> String {
         func number(_ value: Float) -> String { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value) }
+        func corner(_ index: Int) -> Corner? { corners.indices.contains(index) ? corners[index] : nil }
+        let slots = 0..<TestWalkConstants.cornerCount
         var fields = [
             "build=\(build.map(String.init) ?? "none")",
             "copy=\(copy?.rawValue ?? "none")",
             "room=\(roomID.uuidString.prefix(8))",
-            "visit=\(visit)",
+            "visit=\(visit.map(String.init) ?? "none")",
+            "step=\(step.rawValue)",
             "green=\(green?.rawValue ?? "none")",
             "sensor=\(sensor?.rawValue ?? "none")",
         ]
-        for index in 0..<TestWalkConstants.cornerCount {
-            let corner = corners.indices.contains(index) ? corners[index] : nil
-            fields.append("corner\(index + 1)=" + (corner.map { "(\(number($0.x)),\(number($0.y)),\(number($0.z)))" } ?? "none"))
+        fields += slots.map { index in
+            "corner\(index + 1)=" + (corner(index).map { "(\(number($0.point.x)),\(number($0.point.y)),\(number($0.point.z)))" } ?? "none")
         }
-        for index in 0..<TestWalkConstants.cornerCount {
-            let corner = corners.indices.contains(index) ? corners[index] : nil
-            let distance = corner.flatMap { corner in box.map { Self.cornerToBox(corner, box: $0) } }
-            fields.append("cornerToBox\(index + 1)=" + (distance.map { number($0) + "m" } ?? "none"))
+        fields += slots.map { index in
+            "box\(index + 1)=" + (corner(index)?.box.map { String($0.id.uuidString.prefix(8)) } ?? "none")
+        }
+        fields += slots.map { index in
+            let distance = corner(index).flatMap { corner in corner.box.map { Self.cornerToBox(corner.point, box: $0) } }
+            return "cornerToBox\(index + 1)=" + (distance.map { number($0) + "m" } ?? "none")
         }
         return TestWalkText.linePrefix + " " + fields.joined(separator: " ")
     }
+
+    /// The coordinator, review 1: the visit score line ends in `testWalk=on` when the walk was on, so walk visits are
+    /// told apart from ordinary ones (the card covers part of the screen, which changes what the guide counts as in
+    /// view).
+    public static func visitLine(_ line: String, walkIsOn: Bool) -> String {
+        walkIsOn ? line + " testWalk=on" : line
+    }
 }
 
-/// Which visit of a build to a room this is (the walk is done twice per build and room). Saved on the iPad.
+/// Which visit of a build to a room this is (the walk is done twice per build and room). Saved on the iPad. Review 1,
+/// M3: keyed by the bundle's own build too, so a dev copy and the archive of one build count apart.
 public struct TestWalkVisits: Codable, Equatable, Sendable {
     private var counts: [String: Int] = [:]
 
     public init() {}
 
     /// Counts this visit and says its number, 1 for the first of this build in this room.
-    public mutating func next(build: Int?, roomID: UUID) -> Int {
-        let key = "\(build.map(String.init) ?? "none") \(roomID.uuidString)"
+    public mutating func next(build: Int?, bundleBuild: String?, roomID: UUID) -> Int {
+        let key = "\(build.map(String.init) ?? "none") \(bundleBuild ?? "none") \(roomID.uuidString)"
         let visit = (counts[key] ?? 0) + 1
         counts[key] = visit
         return visit
