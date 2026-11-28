@@ -84,12 +84,17 @@ enum PlacementGuidanceMeasure {
         let openWindows: [PlacementLabeledOpening]
         let closedWindows: [PlacementLabeledOpening]
         let sources: [(object: PlacementLabeledObject, label: String)]
+        /// Task 143: the way air goes from each supply and each return or exhaust, in the same order.
+        let supplyWays: [PlacementAirWay]
+        let sinkWays: [PlacementAirWay]
 
         init(room: PlacementGeometry, guidance g: PlacementGuidance) {
             self.room = room
             // Audit H14: a vent of unknown type may be a supply, so the supply rule judges a spot near it too.
             supplies = room.vents.filter { $0.type == .supply || $0.type == .unknown }
             sinks = room.vents.filter { g.ventTypesWhereAirLeaves.contains($0.type) }
+            supplyWays = supplies.map { PlacementAirWay(vent: $0.position, room: room) }
+            sinkWays = sinks.map { PlacementAirWay(vent: $0.position, room: room) }
             doors = room.openings.filter { $0.kind == .door || $0.kind == .opening }
             // Version 3: an open (or partly open) window counts like a door; closed or not known ones only weaken.
             openWindows = room.openings.filter { $0.kind == .window && $0.isOpen == true }
@@ -106,6 +111,8 @@ enum PlacementGuidanceMeasure {
         var spots = 0
         var lineOfSightTests = 0
         var objectDistanceTests = 0
+        /// Task 143: wall crossings tried for the way between a vent and a spot.
+        var airWayTests = 0
     }
 
     /// All ten principles for one spot, in principle order.
@@ -134,9 +141,11 @@ enum PlacementGuidanceMeasure {
         let supportID = spot.candidate.supportingObject?.object.id
         let reach = Float(g.supplyStreamReachMeters)
         var supplies: [PlacementSupplyMeasurement] = []
-        for vent in context.supplies {
+        for (vent, airWay) in zip(context.supplies, context.supplyWays) {
             let offset = intake - vent.position
             let distance = simd_length(offset)
+            // Task 143: how far its air goes to the spot, round any wall between.
+            let way = airWay.way(to: intake, tests: &work.airWayTests)
             var angle: Double?
             if distance > 0, !vent.knownDischargeDirections.isEmpty {
                 angle = vent.knownDischargeDirections.map { direction in
@@ -149,12 +158,16 @@ enum PlacementGuidanceMeasure {
                 work.lineOfSightTests += 1
                 clear = room.lineFromSupply(vent.position, to: intake, supportingObjectID: supportID) == .clear
             }
-            supplies.append(PlacementSupplyMeasurement(label: vent.name, meters: Double(distance), angleDegrees: angle, lineClear: clear))
+            supplies.append(PlacementSupplyMeasurement(label: vent.name, meters: Double(way.meters ?? distance), angleDegrees: angle, lineClear: clear,
+                                                       aroundAWall: way.isAroundAWall, closedOff: way == .closedOff))
         }
-        let nearestSink = context.sinks
-            .map { (vent: $0, meters: Double(simd_distance(intake, $0.position))) }
+        // Task 143: a return or exhaust behind a wall counts by the way round it, and one the walls close off doesn't.
+        let sinkWays = zip(context.sinks, context.sinkWays).map { vent, airWay in (vent: vent, way: airWay.way(to: intake, tests: &work.airWayTests)) }
+        let nearestSink = sinkWays
+            .compactMap { entry in entry.way.meters.map { (vent: entry.vent, meters: Double($0), around: entry.way.isAroundAWall) } }
             .min { $0.meters < $1.meters }
-        let nearestSupply = supplies.map(\.meters).min()
+        let closedOffSink = nearestSink == nil ? sinkWays.first?.vent : nil
+        let nearestSupply = supplies.filter { !$0.closedOff }.map(\.meters).min()
         let seatDistance = room.seats.compactMap { horizontalDistance(intake, to: $0, in: room) }.min()
         func nearest(_ openings: [PlacementLabeledOpening]) -> PlacementOpeningDistance? {
             openings.compactMap { opening in
@@ -215,8 +228,9 @@ enum PlacementGuidanceMeasure {
             PlacementPrinciples.breathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters, g, text: text),
             PlacementPrinciples.supplyStream(supplies: supplies, g, text: text),
             PlacementPrinciples.towardReturn(
-                nearestSinkMeters: nearestSink?.meters, sinkName: nearestSink?.vent.name, sinkIsExhaust: nearestSink?.vent.type == .exhaust,
-                nearestSupplyMeters: nearestSupply, g, text: text
+                nearestSinkMeters: nearestSink?.meters, sinkName: nearestSink?.vent.name ?? closedOffSink?.name,
+                sinkIsExhaust: (nearestSink?.vent ?? closedOffSink)?.type == .exhaust,
+                nearestSupplyMeters: nearestSupply, sinkAroundAWall: nearestSink?.around ?? false, sinkClosedOff: closedOffSink != nil, g, text: text
             ),
             PlacementPrinciples.nearPeople(nearestSeatMeters: seatDistance, g, text: text),
             PlacementPrinciples.doorsAndWindows(nearestDoor: nearestDoor, nearestOpenWindow: nearestOpenWindow, nearestClosedWindow: nearestClosedWindow, g, text: text),
@@ -232,5 +246,20 @@ enum PlacementGuidanceMeasure {
     private static func horizontalDistance(_ point: SIMD3<Float>, to object: PlacementLabeledObject, in room: PlacementGeometry) -> Double? {
         let level = SIMD3<Float>(point.x, object.center.y, point.z)
         return room.distance(level, to: object).map(Double.init)
+    }
+}
+
+extension PlacementAirWay.Result {
+    /// The length of the way; nil when the walls close it off.
+    var meters: Float? {
+        switch self {
+        case .straight(let meters), .aroundAWall(let meters): return meters
+        case .closedOff: return nil
+        }
+    }
+
+    var isAroundAWall: Bool {
+        if case .aroundAWall = self { return true }
+        return false
     }
 }
