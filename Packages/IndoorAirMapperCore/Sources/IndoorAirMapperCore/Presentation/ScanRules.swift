@@ -127,7 +127,7 @@ public enum ScanRules {
 
     /// Everything a scan produces in its coordinate frame, apart from the geometry and thumbnails.
     private static let previousScanArtifacts: [RoomArtifact] = [
-        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord
+        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord, .levelPoints,
     ]
 
     /// The room record at the moment a new capture has really started. The record says "not
