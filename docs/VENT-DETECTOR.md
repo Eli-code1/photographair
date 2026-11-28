@@ -128,6 +128,33 @@ The owner, 2026-11-26: "if someone repeatedly taps in a spot where rectangle fin
 - The flight recorder gets `vent tap brought up a candidate candidate=.. taps=.. source=.. status=.. sightings=.. seenByDetector=.. detectorConfidence=.. size=..`, and `vent taps found no candidate there taps=2` once per spot where nothing was. Each copy of a brought-up candidate carries `broughtUpByTaps: true` in hvac-candidates.json (`HVACBroughtUpByTaps`), and a vent saved from it carries `broughtUpByTaps` in its provenance's `detectedBy` (docs/EXPORT-FORMAT.md). The raycast of a tap reads the shared session and changes nothing in it; its hit is taken into the scan's numbers as the vent search's are (the floor shift of a position check taken out). The watching recognizer works alongside any gesture RoomPlan's view has (its delegate allows both).
 - The simulator can't scan, so the overlay harness (`-scanOverlayHarness`) has one made-up hidden candidate at the top right and runs the real rule on it (`ScanVentTapBringUpUITests`).
 
+## The scan's outline numbers (task 130)
+
+So each build's outlines on a real walk can be compared (the AR testing plan, task A4), the flight recorder gets one line in the `hvac` group when the outlines of a capture stop, for example:
+
+`vent score: build=103 copy=release ended=finished shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4s secondsToOutlineMax=3.9s`
+
+Space separated `key=value` words, always in this order, written as the visit score line of task 127 is: `build` first (the archive's own number, or the newest release notes entry's for a dev copy; left out when the app can't tell), then `copy=dev` or `copy=release` by the same rule as that line (a dev copy says build 1 and takes the newest release notes entry's number, so the mark keeps it apart from the archive of that build), seconds with one decimal and `s`, and a time no outline gave left out. The rules are `VentOutlineScore` in the package; the overlay (`ScanVentHighlights`) only hands it each refresh's outlines and the taps. No screen shows these numbers.
+
+A capture that is cancelled or fails writes the same line as one that is finished, so `ended` says which: `finished` (Finish, or RoomPlan ended the capture by itself), `cancelled` (the person left the scan) or `failed`. Only a finished capture is a full walk.
+
+| Key | What it counts |
+|---|---|
+| `build` | The build the scan ran on |
+| `copy` | `dev` for a copy installed from Xcode or a helper's build, `release` for the archive |
+| `ended` | `finished`, `cancelled` or `failed` |
+| `shown` | The outlines the app drew by itself during the capture, each candidate once, only candidates first seen in this capture. A vent the tracker split into two candidates counts twice |
+| `kept` | Of those, the ones still marked as a vent when the capture ended (a tap on the outline) |
+| `rejected` | Of those, the ones dismissed with the X |
+| `takenBack` | Of those, the ones marked and then taken back with the check, not marked at the end |
+| `added` | The outlines the person brought up with taps again and again on a vent the app had not outlined (task 115). Not in `kept`; one the app had outlined by itself earlier is in `shown` too |
+| `cameBack` | Of the outlines shown, the ones that went while they could still be drawn in the picture and were drawn again later, each once |
+| `secondsToOutline`, `secondsToOutlineMax` | From a candidate's first sighting (`firstSeen`, the vent search's clock) to its first outline: the median and the largest, over the outlines shown |
+
+`cameBack` leaves out an outline that went because the iPad turned away (its middle left the picture, or a corner went behind the camera, the planner's own test `VentHighlightPlanner.isDrawable`), because of the X or a mark taken back, or because another outline took its spot (one outline per spot: a slat and the whole grille swapping keeps an outline on the grille all along). Only an outline pushed out by the cap of six, which really goes off the screen, counts besides a real flicker.
+
+Since review 1 of task 130 no outline shows during a capture until this room's vent search runs for it (`VentHighlightPlanner.scanOutlinesMayShow`). Before that, on a Scan Again, the first seconds of the new capture drew the capture before's outlines at their old places, which mean nothing in the new session: the search starts again only once the new capture has room data, and until then the room's memory still held the old candidates.
+
 ## A tilted vent (task b111)
 
 The scan measures which way each candidate faces: the plane through the four corner hits of its rectangle (`WorldRectangleEstimator`), or, for a detector box without a rectangle, the surface the center hit lands on, or, since task 87, the plane the depth inside the box shows; the tracker averages it over the sightings. The room rules keep that facing for a vent on a wall or the ceiling when it is within 35 degrees of that surface, and lay a vent within 15 cm of the floor flat (its wall's or the floor's facing), except a slanted face low on a wall measured at its corners (task b115, below). It is saved as the vent's `surfaceNormal` and pose, the same measurement the direction control's "From the measurement" uses.
