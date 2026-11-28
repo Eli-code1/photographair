@@ -171,6 +171,7 @@ If anything above fails, or behaves unexpectedly, please include:
 - [ ] With the sensor near the iPad, the room's CO2 page finds it; Start asks where the sensor sits, then the reading runs and the chart fills minute by minute.
 - [ ] Leave the app for a while and come back: the reading still runs, and the minutes from while you were away come in by themselves.
 - [ ] Stop reads the sensor's log with a line and a percent, and the past reading shows its minutes and chart. The "Outdoor air" caption doesn't sit on the curve.
+- [ ] With an Aranet4 on older firmware (one whose log comes the V1 way; the flight recorder's "history ... way=v1" line says so), Stop reads the whole log in one try (task 140). The flight recorder shows "history v1 ... asking=1" for each of the four parameters and "ended: complete", with no "notifications never confirmed on" or "refused". Run it twice in a row: the second read starts cleanly too. If no such sensor is at hand, say so in the report; the newer sensors don't use this path.
 - [ ] Time a long reading's save on the iPad (audit CO2UI-6): with a reading that has run for about 3.5 days on the CO2 page, the app writes the whole readings file again once a minute (task 92 kept that, so a cut-short write never loses rows). Scroll the chart and tap around the page across a minute change, and time any pause with a stopwatch. Write the time down; a pause you can feel is worth reporting.
 
 ## Sending to the lab
