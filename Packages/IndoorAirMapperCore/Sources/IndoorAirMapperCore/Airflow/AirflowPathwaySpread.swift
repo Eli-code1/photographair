@@ -48,9 +48,18 @@ enum AirflowPathwaySpread {
             self.cells = cells
         }
 
+        /// Task 143 (store audit pass 12): clamped before it becomes a whole number, so a point of a room saved with a
+        /// size no room has (a corrupt file) can't stop the app; such points share the outermost cells, and the
+        /// distances themselves still decide.
         private static func cell(of point: SIMD3<Float>) -> SIMD3<Int> {
-            SIMD3<Int>((point / cellSize).rounded(.down))
+            let limit = Float(cellLimit)
+            let scaled = (point / cellSize).rounded(.down)
+            guard SpatialMath.isFinite(scaled) else { return SIMD3(repeating: cellLimit) }
+            return SIMD3<Int>(simd_clamp(scaled, SIMD3(repeating: -limit), SIMD3(repeating: limit)))
         }
+
+        /// Half the cells the key leaves room for along each axis.
+        private static let cellLimit = 0x7FFFF
 
         /// One integer per cell: rooms are far smaller than the million cells each axis leaves room for.
         private static func key(_ x: Int, _ y: Int, _ z: Int) -> Int {

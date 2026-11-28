@@ -237,7 +237,8 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     /// Task 127 (A2, 4b): the horizontal plane anchors of the newest frame (the annotation configuration finds them),
     /// as rectangles in the scan's numbers (the true floor shift taken off, as every raycast). Only read here, for the
-    /// recorder; the frame is let go on return.
+    /// recorder and (task 135) for the live tops, which draw a found top's green only on its plane; the frame is let
+    /// go on return.
     func levelPlanes() -> [LevelPlane] {
         guard let frame = sessionManager.currentFrameWhileRunning else { return [] }
         let shift = Float(sessionManager.trueFloorShiftMeters)
@@ -249,7 +250,8 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
             let alongX = matrix * SIMD4<Float>(cos(turn), 0, -sin(turn), 0)
             guard center.x.isFinite, center.y.isFinite, center.z.isFinite else { return nil }
             return LevelPlane(center: SIMD3(center.x, center.y - shift, center.z), alongX: SIMD3(alongX.x, alongX.y, alongX.z),
-                              width: plane.planeExtent.width, depth: plane.planeExtent.height, kind: String(describing: plane.classification))
+                              width: plane.planeExtent.width, depth: plane.planeExtent.height, kind: String(describing: plane.classification),
+                              anchorID: plane.identifier)
         }
     }
 

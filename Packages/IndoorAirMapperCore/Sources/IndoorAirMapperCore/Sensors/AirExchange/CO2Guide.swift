@@ -154,15 +154,35 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
         return result
     }
 
-    /// Review S3 of task 116: the spot moved this far, seen from above, to where the sensor fits: the route is made
-    /// again to end there, so the pin, the sensor, the big arrow, Place Here and the route agree (medium).
+    /// Review S3 of task 116: the spot moved this far, seen from above, to where the sensor fits: the way to it is
+    /// looked for again (medium). Task 135: a shorter move keeps the way, and its last step on to the table is aimed
+    /// at the new spot.
     public static let footingMovesRouteMeters: Float = 0.3
+    /// Task 135 (the owner's Tester room, build 103: the spot moved 0.36 m only seconds after the green was cut): the
+    /// spot moves to where the sensor fits once that lies this far from it, seen from above, at the same update, so the
+    /// pin, the see-through sensor, the ring, Place Here and the route agree at once. A change of height alone never
+    /// moves it.
+    public static let footingMovesSpotMeters: Float = 0.01
 
-    /// Second review m3: where the spot moves to (and the route with it), nil while it stays: the footing on the drawn
-    /// green when it lies more than `footingMovesRouteMeters` from the target.
+    /// Second review m3: where the spot moves to, nil while it stays: the footing on the drawn green when it lies more
+    /// than `footingMovesSpotMeters` from the target (task 135; it was `footingMovesRouteMeters`).
     public static func followedSpot(of target: MonitorPlacementTarget, in shown: MonitorPlacementSpots) -> SIMD3<Float>? {
-        guard let footing = footing(of: target, in: shown), footingMovesTheRoute(from: target.position, to: footing) else { return nil }
+        guard let footing = footing(of: target, in: shown),
+              simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z)) > footingMovesSpotMeters else { return nil }
         return footing
+    }
+
+    /// Task 135, fix round 1 (I1): as `followedSpot(of:in:)`, and back to the scan's own spot (`planned`, the most
+    /// room choice of task 132) as soon as the whole sensor fits there again, so a spot moved by a cut that is later
+    /// undone (a plane grew, a part was read again) returns to it.
+    public static func followedSpot(of target: MonitorPlacementTarget, planned: MonitorPlacementTarget?, in shown: MonitorPlacementSpots) -> SIMD3<Float>? {
+        if let planned, planned.patchIndex == target.patchIndex,
+           simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(planned.position.x, planned.position.z)) > footingMovesSpotMeters,
+           let back = footing(of: planned, in: shown),
+           simd_distance(SIMD2(back.x, back.z), SIMD2(planned.position.x, planned.position.z)) <= 1e-5 {
+            return back
+        }
+        return followedSpot(of: target, in: shown)
     }
 
     public static func footingMovesTheRoute(from spot: SIMD3<Float>, to footing: SIMD3<Float>) -> Bool {

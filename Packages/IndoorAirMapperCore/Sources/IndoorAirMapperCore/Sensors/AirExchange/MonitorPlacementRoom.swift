@@ -184,6 +184,7 @@ public enum MonitorPlacementRoom {
             footprints = SensorSpotGuide.footprints(in: geometry, floorY: floorY)
             floors = geometry.surfaces.filter { $0.kind == .floor }.map(SensorSpotGuide.FloorRectangle.init)
             let free = guide.freeFloor()
+            MonitorPlacementRoom.floorWork?.count(guides: 1, fills: 1)
             let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
             func isInside(_ point: SIMD2<Float>) -> Bool { walls.contains(SIMD3(point.x, floorY, point.y)) }
             // How many cells of each region lie inside the walls.
@@ -266,6 +267,7 @@ public enum MonitorPlacementRoom {
         /// within `reachMeters` of it through the free floor (no straight line past furniture, no end twice as far), or
         /// the person standing there on free floor already reaches it. So a pocket behind cabinets is never the spot.
         func isReachable(_ point: SIMD3<Float>) -> Bool {
+            MonitorPlacementRoom.floorWork?.count(guides: 1)
             guard let guide = SensorSpotGuide(geometry: geometry, target: point) else { return false }
             let spot = SIMD2(point.x, point.z)
             let reach = SensorSpotGuideConstants.reachMeters + 1e-3
@@ -287,4 +289,18 @@ public enum MonitorPlacementRoom {
     /// Review 2, N1: the guide confirms at most this many of the best floor points (medium: the fill and the guide walk
     /// the same free floor, so they nearly always agree); past that, the best point the fill kept is the spot.
     static let floorConfirmTries = 10
+
+    /// Task 143: the costly steps of a floor search (a guide built, a fill of its free floor), counted while a test sets
+    /// this, so the test bounds the work instead of the time a loaded Mac takes.
+    @TaskLocal static var floorWork: FloorWork?
+
+    final class FloorWork: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts = (guides: 0, fills: 0)
+        var guides: Int { lock.withLock { counts.guides } }
+        var fills: Int { lock.withLock { counts.fills } }
+        func count(guides: Int = 0, fills: Int = 0) {
+            lock.withLock { counts = (counts.guides + guides, counts.fills + fills) }
+        }
+    }
 }
