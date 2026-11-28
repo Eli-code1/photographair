@@ -213,7 +213,9 @@ final class HVACDetectionPipeline {
         AppLog.record("hvac", "vent search frames read=\(stats.framesRead) analyzed=\(stats.framesAnalyzed) skipped "
             + "notHeldOrNotRunning=\(stats.skipped[.skipSamplingNotAllowed] ?? 0) notNew=\(stats.skipped[.skipNoNewFrame] ?? 0) "
             + "busy=\(stats.skipped[.skipBusy] ?? 0) trackingNotNormal=\(stats.skipped[.skipTrackingNotNormal] ?? 0) "
-            + "otherRoom=\(stats.skipped[.skipOtherRoom] ?? 0) paused=\(stats.skipped[.skipPaused] ?? 0)")
+            + "otherRoom=\(stats.skipped[.skipOtherRoom] ?? 0) paused=\(stats.skipped[.skipPaused] ?? 0)"
+            // Task 136, review 1, minor 6: the searches of the picture under a tap, apart from the frames above.
+            + " tapSearches=\(stats.tapSearches) tapFound=\(stats.tapSearchFound) tapAtFinger=\(stats.tapSearchAtTheFinger) tapPlaced=\(stats.tapSearchPlaced)")
         // Always written when detection ends (the end of a scan), so the file holds the final list.
         if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)
@@ -561,6 +563,151 @@ final class HVACDetectionPipeline {
         publish(for: room)
     }
 
+    /// Task 136: the camera picture under a tap where no outline is, searched at once (`ScanTapPictureSearch`). The
+    /// rectangles found there go the way of every sighting: the drop on the room model's windows and doors, the corners
+    /// raycast along the picture's own rays (one that misses is put on the plane of the other three when the tap found a
+    /// surface, as the visit camera's one-tap search does), the size check, the tracker, their pictures. The overlay then
+    /// asks the hidden candidates again. It changes nothing in the session and never runs the vent model.
+    func searchUnderTap(view: ViewCamera, screenPoint: SIMD2<Float>, tapRoomPoint: SIMD3<Float>?, roomID: UUID) async -> TapSearchOutcome {
+        let setup: TapSearchSetup
+        switch prepareTapSearch(view: view, screenPoint: screenPoint, roomID: roomID) {
+        case .success(let ready): setup = ready
+        case .failure(let notRun): return TapSearchOutcome(result: .notRun(notRun.reason))
+        }
+        let room = setup.room, camera = setup.camera, cameraPosition = setup.cameraPosition, floorShift = setup.floorShift
+        let timestamp = setup.timestamp, handoff = setup.handoff, area = setup.area, orientation = setup.orientation
+        let rules = setup.rules, keepsCrops = setup.keepsCrops
+        let runGeneration = generation
+        let counts = TapRegionCounts()
+        let work = Task.detached(priority: .userInitiated) {
+            try await HVACFrameAnalysis.analyze(
+                pixelBuffer: handoff.pixelBuffer, detector: TapRegionRectangleDetector(area: area, counts: counts), ventDetector: nil,
+                keepsCrops: keepsCrops, orientation: orientation, camera: camera, rules: rules
+            )
+        }
+        // Review 1, minor 3: a search let go stops its Vision run.
+        let outcome = await withTaskCancellationHandler { await work.result } onCancel: { work.cancel() }
+        guard !Task.isCancelled else { return TapSearchOutcome(result: .notRun(.searchNotRunning)) }
+        let result: HVACFrameAnalysisResult
+        switch outcome {
+        case .success(let value): result = value
+        case .failure(let error):
+            // Review 1, minor 4: the line tells a failed search from one that found nothing.
+            AppLog.record("hvac", "a vent tap picture search failed: \(String(describing: error))")
+            return TapSearchOutcome(result: .notRun(.failed))
+        }
+        let found = counts.current
+        stats.tapSearches += 1
+        stats.tapSearchFound += found.found
+        stats.tapSearchAtTheFinger += found.atTheFinger
+        // As `handle`: the search may have stopped or moved on, or the scan lost its place, while Vision ran.
+        guard runGeneration == generation, isRunning, !isPaused, currentRoom == room, var roomMemory = memory[roomID],
+              sessionManager.isSamplingAllowed(tracking: sessionManager.trackingCondition), sessionManager.activeRoomID == roomID,
+              !HVACPipelinePolicy.isResultTooOld(frameUptime: timestamp + Self.clockOrigin, now: ProcessInfo.processInfo.systemUptime)
+        else { return TapSearchOutcome(result: .ran(found: found.found, atFinger: found.atTheFinger, placed: 0)) }
+        var placed: Set<UUID> = []
+        for rectangle in result.rectangles {
+            guard let observation = observeUnderTap(rectangle.candidate, camera: camera, cameraPosition: cameraPosition, floorShift: floorShift, tap: tapRoomPoint, timestamp: timestamp),
+                  !HVACRectangleGate.isWindowOrDoorFrameBySize(observation),
+                  let candidateID = roomMemory.tracker.ingest(observation) else { continue }
+            placed.insert(candidateID)
+            if let crop = rectangle.crop { crops.store(crop, for: candidateID) }
+            if let thumbnail = rectangle.thumbnail { thumbnails.storeBest(thumbnail, quality: thumbnail.visionConfidence, for: candidateID) }
+        }
+        // Review 1, minor 6: counted with the search's own sightings, and capped-away candidates lose their pictures.
+        stats.tapSearchPlaced += placed.count
+        stats.observationsIngested += placed.count
+        let trackedIDs = Set(roomMemory.tracker.candidates.map(\.id))
+        crops.retainOnly(candidateIDs: trackedIDs)
+        thumbnails.retainOnly(candidateIDs: trackedIDs)
+        memory[roomID] = roomMemory
+        publish(for: room)
+        return TapSearchOutcome(
+            result: .ran(found: found.found, atFinger: found.atTheFinger, placed: placed.count), placedIDs: placed.intersection(trackedIDs)
+        )
+    }
+
+    /// Task 136: what the search under a tap did, and (review 1, minor 2) the candidates its rectangles joined or made.
+    struct TapSearchOutcome {
+        var result: ScanTapPictureSearchResult
+        var placedIDs: Set<UUID> = []
+    }
+
+    /// Task 136: what the search under a tap reads of the newest frame, read without an await so the frame is let go
+    /// before Vision runs (docs/AR-SESSION-RULES.md: no ARFrame is kept).
+    private struct TapSearchSetup {
+        var room: RoomKey
+        var camera: CapturedCamera
+        var cameraPosition: SIMD3<Float>
+        var floorShift: Double
+        var timestamp: TimeInterval
+        var handoff: CapturedImageHandoff
+        var area: ScanTapPictureSearchArea
+        var orientation: HVACThumbnailOrientation
+        var rules: HVACCandidateRoomRules?
+        var keepsCrops: Bool
+    }
+
+    private struct TapSearchNotRun: Error {
+        var reason: ScanTapPictureSearchResult.NotRun
+    }
+
+    private func prepareTapSearch(view: ViewCamera, screenPoint: SIMD2<Float>, roomID: UUID) -> Result<TapSearchSetup, TapSearchNotRun> {
+        guard isRunning, !isPaused, let room = currentRoom, room.roomID == roomID, memory[roomID] != nil else { return .failure(TapSearchNotRun(reason: .searchNotRunning)) }
+        guard let frame = sessionManager.currentFrame else { return .failure(TapSearchNotRun(reason: .noPicture)) }
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        guard tracking == .normal, sessionManager.isSamplingAllowed(tracking: tracking), sessionManager.activeRoomID == roomID else {
+            return .failure(TapSearchNotRun(reason: .notReady))
+        }
+        let floorShift = sessionManager.trueFloorShiftMeters
+        let transform = frame.camera.transform
+        let resolution = frame.camera.imageResolution
+        let camera = TrueFloorShift.ventSearch(camera: CapturedCamera(
+            cameraToWorld: transform, intrinsics: frame.camera.intrinsics,
+            imageResolution: SIMD2(Float(resolution.width), Float(resolution.height))
+        ), shiftMeters: floorShift)
+        guard let area = ScanTapPictureSearch.area(around: screenPoint, view: view, picture: camera) else {
+            return .failure(TapSearchNotRun(reason: .outsideThePicture))
+        }
+        return .success(TapSearchSetup(
+            room: room,
+            camera: camera,
+            cameraPosition: TrueFloorShift.ventSearch(
+                position: SIMD3<Float>(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z), shiftMeters: floorShift
+            ),
+            floorShift: floorShift,
+            timestamp: frame.timestamp - Self.clockOrigin,
+            handoff: CapturedImageHandoff(pixelBuffer: frame.capturedImage),
+            area: area,
+            orientation: HVACThumbnailOrientation.upright(
+                cameraRightInWorld: SIMD3<Float>(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z),
+                cameraUpInWorld: SIMD3<Float>(transform.columns.1.x, transform.columns.1.y, transform.columns.1.z)
+            ),
+            rules: memory[roomID]?.rules,
+            keepsCrops: featureFlags().hvacTrainingDataCapture
+        ))
+    }
+
+    /// Task 136: the four corners cast along the picture's rays; with a surface under the tap, one corner that misses is
+    /// put on the plane of the other three (`VentOutlineCornerCasting`, task 47). Nil otherwise.
+    private func observeUnderTap(
+        _ candidate: HVACImageCandidate, camera: CapturedCamera, cameraPosition: SIMD3<Float>, floorShift: Double, tap: SIMD3<Float>?, timestamp: TimeInterval
+    ) -> HVACWorldObservation? {
+        guard let tap else { return observe(candidate, camera: camera, depth: nil, cameraPosition: cameraPosition, floorShift: floorShift, timestamp: timestamp) }
+        let points = ImageCornerConversion.corners(of: candidate).map { SIMD2(Float($0.x), Float($0.y)) }
+        guard let laid = VentOutlineCornerCasting.corners(imagePoints: points, camera: camera, tap: tap, cast: { origin, direction in
+            self.cast(origin: origin, direction: direction, floorShift: floorShift)?.position
+        }) else { return nil }
+        var observation = WorldRectangleEstimator.estimate(
+            corners: laid.corners, cameraPosition: cameraPosition, visionConfidence: candidate.visionConfidence,
+            grilleScore: candidate.grilleScore, timestamp: timestamp
+        )
+        observation?.source = candidate.source
+        observation?.shape = candidate.shape
+        observation?.boxSource = candidate.boxSource
+        return observation
+    }
+
     /// Four corner raycasts and the plane fit (spec §29). Nil unless all four corners hit.
     /// Task 65: a box of the detector without a rectangle inside it is raycast at its center only
     /// and laid on that plane (`observeOnPlane`).
@@ -614,8 +761,13 @@ final class HVACDetectionPipeline {
     /// the raycast and the hit comes back into the scan's.
     private func castAlong(_ point: CGPoint, camera: CapturedCamera, floorShift: Double) -> (position: SIMD3<Float>, normal: SIMD3<Float>?)? {
         guard let ray = camera.ray(throughNormalizedImagePoint: SIMD2(Float(point.x), Float(point.y))) else { return nil }
-        let sessionOrigin = ray.origin + SIMD3(0, Float(floorShift.isFinite ? floorShift : 0), 0)
-        guard case .success(let hit) = raycaster.candidateRaycast(origin: sessionOrigin, direction: ray.direction) else { return nil }
+        return cast(origin: ray.origin, direction: ray.direction, floorShift: floorShift)
+    }
+
+    /// One ray in the scan's numbers, cast in the session's, its hit back in the scan's.
+    private func cast(origin: SIMD3<Float>, direction: SIMD3<Float>, floorShift: Double) -> (position: SIMD3<Float>, normal: SIMD3<Float>?)? {
+        let sessionOrigin = origin + SIMD3(0, Float(floorShift.isFinite ? floorShift : 0), 0)
+        guard case .success(let hit) = raycaster.candidateRaycast(origin: sessionOrigin, direction: direction) else { return nil }
         return (TrueFloorShift.ventSearch(position: hit.position, shiftMeters: floorShift), hit.normal)
     }
 
