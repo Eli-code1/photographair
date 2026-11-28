@@ -1,10 +1,18 @@
 import Foundation
 import simd
+import Synchronization
 
-/// Task 129: level-points.json, the measured points of level surfaces of a room's scan (`LevelPoints`), in the scan's
-/// numbers like room-geometry.json. The format is agreed with the offline room checks (task 128):
-/// `{"version":1,"savedAt":"<ISO date>","points":[[x,y,z],...]}`, meters to the millimeter, written without spaces so a
-/// room's file stays a few hundred kB. Only rooms scanned since task 129 have it; nothing in the app reads it.
+/// Task 129: level-points.json, the measured points of level surfaces of a room's scan (`LevelPoints`). The format is
+/// agreed with the offline room checks (task 128): `{"version":1,"savedAt":"<ISO date>","points":[[x,y,z],...]}`,
+/// meters to the millimeter, written without spaces so a room's file stays under 600 kB. Only rooms scanned since task
+/// 129 have it; nothing in the app reads it.
+///
+/// The numbers are the scan's frame, raw, like the positions of annotations.json (review 1 of task 129, important 2):
+/// the frame of every position taken with the camera. room-geometry.json is the model's numbers. They are the same
+/// unless scan-alignment.json has `scanFrameOffset`; then `ScanFrameOffset.modelFromScan` (a turn of `turnDegrees`
+/// about the vertical axis, then the shift `shiftXMeters`, `shiftZMeters` on the floor plan) takes a point of this file
+/// into the model's numbers. The green CO2 spot is drawn at the model's numbers in the scan's frame, so for the check
+/// whether the green lies on the real top the raw points are the ones to compare, and the offset is part of the answer.
 public struct LevelPointsFile: Equatable, Sendable {
     public static let currentVersion = 1
     public static var fileName: String { RoomArtifact.levelPoints.fileName }
@@ -81,23 +89,61 @@ public enum LevelPointsSkipReason: String, Sendable, CaseIterable {
     case comeBackKeepsTheScanPoints
     /// The place is not held right now, so the mesh may not be in the scan's frame.
     case positionNotHeld
+    /// Review 1, important 1: a position check had to confirm the frame since the scan, or the floor was shifted, or
+    /// a correction moved the frame. The session's mesh can then mix anchors built before and after, so no one shift
+    /// repairs it, and the file of the scan's end stays.
+    case frameMovedSinceTheScan
     /// The session has no mesh anchors.
     case noMesh
     /// The room model has no floor and no wall, so there is no height to measure from.
     case noFloor
-    /// The mesh has no level surface 0.3 to 1.6 m above the floor.
+    /// The mesh has no level surface 0.3 to 1.6 m above the floor inside the room.
     case noLevelSurface
     /// The file of this scan already holds more points.
     case fewerThanSaved
-    /// A new scan or a come back began while the points were worked out.
+    /// A new scan of a room began while the points were worked out.
     case scanMovedOn
 }
 
+/// What happened to the session's numbers since the scan, as the session manager knows it.
+public struct LevelPointsFrameSinceTheScan: Equatable, Sendable {
+    /// A position check passed since the scan: the frame had been unverified (an interruption, the app in the
+    /// background, a lost place) and was confirmed again.
+    public var positionCheckPassed: Bool
+    /// `ARSessionManager.trueFloorShiftMeters`: what is drawn is moved by this since a check found the floor off.
+    public var floorShiftMeters: Double
+    /// Corrections that put the frame back (`frameCorrections`), and whether one is in force.
+    public var correctionsApplied: Int
+    public var correctionInForce: Bool
+
+    public init(positionCheckPassed: Bool = false, floorShiftMeters: Double = 0, correctionsApplied: Int = 0, correctionInForce: Bool = false) {
+        self.positionCheckPassed = positionCheckPassed
+        self.floorShiftMeters = floorShiftMeters
+        self.correctionsApplied = correctionsApplied
+        self.correctionInForce = correctionInForce
+    }
+
+    /// True when the session's numbers are still the scan's own, untouched. The marker putting the origin back onto the
+    /// scan's origin (after every run of the session, the end of the scan's own one among them) keeps the scan's frame
+    /// and the anchors with it, so it doesn't count.
+    public var isTheScansOwn: Bool {
+        !positionCheckPassed && floorShiftMeters == 0 && correctionsApplied == 0 && !correctionInForce
+    }
+
+    var recordWords: String {
+        "checked=\(positionCheckPassed) floorShift=\(String(format: "%.3f", floorShiftMeters)) corrections=\(correctionsApplied) "
+            + "correctionInForce=\(correctionInForce)"
+    }
+}
+
 public enum LevelPointsSaveRule {
-    /// Before the mesh is read: only the session of the scan, with its place held, and with a mesh.
-    public static func skipBeforeReading(session: WorldMapSessionKind, frameHeld: Bool, meshAnchorCount: Int) -> LevelPointsSkipReason? {
+    /// Before the mesh is read: only the session of the scan, with its place held, its numbers untouched since the
+    /// scan, and a mesh.
+    public static func skipBeforeReading(session: WorldMapSessionKind, frameHeld: Bool, frame: LevelPointsFrameSinceTheScan,
+                                         meshAnchorCount: Int) -> LevelPointsSkipReason? {
         if session == .comeBack { return .comeBackKeepsTheScanPoints }
         if !frameHeld { return .positionNotHeld }
+        if !frame.isTheScansOwn { return .frameMovedSinceTheScan }
         if meshAnchorCount == 0 { return .noMesh }
         return nil
     }
@@ -110,19 +156,30 @@ public enum LevelPointsSaveRule {
         return nil
     }
 
+    /// The line before the mesh was read: `frame` says what moved for `frameMovedSinceTheScan`.
     public static func skipLine(_ reason: LevelPointsSkipReason, moment: LevelPointsSaveMoment, meshAnchorCount: Int,
-                                count: Int? = nil, saved: Int? = nil) -> String {
+                                frame: LevelPointsFrameSinceTheScan) -> String {
         var line = "scan level points not saved: reason=\(reason.rawValue) moment=\(moment.rawValue) meshAnchors=\(meshAnchorCount)"
+        if reason == .frameMovedSinceTheScan { line += " " + frame.recordWords }
+        return line
+    }
+
+    /// The line after the mesh was copied: what the copy cost the main thread is always in it.
+    public static func skipLine(_ reason: LevelPointsSkipReason, moment: LevelPointsSaveMoment, meshAnchorCount: Int,
+                                mainThreadMilliseconds: Int, count: Int? = nil, saved: Int? = nil) -> String {
+        var line = "scan level points not saved: reason=\(reason.rawValue) moment=\(moment.rawValue) meshAnchors=\(meshAnchorCount) "
+            + "mainMs=\(mainThreadMilliseconds)"
         if let count { line += " count=\(count)" }
         if let saved { line += " saved=\(saved)" }
         return line
     }
 
     public static func savedLine(count: Int, bytes: Int, milliseconds: Int, mainThreadMilliseconds: Int, moment: LevelPointsSaveMoment,
-                                 gridMeters: Float, meshAnchorCount: Int, faceCount: Int, levelFaceCount: Int) -> String {
+                                 take: LevelPointsTake, floorIsTheScans: Bool, meshAnchorCount: Int) -> String {
         "scan level points saved count=\(count) bytes=\(bytes) ms=\(milliseconds) mainMs=\(mainThreadMilliseconds) "
-            + "moment=\(moment.rawValue) grid=\(String(format: "%.2f", gridMeters)) meshAnchors=\(meshAnchorCount) "
-            + "faces=\(faceCount) levelFaces=\(levelFaceCount)"
+            + "moment=\(moment.rawValue) grid=\(String(format: "%.2f", take.gridMeters)) keptEvery=\(take.keptEvery) "
+            + "floor=\(floorIsTheScans ? "scan" : "model") outside=\(take.outsideRoomCount) meshAnchors=\(meshAnchorCount) "
+            + "faces=\(take.faceCount) levelFaces=\(take.levelFaceCount)"
     }
 }
 
@@ -143,8 +200,34 @@ public enum LevelPointsFiles {
     }
 }
 
-/// Everything after the app copied the mesh out of ARKit, off the main actor: the room's floor, the points, the rule,
-/// the file. Returns the one line for the flight recorder.
+/// Review 1, minor 5: one writer per room. The takes of a room run one after another, in the order they were handed
+/// in, so the read of the saved file, the comparison, the check and the write of one take are never split by another.
+/// Hand them in from one actor (the app's main actor) so that order is the order of the takes.
+public final class LevelPointsWriter: Sendable {
+    public static let shared = LevelPointsWriter()
+
+    private let lastJobs = Mutex<[UUID: Task<Void, Never>]>([:])
+
+    public init() {}
+
+    /// Runs `job` in the background after every job handed in before it for `roomID`.
+    @discardableResult
+    public func submit(roomID: UUID, _ job: @escaping @Sendable () async -> Void) -> Task<Void, Never> {
+        lastJobs.withLock { jobs in
+            let before = jobs[roomID]
+            let task = Task.detached(priority: .utility) {
+                await before?.value
+                await job()
+            }
+            jobs[roomID] = task
+            return task
+        }
+    }
+}
+
+/// Everything after the app copied the mesh out of ARKit, off the main thread: the room's floor and walls, the points,
+/// the file's bytes, then the saved file, the rule, the check and the write. Returns the one line for the flight
+/// recorder. Run it through `LevelPointsWriter` so two takes of a room never interleave.
 public enum LevelPointsSaving {
     /// Not isolated to an actor, so it runs off the main thread.
     public static func save(
@@ -160,30 +243,39 @@ public enum LevelPointsSaving {
     ) async -> String {
         let clock = ContinuousClock()
         let started = clock.now
+        let mainMs = Int((mainThreadSeconds * 1000).rounded())
         func skip(_ reason: LevelPointsSkipReason, count: Int? = nil, saved: Int? = nil) -> String {
-            LevelPointsSaveRule.skipLine(reason, moment: moment, meshAnchorCount: meshAnchorCount, count: count, saved: saved)
+            LevelPointsSaveRule.skipLine(reason, moment: moment, meshAnchorCount: meshAnchorCount, mainThreadMilliseconds: mainMs,
+                                         count: count, saved: saved)
         }
-        guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID), let floorY = geometry.floorY else {
+        let scan = await store.loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID)
+            .flatMap { try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: $0) }
+            .flatMap { $0.roomID == roomID ? $0 : nil }
+        guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID),
+              let room = LevelPointsRoom(geometry: geometry, scan: scan) else {
             return skip(.noFloor)
         }
-        let take = LevelPoints.take(from: meshes, floorY: floorY)
+        let take = LevelPoints.take(from: meshes, room: room)
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: nil) {
+            return skip(reason)
+        }
+        let data = LevelPointsFile(savedAt: date, points: take.points).encoded()
         let saved = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.points.count
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: saved) {
-            return reason == .fewerThanSaved ? skip(reason, count: take.points.count, saved: saved) : skip(reason)
+            return skip(reason, count: take.points.count, saved: saved)
         }
         guard await stillCurrent() else { return skip(.scanMovedOn) }
-        let bytes: Int
         do {
-            bytes = try await LevelPointsFiles.save(LevelPointsFile(savedAt: date, points: take.points), store: store, projectID: projectID, roomID: roomID)
+            try await store.saveArtifact(data, kind: .levelPoints, projectID: projectID, roomID: roomID)
         } catch {
-            return "scan level points could not be saved moment=\(moment.rawValue): \(String(describing: error).prefix(200))"
+            return "scan level points could not be saved moment=\(moment.rawValue) mainMs=\(mainMs): \(String(describing: error).prefix(200))"
         }
         let elapsed = clock.now - started
         let ownSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         return LevelPointsSaveRule.savedLine(
-            count: take.points.count, bytes: bytes, milliseconds: Int(((ownSeconds + mainThreadSeconds) * 1000).rounded()),
-            mainThreadMilliseconds: Int((mainThreadSeconds * 1000).rounded()), moment: moment, gridMeters: take.gridMeters,
-            meshAnchorCount: meshAnchorCount, faceCount: take.faceCount, levelFaceCount: take.levelFaceCount
+            count: take.points.count, bytes: data.count, milliseconds: Int(((ownSeconds + mainThreadSeconds) * 1000).rounded()),
+            mainThreadMilliseconds: mainMs, moment: moment, take: take, floorIsTheScans: room.floorIsTheScans,
+            meshAnchorCount: meshAnchorCount
         )
     }
 }

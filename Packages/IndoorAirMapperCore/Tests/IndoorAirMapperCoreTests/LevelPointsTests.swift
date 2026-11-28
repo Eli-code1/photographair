@@ -9,8 +9,8 @@ final class LevelPointsTests: XCTestCase {
 
     /// A flat rectangle at `height` above the floor, as two faces, counter-clockwise seen from above.
     private func top(x: ClosedRange<Float>, z: ClosedRange<Float>, height: Float, normals: Bool = true,
-                     transform: simd_float4x4 = matrix_identity_float4x4) -> LevelPointsMesh {
-        let y = floorY + height
+                     transform: simd_float4x4 = matrix_identity_float4x4, floor: Float? = nil) -> LevelPointsMesh {
+        let y = (floor ?? floorY) + height
         let vertices: [SIMD3<Float>] = [
             SIMD3(x.lowerBound, y, z.upperBound), SIMD3(x.upperBound, y, z.upperBound),
             SIMD3(x.upperBound, y, z.lowerBound), SIMD3(x.lowerBound, y, z.lowerBound),
@@ -169,6 +169,87 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertGreaterThan(take.points.count, 15_000)
     }
 
+    /// Review 1, minor 6: past the coarsest grid only every n-th point is kept, so the cap holds.
+    func testTheCapHoldsPastTheCoarsestGrid() {
+        let room = LevelPointsRoom(floorY: floorY)
+        let take = LevelPoints.take(from: [top(x: 0...1.2, z: 0...1.2, height: 0.75)], room: room, mostPoints: 100)
+        XCTAssertEqual(take.gridMeters, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(take.keptEvery, 2, "144 points at 10 cm")
+        XCTAssertEqual(take.points.count, 72)
+        XCTAssertLessThanOrEqual(take.points.count, 100)
+    }
+
+    /// Review 1, minor 7: a face too large to fill is a broken face and gives no point at all.
+    func testAFaceTooLargeToFillGivesNothing() {
+        let take = LevelPoints.take(from: [top(x: 0...20, z: 0...20, height: 0.75)], floorY: floorY)
+        XCTAssertEqual(take.points, [])
+        XCTAssertEqual(take.levelFaceCount, 0)
+    }
+
+    /// Review 1, minor 6: points well outside the walls (seen through a door) are left out; the walls are the model's,
+    /// so a point is taken into the model's numbers by the scan's frame offset first. The file keeps the scan's numbers.
+    func testPointsOutsideTheWallsAreLeftOutInTheModelsNumbers() throws {
+        let geometry = try LiveTopsRoom.room([])  // walls from 0 to 3 m in x and z, the floor at -1.25
+        let floor = LiveTopsRoom.floorY
+        let inside = top(x: 1...1.2, z: 1...1.2, height: 0.75, floor: floor)
+        let nearTheWall = top(x: 3.2...3.4, z: 1...1.2, height: 0.75, floor: floor)  // within 0.5 m of the wall at x = 3
+        let inTheHall = top(x: 5...5.2, z: 1...1.2, height: 0.75, floor: floor)
+        let throughTheOffset = top(x: -0.8 ... -0.6, z: 1...1.2, height: 0.75, floor: floor)
+        let meshes = [inside, nearTheWall, inTheHall, throughTheOffset]
+
+        let plain = try XCTUnwrap(LevelPointsRoom(geometry: geometry, scan: nil))
+        let take = LevelPoints.take(from: meshes, room: plain)
+        XCTAssertEqual(take.points.count, 200)
+        XCTAssertEqual(Set(take.points.map { Int(($0.x).rounded(.down)) }), [1, 3])
+        XCTAssertEqual(take.outsideRoomCount, 200)
+
+        // The scan's frame lies 1 m off the model in x: x + 1 in the scan is x in the model.
+        var document = ScanAlignmentDocument(roomID: UUID(), checkedAt: Date(timeIntervalSince1970: 0),
+                                             result: ScanAlignmentResult(sampleCount: 0, agreeingCount: 0, ignoredSampleCount: 0,
+                                                                         medianDistanceMeters: 0, verdict: .aligned))
+        document.scanFrameOffset = ScanFrameOffset(turnDegrees: 0, shiftXMeters: 1, shiftZMeters: 0, turnErrorDegrees: 0.1,
+                                                   residualMeters: 0.01, wallSamples: 300)
+        let offset = try XCTUnwrap(LevelPointsRoom(geometry: geometry, scan: document))
+        let moved = LevelPoints.take(from: meshes, room: offset)
+        XCTAssertEqual(Set(moved.points.map { Int(($0.x).rounded(.down)) }), [1, -1],
+                       "the top at -0.7 is at 0.3 in the model, inside; the one at 3.3 is at 4.3, outside")
+        XCTAssertTrue(moved.points.contains { abs($0.x - (-0.79)) < 0.0001 }, "the scan's numbers, not the model's")
+    }
+
+    /// Review 1, minor 3: the band hangs from the floor the scan's check measured, not the model's lowest corner.
+    func testTheBandHangsFromTheFloorTheScanMeasured() throws {
+        let geometry = try LiveTopsRoom.room([])
+        let modelFloor = LiveTopsRoom.floorY
+        // A coffee table 0.33 m over the model's floor, which the scan found 5 cm too low: 0.28 m over the real floor.
+        let coffeeTable = top(x: 1...1.2, z: 1...1.2, height: 0.33, floor: modelFloor)
+        let measured = ScanAlignmentResult(sampleCount: 200, agreeingCount: 190, ignoredSampleCount: 0, medianDistanceMeters: 0.01,
+                                           verdict: .aligned, floorSampleCount: 80, floorOffsetMeters: 0.05, floorWasJudged: true,
+                                           floorFoundMeters: 0.05)
+        let document = ScanAlignmentDocument(roomID: UUID(), checkedAt: Date(timeIntervalSince1970: 0), result: measured)
+        let byTheModel = try XCTUnwrap(LevelPointsRoom(geometry: geometry, scan: nil))
+        let byTheScan = try XCTUnwrap(LevelPointsRoom(geometry: geometry, scan: document))
+        XCTAssertFalse(byTheModel.floorIsTheScans)
+        XCTAssertTrue(byTheScan.floorIsTheScans)
+        XCTAssertEqual(byTheScan.floorY, modelFloor + 0.05, accuracy: 0.0001)
+        XCTAssertEqual(LevelPoints.take(from: [coffeeTable], room: byTheModel).points.count, 100)
+        XCTAssertEqual(LevelPoints.take(from: [coffeeTable], room: byTheScan).points.count, 0)
+    }
+
+    /// Review 1, minor 5: the takes of a room run one after another in the order they were handed in.
+    func testTheTakesOfARoomRunOneAfterAnother() async {
+        let writer = LevelPointsWriter()
+        let room = UUID()
+        let order = TakeOrder()
+        writer.submit(roomID: room) {
+            try? await Task.sleep(for: .milliseconds(100))
+            await order.add(1)
+        }
+        let second = writer.submit(roomID: room) { await order.add(2) }
+        await second.value
+        let done = await order.items
+        XCTAssertEqual(done, [1, 2])
+    }
+
     // MARK: - The file's coding
 
     func testTheFileHasTheAgreedKeysAndMillimeterNumbers() throws {
@@ -205,23 +286,48 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertEqual(take.gridMeters, 0.02)
         XCTAssertGreaterThan(bytes, 200_000)
         XCTAssertLessThan(bytes, 400_000, "\(take.points.count) points, \(bytes) bytes")
-        let most = (0..<LevelPoints.mostPoints).map { SIMD3<Float>(Float($0) * -0.001 - 3.333, -0.456, -4.321) }
-        XCTAssertLessThan(LevelPointsFile(savedAt: Date(timeIntervalSince1970: 0), points: most).encoded().count, 650_000)
+        // The most a file holds, every number as long as a room's can be (a sign, one digit, three decimals).
+        let most = (0..<LevelPoints.mostPoints).map { SIMD3<Float>(-3.333, -0.456, -4.321 + Float($0 % 2) * 0.001) }
+        XCTAssertLessThan(LevelPointsFile(savedAt: Date(timeIntervalSince1970: 0), points: most).encoded().count, 600_000)
     }
 
     // MARK: - When the points are saved
 
     func testOnlyTheSessionOfTheScanWithItsPlaceHeldAndAMeshSaves() {
-        XCTAssertNil(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, meshAnchorCount: 3))
-        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .comeBack, frameHeld: true, meshAnchorCount: 3), .comeBackKeepsTheScanPoints)
-        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: false, meshAnchorCount: 3), .positionNotHeld)
-        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, meshAnchorCount: 0), .noMesh)
+        let own = LevelPointsFrameSinceTheScan()
+        XCTAssertNil(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: own, meshAnchorCount: 3))
+        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .comeBack, frameHeld: true, frame: own, meshAnchorCount: 3),
+                       .comeBackKeepsTheScanPoints)
+        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: false, frame: own, meshAnchorCount: 3), .positionNotHeld)
+        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: own, meshAnchorCount: 0), .noMesh)
         XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 10, savedPointCount: nil))
         XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 10, savedPointCount: 10), "the newer mesh wins a tie")
         XCTAssertEqual(LevelPointsSaveRule.skipAfterTaking(pointCount: 9, savedPointCount: 10), .fewerThanSaved)
         XCTAssertEqual(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, savedPointCount: nil), .noLevelSurface)
-        XCTAssertEqual(LevelPointsSaveRule.skipLine(.noMesh, moment: .endOfScan, meshAnchorCount: 0),
+        XCTAssertEqual(LevelPointsSaveRule.skipLine(.noMesh, moment: .endOfScan, meshAnchorCount: 0, frame: own),
                        "scan level points not saved: reason=noMesh moment=endOfScan meshAnchors=0")
+    }
+
+    /// Review 1, important 1: in the scan's own session the place can be held while its numbers are no longer the
+    /// scan's (a passed position check after an interruption, a floor shift, a correction). The take is skipped then.
+    func testATakeIsSkippedOnceTheFrameMovedSinceTheScan() {
+        let moved: [LevelPointsFrameSinceTheScan] = [
+            LevelPointsFrameSinceTheScan(positionCheckPassed: true),
+            LevelPointsFrameSinceTheScan(floorShiftMeters: 0.04),
+            LevelPointsFrameSinceTheScan(floorShiftMeters: -0.01),
+            LevelPointsFrameSinceTheScan(correctionsApplied: 1),
+            LevelPointsFrameSinceTheScan(correctionInForce: true),
+        ]
+        for frame in moved {
+            XCTAssertFalse(frame.isTheScansOwn, "\(frame)")
+            XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: frame, meshAnchorCount: 40),
+                           .frameMovedSinceTheScan, "\(frame)")
+        }
+        XCTAssertTrue(LevelPointsFrameSinceTheScan().isTheScansOwn)
+        let line = LevelPointsSaveRule.skipLine(.frameMovedSinceTheScan, moment: .cameraScreenClosed, meshAnchorCount: 40,
+                                                frame: LevelPointsFrameSinceTheScan(positionCheckPassed: true, floorShiftMeters: 0.04))
+        XCTAssertEqual(line, "scan level points not saved: reason=frameMovedSinceTheScan moment=cameraScreenClosed meshAnchors=40 "
+            + "checked=true floorShift=0.040 corrections=0 correctionInForce=false")
     }
 
     private func makeRoom(geometry: Bool = true) async throws -> (InMemoryProjectStore, UUID, UUID) {
@@ -252,7 +358,25 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertEqual(file.points.count, 100)
         let bytes = file.encoded().count
         XCTAssertTrue(line.hasPrefix("scan level points saved count=100 bytes=\(bytes) ms="), line)
-        XCTAssertTrue(line.contains(" mainMs=4 moment=endOfScan grid=0.02 meshAnchors=1 faces=2 levelFaces=2"), line)
+        XCTAssertTrue(line.contains(" mainMs=4 moment=endOfScan grid=0.02 keptEvery=1 floor=model outside=0 meshAnchors=1 faces=2 levelFaces=2"), line)
+    }
+
+    /// Review 1, minor 3: the saving reads the scan's check from scan-alignment.json and hangs the band from its floor.
+    func testSavingHangsTheBandFromTheFloorInTheScansCheck() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let modelFloor = try await floor(of: store, projectID, roomID)
+        let measured = ScanAlignmentResult(sampleCount: 200, agreeingCount: 190, ignoredSampleCount: 0, medianDistanceMeters: 0.01,
+                                           verdict: .aligned, floorSampleCount: 80, floorOffsetMeters: 0.05, floorWasJudged: true,
+                                           floorFoundMeters: 0.05)
+        let document = ScanAlignmentDocument(roomID: roomID, checkedAt: Date(timeIntervalSince1970: 0), result: measured)
+        try await store.saveArtifact(try JSONCoding.encoder().encode(document), kind: .scanAlignment, projectID: projectID, roomID: roomID)
+        let low = top(x: 0...0.2, z: 0...0.2, height: modelFloor - floorY + 0.33)
+        let desk = top(x: 1...1.2, z: 0...0.2, height: modelFloor - floorY + 0.75)
+        let line = await LevelPointsSaving.save([low, desk], meshAnchorCount: 2, moment: .endOfScan, store: store, projectID: projectID,
+                                                roomID: roomID, at: Date(timeIntervalSince1970: 1_795_000_000), mainThreadSeconds: 0,
+                                                stillCurrent: { true })
+        XCTAssertTrue(line.hasPrefix("scan level points saved count=100 "), line)
+        XCTAssertTrue(line.contains(" floor=scan "), line)
     }
 
     func testSavingWritesNothingWithoutAFloorALevelTopOrWhenTheScanMovedOn() async throws {
@@ -261,18 +385,18 @@ final class LevelPointsTests: XCTestCase {
         let mesh = top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.8)
         let moved = await LevelPointsSaving.save([mesh], meshAnchorCount: 1, moment: .endOfScan, store: store, projectID: projectID,
                                                  roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { false })
-        XCTAssertEqual(moved, "scan level points not saved: reason=scanMovedOn moment=endOfScan meshAnchors=1")
+        XCTAssertEqual(moved, "scan level points not saved: reason=scanMovedOn moment=endOfScan meshAnchors=1 mainMs=0")
         let wall = top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 2.5)
         let high = await LevelPointsSaving.save([wall], meshAnchorCount: 1, moment: .cameraScreenClosed, store: store, projectID: projectID,
                                                 roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
-        XCTAssertEqual(high, "scan level points not saved: reason=noLevelSurface moment=cameraScreenClosed meshAnchors=1")
+        XCTAssertEqual(high, "scan level points not saved: reason=noLevelSurface moment=cameraScreenClosed meshAnchors=1 mainMs=0")
         let stored = await store.loadArtifact(.levelPoints, projectID: projectID, roomID: roomID)
         XCTAssertNil(stored)
 
         let (bare, bareProject, bareRoom) = try await makeRoom(geometry: false)
         let noFloor = await LevelPointsSaving.save([mesh], meshAnchorCount: 1, moment: .endOfScan, store: bare, projectID: bareProject,
                                                    roomID: bareRoom, at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
-        XCTAssertEqual(noFloor, "scan level points not saved: reason=noFloor moment=endOfScan meshAnchors=1")
+        XCTAssertEqual(noFloor, "scan level points not saved: reason=noFloor moment=endOfScan meshAnchors=1 mainMs=0")
     }
 
     func testALaterTakeReplacesTheFileOnlyWithAtLeastAsManyPoints() async throws {
@@ -286,12 +410,17 @@ final class LevelPointsTests: XCTestCase {
         }
         _ = await save(big, .endOfScan)
         let fewer = await save(small, .cameraScreenClosed)
-        XCTAssertEqual(fewer, "scan level points not saved: reason=fewerThanSaved moment=cameraScreenClosed meshAnchors=1 count=100 saved=400")
+        XCTAssertEqual(fewer, "scan level points not saved: reason=fewerThanSaved moment=cameraScreenClosed meshAnchors=1 mainMs=0 count=100 saved=400")
         let kept = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
         XCTAssertEqual(kept?.points.count, 400)
         let more = await save(top(x: 0...0.6, z: 0...0.4, height: floor - floorY + 0.8), .cameraScreenClosed)
         XCTAssertTrue(more.hasPrefix("scan level points saved count=600 "), more)
     }
+}
+
+private actor TakeOrder {
+    var items: [Int] = []
+    func add(_ item: Int) { items.append(item) }
 }
 
 /// Task 129: level-points.json goes in the export as the iPad saved it.
