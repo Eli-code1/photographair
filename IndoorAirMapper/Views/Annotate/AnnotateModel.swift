@@ -363,6 +363,12 @@ final class AnnotateModel {
     /// Review m9 of task 104: the top of the CO2 sensor's hint panel in the window's points, measured by the panel, so
     /// the guide's edge arrow stays above it at any text size.
     @ObservationIgnored var co2PanelTopPoints: Float?
+    /// Task 131: the test walk of a dev copy (`AnnotateModel+TestWalk.swift`): what the screen shows, changed only when
+    /// a step, a corner or an answer changes; the full state with every look; and the top of its card, so the guide's
+    /// edge arrow stays above it too. Nil with the switch off.
+    var testWalk: TestWalk?
+    @ObservationIgnored var testWalkState: TestWalk?
+    @ObservationIgnored var testWalkCardTopPoints: Float?
     /// Task 104: Place Here was tapped; the white ghost shows for half a second before the screen closes.
     @ObservationIgnored private var co2PlacedTask: Task<Void, Never>?
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
@@ -516,6 +522,7 @@ final class AnnotateModel {
             roomFloorY = geometry?.spatialContext.floorY
             if mode == .placingCO2Sensor {
                 startMakingSensorZones(geometry: geometry)
+                startTheTestWalkIfOn()
             }
             await refreshScanMarks()
         } catch {
@@ -588,6 +595,8 @@ final class AnnotateModel {
         sensorZonesTask = nil
         // Task 127 (A2, 4f): the visit's summary lines, before the room's session ends.
         co2Guide?.recordTheVisit(frameSource.comeBackMeasures, build: AppRecorder.buildNumber)
+        // Task 131: the test walk's line, with the visit line's build and copy.
+        recordTheTestWalk(build: AppRecorder.buildNumber, copy: Self.testWalkCopy)
         co2Guide?.cancel()
         liveTops = nil
         automaticCheck?.cancel()
@@ -774,9 +783,10 @@ final class AnnotateModel {
         if let origin = co2Guide.wantsLiveFloor(now: now), case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
             co2Guide.liveFloor(hit)
         }
-        co2Guide.panelTopPoints = co2PanelTopPoints
+        co2Guide.panelTopPoints = [co2PanelTopPoints, testWalkCardTopPoints].compactMap { $0 }.min()
         co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
         measureTheCO2Visit(co2Guide, camera: camera, now: now)
+        lookTheTestWalk(camera: cameraPosition, now: now)
     }
 
     /// Task 127 (A2): the recorder's visit measures. The new probes straight down (the green's grid of 9, up to 8
@@ -797,6 +807,11 @@ final class AnnotateModel {
         if let origins = co2Guide.wantsChevronProbe(now: now) {
             co2Guide.chevronsProbed(down(origins))
         }
+    }
+
+    /// Task 131: Mark Corner's look at the middle of the screen, as Place Here's.
+    func raycastForTheTestWalk() -> Result<RaycastHit, PlacementError> {
+        raycaster.raycastFromScreenCenter()
     }
 
     /// Task 104: "Another Spot".

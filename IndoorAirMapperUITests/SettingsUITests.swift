@@ -268,6 +268,44 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(again.exists, "hidden again after a new launch")
     }
 
+    /// Task 131: on a dev copy, Diagnostics' Developer section has the Test Walk switch (off until turned on) with a line
+    /// under it, and the last visit score, vent score and test walk lines of the recorder as label and value rows.
+    func testDiagnosticsHasTheTestWalkSwitchAndTheLastScores() {
+        // No `-diagnostics.testWalk` here: a launch argument would hold the switch where it says.
+        let app = launch(extraArguments: ["-uiTestingShowsDeveloper"])
+        openDiagnostics(in: app)
+        let list = element("diagnostics.list", in: app)
+        for label in ["Visit score", "Vent score", "Test walk"] {
+            let row = element("diagnostics.lastScore.\(label)", in: app)
+            app.scrollGently(to: row, in: list, steps: 12)
+            XCTAssertTrue(row.waitUntilExists(timeout: 5), label)
+            XCTAssertTrue(row.label.contains(label), row.label)
+        }
+        attachScreenshot("diagnostics-131-last-scores", of: app)
+        let walk = element("diagnostics.testWalk", in: app)
+        app.scrollGently(to: walk, in: list, steps: 12)
+        XCTAssertTrue(walk.waitUntilExists(timeout: 5), "the switch")
+        XCTAssertEqual(walk.label, "Test Walk")
+        // Off until turned on (`TestWalkText.isOnByDefault`, pinned in the package); a run before may have left it on.
+        if walk.switchValue == "1" { walk.flipSwitch() }
+        XCTAssertEqual(walk.switchValue, "0")
+        XCTAssertTrue(app.staticTexts["Shows the steps of a short fixed walk on the CO2 sensor's camera screen, with Mark Corner and two questions at the end, so builds can be compared fairly."].exists)
+        walk.flipSwitch()
+        XCTAssertEqual(walk.switchValue, "1")
+        attachScreenshot("diagnostics-131-test-walk-on", of: app)
+        // Kept for the next launch, then off again so other tests start with it off.
+        app.terminate()
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"]
+        app.launch()
+        openDiagnostics(in: app)
+        let again = element("diagnostics.testWalk", in: app)
+        app.scrollGently(to: again, in: element("diagnostics.list", in: app), steps: 12)
+        XCTAssertTrue(again.waitUntilExists(timeout: 5))
+        XCTAssertEqual(again.switchValue, "1", "kept across launches")
+        again.flipSwitch()
+        XCTAssertEqual(again.switchValue, "0")
+    }
+
     /// Design batch E (review D, rank 12): Vent types, Research pictures and About, the Diagnostics row at the bottom;
     /// no Developer diagnostics switch, no System Status, no Release Notes. Task b110: no Demo section and no iPad ID
     /// (both in Diagnostics), and Research pictures says the share is a file you send yourself, with "Projects" over the

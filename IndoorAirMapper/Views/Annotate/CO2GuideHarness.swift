@@ -14,6 +14,9 @@ import simd
 /// - `-co2GuideScene <view>` (task 116): the made-up room through a virtual camera, with the strip, the green, the
 ///   sensor and the big arrow (`CO2GuideHarnessScene`); task 119: `-co2GuideSeconds <s>` for a moment of the chevrons'
 ///   motion
+/// - Task 131: with the Test Walk switch on (`-diagnostics.testWalk YES`), the walk's card above the panel, its step
+///   from the phase (far: Follow the arrows; close: Hold still; onGreen: held 5 s, Tap two corners;
+///   `-co2GuideTestWalkFinding`: the room not found yet); Mark Corner takes two made-up corners of the made-up table.
 enum CO2GuideHarness {
     static let launchArgument = "-co2GuideHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
@@ -63,6 +66,35 @@ private struct CO2GuideHarnessView: View {
     private let largeText = CO2GuideHarness.has("-co2GuideLargeText")
     private let reduceMotion = CO2GuideHarness.has("-co2GuideReduceMotion")
     private let sceneView = CO2GuideHarness.value(after: CO2GuideHarnessScene.argument)
+    /// Task 131.
+    @State private var walk = CO2GuideHarnessView.madeUpWalk()
+    private static let walkRoomID = UUID(uuidString: "1A2B3C4D-0000-4000-8000-000000000131")!
+    /// The made-up table under the spot: 1.0 by 0.5 m, 0.75 m high, its middle at (0, -2).
+    private static let walkTable = RoomObject(category: "table", transform: (try? SpatialTransform(translation: SIMD3(0, 0.375, -2)))!,
+                                              dimensions: CodableVector3(SIMD3(1.0, 0.75, 0.5)), confidence: .high)
+    /// 3 and 4 cm off the table's near left corner, then on its far right one.
+    private static let walkCorners: [SIMD3<Float>] = [SIMD3(-0.47, 0.75, -2.21), SIMD3(0.5, 0.75, -1.75)]
+
+    private static func madeUpWalk() -> TestWalk? {
+        guard UserDefaults.standard.bool(forKey: TestWalkText.storageKey) else { return nil }
+        var walk = TestWalk()
+        if CO2GuideHarness.has("-co2GuideTestWalkFinding") { return walk }
+        switch CO2GuideHarness.value(after: "-co2GuidePhase") ?? "far" {
+        case "close", "offGreen", "floor":
+            walk.look(placingIsOpen: true, spotMeters: 0.6, camera: SIMD3(0, 1.3, 0), now: 0)
+        case "onGreen", "bestInRoom", "placed":
+            for look in 0...80 { walk.look(placingIsOpen: true, spotMeters: 0.6, camera: SIMD3(0, 1.3, 0), now: Double(look) / 15) }
+        default:
+            walk.look(placingIsOpen: true, spotMeters: 3, camera: SIMD3(0, 1.3, 0), now: 0)
+        }
+        return walk
+    }
+
+    private var walkReadout: String {
+        guard let walk else { return "" }
+        return " walk=\(walk.step.rawValue) " + walk.recordLine(build: AppRecorder.buildNumber, copy: AnnotateModel.testWalkCopy,
+                                                               roomID: Self.walkRoomID, visit: 1, box: Self.walkTable)
+    }
 
     private var stage: CO2GuidePhase.Stage {
         switch phase {
@@ -121,6 +153,14 @@ private struct CO2GuideHarnessView: View {
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 VStack(spacing: 8) {
                     Spacer()
+                    if let shown = walk {
+                        TestWalkCard(walk: shown, canMarkCorner: true, onMarkCorner: {
+                            guard var next = walk else { return }
+                            next.markCorner(Self.walkCorners[min(next.corners.count, Self.walkCorners.count - 1)])
+                            walk = next
+                        }, onGreen: { walk?.answer($0) }, onSensor: { walk?.answer($0) })
+                        .padding(.horizontal, 16)
+                    }
                     CO2GuidePanel(
                         hint: CO2GuidePhase.hint(for: stage, target: madeUpTarget), aimLine: nil,
                         showsAnotherSpot: spots > 1 && phase != "placed", canPlace: phase != "placed",
@@ -128,7 +168,7 @@ private struct CO2GuideHarnessView: View {
                     )
                     .padding(.horizontal, 16)
                     Text(readout(pointers) + (sceneView.map { " scene=\($0) cue=\(cue?.kind.rawValue ?? "none")" } ?? "")
-                         + (sceneView.flatMap { view in room.map { " " + stripReadout(view, room: $0) } } ?? ""))
+                         + (sceneView.flatMap { view in room.map { " " + stripReadout(view, room: $0) } } ?? "") + walkReadout)
                         .font(.caption.monospaced())
                         .padding(6)
                         .background(.black.opacity(0.4))
