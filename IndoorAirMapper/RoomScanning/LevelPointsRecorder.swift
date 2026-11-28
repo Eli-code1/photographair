@@ -10,7 +10,8 @@ import Metal
 ///
 /// RoomPlan's own configuration makes no mesh during a capture (task 10's device logs: no mesh anchors until the
 /// annotation configuration runs after the scan). So the scan's end takes what the mesh holds a few seconds after the
-/// capture, and the close of the scan's camera screen takes it again, when the person has looked around more.
+/// capture, and the close of the scan's camera screen takes it again, when the person has looked around more, unless
+/// the session's numbers moved since the scan (a position check had to confirm the frame, a floor shift, a correction).
 @MainActor
 enum LevelPointsRecorder {
     static func save(at moment: LevelPointsSaveMoment, sessionManager: ARSessionManager, store: any ProjectStoring,
@@ -18,22 +19,32 @@ enum LevelPointsRecorder {
         let started = ProcessInfo.processInfo.systemUptime
         // The frame is read once, inside this function, and not kept (rules 8 and 8a).
         let anchors = (sessionManager.currentFrameWhileRunning?.anchors ?? []).compactMap { $0 as? ARMeshAnchor }
+        // Review 1, important 1: what happened to the session's numbers since the scan. A take after any of it is skipped.
+        let frame = LevelPointsFrameSinceTheScan(
+            positionCheckPassed: sessionManager.hasPassedPositionCheck,
+            floorShiftMeters: sessionManager.trueFloorShiftMeters,
+            correctionsApplied: sessionManager.frameCorrections.count,
+            correctionInForce: sessionManager.correctionInForce
+        )
         if let reason = LevelPointsSaveRule.skipBeforeReading(
-            session: sessionManager.worldMapSession, frameHeld: sessionManager.isFrameVerified(for: roomID), meshAnchorCount: anchors.count
+            session: sessionManager.worldMapSession, frameHeld: sessionManager.isFrameVerified(for: roomID), frame: frame,
+            meshAnchorCount: anchors.count
         ) {
-            AppLog.record("scan", LevelPointsSaveRule.skipLine(reason, moment: moment, meshAnchorCount: anchors.count))
+            AppLog.record("scan", LevelPointsSaveRule.skipLine(reason, moment: moment, meshAnchorCount: anchors.count, frame: frame))
             return
         }
         let meshes = anchors.map(mesh(of:))
         let mainThreadSeconds = ProcessInfo.processInfo.systemUptime - started
-        let generation = sessionManager.scanGeneration
+        // Review 1, minor 4: the scan, not the session. A come back keeps the scan on disk, and these points were
+        // copied in its frame; only a new scan of a room makes them belong to no scan on disk.
+        let scansBegun = sessionManager.scansBegun
         let anchorCount = anchors.count
-        Task.detached(priority: .utility) {
+        // Review 1, minor 5: one writer per room, the takes in the order they were made.
+        LevelPointsWriter.shared.submit(roomID: roomID) {
             let line = await LevelPointsSaving.save(
                 meshes, meshAnchorCount: anchorCount, moment: moment, store: store, projectID: projectID, roomID: roomID,
                 at: Date(), mainThreadSeconds: mainThreadSeconds,
-                // A new scan or a come back of a room began meanwhile: these points belong to no scan on disk any more.
-                stillCurrent: { await MainActor.run { sessionManager.scanGeneration == generation } }
+                stillCurrent: { await MainActor.run { sessionManager.scansBegun == scansBegun } }
             )
             AppLog.record("scan", line)
         }

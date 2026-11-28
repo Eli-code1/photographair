@@ -31,6 +31,9 @@ final class ARSessionManager {
     /// Goes up by one every time a room scan begins. Code that waits can tell with it whether
     /// the session still belongs to the scan it started with, also when the room is the same.
     @ObservationIgnored private(set) var scanGeneration = 0
+    /// Task 129, review 1 minor 4: raised only when a scan of a room begins (`beginRoom`), not by a come back, so
+    /// work for the scan on disk can tell whether that scan is still the room's.
+    @ObservationIgnored private(set) var scansBegun = 0
     private(set) var worldFrameState: WorldFrameState = .notEstablished
     /// True when the position of the iPad in the room could not be confirmed in several
     /// attempts. Placing in AR is over for this room on this visit then; `endRoom` starts afresh.
@@ -729,6 +732,7 @@ final class ARSessionManager {
         startFreshFrameIfNeeded()
         activeRoomID = roomID
         scanGeneration += 1
+        scansBegun += 1
         // Nothing may be stored as a position while the room is being captured and until its
         // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
         placementBlockMessage = ScanRules.placingOpensAfterScanMessage
