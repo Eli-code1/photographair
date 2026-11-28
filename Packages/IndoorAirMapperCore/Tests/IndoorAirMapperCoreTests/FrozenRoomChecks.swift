@@ -401,7 +401,8 @@ enum FrozenRoomChecks {
             guard let now = new.rooms[key] else { lines.append("\(label): no result this time"); continue }
             guard let was = old.rooms[key] else { lines.append("\(label): new room, no earlier result"); continue }
             if now.spotTop != was.spotTop {
-                lines.append("\(label): spot moved from a \(was.spotCategory ?? "floor") to a \(now.spotCategory ?? "floor")")
+                func place(_ result: RoomResult) -> String { result.spotTop == nil ? "the floor" : "a \(result.spotCategory ?? "top")" }
+                lines.append("\(label): spot moved from \(place(was)) to \(place(now))")
             } else {
                 let moved = simd_distance(SIMD3(now.spotX, now.spotY, now.spotZ), SIMD3(was.spotX, was.spotY, was.spotZ))
                 if moved > spotChangeMeters { lines.append("\(label): spot moved \(centimetres(moved)) cm on the same top") }

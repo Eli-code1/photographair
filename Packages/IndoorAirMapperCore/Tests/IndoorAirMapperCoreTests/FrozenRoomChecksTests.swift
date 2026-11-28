@@ -9,6 +9,10 @@ import simd
 /// or chevron on a wall or furniture; C5 fails when the chosen green has less than 80 percent on measured points; C2,
 /// C3 and C4 report. docs/PLACEMENT-GUIDANCE.md, "Task 128", says why.
 final class FrozenRoomChecksTests: XCTestCase {
+    /// C1's replay to each room's chosen spot, by folder name, so C4's mean route doesn't replay it again (one run of
+    /// the class is one process, and its tests run one after another).
+    nonisolated(unsafe) private static var chosenReplays: [String: GuideRouteReplay.Result] = [:]
+
     private func rooms() throws -> [FrozenRoomChecks.Room] {
         guard let path = ProcessInfo.processInfo.environment["IAM_FROZEN_ROOMS"], !path.isEmpty else {
             throw XCTSkip("no folder of rooms in IAM_FROZEN_ROOMS")
@@ -45,8 +49,9 @@ final class FrozenRoomChecksTests: XCTestCase {
             var starts = 0, failing = 0
             var wall: Float?, furniture: Float?
             var faults: [String: Int] = [:]
-            for target in targets {
+            for (index, target) in targets.enumerated() {
                 guard let result = replay.replay(to: target) else { continue }
+                if index == 0 { Self.chosenReplays[room.folderName] = result }
                 starts += result.starts
                 failing += result.failingCount
                 wall = [wall, result.worstWallClearanceMeters].compactMap { $0 }.min()
@@ -55,7 +60,7 @@ final class FrozenRoomChecksTests: XCTestCase {
                 for example in result.examples where result.failingCount > 0 { print("C1 \(room.label):   \(example)") }
             }
             let faultWords = faults.isEmpty ? "no faults" : faults.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-            print("C1 \(room.label): \(targets.count) spots, \(starts) starts, worst wall clearance \(cm(wall)), "
+            print("C1 \(room.label): \(targets.count) \(targets.count == 1 ? "spot" : "spots"), \(starts) starts, worst wall clearance \(cm(wall)), "
                   + "worst furniture clearance \(cm(furniture)), \(faultWords)")
             XCTAssertGreaterThan(starts, 0, room.label)
             XCTAssertEqual(failing, 0, "\(room.label): a route crosses a wall or a chevron lies on a wall or furniture")
@@ -74,14 +79,14 @@ final class FrozenRoomChecksTests: XCTestCase {
             }
             let kind = target.isMarkedSpot ? "marked spot" : "green"
             print(String(format: "C2 %@: %@ on a %@ (%@ confidence), %.1f m from the scan's start; %.2f m deep, %.2f m wide; "
-                         + "%.0f cm to the green's edge, %.0f cm to the top's edge; budget %.0f cm; %@",
+                         + "%.1f cm to the green's edge, %.1f cm to the top's edge; budget %.1f cm; %@",
                          room.label, kind, FrozenRoomChecks.category(of: target.objectID, in: geometry), budget.confidence,
                          budget.distanceFromOriginMeters, budget.greenDepthMeters, budget.greenWidthMeters,
                          budget.greenRoomMeters * 100, budget.topRoomMeters * 100, budget.budgetMeters * 100, budget.verdict.words))
             guard budget.verdict != .onTheGreen else { continue }
             if let better = FrozenRoomChecks.betterTop(than: target, choice: choice, geometry: geometry, confidences: room.confidences) {
                 let why = [better.isNearer ? "nearer" : nil, better.isWider ? "deeper green" : nil].compactMap { $0 }.joined(separator: " and ")
-                print(String(format: "C2 %@:   a %@ top was there: a %@ %.1f m out, %.2f m deep, budget %.0f cm, %@",
+                print(String(format: "C2 %@:   a %@ top was there: a %@ %.1f m out, %.2f m deep, budget %.1f cm, %@",
                              room.label, why, FrozenRoomChecks.category(of: better.target.objectID, in: geometry),
                              better.budget.distanceFromOriginMeters, better.budget.greenDepthMeters, better.budget.budgetMeters * 100,
                              better.budget.verdict.words))
@@ -128,18 +133,19 @@ final class FrozenRoomChecksTests: XCTestCase {
         for (room, geometry) in rooms {
             labels[room.folderName] = room.label
             let choice = FrozenRoomChecks.choice(in: geometry)
-            let mean = choice.target.flatMap { target in GuideRouteReplay(geometry: geometry)?.replay(to: target)?.meanRouteMeters }
+            let mean = Self.chosenReplays[room.folderName]?.meanRouteMeters
+                ?? choice.target.flatMap { target in GuideRouteReplay(geometry: geometry)?.replay(to: target)?.meanRouteMeters }
             guard let result = FrozenRoomChecks.roomResult(geometry: geometry, choice: choice, meanRouteMeters: mean) else {
                 print("C4 \(room.label): no spot")
                 continue
             }
             results[room.folderName] = result
-            print(String(format: "C4 %@: spot on a %@ at (%.2f, %.2f, %.2f), route from the scan's start %@, mean route %@, "
-                         + "chosen green %.3f m2, all green %.3f m2 in %d patches",
-                         room.label, result.spotCategory ?? "floor", result.spotX, result.spotY, result.spotZ,
+            print(String(format: "C4 %@: spot on %@ at (%.2f, %.2f, %.2f), route from the scan's start %@, mean route %@, "
+                         + "chosen green %.3f m2, all green %.3f m2 in %d %@",
+                         room.label, result.spotTop == nil ? "the floor" : "a " + (result.spotCategory ?? "top"), result.spotX, result.spotY, result.spotZ,
                          result.routeFromOriginMeters.map { String(format: "%.2f m", $0) } ?? "none",
                          result.meanRouteMeters.map { String(format: "%.2f m", $0) } ?? "none",
-                         result.chosenPatchAreaSquareMeters, result.greenAreaSquareMeters, result.patches))
+                         result.chosenPatchAreaSquareMeters, result.greenAreaSquareMeters, result.patches, result.patches == 1 ? "patch" : "patches"))
         }
         let now = Date()
         let stamp = DateFormatter()
