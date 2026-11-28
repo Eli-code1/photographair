@@ -74,6 +74,16 @@ public struct VentOutlineScore: Equatable, Sendable {
         return newestNotesBuild ?? own
     }
 
+    /// Review 2, minor 1: which copy the scan ran on, the same rule as the visit score line of task 127. A dev copy is
+    /// installed from the same code right after a build is archived and takes that build's number, so `copy=dev` keeps
+    /// it apart from the archive (`copy=release`).
+    public enum Copy: String, Equatable, Sendable { case dev, release }
+
+    public static func copy(bundleBuild: String?) -> Copy {
+        let own = bundleBuild.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        return (own ?? 0) > 1 ? .release : .dev
+    }
+
     /// One refresh of the outlines: what is drawn now (`VentHighlightPlanner.scanHighlights`), the candidates it was
     /// drawn from, the camera of that refresh, the outlines taps brought up, and the time of the refresh's picture.
     public mutating func drawn(
@@ -146,12 +156,13 @@ public struct VentOutlineScore: Equatable, Sendable {
     }
 
     /// The flight recorder's line at the scan's end: space separated `key=value` words in a fixed order, as the visit
-    /// score line of task 127 writes them: the build first (left out when unknown), how the capture ended, the counts,
+    /// score line of task 127 writes them: the build first (left out when unknown), the copy, how the capture ended, the counts,
     /// then the seconds with one decimal, a point and "s" (left out when no outline gave one).
-    public func recorderLine(marked: [UUID], build: Int?, ended: CaptureEnd) -> String {
+    public func recorderLine(marked: [UUID], build: Int?, copy: Copy, ended: CaptureEnd) -> String {
         let summary = summary(marked: marked)
         var fields: [String] = []
         if let build { fields.append("build=\(build)") }
+        fields.append("copy=\(copy.rawValue)")
         fields.append("ended=\(ended.rawValue)")
         fields += [
             "shown=\(summary.shown)", "kept=\(summary.kept)", "rejected=\(summary.rejected)", "takenBack=\(summary.takenBack)",
