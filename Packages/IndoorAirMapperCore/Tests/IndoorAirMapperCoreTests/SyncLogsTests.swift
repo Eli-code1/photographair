@@ -61,6 +61,134 @@ final class SyncLogsTests: XCTestCase {
         XCTAssertEqual(LogSendRecord.load(fromDirectory: directory.appendingPathComponent("none")), LogSendRecord())
     }
 
+    // Task 139 (store recheck, pass 02): a log was marked sent before its AppLogs row went, so a row the lab refused (or
+    // a run that stopped right there) was never tried again. The row is owed in the record until it goes.
+
+    private func owed(_ path: String, sentAt: TimeInterval = 0) -> LogSendRecord.OwedRow {
+        LogSendRecord.OwedRow(file: "flight-A.log", filePath: path, startedAt: SyncTestFixtures.day, bytes: 10, warnings: 2, appBuild: "104",
+                              sentAt: Date(timeIntervalSince1970: sentAt))
+    }
+
+    func testARowIsOwedUntilItWent() {
+        var record = LogSendRecord()
+        XCTAssertTrue(record.rowsOwed.isEmpty)
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        XCTAssertEqual(record.rowsOwed.map(\.filePath), ["devices/D/logs/flight-A.log"], "one row per piece")
+        record.owe(owed("devices/D/logs/flight-B.0-65536.log", sentAt: 5))
+        XCTAssertEqual(record.rowsOwed.count, 2)
+        record.rowWent(forPath: "devices/D/logs/flight-A.log")
+        XCTAssertEqual(record.rowsOwed.map(\.filePath), ["devices/D/logs/flight-B.0-65536.log"])
+    }
+
+    func testTheOwedRowIsTheRowThatWouldHaveGone() {
+        let row = owed("devices/D/logs/flight-A.log").row(deviceID: "D")
+        XCTAssertEqual(row, SyncRows.appLogRow(deviceID: "D", file: "flight-A.log", filePath: "devices/D/logs/flight-A.log", startedAt: SyncTestFixtures.day,
+                                               bytes: 10, warnings: 2, appBuild: "104", sentAt: Date(timeIntervalSince1970: 0)))
+    }
+
+    /// The flight recorder removes old files; a row owed for one still goes, since the lab holds the file.
+    func testAnOwedRowOutlivesItsFile() {
+        var record = LogSendRecord()
+        record.recordSent(SyncLogSend(file: logFile("flight-A.log", bytes: 10, live: false), start: 0, end: 10, labKeyPath: "devices/D/logs/flight-A.log"))
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        record.keepOnly(names: [])
+        XCTAssertTrue(record.files.isEmpty)
+        XCTAssertEqual(record.rowsOwed.count, 1)
+    }
+
+    // Review 1 of task 139, I1: a lab outage never lets a row go. Only an answer that says something about the row counts
+    // (a 4xx other than 408 and 429), at most once per run, and a row goes only after 5 such refusals spread over at
+    // least 24 hours.
+
+    private let hour: TimeInterval = 3600
+
+    func testOnlyARefusalAboutTheRowCounts() {
+        for status in [400, 404, 409, 413, 422] {
+            XCTAssertTrue(LogSendRecord.countsAsRowRefusal(LabKeyError.refused(status: status, message: "")), "\(status)")
+        }
+        for status in [408, 429, 500, 502, 503, 504, 302] {
+            XCTAssertFalse(LogSendRecord.countsAsRowRefusal(LabKeyError.refused(status: status, message: "")), "\(status)")
+        }
+        XCTAssertFalse(LogSendRecord.countsAsRowRefusal(LabKeyError.noAnswer("timed out")))
+        XCTAssertFalse(LogSendRecord.countsAsRowRefusal(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertFalse(LogSendRecord.countsAsRowRefusal(LabKeyError.setAside(status: 403)))
+    }
+
+    func testAnOutageKeepsTheRow() {
+        var record = LogSendRecord()
+        record.owe(owed("p"))
+        // A 503 from the lab's proxy in a run every few minutes for three days.
+        for run in 0..<200 {
+            let letGo = record.rowRefused(forPath: "p", error: LabKeyError.refused(status: 503, message: "Service Unavailable"),
+                                          at: Date(timeIntervalSince1970: Double(run) * 20 * 60), run: UUID())
+            XCTAssertFalse(letGo)
+        }
+        XCTAssertEqual(record.rowsOwed.count, 1)
+        XCTAssertEqual(record.rowsOwed.first?.refusals, 0)
+    }
+
+    func testARefusalCountsOncePerRun() {
+        var record = LogSendRecord()
+        record.owe(owed("p"))
+        let run = UUID()
+        let bad = LabKeyError.refused(status: 400, message: "bad column")
+        record.rowRefused(forPath: "p", error: bad, at: Date(timeIntervalSince1970: 0), run: run)
+        record.rowRefused(forPath: "p", error: bad, at: Date(timeIntervalSince1970: 10), run: run)
+        XCTAssertEqual(record.rowsOwed.first?.refusals, 1)
+    }
+
+    func testFiveRefusalsInAnHourKeepTheRow() {
+        var record = LogSendRecord()
+        record.owe(owed("p"))
+        let bad = LabKeyError.refused(status: 400, message: "bad column")
+        for run in 0..<10 {
+            XCTAssertFalse(record.rowRefused(forPath: "p", error: bad, at: Date(timeIntervalSince1970: Double(run) * 6 * 60), run: UUID()))
+        }
+        XCTAssertEqual(record.rowsOwed.count, 1, "ten refusals within an hour")
+        XCTAssertEqual(LogSendRecord.refusalsBeforeLettingGo, 5)
+        XCTAssertEqual(LogSendRecord.lettingGoAfter, 24 * hour)
+    }
+
+    func testFiveRefusalsOverADayLetTheRowGo() {
+        var record = LogSendRecord()
+        record.owe(owed("p"))
+        record.owe(owed("q"))
+        let bad = LabKeyError.refused(status: 400, message: "bad column")
+        for (index, hours) in [0.0, 6, 12, 18].enumerated() {
+            XCTAssertFalse(record.rowRefused(forPath: "p", error: bad, at: Date(timeIntervalSince1970: hours * hour), run: UUID()), "refusal \(index + 1)")
+        }
+        XCTAssertFalse(record.rowRefused(forPath: "p", error: bad, at: Date(timeIntervalSince1970: 23 * hour), run: UUID()), "five, but within a day")
+        XCTAssertTrue(record.rowRefused(forPath: "p", error: bad, at: Date(timeIntervalSince1970: 24 * hour), run: UUID()), "a day after the first")
+        XCTAssertEqual(record.rowsOwed.map(\.filePath), ["q"], "only that row goes")
+    }
+
+    /// Review 1 of task 139, M1: AppLogs is keyed by filePath (one row per piece), so a row the lab already holds (its
+    /// answer was lost) answers as there once the lab's list is keyed on it.
+    func testAppLogsAreKeyedByTheirFilePath() throws {
+        XCTAssertEqual(SyncRows.keyColumn(of: .appLogs), "filePath")
+        let row = owed("devices/D/logs/flight-A.log").row(deviceID: "D")
+        XCTAssertEqual(SyncRows.uniqueByKey([row, row], list: .appLogs).count, 1)
+        let duplicate = Data("duplicate key value violates unique constraint".utf8)
+        XCTAssertEqual(try LabKeyClient.insertAnswer(status: 400, body: duplicate, list: .appLogs), .alreadyThere)
+    }
+
+    func testOwedRowsAreKeptOnDiskAndAnOlderRecordStillReads() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("logs-owed")
+        var record = LogSendRecord()
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        record.rowRefused(forPath: "devices/D/logs/flight-A.log", error: LabKeyError.refused(status: 400, message: ""),
+                          at: Date(timeIntervalSince1970: 0), run: UUID())
+        try record.save(toDirectory: directory)
+        XCTAssertEqual(LogSendRecord.load(fromDirectory: directory), record)
+        // A record written before task 139 has no owed rows.
+        let older = #"{"files":{"flight-A.log":{"sentBytes":10,"closedSent":true}}}"#
+        try Data(older.utf8).write(to: directory.appendingPathComponent(LogSendRecord.fileName))
+        let read = LogSendRecord.load(fromDirectory: directory)
+        XCTAssertEqual(read.files["flight-A.log"]?.closedSent, true)
+        XCTAssertTrue(read.rowsOwed.isEmpty)
+    }
+
     func testTheFilesOfBothFolders() throws {
         let flight = try SyncTestFixtures.temporaryDirectory("flight")
         let selftest = try SyncTestFixtures.temporaryDirectory("selftest")

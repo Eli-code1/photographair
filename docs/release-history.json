@@ -1,10 +1,400 @@
 [
   {
+    "build": 103,
+    "date": "2026-11-28",
+    "title": "A steadier CO2 sensor",
+    "lines": [
+      "The white CO2 sensor holds still. It no longer jumps to the floor or the bed while you aim.",
+      "Place Here stores the sensor where you see it.",
+      "The green spot sits where the table or shelf gives it the most room, so it stays on the top.",
+      "A spot on the floor always has room to stand, and the arrows reach it.",
+      "The sensor is kept back from a toilet, as from a chair or a bed.",
+      "After Scan Again, no vent outlines from the scan before show up.",
+      "Things placed in Review in 3D line up with things placed with the camera.",
+      "New scans keep where the real table tops are, and the export includes them."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A sensor that holds still",
+        "text": "The white CO2 sensor stays put while you aim, and Place Here stores it where you see it."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Spots with room to spare",
+        "text": "The green spot sits where the top gives it the most room, so it stays on the table."
+      },
+      {
+        "image": "whatsnew-scan-first",
+        "title": "A clean Scan Again",
+        "text": "After Scan Again, no vent outlines from the scan before show up."
+      }
+    ]
+  },
+  {
+    "build": 102,
+    "date": "2026-11-27",
+    "title": "Arrows that stay in the room",
+    "lines": [
+      "The arrows to the CO2 spot never go through a wall. They go round through a doorway, and when there's no way through, the big arrow at the edge points the way.",
+      "The arrows are never drawn on furniture, and they end in front of the spot.",
+      "The CO2 sensor stands on the real table top and holds still.",
+      "No green circle on the floor any more.",
+      "When the iPad can't find a spot for the CO2 sensor in a room, the screen says so.",
+      "Fewer scans are asked to be scanned again just because furniture stands along a wall.",
+      "A project shows every day it was worked on, like November 24-27, 2026.",
+      "Plainer words on the Export screen."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows that stay in the room",
+        "text": "The arrows to the CO2 spot never go through a wall or over furniture."
+      },
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A sensor on the real table",
+        "text": "The CO2 sensor stands on the table top itself and holds still."
+      },
+      {
+        "image": "whatsnew-scan-first",
+        "title": "Fewer asks to scan again",
+        "text": "Furniture along a wall no longer makes a good scan look wrong."
+      }
+    ]
+  },
+  {
+    "build": 101,
+    "date": "2026-11-27",
+    "title": "Placing that lines up",
+    "lines": [
+      "Coming back to a room lines it up more closely, and if the iPad needs to see the other side of the room it asks you once to look there.",
+      "Rooms scanned with this build line up best, so scan a room again before placing things in it.",
+      "The arrows to the CO2 spot are whole arrows that never get cut off, and they lead right up to the table.",
+      "The CO2 sensor at the spot is a white box like the real one, with a soft green glow when the spot is good.",
+      "Finding a room names it on the screen, keeps looking as long as you need, and shows one steady line at a time.",
+      "In a dim room the iPad suggests turning on more lights, and each corner you tap gets a small mark.",
+      "Every placed thing records how well the room lined up, in the lab's copy and in exports.",
+      "Many smaller fixes from reviews of each change."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A sensor like the real one",
+        "text": "The CO2 sensor at the spot is a white box with a soft green glow when the spot is good."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows that never cut off",
+        "text": "Whole arrows lead right up to the table, and the room lines up more closely when you come back."
+      }
+    ]
+  },
+  {
+    "build": 100,
+    "date": "2026-11-27",
+    "title": "Clearer arrows to the CO2 spot",
+    "lines": [
+      "The arrows to the CO2 spot start at your feet, go round furniture and through doorways, and reach all the way to the spot.",
+      "When the arrows or the spot are out of view, a big arrow at the edge of the screen shows which way to turn.",
+      "The sensor at the spot looks like the real sensor, and the green stays a little in from the table's edge so the sensor never hangs off.",
+      "Coming back to a room is steadier: a small correction no longer gets undone or applied twice.",
+      "During a scan, tap the same spot a couple of times and a vent the iPad saw there shows its outline, so one more tap keeps it.",
+      "A spot placed right after a scan counts for 24 hours; after that, place the sensor again when you start a reading.",
+      "Many smaller fixes from reviews of each change."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows that lead the whole way",
+        "text": "Follow the arrows round the furniture to the spot, and a big arrow shows which way to turn when they're out of view."
+      },
+      {
+        "image": "whatsnew-vents-found",
+        "title": "Tap to bring up a vent",
+        "text": "Tap the same spot a couple of times during a scan, and a vent the iPad saw there shows its outline."
+      }
+    ]
+  },
+  {
+    "build": 99,
+    "date": "2026-11-26",
+    "title": "The CO2 spot on the real table",
+    "lines": [
+      "The green spot for the CO2 sensor sits on the real table, desk or counter, on each level of it, and never floats above it or sits in a sink.",
+      "Right after a scan you can place the CO2 sensor while you are still in the room, and the next reading starts with that spot.",
+      "Coming back to a room is quicker, and if the room is hard to find you can line it up by tapping two corners.",
+      "Place Here saves the sensor at the height of the real top.",
+      "Pictures start marked to upload, and only the ones the picture check flags stay on this iPad.",
+      "Finish Room works from the start of a scan, with no timer to wait for.",
+      "Many smaller fixes from reviews of each change."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Green on the real table",
+        "text": "The spot for the CO2 sensor sits right on the table, desk or counter, on each level of it."
+      },
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "Place it right after the scan",
+        "text": "Set the CO2 sensor's spot while you are still in the room, and the next reading starts with it."
+      }
+    ]
+  },
+  {
+    "build": 98,
+    "date": "2026-11-25",
+    "title": "Find the CO2 spot, see every vent",
+    "lines": [
+      "Arrows on the floor lead you to the best spot for the CO2 sensor, and a see-through sensor shows where to set it.",
+      "Green spots for the CO2 sensor are only on real tables, shelves and counters, never over a sink.",
+      "The picture check works again after a scan, and Review Pictures gives it 5 seconds once you open it.",
+      "Review Pictures has Select All, which keeps every picture of the scan on this iPad, and Deselect All, which marks every picture to upload.",
+      "In Review in 3D every vent is easy to see, an open window has its bottom half slid up like most US windows, and Add a Vent takes you straight there.",
+      "Vents in the camera view sit where they are in Review in 3D.",
+      "OOTA is in the sampler list, and a sampler on a wall is drawn on the wall.",
+      "The scan finished screen and the room screen are shorter, and the history of changes still uploads to LabKey.",
+      "Many smaller fixes from a full review of the app."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Arrows to the CO2 spot",
+        "text": "Arrows on the floor lead you to the best spot, and a see-through sensor shows where to set it."
+      },
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Select All and Deselect All",
+        "text": "Keep every picture of a scan on this iPad, or mark them all to upload, in one tap."
+      },
+      {
+        "image": "whatsnew-window-raised",
+        "title": "Clearer vents and windows",
+        "text": "Every vent is easy to see in Review in 3D, and an open window has its bottom half slid up, like most US windows."
+      }
+    ]
+  },
+  {
+    "build": 97,
+    "date": "2026-11-25",
+    "title": "Steadier scans, surer vents, safer pictures",
+    "lines": [
+      "Review Pictures opens once every picture is checked, and a picture the check hasn't finished, or that shows someone or writing, stays on this iPad unless you tap it to share.",
+      "After a scan, only things the app is fairly sure are vents are offered, and a vent you've dealt with doesn't come back.",
+      "A vent low on the wall at a slant is saved at its slant, and floor vents sit on the floor.",
+      "Furnished rooms are rarely flagged as not lining up after a scan, and Scan Again keeps the earlier scan safe until the new one is saved.",
+      "The camera says when it's starting, and the room screen shows the street and town instead of numbers.",
+      "When CO2 rose faster than the people you named could make it rise, the CO2 page asks whether more people were in the room.",
+      "Many smaller fixes from a full review of the app."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Review Pictures waits for its checks",
+        "text": "It opens once every picture is checked, and nothing with a person or writing goes unless you tap it."
+      },
+      {
+        "image": "whatsnew-possible-vents",
+        "title": "Fewer vents to sort through",
+        "text": "Only things the app is fairly sure are vents are offered after a scan, and ones you've answered stay answered."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "CO2 asks about people",
+        "text": "When CO2 rose faster than the people you named could make it rise, the page asks whether more people were there."
+      }
+    ]
+  },
+  {
+    "build": 96,
+    "date": "2026-11-24",
+    "title": "A better people check and fewer stray outlines",
+    "lines": [
+      "Review Pictures marks far fewer empty walls and ceilings to stay on the iPad, and catches more pictures that do show someone. This applies to pictures checked from now on.",
+      "You still look at every picture before it's uploaded to LabKey, and a tap changes any mark.",
+      "During a scan, posters, pictures on the wall and other flat rectangles aren't outlined as vents any more.",
+      "A vent you tap during the scan is always kept, so it shows in Review in 3D right away."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Fewer wrong marks in Review Pictures",
+        "text": "Pictures of empty rooms are rarely marked to stay on the iPad now, so checking pictures takes fewer taps."
+      },
+      {
+        "image": "whatsnew-not-a-vent",
+        "title": "Fewer stray outlines in the scan",
+        "text": "Posters and pictures on the wall aren't outlined during the scan any more, so the outlines you see are worth a look."
+      }
+    ]
+  },
+  {
+    "build": 95,
+    "date": "2026-11-24",
+    "title": "Calmer, surer scans",
+    "lines": [
+      "Each vent gets one outline during the scan, even when the iPad sees it more than once.",
+      "A swipe or a notification during a scan no longer stops the iPad from finding vents.",
+      "When a scan is done, the screen says what it found, like 4 walls, 1 door and 2 windows, so you can scan again for a missed door while you're still there.",
+      "If the iPad needs to confirm where it is after a scan, it starts by itself: look around the room for a moment.",
+      "Hints during the scan stay up long enough to read, and the reminder to look up comes once you've covered the walls."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vent-box-hint",
+        "title": "One outline per vent",
+        "text": "Each vent gets one outline during the scan, so the picture stays calm and a tap keeps the right one."
+      }
+    ]
+  },
+  {
+    "build": 94,
+    "date": "2026-11-24",
+    "title": "A smoother start to every scan",
+    "lines": [
+      "The scan no longer freezes for a few seconds when it starts.",
+      "The iPad keeps looking for vents through the whole scan, also right after you install an update.",
+      "Right after an update the new vent finder takes a moment to get ready, and the rest of the scan works meanwhile."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-scan-first",
+        "title": "Scans start smoothly",
+        "text": "Tap Scan Room and the scan starts at once, and the iPad looks for vents the whole time."
+      }
+    ]
+  },
+  {
+    "build": 93,
+    "date": "2026-11-24",
+    "title": "Finds more vents in any building",
+    "lines": [
+      "The iPad finds about twice as many vents as before, and far fewer lights, radiators and remotes get a box.",
+      "It looks for vents the same way whether you hold the iPad upright or on its side.",
+      "It learned from many kinds of buildings, so it finds vents in schools, offices and every other kind of room too."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vents-found",
+        "title": "Better at finding vents",
+        "text": "The iPad finds about twice as many vents during a scan and boxes far fewer things that aren't vents."
+      }
+    ]
+  },
+  {
+    "build": 92,
+    "date": "2026-11-22",
+    "title": "Keep your scan and check pictures faster",
+    "lines": [
+      "If Scan Again fails or you cancel it, you get your earlier scan back.",
+      "Not Sure keeps the vent. You can set the airflow later in Review in 3D.",
+      "Tap Not a Vent and the picture stays in place with an X. You'll find it under Scan pictures in Review Pictures.",
+      "If the iPad takes more than five seconds to check pictures, the grid opens. Done approves the pictures marked for upload to LabKey.",
+      "New to the app? Try scanning, marking a vent and checking pictures in a sample room. You can do it again from Settings."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-not-a-vent",
+        "title": "Not a Vent stays in view",
+        "text": "Tap Not a Vent and its picture stays in place with an X, so you can see what you answered."
+      }
+    ]
+  },
+  {
+    "build": 91,
+    "date": "2026-11-22",
+    "title": "Safer sending and saving",
+    "lines": [
+      "Review Pictures can show a picture larger before you mark it, and Done still saves your marks for the whole grid.",
+      "A picture you mark to stay on the iPad while a send is under way stays on the iPad.",
+      "If a file changes during a send, like a CO2 reading that's still going, it goes in the next send and the rest carries on.",
+      "A big room that takes a while to work out after Finish gets the time it needs, so its scan isn't lost.",
+      "Room edits save one after another, CO2 history and backups are safer, and two exports with the same name both stay."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-grid-marks",
+        "title": "Review pictures in the grid",
+        "text": "Tap a picture to keep it on the iPad, open any one larger with its corner button, and tap Done to save your marks."
+      }
+    ]
+  },
+  {
+    "build": 90,
+    "date": "2026-11-22",
+    "title": "A reminder to check pictures",
+    "lines": [
+      "When pictures wait for your check, the scan-finished screen and the project screen say how many, with Review Pictures right there. Settings no longer says everything's sent while any wait.",
+      "Review Pictures shows which pictures will upload to LabKey, and a new scan's pictures wait for their own check.",
+      "A vent low on a wall whose face slants out, like a grille on a box at the foot of the wall, stays on the wall at its slant instead of lying flat on the floor.",
+      "If you said no to location, the room screen has Turn On Location, so the next scan saves where the room is.",
+      "The vents after a scan read as one group, and the vent buttons read clearly in dark mode."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-reminder",
+        "title": "A reminder to check pictures",
+        "text": "After a scan you see how many pictures wait for your check, with Review Pictures right there."
+      }
+    ]
+  },
+  {
+    "build": 89,
+    "date": "2026-11-18",
+    "title": "Vents explained, rooms scanned first",
+    "lines": [
+      "The first time a box shows during a scan, a note beside it says it's a possible vent and to tap it if it's one.",
+      "After a scan, Vents Kept counts the vents you kept, and Possible Vents lists the ones still to answer.",
+      "Each room saves where the iPad was when its scan started, so the lab can link rooms to their building. The privacy screen asks again once to say so.",
+      "A room's screen starts with Scan Room until the room has a scan, since everything else builds on it.",
+      "The iPad looks through new pictures ahead of time, so Review Pictures opens ready. You still approve every picture before it uploads to LabKey.",
+      "A vent the scan measured as leaning is drawn at its angle, and windows show their glass, flat when closed and tilted in when open.",
+      "A sampler's details show its intake height above the floor and what it stands on.",
+      "On an iPhone, placing a sampler or vent no longer covers the 3D view.",
+      "Settings is shorter: the iPad ID is in Diagnostics, and the privacy screen and policy are clearer."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vent-box-hint",
+        "title": "What the boxes mean",
+        "text": "The first time a box shows during a scan, a note says it's a possible vent. Tap it if it's a vent."
+      },
+      {
+        "image": "whatsnew-possible-vents",
+        "title": "Vents Kept and Possible Vents",
+        "text": "After a scan you see how many vents you kept and the possible ones still to answer."
+      },
+      {
+        "image": "whatsnew-window-glass",
+        "title": "Windows that look like windows",
+        "text": "Windows show their glass, flat when closed and tilted in when open, and vents that lean are drawn at their angle."
+      }
+    ]
+  },
+  {
+    "build": 88,
+    "date": "2026-11-17",
+    "title": "A sample CO2 reading in the demo",
+    "lines": [
+      "Look at the Demo Room now has a finished sample CO2 reading in Classroom 101, so the CO2 chart and the air exchange answer show without a sensor.",
+      "The app is much smaller to download.",
+      "The help on which devices can scan rooms now lists the iPhone Pro models with LiDAR."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-air-exchange",
+        "title": "A sample CO2 reading",
+        "text": "Look at the Demo Room has a finished CO2 reading in Classroom 101, so you can see the chart and the air exchange answer without a sensor."
+      }
+    ]
+  },
+  {
     "build": 87,
     "date": "2026-11-16",
     "title": "PhotographAir from UW-Madison",
     "lines": [
-      "PhotographAir now comes from the University of Wisconsin-Madison. It's a separate app from the old one, so send or export the old app's rooms before you remove it.",
+      "PhotographAir now comes from the University of Wisconsin-Madison. If you used the earlier PhotographAir app, this is a separate app, so send or export the earlier app's rooms before you remove it.",
       "The privacy policy, in Settings under Privacy policy, says who runs PhotographAir, what goes to the lab, who can see it and how to ask for it to be deleted.",
       "Vents, doors and windows use the lab's shared words, such as Supply Air, Exhaust Air and Partly Open, and every export carries the list of those words.",
       "The CO2 page says it reads Aranet4 sensors, and Acknowledgements lists the trademarks and CAiMIRA's license.",

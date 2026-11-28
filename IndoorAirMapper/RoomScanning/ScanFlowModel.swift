@@ -70,6 +70,8 @@ final class ScanFlowModel {
     let projectID: UUID
     /// The room being scanned. Changes when the user chooses "Scan as New Room".
     private(set) var roomID: UUID
+    /// Task 139: the room the flow was opened for.
+    let openedRoomID: UUID
     let searchesForHVAC: Bool
     /// Task 53: the scan saves ARKit's map of the room (`FeatureFlags.worldMapPersistence`).
     let savesWorldMap: Bool
@@ -182,6 +184,7 @@ final class ScanFlowModel {
     ) {
         self.projectID = projectID
         self.roomID = roomID
+        openedRoomID = roomID
         self.store = store
         self.sessionManager = sessionManager
         let gate = ScanAlignmentGate(store: store, sessionManager: sessionManager, sampler: sampler)
@@ -290,6 +293,12 @@ final class ScanFlowModel {
     /// the line goes then. Read once a second: nothing here is observable.
     var weakMapLine: String? {
         WorldMapCaptureHint.completionLine(kept: sessionManager.keptWorldMap?.mappingStatus, frameIsHeld: sessionManager.worldFrameState == .held)
+    }
+
+    /// Task 139 (store recheck, pass 14): the room the room screen shows once the flow closes. After "Scan as New Room"
+    /// it is the new room, unless that room was removed again because its scan captured nothing (`ScanFlowLanding`).
+    var landingRoomID: UUID {
+        ScanFlowLanding.roomToShow(openedFor: openedRoomID, scanned: roomID, unsavedScanOutcome: lastUnsavedScanOutcome)
     }
 
     /// Creates "<name> (rescan)" in the same project and scans that room instead.

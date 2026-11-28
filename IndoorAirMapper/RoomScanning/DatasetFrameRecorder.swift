@@ -31,18 +31,20 @@ final class DatasetFrameRecorder {
     /// image's own time, which counts from the iPad's start.
     private let scanStartedUptime: TimeInterval
     private var schedule = DatasetFrameSchedule()
-    private var nextNumber: Int
+    /// Task 139: the numbers come from `DatasetFrameNumbers.shared`, so a picture of the scan before that is still being
+    /// written never shares its number with one of this scan.
+    private let numbers: DatasetFrameNumbers
     private var isWriting = false
     private var failures = 0
 
-    init(sessionManager: ARSessionManager, roomID: UUID, roomDirectory: URL, scanStartedAt: Date) {
+    init(sessionManager: ARSessionManager, roomID: UUID, roomDirectory: URL, scanStartedAt: Date, numbers: DatasetFrameNumbers = .shared) {
         self.sessionManager = sessionManager
         self.roomID = roomID
         self.roomDirectory = roomDirectory
         self.scanStartedAt = scanStartedAt
         scanStartedUptime = ProcessInfo.processInfo.systemUptime
-        nextNumber = DatasetFrames.highestNumber(inRoomDirectory: roomDirectory) + 1
-        AppLog.record("scan", "dataset pictures on, first number \(nextNumber)")
+        self.numbers = numbers
+        AppLog.record("scan", "dataset pictures on")
     }
 
     var savedCount: Int { schedule.savedCount }
@@ -50,8 +52,8 @@ final class DatasetFrameRecorder {
     func tick() {
         guard !isWriting, let frame = sessionManager.currentFrameWhileRunning, schedule.isDue(at: frame.timestamp) else { return }
         schedule.didSave(at: frame.timestamp)
-        let number = nextNumber
-        nextNumber += 1
+        let number = numbers.next(inRoomDirectory: roomDirectory)
+        if schedule.savedCount == 1 { AppLog.record("scan", "dataset pictures first number \(number)") }
         let resolution = frame.camera.imageResolution
         let sidecar = DatasetFrameSidecar(
             secondsSinceScanStart: DatasetFrameSidecar.secondsSinceScanStart(frameTimestamp: frame.timestamp, scanStartedUptime: scanStartedUptime),
