@@ -53,6 +53,8 @@ final class ScanVentHighlights {
     private static let buildNumber = VentOutlineScore.buildNumber(
         bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String, newestNotesBuild: ReleaseNotesFile.load()?.newest?.build
     )
+    /// Review 2, minor 1: a dev copy or the archive, as the visit score line says.
+    private static let copy = VentOutlineScore.copy(bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
     /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
     private static let refreshInterval: Duration = .milliseconds(66)
     /// The near and far planes only shape the projection matrix; the field of view comes from it.
@@ -74,7 +76,7 @@ final class ScanVentHighlights {
 
     init(
         sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, store: any ProjectStoring, projectID: UUID, roomID: @escaping () -> UUID,
-        captureEnd: @escaping () -> VentOutlineScore.CaptureEnd = { .cancelled }
+        captureEnd: @escaping () -> VentOutlineScore.CaptureEnd
     ) {
         self.captureEnd = captureEnd
         self.sessionManager = sessionManager
@@ -113,7 +115,7 @@ final class ScanVentHighlights {
 
     func stop() {
         // Task 130: the scan's outline numbers, once per capture, with the marks it ended with.
-        if task != nil, let score { AppLog.record("hvac", score.recorderLine(marked: markedIDs, build: Self.buildNumber, ended: captureEnd())) }
+        if task != nil, let score { AppLog.record("hvac", score.recorderLine(marked: markedIDs, build: Self.buildNumber, copy: Self.copy, ended: captureEnd())) }
         score = nil
         task?.cancel()
         task = nil
