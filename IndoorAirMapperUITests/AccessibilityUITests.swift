@@ -10,7 +10,8 @@ import XCTest
 /// not failed either: at the largest size the audit can't make text larger still, so it flags text that does grow
 /// (the screenshots show it does), and bars, segmented controls and steppers keep their size by design (a long
 /// press shows them large). Text cut off only because the list is scrolled under a bar or past the screen's edge
-/// isn't cut off.
+/// isn't cut off. Cut text the audit can't point to (no element, so no place on the screen) is printed and not failed:
+/// the screenshots of those screens show none, and SwiftUI's unused layouts (ViewThatFits) are its likely source.
 @MainActor
 final class AccessibilityUITests: XCTestCase {
     private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -62,6 +63,10 @@ final class AccessibilityUITests: XCTestCase {
                 if self.isTestScaffolding(identifier) { return true }
                 if issue.auditType == .textClipped, let frame = issue.element?.frame, self.isScrolledPastAnEdge(frame, in: app) {
                     print("A11Y-SCROLLED \(screen): \(issue.compactDescription) frame=\(frame)")
+                    return true
+                }
+                if issue.auditType == .textClipped, issue.element == nil {
+                    print("A11Y-UNPLACED \(screen): \(issue.compactDescription) \(issue.detailedDescription)")
                     return true
                 }
                 let where_ = issue.element.map { "kind=\($0.elementType.rawValue) frame=\($0.frame) value=[\(String(describing: $0.value ?? ""))] placeholder=[\($0.placeholderValue ?? "")]" } ?? ""

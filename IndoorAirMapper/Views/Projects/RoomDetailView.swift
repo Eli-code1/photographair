@@ -716,13 +716,16 @@ private struct RoomMetadataFields: View {
         } header: {
             Text(RoomScreenText.roomHeader)
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if issues.contains(.nameRequired) {
-                    Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
-                }
-                if location == nil, offersTurnOnLocation {
-                    Text(TurnOnLocationText.line)
-                        .accessibilityIdentifier("room.turnOnLocationLine")
+            // Task 141: no footer at all when it has nothing to say: an empty one was a nameless element for VoiceOver.
+            if issues.contains(.nameRequired) || (location == nil && offersTurnOnLocation) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if issues.contains(.nameRequired) {
+                        Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
+                    }
+                    if location == nil, offersTurnOnLocation {
+                        Text(TurnOnLocationText.line)
+                            .accessibilityIdentifier("room.turnOnLocationLine")
+                    }
                 }
             }
         }
