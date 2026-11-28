@@ -18,7 +18,10 @@ public struct AirflowGrid: Sendable {
         let extent = space.bounds.maximum - space.bounds.minimum
         let counts = (extent / step - AirflowConstants.gridCellCountSlack).rounded(.up)
         let cellCount = Double(counts.x) * Double(counts.y) * Double(counts.z)
-        guard cellCount <= Double(AirflowConstants.maximumGridCellCount) else {
+        // Task 143: each axis on its own too, so a flat sliver of a huge room can't reach `Int` with an endless count.
+        let limit = Float(AirflowConstants.maximumGridCellCount)
+        guard cellCount <= Double(AirflowConstants.maximumGridCellCount), SpatialMath.isFinite(counts),
+              counts.max() <= limit, counts.min() >= 0 else {
             AppLog.airflow.error("Airflow grid skipped: \(cellCount, privacy: .public) cells exceeds the limit")
             return nil
         }

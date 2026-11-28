@@ -131,6 +131,8 @@ enum PlacementCandidateGenerator {
         let insetZ = (xAlongLong ? footprint.shortSide : footprint.longSide) / 2 + margin
         let xs = PlacementFootprint.centeredSteps(from: -size.x / 2 + insetX, to: size.x / 2 - insetX, spacing: surfaceGridSpacingMeters)
         let zs = PlacementFootprint.centeredSteps(from: -size.z / 2 + insetZ, to: size.z / 2 - insetZ, spacing: surfaceGridSpacingMeters)
+        // Task 143 (store audit pass 12): a top saved with a size no furniture has gives no spots, not millions.
+        guard xs.count * zs.count <= PlacementFootprint.maximumGridPoints else { return [] }
         let matrix = object.transform.simdMatrix
         var spots: [PlacementCandidate] = []
         for x in xs {

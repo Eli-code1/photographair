@@ -28,12 +28,15 @@ enum AirflowDirectionGrid {
         return arrows
     }
 
-    /// Evenly spaced positions across one axis of the room, centered so the margins at both walls are equal.
+    /// Evenly spaced positions across one axis of the room, centered so the margins at both walls are equal. Task 143
+    /// (store audit pass 12): at most `maximumDirectionGridPerAxis`, spread wider in a room saved larger than that (a
+    /// corrupt file), so its layer can't hang or fill the memory.
     static func positions(from lower: Float, to upper: Float) -> [Float] {
-        let spacing = AirflowConstants.directionGridSpacingMeters
         let extent = upper - lower
         guard extent.isFinite, extent > 0 else { return [] }
-        let count = max(1, Int((extent / spacing).rounded(.down)))
+        let cap = AirflowConstants.maximumDirectionGridPerAxis
+        let spacing = max(AirflowConstants.directionGridSpacingMeters, extent / Float(cap))
+        let count = min(cap, max(1, Int((extent / spacing).rounded(.down))))
         let margin = (extent - Float(count - 1) * spacing) / 2
         return (0..<count).map { lower + margin + Float($0) * spacing }
     }

@@ -77,22 +77,30 @@ struct AirflowWallOutline: Sendable {
     /// `bounds` that lie inside. For an L shaped room it lies where most of the floor is, not in the cut corner.
     /// Nil when no point of the grid is inside.
     func floorMiddle(in bounds: AirflowBox) -> SIMD2<Float>? {
-        let step = AirflowConstants.floorMiddleGridMeters
+        let xs = Self.floorMiddleSteps(from: bounds.minimum.x, to: bounds.maximum.x)
+        let zs = Self.floorMiddleSteps(from: bounds.minimum.z, to: bounds.maximum.z)
         var sum = SIMD2<Float>(repeating: 0)
         var count = 0
-        var x = bounds.minimum.x + step / 2
-        while x < bounds.maximum.x {
-            var z = bounds.minimum.z + step / 2
-            while z < bounds.maximum.z {
-                if contains(SIMD3(x, bounds.minimum.y, z)) {
-                    sum += SIMD2(x, z)
-                    count += 1
-                }
-                z += step
+        for x in xs {
+            for z in zs where contains(SIMD3(x, bounds.minimum.y, z)) {
+                sum += SIMD2(x, z)
+                count += 1
             }
-            x += step
         }
         return count > 0 ? sum / Float(count) : nil
+    }
+
+    /// The middles of the grid cells across one side of the bounds, `floorMiddleGridMeters` apart. Task 143 (store
+    /// audit pass 12): at most `maximumFloorMiddleStepsPerAxis`, wider apart across a room saved larger than that (a
+    /// corrupt file), and none across a side that is no finite number: the loop used to add the step to a running
+    /// sum, which at a few kilometres out never grew and so never ended.
+    static func floorMiddleSteps(from lower: Float, to upper: Float) -> [Float] {
+        let extent = upper - lower
+        guard extent.isFinite, extent > 0 else { return [] }
+        let cap = AirflowConstants.maximumFloorMiddleStepsPerAxis
+        let step = max(AirflowConstants.floorMiddleGridMeters, extent / Float(cap))
+        let count = min(cap, Int((extent / step).rounded(.up)))
+        return (0..<count).map { lower + (Float($0) + 0.5) * step }.filter { $0 < upper }
     }
 
     private static func ray(from origin: SIMD2<Float>, along direction: SIMD2<Float>, crosses segment: (SIMD2<Float>, SIMD2<Float>)) -> Bool {
