@@ -387,6 +387,8 @@ final class CO2GuideModel {
         if let debugPerson { person = debugPerson }
         #endif
         lastPerson = person
+        // Task 135, fix round 2 (F3): every look too, so the return to the scan's spot ends its hold without a redraw.
+        followTheFooting()
         let before = stage
         // The guide follows the person's choice: a rest on another spot's green makes it the target (M2, S1).
         let aimedPatch = aimedHit.flatMap { hit in spots.patches.firstIndex { $0.rectangles.contains { $0.contains(hit.position) } } }
@@ -804,10 +806,10 @@ final class CO2GuideModel {
     /// way is looked for again past `footingMovesRouteMeters`, else kept with its last step aimed anew.
     private func followTheFooting() {
         // Second review m3: the decision is the package's (`MonitorPlacementTarget.followedSpot`).
+        // Fix round 2 (F3): the targeting moves it, back to the scan's spot only after the sensor fitted there a second.
         guard !isPlaced, !leadsNowhere, let target, liveTops != nil,
-              let footing = MonitorPlacementTarget.followedSpot(of: target, planned: targeting.plannedTarget, in: spots) else { return }
+              let footing = targeting.followTheFooting(in: spots, now: ProcessInfo.processInfo.systemUptime) else { return }
         let searchesAgain = MonitorPlacementTarget.footingMovesTheRoute(from: target.position, to: footing)
-        targeting.moveSpot(to: footing)
         AppLog.record("sensor", "co2 guide spot moved to where the sensor fits dx=\(String(format: "%.2f", simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z)))) wayAgain=\(searchesAgain)")
         // Second review m2: the old strip stays until the new route is ready.
         makeGuide(keepingTheWay: true, replanning: searchesAgain)

@@ -363,6 +363,9 @@ final class AnnotateModel {
     private(set) var co2Guide: CO2GuideModel?
     /// Task 104: the aim's verdict before it is steadied, for the guide's own half-second rest (`CO2GuidePhase`).
     @ObservationIgnored private var rawSensorAim: MonitorAim?
+    /// Task 135, fix round 2 (F4): the spots as the live tops draw them, and the patches left undrawn for a refused spot.
+    @ObservationIgnored private var shownSensorSpots: MonitorPlacementSpots?
+    @ObservationIgnored private var hiddenSensorPatches: Set<Int> = []
     /// Review m9 of task 104: the top of the CO2 sensor's hint panel in the window's points, measured by the panel, so
     /// the guide's edge arrow stays above it at any text size.
     @ObservationIgnored var co2PanelTopPoints: Float?
@@ -792,6 +795,7 @@ final class AnnotateModel {
         }
         co2Guide.panelTopPoints = [co2PanelTopPoints, testWalkCardTopPoints].compactMap { $0 }.min()
         co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
+        drawTheRefusedSpotsAway()
         measureTheCO2Visit(co2Guide, camera: camera, now: now)
         lookTheTestWalk(camera: cameraPosition, now: now)
     }
@@ -892,6 +896,7 @@ final class AnnotateModel {
         liveTopsFrame = currentLiveTopsFrame
         co2Guide?.cancel()
         co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
+        hiddenSensorPatches = []
         showTheLiveTops()
         if let live {
             // Task 122: the marked spot's top too (it was left out, so a room with no green showed no height at all).
@@ -910,11 +915,27 @@ final class AnnotateModel {
         guard let plannedSensorZones else { return }
         guard let liveTops else {
             sensorZones = plannedSensorZones
+            shownSensorSpots = nil
             return
         }
         let shown = liveTops.shown(plannedSensorZones.spots)
         sensorZones = plannedSensorZones.showing(shown)
         co2Guide?.liveTopsChanged(liveTops, shown: shown)
+        shownSensorSpots = shown
+        drawTheRefusedSpotsAway(redrawn: true)
+    }
+
+    /// Task 135, fix round 2 (F4, the controller's decision): the green of a spot the guide refuses (no room for the
+    /// whole sensor) isn't drawn; the guide keeps judging it on the green as it is (`shownSensorSpots`), so it comes
+    /// back when a reading changes it. Placing there by hand works as before. Run after each redraw and each look.
+    private func drawTheRefusedSpotsAway(redrawn: Bool = false) {
+        guard let plannedSensorZones, let shownSensorSpots else { return }
+        let refused = co2Guide?.refusedPatches ?? []
+        let changed = refused != hiddenSensorPatches
+        guard changed || (redrawn && !refused.isEmpty) else { return }
+        hiddenSensorPatches = refused
+        sensorZones = plannedSensorZones.showing(shownSensorSpots.hiding(refused))
+        if changed { AppLog.record("sensor", "co2 sensor green of refused spots not drawn patches=\(refused.sorted())") }
     }
 
     private var currentLiveTopsFrame: MonitorSpotLiveTops.Frame {

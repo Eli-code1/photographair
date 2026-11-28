@@ -250,7 +250,8 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
             let alongX = matrix * SIMD4<Float>(cos(turn), 0, -sin(turn), 0)
             guard center.x.isFinite, center.y.isFinite, center.z.isFinite else { return nil }
             return LevelPlane(center: SIMD3(center.x, center.y - shift, center.z), alongX: SIMD3(alongX.x, alongX.y, alongX.z),
-                              width: plane.planeExtent.width, depth: plane.planeExtent.height, kind: String(describing: plane.classification))
+                              width: plane.planeExtent.width, depth: plane.planeExtent.height, kind: String(describing: plane.classification),
+                              anchorID: plane.identifier)
         }
     }
 
