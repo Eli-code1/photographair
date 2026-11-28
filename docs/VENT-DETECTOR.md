@@ -132,15 +132,16 @@ The owner, 2026-11-26: "if someone repeatedly taps in a spot where rectangle fin
 
 So each build's outlines on a real walk can be compared (the AR testing plan, task A4), the flight recorder gets one line in the `hvac` group when the outlines of a capture stop, for example:
 
-`vent score: build=103 ended=finished shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4s secondsToOutlineMax=3.9s`
+`vent score: build=103 copy=release ended=finished shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4s secondsToOutlineMax=3.9s`
 
-Space separated `key=value` words, always in this order, written as the visit score line of task 127 is: `build` first (the archive's own number, or the newest release notes entry's for a dev copy; left out when the app can't tell), seconds with one decimal and `s`, and a time no outline gave left out. The rules are `VentOutlineScore` in the package; the overlay (`ScanVentHighlights`) only hands it each refresh's outlines and the taps. No screen shows these numbers.
+Space separated `key=value` words, always in this order, written as the visit score line of task 127 is: `build` first (the archive's own number, or the newest release notes entry's for a dev copy; left out when the app can't tell), then `copy=dev` or `copy=release` by the same rule as that line (a dev copy says build 1 and takes the newest release notes entry's number, so the mark keeps it apart from the archive of that build), seconds with one decimal and `s`, and a time no outline gave left out. The rules are `VentOutlineScore` in the package; the overlay (`ScanVentHighlights`) only hands it each refresh's outlines and the taps. No screen shows these numbers.
 
 A capture that is cancelled or fails writes the same line as one that is finished, so `ended` says which: `finished` (Finish, or RoomPlan ended the capture by itself), `cancelled` (the person left the scan) or `failed`. Only a finished capture is a full walk.
 
 | Key | What it counts |
 |---|---|
 | `build` | The build the scan ran on |
+| `copy` | `dev` for a copy installed from Xcode or a helper's build, `release` for the archive |
 | `ended` | `finished`, `cancelled` or `failed` |
 | `shown` | The outlines the app drew by itself during the capture, each candidate once, only candidates first seen in this capture. A vent the tracker split into two candidates counts twice |
 | `kept` | Of those, the ones still marked as a vent when the capture ended (a tap on the outline) |
