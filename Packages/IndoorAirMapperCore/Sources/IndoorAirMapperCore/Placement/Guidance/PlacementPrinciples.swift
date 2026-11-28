@@ -88,11 +88,19 @@ public struct PlacementPrincipleCheck: Codable, Equatable, Sendable {
 /// One supply vent as seen from a spot.
 struct PlacementSupplyMeasurement: Sendable {
     let label: String
+    /// How far its air goes to the spot: straight, or round a wall between (task 143).
     let meters: Double
     /// Angle between the vent's known discharge direction and the line to the spot. Nil when not measured.
     let angleDegrees: Double?
     /// Whether the straight line from the vent to the spot is free of walls and furniture. Nil when not checked.
     let lineClear: Bool?
+    /// Task 143: a wall stands between, and `meters` is the way round it.
+    var aroundAWall = false
+    /// Task 143: the walls close the spot's part of the room off from the vent, so its air doesn't come here.
+    var closedOff = false
+
+    /// The vent's name, with "around a wall" when the way goes round one.
+    var described: String { aroundAWall ? "\(label) (around a wall)" : label }
 }
 
 /// Each principle as a pure function of measured values. All limits come from the guidance table.
@@ -115,8 +123,12 @@ enum PlacementPrinciples {
 
     // 2
     static func supplyStream(supplies: [PlacementSupplyMeasurement], _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
-        guard let nearest = supplies.min(by: { $0.meters < $1.meters }) else {
+        guard let anyOne = supplies.first else {
             return .init(text, .supplyStream, .notKnown, meters: nil, sentence: "No supply vent is marked, so the supply air stream was not considered.", credit: 0)
+        }
+        // Task 143: a supply the walls close off from this part of the room sends it no air.
+        guard let nearest = supplies.filter({ !$0.closedOff }).min(by: { $0.meters < $1.meters }) else {
+            return .init(text, .supplyStream, .fits, meters: nil, sentence: "\(anyOne.label) is on the other side of a wall from here, so its air doesn't come here directly.", credit: 1)
         }
         if let inStream = supplies.first(where: { isInStream($0, g) }), let angle = inStream.angleDegrees {
             return .init(text, .supplyStream, .notSuggested, meters: inStream.meters,
@@ -125,14 +137,14 @@ enum PlacementPrinciples {
         }
         let d = nearest.meters
         if d < g.supplyNotSuggestedWithinMeters {
-            return .init(text, .supplyStream, .notSuggested, meters: d, sentence: "It is \(format(d)) m from \(nearest.label), closer than \(format(g.supplyNotSuggestedWithinMeters)) m.", credit: 0)
+            return .init(text, .supplyStream, .notSuggested, meters: d, sentence: "It is \(format(d)) m from \(nearest.described), closer than \(format(g.supplyNotSuggestedWithinMeters)) m.", credit: 0)
         }
         if d < g.supplyPreferredFromMeters {
-            return .init(text, .supplyStream, .weak, meters: d, sentence: "It is \(format(d)) m from \(nearest.label), less than the preferred \(format(g.supplyPreferredFromMeters)) m.", credit: g.weakCredit)
+            return .init(text, .supplyStream, .weak, meters: d, sentence: "It is \(format(d)) m from \(nearest.described), less than the preferred \(format(g.supplyPreferredFromMeters)) m.", credit: g.weakCredit)
         }
         let outOfStream = nearest.angleDegrees != nil
         return .init(text, .supplyStream, .fits, meters: d,
-                     sentence: "It is \(format(d)) m from the nearest supply vent, \(nearest.label)\(outOfStream ? ", and out of its air stream" : "").",
+                     sentence: "It is \(format(d)) m from the nearest supply vent, \(nearest.described)\(outOfStream ? ", and out of its air stream" : "").",
                      credit: 1, phrase: "\(format(d)) m from the supply vent\(outOfStream ? " and out of its air stream" : "")")
     }
 
@@ -145,10 +157,19 @@ enum PlacementPrinciples {
     /// Version 6: the strongest reason of the ranking, counted by degree. Air on its way out has passed through the room
     /// and mixed, so it stands for the room; right at the grille the air comes mostly from close by. The marks stay
     /// plain (fits on the return side from 1.0 m to under 4.0 m, weak otherwise); the credit carries the degree.
+    /// Task 143: `sinkAroundAWall` when a wall stands between and `nearestSinkMeters` is the way round it;
+    /// `sinkClosedOff` when the walls close the spot's part of the room off from every return and exhaust (then
+    /// `nearestSinkMeters` is nil and `sinkName` names one of them): the spot is taken as far from where air leaves.
     static func towardReturn(
         nearestSinkMeters: Double?, sinkName: String? = nil, sinkIsExhaust: Bool = false, nearestSupplyMeters: Double?,
+        sinkAroundAWall: Bool = false, sinkClosedOff: Bool = false,
         _ g: PlacementGuidance, text: Bool = true
     ) -> PlacementPrincipleCheck {
+        if nearestSinkMeters == nil, sinkClosedOff {
+            let vent = sinkName ?? (sinkIsExhaust ? "The exhaust" : "The return")
+            return .init(text, .towardReturn, .weak, meters: nil,
+                         sentence: "\(vent) is on the other side of a wall from here, so the air here doesn't leave the room close by.", credit: g.returnFarCredit)
+        }
         guard let r = nearestSinkMeters else {
             return .init(text, .towardReturn, .notKnown, meters: nil, sentence: "No return or exhaust is marked, so the way air leaves the room was not considered.", credit: 0)
         }
@@ -160,7 +181,7 @@ enum PlacementPrinciples {
         let mark: PlacementPrincipleMark = supplySide || tooClose || tooFar ? .weak : .fits
         var sentence: String {
             let vent = sinkName ?? (sinkIsExhaust ? "the nearest exhaust" : "the nearest return")
-            var words = "It is \(format(r)) m from \(vent), where the air leaves the room"
+            var words = "It is \(format(r)) m\(sinkAroundAWall ? " around a wall" : "") from \(vent), where the air leaves the room"
             if let s = nearestSupplyMeters { words += ", and \(format(s)) m from the nearest supply vent" }
             words += "."
             if supplySide {
@@ -175,7 +196,7 @@ enum PlacementPrinciples {
             return words
         }
         // The one-sentence reason names the return first (task 49), unless the spot is on the supply side.
-        var phrase: String? { supplySide ? nil : "\(format(r)) m from the \(sinkIsExhaust ? "exhaust" : "return"), where the air leaves the room" }
+        var phrase: String? { supplySide ? nil : "\(format(r)) m\(sinkAroundAWall ? " around a wall" : "") from the \(sinkIsExhaust ? "exhaust" : "return"), where the air leaves the room" }
         return .init(text, .towardReturn, mark, meters: r, sentence: sentence, credit: credit, phrase: phrase)
     }
 

@@ -28,7 +28,11 @@ enum AirflowPathwaySeeds {
     /// A vent whose size was not measured gets the minimum, since its face area is not known.
     static func pathwayCount(for vent: HVACAnnotation) -> Int {
         guard let area = faceArea(of: vent) else { return AirflowConstants.pathwaysPerVentMinimum }
-        let count = Int((area / AirflowConstants.ventFaceAreaPerPathwaySquareMeters).rounded())
+        // Task 143 (store audit pass 12): limited before it becomes a whole number, so a vent saved with a size no vent
+        // has (a corrupt file, an endless area) gets the most pathways instead of stopping the app.
+        let share = min(area / AirflowConstants.ventFaceAreaPerPathwaySquareMeters, Double(AirflowConstants.pathwaysPerVentMaximum))
+        guard share.isFinite else { return AirflowConstants.pathwaysPerVentMaximum }
+        let count = Int(share.rounded())
         return min(max(count, AirflowConstants.pathwaysPerVentMinimum), AirflowConstants.pathwaysPerVentMaximum)
     }
 

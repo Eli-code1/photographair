@@ -140,6 +140,7 @@ public enum PlacementGuidanceAdvisor {
             }
         // Marks only: the sentences are built for the picked spots below.
         let context = PlacementGuidanceMeasure.Context(room: room, guidance: g)
+        work.airWayTests += context.airWaySearchTests
         var evaluated: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])] = []
         evaluated.reserveCapacity(spots.count)
         for spot in spots {
@@ -207,18 +208,41 @@ public enum PlacementGuidanceAdvisor {
             let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
             // Audit PLACE-9: each suggestion, and the record of an accepted one, names only the relaxed rules it breaks.
             let ownRelaxed = relaxed.filter { principle in described.contains { $0.principle == principle && $0.mark == .notSuggested } }
-            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: ownRelaxed, lowIntake: lowIntake, g)
+            let facing = PlacementFacing.advise(intake: spot.intakePosition, supportingObjectID: spot.candidate.supportingObject?.object.id, samplerKind: samplerKind, room: room, guidance: g)
+            // Task 143: the device's body stands on the spot found for it, turned the suggested way.
+            var made = suggestion(centered(spot, yaw: facing.yawRadians, samplerKind: samplerKind), described.map { relax($0, relaxed: relaxed, g) },
+                                  index: index, roomID: roomID, relaxed: ownRelaxed, lowIntake: lowIntake, g)
             if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
             if floorFallback, spot.candidate.supportingObject == nil {
                 made.note = PlacementGuidanceText.onTheFloorBelowBreathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters)
             }
-            made.facing = PlacementFacing.advise(intake: spot.intakePosition, supportingObjectID: spot.candidate.supportingObject?.object.id, samplerKind: samplerKind, room: room, guidance: g)
+            made.facing = facing
             return made
         }
         let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
         // On the floor as a last resort, each row says so; the summary counts the spots as usual.
         let summary = noUsableFurniture && !floorFallback ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
         return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: summary)
+    }
+
+    /// Task 143 (store audit pass 12): a candidate on a top (or on the floor without a tripod) is where the middle of the
+    /// device's footprint fits (`PlacementCandidate.position`), but a suggestion and the sampler placed from it are kept
+    /// by the intake, and the intake isn't in the middle of the device (an AerosolSense's head is 7 cm behind the middle
+    /// of its box, an Apollo's grille on its front face). So the intake moves by that offset, turned the suggested way,
+    /// and the drawn device stands where its footprint was found to fit. The rules were measured at the spot itself, a
+    /// few centimetres away; they are kept as ranked. A spot on a stand is left as it is: the stand's feet were checked.
+    static func centered(_ spot: PlacementGuidanceSpot, yaw: Float?, samplerKind: String?) -> PlacementGuidanceSpot {
+        guard !spot.onStand, let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerKind), onTripod: false) else { return spot }
+        let box = SamplerCatalog.boundingBox(of: description.parts)
+        let fromIntake = SIMD2((box.min.x + box.max.x) / 2 - description.intakePoint.x, (box.min.z + box.max.z) / 2 - description.intakePoint.z)
+        let turn = yaw.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        let offset = SIMD2(fromIntake.x * cos(turn) + fromIntake.y * sin(turn), -fromIntake.x * sin(turn) + fromIntake.y * cos(turn))
+        guard SpatialMath.isFinite(SIMD3(offset.x, 0, offset.y)) else { return spot }
+        let move = SIMD3(-offset.x, 0, -offset.y)
+        return PlacementGuidanceSpot(
+            candidate: spot.candidate, baseHeightAboveFloorMeters: spot.baseHeightAboveFloorMeters, intakeHeightAboveFloorMeters: spot.intakeHeightAboveFloorMeters,
+            onStand: spot.onStand, basePosition: spot.basePosition + move, intakePosition: spot.intakePosition + move
+        )
     }
 
     /// When nothing can be suggested: the rule that removed the last candidates. Those are the spots that break the
