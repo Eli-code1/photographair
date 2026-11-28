@@ -63,6 +63,9 @@ final class HVACDetectionPipeline {
         /// Task 133: whether `rules` were built with the room's scan-alignment.json read, so in the scan's frame. Rules
         /// built before the end of a scan wrote that file are built again at the next save (`CameraRoomModel.readsAgain`).
         var rulesHaveTheAlignment = false
+        /// Task 142, fix round 2 (review 2, M-c): whether `rules` were built with the room's floor and ceiling parts. The
+        /// parts are saved in the background after the scan; until they are, each save looks for them again.
+        var rulesHaveTheParts = false
         /// Task 56: the floor and ceiling of the room model of an earlier scan, for scoring the
         /// candidates outlined during a scan. Unknown in a room without one.
         var context = RoomSpatialContext()
@@ -364,6 +367,7 @@ final class HVACDetectionPipeline {
             ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )
         memory[room.roomID]?.rulesHaveTheAlignment = reading?.alignmentWasRead ?? false
+        memory[room.roomID]?.rulesHaveTheParts = levels != nil
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
     }
