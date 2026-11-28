@@ -146,7 +146,7 @@ final class AranetV1LogReadTests: XCTestCase {
     }
 
     func testOnlyADisconnectEndsTheWholeDownload() {
-        for end in [AranetV1LogRead.End.complete, .quiet, .notificationsRefused, .notificationsNeverOn] {
+        for end in [AranetV1LogRead.End.complete, .quiet, .notificationsRefused, .notificationsNeverOn, .outOfTime] {
             XCTAssertFalse(end.endsTheDownload, "\(end): the parameter ends, the download decides what to keep")
         }
     }
@@ -202,10 +202,82 @@ final class AranetV1LogReadTests: XCTestCase {
         XCTAssertFalse(history.canBeKept(wholeOnly: true))
     }
 
+    // MARK: Fix round 1 (review 1, M3 and M6)
+
+    /// The sensor's "that was all" (a chunk with no values, or one that starts past the end, as the community client
+    /// reads it) asks again at once, without the 15 second quiet.
+    func testTheEndOfLogPacketAsksAgainAtOnce() {
+        var read = AranetV1LogRead(parameter: .co2, totalReadings: total)
+        var history = history()
+        _ = read.notificationState(isNotifying: true, refused: false, history: history)
+        XCTAssertEqual(read.take([chunk(from: 3, count: 8)], into: &history), .wait)
+        XCTAssertEqual(read.take([chunk(from: 11, count: 0)], into: &history), .askForLog(start: 1, end: total))
+        XCTAssertEqual(read.askings, 2)
+        XCTAssertEqual(read.take([chunk(from: 1, count: 2)], into: &history), .end(.complete))
+    }
+
+    func testAnEndOfLogPacketWithValuesInTheSameBatchStillCounts() {
+        var read = AranetV1LogRead(parameter: .co2, totalReadings: total)
+        var history = history()
+        _ = read.notificationState(isNotifying: true, refused: false, history: history)
+        let end = AranetHistoryChunk(parameter: .co2, intervalSeconds: nil, totalReadings: nil, ageSeconds: nil, start: total + 1, values: [7])
+        XCTAssertTrue(read.isEndOfLog(end), "a start past the end is the end too")
+        XCTAssertEqual(read.take([chunk(from: 5, count: 6), end], into: &history), .askForLog(start: 1, end: total))
+        XCTAssertEqual(history.received(.co2), 6, "nothing past the end is kept")
+    }
+
+    /// An end packet that comes before this asking brought anything may be the last asking's, late: it is let go and
+    /// the quiet decides, so it never ends a re-ask before it starts.
+    func testAnEndOfLogPacketBeforeAnyNewReadingIsLetGo() {
+        var read = AranetV1LogRead(parameter: .co2, totalReadings: total)
+        var history = history()
+        _ = read.notificationState(isNotifying: true, refused: false, history: history)
+        XCTAssertEqual(read.take([chunk(from: 3, count: 8), chunk(from: 11, count: 0)], into: &history), .askForLog(start: 1, end: total))
+        XCTAssertEqual(read.take([chunk(from: 11, count: 0)], into: &history), .wait)
+        XCTAssertEqual(read.askings, 2)
+    }
+
+    func testTheEndOfLogPacketOfAnotherParameterIsNotThisOnesEnd() {
+        var read = AranetV1LogRead(parameter: .co2, totalReadings: total)
+        var history = history()
+        _ = read.notificationState(isNotifying: true, refused: false, history: history)
+        XCTAssertFalse(read.isEndOfLog(chunk(.temperature, from: 11, count: 0)))
+        XCTAssertEqual(read.take([chunk(from: 3, count: 8), chunk(.temperature, from: 11, count: 0)], into: &history), .wait)
+    }
+
+    /// One time limit for the whole parameter, the wait for "on" and every asking, so a sensor that keeps sending
+    /// repeats or another parameter's chunks can't hold the connection open.
+    func testOneTimeLimitPerParameter() {
+        let start = CO2ReadingsTests.t0
+        var read = AranetV1LogRead(parameter: .co2, totalReadings: total, startedAt: start)
+        let limit = AranetV1LogRead.secondsPerParameter
+        XCTAssertEqual(read.secondsLeft(now: start), limit)
+        XCTAssertEqual(read.secondsLeft(now: start.addingTimeInterval(limit + 5)), 0)
+        XCTAssertNil(read.outOfTime(now: start.addingTimeInterval(limit - 1)))
+        _ = read.notificationState(isNotifying: true, refused: false, history: history())
+        XCTAssertEqual(read.outOfTime(now: start.addingTimeInterval(limit)), .end(.outOfTime))
+        XCTAssertFalse(AranetV1LogRead.End.outOfTime.endsTheDownload, "the download keeps or refuses what came")
+        XCTAssertFalse(read.accepts(chunk(from: 1, count: 3)))
+        XCTAssertEqual(read.outOfTime(now: start.addingTimeInterval(limit * 2)), .end(.outOfTime))
+    }
+
+    func testTheTimeLimitDoesNotOverrideAnEnd() {
+        let start = CO2ReadingsTests.t0
+        var read = AranetV1LogRead(parameter: .co2, totalReadings: total, startedAt: start)
+        _ = read.disconnected()
+        XCTAssertEqual(read.outOfTime(now: start.addingTimeInterval(AranetV1LogRead.secondsPerParameter + 1)), .end(.disconnected))
+    }
+
+    func testTheTimeLimitLeavesRoomForAWholeLog() {
+        // A full log of 2016 readings comes in well under a minute on an ordinary link.
+        XCTAssertGreaterThanOrEqual(AranetV1LogRead.secondsPerParameter, 120)
+        XCTAssertLessThanOrEqual(AranetV1LogRead.secondsPerParameter, 300)
+    }
+
     // MARK: The flight recorder
 
     func testEachEndHasAPlainLogLine() {
-        let ends: [AranetV1LogRead.End] = [.complete, .quiet, .notificationsRefused, .notificationsNeverOn, .disconnected]
+        let ends: [AranetV1LogRead.End] = [.complete, .quiet, .notificationsRefused, .notificationsNeverOn, .disconnected, .outOfTime]
         let lines = ends.map(\.logLine)
         XCTAssertEqual(Set(lines).count, ends.count)
         for line in lines {
