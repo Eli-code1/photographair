@@ -80,6 +80,11 @@ final class ExportKeySetTests: ExportServiceTestCase {
         try await assertKeys(of: Self.room + "world-map.json", Self.worldMapRecord)
     }
 
+    /// Task 129: written by `LevelPointsFile.encoded()`, not by a Codable type, so only its keys are pinned here.
+    func testLevelPointsKeys() async throws {
+        try await assertKeys(of: Self.room + "level-points.json", Self.levelPoints)
+    }
+
     // MARK: - Every stored field, empty ones too
 
     func testEveryStoredFieldIsWrittenOrNamed() async throws {
@@ -457,6 +462,8 @@ final class ExportKeySetTests: ExportServiceTestCase {
                                       secondsToGetTheMap: 0.1, savedOn: .endOfScan, session: .scan)
         try await store.saveArtifact(Data([9]), kind: .worldMap, projectID: projectID, roomID: roomID)
         try await store.saveArtifact(try JSONCoding.encoder().encode(worldMap), kind: .worldMapRecord, projectID: projectID, roomID: roomID)
+        try await LevelPointsFiles.save(LevelPointsFile(savedAt: now, gridMeters: 0.02, points: [SIMD3(1, 0.75, -2), SIMD3(1.02, 0.75, -2)]),
+                                        store: store, projectID: projectID, roomID: roomID)
 
         // Review 2 of task 101 (should fix 2): a room the project lists whose room.json can't be read, so manifest.json
         // has a skipped room, and the lab's term map, so it names the map.
@@ -772,6 +779,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "scanFrameOffset.turnDegrees", "scanFrameOffset.turnErrorDegrees", "scanFrameOffset.wallSamples",
         "schemaVersion", "userOverride"
     ]
+    static let levelPoints: Set<String> = ["gridMeters", "points", "savedAt", "version"]
     static let worldMapRecord: Set<String> = [
         "anchorCount", "bytes", "includesTheMarker", "mappingStatus", "roomID", "savedAt", "savedOn", "schemaVersion",
         "secondsToGetTheMap", "session"

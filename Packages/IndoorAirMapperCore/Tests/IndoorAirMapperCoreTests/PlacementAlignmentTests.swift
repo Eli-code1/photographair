@@ -127,6 +127,70 @@ final class PlacementAlignmentTests: XCTestCase {
         XCTAssertTrue(correction.fullLine.contains("turn left out"), correction.fullLine)
     }
 
+    /// Task 129, review 3: the estimator says when its answer came from the fit with the turn held at 0, in both shapes
+    /// (a correction with the turn left out, and "not needed" of the shift alone); `estimate` gives what it gave before.
+    func testTheEstimatorSaysWhenTheTurnWasHeldAtZero() throws {
+        var noise = SeededNoise(state: 4)
+        let truth = onWall(.east, count: 60, sigma: 0.02, noise: &noise, span: 2.0...2.5)
+            + onWall(.north, count: 60, sigma: 0.02, noise: &noise, span: 4.2...4.7)
+            + onTheFloor(count: 60, sigma: 0.01, noise: &noise)
+        let shifted = moved(truth, by: offset(turnDegrees: 0.5, shift: SIMD3(0.06, 0, 0.0), about: SIMD3(4.5, 1, 2.8)))
+        let saying = FrameCorrectionEstimator.estimateSayingTheTurn(samples: shifted, geometry: room)
+        XCTAssertTrue(saying.turnHeldAtZero)
+        XCTAssertEqual(saying.estimate, FrameCorrectionEstimator.estimate(samples: shifted, geometry: room))
+        XCTAssertTrue(try XCTUnwrap(saying.estimate.proposedCorrection).turnLeftOut)
+
+        // Only turned, about a point that leaves each short piece of wall where it was on average (the middle of the north
+        // piece along x, of the east piece along z), so the shift alone is small: "not needed" of the turn-held fit.
+        // A few turns are tried, as the free fit's error must come out over its limit; every one gives what `estimate` gives.
+        var notNeededOfTheShiftAlone = false
+        for degrees: Float in [0.6, 1, 1.5, 2] {
+            for pivot in [SIMD3<Float>(4.45, 1, 2.25), SIMD3<Float>(4.5, 1, 2.8)] {
+                let turnedOnly = moved(truth, by: offset(turnDegrees: degrees, shift: .zero, about: pivot))
+                let shiftAlone = FrameCorrectionEstimator.estimateSayingTheTurn(samples: turnedOnly, geometry: room)
+                XCTAssertEqual(shiftAlone.estimate, FrameCorrectionEstimator.estimate(samples: turnedOnly, geometry: room))
+                if shiftAlone.turnHeldAtZero, shiftAlone.estimate == .notNeeded { notNeededOfTheShiftAlone = true }
+            }
+        }
+        XCTAssertTrue(notNeededOfTheShiftAlone, "a turn the fit couldn't tell, with the shift alone small, says turnHeldAtZero with not needed")
+
+        let sure = moved(wholeRoom(), by: offset(turnDegrees: 1, shift: SIMD3(0.05, 0, 0.03)))
+        XCTAssertFalse(FrameCorrectionEstimator.estimateSayingTheTurn(samples: sure, geometry: room).turnHeldAtZero)
+    }
+
+    /// Task 129, review 4: a "not needed" of the free fit says how sure its turn is, so short pieces of two walls that
+    /// land the turn under 0.3 degrees, though it is barely known, count as no estimate for the level points. The whole
+    /// room unmoved says "not needed" with its turn known.
+    func testANotNeededOfTheFreeFitSaysHowSureItsTurnIs() throws {
+        let sure = FrameCorrectionEstimator.estimateSayingTheTurn(samples: wholeRoom(), geometry: room)
+        XCTAssertEqual(sure.estimate, .notNeeded)
+        XCTAssertFalse(sure.turnHeldAtZero)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(sure.turnErrorDegrees), FrameCorrectionConstants.largestTurnErrorDegrees)
+        XCTAssertTrue(sure.turnIsKnown)
+
+        // Short pieces of wall, not moved at all, with the noise of a few seeds: some say "not needed" from the free fit
+        // with a turn error over 0.15 degrees, the case review 3's fix didn't reach.
+        var unsureNotNeeded = 0
+        for seed in UInt64(1)...UInt64(12) {
+            var noise = SeededNoise(state: seed)
+            let pieces = onWall(.east, count: 60, sigma: 0.02, noise: &noise, span: 2.0...2.5)
+                + onWall(.north, count: 60, sigma: 0.02, noise: &noise, span: 4.2...4.7)
+                + onTheFloor(count: 60, sigma: 0.01, noise: &noise)
+            let saying = FrameCorrectionEstimator.estimateSayingTheTurn(samples: pieces, geometry: room)
+            XCTAssertEqual(saying.estimate, FrameCorrectionEstimator.estimate(samples: pieces, geometry: room), "estimate is unchanged")
+            guard saying.estimate == .notNeeded, !saying.turnHeldAtZero else { continue }
+            let error = try XCTUnwrap(saying.turnErrorDegrees, "a not needed of the free fit carries its turn error")
+            guard error > FrameCorrectionConstants.largestTurnErrorDegrees else { continue }
+            unsureNotNeeded += 1
+            XCTAssertFalse(saying.turnIsKnown)
+            var checks = PassedChecksSinceTheScan()
+            checks.passed(floorChangeMeters: 0)
+            checks.measured(saying)
+            XCTAssertFalse(checks.leftTheFrameAsTheScans, "seed \(seed): counts as no estimate")
+        }
+        XCTAssertGreaterThan(unsureNotNeeded, 0, "at least one seed lands the unsure turn under 0.3 degrees")
+    }
+
     /// S4: shelves along part of a wall (15 of its 50 samples 25 cm in front of it) no longer stop the estimate: what
     /// lies well in front of a wall after the fit is taken for furniture and left out of the judgment, as long as most of
     /// the wall is seen on it.

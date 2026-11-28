@@ -63,6 +63,18 @@ final class SyncManifestTests: XCTestCase {
         XCTAssertEqual(file.bytes, Int64(bytes.count), "sent with its own bytes")
     }
 
+    /// Task 129 (review 1): the measured points of level surfaces go to the lab with the room's files, with their own
+    /// bytes. A decision, not a side effect of `RoomArtifact.allCases`.
+    func testTheLevelPointsGoWithTheRoomFilesAsTheyAre() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("level-points"))
+        let data = LevelPointsFile(savedAt: Date(timeIntervalSince1970: 1_800_000_000), points: [SIMD3(1, 0.75, -2)]).encoded()
+        try data.write(to: room.appendingPathComponent(LevelPointsFile.fileName))
+        let file = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.relativePath == "level-points.json" })
+        XCTAssertEqual(file.kind, .roomFile)
+        XCTAssertNil(SyncManifest.keysKeptOnTheIPad[LevelPointsFile.fileName], "nothing to strip")
+        XCTAssertEqual(file.bytes, Int64(data.count), "sent with its own bytes")
+    }
+
     /// Task 88: a name a person can read in the lab's file browser, the original name with 12 of the
     /// hash before the extension, so a second send of the same bytes still lands on the same name.
     func testEveryFileKeepsItsNameWithTwelveOfTheHashUnderTheRoomFolder() throws {

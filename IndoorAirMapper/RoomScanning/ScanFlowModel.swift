@@ -1014,6 +1014,9 @@ final class ScanFlowModel {
             let frameKeptAfterRelease = releasesCapture ? await sessionManager.releaseCaptureAndRunAnnotationAgain() : frameKept
             guard phase == .processing else { return }
             frameKept = frameKept && frameKeptAfterRelease
+            // Task 129: the measured points of level surfaces next to the room. Copied here, worked out and written in
+            // the background; the completion screen doesn't wait for them.
+            LevelPointsRecorder.save(at: .endOfScan, sessionManager: sessionManager, store: store, projectID: projectID, roomID: roomID)
             // Audit SCAN-5: only a check that gave up ends placing; a frame that is only finding its place again
             // (restoring after the frames stalled) still offers Check Position.
             let position = ScanRules.completionPosition(
