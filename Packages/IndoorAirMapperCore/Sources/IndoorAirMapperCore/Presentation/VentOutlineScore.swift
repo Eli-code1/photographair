@@ -66,23 +66,9 @@ public struct VentOutlineScore: Equatable, Sendable {
         self.startedAt = startedAt
     }
 
-    /// The archive's own build number, or for a dev copy (which says build 1) the newest release notes entry's, the
-    /// same rule as the visit score line of task 127, so the scorer ties both lines to one build.
-    public static func buildNumber(bundleBuild: String?, newestNotesBuild: Int?) -> Int? {
-        let own = bundleBuild.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        if let own, own > 1 { return own }
-        return newestNotesBuild ?? own
-    }
-
-    /// Review 2, minor 1: which copy the scan ran on, the same rule as the visit score line of task 127. A dev copy is
-    /// installed from the same code right after a build is archived and takes that build's number, so `copy=dev` keeps
-    /// it apart from the archive (`copy=release`).
-    public enum Copy: String, Equatable, Sendable { case dev, release }
-
-    public static func copy(bundleBuild: String?) -> Copy {
-        let own = bundleBuild.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        return (own ?? 0) > 1 ? .release : .dev
-    }
+    /// Which copy the scan ran on, and the build it names: task 127's one rule (`CO2GuideVisitMeasures.copy` and
+    /// `buildNumber`), so the visit line and the vent line always agree.
+    public typealias Copy = CO2GuideVisitMeasures.Copy
 
     /// One refresh of the outlines: what is drawn now (`VentHighlightPlanner.scanHighlights`), the candidates it was
     /// drawn from, the camera of that refresh, the outlines taps brought up, and the time of the refresh's picture.

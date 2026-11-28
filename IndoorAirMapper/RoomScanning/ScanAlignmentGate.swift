@@ -332,14 +332,17 @@ struct ScanAlignmentGate {
             let endSamples = attempt.samples
             // Task 129, review 2: a passed check's estimate also tells the scan's level points whether it found the walls
             // where the scan left them (`PassedChecksSinceTheScan`).
-            let manager = sessionManager
+            let sessionManager = sessionManager
             let passed = outcome == .passed
             Task.detached(priority: .utility) {
                 let estimate = FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan)
                 let line = FrameEstimateLines.checkLine(estimate, samples: endSamples, geometry: geometry)
+                // Task 127 (A2, 4a): kept for the recorder's error at the spot; nothing is moved by it.
+                let middle = PositionCheckMeasured.samplesMiddle(endSamples)
                 await MainActor.run {
                     AppLog.record("ar", line)
-                    if passed { manager.passedCheckWasMeasured(estimate, inScanGeneration: generation) }
+                    sessionManager.positionCheckMeasured(estimate, samplesMiddle: middle, roomID: roomID)
+                    if passed { sessionManager.passedCheckWasMeasured(estimate, inScanGeneration: generation) }
                 }
             }
             return outcome

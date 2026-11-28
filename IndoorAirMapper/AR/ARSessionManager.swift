@@ -84,6 +84,9 @@ final class ARSessionManager {
     let correctsComeBacks = FrameCorrectionFeature.isEnabledForComeBacks(arguments: ProcessInfo.processInfo.arguments, isDebugBuild: AppBuild.isDebug)
     /// Task 110 (the review's success measures): what this come back measured.
     @ObservationIgnored private(set) var comeBackMeasures = ComeBackMeasures()
+    /// Task 127 (A2, 4a): what the newest position check of this room's visit measured at its end, for the recorder's
+    /// error at the spot. Nil until one ended; gone with the room.
+    @ObservationIgnored private(set) var lastPositionCheckMeasured: PositionCheckMeasured?
     /// Task 118 (the flow audit's M2): how the frame was lined up by the last check that passed, kept with every position
     /// taken with the camera (`AnnotationProvenance.frameAlignment`). Nil before a check passed in this visit.
     @ObservationIgnored private(set) var frameAlignment: FrameAlignmentRecord?
@@ -920,6 +923,14 @@ final class ARSessionManager {
         passedChecksSinceTheScan.measured(estimate)
     }
 
+    /// Task 127: a position check's estimate at its end, for the recorder only (nothing is moved by it). Review 1,
+    /// Minor 3: kept only while the session still holds the room the check ran in, so it never lands in the next room.
+    func positionCheckMeasured(_ estimate: FrameCorrectionEstimate, samplesMiddle: SIMD3<Float>?, roomID: UUID) {
+        guard activeRoomID == roomID else { return }
+        lastPositionCheckMeasured = PositionCheckMeasured(estimate: estimate, samplesMiddle: samplesMiddle,
+                                                          number: (lastPositionCheckMeasured?.number ?? 0) + 1)
+    }
+
     /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
     func frameWasLinedUp(_ new: FrameAlignmentRecord) {
         // Review m2: a correction kept earlier in the visit stays the record while it is in force.
@@ -1445,6 +1456,7 @@ final class ARSessionManager {
         updateCameraView(at: .roomEnds)
         removeFrameMarker()
         activeRoomID = nil
+        lastPositionCheckMeasured = nil
         endComeBack()
         beginVisit(keptWorldMap: nil)
         placementBlockMessage = nil

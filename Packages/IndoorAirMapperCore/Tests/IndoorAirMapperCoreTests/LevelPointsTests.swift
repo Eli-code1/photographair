@@ -326,6 +326,18 @@ final class LevelPointsTests: XCTestCase {
                      "a file without the grid")
     }
 
+    /// What this task writes, the offline room checks of task 128 read: the points and the grid.
+    func testTheOfflineChecksReadWhatTheScanWrites() throws {
+        let file = LevelPointsFile(savedAt: Date(timeIntervalSince1970: 1_795_000_000), gridMeters: 0.04,
+                                   points: [SIMD3(1.235, -0.45, 2), SIMD3(-3.333, 0.75, -4.321)])
+        let read = try FrozenRoomChecks.levelPointsFile(from: file.encoded())
+        XCTAssertEqual(read.gridMeters ?? 0, 0.04, accuracy: 0.00001)
+        XCTAssertEqual(read.points.count, 2)
+        XCTAssertEqual(read.points[1].z, -4.321, accuracy: 0.00001)
+        let withoutGrid = try FrozenRoomChecks.levelPointsFile(from: LevelPointsFile(savedAt: Date(timeIntervalSince1970: 0), points: []).encoded())
+        XCTAssertNil(withoutGrid.gridMeters)
+    }
+
     func testTheSavedFileHasTheGridItWasTakenOn() async throws {
         let (store, projectID, roomID) = try await makeRoom()
         let floor = try await floor(of: store, projectID, roomID)

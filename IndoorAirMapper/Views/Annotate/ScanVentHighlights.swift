@@ -50,11 +50,10 @@ final class ScanVentHighlights {
     @ObservationIgnored private var score: VentOutlineScore?
     /// Task 130, review 1: the build the recorder's line names, as the visit score line of task 127 does: the
     /// archive's own number, or the newest release notes entry's for a dev copy.
-    private static let buildNumber = VentOutlineScore.buildNumber(
-        bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String, newestNotesBuild: ReleaseNotesFile.load()?.newest?.build
-    )
+    /// Task 127, review 2: the one rule, worked out once for the app (`AppRecorder`).
+    private static var buildNumber: Int? { AppRecorder.buildNumber }
     /// Review 2, minor 1: a dev copy or the archive, as the visit score line says.
-    private static let copy = VentOutlineScore.copy(bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
+    private static var copy: VentOutlineScore.Copy { AppRecorder.copy }
     /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
     private static let refreshInterval: Duration = .milliseconds(66)
     /// The near and far planes only shape the projection matrix; the field of view comes from it.
