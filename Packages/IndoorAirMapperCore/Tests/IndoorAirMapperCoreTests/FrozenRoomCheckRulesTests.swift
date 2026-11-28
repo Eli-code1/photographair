@@ -290,4 +290,51 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         XCTAssertTrue(line.hasPrefix("chosen green 100% on measured points"), line)
         XCTAssertEqual(try XCTUnwrap(FrozenRoomChecks.chosenSupportShare(for: rooms[1])), 1, accuracy: 1e-9)
     }
+
+    /// The coordinator's note from task 129's review: the measured points are in the scan's own frame, the room model
+    /// is not when scan-alignment.json has an offset. The app draws the green at the model's numbers in a live world held
+    /// on the scan's frame, so C5 judges it there, and also says how it would do moved by the offset, as the position
+    /// check moves the model.
+    func testWithAScanFrameOffsetTheGreenIsMeasuredWhereItIsDrawnAndWhereItsBoxLiesInTheScansFrame() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("frozen-rooms-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let table = try box("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let geometry = try room(width: 3, depth: 3, [table])
+        let roomFolder = folder.appendingPathComponent("room-A")
+        try FileManager.default.createDirectory(at: roomFolder, withIntermediateDirectories: true)
+        try JSONCoding.encoder().encode(geometry).write(to: roomFolder.appendingPathComponent("room-geometry.json"))
+        // From the scan's frame to the model's: turn 3 degrees and shift 30 cm along x and -10 cm along z.
+        let offset = ScanFrameOffset(turnDegrees: 3, shiftXMeters: 0.30, shiftZMeters: -0.10, turnErrorDegrees: 0.1, residualMeters: 0.01, wallSamples: 200)
+        let result = ScanAlignmentResult(sampleCount: 200, agreeingCount: 180, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned)
+        var document = ScanAlignmentDocument(roomID: UUID(), checkedAt: date, result: result)
+        document.scanFrameOffset = offset
+        document.scanFrameMeasured = .strong
+        try JSONCoding.encoder().encode(document).write(to: roomFolder.appendingPathComponent("scan-alignment.json"))
+        // The real table measured in the scan's frame: a point of the model's table at m lies at turn(-3)(m - shift).
+        let topY = floorY + 0.75
+        let back = simd_quatf(angle: -3 * .pi / 180, axis: SIMD3<Float>(0, 1, 0))
+        let points = stride(from: Float(0.9), through: 2.1, by: 0.02).flatMap { x in
+            stride(from: Float(1.2), through: 1.8, by: 0.02).map { z -> String in
+                let scan = back.act(SIMD3(x, topY, z) - SIMD3(0.30, 0, -0.10))
+                return "[\(scan.x),\(scan.y),\(scan.z)]"
+            }
+        }
+        try Data(#"{"version":1,"savedAt":"2026-11-28T10:00:00Z","points":[\#(points.joined(separator: ","))]}"#.utf8)
+            .write(to: roomFolder.appendingPathComponent("level-points.json"))
+
+        let room = try XCTUnwrap(FrozenRoomChecks.rooms(in: folder).first)
+        XCTAssertEqual(room.scanFrameOffset, offset)
+        let moved = try XCTUnwrap(FrozenRoomChecks.chosenSupportShare(for: room, in: .movedIntoTheScansFrame))
+        XCTAssertEqual(moved, 1, accuracy: 1e-9, "moved as the position check moves the model, the green lies on the measured table")
+        let drawn = try XCTUnwrap(FrozenRoomChecks.chosenSupportShare(for: room))
+        XCTAssertLessThan(drawn, FrozenRoomChecks.minimumSupportShare, "drawn at the model's numbers, it lies off the measured table")
+        let line = try XCTUnwrap(FrozenRoomChecks.supportLine(for: room))
+        XCTAssertTrue(line.hasPrefix(String(format: "chosen green %.0f%% on measured points where it is drawn, 100%% moved by the scan frame offset", drawn * 100)), line)
+
+        // Without the offset the two frames are one.
+        var plain = room
+        plain.scanFrameOffset = nil
+        XCTAssertEqual(FrozenRoomChecks.chosenSupportShare(for: plain, in: .movedIntoTheScansFrame), FrozenRoomChecks.chosenSupportShare(for: plain))
+        XCTAssertFalse(try XCTUnwrap(FrozenRoomChecks.supportLine(for: plain)).contains("offset"))
+    }
 }
