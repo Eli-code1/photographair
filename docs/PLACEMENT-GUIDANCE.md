@@ -332,7 +332,8 @@ the best spot, set the sensor there, then tap Place Here (or choose Not Placed).
 What the camera shows while placing:
 
 - A flat green patch lies on each part of a table, desk, nightstand, dresser or other level furniture top (the same
-  kinds of furniture as principle 9) where every rule passes. The patch with the most room is a little stronger.
+  kinds of furniture as principle 9) where every rule passes. The first patch (task 132: the largest, or of about the largest size the one whose spot has
+  the most room for error) is a little stronger.
 - Task 108 (build 98, the owner: "the green box was way above the table"): the green lies on the real top the iPad
   measures, not on the scan's furniture box. RoomPlan's boxes are rough (in the owner's bathroom the vanity's box top
   was 9 cm under the real counter). The scan still says which parts of a top pass; the height comes from live readings
@@ -411,7 +412,8 @@ What the camera shows while placing:
   bedroom the zones covered nearly the whole room).
 - When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
   1.25 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
-  says "Best spot in this room".
+  says "Best spot in this room". Task 132: the point is the middle of its square, and a floor spot is only where the
+  sensor fits and the guide's free floor is within reach.
 - The aim marker in the middle shows a check mark over the drawn green (VoiceOver hears "Good spot"), and nothing
   over a place that passes off the green, such as a sink's basin (task 104 review), or what to change
   ("A bit farther from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot
@@ -539,6 +541,24 @@ dont know why", and in a living room the arrows did not show at all.
 | Green on the floor | a soft disc where the route ends (`GuideStandMark`); a green square, a dashed ring, the ring and a green glow for the marked spot of a room with no tops | none: the disc is gone, and a marked spot on the floor draws nothing green (it still leads the arrows and the words) |
 | The line under the aim | named the nearest sofa, bed, chair or door first, even on the floor, so it flipped as the aim crossed the room | too low or too high comes first: on the floor or a seat it says "Put it on a table or shelf" |
 | The recorder | | `co2 guide sensor heights` (the base, the green, the live top and the reading, above the floor), the route's straight line and how far the spot is, why there is no route, the marked spot's top and its height |
+
+### Task 132: spots with room for error
+
+The owner, build 102: "It looked like the green thing was way. way off the table". Task 128's offline checks showed
+that a bad visit (a 2 degree turn left uncorrected, about 15 cm at a spot 3 m from where the room was checked) puts the
+green partly off its top when the spot sits near a top's edge or on a narrow top. The rules are in
+`MonitorPlacementRoom`; every number is about the sensor, people and the iPad's position error, not tuned to any room.
+
+| What | Before | Task 132 |
+|---|---|---|
+| The spot on a green (the pin, the guide's end, the ring) | the point with the most room to the green's own edge, which on a green cut by a rule (a metre from a bed) is the green's middle, near the top's end | of the points where the whole sensor fits on the green (and so passes every check), the one with the most room to the top's real edges: the top's edge, a sink or stove set into it, a thing standing on it (`MonitorPlacementPatch.topOutline`); then the most room on the green. On a plain green both are its middle |
+| Which green comes first | the largest | still area first: of the greens left, those at least half as large as the largest (`closeAreaShare`); of those, the one whose spot keeps the most room after a 2 degree turn about the room's middle (`badVisitTurnRadians`), so more room to its edges and nearer the middle, where a turn moves it least; within 1 cm of that, the larger (`MonitorPlacementRoom.order`). Another Spot follows the same order, and the first is drawn a little stronger |
+| The marked spot (no green in the room) | moved 5 cm in from the top's edge, with its square kept inside that line, so the point sat on its own square's edge | the middle of its square, so the sensor has the square's half plus 5 cm on every side; what it breaks is judged there |
+| A spot on the floor (no tops at all) | any floor point not under furniture, so in one room the gap behind a wall hung sink, 1 and 2 cm from two walls | only where the whole sensor fits 5 cm clear of every wall and piece of furniture standing on the floor (a hung sink too), and where the guide's free floor (20 cm from walls, 10 cm from furniture) lies within arm's reach (0.7 m) with no wall between; with no such point the room has no spot, and the guide says so |
+
+The room's middle is the middle of its walls' feet, each wall counted by its length: the position check measures the
+walls all round, while the scan's own start depends on where the person began. The patch itself (the green) is as it
+was. Nothing of the green's glow, the sensor, Place Here or the route changed.
 
 ## Changes
 
