@@ -581,7 +581,7 @@ final class HVACDetectionPipeline {
         let counts = TapRegionCounts()
         let work = Task.detached(priority: .userInitiated) {
             try await HVACFrameAnalysis.analyze(
-                pixelBuffer: handoff.pixelBuffer, detector: TapRegionRectangleDetector(area: area, counts: counts), ventDetector: nil,
+                pixelBuffer: handoff.pixelBuffer, detector: TapRegionRectangleDetector(area: area, camera: camera, rules: rules, counts: counts), ventDetector: nil,
                 keepsCrops: keepsCrops, orientation: orientation, camera: camera, rules: rules
             )
         }
