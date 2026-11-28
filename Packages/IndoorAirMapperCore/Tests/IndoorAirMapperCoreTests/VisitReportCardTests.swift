@@ -103,6 +103,22 @@ final class VisitReportCardTests: XCTestCase {
         XCTAssertEqual(verdict(now: [("A", 3), ("A", 4)], before: [("A", 10), ("A", 11)]), .cannotTell)
     }
 
+    func testSameNeedsTwoRoomsToo() {
+        // Review 2, M1: one room inside its band is as thin as one room past it.
+        XCTAssertEqual(verdict(now: [("A", 10), ("A", 12)], before: [("A", 11), ("A", 13)]), .cannotTell)
+        XCTAssertEqual(verdict(now: [("A", 10), ("A", 12), ("B", 12), ("B", 14)],
+                               before: [("A", 11), ("A", 13), ("B", 13), ("B", 15)]), .same)
+    }
+
+    func testTwoRoomsThatAgreeStillCountBesideAThirdRoom() {
+        // A third room with one visit in each build doesn't stop Better.
+        XCTAssertEqual(verdict(now: [("A", 3), ("A", 4), ("B", 5), ("B", 6), ("C", 9)],
+                               before: [("A", 10), ("A", 11), ("B", 12), ("B", 13), ("C", 8)]), .better)
+        // Nor does a third room inside its band.
+        XCTAssertEqual(verdict(now: [("A", 3), ("A", 4), ("B", 5), ("B", 6), ("C", 10), ("C", 12)],
+                               before: [("A", 10), ("A", 11), ("B", 12), ("B", 13), ("C", 11), ("C", 13)]), .better)
+    }
+
     func testTheBandIsTheSpreadOfOneRoomNotTheGapBetweenRooms() {
         // Review 1, I1: Room A 2.0 s and Room B 2.2 s before; only Room B now, walked once in each build.
         XCTAssertEqual(verdict(now: [("B", 11)], before: [("A", 2.0), ("B", 2.2)]), .cannotTell)
@@ -120,11 +136,21 @@ final class VisitReportCardTests: XCTestCase {
                                before: [("A", 6), ("A", 7), ("B", 10), ("B", 11), ("C", 10), ("C", 11)]), .better)
     }
 
-    func testARoomSetByCornersIsLeftOutOfRoomFound() {
+    func testARoomSetByCornersIsLeftOutOfRoomFoundAndPlacingOpen() {
+        let placing = VisitReportCard.features.first { $0.name == "Placing open" }!
         var corners = visit(room: "A", found: 72.7)
+        corners.placingOpenSeconds = 75.1
         corners.roomFoundByCorners = true
         XCTAssertNil(found.value(corners))
-        XCTAssertEqual(found.value(visit(room: "A", found: 3)), 3)
+        XCTAssertNil(placing.value(corners))
+        var usual = visit(room: "A", found: 3)
+        usual.placingOpenSeconds = 13.9
+        XCTAssertEqual(found.value(usual), 3)
+        XCTAssertEqual(placing.value(usual), 13.9)
+        // Review 2, I2: a corner visit's long time no longer widens the room's band into a Same.
+        var before = visit(room: "A")
+        before.placingOpenSeconds = 25.7
+        XCTAssertEqual(VisitReportCard.compare(placing, now: [corners, usual], before: [before]).verdict, .cannotTell)
     }
 
     func testHigherIsBetterForTheGreensSupport() {

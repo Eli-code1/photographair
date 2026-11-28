@@ -38,9 +38,10 @@ public struct VisitRoomNames: Sendable {
 /// - A room moved when its change is bigger than its band; it is inside its band otherwise. A room with one visit in
 ///   each build has no band, so nothing can be said of it.
 /// - Better (or Worse) when at least two rooms moved that way and none moved the other way.
-/// - Can't tell when a room has one visit in each build, or when rooms moved but not two of them the same way (one
-///   room alone moving is luck the plan says not to count, and moving past its band it isn't the same either).
-/// - Same when every room in both builds stayed inside its band.
+/// - Same when at least two rooms stayed inside their bands, none moved past them and none has one visit in each
+///   build (review 2: one room alone is as thin for Same as for Better).
+/// - Can't tell otherwise: a room with one visit in each build (unless two other rooms agree on Better or Worse),
+///   rooms that moved but not two of them the same way, or a single room, whichever way it went.
 /// - Not logged when a build has no visit with the number; Can't tell when no room has it in both builds.
 public enum VisitReportCard {
     /// The keys of the "visit score:" line the card shows as columns (plan section 4f).
@@ -55,12 +56,12 @@ public enum VisitReportCard {
         public let value: @Sendable (VisitScore) -> Double?
     }
 
-    /// The features compared build to build. Room found leaves out a room set by Line Up by Corners (it counts from
-    /// the start of the come back, not from finding the saved map). The distance at the closest phase change is not
+    /// The features compared build to build. Room found and Placing open leave out a room set by Line Up by Corners
+    /// (both count from the start of the come back, through the whole corner walk, not from finding the saved map). The distance at the closest phase change is not
     /// compared: it is where a phase changed, not how close the person came.
     public static let features: [Feature] = [
         Feature(name: "Room found", unit: "s", lowerIsBetter: true) { $0.roomFoundByCorners ? nil : $0.roomFoundSeconds },
-        Feature(name: "Placing open", unit: "s", lowerIsBetter: true) { $0.placingOpenSeconds },
+        Feature(name: "Placing open", unit: "s", lowerIsBetter: true) { $0.roomFoundByCorners ? nil : $0.placingOpenSeconds },
         Feature(name: "Shift at the check", unit: "cm", lowerIsBetter: true) { $0.shiftMeters.map { abs($0) * 100 } },
         Feature(name: "Ghost moves", unit: "", lowerIsBetter: true) { $0.ghostMoves.map(Double.init) },
         Feature(name: "Ghost moves in the busiest 10 s", unit: "", lowerIsBetter: true) { $0.ghostMostIn10Seconds.map(Double.init) },
@@ -107,20 +108,28 @@ public enum VisitReportCard {
     /// `rooms` only names the rooms in the line; pass the card's names so they match its tables.
     public static func compare(_ feature: Feature, now: [VisitScore], before: [VisitScore],
                                rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
+        compareRooms(name: feature.name, unit: feature.unit, lowerIsBetter: feature.lowerIsBetter,
+                     now: now.map { ($0.roomID, feature.value($0)) }, before: before.map { ($0.roomID, feature.value($0)) },
+                     rooms: names, what: "visit")
+    }
+
+    /// The room by room rule (see the type's comment) on (room id, value) pairs, for visits and for scans alike.
+    static func compareRooms(name: String, unit: String, lowerIsBetter: Bool, now: [(String?, Double?)],
+                             before: [(String?, Double?)], rooms names: VisitRoomNames, what: String) -> Comparison {
         var names = names
-        func byRoom(_ visits: [VisitScore]) -> [(id: String, values: [Double])] {
+        func byRoom(_ pairs: [(String?, Double?)]) -> [(id: String, values: [Double])] {
             var order: [String] = []
             var values: [String: [Double]] = [:]
-            for visit in visits {
-                guard let id = visit.roomID, let value = feature.value(visit), value.isFinite else { continue }
+            for pair in pairs {
+                guard let id = pair.0, let value = pair.1, value.isFinite else { continue }
                 if values[id] == nil { order.append(id) }
                 values[id, default: []].append(value)
             }
             return order.map { ($0, values[$0] ?? []) }
         }
-        func text(_ value: Double) -> String { number(value, digits: 2) + (feature.unit.isEmpty ? "" : " " + feature.unit) }
+        func text(_ value: Double) -> String { number(value, digits: 2) + (unit.isEmpty ? "" : " " + unit) }
         func made(_ verdict: Verdict, _ changes: [RoomChange], _ detail: String) -> Comparison {
-            Comparison(feature: feature.name, verdict: verdict, rooms: changes, line: "- \(feature.name): \(verdict.rawValue) (\(detail))")
+            Comparison(feature: name, verdict: verdict, rooms: changes, line: "- \(name): \(verdict.rawValue) (\(detail))")
         }
         let nowRooms = byRoom(now)
         let beforeRooms = byRoom(before)
@@ -135,14 +144,14 @@ public enum VisitReportCard {
             let band = [room.values, earlier].filter { $0.count >= 2 }.map { ($0.max() ?? 0) - ($0.min() ?? 0) }.max()
             let change = middleNow - middleBefore
             var better: Bool?
-            if let band, abs(change) > band { better = feature.lowerIsBetter ? change < 0 : change > 0 }
+            if let band, abs(change) > band { better = lowerIsBetter ? change < 0 : change > 0 }
             changes.append(RoomChange(room: names.name(for: room.id), now: middleNow, before: middleBefore, band: band, better: better))
         }
         guard !changes.isEmpty else { return made(.cannotTell, [], "no room has it in both builds") }
 
         let detail = changes.map { change -> String in
             let values = "\(change.room) \(text(change.now)), was \(text(change.before))"
-            guard let band = change.band else { return values + ", one visit in each build" }
+            guard let band = change.band else { return values + ", one \(what) in each build" }
             let moved = change.better.map { $0 ? "better" : "worse" } ?? "inside"
             return values + ", spread \(text(band)), \(moved)"
         }.joined(separator: "; ")
@@ -150,12 +159,14 @@ public enum VisitReportCard {
         let worse = changes.filter { $0.better == false }.count
         if better >= 2, worse == 0 { return made(.better, changes, detail) }
         if worse >= 2, better == 0 { return made(.worse, changes, detail) }
-        if better + worse > 0 || changes.contains(where: { $0.band == nil }) { return made(.cannotTell, changes, detail) }
-        return made(.same, changes, detail)
+        let inside = changes.filter { $0.band != nil && $0.better == nil }.count
+        // Review 2, M1: Same needs two rooms too; one room alone, whichever way it went, can't tell.
+        if inside >= 2, better + worse == 0, !changes.contains(where: { $0.band == nil }) { return made(.same, changes, detail) }
+        return made(.cannotTell, changes, detail)
     }
 
     public static func markdown(title: String, visits: [VisitScore], previous: [VisitScore]?, rooms: inout VisitRoomNames,
-                                notes: [String] = []) -> String {
+                                notes: [String] = [], scans: [ScanVentScore] = [], previousScans: [ScanVentScore]? = nil) -> String {
         var lines: [String] = ["## \(title)", ""]
         let comeBacks = visits.filter { $0.kind == .comeBack }.count
         let cutOff = visits.filter { !$0.isComplete }.count
@@ -215,6 +226,7 @@ public enum VisitReportCard {
                 + "of its own visits in one build; Better or Worse needs two rooms that agree):", ""]
             lines += features.map { compare($0, now: visits, before: previous, rooms: rooms).line }
         }
+        lines += ventsMarkdown(scans: scans, previous: previousScans, rooms: &rooms)
         lines.append("")
         return lines.joined(separator: "\n")
     }

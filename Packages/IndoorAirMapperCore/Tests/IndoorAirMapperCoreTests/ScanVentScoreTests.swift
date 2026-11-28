@@ -1,0 +1,142 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 126 with task 130: a scan's "vent score:" line, read apart from the camera visits, its vents table and its
+/// Better, Same or Worse lines. Every line here is made up, with made-up room ids.
+final class ScanVentScoreTests: XCTestCase {
+    private let roomOne = "AAAA1111-0000-4000-8000-000000000001"
+    private let roomTwo = "BBBB2222-0000-4000-8000-000000000002"
+
+    private func line(_ second: Int, _ category: String, _ message: String) -> String {
+        String(format: "2026-01-01T10:%02d:%02d.000Z", second / 60, second % 60) + " | \(category) | \(message)"
+    }
+
+    private func scanLines(room: String?, from start: Int, score: String) -> [String] {
+        var lines: [String] = []
+        if let room { lines.append(line(start, "ar", "beginRoom room=\(room) generation=1")) }
+        lines.append(line(start + 1, "scan", "phase capturing"))
+        lines.append(line(start + 50, "hvac", "vent score: \(score)"))
+        lines.append(line(start + 52, "scan", "phase complete"))
+        if let room { lines.append(line(start + 55, "ar", "endRoom room=\(room)")) }
+        return lines
+    }
+
+    private func scan(_ room: String, kept: Int, shown: Int = 10, cameBack: Int = 0, seconds: Double = 1) -> ScanVentScore {
+        var score = ScanVentScore()
+        score.roomID = room
+        score.shown = shown
+        score.kept = kept
+        score.cameBack = cameBack
+        score.secondsToOutline = seconds
+        return score
+    }
+
+    func testAScansLineIsReadWithItsRoom() throws {
+        let text = scanLines(room: roomOne, from: 0,
+                             score: "shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4 secondsToOutlineMax=3.9")
+            .joined(separator: "\n")
+        let scan = try XCTUnwrap(ScanVentScorer.scans(inLog: text).first)
+        XCTAssertEqual(scan.roomID, "AAAA1111")
+        XCTAssertEqual(scan.shown, 5)
+        XCTAssertEqual(scan.kept, 3)
+        XCTAssertEqual(scan.rejected, 1)
+        XCTAssertEqual(scan.takenBack, 0)
+        XCTAssertEqual(scan.added, 1)
+        XCTAssertEqual(scan.cameBack, 2)
+        XCTAssertEqual(scan.secondsToOutline, 1.4)
+        XCTAssertEqual(scan.secondsToOutlineMax, 3.9)
+        XCTAssertEqual(try XCTUnwrap(scan.keptShare), 0.6, accuracy: 0.0001)
+        XCTAssertTrue(VisitScorer.visits(inLog: text).isEmpty, "a scan is not a camera visit")
+    }
+
+    func testNoneAndOddValuesAreNotLogged() throws {
+        let text = line(0, "hvac", "vent score: shown=0 kept=0 cameBack=lots secondsToOutline=none secondsToOutlineMax=none added=99999999999999999999")
+        let scan = try XCTUnwrap(ScanVentScorer.scans(inLog: text).first)
+        XCTAssertNil(scan.secondsToOutline)
+        XCTAssertNil(scan.secondsToOutlineMax)
+        XCTAssertNil(scan.cameBack)
+        XCTAssertNil(scan.added)
+        XCTAssertNil(scan.keptShare, "no outline shown, so no share")
+        XCTAssertNil(scan.roomID)
+    }
+
+    func testTheRoomComesFromTheNextEndRoomWhenNoBeginRoomWasSeen() {
+        let text = [
+            line(0, "hvac", "vent score: shown=2 kept=1"),
+            line(5, "ar", "endRoom room=\(roomTwo)"),
+            line(10, "app", "launch version=0.1.0 build=1"),
+            line(11, "hvac", "vent score: shown=3 kept=3"),
+        ].joined(separator: "\n")
+        XCTAssertEqual(ScanVentScorer.scans(inLog: text).map(\.roomID), ["BBBB2222", nil])
+    }
+
+    func testOnlyTheHvacAreaCountsAndScansStayApartFromVisits() {
+        var lines = scanLines(room: roomOne, from: 0, score: "shown=4 kept=2")
+        lines += [
+            line(100, "annotate", "prepare roomActive=false comesBack=true"),
+            line(101, "sensor", "vent score: shown=9 kept=9"),
+            line(110, "annotate", "close"),
+            line(110, "ar", "endRoom room=\(roomTwo)"),
+        ]
+        lines += scanLines(room: roomTwo, from: 200, score: "shown=6 kept=6")
+        let text = lines.joined(separator: "\n")
+        XCTAssertEqual(ScanVentScorer.scans(inLog: text).map(\.shown), [4, 6])
+        XCTAssertEqual(ScanVentScorer.scans(inLog: text).map(\.roomID), ["AAAA1111", "BBBB2222"])
+        XCTAssertEqual(VisitScorer.visits(inLog: text).count, 1)
+        XCTAssertNil(VisitScorer.visits(inLog: text).first?.summary)
+    }
+
+    func testTheVentsTableNamesRoomsAndListsScansInOrder() {
+        var rooms = VisitRoomNames()
+        var unknown = ScanVentScore()
+        unknown.shown = 3
+        let card = VisitReportCard.markdown(title: "Build 1", visits: [], previous: nil, rooms: &rooms,
+                                            scans: [scan("CCCC3333", kept: 5), unknown, scan("DDDD4444", kept: 7)])
+        XCTAssertTrue(card.contains("| 1 | Room A | 10 | 5 |"), card)
+        XCTAssertTrue(card.contains("| 2 | not logged | 3 | not logged |"), card)
+        XCTAssertTrue(card.contains("| 3 | Room B | 10 | 7 |"), card)
+        XCTAssertFalse(card.contains("CCCC3333"))
+        XCTAssertFalse(card.contains("Vent outlines compared"), "no previous build, so no comparison")
+    }
+
+    private func verdict(_ name: String, now: [ScanVentScore], before: [ScanVentScore]) -> VisitReportCard.Verdict {
+        let feature = VisitReportCard.scanFeatures.first { $0.name == name }!
+        return VisitReportCard.compare(feature, now: now, before: before).verdict
+    }
+
+    func testAHigherKeptShareInTwoRoomsIsBetter() {
+        let kept = "Vent outlines kept (share of shown)"
+        XCTAssertEqual(verdict(kept, now: [scan("A", kept: 8), scan("A", kept: 9), scan("B", kept: 8), scan("B", kept: 9)],
+                               before: [scan("A", kept: 3), scan("A", kept: 4), scan("B", kept: 3), scan("B", kept: 4)]), .better)
+        // One room alone, however clear, can't tell.
+        XCTAssertEqual(verdict(kept, now: [scan("A", kept: 8), scan("A", kept: 9)],
+                               before: [scan("A", kept: 3), scan("A", kept: 4)]), .cannotTell)
+        // Two rooms inside their spread: the same.
+        XCTAssertEqual(verdict(kept, now: [scan("A", kept: 5), scan("A", kept: 7), scan("B", kept: 5), scan("B", kept: 7)],
+                               before: [scan("A", kept: 6), scan("A", kept: 8), scan("B", kept: 6), scan("B", kept: 8)]), .same)
+        // One scan in each build in a room: can't tell.
+        XCTAssertEqual(verdict(kept, now: [scan("A", kept: 8), scan("B", kept: 8)],
+                               before: [scan("A", kept: 3), scan("B", kept: 3)]), .cannotTell)
+    }
+
+    func testFewerCameBackAndAShorterTimeAreBetter() {
+        let cameBack = "Vent outlines that came back"
+        XCTAssertEqual(verdict(cameBack, now: [scan("A", kept: 5, cameBack: 0), scan("A", kept: 5, cameBack: 1),
+                                               scan("B", kept: 5, cameBack: 0), scan("B", kept: 5, cameBack: 1)],
+                               before: [scan("A", kept: 5, cameBack: 5), scan("A", kept: 5, cameBack: 6),
+                                        scan("B", kept: 5, cameBack: 5), scan("B", kept: 5, cameBack: 6)]), .better)
+        let time = "Seconds to a vent outline"
+        XCTAssertEqual(verdict(time, now: [scan("A", kept: 5, seconds: 4.0), scan("A", kept: 5, seconds: 4.2),
+                                           scan("B", kept: 5, seconds: 4.0), scan("B", kept: 5, seconds: 4.2)],
+                               before: [scan("A", kept: 5, seconds: 1.0), scan("A", kept: 5, seconds: 1.2),
+                                        scan("B", kept: 5, seconds: 1.0), scan("B", kept: 5, seconds: 1.2)]), .worse)
+    }
+
+    func testTheCardHasAVentLinePerFeatureWithAPreviousBuild() {
+        var rooms = VisitRoomNames()
+        let card = VisitReportCard.markdown(title: "Build 2", visits: [], previous: [], rooms: &rooms,
+                                            scans: [scan("A", kept: 8)], previousScans: [scan("A", kept: 3)])
+        for feature in VisitReportCard.scanFeatures { XCTAssertTrue(card.contains("- \(feature.name): "), feature.name) }
+        XCTAssertTrue(card.contains("one scan in each build"))
+    }
+}
