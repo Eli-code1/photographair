@@ -64,7 +64,8 @@ final class AccessibilityUITests: XCTestCase {
                     print("A11Y-SCROLLED \(screen): \(issue.compactDescription) frame=\(frame)")
                     return true
                 }
-                let text = "\(screen): type=\(issue.auditType.rawValue) \(issue.compactDescription) id=[\(identifier)] label=[\(issue.element?.label ?? "")]"
+                let where_ = issue.element.map { "kind=\($0.elementType.rawValue) frame=\($0.frame) value=[\(String(describing: $0.value ?? ""))] placeholder=[\($0.placeholderValue ?? "")]" } ?? ""
+                let text = "\(screen): type=\(issue.auditType.rawValue) \(issue.compactDescription) id=[\(identifier)] label=[\(issue.element?.label ?? "")] \(where_)"
                 print("A11Y-ISSUE \(text)")
                 if !Self.failing.intersection(issue.auditType).isEmpty { failures.append(text) }
                 return true
@@ -297,7 +298,7 @@ final class AccessibilityUITests: XCTestCase {
 
     func testTheFirstScreensAtTheLargestText() {
         let consent = launch(["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-uiTestingLabKeyKey", "ui-test-key", "-uiTestingConsentAsks",
-                              "-releaseNotes.lastSeenBuild", "999999"])
+                              "-uiTestingConsentForgets", "-releaseNotes.lastSeenBuild", "999999"])
         XCTAssertTrue(element("consent.title", in: consent).waitUntilExists(timeout: 15))
         auditTopAndBottom("consent", in: consent)
         consent.terminate()
