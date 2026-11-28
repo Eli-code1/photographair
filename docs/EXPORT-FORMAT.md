@@ -781,12 +781,13 @@ in the hall) and more than 0.5 m from them are left out; a desk between two part
 model's, so the offset above is used for that test only. A cell keeps one point per surface: two points of
 one cell less than 2 cm apart in height count as one, while a shelf over a desk keeps both. A room with more than
 25,000 points at 2 cm is filled at 3 cm instead (then 4, 5, 6, 8 or 10 cm), and past 10 cm only every second (third,
-and so on) point is kept, so a file never holds more than 25,000 points and stays under 600 kB; `gridMeters` says which
-grid was used (and is left out after such thinning). The level parts of task 142 add at most 8,000 points (under 200 kB). A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
+and so on) point is kept, so a file never holds more than 25,000 points (under 600 kB); `gridMeters` says which
+grid was used (and is left out after such thinning). The level parts of task 142 add at most 8,000 points (under 200 kB), so a file stays under 800 kB. A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
 400 kB.
 
 When: right after the scan is saved, and again when the camera screen of the scan closes, if the iPad's place in the
-room was held, its numbers are still the scan's own, and the newer points are at least as many. A short moment away
+room was held, its numbers are still the scan's own, and the newer points are at least as many (task 142: or the newer
+parts more; each list is then kept from the take with more of it, and a take with parts and no points is written too). A short moment away
 from the app (the screen locked, Control Center, a system question) makes the iPad check its place again before
 anything is placed. The numbers stay the scan's own when every such check that passed found the floor within 1.5 cm
 of the scan's and the walls within 2 cm and 0.3 degrees, and no correction moved the frame. A check that didn't
