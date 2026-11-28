@@ -99,6 +99,7 @@ final class ScanVentScoreTests: XCTestCase {
         XCTAssertTrue(card.contains("| 3 | Room B | not logged | 10 | 7 |"), card)
         XCTAssertFalse(card.contains("CCCC3333"))
         XCTAssertFalse(card.contains("Vent outlines compared"), "no previous build, so no comparison")
+        XCTAssertTrue(card.contains("Scans: 3."))
     }
 
     private func verdict(_ name: String, now: [ScanVentScore], before: [ScanVentScore]) -> VisitReportCard.Verdict {
@@ -139,7 +140,8 @@ final class ScanVentScoreTests: XCTestCase {
         let card = VisitReportCard.markdown(title: "Build 2", visits: [], previous: [], rooms: &rooms,
                                             scans: [scan("A", kept: 8)], previousScans: [scan("A", kept: 3)])
         for feature in VisitReportCard.scanFeatures { XCTAssertTrue(card.contains("- \(feature.name): "), feature.name) }
-        XCTAssertTrue(card.contains("one finished scan in each build"))
+        XCTAssertTrue(card.contains("one scan in each build"))
+        XCTAssertTrue(card.contains("usually read Can't tell"), "the card says why, with frozen rooms")
     }
 
     func testTheLineWithItsBuildAndHowTheScanEnded() throws {
@@ -177,5 +179,21 @@ final class ScanVentScoreTests: XCTestCase {
             line(60, "hvac", "vent score: build=104 ended=finished shown=4 kept=2"),
         ].joined(separator: "\n")
         XCTAssertEqual(ScanVentScorer.scans(inLog: text).map(\.build), [103, 104])
+    }
+
+    func testFewerVentsAddedByHandIsBetter() {
+        // Review 3, M4: a larger share of fewer outlines, with vents added by hand, is not a better build.
+        func scanned(_ room: String, shown: Int, kept: Int, added: Int) -> ScanVentScore {
+            var score = scan(room, kept: kept, shown: shown)
+            score.added = added
+            return score
+        }
+        let before = [scanned("A", shown: 4, kept: 2, added: 0), scanned("A", shown: 4, kept: 2, added: 1),
+                      scanned("B", shown: 4, kept: 2, added: 0), scanned("B", shown: 4, kept: 2, added: 1)]
+        let now = [scanned("A", shown: 1, kept: 1, added: 3), scanned("A", shown: 1, kept: 1, added: 4),
+                   scanned("B", shown: 1, kept: 1, added: 3), scanned("B", shown: 1, kept: 1, added: 4)]
+        XCTAssertEqual(verdict("Vent outlines kept (share of shown)", now: now, before: before), .better,
+                       "the share alone calls it better")
+        XCTAssertEqual(verdict("Vents added by hand", now: now, before: before), .worse)
     }
 }

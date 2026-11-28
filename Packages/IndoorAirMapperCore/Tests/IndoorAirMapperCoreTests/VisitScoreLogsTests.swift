@@ -52,10 +52,6 @@ final class VisitScoreLogsTests: XCTestCase {
         }
     }
 
-    private func visits(of files: [URL]) throws -> [VisitScore] {
-        try files.flatMap { VisitScorer.visits(inLog: try String(contentsOf: $0, encoding: .utf8)) }
-    }
-
     func testPrintTheReportCardOfTheLogsInIAMScoreLogs() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let setting = environment["IAM_SCORE_LOGS"], !setting.isEmpty else { throw XCTSkip("no folder of flight logs in IAM_SCORE_LOGS") }
@@ -64,10 +60,17 @@ final class VisitScoreLogsTests: XCTestCase {
 
         var rooms = VisitRoomNames()
         var previous: [VisitScore]?
+        var previousScans: [ScanVentScore]?
         if let path = environment["IAM_SCORE_PREVIOUS"], !path.isEmpty {
-            let before = try visits(of: logs(in: URL(fileURLWithPath: path)))
-            for visit in before { _ = rooms.name(for: visit.roomID) }
-            previous = before
+            let files = try logs(in: URL(fileURLWithPath: path)).map {
+                VisitLogCards.Log(name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
+            }
+            // Review 3, M2: the scans of those logs too, so the first card's vents have something to compare with.
+            let before = VisitLogCards.previous(files)
+            for visit in before.visits { _ = rooms.name(for: visit.roomID) }
+            for scan in before.scans { _ = rooms.name(for: scan.roomID) }
+            previous = before.visits
+            previousScans = before.scans
         }
 
         // Review 2, I1: the cards keep the order of the list; `VisitLogCards` decides what goes where.
@@ -77,7 +80,6 @@ final class VisitScoreLogsTests: XCTestCase {
             })
         }
         var cards: [String] = ["# Visit report card", ""]
-        var previousScans: [ScanVentScore]?
         for card in VisitLogCards.cards(folders) {
             let visits = card.visits
             cards.append(VisitReportCard.markdown(title: card.title, visits: visits, previous: previous, rooms: &rooms, notes: card.notes,

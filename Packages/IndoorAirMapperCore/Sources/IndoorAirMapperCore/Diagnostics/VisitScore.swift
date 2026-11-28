@@ -90,7 +90,12 @@ public struct VisitScore: Equatable, Sendable {
 
     /// The build the summary line names (`build=103`), or else the launch line's release build.
     public var build: Int? {
-        summary?["build"].flatMap(VisitScorer.number).flatMap(VisitScorer.whole) ?? launchReleaseBuild
+        summaryBuild ?? launchReleaseBuild
+    }
+
+    /// The build the summary line itself names.
+    public var summaryBuild: Int? {
+        summary?["build"].flatMap(VisitScorer.number).flatMap(VisitScorer.whole)
     }
 
     /// Which copy of that build the summary line names: "dev" or "release". A visit stays under its build either way.
@@ -178,10 +183,11 @@ public enum VisitScorer {
         "arrowsOnFurniture", "arrowsPastWalls", "noWayShown", "light",
     ]
 
-    /// The release build on a launch line (`releaseBuild=103`). The line's `build=` is the bundle's own number and is
-    /// never read as the build.
+    /// The release build on a launch line: `releaseBuild=103` (task 127 on). A log from before task 127 has none; there
+    /// a TestFlight copy's own `build=98` is its release number, so it counts when it is above 1 (a dev copy says 1).
     public static func launchReleaseBuild(_ message: String) -> Int? {
-        numberValue("releaseBuild", in: message).flatMap(whole)
+        if message.contains("releaseBuild=") { return numberValue("releaseBuild", in: message).flatMap(whole) }
+        return numberValue("build", in: message).flatMap(whole).flatMap { $0 > 1 ? $0 : nil }
     }
 
     /// The copies a "visit score:" line may name.

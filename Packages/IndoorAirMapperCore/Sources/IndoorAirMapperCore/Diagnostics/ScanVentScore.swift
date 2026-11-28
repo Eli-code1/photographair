@@ -13,6 +13,8 @@ public struct ScanVentScore: Equatable, Sendable {
     public var at: Date?
     /// The build the line names (`build=103`), like the visit score line's, or else the launch line's `releaseBuild=`.
     public var build: Int?
+    /// The build came from the launch line, not from the scan's own line.
+    public var buildFromLaunchLine = false
     /// How the scan ended: "finished", "cancelled" or "failed"; nil when the line doesn't say.
     public var ended: String?
     public var shown: Int?
@@ -63,7 +65,10 @@ public enum ScanVentScorer {
                 var scan = read(message)
                 scan.at = line.time
                 scan.roomID = scanRoom
-                if scan.build == nil { scan.build = releaseBuild }
+                if scan.build == nil, let releaseBuild {
+                    scan.build = releaseBuild
+                    scan.buildFromLaunchLine = true
+                }
                 scans.append(scan)
                 if scanRoom == nil { waiting.append(scans.count - 1) }
             }
@@ -101,23 +106,26 @@ public extension VisitReportCard {
         public let value: @Sendable (ScanVentScore) -> Double?
     }
 
-    /// Better is a higher kept share, fewer outlines that came back, and a shorter time to an outline.
+    /// Better is a higher kept share, fewer outlines that came back, a shorter time to an outline, and fewer vents
+    /// added by hand (the ones the outlines missed).
     static let scanFeatures: [ScanFeature] = [
         ScanFeature(name: "Vent outlines kept (share of shown)", unit: "", lowerIsBetter: false) { $0.keptShare },
         ScanFeature(name: "Vent outlines that came back", unit: "", lowerIsBetter: true) { $0.cameBack.map(Double.init) },
         ScanFeature(name: "Seconds to a vent outline", unit: "s", lowerIsBetter: true) { $0.secondsToOutline },
+        // Review 3, M4: a build can keep a larger share of fewer outlines and miss vents; the ones added by hand say so.
+        ScanFeature(name: "Vents added by hand", unit: "", lowerIsBetter: true) { $0.added.map(Double.init) },
     ]
 
     static func compare(_ feature: ScanFeature, now: [ScanVentScore], before: [ScanVentScore],
                         rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
         let counted = { (scans: [ScanVentScore]) in scans.filter(\.countsInComparisons).map { ($0.roomID, feature.value($0)) } }
         return compareRooms(name: feature.name, unit: feature.unit, lowerIsBetter: feature.lowerIsBetter,
-                            now: counted(now), before: counted(before), rooms: names, what: "finished scan")
+                            now: counted(now), before: counted(before), rooms: names, what: "scan")
     }
 
     /// The vents table, one row per scan in order, and the scan lines against the previous build's scans.
     static func ventsMarkdown(scans: [ScanVentScore], previous: [ScanVentScore]?, rooms: inout VisitRoomNames) -> [String] {
-        var lines = ["", "Vent outlines, from each scan's vent score line: \(scans.count) scans.", ""]
+        var lines = ["", "Vent outlines, from each scan's vent score line. Scans: \(scans.count).", ""]
         if !scans.isEmpty {
             lines.append("| Scan | Room | Ended | Shown | Kept | Rejected | Taken back | Added | Came back | Seconds to outline | Longest |")
             lines.append("|" + String(repeating: "---|", count: 11))
@@ -134,7 +142,9 @@ public extension VisitReportCard {
         if let previous {
             for scan in previous { _ = rooms.name(for: scan.roomID) }
             lines += ["", "Vent outlines compared with the previous build, room by room (each verdict needs two rooms that agree; "
-                + "cancelled and failed scans are left out):", ""]
+                + "cancelled and failed scans are left out). The test rooms are frozen, scanned once per series, so a room "
+                + "rarely has two scans in one build and these lines usually read Can't tell. The held-out picture measure "
+                + "in docs/VENT-DETECTOR.md stays the judge of vents.", ""]
             lines += scanFeatures.map { compare($0, now: scans, before: previous, rooms: rooms).line }
         }
         return lines

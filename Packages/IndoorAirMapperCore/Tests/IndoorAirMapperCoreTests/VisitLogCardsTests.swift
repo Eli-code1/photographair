@@ -71,9 +71,9 @@ final class VisitLogCardsTests: XCTestCase {
             VisitLogCards.Folder(name: "tonight", logs: [log("flight-3.log", build: 50)]),
         ])
         XCTAssertEqual(cards.map(\.title), [
-            "Logs in b102", "Build 103, named by its score lines",
-            "Logs in b100", "Build 101, named by its score lines",
-            "Logs in tonight", "Build 50, named by its score lines",
+            "Logs in b102", "Build 103, named by its score or launch lines",
+            "Logs in b100", "Build 101, named by its score or launch lines",
+            "Logs in tonight", "Build 50, named by its score or launch lines",
         ])
         XCTAssertEqual(cards.map(\.visits.count), [0, 1, 0, 1, 0, 1])
     }
@@ -90,8 +90,44 @@ final class VisitLogCardsTests: XCTestCase {
             VisitLogCards.Folder(name: "b101", logs: []),
             VisitLogCards.Folder(name: "b102", logs: [scanLog]),
         ])
-        XCTAssertEqual(cards.map(\.title), ["Logs in b101", "Logs in b102", "Build 104, named by its score lines"])
+        XCTAssertEqual(cards.map(\.title), ["Logs in b101", "Logs in b102", "Build 104, named by its score or launch lines"])
         XCTAssertEqual(cards.map { $0.scans.map(\.shown) }, [[4], [6], [1]])
         XCTAssertTrue(cards[1].notes.contains("Scans moved to build 101, which their vent score line names: 1."))
+    }
+
+    func testTheNoteSaysWhichLineNamedTheBuild() {
+        // Review 3, M1: a launch line's release build, with the visit closed before any visit score line.
+        let launchNamed = VisitLogCards.Log(name: "flight-1.log", text: [
+            line(0, "app", "launch version=0.2.0 build=1 releaseBuild=101"),
+            line(1, "annotate", "prepare roomActive=false comesBack=true"),
+            line(9, "annotate", "close"),
+            line(20, "hvac", "vent score: ended=finished shown=2 kept=1"),
+        ].joined(separator: "\n"))
+        let cards = VisitLogCards.cards([
+            VisitLogCards.Folder(name: "b101", logs: []),
+            VisitLogCards.Folder(name: "b102", logs: [launchNamed, log("flight-2.log", build: 101)]),
+        ])
+        XCTAssertEqual(cards[0].visits.count, 2)
+        XCTAssertEqual(cards[0].scans.count, 1)
+        XCTAssertTrue(cards[1].notes.contains("Visits moved to build 101, which their launch line names: 1."), "\(cards[1].notes)")
+        XCTAssertTrue(cards[1].notes.contains("Visits moved to build 101, which their visit score line names: 1."), "\(cards[1].notes)")
+        XCTAssertTrue(cards[1].notes.contains("Scans moved to build 101, which their launch line names: 1."), "\(cards[1].notes)")
+    }
+
+    func testThePreviousLogsGiveVisitsAndScans() {
+        // Review 3, M2: IAM_SCORE_PREVIOUS's logs feed the first card's vents too.
+        let scanLog = VisitLogCards.Log(name: "flight-2.log", text: line(5, "hvac", "vent score: shown=3 kept=2"))
+        let previous = VisitLogCards.previous([scanLog, log("flight-1.log")])
+        XCTAssertEqual(previous.visits.count, 1)
+        XCTAssertEqual(previous.scans.map(\.shown), [3])
+    }
+
+    func testAnOldTestFlightLaunchLineNamesItsBuildButADevCopyDoesNot() {
+        // Review 3, M6: before task 127 a TestFlight copy's own build= is its release number; a dev copy says 1.
+        XCTAssertEqual(VisitScorer.launchReleaseBuild("launch version=0.2.0 build=98 device=iPad"), 98)
+        XCTAssertNil(VisitScorer.launchReleaseBuild("launch version=0.1.0 build=1 device=iPad"))
+        XCTAssertEqual(VisitScorer.launchReleaseBuild("launch version=0.2.0 build=1 releaseBuild=103"), 103)
+        XCTAssertNil(VisitScorer.launchReleaseBuild("launch version=0.2.0 build=98 releaseBuild=lots"),
+                     "with releaseBuild= on the line, build= is never read")
     }
 }
