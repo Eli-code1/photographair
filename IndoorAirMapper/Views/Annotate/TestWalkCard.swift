@@ -14,9 +14,12 @@ struct TestWalkCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let line = walk.line {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { lineAndButton(line) }
-                    VStack(alignment: .leading, spacing: 8) { lineAndButton(line) }
+                // One row: a long line wraps beside Mark Corner. (A stacked form with the row's spacer once stretched
+                // the card down the screen.)
+                HStack(spacing: 12) {
+                    lineText(line)
+                    Spacer(minLength: 0)
+                    markCornerButton
                 }
             }
             if walk.asksTheQuestions {
@@ -45,13 +48,15 @@ struct TestWalkCard: View {
         .accessibilityIdentifier("annotate.testWalk")
     }
 
-    @ViewBuilder
-    private func lineAndButton(_ line: String) -> some View {
+    private func lineText(_ line: String) -> some View {
         Text(line)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("annotate.testWalk.line")
+    }
+
+    @ViewBuilder
+    private var markCornerButton: some View {
         if walk.showsMarkCorner {
-            Spacer(minLength: 0)
             Button(TestWalkText.markCorner, action: onMarkCorner)
                 .buttonStyle(.bordered)
                 .controlSize(.small)

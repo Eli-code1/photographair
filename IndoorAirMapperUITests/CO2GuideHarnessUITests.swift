@@ -279,6 +279,7 @@ final class CO2GuideHarnessUITests: XCTestCase {
             let card = element("annotate.testWalk", in: app).frame
             XCTAssertTrue(app.windows.firstMatch.frame.contains(card), "the card is on the screen: \(card)")
             XCTAssertLessThanOrEqual(card.maxY, element("annotate.place", in: app).frame.minY, "above the panel")
+            XCTAssertLessThan(card.height, 160, "a small card: \(card)")
             save(name)
             app.terminate()
         }
@@ -293,6 +294,8 @@ final class CO2GuideHarnessUITests: XCTestCase {
         XCTAssertEqual(line.label, "Aim at the near left corner of the top, then tap Mark Corner")
         let mark = element("annotate.testWalk.markCorner", in: app)
         XCTAssertEqual(mark.label, "Mark Corner")
+        // Review 1 round: the card stays small with the longer corner line (it once stretched down the screen).
+        XCTAssertLessThan(element("annotate.testWalk", in: app).frame.height, 160, "a small card")
         save("co2guide-131-corners")
         mark.tap()
         XCTAssertTrue(QuickWait.until(timeout: 3) { line.label == "Now aim at the near right corner, then tap Mark Corner" }, line.label)
@@ -311,6 +314,7 @@ final class CO2GuideHarnessUITests: XCTestCase {
             XCTAssertTrue(button.isHittable, id)
         }
         XCTAssertTrue(readout(app).contains("green=none sensor=none"), readout(app))
+        XCTAssertLessThan(element("annotate.testWalk", in: app).frame.height, 200, "the questions stay small")
         save("co2guide-131-questions")
         element("annotate.testWalk.green.partlyOff", in: app).tap()
         element("annotate.testWalk.sensor.jumpy", in: app).tap()
