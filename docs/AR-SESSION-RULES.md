@@ -182,8 +182,9 @@ and the real floor agree with the saved room model (rule 11).
    after the scan is never used for this. After 3 failed attempts placing in AR is over for
    the room on this visit (`hasGivenUpOnFrame`); `endRoom` resets the count, so the next visit
    (or a new scan) starts afresh.
-12. **A camera screen reads the room model with `projectStore.loadGeometryInTheScanFrame(projectID:roomID:)`,
-   never with `loadGeometry`** (task 133). The live world is held on the scan's own frame, and every position the
+12. **A screen or file that puts the room model together with stored positions reads the model with
+   `projectStore.loadGeometryInTheScanFrame(projectID:roomID:)`, never with `loadGeometry`** (task 133: the camera
+   screens, and since the coordinator's follow-up Review in 3D and the exports too). The live world is held on the scan's own frame, and every position the
    camera takes lies in it. When the end of the scan measured RoomPlan's model off that frame (`scanFrameOffset` in
    `scan-alignment.json`, up to 30 cm and 5 degrees), whatever is drawn or decided from the model's numbers in the
    camera, or compared with a position from the camera, uses the model moved into the scan's frame
@@ -203,6 +204,25 @@ and the real floor agree with the saved room model (rule 11).
    | Room Scanned's "Place the CO2 Sensor Now" (`CO2ScanEndPlacing.hasGreenSpot`) | whether the room has green |
    | The CO2 page's check of where a reading's sensor sat (`RoomSensorModel.placementCheck`) | the check itself; the room's size and floor come from the saved model |
    | The position check (`ScanAlignmentGate.verifyFrame`) | its target, as since task 118 |
+   | Review in 3D (`RoomReviewModel.load`, and the suggestion test run `PlacementTestRun`) | everything it draws and every tap, move, typed position and used suggestion, so what is placed by hand is stored in the scan's frame like Place Here |
+   | Every vent save and room opening (`AnnotationEditor.intoRoom`, `measuredTilt`, `onItsSurface`, `movingVentsIntoRoom`) | moving a vent saved outside the room into it, its tilt and its surface, so a camera vent on the real wall is never moved by the model's own offset |
+   | The vent answers (`HVACAnswerRecording`) | the candidate's surface for its answer |
+   | The export: the samplers' distances in annotations.json (`ProjectPackager`), the annotated USDZ with samplers and vents (`AnnotatedRoomModelExportService`) | values from positions and the model; room-geometry.json itself is exported as RoomPlan made it |
+
+   `scan-alignment.json` has one reader, `projectStore.loadScanAlignment(projectID:roomID:)`: the position check, the
+   camera screens, Review in 3D, the level points and the export read it there (the export also keeps its own copy of
+   the file's bytes for its manifest). The vent search keeps its room rules for the session; rules built before the end
+   of a scan wrote scan-alignment.json (the model is saved a moment before it) are built again at the next save
+   (`CameraRoomModel.readsAgain`, `HVACDetectionPipeline.RoomMemory.rulesHaveTheAlignment`).
+
+   What is stored is in one frame. Before this rule Review in 3D placed on the saved model's numbers, so a file of a
+   room with an offset could hold hand-placed positions (`roomModelTap`, `manualEntry`) in the model's frame. Such a
+   file has no `handPlacedInTheScansFrame`; every read through `AnnotationEditor` moves those samplers and vents into
+   the scan's frame (`HandPlacedFrame`), the first opening saves it so and marks the file, and the export and the USDZ
+   read it the same way. A marked file and every file of a room without an offset are left as they are, to the byte.
+   A room doesn't get an offset later while it holds what was placed: the offset is measured at the end of a scan, and
+   a room with annotations is never scanned again in place (rule 10). The lab sync sends annotations.json as it is on
+   disk, so an older file is sent in one frame from its first opening on.
 
 ## When the camera picture is black
 

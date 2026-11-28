@@ -575,7 +575,8 @@ furniture by the offset.
 | "Place the CO2 Sensor Now" on Room Scanned (whether the room has green) and the CO2 page's check of where a reading's sensor sat | the sensor's place and the vents from the camera against the model's numbers | against the moved model |
 | The position check | the moved model | the same, through the same rule, so the offset is applied once |
 | A room without an offset (every room scanned before task 118, and every offset measured weak, within 2 cm or not at all) | | exactly as before, to the bit |
-| What is stored | Place Here's point in the scan's frame | unchanged; room-geometry.json and the export keep the model as RoomPlan made it |
+| What is stored | Place Here's point in the scan's frame; a sampler placed in Review in 3D (a tap, a move, a typed position, a used suggestion) on the saved model's numbers | both in the scan's frame: Review in 3D reads the same moved model, so a sampler placed by hand and one placed with the camera at the same real spot are stored at the same place. room-geometry.json keeps the model as RoomPlan made it. An older file of a room with an offset is moved into the scan's frame once when the room opens (`HandPlacedFrame`, rule 12 of AR-SESSION-RULES.md) |
+| The suggestions in Review in 3D | worked out on the saved model, so in a room with an offset they stood off the real room by it | worked out on the moved model, in the frame they are stored in |
 
 The offset has no height part, so the floor, the true floor shift and the scan's own floor are unchanged by the move.
 Tests: `CameraRoomModelTests` (a made-up room with an offset of 3 degrees, 30 cm and -10 cm), the model test in
