@@ -75,6 +75,23 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         case heightAboveFloorMeters, nearestSeatOrBedMeters, nearestWindowOrDoorMeters, nearestSupplyVentMeters, verdict, monitorNearPeople
     }
 
+    /// Review 5 of task 132, m2: two checks are the same when their saved fields are, so a check saved and read back
+    /// equals itself (`nearestSeatMeters` isn't saved).
+    public static func == (lhs: MonitorPlacementCheck, rhs: MonitorPlacementCheck) -> Bool {
+        lhs.heightAboveFloorMeters == rhs.heightAboveFloorMeters && lhs.nearestSeatOrBedMeters == rhs.nearestSeatOrBedMeters
+            && lhs.nearestWindowOrDoorMeters == rhs.nearestWindowOrDoorMeters && lhs.nearestSupplyVentMeters == rhs.nearestSupplyVentMeters
+            && lhs.verdict == rhs.verdict && lhs.monitorNearPeople == rhs.monitorNearPeople
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(heightAboveFloorMeters)
+        hasher.combine(nearestSeatOrBedMeters)
+        hasher.combine(nearestWindowOrDoorMeters)
+        hasher.combine(nearestSupplyVentMeters)
+        hasher.combine(verdict)
+        hasher.combine(monitorNearPeople)
+    }
+
     /// At least 1 m from a person: Aranet asks for it during calibration (Aranet help, "Calibration and its
     /// errors"); the UK Health and Safety Executive says over 50 cm. The stricter one.
     public static let minimumFromPeopleMeters = 1.0

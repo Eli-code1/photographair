@@ -586,6 +586,10 @@ final class MonitorPlacementRoomTests: XCTestCase {
         let read = try JSONDecoder().decode(MonitorPlacementCheck.self, from: Data(saved.utf8))
         XCTAssertFalse(read.monitorNearPeople)
         XCTAssertNil(read.nearestSeatMeters)
+        // Review 5, m2: saved and read back, the check equals itself and hashes the same.
+        XCTAssertEqual(read, washroom)
+        XCTAssertEqual(read.hashValue, washroom.hashValue)
+        XCTAssertEqual(Set([read, washroom]).count, 1)
         XCTAssertTrue(MonitorPlacementCheck.seatCategories.contains("toilet"))
         XCTAssertFalse(PlacementGeometry.seatCategories.contains("toilet"))
         let zones = MonitorPlacementZones(geometry: geometry, vents: [])
