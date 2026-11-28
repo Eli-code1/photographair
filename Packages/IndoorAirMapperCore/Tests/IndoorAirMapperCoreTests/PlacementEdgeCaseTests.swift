@@ -368,4 +368,27 @@ final class PlacementEdgeCaseTests: XCTestCase {
         // Per vent and spot: one straight test of the 64 walls, and on average fewer than 8 tries round.
         XCTAssertLessThan(work.airWayTests, work.spots * hvac.count * 64 * 9)
     }
+
+    /// Review 2 of task 143, M2: a door in an outer wall leads out of the room, so the way never leaves through one
+    /// door and comes back through another. An L-shaped room with a door in each wall at its inner corner measures as
+    /// the same room without them.
+    func testTheWayNeverLeavesTheRoomThroughAnOuterDoor() throws {
+        let corners: [SIMD2<Float>] = [SIMD2(0, 0), SIMD2(6, 0), SIMD2(6, 3), SIMD2(3, 3), SIMD2(3, 6), SIMD2(0, 6)]
+        let walls = try corners.indices.map { try wall(corners[$0], corners[($0 + 1) % corners.count]) }
+        func door(_ a: SIMD2<Float>, _ b: SIMD2<Float>, open: Bool) throws -> RoomSurface {
+            let shape = try wall(a, b, height: 2.0)
+            return RoomSurface(kind: .door, transform: shape.transform, dimensions: shape.dimensions, doorIsOpen: open)
+        }
+        let vent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(5.99, 2.2, 2.5), surfaceNormal: SIMD3(-1, 0, 0))
+        let spot = SIMD3<Float>(1.0, 1.2, 5.5)
+        func measured(_ extra: [RoomSurface]) throws -> PlacementPrincipleCheck {
+            let geometry = RoomGeometry(source: .fixture, surfaces: walls + extra, capturedAt: date)
+            return try check(standSpot(spot), in: try room(geometry, hvac: [vent]), .towardReturn)
+        }
+        let plain = try XCTUnwrap(try measured([]).measuredMeters)
+        for open in [true, false] {
+            let doors = try measured([door(SIMD2(3.2, 3), SIMD2(4.1, 3), open: open), door(SIMD2(3, 3.2), SIMD2(3, 4.1), open: open)])
+            XCTAssertEqual(try XCTUnwrap(doors.measuredMeters, doors.sentence), plain, accuracy: 0.01, "doors open: \(open): \(doors.sentence)")
+        }
+    }
 }
