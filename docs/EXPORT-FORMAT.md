@@ -93,6 +93,7 @@ IndoorAirMapper-<ProjectName>/
         ├── scan-alignment.json         (when the scan was checked)
         ├── world-map.arworldmap        (when the scan saved ARKit's map of the room)
         ├── world-map.json              (with world-map.arworldmap)
+        ├── level-points.json           (when the scan measured level surfaces)
         ├── photos/                     (when photos were taken)
         └── training/                   (only when training data capture was turned on)
 ```
@@ -738,6 +739,38 @@ The second verdict is never better than the first. A verdict that was not aligne
 | `"insufficientData"` | The scan was judged by an older rule, and its numbers cannot say whether it passes the current one. Nothing speaks against it, and nothing proves it. |
 
 Trust `alignmentVerdictByCurrentRule`, not `alignmentVerdict`. Example: a room with `alignmentVerdict` `"aligned"`, `alignmentRuleVersion` 1, `alignmentVerdictByCurrentRule` `"suspect"`, and `alignmentCurrentRuleVersion` 2 was accepted when it was scanned and would not be accepted today. Treat it like a suspect room.
+
+### `level-points.json`
+
+Task 129 (F1 of the AR testing plan). Points the iPad measured on level surfaces of the room: tables, desks, counters,
+sills, seats and shelves from 0.3 to 1.6 m above the floor. They come from ARKit's mesh of the room (its scene
+reconstruction from the LiDAR), not from RoomPlan's boxes, so a reader can check whether a furniture box of
+`room-geometry.json` sits where the real top is. The app itself doesn't read the file.
+
+```
+{"version":1,"savedAt":"2026-11-28T15:04:05Z","points":[[1.235,-0.45,2.1],[1.255,-0.45,2.1]]}
+```
+
+| Key | Meaning |
+|---|---|
+| `version` | `1`. |
+| `savedAt` | When the points were saved. |
+| `points` | `[x, y, z]` in meters to the millimeter, in the same frame as `room-geometry.json` (`y` is up). |
+
+How the points are taken: every face of the mesh that points up within 10 degrees is filled with the middles of the
+2 cm cells of the floor plan (x and z on multiples of 2 cm, plus 1 cm) that lie inside it, at the face's height there;
+a face too small for one gives its own middle. Only points 0.3 to 1.6 m above the floor of `room-geometry.json` are
+kept. A cell keeps one point per surface: two points of one cell less than 2 cm apart in height count as one, while a
+shelf over a desk keeps both. A room with more than 25,000 points at 2 cm is filled at 3 cm instead (then 4, 5, 6, 8 or
+10 cm), so the file stays under about 600 kB; the spacing of the points shows which grid was used. A typical room with
+a few square meters of tops has 10,000 to 20,000 points, 200 to 400 kB.
+
+When: right after the scan is saved, and again when the camera screen of the scan closes, if the iPad's place in the
+room was held and the newer points are at least as many. RoomPlan makes no mesh while it scans, so at the end of the
+scan the mesh holds only what the camera saw in the seconds after it; the second take, after the person looked around
+on the Room Scanned screen, is the fuller one. A later visit of the room never writes the file. Missing in rooms
+scanned before task 129, and when the iPad had no mesh (an iPad without LiDAR) or saw no level surface. A new scan of
+the room replaces it.
 
 ### `room.usdz`, `captured-room.json`, `captured-room-data.json`
 

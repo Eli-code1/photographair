@@ -181,6 +181,10 @@ enum ExportReadme {
               world-map.json      The mapping status of that map (mapped, extending, limited,
                                   notAvailable), its size, and its number of anchors. limited
                                   and notAvailable: the room may not be found again.
+              level-points.json   Points the iPad measured on level surfaces 0.3 to 1.6 m above the
+                                  floor (tables, desks, counters, sills), about one every 2 cm, in
+                                  the same numbers as room-geometry.json. Only in newer scans, and
+                                  only when the iPad made a mesh of the room.
               photos/             Reference photographs. annotations.json refers to them by path, for
                                   example photos/001.heic. A photo marked to stay on the iPad is
                                   left out, and nothing in the export mentions it.

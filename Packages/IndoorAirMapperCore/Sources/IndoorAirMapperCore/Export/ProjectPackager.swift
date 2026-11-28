@@ -26,8 +26,11 @@ struct ProjectPackager: Sendable {
     /// not part of the scientific record. scan-alignment.json is part of it: it says whether the
     /// positions of a room can be trusted to line up with its room model. The world map and its
     /// record are part of it since task 53: positions placed on a later visit were put into the
-    /// frame of the scan with that map.
-    private static let copiedArtifacts: [RoomArtifact] = [.usdz, .capturedRoom, .capturedRoomData, .scanAlignment, .worldMap, .worldMapRecord]
+    /// frame of the scan with that map. The measured points of level surfaces since task 129: with them a reader can
+    /// tell whether a furniture box of room-geometry.json sits where the iPad measured the real top.
+    private static let copiedArtifacts: [RoomArtifact] = [
+        .usdz, .capturedRoom, .capturedRoomData, .scanAlignment, .worldMap, .worldMapRecord, .levelPoints,
+    ]
     private static let skippedRoomReason = "The project lists this room, but its room.json is missing or could not be read, so it was left out of this export."
 
     func stage(projectID: UUID, into directory: URL) async throws -> PackagedProject {

@@ -293,3 +293,41 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertTrue(more.hasPrefix("scan level points saved count=600 "), more)
     }
 }
+
+/// Task 129: level-points.json goes in the export as the iPad saved it.
+final class ExportLevelPointsTests: ExportServiceTestCase {
+    func testARoomWithLevelPointsExportsThemAsSaved() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeSyntheticProject(store)
+        let file = LevelPointsFile(savedAt: Date(timeIntervalSince1970: 1_795_000_000), points: [SIMD3(0.51, -0.45, 1.23), SIMD3(0.53, -0.45, 1.23)])
+        let bytes = try await LevelPointsFiles.save(file, store: store, projectID: project.id, roomID: room.id)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertEqual(try entry(result, "rooms/room-214/level-points.json"), file.encoded())
+        let rooms = try XCTUnwrap(try jsonObject(result, "manifest.json")["rooms"] as? [[String: Any]])
+        let files = try XCTUnwrap(rooms.first?["files"] as? [[String: Any]])
+        XCTAssertTrue(files.contains { $0["path"] as? String == "level-points.json" && $0["bytes"] as? Int == bytes })
+        XCTAssertTrue(result.report.passed, "\(result.report.checks.filter { !$0.passed })")
+    }
+
+    func testARoomWithoutLevelPointsExportsAsBefore() async throws {
+        let store = makeStore()
+        let (project, _) = try await makeSyntheticProject(store)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        let rooms = try XCTUnwrap(try jsonObject(result, "manifest.json")["rooms"] as? [[String: Any]])
+        let files = try XCTUnwrap(rooms.first?["files"] as? [[String: Any]])
+        XCTAssertFalse(files.contains { $0["path"] as? String == "level-points.json" })
+        XCTAssertTrue(result.report.passed)
+    }
+
+    func testTheReadmeNamesTheFile() {
+        let readme = ExportReadme.text(projectName: "P", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(readme.contains("level-points.json"))
+        for line in readme.split(separator: "\n") {
+            XCTAssertLessThanOrEqual(line.count, ExportReadme.lineWidth, String(line))
+        }
+    }
+}

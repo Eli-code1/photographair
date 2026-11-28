@@ -1159,6 +1159,15 @@ measured on an iPad: how soon iPadOS restarts a camera it stopped for a moment s
 run of a session; if a camera ever restarts within 0.25 s of stopping, such a moment would be missed
 (DEVICE-TEST-CHECKLIST).
 
+Task 129: the measured points of level surfaces (`level-points.json`, docs/EXPORT-FORMAT.md) are copied out of the
+mesh anchors of `currentFrameWhileRunning` on the main actor, at two moments: right after the scan is saved (after the
+capture view was let go and the annotation configuration ran again) and when the camera screen of the scan's session
+closes, before the session ends (`LevelPointsRecorder`). The points are worked out and written in the background; the
+session is never run, paused or changed for them. Only the session of the scan, with its place held, writes them;
+a come back never does. RoomPlan's own configuration has no mesh (task 10: no mesh anchors until the annotation
+configuration runs), so the first take holds only the seconds after the capture. These points are for offline checks
+of the furniture boxes. They never feed a check of the scan or of the position (rule 8b).
+
 ## What to show the user
 
 One rule for every message of the app (task 39): a message looks like a warning (a color, a
