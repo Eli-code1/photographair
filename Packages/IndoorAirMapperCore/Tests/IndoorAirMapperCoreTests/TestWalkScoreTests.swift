@@ -133,7 +133,7 @@ final class TestWalkScoreTests: XCTestCase {
             .map { $0.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) } }
         let walkColumn = try XCTUnwrap(header.firstIndex(of: "Test walk"))
         let said = try XCTUnwrap(header.firstIndex(of: "Eli said"))
-        let corner = try XCTUnwrap(header.firstIndex(of: "RoomPlan's box off by"))
+        let corner = try XCTUnwrap(header.firstIndex(of: "Mark to box"))
         XCTAssertEqual(rows.map { $0[walkColumn] }, ["visit 1", "visit none", "off"])
         XCTAssertEqual(rows.map { $0[said] }, ["Partly Off, Jumpy", "not logged", "not logged"])
         XCTAssertEqual(rows[0][corner], "12.0 cm")
@@ -228,7 +228,7 @@ final class TestWalkScoreTests: XCTestCase {
         var rooms = VisitRoomNames()
         let card = VisitReportCard.markdown(title: "Build 103", visits: build, previous: nil, rooms: &rooms)
         XCTAssertTrue(card.contains("How far the marked corners spread"), card)
-        XCTAssertTrue(card.contains("Room A: 6.0 cm"), card)
+        XCTAssertTrue(card.contains("Room A: 6.0 cm over 2 walk visits"), card)
         XCTAssertFalse(card.contains("CCCC3333"), "the box id only pairs the corners")
         // Corner 1 is never paired with corner 2: each lies still, so no spread, however far apart they are.
         let still = visits([cornerLog(room: roomA, (1.0, 2.0), (1.5, 2.0)), cornerLog(room: roomA, (1.0, 2.0), (1.5, 2.0))])
@@ -274,5 +274,29 @@ final class TestWalkScoreTests: XCTestCase {
         XCTAssertTrue(card.contains("still count in Room found, the check and the ghost numbers"), card)
         XCTAssertTrue(card.contains("Walk and ordinary visits are pooled on every line but the time with no way shown"), card)
         XCTAssertTrue(card.contains("- Corner marks spread: "), card)
+    }
+
+    func testTheTwoCentimetreEdge() {
+        // Review 2, M1: marks that lie together before, and 1.5 cm or 2.5 cm apart now, in two rooms.
+        func build(_ apart: Double) -> [VisitScore] {
+            visits([roomA, roomB].flatMap { room in
+                [cornerLog(room: room, (1.0, 2.0), (1.5, 2.0)), cornerLog(room: room, (1.0 + apart, 2.0), (1.5, 2.0))]
+            })
+        }
+        let before = build(0)
+        XCTAssertEqual(VisitReportCard.compareCornerSpread(now: build(0.015), before: before).verdict, .same)
+        XCTAssertEqual(VisitReportCard.compareCornerSpread(now: build(0.025), before: before).verdict, .worse)
+    }
+
+    func testTheSpreadIsComparedOnlyOverTheSameNumberOfWalkVisits() {
+        // Review 2, M2: more visits give a spread more chances to grow, so a room is compared only on equal counts.
+        let before = visits([roomA, roomA, roomB, roomB].map { cornerLog(room: $0, (1.0, 2.0), (1.5, 2.0)) })
+        let now = visits([cornerLog(room: roomA, (1.0, 2.0), (1.5, 2.0)), cornerLog(room: roomA, (1.1, 2.0), (1.5, 2.0)),
+                          cornerLog(room: roomA, (1.0, 2.0), (1.5, 2.0)),
+                          cornerLog(room: roomB, (1.0, 2.0), (1.5, 2.0)), cornerLog(room: roomB, (1.1, 2.0), (1.5, 2.0))])
+        let comparison = VisitReportCard.compareCornerSpread(now: now, before: before)
+        XCTAssertEqual(comparison.verdict, .cannotTell, "Room B alone is worse; Room A's counts differ")
+        XCTAssertTrue(comparison.line.contains("the counts of walk visits differ (3 and 2)"), comparison.line)
+        XCTAssertEqual(VisitReportCard.cornerSpreadVisits(now)["AAAA1111"], 3)
     }
 }
