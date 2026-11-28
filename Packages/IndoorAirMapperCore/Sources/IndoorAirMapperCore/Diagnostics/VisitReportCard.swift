@@ -116,7 +116,7 @@ public enum VisitReportCard {
         var lines: [String] = ["## \(title)", ""]
         let comeBacks = visits.filter { $0.kind == .comeBack }.count
         let cutOff = visits.filter { !$0.isComplete }.count
-        lines.append("\(visits.count) visits, \(comeBacks) of them come backs, \(cutOff) cut off before they closed.")
+        lines.append("\(count(visits.count, "visit")), \(comeBacks) of them come backs, \(cutOff) cut off before they closed.")
         lines += notes
         lines.append("")
 
@@ -176,6 +176,11 @@ public enum VisitReportCard {
     // MARK: - Cells
 
     static let notLogged = "not logged"
+
+    /// "1 visit", "2 visits".
+    public static func count(_ number: Int, _ thing: String) -> String {
+        "\(number) \(thing)" + (number == 1 ? "" : "s")
+    }
 
     static func number(_ value: Double, digits: Int) -> String {
         String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value)

@@ -75,8 +75,8 @@ final class VisitScoreLogsTests: XCTestCase {
             let leftOut = files.count - fresh.count
             seen.formUnion(fresh.map(\.lastPathComponent))
             let visits = try visits(of: fresh)
-            var notes = ["\(fresh.count) logs read."]
-            if leftOut > 0 { notes.append("\(leftOut) logs left out: an earlier build's card already read them.") }
+            var notes = ["\(VisitReportCard.count(fresh.count, "log")) read."]
+            if leftOut > 0 { notes.append("\(VisitReportCard.count(leftOut, "log")) left out, since an earlier build's card already read it.") }
             cards.append(VisitReportCard.markdown(title: "Logs in \(build.name)", visits: visits, previous: previous, rooms: &rooms, notes: notes))
             // A build with no visits leaves the next one compared with the last build that had some.
             if !visits.isEmpty { previous = visits }
