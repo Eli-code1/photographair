@@ -55,6 +55,9 @@ struct PlacementLabeledVent: Sendable {
     let position: SIMD3<Float>
     /// Only the direction the user chose. A direction inferred from the discharge pattern is not a measurement.
     let measuredDirection: SIMD3<Float>?
+    /// Task 143 (store audit pass 12): every throw the user chose: `measuredDirection`, and its opposite too for a vent
+    /// set to blow to two sides. Empty when no direction was chosen.
+    var measuredDirections: [SIMD3<Float>] = []
     /// Directions the user gave, either as a direction or as a downward or four-way discharge pattern. Empty when
     /// neither was given, so the air stream is not known.
     let knownDischargeDirections: [SIMD3<Float>]
@@ -74,6 +77,9 @@ struct PlacementGeometry: Sendable {
     let wallOutline: AirflowWallOutline
     let floorAreaSquareMeters: Double?
     let wallCorners: [[SIMD3<Float>]]
+    /// The walls' feet seen from above, cut at doors, openings and open windows, without low walls: what the way air
+    /// goes must go round (`PlacementAirWay`).
+    let wallFeet: [PlacementWallFoot]
     let openings: [PlacementLabeledOpening]
     let objects: [PlacementLabeledObject]
     let vents: [PlacementLabeledVent]
@@ -109,6 +115,8 @@ struct PlacementGeometry: Sendable {
             }
         }
         self.openings = openings
+        let outline = wallOutline
+        wallFeet = PlacementWallFoot.airWalls(wallCorners: wallCorners, openings: openings, floorY: floorY, isInside: { outline.isWalledIn($0) })
         objects = geometry.objects.enumerated().map { PlacementLabeledObject(label: "F\($0.offset + 1)", object: $0.element) }
         vents = annotations.hvac
             .filter { $0.userConfirmed && SpatialMath.isFinite($0.transform.position) }
@@ -127,6 +135,7 @@ struct PlacementGeometry: Sendable {
                 )
                 labeled.directionIsAssumed = mayBeSupply && VentDischargeDirections.directions(for: asSupply).isEmpty && !fromPattern
                 labeled.assumedThrowIsDown = AirflowVents.unit(vent.surfaceNormal?.simd) == nil
+                labeled.measuredDirections = chosen.map { vent.blowsBothWays == true ? [$0, -$0] : [$0] } ?? []
                 return labeled
             }
         let placed = annotations.samplers.filter { SpatialMath.isFinite($0.transform.position) }
@@ -185,7 +194,9 @@ struct PlacementGeometry: Sendable {
 
     /// Whether the straight segment from a supply to a spot passes through a wall, door, window, or piece of
     /// furniture. Crossings within a few centimeters of either end are the vent's own mounting surface or the
-    /// surface the spot sits on, not an obstruction.
+    /// surface the spot sits on, not an obstruction. Task 143 (store audit pass 12): nor is a piece of furniture
+    /// that holds the vent itself (a register set into a cabinet's toe kick or a window seat): its air leaves that box,
+    /// as the airflow picture has it (`AirflowSpace.isHiddenByClosedBody`).
     func lineFromSupply(_ supply: SIMD3<Float>, to point: SIMD3<Float>, supportingObjectID: UUID?) -> PlacementLineOfSight {
         let length = simd_distance(supply, point)
         guard length > 2 * Self.endTolerance else { return .clear }
@@ -198,7 +209,7 @@ struct PlacementGeometry: Sendable {
         for opening in openings where SpatialMath.segmentIntersection(from: start, to: end, rectangleCorners: opening.corners) != nil {
             return .blocked(by: opening.label)
         }
-        for labeled in objects where labeled.object.id != supportingObjectID {
+        for labeled in objects where labeled.object.id != supportingObjectID && !Self.holds(labeled, supply) {
             if PlacementObjectGeometry.segmentEntersBox(from: start, to: end, object: labeled) {
                 return .blocked(by: labeled.label)
             }
@@ -207,6 +218,12 @@ struct PlacementGeometry: Sendable {
     }
 
     private static let endTolerance: Float = 0.03
+
+    /// The vent lies inside the object's box, or within `AirflowConstants.ventInsideObjectToleranceMeters` of it.
+    private static func holds(_ labeled: PlacementLabeledObject, _ vent: SIMD3<Float>) -> Bool {
+        guard let local = labeled.local(vent) else { return false }
+        return all(simd_abs(local) .<= labeled.halfSize + AirflowConstants.ventInsideObjectToleranceMeters)
+    }
 }
 
 /// Object boxes in their own frame. RoomPlan objects stand upright (rotated about world Y only), so their top face

@@ -14,6 +14,10 @@ import simd
 public enum SensorSpotGuideConstants {
     /// The floor plan's cells.
     public static let cellMeters: Float = 0.1
+    /// Fix round 2 of task 135: the floor plan's cells per axis at most (200 m at 10 cm) and in all (a floor of 100 by
+    /// 100 m), far past any room RoomPlan scans.
+    public static let maximumCellsPerAxis = 2_000
+    public static let maximumCells = 1_000_000
     /// About half a person's width: the way keeps this far from a wall, and still fits through a 0.7 m door.
     public static let wallClearanceMeters: Float = 0.2
     /// The way keeps this far from furniture: half a person's width (the guide's design, medium).
@@ -229,9 +233,16 @@ public struct SensorSpotGuide: Sendable {
             }
         }
         let cell = SensorSpotGuideConstants.cellMeters
+        // Fix round 2 of task 135 (from task 143's store audit, pass 12): a room saved with a size no room has (a
+        // corrupt file) gets no floor plan, so the arrow and the pin lead in a straight line, rather than an endless
+        // grid or a crash.
+        let spans = ((high - low) / cell).rounded(.up)
+        guard low.x.isFinite, low.y.isFinite, high.x.isFinite, high.y.isFinite, spans.x.isFinite, spans.y.isFinite,
+              spans.max() <= Float(SensorSpotGuideConstants.maximumCellsPerAxis),
+              (spans.x + 2) * (spans.y + 2) <= Float(SensorSpotGuideConstants.maximumCells) else { return nil }
         origin = low - SIMD2(repeating: cell)
-        columns = max(1, Int(((high.x - low.x) / cell).rounded(.up)) + 2)
-        rows = max(1, Int(((high.y - low.y) / cell).rounded(.up)) + 2)
+        columns = max(1, Int(spans.x) + 2)
+        rows = max(1, Int(spans.y) + 2)
 
         let obstacles = Self.footprints(in: geometry, floorY: floorY)
         otherFootprints = Self.footprints(in: geometry, floorY: floorY, except: targetObjectID)

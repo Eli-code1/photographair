@@ -99,6 +99,13 @@ struct PlacementFootprint: Sendable {
         return simd_length(maximum - minimum) / 2
     }
 
+    /// Task 143 (store audit pass 12): a saved room or top with a size no room has (a corrupt file) must not hang the
+    /// advice or fill the memory. An axis longer than this many steps gets no grid (a kilometre of floor at 0.5 m, 500 m
+    /// of top at 0.25 m), and an outline whose grid would hold more points than `maximumGridPoints` gets none (a floor
+    /// of 100 by 100 m at 0.5 m). Both are far past any room RoomPlan scans.
+    static let maximumStepsPerAxis = 2_000
+    static let maximumGridPoints = 40_000
+
     /// Grid points inside the outline. Each polygon's grid is aligned with its first edge, so a rotated floor
     /// rectangle gets rows parallel to its sides, and centered so the margin is equal on both sides.
     func gridPoints(spacing: Float) -> [SIMD2<Float>] {
@@ -114,8 +121,14 @@ struct PlacementFootprint: Sendable {
             let us = polygon.map { simd_dot($0 - origin, uAxis) }
             let vs = polygon.map { simd_dot($0 - origin, vAxis) }
             guard let uMin = us.min(), let uMax = us.max(), let vMin = vs.min(), let vMax = vs.max() else { continue }
-            for u in Self.centeredSteps(from: uMin, to: uMax, spacing: spacing) {
-                for v in Self.centeredSteps(from: vMin, to: vMax, spacing: spacing) {
+            let uSteps = Self.centeredSteps(from: uMin, to: uMax, spacing: spacing)
+            let vSteps = Self.centeredSteps(from: vMin, to: vMax, spacing: spacing)
+            guard uSteps.count * vSteps.count <= Self.maximumGridPoints else {
+                AppLog.app.error("Placement grid skipped: \(uSteps.count * vSteps.count, privacy: .public) points exceeds the limit")
+                continue
+            }
+            for u in uSteps {
+                for v in vSteps {
                     let point = origin + u * uAxis + v * vAxis
                     if Self.contains(point, polygon: polygon) { points.append(point) }
                 }
@@ -124,10 +137,14 @@ struct PlacementFootprint: Sendable {
         return points
     }
 
+    /// Evenly spaced steps from `lower` to `upper`, centered. Empty when the span is not a finite number of at most
+    /// `maximumStepsPerAxis` steps.
     static func centeredSteps(from lower: Float, to upper: Float, spacing: Float) -> [Float] {
         let span = upper - lower
-        guard span >= 0, spacing > 0 else { return [] }
-        let count = Int((span / spacing).rounded(.down)) + 1
+        guard span.isFinite, span >= 0, spacing.isFinite, spacing > 0 else { return [] }
+        let steps = (span / spacing).rounded(.down)
+        guard steps.isFinite, steps < Float(maximumStepsPerAxis) else { return [] }
+        let count = Int(steps) + 1
         let start = lower + (span - Float(count - 1) * spacing) / 2
         return (0..<count).map { start + Float($0) * spacing }
     }

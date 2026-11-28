@@ -52,7 +52,12 @@ The sampler should not stand in the air stream coming out of a supply vent.
 - Not suggested: closer than 1.0 m to a supply vent.
 - Preferred: 2.0 m or more from every supply vent. Between 1.0 and 2.0 m counts as a weakness.
 - Extra: when a vent's discharge direction is known and points at the spot (within 30
-  degrees) with nothing in between, the spot counts as in the stream up to 3.0 m.
+  degrees) with nothing in between, the spot counts as in the stream up to 3.0 m. A vent that
+  blows to two sides has both throws, and a piece of furniture the vent is set into (a toe
+  kick register, a window seat) is not "in between" (task 143).
+- Task 143: with a wall between the supply and the spot, the distance is the way round the
+  wall's end ("Supply 1 (around a wall)"), and a supply the walls close off from the spot's part
+  of the room sends it no air. See "Walls between a vent and the spot" below.
 - Sure: high for the idea. Medium for the distances.
 
 ### 3. Toward where the air leaves the room (version 6: the strongest reason)
@@ -73,6 +78,9 @@ supply, where it enters. Since version 6 this is the reason that counts most in 
 - The mark in "Why here?" stays plain: "fits" on the return side from 1.0 m, "weak" when
   closer, on the supply side, or from 4.0 m, where its share has fallen to half (task 50).
 - When the room has several returns or exhausts, the nearest counts.
+- Task 143: with a wall between, the distance is the way round the wall's end, and the text
+  says "around a wall". When the walls close the spot off from every return and exhaust, the
+  spot gets the far share (a quarter), marked weak.
 - When the room has no marked return or exhaust: this principle is left out, and the text
   says so.
 - None of this removes a spot. Closer than 0.5 m to a grille is a weakness, not a rejection.
@@ -137,6 +145,10 @@ to the nearest person.
 - Why: the cartridge or filter is changed by hand, and the device must not fall.
 - The spot must be a level surface where the device's footprint fits, or a floor spot with
   room for a stand (a circle of 0.6 m diameter for the tripod's feet).
+- Task 143: the footprint fits at the suggested facing too (principle 11), and the device's
+  middle stands on the spot: the intake is moved by its own offset from the middle of the
+  device (an AerosolSense's head is 7 cm behind the middle of its box), so the drawn ghost and
+  the placed sampler stand fully on the top.
 - The intake is not suggested above 1.8 m (not reachable).
 - Power outlets are not in the scan, so the app cannot check them. The text reminds the user.
 - Sure: high.
@@ -174,6 +186,12 @@ not from the lab's manual.
 - "Toward the people" holds while the front is within 90 degrees of the direction to them.
   If no such facing meets the other rules, that rule is given up first, and the text says
   which rule was given up.
+- On a top (task 143): only facings where the device sits fully on the top, 2 cm in from every
+  edge, are suggested; the four facings square with the top's sides are tried with the steps,
+  the smaller turn first. When no facing on the top meets the other rules, the one that fits is
+  still given ("Set it so it sits fully on the top."), never none.
+- A vent whose type is not set counts as a supply here too (as in principle 2), and a supply
+  with a wall between does not turn the facing (task 143).
 - AerosolSense (the air goes in at the top): the direction does not change what is sampled.
   The facing puts the side a person works at toward the free floor (0.5 m free), so it can
   be reached. The text says so.
@@ -242,6 +260,40 @@ not from the lab's manual.
    version 6) and central (principle 10). When rules were relaxed, a spot that breaks fewer of
    them comes before one that breaks more, whatever their ranking (task 96, audit PLACE-5), so a
    spot in a doorway or right by a supply never wins on other points over one that keeps the rule.
+
+## Walls between a vent and the spot (task 143)
+
+Air goes round furniture (the airflow picture since task 68), so only walls change the way air
+takes from a vent to a spot. Seen from above, a wall between them sends the way round the wall's
+end: through a point 15 cm past each end of each wall piece, inside the walls and 10 cm from every
+wall, the shortest way. The height between the vent and the intake is added at the end. Past 64
+wall pieces (no scan has that many) the straight distance is used. Supply distances (principle 2),
+return distances (principle 3), the supply side, and the facts for the on-device model use this
+way; the stream test of principle 2 stays a straight line that walls, doors, windows and furniture
+block, and the facing ignores a supply with a wall between.
+
+Review 1 of task 143:
+- A door (open or closed, since doors get opened, as in principle 5), an opening, and a window
+  marked open are gaps in the wall they lie in (their middle within 20 cm of the wall's line, as
+  the CO2 guide's route has it), so the way goes through a doorway or an archway. Review 2: only
+  where the room lies on both sides of the wall (15 cm out each way), so a door in an outer wall
+  never lets the way leave the room and come back through another.
+- A wall lower than 1.5 m (a kitchen bar wall, a stair wall) leaves the air free above it and is
+  no wall here.
+- Walls within 30 cm of the vent are its own: the way starts 15 cm in front of each of them, on the
+  room's side (for a partition, the vent's own side). So a vent saved a little behind its wall
+  still reaches the room, and a vent on one face of a partition goes round it to the other side.
+- A gap narrower than about 25 cm at a wall's end (the end's point must be 10 cm from every wall)
+  counts as closed. This keeps the way from slipping through a corner where two scanned walls
+  don't quite meet.
+
+## Rooms saved with sizes no room has (task 143)
+
+A corrupt file can hold a room or a top kilometres across. The advice and the airflow picture
+then stay bounded: a grid axis of more than 2,000 steps, or a grid of more than 40,000 points,
+gets no spots (a floor of 100 by 100 m at 0.5 m still does); the middle of the floor and the
+direction arrows use at most 200 steps per side, spread wider; numbers too large to be cells or
+pathway counts are limited first. Such a room gets few or no suggestions, never a hang.
 
 ## What the user sees
 

@@ -198,6 +198,11 @@ extension AirflowConstants {
     static let gridResolutionRangeMeters: ClosedRange<Double> = 0.25...0.50
     /// Guards memory when geometry is huge or corrupt. One million cells covers a 60 x 60 x 17 m hall at 0.50 m.
     static let maximumGridCellCount = 1_000_000
+    /// Task 143 (store audit pass 12): the direction layer's arrows per axis at most (150 m at 0.75 m apart), and the
+    /// floor middle's grid steps per axis at most (50 m at 0.25 m). A room saved larger (a corrupt file) gets a coarser
+    /// grid instead of millions of steps.
+    static let maximumDirectionGridPerAxis = 200
+    static let maximumFloorMiddleStepsPerAxis = 200
     /// Taken off the number of cells along an axis before it is rounded up, in cells. It keeps an exact multiple
     /// (8 m at 0.5 m) from gaining a sliver cell through rounding.
     static let gridCellCountSlack: Float = 1e-3

@@ -17,10 +17,15 @@ cancels the big uploads the system still holds for it (a5fb7390), and Diagnostic
 
 Still open in code, all low: the AppLogs index row has no retry of its own; the Aranet4 V1 log read writes its command
 before notifications are confirmed on; closing the scan after Scan as New Room lands on the old room; one floor and one
-ceiling height per room in the vent rules; the pass 12 placement items; parts of pass 13 accessibility; a dataset
+ceiling height per room in the vent rules; parts of pass 13 accessibility; a dataset
 picture written as Scan Again starts can share a number. The lab redirect contract, the narrowed key role, signed
 device checks, provenance and the store listing stay with the owner and the lab. The full table is in the task 138
 report in the controller's ledger.
+
+Task 143 closed the pass 12 placement items: both throws of a two-way vent in the facts, a vent of unknown type kept out
+of the facing, walls between a vent and the spot (the way round them), a register set into its own cabinet, the device
+sitting fully on its top at the suggested facing, and grids bounded for rooms saved with sizes no room has
+(docs/PLACEMENT-GUIDANCE.md).
 
 ## Review handoff
 

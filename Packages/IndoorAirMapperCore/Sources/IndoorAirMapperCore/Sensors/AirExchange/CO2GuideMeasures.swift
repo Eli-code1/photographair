@@ -154,6 +154,19 @@ public enum GreenSupport {
         /// nothing was probed.
         public var overhangMeters: Float?
         public var share: Float { probed == 0 ? 0 : Float(supported) / Float(probed) }
+        /// Task 135: of the points not held, those whose ray met a level surface more than `supportMeters` over the
+        /// green (a thing on the top, a hand), and those whose ray met nothing level. The rest met something under it.
+        public var over = 0
+        public var missed = 0
+    }
+
+    /// Task 135, for the recorder: what each ray met, over (+) or under (-) its point in metres, or `none`, so a line
+    /// with little support says whether the green hangs off (far under), lies under something (over) or the rays met
+    /// nothing.
+    public static func heightsLine(points: [SIMD3<Float>], hits: [SIMD3<Float>?]) -> String {
+        zip(points, hits).map { point, hit in
+            hit.map { String(format: "%+.2f", locale: Locale(identifier: "en_US_POSIX"), $0.y - point.y) } ?? "none"
+        }.joined(separator: ",")
     }
 
     /// `hits` are the level surfaces each probe met (nil: none, or not level), in the order of `points`.
@@ -172,7 +185,9 @@ public enum GreenSupport {
         } else {
             overhang = loose.map { point in held.map { flat(point, $0) }.min() ?? 0 }.max() ?? 0
         }
-        return Result(probed: pairs.count, supported: held.count, overhangMeters: overhang)
+        let over = zip(points, hits).filter { point, hit in hit.map { $0.y - point.y > CO2GuideMeasureConstants.supportMeters + 1e-6 } ?? false }.count
+        return Result(probed: pairs.count, supported: held.count, overhangMeters: overhang, over: over,
+                      missed: zip(points, hits).filter { $0.1 == nil }.count)
     }
 }
 
@@ -186,12 +201,67 @@ public struct LevelPlane: Equatable, Sendable {
     /// ARKit's word for it (table, floor, seat, none), for the recorder only.
     public var kind: String
 
-    public init(center: SIMD3<Float>, alongX: SIMD3<Float>, width: Float, depth: Float, kind: String) {
+    /// Task 135, fix round 2 (F2): ARKit's anchor of this plane, so each plane is held by its own rectangle. Nil when
+    /// unknown.
+    public var anchorID: UUID?
+
+    public init(center: SIMD3<Float>, alongX: SIMD3<Float>, width: Float, depth: Float, kind: String, anchorID: UUID? = nil) {
+        self.anchorID = anchorID
         self.center = center
         self.alongX = alongX
         self.width = width
         self.depth = depth
         self.kind = kind
+    }
+
+    /// Task 135: seen from above, how far `place` (x and z) lies in from the rectangle's nearest edge, measured square
+    /// to it; negative outside.
+    public func inside(_ place: SIMD2<Float>) -> Float {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        let offset = SIMD3<Float>(place.x - center.x, 0, place.y - center.z)
+        return min(width / 2 - abs(simd_dot(offset, x)), depth / 2 - abs(simd_dot(offset, z)))
+    }
+
+    /// Fix round 1 of task 135: its four corners, seen from above, at its height.
+    public var corners: [SIMD3<Float>] {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        return [(-1, -1), (-1, 1), (1, -1), (1, 1)].map { a, b in center + Float(a) * width / 2 * x + Float(b) * depth / 2 * z }
+    }
+
+    /// Fix round 1 of task 135 (I2): `other` lies within this rectangle, its edges no more than `slackMeters` past this
+    /// one's and its height within `slackMeters`.
+    public func covers(_ other: LevelPlane, slackMeters: Float) -> Bool {
+        abs(other.center.y - center.y) <= slackMeters + 1e-5
+            && other.corners.allSatisfy { inside(SIMD2($0.x, $0.z)) >= -slackMeters - 1e-5 }
+    }
+
+    /// Fix round 2 of task 135 (F2): how far the edges of `other` lie from this one's, measured along this one's sides
+    /// (the farthest of the four), or the heights apart when that is more.
+    public func edgesMoved(to other: LevelPlane) -> Float {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        let alongX = other.corners.map { simd_dot($0 - center, x) }
+        let alongZ = other.corners.map { simd_dot($0 - center, z) }
+        guard let lowX = alongX.min(), let highX = alongX.max(), let lowZ = alongZ.min(), let highZ = alongZ.max() else { return .infinity }
+        return max(abs(lowX + width / 2), abs(highX - width / 2), abs(lowZ + depth / 2), abs(highZ - depth / 2), abs(other.center.y - center.y))
+    }
+
+    /// Fix round 2 of task 135 (F2): the share of the smaller of the two that lies over the other, seen from above
+    /// (from a 5 by 5 grid over it).
+    public func overlapShare(with other: LevelPlane) -> Float {
+        let (small, large) = width * depth <= other.width * other.depth ? (self, other) : (other, self)
+        let x = MonitorPlacementTarget.level(small.alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        var inside = 0
+        for a in 0..<5 {
+            for b in 0..<5 {
+                let point = small.center + (Float(a) - 2) / 5 * small.width * x + (Float(b) - 2) / 5 * small.depth * z
+                if large.holds(point) { inside += 1 }
+            }
+        }
+        return Float(inside) / 25
     }
 
     /// Over the plane's rectangle, seen from above.
