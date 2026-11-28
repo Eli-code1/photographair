@@ -179,7 +179,7 @@ final class CO2GuideModel {
     @ObservationIgnored private var ghostHold = SensorGhostHold()
     /// Task 127: the level hit the ghost stands on at the aim (the raw reading, as Place Here would store it), kept
     /// while it is held there after the cross left.
-    @ObservationIgnored private var ghostAimHit: SIMD3<Float>?
+    @ObservationIgnored private(set) var ghostAimHit: SIMD3<Float>?
     /// Task 127 (A2): what the visit measured, for the recorder only (`CO2GuideVisitMeasures`).
     @ObservationIgnored private(set) var measures = CO2GuideVisitMeasures()
     @ObservationIgnored private var lastCheckNumber: Int?
@@ -219,6 +219,38 @@ final class CO2GuideModel {
         guard placeHereTakes == .theTopUnderTheSpot, let spot = spotOnTheTop else { return nil }
         return spot + SIMD3(0, 0.3, 0)
     }
+    /// Review 2 of task 127, I1: which ray Place Here casts, and so how its hit is judged.
+    enum PlaceHereRay: Equatable {
+        /// The fresh raycast at the middle of the screen; with a ghost under the cross, judged by
+        /// `placeHereRay(afterTheCrossMet:)`.
+        case theCross
+        /// Straight down from the origin onto the top under the spot (`isUnderTheSpot`).
+        case downUnderTheSpot(SIMD3<Float>)
+        /// Straight down from the origin onto the surface under the held ghost (`isUnderTheGhost`).
+        case downUnderTheGhost(SIMD3<Float>)
+        /// The held ghost is off the screen: nothing is stored.
+        case nothing
+    }
+
+    var placeHereRay: PlaceHereRay {
+        switch placeHereTakes {
+        case .theAim: return .theCross
+        case .theTopUnderTheSpot: return placeHereOriginUnderTheSpot.map(PlaceHereRay.downUnderTheSpot) ?? .theCross
+        case .theSurfaceUnderTheGhost: return placeHereOriginUnderTheGhost.map(PlaceHereRay.downUnderTheGhost) ?? .nothing
+        case .nothing: return .nothing
+        }
+    }
+
+    /// Review 2 of task 127, I1: the tap's own hit with the ghost under the cross counts only when it is level, can take
+    /// the sensor, and is the ghost's surface by the hold's rule (the last look was up to a fifteenth of a second
+    /// earlier, and a bed's edge reads the floor the next look). Nil: store the hit; otherwise the ray under the ghost.
+    func placeHereRay(afterTheCrossMet hit: RaycastHit) -> PlaceHereRay? {
+        guard ghost != nil, ghostPlace == .atTheAim, let ghostAimHit, let target else { return nil }
+        let (_, look) = ghostLook(hit, target: target)
+        if SensorGhostHold.isOnTheSameSurface(look, as: ghostAimHit, patch: ghostHold.heldPatch) { return nil }
+        return .downUnderTheGhost(ghostAimHit + SIMD3(0, 0.3, 0))
+    }
+
     /// Task 127: the ray straight down onto the surface under the ghost, for Place Here while it is held where the aim
     /// was (the cross has just left that surface).
     var placeHereOriginUnderTheGhost: SIMD3<Float>? {
@@ -652,23 +684,9 @@ final class CO2GuideModel {
             if sensorStandsAtTheAim { sensorStandsAtTheAim = false }
             return
         }
-        let floorY = stripFloorY ?? geometry?.floorY
-        let levelHit = aimedHit.flatMap { hit -> RaycastHit? in
-            guard (hit.normal?.y ?? 0) > 0.9 else { return nil }
-            let judged = liveTops?.onItsBox(hit.position) ?? hit.position
-            return SensorGhost.aimCanTakeTheSensor(aimY: hit.position.y, floorY: floorY, targetIsOnTheFloor: target.isOnTheFloor,
-                                                   onDrawnGreen: SensorGhost.isOnDrawnGreen(judged, in: spots)) ? hit : nil
-        }
-        // Review 1 of task 127: which drawn patch the aim is on (one surface, I1), and whether it is the target's own
-        // green, which waits together with the spot (I2).
-        let judgedAim = levelHit.map { liveTops?.onItsBox($0.position) ?? $0.position }
-        let aimPatch = judgedAim.flatMap { point in spots.patches.firstIndex { $0.rectangles.contains { $0.contains(point) } } }
-        let onTheTargetsGreen = judgedAim.map { point in
-            aimPatch.map { $0 == target.patchIndex } ?? (target.isMarkedSpot && spots.fallback?.contains(point) == true)
-        } ?? false
+        let (levelHit, look) = ghostLook(aimedHit, target: target)
         let movesBefore = ghostHold.moves
-        ghostPlace = ghostHold.update(SensorGhostHold.Look(SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil),
-                                                           aim: levelHit?.position, patch: aimPatch, onTheTargetsGreen: onTheTargetsGreen), now: now)
+        ghostPlace = ghostHold.update(look, now: now)
         // Audit S7: the sensor at the aim says where it would go, so the aim marker steps back. Task 127: by the held
         // place, so the marker doesn't flicker either.
         let atTheAim = ghostPlace == .atTheAim
@@ -700,6 +718,26 @@ final class CO2GuideModel {
             ghost = Ghost(position: spotOnTheLiveTop(target), facing: facing, look: green ? .green : .grey)
         }
         logSensorHeights()
+    }
+
+    /// Task 127: one look's level hit that can take the sensor (`SensorGhost.aimCanTakeTheSensor`), and the look for
+    /// the hold: which drawn patch the aim is on (one surface, review 1 I1), and whether it is the target's own green,
+    /// which waits together with the spot (I2).
+    private func ghostLook(_ aimedHit: RaycastHit?, target: MonitorPlacementTarget) -> (RaycastHit?, SensorGhostHold.Look) {
+        let floorY = stripFloorY ?? geometry?.floorY
+        let levelHit = aimedHit.flatMap { hit -> RaycastHit? in
+            guard (hit.normal?.y ?? 0) > 0.9 else { return nil }
+            let judged = liveTops?.onItsBox(hit.position) ?? hit.position
+            return SensorGhost.aimCanTakeTheSensor(aimY: hit.position.y, floorY: floorY, targetIsOnTheFloor: target.isOnTheFloor,
+                                                   onDrawnGreen: SensorGhost.isOnDrawnGreen(judged, in: spots)) ? hit : nil
+        }
+        let judgedAim = levelHit.map { liveTops?.onItsBox($0.position) ?? $0.position }
+        let aimPatch = judgedAim.flatMap { point in spots.patches.firstIndex { $0.rectangles.contains { $0.contains(point) } } }
+        let onTheTargetsGreen = judgedAim.map { point in
+            aimPatch.map { $0 == target.patchIndex } ?? (target.isMarkedSpot && spots.fallback?.contains(point) == true)
+        } ?? false
+        return (levelHit, SensorGhostHold.Look(SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil),
+                                               aim: levelHit?.position, patch: aimPatch, onTheTargetsGreen: onTheTargetsGreen))
     }
 
     /// Task 122: the recorder says where the sensor's base stands, where the green is drawn and the live top they use,

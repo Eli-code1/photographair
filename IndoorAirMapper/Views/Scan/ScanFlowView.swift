@@ -52,7 +52,10 @@ struct ScanFlowView: View {
                 createdModel = ScanFlowModel(projectID: projectID, roomID: roomID, environment: environment)
             }
             if highlights == nil, let model {
-                highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline, store: environment.projectStore, projectID: projectID, roomID: { model.roomID })
+                highlights = ScanVentHighlights(
+                    sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline, store: environment.projectStore, projectID: projectID,
+                    roomID: { model.roomID }, captureEnd: { model.phase.outlineCaptureEnd }
+                )
             }
             await model?.prepare()
         }
