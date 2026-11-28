@@ -16,12 +16,12 @@
       {
         "image": "whatsnew-scan-first",
         "title": "Scan a room",
-        "text": "Tap Scan Room and walk round the room. Review in 3D then shows it with its walls, doors and windows."
+        "text": "Tap Scan Room and walk around the room. Review in 3D then shows it with its walls, doors and windows."
       },
       {
         "image": "whatsnew-co2-guided",
         "title": "See the room's fresh air",
-        "text": "Read an Aranet4 CO2 sensor over Bluetooth to see the room's air exchange."
+        "text": "Readings from the Aranet4 show how fast fresh air replaces the air in the room."
       },
       {
         "image": "whatsnew-check-pictures",

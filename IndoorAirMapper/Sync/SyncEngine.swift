@@ -133,6 +133,10 @@ struct SyncDeviceFacts: Sendable {
     /// Task 87: what this run did, per list and per kind of file.
     @ObservationIgnored private var report = SyncRunReport()
     @ObservationIgnored private var rowsRefusedInRun = 0
+    /// Review 1 of task 139, I1: the run the owed AppLogs rows are tried in, and the rows tried in it, so a row goes and
+    /// counts a refusal at most once per run.
+    @ObservationIgnored private var logRun = UUID()
+    @ObservationIgnored private var logRowsTriedInRun: Set<String> = []
     /// Task b101: this run's PUTs (`SyncRunPuts`): what waits, refused before any PUT of the run went.
     @ObservationIgnored private var puts: SyncRunPuts?
     /// Task b101: what the walk of the run did, kept by the walk even when it throws.
@@ -731,6 +735,7 @@ struct SyncDeviceFacts: Sendable {
         stoppedForBackground = false
         report = SyncRunReport()
         rowsRefusedInRun = 0
+        startLogRun()
         walkTally = WalkTally()
         var ending = SyncRunPuts.Ending.notReached
         var stopError: Error?
@@ -1206,17 +1211,6 @@ struct SyncDeviceFacts: Sendable {
         let files = SyncLogs.files(flightDirectory: flight, selftestDirectory: selftest, liveNames: live)
         var record = logRecordDirectory.map(LogSendRecord.load(fromDirectory:)) ?? LogSendRecord()
         record.keepOnly(names: Set(files.map(\.name)))
-        // Task 139 (store recheck, pass 02): the rows owed since an earlier run go first, once per run (the live part
-        // comes after the closed one in the same run).
-        if part != .live {
-            for owed in record.rowsOwed {
-                if let hold = holdNow(force: force) {
-                    AppLog.record("sync", "log rows held: \(hold.rawValue)")
-                    break
-                }
-                try await insertLogRow(client, owed, record: &record)
-            }
-        }
         // Task b85a: a file written to in a walked off time, with no cut in the record, goes not at all.
         let sends = SyncLogs.plan(files, record: record, deviceID: device.deviceID, endOfSession: endOfSession, part: part, offWindows: offState.logWindows)
         // Task b85a, fix round 1: no id of a room or project that stays on the iPad goes in a log line.
@@ -1261,22 +1255,52 @@ struct SyncDeviceFacts: Sendable {
             if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) }
             try await insertLogRow(client, owed, record: &record)
         }
+        // Task 139 (store recheck, pass 02): the rows owed since an earlier run. Review 1, M2: after the rooms (the live
+        // part, the end of the run, the end of a session), never in the closed part before them, and a row that gets no
+        // answer ends the owed rows for this run without stopping it, so a stuck row never holds back a room.
+        if part != .closed {
+            for owed in record.rowsOwed where !logRowsTriedInRun.contains(owed.filePath) {
+                if let hold = holdNow(force: force) {
+                    AppLog.record("sync", "log rows held: \(hold.rawValue)")
+                    break
+                }
+                do {
+                    try await insertLogRow(client, owed, record: &record)
+                } catch {
+                    AppLog.record("sync", "owed log rows wait for the next run: \(Self.describe(error))")
+                    break
+                }
+            }
+        }
         if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) }
         if !sends.isEmpty { AppLog.record("sync", "logs sent=\(sends.count)\(endOfSession ? " at the end of the session" : "")") }
     }
 
-    /// Task 139: one owed AppLogs row. It stays owed until the lab took it; a refusal counts toward letting it go
-    /// (`LogSendRecord.refusalsBeforeLettingGo`), and a run that stops keeps it for the next run. The record is written
-    /// after each answer, as the files' record is.
+    /// Review 1 of task 139, I1: a new run for the owed AppLogs rows.
+    private func startLogRun() {
+        logRun = UUID()
+        logRowsTriedInRun = []
+    }
+
+    /// Task 139: one owed AppLogs row, at most once per run. It stays owed until the lab took it (or answered that it
+    /// holds it). Review 1, I1: only a refusal about the row counts toward letting it go
+    /// (`LogSendRecord.countsAsRowRefusal`, once per run, over a day); an outage never does. An error that stops a run is
+    /// thrown, as `insert` throws it, and the row waits. The record is written after each answer, as the files' record is.
     private func insertLogRow(_ client: LabKeyClient, _ owed: LogSendRecord.OwedRow, record: inout LogSendRecord) async throws {
+        logRowsTriedInRun.insert(owed.filePath)
         defer { if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) } }
-        if try await insert(client, .appLogs, [owed.row(deviceID: device.deviceID)]) {
+        do {
+            let answer = try await client.insertRows(into: .appLogs, rows: [owed.row(deviceID: device.deviceID)])
+            report.record(.appLogs, .success(answer))
             record.rowWent(forPath: owed.filePath)
-            return
-        }
-        record.rowRefused(forPath: owed.filePath)
-        if !record.rowsOwed.contains(where: { $0.filePath == owed.filePath }) {
-            AppLog.record("sync", "log row let go after \(LogSendRecord.refusalsBeforeLettingGo) refusals file=\(owed.file)")
+        } catch {
+            report.record(.appLogs, .failure(error))
+            AppLog.record("sync", SyncRunReport.refusalLine(list: .appLogs, error: error))
+            if Self.stopsTheRun(error) { throw error }
+            rowsRefusedInRun += 1
+            if record.rowRefused(forPath: owed.filePath, error: error, at: Date(), run: logRun) {
+                AppLog.record("sync", "log row let go after \(LogSendRecord.refusalsBeforeLettingGo) refusals over a day file=\(owed.file)")
+            }
         }
     }
 
@@ -1287,6 +1311,7 @@ struct SyncDeviceFacts: Sendable {
         isRunning = true
         backgroundTime.runStarted()
         stoppedForBackground = false
+        startLogRun()
         workTask = Task {
             do {
                 // Task b101: a send of its own (`SyncRunPuts`): a refused log waits, and goes again once a

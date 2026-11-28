@@ -519,7 +519,7 @@ final class LabKeyClientTests: XCTestCase {
 }
 
 /// Task 88 (code audit SYNC-9): "duplicate", "already exists" or "unique" in a refusal means the row is there only for a
-/// list keyed by one of its own columns (Pictures, Devices, Uploads). For the append-only lists it is a refusal: a unique
+/// list keyed by one of its own columns (Pictures, Devices, Uploads, AppLogs). For the append-only lists it is a refusal: a unique
 /// index someone put on RoomVersions would otherwise swallow every later version, counted as sent.
 final class LabKeyDuplicateAnswerTests: XCTestCase {
     func testADuplicateCountsAsThereOnlyForAKeyedList() throws {

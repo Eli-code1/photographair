@@ -65,8 +65,12 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         public var warnings: Int
         public var appBuild: String
         public var sentAt: Date
-        /// How many runs the lab refused the row in.
+        /// How many runs the lab refused the row in, counting only refusals about the row (`countsAsRowRefusal`).
         public var refusals: Int
+        /// Review 1 of task 139, I1: when the first counted refusal came, and the run of the last, so a row is let go
+        /// only after refusals spread over `lettingGoAfter`, and a run counts once.
+        public var firstRefusedAt: Date?
+        public var lastRefusedRun: UUID?
 
         public init(file: String, filePath: String, startedAt: Date, bytes: Int64, warnings: Int, appBuild: String, sentAt: Date, refusals: Int = 0) {
             self.file = file
@@ -85,9 +89,18 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         }
     }
 
-    /// A row the lab refused this many times is let go, so one bad row never keeps every run refused. A run that stops
-    /// (no answer, the key not accepted) doesn't count.
+    /// A row the lab refused in this many runs, over at least `lettingGoAfter`, is let go, so one bad row never keeps
+    /// every run refused. Review 1 of task 139, I1: an outage never counts (`countsAsRowRefusal`).
     public static let refusalsBeforeLettingGo = 5
+    public static let lettingGoAfter: TimeInterval = 24 * 3600
+
+    /// Review 1 of task 139, I1: only an answer that says something about the row counts toward letting it go: a 4xx
+    /// other than 408 (timeout) and 429 (too many requests). A 5xx, a redirect, no answer or a key not accepted is the
+    /// lab or the line, and the row waits for it.
+    public static func countsAsRowRefusal(_ error: Error) -> Bool {
+        guard case LabKeyError.refused(let status, _) = error else { return false }
+        return (400..<500).contains(status) && status != 408 && status != 429
+    }
 
     public var files: [String: Entry]
     /// Nil in a record written before task 139.
@@ -114,14 +127,27 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         setOwed(rowsOwed.filter { $0.filePath != path })
     }
 
-    /// The lab refused the row in this run; the fifth refusal lets it go.
-    public mutating func rowRefused(forPath path: String) {
+    /// The lab didn't take the row in the run `run`. It counts only when the answer was about the row and only once per
+    /// run; the row is let go once `refusalsBeforeLettingGo` counted refusals span at least `lettingGoAfter`. True when
+    /// it was let go.
+    @discardableResult
+    public mutating func rowRefused(forPath path: String, error: Error, at now: Date, run: UUID) -> Bool {
+        guard Self.countsAsRowRefusal(error) else { return false }
+        var letGo = false
         setOwed(rowsOwed.compactMap { row in
-            guard row.filePath == path else { return row }
+            guard row.filePath == path, row.lastRefusedRun != run else { return row }
             var refused = row
             refused.refusals += 1
-            return refused.refusals >= Self.refusalsBeforeLettingGo ? nil : refused
+            refused.lastRefusedRun = run
+            let first = refused.firstRefusedAt ?? now
+            refused.firstRefusedAt = first
+            if refused.refusals >= Self.refusalsBeforeLettingGo, now.timeIntervalSince(first) >= Self.lettingGoAfter {
+                letGo = true
+                return nil
+            }
+            return refused
         })
+        return letGo
     }
 
     /// None owed reads as a record without the list, as one written before task 139.
