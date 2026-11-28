@@ -124,18 +124,38 @@ public enum VisitReportCard {
         return spreads
     }
 
-    /// The corners' spread compared between builds, lower is better, by the two room rule, with the tap tolerance as
-    /// each room's band.
-    public static func compareCornerSpread(now: [VisitScore], before: [VisitScore],
-                                           rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
-        compareRooms(name: "Corner marks spread", unit: "cm", lowerIsBetter: true,
-                     now: cornerSpreads(now).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
-                     before: cornerSpreads(before).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
-                     rooms: names, what: "build", fixedBand: cornerTapToleranceCentimeters)
+    /// Per room, the walk visits that marked a corner on a box (not closed early): what a room's spread is over.
+    public static func cornerSpreadVisits(_ visits: [VisitScore]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for visit in visits {
+            guard let room = visit.roomID, let walk = visit.walk, !walk.closedEarly,
+                  walk.corners.contains(where: { $0.box != nil }) else { continue }
+            counts[room, default: 0] += 1
+        }
+        return counts
     }
 
-    /// The larger corner to box distance of a walk visit, in cm: how far RoomPlan's box sits from the real top. Shown,
-    /// never compared (the plan, section 5).
+    /// The corners' spread compared between builds, lower is better, by the two room rule, with the tap tolerance as
+    /// each room's band. Review 2, M2: more visits give a spread more chances to grow, so a room is judged only when
+    /// both builds have the same number of walk visits behind its spread.
+    public static func compareCornerSpread(now: [VisitScore], before: [VisitScore],
+                                           rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
+        let nowCounts = cornerSpreadVisits(now)
+        let beforeCounts = cornerSpreadVisits(before)
+        var unjudged: [String: String] = [:]
+        for (room, count) in nowCounts {
+            if let earlier = beforeCounts[room], earlier != count {
+                unjudged[room] = "the counts of walk visits differ (\(count) and \(earlier))"
+            }
+        }
+        return compareRooms(name: "Corner marks spread", unit: "cm", lowerIsBetter: true,
+                            now: cornerSpreads(now).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
+                            before: cornerSpreads(before).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
+                            rooms: names, what: "build", fixedBand: cornerTapToleranceCentimeters, unjudged: unjudged)
+    }
+
+    /// The larger corner to box distance of a walk visit, in cm (the "Mark to box" column): how far RoomPlan's box
+    /// sits from the real top. Shown, never compared (the plan, section 5).
     static func boxOffCentimeters(_ visit: VisitScore) -> Double? {
         guard let meters = visit.walk?.cornerOffTheBoxMeters, meters.isFinite else { return nil }
         return meters * 100
@@ -145,6 +165,7 @@ public enum VisitReportCard {
     /// with a box was marked.
     static func cornerSpreadLines(_ visits: [VisitScore], rooms: inout VisitRoomNames) -> [String] {
         let spreads = cornerSpreads(visits)
+        let counts = cornerSpreadVisits(visits)
         var order: [String] = []
         for visit in visits {
             guard let id = visit.roomID, let walk = visit.walk, !walk.closedEarly, walk.corners.contains(where: { $0.box != nil }),
@@ -157,11 +178,12 @@ public enum VisitReportCard {
             + "variation):", ""]
         for id in order {
             let room = rooms.name(for: id)
+            let over = "over \(VisitReportCard.count(counts[id] ?? 0, "walk visit"))"
             guard let spread = spreads[id] else {
-                lines.append("- \(room): each corner marked once so far, so no spread yet")
+                lines.append("- \(room): each corner marked once so far, so no spread yet, \(over)")
                 continue
             }
-            lines.append("- \(room): \(number(spread, digits: 1)) cm")
+            lines.append("- \(room): \(number(spread, digits: 1)) cm \(over)")
         }
         return lines
     }
@@ -215,7 +237,7 @@ public enum VisitReportCard {
     /// The room by room rule (see the type's comment) on (room id, value) pairs, for visits and for scans alike.
     static func compareRooms(name: String, unit: String, lowerIsBetter: Bool, now: [(String?, Double?)],
                              before: [(String?, Double?)], rooms names: VisitRoomNames, what: String,
-                             answers: Bool = false, fixedBand: Double? = nil) -> Comparison {
+                             answers: Bool = false, fixedBand: Double? = nil, unjudged: [String: String] = [:]) -> Comparison {
         func middle(_ values: [Double]) -> Double? { answers ? mean(values) : median(values) }
         var names = names
         func byRoom(_ pairs: [(String?, Double?)]) -> [(id: String, values: [Double])] {
@@ -251,6 +273,10 @@ public enum VisitReportCard {
                 if !agree { why = "the answers differ within a build" }
             }
             if let fixedBand { band = fixedBand }
+            if let reason = unjudged[room.id] {
+                band = nil
+                why = reason
+            }
             let change = middleNow - middleBefore
             var better: Bool?
             if let band, abs(change) > band { better = lowerIsBetter ? change < 0 : change > 0 }
@@ -294,7 +320,7 @@ public enum VisitReportCard {
 
         lines.append("| Room | Visit | Kind | Copy | Ended | Length | Found | Placing open | Check | Shift | Turn | Correction "
             + "| Walls seen | Phases reached | Distance at the closest phase change | Ghost moves (switches, aim over 10 cm) "
-            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light | Test walk | Eli said | RoomPlan's box off by |")
+            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light | Test walk | Eli said | Mark to box |")
         lines.append("|" + String(repeating: "---|", count: 24))
         for (visit, name) in zip(visits, names) {
             let cells = [
