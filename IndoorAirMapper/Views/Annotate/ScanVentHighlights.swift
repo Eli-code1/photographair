@@ -52,7 +52,7 @@ final class ScanVentHighlights {
     /// Task 136: the search of the camera picture under a tap now running, the newest tap that came while it ran (it is
     /// searched next), and the newest tap a "found no candidate there" line was written for, so a tap gets one line.
     @ObservationIgnored private var pictureSearch: Task<Void, Never>?
-    @ObservationIgnored private var tapWaitingForSearch: ScanTap?
+    @ObservationIgnored private var tapWaitingForSearch: (tap: ScanTap, camera: ViewCamera)?
     @ObservationIgnored private var lastReportedTapTime: TimeInterval?
     /// Task 130: the numbers of this capture's outlines, written to the flight recorder as one line when it ends.
     @ObservationIgnored private var score: VentOutlineScore?
@@ -233,7 +233,8 @@ final class ScanVentHighlights {
             apply(broughtUp.keep(id, marked: markedIDs, at: now), for: id)
             return
         }
-        let tap = ScanTap(time: now, screenPoint: local, roomPoint: roomPoint)
+        // Task 136, review 1, minor 5: with which way the iPad faced, so a turn between two taps is seen.
+        let tap = ScanTap(time: now, screenPoint: local, roomPoint: roomPoint, viewDirection: camera.forward)
         let outcome = ScanTapBringUpRule.after(tap, earlier: offOutlineTaps, options: looked.options)
         offOutlineTaps = outcome.taps
         if let id = outcome.broughtUp, let candidate = looked.explained.kept.first(where: { $0.id == id }) {
@@ -254,6 +255,8 @@ final class ScanVentHighlights {
     }
 
     private func bringUp(_ candidate: HVACCandidate, taps: Int, foundByPictureSearch: Bool, at now: TimeInterval) {
+        // Review 1, minor 3: the taps start over, so a tap waiting for a search has nothing left to find.
+        tapWaitingForSearch = nil
         broughtUp.bringUp(candidate.id, at: now)
         score?.broughtUp(candidate.id)
         updateQuietBadges()
@@ -265,19 +268,20 @@ final class ScanVentHighlights {
     /// Task 136: one search at a time; a tap that comes meanwhile is searched next (the newest one only).
     private func searchPicture(under tap: ScanTap, camera: ViewCamera) {
         guard pictureSearch == nil else {
-            tapWaitingForSearch = tap
+            // Review 1, minor 1: with its own camera, so its region is where its finger was.
+            tapWaitingForSearch = (tap, camera)
             return
         }
         let room = roomID()
         pictureSearch = Task { [weak self] in
             guard let pipeline = self?.pipeline else { return }
-            let result = await pipeline.searchUnderTap(view: camera, screenPoint: tap.screenPoint, tapRoomPoint: tap.roomPoint, roomID: room)
+            let searched = await pipeline.searchUnderTap(view: camera, screenPoint: tap.screenPoint, tapRoomPoint: tap.roomPoint, roomID: room)
             guard !Task.isCancelled, let self else { return }
             self.pictureSearch = nil
-            self.finishPictureSearch(of: tap, camera: camera, result: result)
+            self.finishPictureSearch(of: tap, camera: camera, searched: searched)
             if let next = self.tapWaitingForSearch, self.task != nil {
                 self.tapWaitingForSearch = nil
-                self.searchPicture(under: next, camera: self.lastCamera ?? camera)
+                self.searchPicture(under: next.tap, camera: next.camera)
             }
         }
     }
@@ -285,7 +289,7 @@ final class ScanVentHighlights {
     /// Task 136: what the picture under the finger showed is among the candidates now. With taps enough on that spot
     /// the newest brings up the one under its finger; with nothing there, the recorder's line says what was near and
     /// what the search found (`ScanTapNothingThere`), once per tap.
-    private func finishPictureSearch(of tap: ScanTap, camera tapCamera: ViewCamera, result: ScanTapPictureSearchResult) {
+    private func finishPictureSearch(of tap: ScanTap, camera tapCamera: ViewCamera, searched: HVACDetectionPipeline.TapSearchOutcome) {
         guard task != nil else { return }
         let camera = lastCamera ?? tapCamera
         let now = ProcessInfo.processInfo.systemUptime
@@ -293,7 +297,8 @@ final class ScanVentHighlights {
         guard let outcome = ScanTapBringUpRule.afterPictureSearch(of: tap, taps: offOutlineTaps, now: now, options: looked.options) else { return }
         if let id = outcome.broughtUp, let candidate = looked.explained.kept.first(where: { $0.id == id }) {
             offOutlineTaps = outcome.taps
-            bringUp(candidate, taps: outcome.repeatedTaps, foundByPictureSearch: true, at: now)
+            // Review 1, minor 2: only what this search's own rectangles joined or made.
+            bringUp(candidate, taps: outcome.repeatedTaps, foundByPictureSearch: searched.placedIDs.contains(id), at: now)
             return
         }
         guard outcome.repeatedTaps >= ScanTapBringUpConstants.tapsNeeded, let newest = outcome.tap, newest.time != lastReportedTapTime else { return }
@@ -307,7 +312,7 @@ final class ScanVentHighlights {
             taps: outcome.repeatedTaps, hidden: looked.explained.kept.count, onScreen: looked.options.count,
             nearestPoints: nearest?.points, leftOutPoints: leftOutNearest?.points,
             leftOutReason: leftOutNearest.flatMap { near in leftOut.first { $0.candidate.id == near.id }?.reason },
-            pictureSearch: result
+            pictureSearch: searched.result
         ).line
         AppLog.record("hvac", line)
     }
