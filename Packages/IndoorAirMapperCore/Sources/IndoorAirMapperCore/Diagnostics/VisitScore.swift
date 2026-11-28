@@ -49,33 +49,45 @@ public struct VisitScore: Equatable, Sendable {
     /// The shift the come back measured, applied or not.
     public var shiftMeters: Double?
     public var turnDegrees: Double?
+    /// The shift and turn came from the "position check estimate:" line, because no correction line gave them: what
+    /// the check measured, not what was applied.
+    public var shiftFromEstimate = false
     /// A turn the check measured but left out, because its error was too large to trust.
     public var turnLeftOutDegrees: Double?
 
     /// The guide's phases in the order first reached.
     public var phases: [String] = []
-    /// The smallest "distance=" of the guide's phase lines.
-    public var closestMeters: Double?
+    /// The smallest "distance=" of the guide's phase change lines: where the person stood when a phase changed, not
+    /// the closest they came (no line logs that yet), so the report card doesn't judge a build by it.
+    public var closestPhaseChangeMeters: Double?
 
-    /// Switches between `at=atTheAim` and `at=atTheSpot` in the "co2 guide sensor heights" lines.
+    /// Moves of the white sensor in the "co2 guide sensor heights" lines: a switch between `at=atTheAim` and
+    /// `at=atTheSpot`, or the aim moving more than `aimMoveMeters` up or down between two aim lines in a row.
     public var ghostMoves: Int?
-    /// The most of those switches in any 10 s of the visit.
+    /// The most of those moves in any 10 s of the visit.
     public var ghostMostIn10Seconds: Int?
     /// The largest change of `base=` between two "co2 guide sensor heights" lines in a row.
     public var largestBaseJumpMeters: Double?
 
     /// The lengths of the arrows' paths, one per "co2 guide path made" line.
     public var pathLengthsMeters: [Double] = []
-    /// The `hiddenBecause` reasons of the arrows' strip other than none, in the order first seen.
-    public var hiddenBecause: [String] = []
+    /// The `hiddenBecause` reasons of the arrows' strip other than none, in the order first seen. Nil when the visit
+    /// had no "co2 guide strip drawn" line; empty when every one said none.
+    public var hiddenBecause: [String]?
 
     public var lightLowest: Double?
     public var lightHighest: Double?
 
-    /// The keys of the "visit score:" summary line, when the build writes one (task 127), as written.
-    public var summary: [String: String] = [:]
+    /// The known keys of the "visit score:" summary line (task 127) with a number for a value, as written
+    /// (`VisitScorer.summaryKeys`). Nil when the visit had no such line.
+    public var summary: [String: String]?
 
     public init() {}
+
+    /// The build the summary line names (`build=102`), when it names one.
+    public var build: Int? {
+        summary?["build"].flatMap(VisitScorer.number).flatMap(VisitScorer.whole)
+    }
 
     public var lengthSeconds: Double? {
         guard let startedAt, let endedAt else { return nil }
@@ -108,6 +120,12 @@ public enum VisitScorer {
                 justClosed = nil
                 continue
             }
+            // Review 1, M8: a scan writes its own endRoom, so a visit that never closed ends where a scan begins, cut off.
+            if message.hasPrefix("beginRoom") || (line.category == "scan" && message.hasPrefix("phase ")) {
+                finish(complete: false)
+                justClosed = nil
+                continue
+            }
             let isPrepare = line.category == "annotate" && message.hasPrefix("prepare ")
             let isComeBackStart = message.hasPrefix("come back started")
             if isPrepare || (isComeBackStart && open == nil) {
@@ -118,7 +136,10 @@ public enum VisitScorer {
             let isClose = line.category == "annotate" && (message == "close" || message.hasPrefix("close "))
             let isEndRoom = message.hasPrefix("endRoom")
             if open == nil {
-                if isEndRoom, let index = justClosed {
+                // Review 1, C1: the screen writes its summary line after "close" and before the session's endRoom.
+                guard let index = justClosed else { continue }
+                if message.hasPrefix("visit score:") { visits[index].summary = summaryValues(message) }
+                if isEndRoom {
                     if visits[index].roomID == nil { visits[index].roomID = roomID(in: message) }
                     justClosed = nil
                 }
@@ -137,15 +158,34 @@ public enum VisitScorer {
         return Double(digits)
     }
 
-    /// The keys and values of a "visit score:" line, split on spaces.
+    /// The keys of the "visit score:" line the scorer keeps (task 127's, plan section 4f). Any other key, and any
+    /// value that doesn't start with a number, is dropped, so nothing but numbers reaches a report card.
+    public static let summaryKeys: Set<String> = [
+        "build", "found", "placingOpen", "spotError", "greenSupport", "overhang", "ghostMoves",
+        "arrowsOnFurniture", "arrowsPastWalls", "noWayShown", "light",
+    ]
+
+    /// The known keys and their values of a "visit score:" line, split on spaces.
     public static func summaryValues(_ message: String) -> [String: String] {
         var values: [String: String] = [:]
         for token in message.dropFirst("visit score:".count).split(separator: " ") {
             guard let equals = token.firstIndex(of: "="), equals != token.startIndex else { continue }
-            values[String(token[..<equals])] = String(token[token.index(after: equals)...])
+            let key = String(token[..<equals])
+            let value = String(token[token.index(after: equals)...])
+            guard summaryKeys.contains(key), number(value) != nil else { continue }
+            values[key] = value
         }
         return values
     }
+
+    /// A whole number, or nil for a value no Int can hold (review 1, M1: never trap on an odd line).
+    public static func whole(_ value: Double) -> Int? {
+        guard value.isFinite else { return nil }
+        return Int(exactly: value.rounded())
+    }
+
+    /// The white sensor's aim counts as moved when its base changes by more than this between two aim lines.
+    public static let aimMoveMeters = 0.10
 
     // MARK: - Reading lines
 
@@ -218,6 +258,8 @@ public enum VisitScorer {
         var lastAt: String?
         var lastBase: Double?
         var sawHeights = false
+        var estimateShiftMeters: Double?
+        var estimateTurnDegrees: Double?
 
         init(start line: Line) {
             score.startedAt = line.time
@@ -228,8 +270,7 @@ public enum VisitScorer {
             let message = line.message
             if let time = line.time { score.endedAt = time }
             if score.roomID == nil, let id = VisitScorer.roomID(in: message) { score.roomID = id }
-            // The summary line's own light is a number of its own, not one more reading of the range.
-            if !message.hasPrefix("visit score:"), let light = VisitScorer.numberValue("light", in: message) {
+            if Self.lightBelongsToTheVisit(line), let light = VisitScorer.numberValue("light", in: message) {
                 score.lightLowest = min(score.lightLowest ?? light, light)
                 score.lightHighest = max(score.lightHighest ?? light, light)
             }
@@ -267,9 +308,11 @@ public enum VisitScorer {
             } else if message.hasPrefix("come back correction kept") || message.hasPrefix("come back correction stays") {
                 score.correction = (score.correction ?? "applied") + ", kept"
             } else if message.hasPrefix("position check estimate:") {
-                score.turnLeftOutDegrees = VisitScorer.number(after: "turn left out: measured", in: message)
+                readEstimate(message)
             } else if message.hasPrefix("position check direction") {
-                if let facing = VisitScorer.numberValue("facing", in: message) { score.check?.facings.append(Int(facing)) }
+                if let facing = VisitScorer.numberValue("facing", in: message).flatMap(VisitScorer.whole) {
+                    score.check?.facings.append(facing)
+                }
             } else if message.hasPrefix("position check findings") {
                 score.check?.findings = VisitScorer.value("findings", in: message)
             } else if message.hasPrefix("position check "), message.contains("verdict="),
@@ -279,7 +322,7 @@ public enum VisitScorer {
                 var check = VisitScore.Check(outcome: String(outcome))
                 check.verdict = VisitScorer.value("verdict", in: message)
                 check.reason = VisitScorer.value("reason", in: message)
-                check.directions = VisitScorer.numberValue("directions", in: message).map { Int($0) }
+                check.directions = VisitScorer.numberValue("directions", in: message).flatMap(VisitScorer.whole)
                 score.check = check
                 score.checksRun += 1
             } else if line.category == "sensor", message.hasPrefix("co2 guide phase ") {
@@ -289,12 +332,37 @@ public enum VisitScorer {
             } else if line.category == "sensor", message.hasPrefix("co2 guide path made") {
                 if let length = VisitScorer.numberValue("length", in: message) { score.pathLengthsMeters.append(length) }
             } else if line.category == "sensor", message.hasPrefix("co2 guide strip drawn") {
-                if let why = VisitScorer.value("hiddenBecause", in: message), !why.isEmpty, why != "none",
-                   !score.hiddenBecause.contains(why) {
-                    score.hiddenBecause.append(why)
-                }
+                guard let why = VisitScorer.value("hiddenBecause", in: message), !why.isEmpty else { return }
+                var reasons = score.hiddenBecause ?? []
+                if why != "none", !reasons.contains(why) { reasons.append(why) }
+                score.hiddenBecause = reasons
             } else if message.hasPrefix("visit score:") {
                 score.summary = VisitScorer.summaryValues(message)
+            }
+        }
+
+        /// Review 1, M5: a light reading counts only when it was taken in this visit. The "prepare" line, and any line
+        /// whose camera frame is more than a second old, still describe the last session's frame.
+        static func lightBelongsToTheVisit(_ line: Line) -> Bool {
+            let message = line.message
+            if message.hasPrefix("visit score:") { return false }
+            if line.category == "annotate", message.hasPrefix("prepare ") { return false }
+            guard message.contains("frameAge=") else { return true }
+            guard let age = VisitScorer.numberValue("frameAge", in: message) else { return false }
+            return age <= 1
+        }
+
+        /// Review 1, I2: "position check estimate: turn=1.58 degrees turnError=0.07 degrees origin=(x y z) ...", or
+        /// "position check estimate: unmeasured (reason); ...", which measured nothing.
+        private mutating func readEstimate(_ message: String) {
+            score.turnLeftOutDegrees = VisitScorer.number(after: "turn left out: measured", in: message)
+            guard !message.hasPrefix("position check estimate: unmeasured") else { return }
+            estimateTurnDegrees = VisitScorer.numberValue("turn", in: message)
+            if let range = message.range(of: "origin=(") {
+                let numbers = message[range.upperBound...].prefix { $0 != ")" }.split(separator: " ").compactMap { Double($0) }
+                if numbers.count == 3, numbers.allSatisfy(\.isFinite) {
+                    estimateShiftMeters = (numbers[0] * numbers[0] + numbers[1] * numbers[1] + numbers[2] * numbers[2]).squareRoot()
+                }
             }
         }
 
@@ -305,7 +373,7 @@ public enum VisitScorer {
             for phase in [String(words[0]), String(words[2])] where !score.phases.contains(phase) {
                 score.phases.append(phase)
             }
-            score.closestMeters = min(score.closestMeters ?? distance, distance)
+            score.closestPhaseChangeMeters = min(score.closestPhaseChangeMeters ?? distance, distance)
         }
 
         /// "co2 guide sensor heights aboveFloor base=0.953 green=0.969 liveTop=0.949 reading=0.949 at=atTheSpot"
@@ -315,7 +383,11 @@ public enum VisitScorer {
             guard at != nil || base != nil else { return }
             sawHeights = true
             if let at, at == "atTheAim" || at == "atTheSpot" {
-                if let lastAt, lastAt != at {
+                let switched = lastAt.map { $0 != at } ?? false
+                // Review 1, M7: the aim moving from the floor to a chair is a move too.
+                let aimMoved = !switched && at == "atTheAim" && lastAt == "atTheAim"
+                    && base.flatMap { base in lastBase.map { abs(base - $0) > VisitScorer.aimMoveMeters } } == true
+                if switched || aimMoved {
                     if let time { ghostSwitchTimes.append(time) } else { ghostSwitchesWithoutTime += 1 }
                 }
                 lastAt = at
@@ -331,6 +403,11 @@ public enum VisitScorer {
 
         func finished() -> VisitScore {
             var score = score
+            if score.shiftMeters == nil, score.turnDegrees == nil, estimateShiftMeters != nil || estimateTurnDegrees != nil {
+                score.shiftMeters = estimateShiftMeters
+                score.turnDegrees = estimateTurnDegrees
+                score.shiftFromEstimate = true
+            }
             guard sawHeights else { return score }
             score.ghostMoves = ghostSwitchTimes.count + ghostSwitchesWithoutTime
             var most = 0

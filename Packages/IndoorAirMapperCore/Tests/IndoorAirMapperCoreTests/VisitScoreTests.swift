@@ -78,7 +78,7 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertEqual(visit.shiftMeters, 0.05)
         XCTAssertEqual(visit.turnDegrees, 1.2)
         XCTAssertEqual(visit.phases, ["far", "close", "onGreen"])
-        XCTAssertEqual(visit.closestMeters, 0.40)
+        XCTAssertEqual(visit.closestPhaseChangeMeters, 0.40)
         // Spot, aim, spot, aim, spot, aim within half a second, then the spot again 16.5 s later: 6 switches, 5 of
         // them in the busiest 10 s.
         XCTAssertEqual(visit.ghostMoves, 6)
@@ -88,7 +88,7 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertEqual(visit.hiddenBecause, ["noRoute", "reachedTheEnd"])
         XCTAssertEqual(visit.lightLowest, 800)
         XCTAssertEqual(visit.lightHighest, 1200)
-        XCTAssertTrue(visit.summary.isEmpty)
+        XCTAssertNil(visit.summary)
     }
 
     func testAVisitWithNoGhost() throws {
@@ -116,7 +116,8 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertEqual(visit.check?.facings, [])
         XCTAssertNil(visit.lightLowest)
         XCTAssertEqual(visit.phases, [])
-        XCTAssertNil(visit.closestMeters)
+        XCTAssertNil(visit.closestPhaseChangeMeters)
+        XCTAssertNil(visit.hiddenBecause, "no strip line, so not logged rather than none")
     }
 
     func testAVisitWithoutAnySensorLinesSaysNotLogged() throws {
@@ -214,7 +215,7 @@ final class VisitScoreTests: XCTestCase {
         let loud = score(noisy)
         XCTAssertEqual(loud.count, 1)
         XCTAssertEqual(loud.first?.ghostMoves, quiet.first?.ghostMoves)
-        XCTAssertEqual(loud.first?.closestMeters, quiet.first?.closestMeters)
+        XCTAssertEqual(loud.first?.closestPhaseChangeMeters, quiet.first?.closestPhaseChangeMeters)
         XCTAssertEqual(loud.first?.pathLengthsMeters, quiet.first?.pathLengthsMeters)
         XCTAssertEqual(loud.first?.lightLowest, quiet.first?.lightLowest)
         XCTAssertEqual(loud.first?.largestBaseJumpMeters, quiet.first?.largestBaseJumpMeters)
@@ -222,24 +223,57 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertTrue(score(["", "nothing here", line(1, "app", "launch version=0.1.0")]).isEmpty)
     }
 
-    func testTheVisitScoreSummaryLine() throws {
+    func testTheVisitScoreSummaryLineAfterClose() throws {
+        // Task 127 writes the line when the screen closes: after "close", before the session's endRoom.
         var lines = flickerVisit(room: roomOne)
         lines.insert(
-            line(29.9, "sensor", "visit score: found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41 arrowsOnFurniture=0 arrowsPastWalls=0 noWayShown=0.0s light=930 somethingNew=yes"),
-            at: lines.count - 2)
+            line(30.0, "sensor", "visit score: build=102 found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41 arrowsOnFurniture=0 arrowsPastWalls=0 noWayShown=0.0s light=930 somethingNew=yes room=Kitchen"),
+            at: lines.count - 1)
+        XCTAssertTrue(lines[lines.count - 3].contains("| close"))
         let visit = try XCTUnwrap(score(lines).first)
-        XCTAssertEqual(visit.summary["spotError"], "0.13m")
-        XCTAssertEqual(visit.summary["greenSupport"], "0.44")
-        XCTAssertEqual(visit.summary["ghostMoves"], "41")
-        XCTAssertEqual(visit.summary["noWayShown"], "0.0s")
-        XCTAssertEqual(visit.summary["somethingNew"], "yes")
-        XCTAssertEqual(visit.summary.count, 11)
+        let summary = try XCTUnwrap(visit.summary)
+        XCTAssertEqual(summary["spotError"], "0.13m")
+        XCTAssertEqual(summary["greenSupport"], "0.44")
+        XCTAssertEqual(summary["ghostMoves"], "41")
+        XCTAssertEqual(summary["noWayShown"], "0.0s")
+        XCTAssertNil(summary["somethingNew"], "a key the scorer doesn't know is dropped")
+        XCTAssertNil(summary["room"], "a name never reaches the card")
+        XCTAssertEqual(summary.count, 11)
+        XCTAssertEqual(visit.build, 102)
         XCTAssertEqual(VisitScorer.number("0.13m"), 0.13)
         XCTAssertEqual(VisitScorer.number("16.0s"), 16.0)
         XCTAssertEqual(VisitScorer.number("-2"), -2)
         XCTAssertNil(VisitScorer.number("yes"))
         // The summary line's own numbers never stand in for today's lines.
         XCTAssertEqual(visit.roomFoundSeconds, 4.2)
+        XCTAssertEqual(visit.lightHighest, 1200, "the summary line's light is not a reading of the range")
+    }
+
+    func testASummaryLineBeforeCloseCountsToo() throws {
+        var lines = flickerVisit(room: roomOne)
+        lines.insert(line(29.9, "sensor", "visit score: spotError=0.20m"), at: lines.count - 2)
+        XCTAssertEqual(score(lines).first?.summary?["spotError"], "0.20m")
+    }
+
+    func testASummaryLineAfterEndRoomOrANewVisitIsNotTheOldVisits() {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "annotate", "close"),
+            line(5, "ar", "endRoom room=\(roomOne)"),
+            line(6, "sensor", "visit score: spotError=0.30m"),
+            line(10, "annotate", "prepare roomActive=false comesBack=true"),
+            line(15, "annotate", "close"),
+        ]
+        let visits = score(lines)
+        XCTAssertEqual(visits.count, 2)
+        XCTAssertNil(visits[0].summary)
+        XCTAssertNil(visits[1].summary)
+    }
+
+    func testOnlyKnownKeysWithNumbersAreKept() {
+        XCTAssertEqual(
+            VisitScorer.summaryValues("visit score: build=102 room=Kitchen name=Eli ghostMoves=lots spotError=0.13m =5 broken"),
+            ["build": "102", "spotError": "0.13m"])
     }
 
     func testACornerLineUpCountsAsFoundSinceTheComeBackBegan() throws {
@@ -281,5 +315,107 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertEqual(visit.correction, "applied, taken back")
         XCTAssertEqual(visit.shiftMeters, 0.111)
         XCTAssertEqual(visit.turnDegrees, -0.94)
+    }
+
+    func testTheEstimateGivesTheShiftAndTurnWhenNoCorrectionLineDoes() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "ar", "come back correction: none reason=cannotTell wallsOfOneDirectionOnly settleSamples=453"),
+            line(5, "ar", "position check passed: 561 depth samples, 0 anchor samples, verdict=aligned reason=none walls=213/257 directions=2"),
+            line(5, "ar", "position check estimate: turn=1.58 degrees turnError=0.07 degrees origin=(-0.007 0.045 -0.011) middle=(1.0 0.4 2.0) residual=0.012 m"),
+            line(9, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertEqual(try XCTUnwrap(visit.shiftMeters), 0.04685, accuracy: 0.0001)
+        XCTAssertEqual(visit.turnDegrees, 1.58)
+        XCTAssertTrue(visit.shiftFromEstimate)
+        XCTAssertEqual(visit.correction, "none")
+        var rooms = VisitRoomNames()
+        let card = VisitReportCard.markdown(title: "Build 1", visits: [visit], previous: nil, rooms: &rooms)
+        XCTAssertTrue(card.contains("4.7 cm measured, not applied"))
+        XCTAssertTrue(card.contains("1.58 degrees measured, not applied"))
+    }
+
+    func testAnUnmeasuredEstimateGivesNothing() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "ar", "come back correction: none reason=cannotTell samplesDoNotAgree settleSamples=400"),
+            line(5, "ar", "position check estimate: unmeasured (samplesDoNotAgree); facing=3 signedMedian=-0.020 m samples=40; facing=183 signedMedian=+0.030 m samples=30"),
+            line(9, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertNil(visit.shiftMeters)
+        XCTAssertNil(visit.turnDegrees)
+        XCTAssertFalse(visit.shiftFromEstimate)
+    }
+
+    func testAShiftFromTheCorrectionLineWinsOverTheEstimate() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "ar", "come back correction: applied shift=0.077 m (x=0.076 y=-0.005 z=-0.014) turn=-0.07 degrees wallSamples=195"),
+            line(5, "ar", "position check estimate: turn=0.50 degrees turnError=0.07 degrees origin=(0.100 0.100 0.100) residual=0.012 m"),
+            line(9, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertEqual(visit.shiftMeters, 0.077)
+        XCTAssertEqual(visit.turnDegrees, -0.07)
+        XCTAssertFalse(visit.shiftFromEstimate)
+    }
+
+    func testAHugeNumberNeverStopsTheScorer() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "ar", "position check passed: 1 depth samples, verdict=aligned reason=none walls=1/1 directions=99999999999999999999"),
+            line(5, "ar", "position check direction facing=99999999999999999999 samples=1"),
+            line(5, "ar", "position check direction facing=90 samples=1"),
+            line(6, "sensor", "visit score: build=99999999999999999999999 spotError=0.10m"),
+            line(9, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertNil(visit.check?.directions)
+        XCTAssertEqual(visit.check?.facings, [90])
+        XCTAssertNil(visit.build)
+    }
+
+    func testTheAimMovingFarCountsAsAGhostMove() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            heights(1.0, base: "0.040", at: "atTheAim"),
+            heights(1.5, base: "0.730", at: "atTheAim"),
+            heights(2.0, base: "0.750", at: "atTheAim"),
+            heights(2.5, base: "0.950", at: "atTheSpot"),
+            line(9, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        // Floor to a chair (69 cm) is a move, 2 cm is not, and the switch to the spot is one.
+        XCTAssertEqual(visit.ghostMoves, 2)
+        XCTAssertEqual(visit.ghostMostIn10Seconds, 2)
+    }
+
+    func testLightComesOnlyFromThisVisitsFrames() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true [isRunning=false frameAge=11.69s tracking=relocalizing light=1220 points=212]"),
+            line(0.1, "annotate", "camera view made [isRunning=true frameAge=11.73s tracking=relocalizing light=1300]"),
+            line(1.0, "annotate", "camera view tick=1 drawn=60 [isRunning=true frameAge=0.05s tracking=initializing light=900]"),
+            line(2.0, "annotate", "come back: found after 1.9 s sessionSeconds=2.0 light=950 from=lookingAround"),
+            line(3.0, "annotate", "camera view tick=2 [isRunning=true frameAge=nones tracking=noFrame light=400]"),
+            line(9, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertEqual(visit.lightLowest, 900)
+        XCTAssertEqual(visit.lightHighest, 950)
+    }
+
+    func testAScanEndsAVisitThatNeverClosed() throws {
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "ar", "beginRoom room=\(roomTwo) generation=2"),
+            line(6, "scan", "phase starting"),
+            line(60, "ar", "endRoom room=\(roomTwo)"),
+        ]
+        let visits = score(lines)
+        XCTAssertEqual(visits.count, 1)
+        XCTAssertFalse(visits[0].isComplete, "the scan's endRoom doesn't close the visit")
+        XCTAssertNil(visits[0].roomID, "the scan's room is not the visit's")
     }
 }
