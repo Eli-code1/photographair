@@ -124,8 +124,10 @@ final class FrozenRoomChecksTests: XCTestCase {
 
     func testC4TheSameAnswerAsLastBuild() throws {
         let rooms = try checked("C4")
+        // The rooms are there, so a missing results folder is a mistake in the run, not a reason to skip.
         guard let path = ProcessInfo.processInfo.environment["IAM_FROZEN_RESULTS"], !path.isEmpty else {
-            throw XCTSkip("no results folder in IAM_FROZEN_RESULTS")
+            XCTFail("IAM_FROZEN_ROOMS is set but IAM_FROZEN_RESULTS isn't: C4 needs a folder outside the repository for its results")
+            return
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         var results: [String: FrozenRoomChecks.RoomResult] = [:]
