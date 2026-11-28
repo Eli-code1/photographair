@@ -200,8 +200,6 @@ final class SyncHandoffTests: XCTestCase {
         XCTAssertEqual(SyncHandoffBook.load(fromDirectory: directory), book)
     }
 
-    /// The request of a background upload: the PUT of the ordinary path, the key in its header,
-    /// `If-None-Match: *`, and no token (a PUT needs none).
     /// Task 138 (store audit, lab upload and pass 18): a project deleted on the iPad cancels the uploads the system still
     /// holds for it, and only those: another project's, and the device's own files, go on.
     func testADeletedProjectCancelsOnlyItsOwnBackgroundUploads() {
@@ -222,6 +220,30 @@ final class SyncHandoffTests: XCTestCase {
         XCTAssertFalse(SyncHandoff.belongs(nil, toProject: deleted), "a task with no description is left alone")
     }
 
+    /// Fix round 1 of task 138 (review M1): an upload cancelled with its deleted project ends as cancelled, not as a
+    /// failure that goes again, so the recorder says so and the iPad isn't woken for it. Any other upload with no
+    /// answer still goes again, and an answer is still an answer.
+    func testAnUploadCancelledWithItsDeletedProjectNeitherFailsNorGoesAgain() {
+        let deleted = UUID()
+        let gone = SyncManifest.roomFolder(deviceID: "D", projectID: deleted, roomID: UUID()) + "/room.usdz"
+        let kept = SyncManifest.roomFolder(deviceID: "D", projectID: UUID(), roomID: UUID()) + "/room.usdz"
+        var book = SyncHandoffBook()
+        book.pending[gone] = .init(sha256: "a", bytes: 9_000_000, handedAt: SyncTestFixtures.day)
+        book.pending[kept] = .init(sha256: "b", bytes: 9_000_000, handedAt: SyncTestFixtures.day)
+
+        XCTAssertEqual(book.end(labKeyPath: gone, status: nil, at: SyncTestFixtures.laterDay, cancelledProjects: [deleted]), .cancelledWithItsProject)
+        XCTAssertNil(book.pending[gone])
+        XCTAssertNil(book.finished[gone], "nothing to write into a record")
+        XCTAssertEqual(book.end(labKeyPath: kept, status: nil, at: SyncTestFixtures.laterDay, cancelledProjects: [deleted]), .goesAgain)
+
+        var answered = SyncHandoffBook()
+        answered.pending[gone] = .init(sha256: "a", bytes: 9_000_000, handedAt: SyncTestFixtures.day)
+        XCTAssertEqual(answered.end(labKeyPath: gone, status: 201, at: SyncTestFixtures.laterDay, cancelledProjects: [deleted]), .answered(.created))
+        XCTAssertEqual(SyncHandoffBook().end(labKeyPath: kept, status: nil, at: SyncTestFixtures.day, cancelledProjects: []), .goesAgain)
+    }
+
+    /// The request of a background upload: the PUT of the ordinary path, the key in its header,
+    /// `If-None-Match: *`, and no token (a PUT needs none).
     func testTheBackgroundRequestIsTheOrdinaryPut() {
         let client = LabKeyClient(apiKey: "test-key-not-real", configuration: .ephemeral)
         let request = client.putRequest(to: "devices/D/a.usdz")
