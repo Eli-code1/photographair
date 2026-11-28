@@ -100,6 +100,16 @@ public enum SyncHandoff {
                 book.pending[$0.labKeyPath] == nil && $0.labKeyPath != inFlight
         }
     }
+
+    /// Task 138 (store audit, lab upload and pass 18): whether a background upload (its task description is the file's
+    /// path at the lab) is a file of this project (`SyncManifest.projectFolder`), so deleting the project on the iPad
+    /// cancels it. A file already at the lab stays there; the policy's deletion request covers that.
+    public static func belongs(_ labKeyPath: String?, toProject projectID: UUID) -> Bool {
+        guard let labKeyPath else { return false }
+        let parts = labKeyPath.split(separator: "/", omittingEmptySubsequences: true)
+        let id = projectID.uuidString.lowercased()
+        return zip(parts, parts.dropFirst()).contains { $0 == "projects" && $1.lowercased() == id }
+    }
 }
 
 /// Task 90: what was handed to the background upload session and what it answered, kept in
@@ -153,6 +163,21 @@ public struct SyncHandoffBook: Codable, Equatable, Sendable {
         guard let status, let answer = try? LabKeyClient.putAnswer(status: status, body: Data()) else { return nil }
         finished[labKeyPath] = Finished(answer: answer, at: date)
         return answer
+    }
+
+    /// Fix round 1 of task 138 (review M1): how a background upload ended. An upload with no answer goes again on the
+    /// ordinary path, except one cancelled because its project was deleted on the iPad (`cancelledProjects`): the plan
+    /// no longer has that file, so it is neither a failure nor a reason to wake the iPad.
+    public enum End: Equatable, Sendable {
+        case answered(LabKeyAnswer)
+        case goesAgain
+        case cancelledWithItsProject
+    }
+
+    /// `finish`, and what that end means.
+    public mutating func end(labKeyPath: String, status: Int?, at date: Date, cancelledProjects: Set<UUID>) -> End {
+        if let answer = finish(labKeyPath: labKeyPath, status: status, at: date) { return .answered(answer) }
+        return cancelledProjects.contains { SyncHandoff.belongs(labKeyPath, toProject: $0) } ? .cancelledWithItsProject : .goesAgain
     }
 
     /// At launch: an upload the system no longer holds (the app was closed from the switcher, the
