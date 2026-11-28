@@ -211,10 +211,10 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(fallback.position.y, 0.55, accuracy: 1e-5)
         // It breaks one rule (the bed), and it is the point of the top farthest from the bed.
         XCTAssertEqual(fallback.check.verdict, .advice([.fartherFromSeatOrBed]))
-        // Task 116: its square starts 5 cm in from the edge nearest that point, so the sensor lies on the top. Task 132:
-        // the point is the square's middle, 10 cm further in, so the sensor has room on every side.
+        // Task 116: its square starts 5 cm in from the edge nearest that point, so the sensor lies on the top. Task 132,
+        // review 2: the point is 10 cm in, room for the sensor on every side, and no nearer the bed than it must be.
         XCTAssertEqual(fallback.rectangle.transform.position.x - fallback.rectangle.width / 2, 0.675 + MonitorPlacementSpots.edgeMarginMeters, accuracy: 1e-4)
-        XCTAssertEqual(fallback.position.x, 0.675 + MonitorPlacementSpots.edgeMarginMeters + MonitorPlacementSpots.fallbackSideMeters / 2, accuracy: 1e-4)
+        XCTAssertEqual(fallback.position.x, 0.675 + MonitorPlacementRoom.floorNearClearanceMeters, accuracy: 1e-4)
         XCTAssertEqual(fallback.check, MonitorPlacementCheck.check(position: CodableVector3(fallback.position), statedHeightMeters: nil, geometry: geometry, vents: []))
         // The spot lies on the top and contains its own point.
         XCTAssertTrue(fallback.rectangle.contains(fallback.position))

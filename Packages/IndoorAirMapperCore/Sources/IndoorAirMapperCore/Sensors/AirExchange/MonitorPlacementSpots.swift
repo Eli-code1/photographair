@@ -189,7 +189,11 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     }
 
     /// The good patches of the room, or the one fallback spot when there are none. Empty for a room without a scan.
-    public static func find(geometry: RoomGeometry?, vents: [HVACAnnotation]) -> MonitorPlacementSpots {
+    ///
+    /// Review 2 of task 132, N1: `searchesTheFloor` false leaves out the floor spot of a room with no tops (the Room
+    /// Scanned screen only asks whether there is green). The search stops, with no spots, once the task it runs in is
+    /// cancelled.
+    public static func find(geometry: RoomGeometry?, vents: [HVACAnnotation], searchesTheFloor: Bool = true) -> MonitorPlacementSpots {
         guard let geometry else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
         func judge(_ point: SIMD3<Float>) -> MonitorPlacementCheck {
@@ -200,7 +204,9 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         var candidates: [(point: SIMD3<Float>, check: MonitorPlacementCheck, top: RoomObject)] = []
         let tops = reachableTops(in: geometry)
         for (index, grid) in tops.enumerated() {
+            if Task.isCancelled { return MonitorPlacementSpots(patches: [], fallback: nil) }
             let object = grid.object
+            let others = nearby(object, in: geometry)
             var passes = [Bool](repeating: false, count: grid.columns * grid.rows)
             // Task 132: the top's real surface, every cell but where a thing stands on it or a sink or stove is set in.
             var surface = Set<MonitorSpotOutline.Cell>()
@@ -211,7 +217,7 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                     let inFromTheEdge = grid.isInFromTheEdge(column: column, row: row)
                     let point = grid.point(column: column, row: row)
                     guard SpatialMath.isFinite(point) else { continue }
-                    let isFree = !isCovered(point, in: geometry, excluding: object.id) && !isSetIntoTheTop(point, in: geometry, excluding: object.id)
+                    let isFree = !isCovered(point, among: others) && !isSetIntoTheTop(point, among: others)
                     // Review 1, M3: a box reaching through its wall ends at the wall.
                     if isFree, walls.contains(point) { surface.insert(MonitorSpotOutline.Cell(column: column, row: row)) }
                     // Furniture the scan saw through a door is not in this room, a top under something standing
@@ -259,11 +265,20 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         // Task 116: the marked spot in from the top's edge, its square off any sink, stove or thing standing on the
         // top: smaller where it must be, and kept to the top's edge (not 5 cm in) only where nothing else fits, as
         // on a vanity whose sink leaves a 10 cm strip. A candidate whose square fits somewhere comes first.
+        // Review 2 of task 132, m3 (the cost): each top's nearby furniture, worked out once.
+        var nearbyByTop: [UUID: [RoomObject]] = [:]
+        func others(of top: RoomObject) -> [RoomObject] {
+            if let known = nearbyByTop[top.id] { return known }
+            let found = nearby(top, in: geometry)
+            nearbyByTop[top.id] = found
+            return found
+        }
         func markedSquare(_ candidate: (point: SIMD3<Float>, check: MonitorPlacementCheck, top: RoomObject))
-            -> (point: SIMD3<Float>, rectangle: MonitorPlacementPatch.Rectangle)? {
+            -> (point: SIMD3<Float>, rectangle: MonitorPlacementPatch.Rectangle, grid: TopGrid)? {
             guard let grid = TopGrid(candidate.top) else { return nil }
+            let around = others(of: candidate.top)
             func isFree(_ point: SIMD3<Float>) -> Bool {
-                !isCovered(point, in: geometry, excluding: candidate.top.id) && !isSetIntoTheTop(point, in: geometry, excluding: candidate.top.id)
+                !isCovered(point, among: around) && !isSetIntoTheTop(point, among: around)
             }
             var position = grid.inward(candidate.point)
             if !isFree(position) { position = candidate.point }
@@ -271,23 +286,54 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                 for side in [MonitorPlacementSpots.fallbackSideMeters, 0.15, 0.1] {
                     guard let square = grid.square(around: position, side: side, inset: inset),
                           MonitorPlacementSpots.samples(of: square).allSatisfy(isFree) else { continue }
-                    return (square.contains(position) ? position : square.transform.position, square)
+                    return (square.contains(position) ? position : square.transform.position, square, grid)
                 }
             }
             return nil
         }
-        // Task 132 (task 128's review): the point goes to its square's middle, so the sensor has room on every side;
-        // before, it sat on the square's edge, 5 cm from the top's. Review 1, I1: only when the middle breaks no more
-        // rules than that point, so a point that passes every rule is never moved onto a rule's wrong side.
-        func placed(_ point: SIMD3<Float>, in square: MonitorPlacementPatch.Rectangle)
+        // Task 132 (task 128's review): room for the sensor on every side, in from the square's edge. Review 1, I1, and
+        // review 2, m1: where in its square the point goes is judged as on the floor (`MonitorPlacementRoom.floorPick`):
+        // of the point, the point moved to 10 cm in from the top's edge and the square's middle, the fewest rules
+        // broken, then 10 cm of room to the top's edge, then the farthest from what it breaks, then up to 30 cm of
+        // room. So a point that passes every rule never moves onto a rule's wrong side, and room never costs distance
+        // from a bed once the sensor has its 10 cm.
+        func placed(_ point: SIMD3<Float>, check pointCheck: MonitorPlacementCheck?, in square: MonitorPlacementPatch.Rectangle, grid: TopGrid)
             -> (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle) {
-            let middle = square.transform.position
-            let pointCheck = judge(point), middleCheck = judge(middle)
-            return brokenRules(middleCheck).count <= brokenRules(pointCheck).count ? (middle, middleCheck, square) : (point, pointCheck, square)
+            var places: [SIMD3<Float>] = [point]
+            let ten = grid.inward(point, margin: MonitorPlacementRoom.floorNearClearanceMeters)
+            for other in [ten, square.transform.position] where square.contains(other) && !places.contains(where: { simd_distance($0, other) < 1e-3 }) {
+                places.append(other)
+            }
+            // Review 2, m3: the check already made at the candidate's own point is reused.
+            let checks = places.enumerated().map { index, place in index == 0 ? (pointCheck ?? judge(place)) : judge(place) }
+            let entries = places.indices.map { index -> (broken: Int, shortfall: Double, clearance: Float) in
+                let broken = brokenRules(checks[index])
+                return (broken.count, broken.shortfallMeters, roomOnTheTop(places[index], grid: grid))
+            }
+            let index = MonitorPlacementRoom.floorPick(entries) ?? 0
+            return (places[index], checks[index], square)
         }
         // Each candidate is judged where it would be placed, so the choice sees what the spot really breaks.
-        let fitting = candidates.compactMap { candidate in
-            markedSquare(candidate).map { (top: candidate.top, marked: placed($0.point, in: $0.rectangle)) }
+        // Review 2: the room at a place on a top runs to the top's real edges: its own sides, and anything set into it
+        // or standing on it (a sink beside a narrow strip, a lamp), seen from above.
+        func roomOnTheTop(_ point: SIMD3<Float>, grid: TopGrid) -> Float {
+            var room = grid.roomToTheEdge(point)
+            let low = point.y - setIntoTopMeters, high = point.y + PlacementCandidateGenerator.coveredCheckHeightMeters
+            for other in others(of: grid.object) {
+                let size = simd_abs(other.dimensions.simd)
+                let middle = other.transform.position.y
+                guard middle - size.y / 2 <= high, middle + size.y / 2 >= low,
+                      let footprint = SensorSpotGuide.footprint(of: other) else { continue }
+                room = min(room, footprint.distance(to: SIMD2(point.x, point.z)))
+            }
+            return room
+        }
+        var fitting: [(top: RoomObject, marked: (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle))] = []
+        for candidate in candidates {
+            if Task.isCancelled { return MonitorPlacementSpots(patches: [], fallback: nil) }
+            guard let marked = markedSquare(candidate) else { continue }
+            let pointCheck = simd_distance(marked.point, candidate.point) < 1e-5 ? candidate.check : nil
+            fitting.append((candidate.top, placed(marked.point, check: pointCheck, in: marked.rectangle, grid: marked.grid)))
         }
         if let index = leastBroken(fitting.map(\.marked.check)) {
             let pick = fitting[index]
@@ -296,31 +342,36 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         }
         if let index = leastBroken(candidates.map(\.check)) {
             let pick = candidates[index]
-            let marked = TopGrid(pick.top).flatMap { grid in grid.square(around: pick.point, side: 0.1).map { placed(pick.point, in: $0) } }
+            let marked = TopGrid(pick.top).flatMap { grid in
+                grid.square(around: pick.point, side: 0.1).map { placed(pick.point, check: pick.check, in: $0, grid: grid) }
+            }
             return MonitorPlacementSpots(patches: [], fallback: marked.map {
                 Fallback(position: $0.position, objectID: pick.top.id, check: $0.check, rectangle: $0.rectangle)
             })
         }
         // No tops: the floor. Task 132 (task 128's review: a floor spot in the 2 cm gap behind a wall hung sink, 1 and
         // 2 cm from two walls, where no one could reach and the sensor couldn't stand): only where the whole sensor
-        // fits, in `floorPick`'s order, and (review 1, I2) only where the guide's own route from the room's door ends
-        // within arm's reach.
-        guard let room = MonitorPlacementRoom.Floor(geometry) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        // fits, in `floorPick`'s order. Review 2, N1: only near the free floor the guide's route reaches from the room's
+        // entrances (one fill per room), and the guide itself confirms the pick, a few times at most; when it confirms
+        // none, the best point the fill kept.
+        guard searchesTheFloor, let room = MonitorPlacementRoom.Floor(geometry) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         let floor = floorPoints(in: geometry)
-            .filter { room.sensorFits(at: $0.point) }
+            .filter { room.sensorFits(at: $0.point) && room.isNearReachedFloor($0.point) }
             .map { (point: $0.point, check: judge($0.point), turn: $0.turn) }
         let entries = floor.map { point -> (broken: Int, shortfall: Double, clearance: Float) in
             let broken = brokenRules(point.check)
             return (broken.count, broken.shortfallMeters, room.clearance(at: point.point))
         }
+        let best = MonitorPlacementRoom.floorPick(entries)
         var left = Array(floor.indices)
-        var reached: Int?
-        for _ in 0..<MonitorPlacementRoom.floorReachTries {
+        var confirmed: Int?
+        for _ in 0..<MonitorPlacementRoom.floorConfirmTries {
+            if Task.isCancelled { return MonitorPlacementSpots(patches: [], fallback: nil) }
             guard let next = MonitorPlacementRoom.floorPick(left.map { entries[$0] }) else { break }
-            if room.isReachable(floor[left[next]].point) { reached = left[next]; break }
+            if room.isReachable(floor[left[next]].point) { confirmed = left[next]; break }
             left.remove(at: next)
         }
-        guard let index = reached else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        guard let index = confirmed ?? best else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         let pick = floor[index]
         let side = fallbackSideMeters
         var matrix = pick.turn
@@ -372,20 +423,33 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         return false
     }
 
+    /// Review 2 of task 132, m3 (the cost): the other furniture whose box could reach over `object`'s top, seen from
+    /// above (their footprints' round bounds meet). Anything else can't stand on the top or be set into it, so the
+    /// checks below look at these only.
+    static func nearby(_ object: RoomObject, in geometry: RoomGeometry) -> [RoomObject] {
+        let others = geometry.objects.filter { $0.id != object.id }
+        guard let own = SensorSpotGuide.footprint(of: object) else { return others }
+        let ownReach = simd_length(own.half)
+        return others.filter { other in
+            guard let footprint = SensorSpotGuide.footprint(of: other) else { return true }
+            return simd_distance(footprint.center, own.center) <= ownReach + simd_length(footprint.half) + 0.01
+        }
+    }
+
     /// Just above the point lies inside another piece of furniture: something stands there.
-    private static func isCovered(_ point: SIMD3<Float>, in geometry: RoomGeometry, excluding id: UUID) -> Bool {
+    private static func isCovered(_ point: SIMD3<Float>, among others: [RoomObject]) -> Bool {
         let probe = point + SIMD3(0, PlacementCandidateGenerator.coveredCheckHeightMeters, 0)
-        return geometry.objects.contains { other in
-            other.id != id && MonitorPlacementCheck.distance(from: probe, toBox: other.transform, size: other.dimensions.simd) == 0
+        return others.contains { other in
+            MonitorPlacementCheck.distance(from: probe, toBox: other.transform, size: other.dimensions.simd) == 0
         }
     }
 
     /// Task 104: a sink, a stove, a toilet, a bathtub or a fireplace takes this spot at the top's height, so the
     /// top has a hole or no surface here (`notASurfaceCategories`).
-    private static func isSetIntoTheTop(_ point: SIMD3<Float>, in geometry: RoomGeometry, excluding id: UUID) -> Bool {
+    private static func isSetIntoTheTop(_ point: SIMD3<Float>, among others: [RoomObject]) -> Bool {
         let probe = point - SIMD3(0, setIntoTopMeters, 0)
-        return geometry.objects.contains { other in
-            other.id != id && notASurfaceCategories.contains(MonitorPlacementCheck.seatCategory(of: other))
+        return others.contains { other in
+            notASurfaceCategories.contains(MonitorPlacementCheck.seatCategory(of: other))
                 && MonitorPlacementCheck.distance(from: probe, toBox: other.transform, size: other.dimensions.simd) == 0
         }
     }
@@ -568,11 +632,16 @@ struct TopGrid {
                                            halfSize: simd_max(SIMD2(size.x, size.z) / 2 - SIMD2(repeating: margin), SIMD2(repeating: 0)))
     }
 
-    /// Task 116: `point` moved in to `edgeMarginMeters` from the top's edge, or to the top's middle line where the top
-    /// is narrower than twice that.
-    func inward(_ point: SIMD3<Float>) -> SIMD3<Float> {
+    /// Review 2 of task 132, m1: how far `point` lies in from the top's nearest side, seen from above.
+    func roomToTheEdge(_ point: SIMD3<Float>) -> Float {
         let local4 = matrix.inverse * SIMD4<Float>(point, 1)
-        let margin = MonitorPlacementSpots.edgeMarginMeters
+        return min(size.x / 2 - abs(local4.x), size.z / 2 - abs(local4.z))
+    }
+
+    /// Task 116: `point` moved in to `edgeMarginMeters` (or `margin`) from the top's edge, or to the top's middle line
+    /// where the top is narrower than twice that.
+    func inward(_ point: SIMD3<Float>, margin: Float = MonitorPlacementSpots.edgeMarginMeters) -> SIMD3<Float> {
+        let local4 = matrix.inverse * SIMD4<Float>(point, 1)
         let reachX = max(size.x / 2 - margin, 0), reachZ = max(size.z / 2 - margin, 0)
         return world(local(x: min(max(local4.x, -reachX), reachX), z: min(max(local4.z, -reachZ), reachZ)))
     }

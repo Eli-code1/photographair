@@ -986,10 +986,13 @@ final class AnnotateModel {
         }.value
     }
 
+    /// Review 2 of task 132, N1: a detached task doesn't hear its caller's cancel, so the cancel is passed on, and the
+    /// package's search stops when placing ends or the room changes (`MonitorPlacementSpots.find`).
     private nonisolated static func makeSensorZones(geometry: RoomGeometry?, vents: [HVACAnnotation]) async -> MonitorPlacementZones {
-        await Task.detached(priority: .userInitiated) {
+        let search = Task.detached(priority: .userInitiated) {
             MonitorPlacementZones(geometry: geometry, vents: vents)
-        }.value
+        }
+        return await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
     }
 
     /// For the flight recorder: what the camera draws, never on a screen.
