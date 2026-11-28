@@ -195,6 +195,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 120 (audit-placement-flow.md): the suggestion in a dim room (S7), the line when the iPad looks for its place
     // on a camera screen (S2), and the CO2 panel's lines while the green isn't drawn yet (S3).
     case annotateTurnOnLights, annotateFindItsPlaceAgain, co2PlacingHoldOverTheSpot
+    // Task 131: a dev copy's test walk: its step line, Mark Corner and the two questions; its switch and rows in Diagnostics.
+    case annotateTestWalk, settingsTestWalk
 
     public var kind: MessageKind {
         switch self {
@@ -259,6 +261,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 120: a suggestion and what to do while waiting are plain lines; the iPad looking for its place is what
         // the person would want to know.
         case .annotateTurnOnLights, .co2PlacingHoldOverTheSpot:
+            return .information
+        // Task 131: a step to take and two questions, plain lines; the switch and its facts in Diagnostics.
+        case .annotateTestWalk, .settingsTestWalk:
             return .information
         // Review m5: placing waits until the person does it, as with the line it replaces.
         case .annotateFindItsPlaceAgain:
@@ -433,6 +438,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .annotateTurnOnLights, .annotateFindItsPlaceAgain, .co2PlacingHoldOverTheSpot:
             return .annotationScreen
+        case .annotateTestWalk:
+            return .annotationScreen
+        case .settingsTestWalk:
+            return .settings
         // Task 58.
         case .captureVentOutline, .captureVentBoxHint:
             return .captureScreen
@@ -665,6 +674,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateTurnOnLights: return [DimLightWatch.text]
         case .annotateFindItsPlaceAgain: return [PositionSensingAdvice.placeLostOnCamera]
         case .co2PlacingHoldOverTheSpot: return [CO2PlacingHint.holdOverTheSpot]
+        case .annotateTestWalk: return TestWalkText.screenTexts
+        case .settingsTestWalk: return TestWalkText.settingsTexts
         case .annotateCornersCheckFailed: return [CornerLineUpTexts.checkFailed]
 
         // Task 58.
