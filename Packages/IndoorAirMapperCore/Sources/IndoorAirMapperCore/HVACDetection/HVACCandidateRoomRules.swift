@@ -80,9 +80,18 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 /// 5. Within `roomSurfaceDistanceMeters` of a wall and facing into the room within
 ///    `roomSurfaceFacingDegrees`: in that wall.
 /// 6. At a wall or the ceiling, facing another way: out. Anything else: out.
+///
+/// Task 142 (audit VENT-4, VENT-5, VENT-6): "the floor" and "the ceiling" above are the floor under and the ceiling over
+/// the candidate (`VentRoomHeights`): RoomPlan's floors, the tops of the walls around it and the level parts the mesh
+/// measured (`RoomLevelParts`), so a diffuser in a lowered part of a ceiling and a register on a raised part of a floor
+/// are kept. A floor or ceiling candidate beyond the room's walls (seen through a door, a window or an opening) is not
+/// this room's: with a closed outline of walls when it is clearly outside it and more than `roomSurfaceDistanceMeters`
+/// from every wall, with an open one when it lies beyond the plane of a door, a window or an opening by more than that,
+/// within its width.
 public struct HVACCandidateRoomRules: Sendable {
     private let floorY: Float
     private let ceilingY: Float
+    private let heights: VentRoomHeights
     private let walls: [RoomSurface]
     private let openings: [RoomSurface]
     private let furniture: [RoomObject]
@@ -91,7 +100,8 @@ public struct HVACCandidateRoomRules: Sendable {
     private let plan: VentWallPlan
     private static let facingCosine = cos(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)
 
-    public init?(geometry: RoomGeometry?) {
+    /// `levels`: the level parts of the floor and the ceiling the mesh measured, in the numbers of `geometry` (task 142).
+    public init?(geometry: RoomGeometry?, levels: RoomLevelParts? = nil) {
         guard let geometry else { return nil }
         let context = geometry.spatialContext
         let walls = geometry.surfaces.filter { $0.kind == .wall }
@@ -102,11 +112,77 @@ public struct HVACCandidateRoomRules: Sendable {
         openings = geometry.surfaces.filter { [.door, .window, .opening].contains($0.kind) }
         furniture = geometry.objects.filter { !HVACDetectionConstants.categoriesThatAreNotFurniture.contains($0.category) }
         plan = VentWallPlan(walls: walls)
+        heights = VentRoomHeights(lowestFloorY: floorY, highestCeilingY: ceilingY, floors: geometry.surfaces.filter { $0.kind == .floor },
+                                  plan: plan, parts: levels)
+        roomSide = Self.roomSide(of: walls)
     }
 
-    /// Audit VENT-4: clearly outside a closed outline of walls, seen from above.
+    /// Task 142: the middle of the walls' feet, each weighted by its length: the room's side of a door in an outline
+    /// that doesn't close.
+    private let roomSide: SIMD2<Float>?
+
+    private static func roomSide(of walls: [RoomSurface]) -> SIMD2<Float>? {
+        var sum = SIMD2<Float>(0, 0)
+        var total: Float = 0
+        for wall in walls {
+            let foot = wall.worldCorners.sorted { $0.y < $1.y }.prefix(2).map { SIMD2($0.x, $0.z) }
+            guard foot.count == 2, foot.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { continue }
+            let length = simd_distance(foot[0], foot[1])
+            sum += length * (foot[0] + foot[1]) / 2
+            total += length
+        }
+        return total > .ulpOfOne ? sum / total : nil
+    }
+
+    /// Audit VENT-4: clearly outside a closed outline of walls, seen from above. Task 142: and more than
+    /// `roomSurfaceDistanceMeters` from every wall, so a vent at a wall's foot measured a little behind it stays; with an
+    /// outline that doesn't close, beyond a door, a window or an opening (`isBeyondAnOpening`).
     private func isOutsideTheWalls(_ center: SIMD3<Float>) -> Bool {
-        plan.isClosed && plan.isClearlyOutside(SIMD2(center.x, center.z))
+        let flat = SIMD2(center.x, center.z)
+        if plan.isClosed {
+            return plan.isClearlyOutside(flat) && plan.distance(flat) > HVACDetectionConstants.roomSurfaceDistanceMeters
+        }
+        return isBeyondAnOpening(center)
+    }
+
+    /// Task 142: with an outline of walls that doesn't close, inside and outside can't be told by the walls, but a door,
+    /// a window or an opening still says it: a spot within its width seen straight on, and beyond its plane on the side
+    /// away from the room by more than `roomSurfaceDistanceMeters`, is seen through it.
+    private func isBeyondAnOpening(_ center: SIMD3<Float>) -> Bool {
+        guard let roomSide else { return false }
+        let margin = HVACDetectionConstants.roomSurfaceDistanceMeters
+        return openings.contains { opening in
+            let inverse = opening.transform.simdMatrix.inverse
+            let local = inverse * SIMD4<Float>(center, 1)
+            guard abs(local.x) <= opening.dimensions.x / 2 else { return false }
+            let side = (inverse * SIMD4<Float>(roomSide.x, opening.transform.position.y, roomSide.y, 1)).z
+            guard abs(side) > margin else { return false }
+            return local.z * (side > 0 ? 1 : -1) < -margin
+        }
+    }
+
+    /// Task 142: the floor under the candidate and its own half size.
+    private func floorUnder(_ candidate: HVACCandidate, facing normal: SIMD3<Float>) -> Float {
+        let facesUp = simd_length(normal) > .ulpOfOne && simd_normalize(normal).y >= HVACDetectionConstants.floorRegisterMinimumUpwardNormal
+        return heights.floorY(under: candidate.center.simd, radius: Self.radius(of: candidate), facesUp: facesUp)
+    }
+
+    private static func radius(of candidate: HVACCandidate) -> Float {
+        let side = max(candidate.widthMeters, candidate.heightMeters)
+        return side.isFinite ? max(side, 0) / 2 : 0
+    }
+
+    private static func facesDown(_ normal: SIMD3<Float>) -> Bool {
+        simd_length(normal) > .ulpOfOne && -simd_normalize(normal).y >= facingCosine
+    }
+
+    /// Task 142: the floor under and the ceiling over the candidate, for the scorer's place points: the ceiling it is at
+    /// when it is at one, else the highest wall top, as before. With no parts and one floor, the room's own heights.
+    public func spatialContext(for candidate: HVACCandidate) -> RoomSpatialContext {
+        let normal = candidate.normal.simd
+        let floor = floorUnder(candidate, facing: normal)
+        let ceiling = heights.ceilingY(at: candidate.center.simd, radius: Self.radius(of: candidate), facesDown: Self.facesDown(normal), floorY: floor)
+        return RoomSpatialContext(floorY: floor, ceilingY: ceiling ?? ceilingY)
     }
 
     /// Section 2 of Task 36: smaller is out, with or without a room model.
@@ -137,6 +213,8 @@ public struct HVACCandidateRoomRules: Sendable {
     private func verdict(for candidate: HVACCandidate, facing: CodableVector3) -> HVACCandidateRoomVerdict {
         let center = candidate.center.simd
         let normal = facing.simd
+        // Task 142: the floor under this candidate, not the room's lowest.
+        let floorY = floorUnder(candidate, facing: normal)
 
         // Audit VENT-12: a door, an opening and a floor length window end at the floor, where a floor register's center
         // is within a centimeter. The lowest `floorNormalUntrustedHeightMeters` of an opening is left to the floor rules,
@@ -169,7 +247,7 @@ public struct HVACCandidateRoomRules: Sendable {
             return .kept(HVACCandidatePlace(surface: .wall(slanted.surface.id), normal: corner, isBehindFurniture: isBehindFurniture))
         }
         // Task 65: a floor register at the foot of a wall keeps the floor's direction.
-        if isFloorRegisterAtAWallFoot(center: center, normal: normal), !isOutsideTheWalls(center) {
+        if isFloorRegisterAtAWallFoot(center: center, normal: normal, floorY: floorY), !isOutsideTheWalls(center) {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
         }
         let facingWall = nearestWall(to: center, facing: normal)
@@ -191,8 +269,9 @@ public struct HVACCandidateRoomRules: Sendable {
             return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0), isBehindFurniture: isBehindFurniture))
         }
 
-        let isAtCeiling = abs(ceilingY - center.y) <= HVACDetectionConstants.roomSurfaceDistanceMeters
-        if isAtCeiling, simd_length(normal) > .ulpOfOne, -simd_normalize(normal).y >= Self.facingCosine {
+        // Task 142: any ceiling the scan shows over it: a lowered part, a vault, or the room's highest wall top.
+        let isAtCeiling = heights.ceilingY(at: center, radius: Self.radius(of: candidate), facesDown: Self.facesDown(normal), floorY: floorY) != nil
+        if isAtCeiling, Self.facesDown(normal) {
             if isOutsideTheWalls(center) { return .setAside(.notOnARoomSurface) }
             return .kept(HVACCandidatePlace(surface: .ceiling, normal: facing, isBehindFurniture: isBehindFurniture))
         }
@@ -205,7 +284,7 @@ public struct HVACCandidateRoomRules: Sendable {
 
     /// Task 65: the normal points up (`floorRegisterMinimumUpwardNormal`), the center is within
     /// `floorRegisterHeightMeters` of the floor and `floorRegisterWallDistanceMeters` of a wall.
-    private func isFloorRegisterAtAWallFoot(center: SIMD3<Float>, normal: SIMD3<Float>) -> Bool {
+    private func isFloorRegisterAtAWallFoot(center: SIMD3<Float>, normal: SIMD3<Float>, floorY: Float) -> Bool {
         guard simd_length(normal) > .ulpOfOne,
               simd_normalize(normal).y >= HVACDetectionConstants.floorRegisterMinimumUpwardNormal,
               center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters else { return false }

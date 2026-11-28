@@ -108,6 +108,7 @@ public enum HVACCandidateListBuilder {
         context: RoomSpatialContext,
         annotations: RoomAnnotations,
         geometry: RoomGeometry? = nil,
+        levels: RoomLevelParts? = nil,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current,
@@ -116,7 +117,7 @@ public enum HVACCandidateListBuilder {
     ) -> HVACCandidateList {
         var numbering = HVACCandidateNumbering()
         return build(
-            candidates: candidates, context: context, annotations: annotations, geometry: geometry, numbering: &numbering,
+            candidates: candidates, context: context, annotations: annotations, geometry: geometry, levels: levels, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale, dismissedDuringScan: dismissedDuringScan,
             marked: marked
         )
@@ -140,6 +141,7 @@ public enum HVACCandidateListBuilder {
         context: RoomSpatialContext,
         annotations: RoomAnnotations,
         geometry: RoomGeometry? = nil,
+        levels: RoomLevelParts? = nil,
         numbering: inout HVACCandidateNumbering,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
@@ -154,7 +156,9 @@ public enum HVACCandidateListBuilder {
         // a spot the user rejected (same place, facing the same way, same scan) is not offered as
         // new: it is listed as "Rejected before". A rejection whose thing the detector does not
         // list any more (it leaves hvac-candidates.json when rejected) is listed from its record.
-        let rules = HVACCandidateRoomRules(geometry: geometry)
+        // Task 142: `levels` are the level parts of the floor and the ceiling the mesh measured (level-points.json).
+        let rules = HVACCandidateRoomRules(geometry: geometry, levels: levels)
+        let roomHeights = geometry?.spatialContext
         let unresolved = candidates
             // Task b119: a candidate the person tapped is listed even when a save set it aside.
             .filter { ($0.status == .stable || marked.contains($0.id)) && isFinite($0) }
@@ -181,7 +185,11 @@ public enum HVACCandidateListBuilder {
             entries.append((snapshot, rejection.id))
         }
         func row(_ candidate: HVACCandidate, rejection: UUID?) -> HVACCandidateRow {
-            let score = scorer.score(candidate, context: context)
+            // Task 142: scored at the floor under it and the ceiling over it when they aren't the room's own heights (a
+            // lowered part of the ceiling, a raised part of the floor); otherwise with `context`, as before.
+            let local = rules?.spatialContext(for: candidate)
+            let placeContext = local.flatMap { $0 == roomHeights ? nil : $0 } ?? context
+            let score = scorer.score(candidate, context: placeContext)
             // Task 36: no note for an unsteady position any more. The owner's real vents were
             // seen in parts and read unsteady; the note worried about a vent that was there,
             // and a calm row has two lines.
@@ -191,7 +199,7 @@ public enum HVACCandidateListBuilder {
                 score: score,
                 contextText: HVACCandidateText.context(score.surfaceContext),
                 placeAndSizeText: HVACCandidateText.placeAndSize(
-                    score.surfaceContext, facesDown: isUnderTheCeiling(candidate, context: context),
+                    score.surfaceContext, facesDown: isUnderTheCeiling(candidate, context: placeContext),
                     widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters)
                 ),
                 confidenceText: HVACCandidateText.confidence(score.level),

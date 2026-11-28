@@ -100,8 +100,8 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             && abs(simd_dot(offset, simd_normalize(height))) <= row.heightMeters / 2 + tolerance
     }
 
-    public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?, marked: Set<UUID> = []) -> HVACCandidateSelection {
-        select(candidates, rules: HVACCandidateRoomRules(geometry: geometry), marked: marked)
+    public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?, levels: RoomLevelParts? = nil, marked: Set<UUID> = []) -> HVACCandidateSelection {
+        select(candidates, rules: HVACCandidateRoomRules(geometry: geometry, levels: levels), marked: marked)
     }
 
     /// Task b119: `marked` are the candidates the person tapped during the scan. Each is kept, whatever
