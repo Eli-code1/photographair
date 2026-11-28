@@ -60,18 +60,18 @@ final class VentOutlineScoreTests: XCTestCase {
     }
 
     func testTheBuildIsTheArchivesOwnOrElseTheNewestReleaseNotesEntrys() {
-        XCTAssertEqual(VentOutlineScore.buildNumber(bundleBuild: "103", newestNotesBuild: 102), 103, "an archive")
-        XCTAssertEqual(VentOutlineScore.buildNumber(bundleBuild: "1", newestNotesBuild: 102), 102, "a dev copy says 1")
-        XCTAssertEqual(VentOutlineScore.buildNumber(bundleBuild: nil, newestNotesBuild: 102), 102)
-        XCTAssertNil(VentOutlineScore.buildNumber(bundleBuild: "x", newestNotesBuild: nil))
-        XCTAssertEqual(VentOutlineScore.buildNumber(bundleBuild: "1", newestNotesBuild: nil), 1)
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "103", newestNotesBuild: 102), 103, "an archive")
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: 102), 102, "a dev copy says 1")
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: nil, newestNotesBuild: 102), 102)
+        XCTAssertNil(CO2GuideVisitMeasures.buildNumber(bundleBuild: "x", newestNotesBuild: nil))
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: nil), 1)
     }
 
     func testADevCopyIsMarkedSoItIsNeverTakenForTheArchiveOfItsBuild() {
         // Review 2, minor 1: task 127's rule. A dev copy says build 1 and takes the newest release notes entry's number.
-        XCTAssertEqual(VentOutlineScore.copy(bundleBuild: "103"), .release)
-        XCTAssertEqual(VentOutlineScore.copy(bundleBuild: "1"), .dev)
-        XCTAssertEqual(VentOutlineScore.copy(bundleBuild: nil), .dev)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "103"), .release)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "1"), .dev)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: nil), .dev)
         let line = VentOutlineScore(startedAt: 90).recorderLine(marked: [], build: 102, copy: .dev, ended: .finished)
         XCTAssertTrue(line.hasPrefix("vent score: build=102 copy=dev ended=finished "), line)
     }
