@@ -203,7 +203,7 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertEqual(Set(take.points.map { Int(($0.x).rounded(.down)) }), [1, 3])
         XCTAssertEqual(take.outsideRoomCount, 200)
 
-        // The scan's frame lies 1 m off the model in x: x + 1 in the scan is x in the model.
+        // The scan's frame lies 1 m off the model in x: x in the scan is x + 1 in the model.
         var document = ScanAlignmentDocument(roomID: UUID(), checkedAt: Date(timeIntervalSince1970: 0),
                                              result: ScanAlignmentResult(sampleCount: 0, agreeingCount: 0, ignoredSampleCount: 0,
                                                                          medianDistanceMeters: 0, verdict: .aligned))
@@ -214,6 +214,50 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertEqual(Set(moved.points.map { Int(($0.x).rounded(.down)) }), [1, -1],
                        "the top at -0.7 is at 0.3 in the model, inside; the one at 3.3 is at 4.3, outside")
         XCTAssertTrue(moved.points.contains { abs($0.x - (-0.79)) < 0.0001 }, "the scan's numbers, not the model's")
+
+        // Review 2, minor 4: a quarter turn, then the shift. A turn of 90 degrees about up takes (x, z) to (z, -x), then
+        // the shift of 3 m in z: the top at x 1 to 1.2, z 1 to 1.2 lies at x 1 to 1.2, z 1.8 to 2 in the model, inside;
+        // the top at x -1.2 to -1 lies at z 4 to 4.2, outside. Shifting first and turning after would swap the two.
+        document.scanFrameOffset = ScanFrameOffset(turnDegrees: 90, shiftXMeters: 0, shiftZMeters: 3, turnErrorDegrees: 0.1,
+                                                   residualMeters: 0.01, wallSamples: 300)
+        let turned = try XCTUnwrap(LevelPointsRoom(geometry: geometry, scan: document))
+        let behind = top(x: -1.2 ... -1, z: 1...1.2, height: 0.75, floor: floor)
+        let turnedTake = LevelPoints.take(from: [inside, behind], room: turned)
+        XCTAssertEqual(turnedTake.points.count, 100)
+        XCTAssertTrue(turnedTake.points.allSatisfy { (1...1.2).contains($0.x) && (1...1.2).contains($0.z) }, "kept in the scan's numbers")
+        XCTAssertEqual(turnedTake.outsideRoomCount, 100)
+    }
+
+    /// Review 2, important 2: a 6 by 4 m room cut in three by two full partitions (at x = 2 and x = 4). From a desk in
+    /// the middle part most rays cross two walls, an even count, so the count of crossings alone calls it outside and
+    /// dropped it. Only a point openly outside (most rays from it meet no wall) and beyond the margin is left out now.
+    func testADeskBetweenTwoPartitionsIsKept() throws {
+        let floor = LiveTopsRoom.floorY
+        let middle = floor + 1.2
+        func wall(x: Float, z: Float, length: Float, alongZ: Bool) throws -> RoomSurface {
+            var transform = try LiveTopsRoom.transform(x, middle, z)
+            if alongZ { transform = transform.rotatedAboutWorldY(radians: .pi / 2) }
+            return RoomSurface(kind: .wall, transform: transform, dimensions: CodableVector3(x: length, y: 2.4, z: 0))
+        }
+        let geometry = RoomGeometry(source: .fixture, surfaces: [
+            try wall(x: 3, z: 0, length: 6, alongZ: false), try wall(x: 3, z: 4, length: 6, alongZ: false),
+            try wall(x: 0, z: 2, length: 4, alongZ: true), try wall(x: 6, z: 2, length: 4, alongZ: true),
+            try wall(x: 2, z: 2, length: 4, alongZ: true), try wall(x: 4, z: 2, length: 4, alongZ: true),
+            RoomSurface(kind: .floor, transform: try LiveTopsRoom.flat(3, floor, 2), dimensions: CodableVector3(x: 6, y: 4, z: 0)),
+        ], capturedAt: Date(timeIntervalSince1970: 0))
+        let between = top(x: 2.9...3.1, z: 1.9...2.1, height: 0.75, floor: floor)
+        let west = top(x: 0.9...1.1, z: 1.9...2.1, height: 0.75, floor: floor)
+        let hall = top(x: 8...8.2, z: 1.9...2.1, height: 0.75, floor: floor)
+        let outline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
+        XCTAssertFalse(outline.contains(SIMD3(3, floor + 0.75, 2)), "the count of crossings alone calls the middle desk outside")
+        XCTAssertFalse(outline.isOpenlyOutside(SIMD3(3, floor + 0.75, 2)))
+
+        let room = try XCTUnwrap(LevelPointsRoom(geometry: geometry, scan: nil))
+        let take = LevelPoints.take(from: [between, west, hall], room: room)
+        XCTAssertEqual(take.points.count, 200)
+        XCTAssertEqual(take.points.filter { (2.9...3.1).contains($0.x) }.count, 100, "the desk in the middle")
+        XCTAssertEqual(take.points.filter { (0.9...1.1).contains($0.x) }.count, 100, "the desk to the west")
+        XCTAssertEqual(take.outsideRoomCount, 100, "the top in the hall")
     }
 
     /// Review 1, minor 3: the band hangs from the floor the scan's check measured, not the model's lowest corner.
@@ -308,26 +352,102 @@ final class LevelPointsTests: XCTestCase {
                        "scan level points not saved: reason=noMesh moment=endOfScan meshAnchors=0")
     }
 
-    /// Review 1, important 1: in the scan's own session the place can be held while its numbers are no longer the
-    /// scan's (a passed position check after an interruption, a floor shift, a correction). The take is skipped then.
-    func testATakeIsSkippedOnceTheFrameMovedSinceTheScan() {
-        let moved: [LevelPointsFrameSinceTheScan] = [
-            LevelPointsFrameSinceTheScan(positionCheckPassed: true),
-            LevelPointsFrameSinceTheScan(floorShiftMeters: 0.04),
-            LevelPointsFrameSinceTheScan(floorShiftMeters: -0.01),
-            LevelPointsFrameSinceTheScan(correctionsApplied: 1),
-            LevelPointsFrameSinceTheScan(correctionInForce: true),
-        ]
-        for frame in moved {
-            XCTAssertFalse(frame.isTheScansOwn, "\(frame)")
-            XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: frame, meshAnchorCount: 40),
-                           .frameMovedSinceTheScan, "\(frame)")
-        }
+    /// An estimate that found the walls `meters` and `degrees` off.
+    private func estimate(meters: Float, degrees: Float) -> FrameCorrectionEstimate {
+        var transform = simd_float4x4(simd_quatf(angle: degrees * .pi / 180, axis: SIMD3(0, 1, 0)))
+        transform.columns.3 = SIMD4(meters, 0, 0, 1)
+        return .correction(FrameCorrection(transform: transform, yawDegrees: degrees, shift: SIMD3(meters, 0, 0), matchedWallSamples: 200,
+                                           residualMeters: 0.008, shareWithinResidualLimit: 0.97, wallSamplesPerDirection: [100, 100]))
+    }
+
+    /// One check that passed, with the floor it found (nil: not judged) and its estimate.
+    private func checks(floor: Double?, _ estimate: FrameCorrectionEstimate?, measured: Bool = true) -> PassedChecksSinceTheScan {
+        var checks = PassedChecksSinceTheScan()
+        checks.passed(floorChangeMeters: floor)
+        if measured { checks.measured(estimate) }
+        return checks
+    }
+
+    private func skips(_ frame: LevelPointsFrameSinceTheScan) -> Bool {
+        LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: frame, meshAnchorCount: 40) == .frameMovedSinceTheScan
+    }
+
+    /// Review 1, important 1: a correction or a floor shift moves the session's numbers off the scan's.
+    func testACorrectionOrAFloorShiftSkipsTheTake() {
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(floorShiftMeters: 0.04)))
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(floorShiftMeters: -0.016)))
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(correctionsApplied: 1)))
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(correctionInForce: true)))
+        XCTAssertFalse(skips(LevelPointsFrameSinceTheScan()))
         XCTAssertTrue(LevelPointsFrameSinceTheScan().isTheScansOwn)
+    }
+
+    /// Review 2, important 1: a check that passed and found the frame where the scan left it keeps the take; each fact
+    /// over its limit on its own skips it.
+    func testAPassedCheckSkipsTheTakeOnlyWhenItFoundTheFrameOff() {
+        let unchanged = checks(floor: 0.005, estimate(meters: 0.01, degrees: 0.1))
+        XCTAssertTrue(unchanged.leftTheFrameAsTheScans)
+        XCTAssertFalse(skips(LevelPointsFrameSinceTheScan(checks: unchanged)), "1 cm, 0.1 degrees, a floor 0.5 cm off")
+        XCTAssertFalse(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: -0.015, .notNeeded))), "the estimator's not needed")
+
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0.016, .notNeeded))), "the floor 1.6 cm off")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0.12, .notNeeded))),
+                      "a floor 12 cm off, which leaves the true floor shift at 0")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: nil, .notNeeded))), "a check that didn't judge the floor")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, estimate(meters: 0.033, degrees: 0)))),
+                      "passed with the walls 3.3 cm off and nothing applied")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, estimate(meters: 0, degrees: 0.4)))), "turned 0.4 degrees")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, .cannotTell(.tooFewWallSamples)))), "it couldn't tell")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, nil))), "no estimate at all")
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, .notNeeded, measured: false))),
+                      "its estimate is still being worked out")
+
+        // The worst check counts: a good one after a bad one doesn't make it good.
+        var two = checks(floor: 0, estimate(meters: 0.03, degrees: 0))
+        two.passed(floorChangeMeters: 0)
+        two.measured(.notNeeded)
+        XCTAssertFalse(two.leftTheFrameAsTheScans)
+        XCTAssertEqual(two.count, 2)
+
         let line = LevelPointsSaveRule.skipLine(.frameMovedSinceTheScan, moment: .cameraScreenClosed, meshAnchorCount: 40,
-                                                frame: LevelPointsFrameSinceTheScan(positionCheckPassed: true, floorShiftMeters: 0.04))
+                                                frame: LevelPointsFrameSinceTheScan(checks: checks(floor: 0.12, estimate(meters: 0.033, degrees: 0.25))))
         XCTAssertEqual(line, "scan level points not saved: reason=frameMovedSinceTheScan moment=cameraScreenClosed meshAnchors=40 "
-            + "checked=true floorShift=0.040 corrections=0 correctionInForce=false")
+            + "checks=1 floorChange=0.120 checkShift=0.033 checkTurn=0.25 withoutFloor=0 withoutEstimate=0 awaiting=0 "
+            + "floorShift=0.000 corrections=0 correctionInForce=false")
+    }
+
+    /// Review 2, trace 2: the screen locks while the scan is processed. The end of the scan finds the place not held,
+    /// so it writes nothing; the Room Scanned screen's own check passes and finds nothing moved; the close take writes
+    /// the room's only file. Every mesh anchor was built after the lock, so there is nothing to mix.
+    func testTheScreenLockedWhileTheScanWasProcessedStillGivesAFile() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        XCTAssertEqual(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: false, frame: LevelPointsFrameSinceTheScan(),
+                                                             meshAnchorCount: 12), .positionNotHeld)
+        let afterTheCheck = LevelPointsFrameSinceTheScan(checks: checks(floor: 0.004, .notNeeded))
+        XCTAssertNil(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: afterTheCheck, meshAnchorCount: 30))
+        let line = await LevelPointsSaving.save([top(x: 0...0.4, z: 0...0.4, height: floor - floorY + 0.75)], meshAnchorCount: 30,
+                                                moment: .cameraScreenClosed, store: store, projectID: projectID, roomID: roomID,
+                                                at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
+        XCTAssertTrue(line.hasPrefix("scan level points saved count=400 "), line)
+    }
+
+    /// Review 2, trace 3: Control Center pulled down on the Room Scanned screen after the end of the scan's small file.
+    /// Placing the CO2 sensor runs the check, it passes and finds nothing moved, and the fuller close take replaces it.
+    func testControlCenterOnTheRoomScannedScreenKeepsTheFullerTake() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        func save(_ mesh: LevelPointsMesh, _ moment: LevelPointsSaveMoment) async -> String {
+            await LevelPointsSaving.save([mesh], meshAnchorCount: 1, moment: moment, store: store, projectID: projectID, roomID: roomID,
+                                         at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
+        }
+        _ = await save(top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.75), .endOfScan)
+        let afterTheCheck = LevelPointsFrameSinceTheScan(checks: checks(floor: -0.008, estimate(meters: 0.012, degrees: 0.15)))
+        XCTAssertNil(LevelPointsSaveRule.skipBeforeReading(session: .scan, frameHeld: true, frame: afterTheCheck, meshAnchorCount: 30))
+        let fuller = await save(top(x: 0...0.6, z: 0...0.6, height: floor - floorY + 0.75), .cameraScreenClosed)
+        XCTAssertTrue(fuller.hasPrefix("scan level points saved count=900 "), fuller)
+        let kept = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        XCTAssertEqual(kept?.points.count, 900)
     }
 
     private func makeRoom(geometry: Bool = true) async throws -> (InMemoryProjectStore, UUID, UUID) {

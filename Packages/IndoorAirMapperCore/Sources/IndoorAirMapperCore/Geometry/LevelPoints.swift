@@ -25,8 +25,8 @@ public struct LevelPointsMesh: Equatable, Sendable {
 ///
 /// Review 1 of task 129, minor 3: the band hangs from the floor the scan's own check measured
 /// (`GuideFloor.scanFloorY`, in the scan's numbers), the model's lowest floor corner only when the check found none to
-/// trust. Minor 6: points farther than `clipMarginMeters` outside the walls (seen through a door, in the hall) are left
-/// out. The walls are in the model's numbers and the points in the scan's, so a point is taken into the model's numbers
+/// trust. Minor 6: points openly outside the walls and farther than `clipMarginMeters` from them (seen through a door,
+/// in the hall) are left out. The walls are in the model's numbers and the points in the scan's, so a point is taken into the model's numbers
 /// by the scan's frame offset (`ScanFrameOffset.modelFromScan`) for that test only; the file keeps the scan's numbers.
 public struct LevelPointsRoom: Sendable {
     public static let clipMarginMeters: Float = 0.5
@@ -56,8 +56,10 @@ public struct LevelPointsRoom: Sendable {
         modelFromScan = scan?.scanFrameOffset?.modelFromScan
     }
 
-    /// True when `point` (scan's numbers) lies inside the walls or within the margin of them. A room with fewer than
-    /// three walls has no outline, and every point counts as inside.
+    /// False only when `point` (scan's numbers) lies openly outside the walls (at least half of the rays from it meet no
+    /// wall, `AirflowWallOutline.isOpenlyOutside`) and farther than the margin from them. Review 2, important 2: the
+    /// count of crossings alone is even inside a room with a full partition, so it would drop a desk on either side of
+    /// it. A room with fewer than three walls has no outline, and every point counts as inside.
     func holds(_ point: SIMD3<Float>) -> Bool {
         guard let outline else { return true }
         var inModel = point
@@ -65,7 +67,7 @@ public struct LevelPointsRoom: Sendable {
             let moved = modelFromScan * SIMD4(point, 1)
             inModel = SIMD3(moved.x, moved.y, moved.z)
         }
-        return outline.contains(inModel) || outline.distance(from: inModel) <= Self.clipMarginMeters
+        return !outline.isOpenlyOutside(inModel) || outline.distance(from: inModel) <= Self.clipMarginMeters
     }
 }
 

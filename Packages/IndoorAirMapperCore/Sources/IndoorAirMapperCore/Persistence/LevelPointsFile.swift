@@ -89,9 +89,10 @@ public enum LevelPointsSkipReason: String, Sendable, CaseIterable {
     case comeBackKeepsTheScanPoints
     /// The place is not held right now, so the mesh may not be in the scan's frame.
     case positionNotHeld
-    /// Review 1, important 1: a position check had to confirm the frame since the scan, or the floor was shifted, or
-    /// a correction moved the frame. The session's mesh can then mix anchors built before and after, so no one shift
-    /// repairs it, and the file of the scan's end stays.
+    /// Review 1, important 1, and review 2: a correction moved the frame, the floor was shifted, or a position check
+    /// that passed since the scan found the floor or the walls off, or couldn't tell (`PassedChecksSinceTheScan`).
+    /// The session's mesh can then mix anchors built before and after, so no one shift repairs it, and the file of
+    /// the scan's end stays.
     case frameMovedSinceTheScan
     /// The session has no mesh anchors.
     case noMesh
@@ -105,33 +106,102 @@ public enum LevelPointsSkipReason: String, Sendable, CaseIterable {
     case scanMovedOn
 }
 
+/// Review 2 of task 129, important 1: what the position checks that passed since the scan measured, the worst of
+/// each. A check passes after any moment the frame was unverified (the screen locked, Control Center, a system
+/// question, tracking lost for a while), so a passed check alone says nothing moved or something did. It left the
+/// frame as the scan's own when it judged the floor within `TrueFloorShift.smallestOfTheMedianMeters` (1.5 cm) of the
+/// scan's and its estimate found the walls within the estimator's own "not needed" limits (2 cm, 0.3 degrees). A check
+/// that didn't judge the floor, or had no estimate (it couldn't tell), counts as moved; so does one whose estimate is
+/// still being worked out. Kept by `ARSessionManager` from the scan on, cleared where `hasPassedPositionCheck` is.
+public struct PassedChecksSinceTheScan: Equatable, Sendable {
+    public static let largestFloorChangeMeters = TrueFloorShift.smallestOfTheMedianMeters
+    public static let largestShiftMeters = Double(FrameCorrectionConstants.smallestShiftMeters)
+    public static let largestTurnDegrees = Double(FrameCorrectionConstants.smallestTurnDegrees)
+
+    public private(set) var count = 0
+    /// The largest of each over the checks that measured it, nil before any did.
+    public private(set) var largestFloorChangeMeters: Double?
+    public private(set) var largestShiftMeters: Double?
+    public private(set) var largestTurnDegrees: Double?
+    public private(set) var withoutAFloor = 0
+    public private(set) var withoutAnEstimate = 0
+    /// Checks that passed and whose estimate hasn't come in yet (it is worked out off the main thread after the check).
+    public private(set) var awaitingAnEstimate = 0
+
+    public init() {}
+
+    /// A check passed. `floorChangeMeters` is how far it found the floor from the scan's, nil when it didn't judge it.
+    public mutating func passed(floorChangeMeters: Double?) {
+        count += 1
+        awaitingAnEstimate += 1
+        if let change = floorChangeMeters, change.isFinite {
+            largestFloorChangeMeters = max(largestFloorChangeMeters ?? 0, abs(change))
+        } else {
+            withoutAFloor += 1
+        }
+    }
+
+    /// The estimate of the check that passed last came in. Nil, or one that couldn't tell, counts as none.
+    public mutating func measured(_ estimate: FrameCorrectionEstimate?) {
+        guard awaitingAnEstimate > 0 else { return }
+        awaitingAnEstimate -= 1
+        switch estimate {
+        case .notNeeded:
+            largestShiftMeters = max(largestShiftMeters ?? 0, 0)
+            largestTurnDegrees = max(largestTurnDegrees ?? 0, 0)
+        case .correction(let found):
+            largestShiftMeters = max(largestShiftMeters ?? 0, Double(abs(found.movedMeters)))
+            largestTurnDegrees = max(largestTurnDegrees ?? 0, Double(abs(found.yawDegrees)))
+        case .cannotTell, nil:
+            withoutAnEstimate += 1
+        }
+    }
+
+    /// True when no check passed, or every one found the floor and the walls where the scan left them.
+    public var leftTheFrameAsTheScans: Bool {
+        guard count > 0 else { return true }
+        return withoutAFloor == 0 && withoutAnEstimate == 0 && awaitingAnEstimate == 0
+            && (largestFloorChangeMeters ?? 0) <= Self.largestFloorChangeMeters
+            && (largestShiftMeters ?? 0) < Self.largestShiftMeters
+            && (largestTurnDegrees ?? 0) < Self.largestTurnDegrees
+    }
+
+    var recordWords: String {
+        func number(_ value: Double?, _ format: String) -> String { value.map { String(format: format, $0) } ?? "none" }
+        return "checks=\(count) floorChange=\(number(largestFloorChangeMeters, "%.3f")) checkShift=\(number(largestShiftMeters, "%.3f")) "
+            + "checkTurn=\(number(largestTurnDegrees, "%.2f")) withoutFloor=\(withoutAFloor) withoutEstimate=\(withoutAnEstimate) "
+            + "awaiting=\(awaitingAnEstimate)"
+    }
+}
+
 /// What happened to the session's numbers since the scan, as the session manager knows it.
 public struct LevelPointsFrameSinceTheScan: Equatable, Sendable {
-    /// A position check passed since the scan: the frame had been unverified (an interruption, the app in the
-    /// background, a lost place) and was confirmed again.
-    public var positionCheckPassed: Bool
-    /// `ARSessionManager.trueFloorShiftMeters`: what is drawn is moved by this since a check found the floor off.
+    /// The position checks that passed since the scan.
+    public var checks: PassedChecksSinceTheScan
+    /// `ARSessionManager.trueFloorShiftMeters`: what is drawn is moved by this since checks found the floor off.
     public var floorShiftMeters: Double
     /// Corrections that put the frame back (`frameCorrections`), and whether one is in force.
     public var correctionsApplied: Int
     public var correctionInForce: Bool
 
-    public init(positionCheckPassed: Bool = false, floorShiftMeters: Double = 0, correctionsApplied: Int = 0, correctionInForce: Bool = false) {
-        self.positionCheckPassed = positionCheckPassed
+    public init(checks: PassedChecksSinceTheScan = PassedChecksSinceTheScan(), floorShiftMeters: Double = 0, correctionsApplied: Int = 0,
+                correctionInForce: Bool = false) {
+        self.checks = checks
         self.floorShiftMeters = floorShiftMeters
         self.correctionsApplied = correctionsApplied
         self.correctionInForce = correctionInForce
     }
 
-    /// True when the session's numbers are still the scan's own, untouched. The marker putting the origin back onto the
-    /// scan's origin (after every run of the session, the end of the scan's own one among them) keeps the scan's frame
-    /// and the anchors with it, so it doesn't count.
+    /// True when the session's numbers are still the scan's own: no correction, no floor shift, and every check that
+    /// passed since found the frame where the scan left it. The marker putting the origin back onto the scan's origin
+    /// (after every run of the session, the end of the scan's own one among them) keeps the scan's frame and the
+    /// anchors with it, so it doesn't count.
     public var isTheScansOwn: Bool {
-        !positionCheckPassed && floorShiftMeters == 0 && correctionsApplied == 0 && !correctionInForce
+        correctionsApplied == 0 && !correctionInForce && floorShiftMeters == 0 && checks.leftTheFrameAsTheScans
     }
 
     var recordWords: String {
-        "checked=\(positionCheckPassed) floorShift=\(String(format: "%.3f", floorShiftMeters)) corrections=\(correctionsApplied) "
+        checks.recordWords + " floorShift=\(String(format: "%.3f", floorShiftMeters)) corrections=\(correctionsApplied) "
             + "correctionInForce=\(correctionInForce)"
     }
 }
