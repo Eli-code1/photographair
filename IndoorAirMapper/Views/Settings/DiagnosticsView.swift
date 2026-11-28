@@ -39,15 +39,13 @@ struct DiagnosticsView: View {
             thisIPadSection
             // Task b110, fix round 1 (the controller, from the owner's rule): a value always sits in a white label and
             // value row, like Scanning counts, never as plain text on the background.
+            // Task 138 (store recheck): only rows something writes. The AR position, world mapping, RoomPlan and mesh rows
+            // always said "Not started" or 0, so they went.
             Section("Scanning") {
-                LabeledContent("AR position state", value: diagnostics.arTrackingState)
-                LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
-                LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
                 LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
             }
             // Task b80 (item 26): every group has a header, so none floats between two that have one.
             Section("Scanning counts") {
-                LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
                 LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
                 LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
             }

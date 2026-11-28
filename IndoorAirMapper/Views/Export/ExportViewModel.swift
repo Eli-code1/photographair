@@ -30,11 +30,16 @@ final class ExportViewModel {
     private let exportService: any ProjectExporting
     private let projectID: UUID
     private let forcedFailure: ExportError?
+    /// Task 138 (store recheck): how this screen's own export ended, for the Last export status row of Settings >
+    /// Diagnostics, which nothing wrote before. Never the file's name: it holds the project's name (spec §90).
+    private let finished: @MainActor (_ succeeded: Bool) -> Void
 
-    init(exportService: any ProjectExporting, projectID: UUID, forcedFailure: ExportError? = nil) {
+    init(exportService: any ProjectExporting, projectID: UUID, forcedFailure: ExportError? = nil,
+         finished: @escaping @MainActor (_ succeeded: Bool) -> Void = { _ in }) {
         self.exportService = exportService
         self.projectID = projectID
         self.forcedFailure = forcedFailure
+        self.finished = finished
     }
 
     /// Returns immediately, without starting anything, if an export is already running (a fast
@@ -49,6 +54,8 @@ final class ExportViewModel {
 
         if let forcedFailure {
             flowState = flowState.applyingFailure(message: forcedFailure.localizedDescription, details: failureDetails(of: forcedFailure), runID: runID)
+            // Fix round 1 of task 138 (review M6): the failure screen's test sees the status too.
+            finished(false)
             return
         }
 
@@ -65,13 +72,16 @@ final class ExportViewModel {
                 archiveSizeBytes = outcome.archiveSizeBytes
             }
             flowState = next
+            if case .succeeded = next { finished(true) }
         } catch let error as ExportError {
             flowState = flowState.applyingFailure(message: error.localizedDescription, details: failureDetails(of: error), runID: runID)
+            if case .failed = flowState { finished(false) }
         } catch {
             // The protocol only documents ExportError, but nothing stops a future conformer from
             // throwing something else. Wrap it rather than crash or show a bare "Error 17".
             let wrapped = ExportError.failedToCreateArchive(reason: error.localizedDescription)
             flowState = flowState.applyingFailure(message: wrapped.localizedDescription, details: [], runID: runID)
+            if case .failed = flowState { finished(false) }
         }
     }
 
