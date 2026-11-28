@@ -75,4 +75,34 @@ final class StatusLineAnnouncingTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(pacing.rememberedCount, Int(StatusLineAnnouncing.repeatSeconds / 4) + 1)
     }
+
+    // MARK: - Fix round 1 (review 1, I3 and m4)
+
+    func testALineSpokenElsewhereOnTheScreenKeepsTheGap() {
+        var pacing = StatusLineAnnouncing()
+        // The aim line or a side line was spoken by its own announcer, through the same clock.
+        pacing.heard(at: 100)
+        XCTAssertEqual(pacing.next(for: "Hold the iPad still.", at: 101), .wait(seconds: StatusLineAnnouncing.gapSeconds - 1))
+        XCTAssertEqual(pacing.gapWait(at: 101), StatusLineAnnouncing.gapSeconds - 1)
+        XCTAssertEqual(pacing.gapWait(at: 104), 0)
+        XCTAssertEqual(pacing.next(for: "Hold the iPad still.", at: 100 + StatusLineAnnouncing.gapSeconds), .speakNow)
+    }
+
+    func testAHeardLineIsNotRememberedAsAStatusLine() {
+        var pacing = StatusLineAnnouncing()
+        pacing.heard(at: 100)
+        XCTAssertEqual(pacing.rememberedCount, 0)
+    }
+
+    func testALineThatMustBeHeardAgainIsSpokenAgainWhenItComesBack() {
+        var pacing = StatusLineAnnouncing()
+        let lost = "The iPad lost its place. Point it at what you scanned."
+        pacing.spoke(lost, at: 100)
+        // It went away: a line that asks the person to act is new again the next time it shows.
+        pacing.went(lost)
+        XCTAssertEqual(pacing.next(for: lost, at: 110), .speakNow)
+        // A line that stays isn't repeated.
+        pacing.spoke(lost, at: 110)
+        XCTAssertEqual(pacing.next(for: lost, at: 115), .stayQuiet)
+    }
 }

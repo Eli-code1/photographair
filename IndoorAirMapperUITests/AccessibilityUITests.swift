@@ -18,7 +18,8 @@ final class AccessibilityUITests: XCTestCase {
     private static let failing: XCUIAccessibilityAuditType = [.textClipped, .sufficientElementDescription]
 
     override func setUp() {
-        continueAfterFailure = true
+        // Review 1, I0b: a screen that didn't open stops the test, so it never passes as audited.
+        continueAfterFailure = false
     }
 
     // MARK: Helpers
@@ -151,6 +152,31 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(QuickWait.until(timeout: 5) { actions.label == "Place Here" }, actions.label)
         element("harness.frameUnverified", in: app).tap()
         XCTAssertTrue(QuickWait.until(timeout: 5) { actions.label == "none" }, actions.label)
+    }
+
+    /// Review 1, I2: the scan camera's Look for a Vent at the Center runs the taps of the tap search on the middle of the
+    /// view: a vent kept hidden there comes up, and with nothing there nothing changes.
+    func testLookingForAVentAtTheCenterBringsUpTheVentThereAndNothingElse() {
+        let hiddenID = "B3D13A10-0000-4000-8000-000000000115"
+        let app = XCUIApplication()
+        app.launchArguments = ["-scanOverlayHarness", "-scanOverlayHiddenAtCenter"]
+        app.launch()
+        let look = element("harness.lookAtTheCenter", in: app)
+        XCTAssertTrue(look.waitUntilExists(timeout: 15), "the harness didn't show")
+        XCTAssertFalse(element("ventHighlight.\(hiddenID)", in: app).exists, "hidden at first")
+        look.tap()
+        XCTAssertTrue(element("ventHighlight.\(hiddenID)", in: app).waitUntilExists(timeout: 5), "the look brought up the vent at the center")
+        XCTAssertEqual(element("harness.tapReadout", in: app).label, "broughtUp=1 nothingThere=0")
+        app.terminate()
+
+        let elsewhere = XCUIApplication()
+        elsewhere.launchArguments = ["-scanOverlayHarness"]
+        elsewhere.launch()
+        let lookAgain = element("harness.lookAtTheCenter", in: elsewhere)
+        XCTAssertTrue(lookAgain.waitUntilExists(timeout: 15))
+        lookAgain.tap()
+        XCTAssertEqual(element("harness.tapReadout", in: elsewhere).label, "broughtUp=0 nothingThere=1", "nothing at the center, nothing comes up")
+        XCTAssertEqual(element("harness.readout", in: elsewhere).label, "marked=0 dismissed=0 shown=2")
     }
 
     func testTheVentOutlineCornersMoveInSteps() {
@@ -308,7 +334,8 @@ final class AccessibilityUITests: XCTestCase {
         auditTopAndBottom("consent", in: consent)
         consent.terminate()
 
-        let whatsNew = launch(["-uiTestingTemporaryDiskStore", "-uiTestingCurrentBuild", "103", "-releaseNotes.lastSeenBuild", "100"])
+        // Review 1, I0b: as WhatsNewUITests opens it since the one 1.0 notes entry.
+        let whatsNew = launch(["-uiTestingTemporaryDiskStore", "-uiTestingCurrentBuild", "newest", "-releaseNotes.lastSeenBuild", "1"])
         XCTAssertTrue(element("whatsNew.title", in: whatsNew).waitUntilExists(timeout: 15))
         auditTopAndBottom("whats-new", in: whatsNew)
         whatsNew.terminate()

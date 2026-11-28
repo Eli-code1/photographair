@@ -352,6 +352,8 @@ final class AnnotateModel {
     private(set) var sensorAim: MonitorAim?
     /// Fix round 1: a changed line is spoken to VoiceOver, at most once a second, the newest one last.
     @ObservationIgnored private var spokenLinePacing = SpokenLinePacing()
+    /// Review 1 of task 141, I3: every line this screen speaks keeps one gap (`SpokenLineClock`).
+    @ObservationIgnored let spokenLines = SpokenLineClock()
     /// Fix round 1 of task b91: the spots being worked out, cancelled when the screen closes.
     @ObservationIgnored private var sensorZonesTask: Task<Void, Never>?
     @ObservationIgnored private var spokenLineTask: Task<Void, Never>?
@@ -897,6 +899,7 @@ final class AnnotateModel {
         liveTopsFrame = currentLiveTopsFrame
         co2Guide?.cancel()
         co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
+        co2Guide?.spokenLines = spokenLines
         hiddenSensorPatches = []
         refusedGreenHold = RefusedGreenHold()
         showTheLiveTops()
@@ -1059,9 +1062,11 @@ final class AnnotateModel {
         }
         spokenLineTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            // Review 1 of task 141, I3: and the gap to every other line of the screen.
+            while !Task.isCancelled, let gap = self?.spokenLines.gapWait(), gap > 0 { try? await Task.sleep(for: .seconds(gap)) }
             guard let self, !Task.isCancelled, self.sensorAim?.line == line else { return }
             self.spokenLinePacing.spoke(line, at: ProcessInfo.processInfo.systemUptime)
-            UIAccessibility.post(notification: .announcement, argument: line)
+            self.spokenLines.speakNow(line)
         }
     }
 
@@ -1702,7 +1707,8 @@ final class AnnotateModel {
     func showSaved(_ item: AnnotateSaveFeedback.Item) {
         let text = AnnotateSaveFeedback.text(for: item)
         savedConfirmation = text
-        UIAccessibility.post(notification: .announcement, argument: text)
+        // Said at once (it answers the person's own tap), and counted for the gap of the screen's other lines.
+        spokenLines.speakNow(text)
         confirmationTask?.cancel()
         confirmationTask = Task { [weak self] in
             // UI tests only: the 2 s line can be gone before a test's query starts on a slow simulator. A TestFlight

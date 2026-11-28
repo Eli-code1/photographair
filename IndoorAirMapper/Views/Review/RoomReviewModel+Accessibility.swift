@@ -10,8 +10,14 @@ extension RoomReviewModel {
     func performReviewAccessibilityAction(_ name: String) {
         switch name {
         case CameraAccessibility.centerActionName(placeTitle: CameraAccessibilityText.reviewPlace):
+            let missBefore = placementSession?.missMessage
             placementTap(normalized: .zero)
-            if let line = placementSession?.missMessage ?? placementDescription {
+            // Review 1 of task 141, m4: a new miss is said by the placing panel's announcer (again each time it comes
+            // back); the same miss as before doesn't change the line, so it is said here; else where it landed.
+            let miss = placementSession?.missMessage
+            if let miss, miss == missBefore {
+                UIAccessibility.post(notification: .announcement, argument: miss)
+            } else if miss == nil, let line = placementDescription {
                 UIAccessibility.post(notification: .announcement, argument: line)
             }
         case CameraAccessibilityText.turnLeft:

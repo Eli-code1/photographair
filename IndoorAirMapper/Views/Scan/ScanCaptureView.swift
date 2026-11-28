@@ -34,6 +34,8 @@ struct ScanCaptureView: View {
     let onFinish: () -> Void
     /// Task 115: a tap on the camera picture that no outline or control took, in window points.
     var onCameraTap: ((CGPoint) -> Void)?
+    /// Review 1 of task 141, I2: the camera's Look for a Vent at the Center, given only while the vent outlines show.
+    var onLookForAVent: (() -> Void)?
 
     @State private var question: ScanFinishQuestion?
 
@@ -43,6 +45,23 @@ struct ScanCaptureView: View {
             if let captureView {
                 RoomPlanView(captureView: captureView, onTap: onCameraTap)
                     .ignoresSafeArea()
+            }
+            // Review 1 of task 141, I2: the camera as one element with its one action, for VoiceOver and Switch
+            // Control. It takes no touches; a double tap on it does nothing (it never taps the picture's middle).
+            if let onLookForAVent {
+                Color.clear
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel(CameraAccessibilityText.cameraLabel)
+                    .accessibilityIdentifier("scan.camera")
+                    .accessibilityAction {}
+                    .accessibilityActions {
+                        ForEach(CameraAccessibility.scanActionNames(outlinesShow: true), id: \.self) { name in
+                            Button(name, action: onLookForAVent)
+                        }
+                    }
+                    .accessibilitySortPriority(-1)
             }
             // Redrawn every second so the hints follow what the iPad has seen.
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -85,7 +104,9 @@ struct ScanCaptureView: View {
                 }
                 .padding()
                 // Task 141: VoiceOver hears the line that shows, calmly (`StatusLineAnnouncing`).
-                .announcesStatusLine(spokenLine(at: timeline.date, stillMissing: stillMissing))
+                // Review 1 of task 141, m4: the urgent warning (the iPad lost its place) is said again each time it comes back.
+                .announcesStatusLine(spokenLine(at: timeline.date, stillMissing: stillMissing),
+                                     repeatsWhenBack: !isProcessing && warning(timeline.date) != nil && warningIsUrgent(timeline.date))
             }
         }
         // "Finish Room" is never off for something that was hardly seen. It says what it is,

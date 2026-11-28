@@ -1,5 +1,6 @@
 import IndoorAirMapperCore
 import SwiftUI
+import UIKit
 
 /// Live AR annotation of a room right after it was scanned (spec §18 to §25, §36, §39, §46).
 /// Presented full screen, so it brings its own stack for sheets.
@@ -183,6 +184,10 @@ struct AnnotateScreen: View {
     /// False only in the DEBUG form harness: the simulator has no camera for the AR view.
     var showsCamera = true
     @State private var presentedSheet: AnnotateModel.Sheet?
+    /// Task 141: VoiceOver or Switch Control is on (review 1, m6: watched, not read once).
+    @State private var assistiveTechRuns = AnnotateScreen.assistiveTechIsRunning
+
+    static var assistiveTechIsRunning: Bool { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
 
     var body: some View {
         #if DEBUG
@@ -231,7 +236,7 @@ struct AnnotateScreen: View {
                 // Task 119 (audit S7): a small dot while the sensor stands at the aim.
                 SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: model.co2Guide?.isPlaced == true,
                                 stepsBack: model.co2Guide?.sensorStandsAtTheAim == true)
-            } else if model.mode != .idle || model.showsCornerAimForAssistiveTouch {
+            } else if model.mode != .idle || model.showsCornerAim(assistiveTechRuns: assistiveTechRuns) {
                 AnnotateReticle()
             }
 
@@ -313,8 +318,13 @@ struct AnnotateScreen: View {
         .onChange(of: model.framePresentation.showsMarkers, initial: true) { _, shows in
             if shows { model.openMarkedGroupIfNeeded() }
         }
-        // Task 141: the line at the top is spoken when it shows, calmly.
-        .announcesStatusLine(model.spokenStatusLine)
+        // Review 1 of task 141, m6: the corner "+" follows VoiceOver and Switch Control turned on or off mid-screen.
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            assistiveTechRuns = Self.assistiveTechIsRunning
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            assistiveTechRuns = Self.assistiveTechIsRunning
+        }
         .confirmationDialog(AppWords.addVentTitle, isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
             hvacTypeButtons(model: model)
             Button("Cancel", role: .cancel) {}

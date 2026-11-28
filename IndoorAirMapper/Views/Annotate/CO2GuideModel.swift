@@ -127,6 +127,8 @@ final class CO2GuideModel {
     /// Where the person stood at the last look, for Another Spot.
     @ObservationIgnored private var lastPerson: SIMD3<Float>?
     @ObservationIgnored private var sidePacing = SpokenLinePacing()
+    /// Review 1 of task 141, I3: the camera screen's one pacing, so a side line keeps the gap to every other spoken line.
+    @ObservationIgnored var spokenLines: SpokenLineClock?
     #if DEBUG
     /// The iPad drive's made-up place of the person, in the scan's numbers. Nil everywhere else.
     @ObservationIgnored var debugPerson: SIMD3<Float>?
@@ -638,7 +640,16 @@ final class CO2GuideModel {
     /// hears what the check mark shows.
     private func announceGoodSpot() {
         guard UIAccessibility.isVoiceOverRunning else { return }
-        UIAccessibility.post(notification: .announcement, argument: SensorSpotText.good)
+        guard let spokenLines else {
+            UIAccessibility.post(notification: .announcement, argument: SensorSpotText.good)
+            return
+        }
+        // Review 1 of task 141, I3: after the gap to the line spoken last, if the aim is still on the green.
+        Task { [weak self] in
+            while let wait = self?.spokenLines?.gapWait(), wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard let self, self.stage == .onGreen else { return }
+            spokenLines.speakNow(SensorSpotText.good)
+        }
     }
 
     /// VoiceOver says the side when it changes, paced as the aim line is. Review S3: a side the pacing holds back
@@ -658,6 +669,8 @@ final class CO2GuideModel {
         waitingLine = line
         sideTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            // Review 1 of task 141, I3: and the gap to every other line of the screen.
+            while !Task.isCancelled, let gap = self?.spokenLines?.gapWait(), gap > 0 { try? await Task.sleep(for: .seconds(gap)) }
             guard let self, !Task.isCancelled else { return }
             guard self.currentLine == line else {
                 if self.waitingLine == line { self.waitingLine = nil }
@@ -668,7 +681,7 @@ final class CO2GuideModel {
             self.spokenLine = line
             self.waitingLine = nil
             self.sideTask = nil
-            UIAccessibility.post(notification: .announcement, argument: line)
+            if let spokenLines = self.spokenLines { spokenLines.speakNow(line) } else { UIAccessibility.post(notification: .announcement, argument: line) }
         }
     }
 

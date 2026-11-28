@@ -111,7 +111,10 @@ struct ScanFlowView: View {
                     onCancel: { leave(model) },
                     onFinish: { model.finish() },
                     // Task 115: taps again and again where no outline is can bring up a vent there.
-                    onCameraTap: { point in highlights?.tapOffOutline(atGlobal: point) }
+                    onCameraTap: { point in highlights?.tapOffOutline(atGlobal: point) },
+                    // Review 1 of task 141, I2: only while the outlines show, as the layer under them shows.
+                    onLookForAVent: model.phase == .capturing && model.searchesForHVAC && environment.featureFlags.scanVentHighlights && highlights != nil
+                        ? { highlights?.lookAtTheCenter() } : nil
                 )
                 // Task 37: what the detection finds is outlined over RoomPlan's view; a tap marks it.
                 // Off by default (Settings > Diagnostics) until it is proven on the iPad that the

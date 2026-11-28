@@ -27,9 +27,26 @@ public struct StatusLineAnnouncing: Equatable, Sendable {
     public func next(for line: String?, at now: Double) -> Next {
         guard let line, !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .stayQuiet }
         if let at = spokenAt[line], now - at <= Self.repeatSeconds { return .stayQuiet }
-        guard let lastSpokenAt else { return .speakNow }
-        let wait = lastSpokenAt + Self.gapSeconds - now
+        let wait = gapWait(at: now)
         return wait > 0 ? .wait(seconds: wait) : .speakNow
+    }
+
+    /// Review 1 of task 141, I3: another line of the same screen was spoken (the aim line, a side line, a save), so the
+    /// gap counts from it too. It isn't remembered as a status line.
+    public mutating func heard(at now: Double) {
+        lastSpokenAt = max(lastSpokenAt ?? now, now)
+    }
+
+    /// Seconds until the gap after the last line spoken on the screen is over, 0 when it is.
+    public func gapWait(at now: Double) -> Double {
+        guard let lastSpokenAt else { return 0 }
+        return max(0, lastSpokenAt + Self.gapSeconds - now)
+    }
+
+    /// Review 1 of task 141, m4: a line that asks the person to act (the iPad lost its place) or answers what he just did
+    /// (a Place Here that found no top) went away, so it is new again the next time it shows.
+    public mutating func went(_ line: String) {
+        spokenAt[line] = nil
     }
 
     public mutating func spoke(_ line: String, at now: Double) {

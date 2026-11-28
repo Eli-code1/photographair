@@ -323,6 +323,16 @@ private struct HarnessControls: View {
                 }
             }
             button("harness.alert", "Alert") { model.message = "Harness message" }
+            // Review 1 of task 141, I0a: in this column, so the frame column keeps Verified inside its window.
+            // Task 141: the camera's first accessibility action, run as VoiceOver runs it (UI tests can't pick a custom
+            // action), and the names it offers now.
+            button("harness.cameraAction", "Camera Action") {
+                let size = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds.size }.first ?? CGSize(width: 820, height: 1180)
+                if let first = model.cameraAccessibilityChoices.first { model.performCameraAccessibilityAction(first.action, viewportSize: size) }
+            }
+            Text(model.cameraAccessibilityChoices.map(\.name).joined(separator: "|").isEmpty ? "none" : model.cameraAccessibilityChoices.map(\.name).joined(separator: "|"))
+                .font(.system(size: 4).monospaced())
+                .accessibilityIdentifier("harness.cameraActions")
             // Task 137: the harness's camera is a black stand-in; these play the picture still black, then showing. Here,
             // not in the frame column, whose window has no room for more buttons.
             button("harness.cameraBlack", "Camera Black") { model.cameraPictureLoading.debugOpenedBlack() }
@@ -425,15 +435,6 @@ private struct HarnessFrameControls: View {
                     await Task.yield()
                 }
             }
-            // Task 141: the camera's first accessibility action, run as VoiceOver runs it (UI tests can't pick a custom
-            // action), and the names it offers now.
-            button("harness.cameraAction", "Camera Action") {
-                let size = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds.size }.first ?? CGSize(width: 820, height: 1180)
-                if let first = model.cameraAccessibilityChoices.first { model.performCameraAccessibilityAction(first.action, viewportSize: size) }
-            }
-            Text(model.cameraAccessibilityChoices.map(\.name).joined(separator: "|").isEmpty ? "none" : model.cameraAccessibilityChoices.map(\.name).joined(separator: "|"))
-                .font(.system(size: 4).monospaced())
-                .accessibilityIdentifier("harness.cameraActions")
             Text(readout)
                 .font(.system(size: 4).monospaced())
                 .accessibilityIdentifier("harness.readout")
