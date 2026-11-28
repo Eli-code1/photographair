@@ -1,5 +1,37 @@
 [
   {
+    "build": 103,
+    "date": "2026-11-28",
+    "title": "A steadier CO2 sensor",
+    "lines": [
+      "The white CO2 sensor holds still. It no longer jumps to the floor or the bed while you aim.",
+      "Place Here stores the sensor where you see it.",
+      "The green spot sits where the table or shelf gives it the most room, so it stays on the top.",
+      "A spot on the floor always has room to stand, and the arrows reach it.",
+      "The sensor is kept back from a toilet, as from a chair or a bed.",
+      "After Scan Again, no vent outlines from the scan before show up.",
+      "Things placed in Review in 3D line up with things placed with the camera.",
+      "New scans keep where the real table tops are, and the export includes them."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A sensor that holds still",
+        "text": "The white CO2 sensor stays put while you aim, and Place Here stores it where you see it."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Spots with room to spare",
+        "text": "The green spot sits where the top gives it the most room, so it stays on the table."
+      },
+      {
+        "image": "whatsnew-scan-first",
+        "title": "A clean Scan Again",
+        "text": "After Scan Again, no vent outlines from the scan before show up."
+      }
+    ]
+  },
+  {
     "build": 102,
     "date": "2026-11-27",
     "title": "Arrows that stay in the room",
