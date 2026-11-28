@@ -38,8 +38,12 @@ public struct AnnotatedRoomModelExportService: RoomModelExporting {
             let geometry: RoomGeometry?
             let log: OpeningStateLog
             do {
-                annotations = try await store.loadAnnotations(projectID: projectID, roomID: room.id)
-                geometry = try await store.loadGeometry(projectID: projectID, roomID: room.id)
+                // Task 133: the samplers and vents are in the scan's frame, so the model is drawn there too, and a file
+                // from before with hand-placed positions on the model's numbers is read as it is saved from now on.
+                let alignment = await store.loadScanAlignment(projectID: projectID, roomID: room.id)
+                annotations = HandPlacedFrame.inTheScansFrame(try await store.loadAnnotations(projectID: projectID, roomID: room.id),
+                                                              offset: alignment?.scanFrameOffset)
+                geometry = CameraRoomModel.inTheScanFrame(try await store.loadGeometry(projectID: projectID, roomID: room.id), alignment: alignment)
                 // A store without a log (a test double) has no states of its own to add.
                 log = try await OpeningStateLogStorage.logStore(for: store)?.loadOpeningStateLog(projectID: projectID, roomID: room.id) ?? OpeningStateLog(roomID: room.id)
             } catch {

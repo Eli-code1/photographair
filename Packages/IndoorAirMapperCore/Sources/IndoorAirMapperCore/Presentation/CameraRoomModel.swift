@@ -28,11 +28,47 @@ public enum CameraRoomModel {
 }
 
 public extension ProjectStoring {
+    /// The room's `scan-alignment.json` (`CameraRoomModel.alignment(from:roomID:)`). The one reader of the file: the
+    /// position check, the camera screens, Review in 3D, the level points and the export all read it here.
+    func loadScanAlignment(projectID: UUID, roomID: UUID) async -> ScanAlignmentDocument? {
+        CameraRoomModel.alignment(from: await loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID), roomID: roomID)
+    }
+
     /// Task 133: the room model for a camera screen, read once when the screen opens (`CameraRoomModel`). Throws as
     /// `loadGeometry` does; nil for a room without a model.
     func loadGeometryInTheScanFrame(projectID: UUID, roomID: UUID) async throws -> RoomGeometry? {
-        guard let saved = try await loadGeometry(projectID: projectID, roomID: roomID) else { return nil }
-        let alignment = CameraRoomModel.alignment(from: await loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID), roomID: roomID)
-        return CameraRoomModel.inTheScanFrame(saved, alignment: alignment)
+        try await readCameraRoomModel(projectID: projectID, roomID: roomID).geometry
+    }
+
+    /// The same, saying whether the room's scan-alignment.json was there to be read. A cache built from a model read
+    /// before the end of a scan wrote that file asks again (`CameraRoomModel.readsAgain`).
+    func readCameraRoomModel(projectID: UUID, roomID: UUID) async throws -> CameraRoomModelReading {
+        guard let saved = try await loadGeometry(projectID: projectID, roomID: roomID) else {
+            return CameraRoomModelReading(geometry: nil, alignmentWasRead: false)
+        }
+        let alignment = await loadScanAlignment(projectID: projectID, roomID: roomID)
+        return CameraRoomModelReading(geometry: CameraRoomModel.inTheScanFrame(saved, alignment: alignment), alignmentWasRead: alignment != nil)
+    }
+}
+
+/// What `readCameraRoomModel` read: the model in the scan's frame, and whether the room's scan-alignment.json was
+/// there. Without the file the model is the saved one; the end of a scan writes the file a moment after the model.
+public struct CameraRoomModelReading: Sendable {
+    public var geometry: RoomGeometry?
+    public var alignmentWasRead: Bool
+
+    public init(geometry: RoomGeometry?, alignmentWasRead: Bool) {
+        self.geometry = geometry
+        self.alignmentWasRead = alignmentWasRead
+    }
+}
+
+public extension CameraRoomModel {
+    /// Task 133 (the coordinator's follow-up): whether something kept from the model (the vent search's room rules) is
+    /// read again. It is when there is none yet, and when it was built before the room's scan-alignment.json could be
+    /// read: the end of a scan saves the model first and the file after, so rules read between the two would keep the
+    /// saved model's numbers for the rest of the session.
+    static func readsAgain(hasKept: Bool, keptWithTheAlignment: Bool) -> Bool {
+        !hasKept || !keptWithTheAlignment
     }
 }

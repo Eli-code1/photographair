@@ -97,7 +97,8 @@ public enum HVACAnswerRecording {
         keepingPicture: (@Sendable (HVACAnswerEntry) async -> Void)? = nil
     ) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        // Task 133: in the scan's frame, as the candidate and the list are.
+        let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
         let context = geometry?.spatialContext ?? RoomSpatialContext()
         // Scored as the list scores it: on its surface of the room model.
         let placed = HVACCandidateSelection.select([candidate], geometry: geometry).kept.first ?? candidate

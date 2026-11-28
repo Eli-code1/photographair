@@ -345,9 +345,7 @@ public enum LevelPointsSaving {
             LevelPointsSaveRule.skipLine(reason, moment: moment, meshAnchorCount: meshAnchorCount, mainThreadMilliseconds: mainMs,
                                          count: count, saved: saved)
         }
-        let scan = await store.loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID)
-            .flatMap { try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: $0) }
-            .flatMap { $0.roomID == roomID ? $0 : nil }
+        let scan = await store.loadScanAlignment(projectID: projectID, roomID: roomID)
         guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID),
               let room = LevelPointsRoom(geometry: geometry, scan: scan) else {
             return skip(.noFloor)

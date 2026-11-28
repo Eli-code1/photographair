@@ -24,6 +24,9 @@ public actor AnnotationEditor {
     let projectID: UUID
     let roomID: UUID
     private var loaded: RoomAnnotations?
+    /// Task 133: the file as it was last read, before `HandPlacedFrame` moved anything, so `load` can tell whether to
+    /// save it in the scan's frame.
+    private var lastReadFromTheFile: RoomAnnotations?
     /// Task 53: true while the AR session of the room was started from the map saved with its
     /// scan. Positions placed in AR then say so in their provenance (`markedForTheVisit`).
     public private(set) var placesAfterRelocalization = false
@@ -63,8 +66,19 @@ public actor AnnotationEditor {
     @discardableResult
     public func load() async throws -> RoomAnnotations {
         try await withExclusiveAccess {
+            let annotations = try await performLoad()
+            // Task 133: a file whose hand-placed positions were on the saved model's numbers, in a room with a scan
+            // frame offset, is saved once in the scan's frame (`HandPlacedFrame`).
+            if let read = lastReadFromTheFile, HandPlacedFrame.movedAPosition(from: read, to: annotations) {
+                do {
+                    try await persist(annotations)
+                    AppLog.persistence.info("Hand placed positions moved into the scan's frame, room \(self.roomID.uuidString, privacy: .public)")
+                } catch {
+                    AppLog.persistence.error("Hand placed positions not saved in the scan's frame, room \(self.roomID.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                }
+            }
             // Task b85: a vent saved outside the room model is moved into it when the room is opened.
-            await movingVentsIntoRoom(try await performLoad())
+            return await movingVentsIntoRoom(annotations)
         }
     }
 
@@ -86,7 +100,12 @@ public actor AnnotationEditor {
     }
 
     private func performLoad() async throws -> RoomAnnotations {
-        let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+        let read = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+        lastReadFromTheFile = read
+        // Task 133: every edit starts from the file with its hand-placed positions in the scan's frame, so whatever is
+        // saved next is marked and in one frame (`HandPlacedFrame`). Unchanged in a room without an offset.
+        let offset = read.handPlacedInTheScansFrame == true ? nil : await store.loadScanAlignment(projectID: projectID, roomID: roomID)?.scanFrameOffset
+        let annotations = HandPlacedFrame.inTheScansFrame(read, offset: offset)
         loaded = annotations
         return annotations
     }
