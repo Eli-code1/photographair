@@ -9,6 +9,8 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
     case worldMapRecord
     /// Task 66: the outlines tapped as vents during the scan (`HVACScanMarksDocument`).
     case scanMarks
+    /// Task 129: the measured points of level surfaces at the end of the scan (`LevelPointsFile`).
+    case levelPoints
 
     public var fileName: String {
         switch self {
@@ -20,6 +22,7 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
         case .scanAlignment: return "scan-alignment.json"
         case .worldMapRecord: return "world-map.json"
         case .scanMarks: return "hvac-scan-marks.json"
+        case .levelPoints: return "level-points.json"
         }
     }
 }
@@ -125,7 +128,8 @@ public enum SetAsideScanFiles {
     /// Every file a scan writes in its own coordinate frame, the scan marks with them. The room model and the candidate
     /// pictures go too.
     public static let artifacts: [RoomArtifact] = [
-        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord, .scanMarks
+        .capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord, .scanMarks,
+        .levelPoints,
     ]
 }
 
