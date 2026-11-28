@@ -30,7 +30,9 @@ struct AnnotateCameraAccessibilityLayer: View {
                     Button(choice.name) { model.performCameraAccessibilityAction(choice.action, viewportSize: size) }
                 }
             }
-            .accessibilitySortPriority(-1)
+            // Build 104: no sort priority. On iOS 27 an element sorted after the buttons also answered touch over
+            // them, so this full screen element covered Done, the tools and the panel for VoiceOver's touch and for
+            // the screen tests. In its own place, first in the order, every button in front of it answers for itself.
             // Task 141: the line at the top is spoken when it shows, calmly, in the screen's one pacing. The panel's
             // note answers the person's own Place Here, so it is heard again when it comes back.
             .announcesStatusLine(model.spokenStatusLine, repeatsWhenBack: model.screenStatusLine == nil && model.co2PanelNote != nil,
