@@ -188,4 +188,43 @@ final class TestWalkScoreTests: XCTestCase {
         XCTAssertEqual(verdict(otherLine, now: walks + others, before: others), .same)
         XCTAssertNil(VisitReportCard.features.first { $0.name == "Time with no way shown" }, "never the two mixed")
     }
+
+    private func cornerVisit(_ room: String, _ meters: Double?, visit: Int? = 1) -> VisitScore {
+        var score = walkVisit(room, green: nil, sensor: nil, visit: visit)
+        score.walk?.cornerOffTheBoxMeters = meters
+        return score
+    }
+
+    func testTheCornerOffTheBoxIsComparedLowerIsBetter() throws {
+        // In a frozen room the box never changes, so the corner's distance from it is the come back's own error.
+        let corner = "Corner off the box"
+        let before = [cornerVisit("A", 0.10), cornerVisit("A", 0.12), cornerVisit("B", 0.09), cornerVisit("B", 0.11)]
+        let now = [cornerVisit("A", 0.02), cornerVisit("A", 0.03), cornerVisit("B", 0.02), cornerVisit("B", 0.04)]
+        XCTAssertEqual(verdict(corner, now: now, before: before), .better)
+        XCTAssertEqual(verdict(corner, now: before, before: now), .worse)
+        XCTAssertEqual(verdict(corner, now: Array(now.prefix(2)), before: Array(before.prefix(2))), .cannotTell, "one room alone")
+        // A walk visit closed early is left out.
+        XCTAssertEqual(verdict(corner, now: now + [cornerVisit("A", 0.50, visit: nil)], before: before), .better)
+        let feature = VisitReportCard.features.first { $0.name == corner }!
+        XCTAssertEqual(try XCTUnwrap(feature.value(cornerVisit("A", 0.05))), 5, accuracy: 0.0001, "in cm")
+    }
+
+    func testTheCardSaysHowMuchFindingTheRoomVaries() {
+        let text = [
+            visitLog(walk: walkLine(toBox1: "0.020m", toBox2: "0.010m")),
+            visitLog(walk: walkLine(toBox1: "0.050m", toBox2: "0.030m")),
+        ].joined(separator: "\n")
+        let other = "BBBB2222-0000-4000-8000-000000000002"
+        let lone = visitLog(walk: walkLine(toBox1: "0.070m", toBox2: "none")).replacingOccurrences(of: roomOne, with: other)
+        let visits = VisitScorer.visits(inLog: text) + VisitScorer.visits(inLog: lone)
+        var rooms = VisitRoomNames()
+        let card = VisitReportCard.markdown(title: "Build 103", visits: visits, previous: nil, rooms: &rooms)
+        XCTAssertTrue(card.contains("How much finding the room varies"), card)
+        XCTAssertTrue(card.contains("Room A: 3.0 cm (2.0 to 5.0 cm over 2 walk visits)"), card)
+        XCTAssertTrue(card.contains("Room B: one walk visit, so no spread yet (7.0 cm)"), card)
+        // No corner marked on any visit: no such lines.
+        var fresh = VisitRoomNames()
+        let none = VisitReportCard.markdown(title: "Build 102", visits: VisitScorer.visits(inLog: visitLog()), previous: nil, rooms: &fresh)
+        XCTAssertFalse(none.contains("How much finding the room varies"))
+    }
 }
