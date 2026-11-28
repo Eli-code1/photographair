@@ -239,7 +239,8 @@ final class SyncHandoffTests: XCTestCase {
         var answered = SyncHandoffBook()
         answered.pending[gone] = .init(sha256: "a", bytes: 9_000_000, handedAt: SyncTestFixtures.day)
         XCTAssertEqual(answered.end(labKeyPath: gone, status: 201, at: SyncTestFixtures.laterDay, cancelledProjects: [deleted]), .answered(.created))
-        XCTAssertEqual(SyncHandoffBook().end(labKeyPath: kept, status: nil, at: SyncTestFixtures.day, cancelledProjects: []), .goesAgain)
+        var empty = SyncHandoffBook()
+        XCTAssertEqual(empty.end(labKeyPath: kept, status: nil, at: SyncTestFixtures.day, cancelledProjects: []), .goesAgain)
     }
 
     /// The request of a background upload: the PUT of the ordinary path, the key in its header,
