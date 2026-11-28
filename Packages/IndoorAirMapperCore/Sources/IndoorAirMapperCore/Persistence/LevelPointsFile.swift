@@ -279,10 +279,12 @@ public enum LevelPointsSaveRule {
     /// After the points were worked out: a file with none is not written, and a later take replaces the file of the
     /// same scan only with at least as many points (the newer mesh wins a tie). Task 142, fix round 1 (review 1, M2): the
     /// floor and ceiling parts count too: a take with parts and no points is written, and a later take with fewer
-    /// points but more parts is written (`LevelPointsSaving` then keeps the saved points with the newer parts).
-    public static func skipAfterTaking(pointCount: Int, partCount: Int = 0, savedPointCount: Int?, savedPartCount: Int = 0) -> LevelPointsSkipReason? {
-        if pointCount == 0, partCount == 0 { return .noLevelSurface }
-        if let saved = savedPointCount, pointCount < saved, partCount <= savedPartCount { return .fewerThanSaved }
+    /// points but more parts is written (`LevelPointsSaving` then keeps the saved points with the newer parts). Fix round
+    /// 2 (review 2, M-b): the parts are compared by the area they cover (`RoomLevelParts.squareMeters`), since a fuller
+    /// mesh can be taken on a coarser grid with fewer points.
+    public static func skipAfterTaking(pointCount: Int, partSquareMeters: Double = 0, savedPointCount: Int?, savedPartSquareMeters: Double = 0) -> LevelPointsSkipReason? {
+        if pointCount == 0, partSquareMeters <= 0 { return .noLevelSurface }
+        if let saved = savedPointCount, pointCount < saved, partSquareMeters <= savedPartSquareMeters { return .fewerThanSaved }
         return nil
     }
 
@@ -395,15 +397,15 @@ public enum LevelPointsSaving {
         let take = LevelPoints.take(from: meshes, room: room)
         // Task 142: the level parts of the floor and the ceiling, for the vent search's room rules.
         let parts = RoomLevelParts.take(from: meshes, room: room)
-        let partCount = parts.map { $0.floorPoints.count + $0.ceilingPoints.count } ?? 0
-        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partCount: partCount, savedPointCount: nil) {
+        let partArea = parts?.squareMeters ?? 0
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partSquareMeters: partArea, savedPointCount: nil) {
             return skip(reason)
         }
         let savedFile = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
         let saved = savedFile?.points.count
-        let savedPartCount = savedFile?.parts.map { $0.floorPoints.count + $0.ceilingPoints.count } ?? 0
-        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partCount: partCount, savedPointCount: saved,
-                                                            savedPartCount: savedPartCount) {
+        let savedPartArea = savedFile?.parts?.squareMeters ?? 0
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partSquareMeters: partArea, savedPointCount: saved,
+                                                            savedPartSquareMeters: savedPartArea) {
             return skip(reason, count: take.points.count, saved: saved)
         }
         // Fix round 1 (review 1, M2): each list from the take with more of it. Both takes are of this scan's session and
@@ -414,7 +416,7 @@ public enum LevelPointsSaving {
                 file.points = savedFile.points
                 file.gridMeters = savedFile.gridMeters
             }
-            if partCount < savedPartCount { file.parts = savedFile.parts }
+            if partArea < savedPartArea { file.parts = savedFile.parts }
         }
         let data = file.encoded()
         guard await stillCurrent() else { return skip(.scanMovedOn) }

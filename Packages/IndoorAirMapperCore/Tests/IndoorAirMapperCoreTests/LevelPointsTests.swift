@@ -660,8 +660,13 @@ final class LevelPointsTests: XCTestCase {
         // A take with fewer of both is skipped, as before.
         let skipped = await save([top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.75)], .cameraScreenClosed)
         XCTAssertTrue(skipped.contains("reason=fewerThanSaved"), skipped)
-        XCTAssertEqual(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, partCount: 0, savedPointCount: nil), .noLevelSurface)
-        XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, partCount: 3, savedPointCount: nil))
+        XCTAssertEqual(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, partSquareMeters: 0, savedPointCount: nil), .noLevelSurface)
+        XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, partSquareMeters: 0.12, savedPointCount: nil))
+        // Fix round 2 (review 2, M-b): by area, so a fuller mesh taken on a coarser grid with fewer points still wins.
+        let sparse = RoomLevelParts(gridMeters: 0.2, floorPoints: [], ceilingPoints: Array(repeating: SIMD3(0, 2.5, 0), count: 100))
+        let fuller = RoomLevelParts(gridMeters: 0.3, floorPoints: [], ceilingPoints: Array(repeating: SIMD3(0, 2.5, 0), count: 80))
+        XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 10, partSquareMeters: fuller.squareMeters, savedPointCount: 20,
+                                                         savedPartSquareMeters: sparse.squareMeters), "7.2 square meters against 4")
     }
 
 }
