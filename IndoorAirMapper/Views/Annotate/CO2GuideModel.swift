@@ -189,9 +189,30 @@ final class CO2GuideModel {
     @ObservationIgnored private var greenProbeRectangles: [MonitorPlacementPatch.Rectangle] = []
     @ObservationIgnored private var chevronsProbedAt: TimeInterval = -.infinity
     @ObservationIgnored private var lightReadAt: TimeInterval = -.infinity
+    /// Review 1, Minor 4: when the reading under the spot was last accepted (not only asked for).
+    @ObservationIgnored private var liveTopAcceptedAt: TimeInterval = -.infinity
+    /// Review 1, Minor 7: the drawn chevrons, made again only when the strip changed.
+    @ObservationIgnored private var chevronCache: (key: [Float], drawn: (trail: GuideChevronTrail, chevrons: [GuideChevronTrail.Chevron]))?
     @ObservationIgnored private var visitRecorded = false
     var placeHereTakes: SensorGhost.PlaceHere {
-        SensorGhost.placeHereTakes(ghost == nil ? .none : ghostPlace, followsTheAim: ghostHold.followsTheAim)
+        SensorGhost.placeHereTakes(ghost == nil ? .none : ghostPlace, followsTheAim: ghostHold.followsTheAim,
+                                   heldGhostOnScreen: ghost.map { held in lastCamera.map { Self.isOnScreen(held.position, camera: $0) } ?? false } ?? false)
+    }
+    /// Review 1 of task 127, I2: the camera of the last look, to tell whether a held ghost is on the screen.
+    @ObservationIgnored private var lastCamera: ViewCamera?
+    /// The open point of review 1: up close with the ghost on the spot, the newest look's cross on another level
+    /// surface that never held (a soft bed), for the recorder when Place Here takes the spot.
+    var unheldAim: SIMD3<Float>? { ghostPlace == .atTheSpot ? ghostHold.newestUnheldAim : nil }
+
+    /// Review 1 of task 127, Minor 2: what was held is forgotten (the ghost was dropped, the target changed, or the
+    /// numbers moved: a position check passed again, the true floor shift changed).
+    func forgetTheHeldSensor() {
+        ghostHold.forget()
+        ghostAimHit = nil
+    }
+
+    static func isOnScreen(_ point: SIMD3<Float>, camera: ViewCamera) -> Bool {
+        camera.project(point).map { $0.x >= 0 && $0.y >= 0 && $0.x <= camera.viewportSize.x && $0.y <= camera.viewportSize.y } ?? false
     }
     /// Review 2, M1: the ray straight down onto the top under the spot, for Place Here while the ghost stands there.
     var placeHereOriginUnderTheSpot: SIMD3<Float>? {
@@ -270,6 +291,7 @@ final class CO2GuideModel {
         targetIndex = index
         stage = targeting.stage
         loggedLiveTopY = nil
+        forgetTheHeldSensor()
         liveTopReadAt = -.infinity
         AppLog.record("sensor", "co2 guide target \(index + 1) of \(targets.count) reason=\(reason) " + Self.facts(targets[index], geometry: geometry))
         makeGuide(keepingTheWay: sameSpot)
@@ -325,6 +347,7 @@ final class CO2GuideModel {
     /// middle of the screen, not yet steadied; `aimedHit` is the same raycast with its surface.
     func update(camera: ViewCamera, aim: MonitorAim?, aimedHit: RaycastHit?, now: TimeInterval, reduceMotion: Bool) {
         guard target != nil, !isPlaced else { return }
+        lastCamera = camera
         var person = camera.position
         #if DEBUG
         if let debugPerson { person = debugPerson }
@@ -625,8 +648,7 @@ final class CO2GuideModel {
         guard let target else {
             ghost = nil
             ghostPlace = .none
-            ghostHold = SensorGhostHold()
-            ghostAimHit = nil
+            forgetTheHeldSensor()
             if sensorStandsAtTheAim { sensorStandsAtTheAim = false }
             return
         }
@@ -637,9 +659,16 @@ final class CO2GuideModel {
             return SensorGhost.aimCanTakeTheSensor(aimY: hit.position.y, floorY: floorY, targetIsOnTheFloor: target.isOnTheFloor,
                                                    onDrawnGreen: SensorGhost.isOnDrawnGreen(judged, in: spots)) ? hit : nil
         }
+        // Review 1 of task 127: which drawn patch the aim is on (one surface, I1), and whether it is the target's own
+        // green, which waits together with the spot (I2).
+        let judgedAim = levelHit.map { liveTops?.onItsBox($0.position) ?? $0.position }
+        let aimPatch = judgedAim.flatMap { point in spots.patches.firstIndex { $0.rectangles.contains { $0.contains(point) } } }
+        let onTheTargetsGreen = judgedAim.map { point in
+            aimPatch.map { $0 == target.patchIndex } ?? (target.isMarkedSpot && spots.fallback?.contains(point) == true)
+        } ?? false
         let movesBefore = ghostHold.moves
-        ghostPlace = ghostHold.update(SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil),
-                                      aimY: levelHit?.position.y, now: now)
+        ghostPlace = ghostHold.update(SensorGhostHold.Look(SensorGhost.place(stage: stage, aimIsOnALevelSurface: levelHit != nil),
+                                                           aim: levelHit?.position, patch: aimPatch, onTheTargetsGreen: onTheTargetsGreen), now: now)
         // Audit S7: the sensor at the aim says where it would go, so the aim marker steps back. Task 127: by the held
         // place, so the marker doesn't flicker either.
         let atTheAim = ghostPlace == .atTheAim
@@ -715,6 +744,7 @@ final class CO2GuideModel {
             stage = targeting.stage
             ghost = nil
             ghostPlace = .none
+            forgetTheHeldSensor()
             arrow = nil
             makeGuide()
             AppLog.record("sensor", "co2 guide every live top refused: no spot to lead to")
@@ -760,6 +790,7 @@ final class CO2GuideModel {
             stage = targeting.stage
             ghost = nil
             ghostPlace = .none
+            forgetTheHeldSensor()
             arrow = nil
             makeGuide()
         case .liveTopAllowed, .liveTopRefused, .anotherSpot, .aimRested:
@@ -785,6 +816,7 @@ final class CO2GuideModel {
             AppLog.record("sensor", "co2 guide live top dy=\(String(format: "%.3f", hit.position.y - target.position.y))")
         }
         loggedLiveTopY = hit.position.y
+        liveTopAcceptedAt = ProcessInfo.processInfo.systemUptime
     }
 
     // MARK: - The recorder's visit measures (task 127, A2)
@@ -807,28 +839,35 @@ final class CO2GuideModel {
         let surface: Float?
         switch ghostPlace {
         case .atTheAim: surface = ghostAimHit?.y
-        case .atTheSpot: surface = now - liveTopReadAt <= 1.5 ? loggedLiveTopY : nil
+        case .atTheSpot: surface = now - liveTopAcceptedAt <= 1.5 ? loggedLiveTopY : nil
         case .none: surface = nil
         }
         measures.ghost.look(at: now, position: SIMD3(ghost.position.x, base, ghost.position.z), moved: moved, surfaceY: surface)
     }
 
     /// 4d: the chevrons drawn now, on the real floor.
-    private var drawnChevrons: (trail: GuideChevronTrail, chevrons: [GuideChevronTrail.Chevron])? {
+    /// Review 1, Minor 7: made again only when the strip, its start or end, or its floor changed.
+    private func drawnChevrons() -> (trail: GuideChevronTrail, chevrons: [GuideChevronTrail.Chevron])? {
         guard let stripPoints, strip.hiddenBecause == nil, !isPlaced else { return nil }
+        let key: [Float] = [Float(wayRevision), (strip.startMeters * 100).rounded(), (strip.endMeters * 100).rounded(), ((stripFloorY ?? 0) * 1000).rounded()]
+        if let chevronCache, chevronCache.key == key { return chevronCache.drawn }
         let trail = GuideChevronTrail(points: stripPoints, floorY: stripFloorY, blocked: stripBlockedMeters)
-        return (trail, trail.chevrons(fromMeters: strip.startMeters, toMeters: strip.endMeters, atSeconds: nil))
+        let drawn = (trail, trail.chevrons(fromMeters: strip.startMeters, toMeters: strip.endMeters, atSeconds: nil))
+        chevronCache = (key, drawn)
+        return drawn
     }
 
     /// 4d: time more than an arm's length from the spot with nothing on the screen that shows the way.
     private func recordWayLook(camera: ViewCamera, person: SIMD3<Float>, now: TimeInterval) {
-        func onScreen(_ point: SIMD3<Float>) -> Bool {
-            camera.project(point).map { $0.x >= 0 && $0.y >= 0 && $0.x <= camera.viewportSize.x && $0.y <= camera.viewportSize.y } ?? false
+        // Review 1, Minor 7: the chevrons and the spot are looked at only when they can decide it.
+        guard GuideArrowMeasures.showsNoWay(spotMeters: distanceMeters, chevronOnScreen: false, edgeArrow: arrow != nil,
+                                            bigArrow: turnCue != nil, spotInView: false) else {
+            measures.wayLook(at: now, showsNoWay: false)
+            return
         }
-        let chevronOnScreen = drawnChevrons?.chevrons.contains { onScreen($0.center) } ?? false
-        let spotInView = spotOnTheTop.map { onScreen($0) && (guide?.hasClearView(from: person) ?? true) } ?? false
-        measures.wayLook(at: now, showsNoWay: GuideArrowMeasures.showsNoWay(spotMeters: distanceMeters, chevronOnScreen: chevronOnScreen,
-                                                                           edgeArrow: arrow != nil, bigArrow: turnCue != nil, spotInView: spotInView))
+        let chevronOnScreen = drawnChevrons()?.chevrons.contains { Self.isOnScreen($0.center, camera: camera) } ?? false
+        let spotInView = !chevronOnScreen && (spotOnTheTop.map { Self.isOnScreen($0, camera: camera) && (guide?.hasClearView(from: person) ?? true) } ?? false)
+        measures.wayLook(at: now, showsNoWay: !chevronOnScreen && !spotInView)
     }
 
     /// 4a: a position check of the visit ended; the error it leaves at the spot, logged once per check.
@@ -836,8 +875,14 @@ final class CO2GuideModel {
         guard let measured, measured.number != lastCheckNumber else { return }
         lastCheckNumber = measured.number
         lastCheck = measured
-        guard let spot = spotOnTheTop, let error = SpotErrorAtTheSpot.at(spot, estimate: measured.estimate, samplesMiddle: measured.samplesMiddle) else {
-            AppLog.record("sensor", "co2 guide spot error at the spot unknown: the check couldn't measure it")
+        guard let spot = spotOnTheTop else {
+            AppLog.record("sensor", "co2 guide spot error at the spot unknown: no spot yet (check \(measured.number))")
+            return
+        }
+        guard let error = SpotErrorAtTheSpot.at(spot, estimate: measured.estimate, samplesMiddle: measured.samplesMiddle) else {
+            // Review 1, Minor 3: an earlier check's error doesn't stand for this one.
+            measures.spotError = nil
+            AppLog.record("sensor", "co2 guide spot error at the spot unknown: check \(measured.number) couldn't measure it")
             return
         }
         measures.spotError = error
@@ -847,7 +892,7 @@ final class CO2GuideModel {
     /// 4b: once a second while the target's green is on the screen and within 2.5 m, the points to probe straight
     /// down (`GreenSupport.gridPoints`), from 30 cm over each.
     func wantsGreenProbe(now: TimeInterval, camera: ViewCamera) -> [SIMD3<Float>]? {
-        guard !isPlaced, now - greenProbedAt >= CO2GuideMeasureConstants.probeEverySeconds, let distanceMeters,
+        guard !isPlaced, CO2GuideMeasureConstants.probeIsDue(now: now, lastOwn: greenProbedAt, lastOther: chevronsProbedAt), let distanceMeters,
               distanceMeters <= CO2GuideMeasureConstants.greenProbeMeters else { return nil }
         let green = targetGreen
         let points = GreenSupport.gridPoints(of: green)
@@ -881,7 +926,7 @@ final class CO2GuideModel {
     /// 4d: once a second while chevrons are drawn, the room model's verdict on them, and up to 8 of them to probe
     /// straight down from the iPad's height.
     func wantsChevronProbe(now: TimeInterval) -> [SIMD3<Float>]? {
-        guard now - chevronsProbedAt >= CO2GuideMeasureConstants.probeEverySeconds, let drawn = drawnChevrons, !drawn.chevrons.isEmpty,
+        guard CO2GuideMeasureConstants.probeIsDue(now: now, lastOwn: chevronsProbedAt, lastOther: greenProbedAt), let drawn = drawnChevrons(), !drawn.chevrons.isEmpty,
               let lastPerson else { return nil }
         chevronsProbedAt = now
         if let guide {
@@ -908,20 +953,19 @@ final class CO2GuideModel {
     }
 
     /// 4f: the camera screen closes: the ghost's summary, the arrows' and the visit's line, once.
-    func recordTheVisit(_ comeBack: ComeBackMeasures, build: Int?) {
+    func recordTheVisit(_ comeBack: ComeBackMeasures, build: Int?, copy: CO2GuideVisitMeasures.Copy?) {
         guard !visitRecorded else { return }
         visitRecorded = true
         // The error at the spot where the guide led in the end.
-        if let lastCheck, let spot = spotOnTheTop,
-           let error = SpotErrorAtTheSpot.at(spot, estimate: lastCheck.estimate, samplesMiddle: lastCheck.samplesMiddle) {
-            measures.spotError = error
+        if let lastCheck, let spot = spotOnTheTop {
+            measures.spotError = SpotErrorAtTheSpot.at(spot, estimate: lastCheck.estimate, samplesMiddle: lastCheck.samplesMiddle)
         }
         AppLog.record("sensor", measures.ghost.summaryLine)
         let n = { (value: Float?) in value.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? "none" }
         AppLog.record("sensor", "co2 guide arrows summary leastWall=\(n(measures.leastWallClearanceMeters)) m leastFurniture=\(n(measures.leastFurnitureClearanceMeters)) m "
                       + "mostOnSomething=\(measures.arrowsOnFurniture.map(String.init) ?? "none") mostPastWalls=\(measures.arrowsPastWalls.map(String.init) ?? "none") "
                       + "noWayShown=\(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), measures.noWayShownSeconds)) s")
-        AppLog.record("sensor", measures.visitScoreLine(build: build, foundSeconds: comeBack.foundAfterSeconds, placingOpenSeconds: comeBack.placingOpenedAfterSeconds))
+        AppLog.record("sensor", measures.visitScoreLine(build: build, copy: copy, foundSeconds: comeBack.foundAfterSeconds, placingOpenSeconds: comeBack.placingOpenedAfterSeconds))
     }
 
     // MARK: - Placed

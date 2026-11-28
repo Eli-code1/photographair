@@ -92,7 +92,7 @@ private struct CO2GuideHarnessView: View {
 
     private var walkReadout: String {
         guard let walk else { return "" }
-        return " walk=\(walk.step.rawValue) " + walk.recordLine(build: AppRecorder.buildNumber, copy: AnnotateModel.testWalkCopy,
+        return " walk=\(walk.step.rawValue) " + walk.recordLine(build: AppRecorder.buildNumber, copy: AppRecorder.copy,
                                                                roomID: Self.walkRoomID, visit: 1, box: Self.walkTable)
     }
 

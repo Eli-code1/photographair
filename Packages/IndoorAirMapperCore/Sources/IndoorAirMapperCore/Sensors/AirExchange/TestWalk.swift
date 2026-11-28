@@ -175,14 +175,14 @@ public struct TestWalk: Equatable, Sendable {
     /// The recorder line, every key in this order, "none" where nothing was given:
     /// `test walk: build=103 copy=dev room=1A2B3C4D visit=1 green=onTheTop sensor=still corner1=(x,y,z) corner2=(x,y,z)
     /// cornerToBox1=0.042m cornerToBox2=0.031m`. `build` and `copy` are the visit score line's (the coordinator, task
-    /// 127's review: the same build number, then which copy of the app). The corners are in the scan's numbers (as
+    /// 127's review: the same build number, then a dev copy or the archive, `CO2GuideVisitMeasures.Copy`). The corners are in the scan's numbers (as
     /// room-geometry.json), in metres to the millimetre; the room is the first 8 of its id, as other lines give it.
     /// `box` is the furniture of the spot the guide led to.
-    public func recordLine(build: Int?, copy: String?, roomID: UUID, visit: Int, box: RoomObject?) -> String {
+    public func recordLine(build: Int?, copy: CO2GuideVisitMeasures.Copy?, roomID: UUID, visit: Int, box: RoomObject?) -> String {
         func number(_ value: Float) -> String { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value) }
         var fields = [
             "build=\(build.map(String.init) ?? "none")",
-            "copy=\(copy ?? "none")",
+            "copy=\(copy?.rawValue ?? "none")",
             "room=\(roomID.uuidString.prefix(8))",
             "visit=\(visit)",
             "green=\(green?.rawValue ?? "none")",

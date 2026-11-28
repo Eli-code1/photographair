@@ -973,7 +973,8 @@ public struct SensorSpotWaySearch: Equatable, Sendable {
 
 public extension SensorSpotGuide {
     /// Task 127 (4d, for the recorder): the drawn chevrons of `trail` against the room model: the least distance from a
-    /// chevron's middle to a wall piece and to a piece of furniture (the spot's table too), seen from above, and how
+    /// chevron's middle to a wall piece and to a piece of furniture (not the spot's own table, which the route ends at,
+    /// review 1 Minor 6), seen from above, and how
     /// many lie past a wall (the trail crossed a wall piece before them) or on one (within `chevronClearMeters`).
     func arrowClearance(of chevrons: [GuideChevronTrail.Chevron], on trail: GuideChevronTrail) -> GuideArrowClearance {
         guard !chevrons.isEmpty else { return GuideArrowClearance(wallMeters: nil, furnitureMeters: nil, pastWalls: 0) }
@@ -987,7 +988,7 @@ public extension SensorSpotGuide {
                 break
             }
         }
-        let furniture = otherFootprints + (targetTop.map { [$0] } ?? [])
+        let furniture = otherFootprints
         var wall = Float.infinity, near = Float.infinity, past = 0
         for chevron in chevrons {
             let middle = SIMD2(chevron.center.x, chevron.center.z)

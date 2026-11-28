@@ -11,16 +11,6 @@ extension AnnotateModel {
     /// The visits of each build to each room, so the line says visit 1 or 2.
     static let testWalkVisitsKey = "diagnostics.testWalkVisits"
 
-    /// Which copy of the app the line comes from, as the visit score line says it (until task 127's review gives it
-    /// one name): a Debug build is a dev copy.
-    static var testWalkCopy: String {
-        #if DEBUG
-        return "dev"
-        #else
-        return "release"
-        #endif
-    }
-
     /// The switch, read once when the placing of the CO2 sensor starts. Dev copies only.
     static var testWalkIsOn: Bool {
         #if DEBUG
@@ -73,7 +63,7 @@ extension AnnotateModel {
     }
 
     /// At close: the answers and the corners in one line, once.
-    func recordTheTestWalk(build: Int?, copy: String?) {
+    func recordTheTestWalk(build: Int?, copy: CO2GuideVisitMeasures.Copy?) {
         guard let walk = testWalkState else { return }
         testWalkState = nil
         var visits = (UserDefaults.standard.data(forKey: Self.testWalkVisitsKey)).flatMap { try? JSONDecoder().decode(TestWalkVisits.self, from: $0) }

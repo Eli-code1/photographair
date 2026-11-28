@@ -594,9 +594,9 @@ final class AnnotateModel {
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
         // Task 127 (A2, 4f): the visit's summary lines, before the room's session ends.
-        co2Guide?.recordTheVisit(frameSource.comeBackMeasures, build: AppRecorder.buildNumber)
+        co2Guide?.recordTheVisit(frameSource.comeBackMeasures, build: AppRecorder.buildNumber, copy: AppRecorder.copy)
         // Task 131: the test walk's line, with the visit line's build and copy.
-        recordTheTestWalk(build: AppRecorder.buildNumber, copy: Self.testWalkCopy)
+        recordTheTestWalk(build: AppRecorder.buildNumber, copy: AppRecorder.copy)
         co2Guide?.cancel()
         liveTops = nil
         automaticCheck?.cancel()
@@ -923,6 +923,8 @@ final class AnnotateModel {
         liveTops = live
         let why = verifiedAgain ? "checked again" : (before?.trueFloorShiftMeters != frame.trueFloorShiftMeters ? "true floor shift changed" : "origin moved")
         AppLog.record("sensor", "co2 sensor green starts again, the position \(why) trueFloorShift=\(String(format: "%.3f", frame.trueFloorShiftMeters))")
+        // Review 1 of task 127, Minor 2: what the white sensor held was in the numbers of before.
+        co2Guide?.forgetTheHeldSensor()
         showTheLiveTops()
     }
 
@@ -1306,12 +1308,24 @@ final class AnnotateModel {
                 // Review S1 of task 108: stored where the see-through sensor stands, on the green's agreed height.
                 let stored = co2Guide.onTheSpotsHeight(hit)
                 AppLog.record("sensor", "co2 sensor place here took the top under the spot dy=\(String(format: "%.3f", hit.position.y - stored.position.y))")
+                // Review 1 of task 127, the open point: the cross was on another level surface that never held (a soft
+                // bed), so the spot was stored while the real sensor may stand there.
+                if let unheld = co2Guide.unheldAim {
+                    AppLog.record("sensor", "co2 sensor place here took the spot while the cross was on another level surface that never held "
+                                  + "dy=\(String(format: "%.3f", unheld.y - stored.position.y)) away=\(String(format: "%.2f", simd_distance(SIMD2(unheld.x, unheld.z), SIMD2(stored.position.x, stored.position.z))))")
+                }
                 handle(stored)
             case .success, .failure:
                 AppLog.record("sensor", "co2 sensor place here found no top under the spot")
                 // Task 120 (audit m1): said in the panel, not in an alert.
                 showCO2PanelNote(CO2GuideText.aimAtTheTop)
             }
+            return
+        }
+        // Review 1 of task 127, I2: a held ghost off the screen: nothing is stored.
+        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, co2Guide.placeHereTakes == .nothing {
+            AppLog.record("sensor", "co2 sensor place here stored nothing: the held sensor is off the screen")
+            showCO2PanelNote(CO2GuideText.aimAtTheTop)
             return
         }
         // Task 127: the ghost is held where the aim was (the cross has just left that surface): Place Here takes the

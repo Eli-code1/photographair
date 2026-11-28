@@ -5,11 +5,15 @@ public extension CO2GuideConstants {
     /// Task 127 (A3): the white sensor changes place (between the aim and the spot, or to another surface at the aim)
     /// only once the new place has held this long (medium: about five looks at 15 a second, short enough that a
     /// deliberate aim is followed at once to the eye, long enough that a reading that comes and goes every other look
-    /// never moves it).
+    /// never moves it). Review 1, I2: and goes back to the spot once its own place hasn't been seen this long.
     static let ghostHoldSeconds: TimeInterval = 0.3
     /// Task 127: a pause in the looks longer than this starts the wait again, so two looks far apart never count as
     /// holding.
     static let ghostHoldGapSeconds: TimeInterval = 0.5
+    /// Review 1 of task 127, I1: a reading at the aim is on the surface the ghost stands on only this near the last
+    /// one it followed, seen from above (or on the same drawn patch). A cross sweeping over one table moves a few
+    /// centimetres a look at 15 looks a second; a desk and the bed beside it at one height lie a metre apart.
+    static let ghostSameSurfaceStepMeters: Float = 0.25
 }
 
 /// Task 127 (A3, the owner on build 102: "It looked like the green thing was way. way off the table"). His log showed
@@ -19,75 +23,147 @@ public extension CO2GuideConstants {
 /// `ghostHoldSeconds` of looks on end, as the held green height does (`MonitorSpotLiveTops.holdMeters` and
 /// `holdSeconds`, task 122).
 ///
+/// Review 1 of task 127: a surface is the same only at its height and near (I1); the hold never gets stuck (I2): a held
+/// place at the aim that hasn't been seen for `ghostHoldSeconds` of looks gives way to the spot, and a reading on the
+/// target's own drawn green waits together with the spot.
+///
 /// What the ghost stands on while it is held decides what Place Here stores (review 2, M1 of task 104: always where
 /// the ghost stands): held on the spot, the top straight down under the spot; held at an aim the cross has just left,
-/// the surface straight down under the ghost (`SensorGhost.PlaceHere.theSurfaceUnderTheGhost`); only while it
-/// `followsTheAim` the cross itself.
+/// the surface straight down under the ghost while the ghost is on the screen
+/// (`SensorGhost.PlaceHere.theSurfaceUnderTheGhost`, else nothing); only while it `followsTheAim` the cross itself.
 public struct SensorGhostHold: Equatable, Sendable {
+    /// One look's place by itself, with what the aim met.
+    public struct Look: Equatable, Sendable {
+        public var place: SensorGhost.Place
+        /// The level surface the aim met (only for `.atTheAim`).
+        public var aim: SIMD3<Float>?
+        /// The drawn green patch the aim lies on, nil off every patch.
+        public var patch: Int?
+        /// The aim lies on the target's own drawn green: for the wait, it agrees with the spot.
+        public var onTheTargetsGreen: Bool
+
+        public init(_ place: SensorGhost.Place, aim: SIMD3<Float>? = nil, patch: Int? = nil, onTheTargetsGreen: Bool = false) {
+            self.place = place
+            self.aim = place == .atTheAim ? aim : nil
+            self.patch = place == .atTheAim ? patch : nil
+            self.onTheTargetsGreen = place == .atTheAim && onTheTargetsGreen
+        }
+
+        var isLikeTheSpot: Bool { place == .atTheSpot || onTheTargetsGreen }
+    }
+
     /// Where the ghost stands now.
     public private(set) var place: SensorGhost.Place = .none
-    /// The level the ghost stands on at the aim (the newest reading on it), nil at the spot or with no ghost.
-    public private(set) var heldSurfaceY: Float?
+    /// The reading the ghost stands on at the aim (the newest one on its surface), nil at the spot or with no ghost.
+    public private(set) var heldAim: SIMD3<Float>?
+    public var heldSurfaceY: Float? { heldAim?.y }
     /// The ghost stands at the aim and the newest look's aim is on its surface, so it stands under the cross.
     public private(set) var followsTheAim = false
     /// For the recorder: how often the ghost changed place (aim or spot, or another surface at the aim).
     public private(set) var moves = 0
-    private var waiting: SensorGhost.Place?
-    private var waitingY: Float?
+    /// For the recorder (review 1, the open point): the newest look's aim on a level surface the ghost doesn't stand
+    /// on (it never held), nil when the newest look agrees with where the ghost stands.
+    public private(set) var newestUnheldAim: SIMD3<Float>?
+    private var heldPatch: Int?
+    private var waiting: Look?
     private var waitingSince: TimeInterval = 0
+    /// Review 1, I2: since when the held place hasn't been seen (the first look that didn't agree with it).
+    private var unseenSince: TimeInterval?
     private var lastLookAt: TimeInterval?
 
     public init() {}
 
-    /// Two readings this close in height are one surface: the LiDAR's reading of one top wanders two to four
+    /// Two readings this close in height can be one surface: the LiDAR's reading of one top wanders two to four
     /// centimetres from one look to the next (task 122, `MonitorSpotLiveTops.sameLevelMeters`).
     public static var sameSurfaceMeters: Float { MonitorSpotLiveTops.sameLevelMeters }
 
-    /// `newest` is this look's place by itself (`SensorGhost.place`), `aimY` the height of the level surface the aim
-    /// meets (only for `.atTheAim`). Returns where the ghost stands.
+    /// Task 127, review 1, Minor 2: the ghost was dropped, the target changed or the numbers moved (a position check
+    /// passed again, the true floor shift changed): what was held is forgotten, and the next look shows at once.
+    public mutating func forget() {
+        self = SensorGhostHold()
+    }
+
+    /// Task 127's first form, kept for its tests: a place and the height of the aim's surface.
     @discardableResult
     public mutating func update(_ newest: SensorGhost.Place, aimY: Float?, now: TimeInterval) -> SensorGhost.Place {
-        defer { lastLookAt = now }
-        let y = newest == .atTheAim ? aimY : nil
+        update(Look(newest, aim: aimY.map { SIMD3(0, $0, 0) }), now: now)
+    }
+
+    /// One look. Returns where the ghost stands.
+    @discardableResult
+    public mutating func update(_ look: Look, now: TimeInterval) -> SensorGhost.Place {
+        let step = lastLookAt.map { now - $0 } ?? 0
+        let paused = step > CO2GuideConstants.ghostHoldGapSeconds
+        lastLookAt = now
         // Far away there is no ghost at once, and up close it shows at once where the first look puts it.
-        guard newest != .none, place != .none else {
-            show(newest, y)
+        guard look.place != .none, place != .none else {
+            show(look)
             return place
         }
-        if Self.isSame(newest, y, as: place, heldSurfaceY) {
+        if isHeld(look) {
             waiting = nil
-            if newest == .atTheAim { heldSurfaceY = y ?? heldSurfaceY }
-            followsTheAim = newest == .atTheAim
+            unseenSince = nil
+            newestUnheldAim = nil
+            if look.place == .atTheAim {
+                heldAim = look.aim ?? heldAim
+                heldPatch = look.patch ?? heldPatch
+            }
+            followsTheAim = place == .atTheAim
             return place
         }
         followsTheAim = false
-        let paused = lastLookAt.map { now - $0 > CO2GuideConstants.ghostHoldGapSeconds } ?? false
-        guard let waiting, !paused, Self.isSame(newest, y, as: waiting, waitingY) else {
-            waiting = newest
-            waitingY = y
+        if paused || unseenSince == nil { unseenSince = now }
+        if let waiting, !paused, Self.waitTogether(look, waiting) {
+            self.waiting = look
+            if now - waitingSince >= CO2GuideConstants.ghostHoldSeconds - 1e-9 {
+                moves += 1
+                show(look)
+                return place
+            }
+        } else {
+            waiting = look
             waitingSince = now
-            return place
         }
-        if newest == .atTheAim { waitingY = y ?? waitingY }
-        if now - waitingSince >= CO2GuideConstants.ghostHoldSeconds - 1e-9 {
+        // Review 1, I2: a held place at the aim that hasn't been seen for the hold's time gives way to the spot, even
+        // when no single new place held (two of them taking turns).
+        if place == .atTheAim, let unseenSince, now - unseenSince >= CO2GuideConstants.ghostHoldSeconds - 1e-9 {
             moves += 1
-            show(newest, y)
+            show(Look(.atTheSpot))
         }
+        newestUnheldAim = look.place == .atTheAim ? look.aim : nil
         return place
     }
 
-    private mutating func show(_ newest: SensorGhost.Place, _ y: Float?) {
-        place = newest
-        heldSurfaceY = newest == .atTheAim ? y : nil
-        followsTheAim = newest == .atTheAim
+    private mutating func show(_ look: Look) {
+        place = look.place
+        heldAim = look.aim
+        heldPatch = look.patch
+        followsTheAim = look.place == .atTheAim
         waiting = nil
-        waitingY = nil
+        unseenSince = nil
+        newestUnheldAim = nil
     }
 
-    private static func isSame(_ a: SensorGhost.Place, _ aY: Float?, as b: SensorGhost.Place, _ bY: Float?) -> Bool {
-        guard a == b else { return false }
-        guard a == .atTheAim, let aY, let bY else { return true }
-        return abs(aY - bY) <= sameSurfaceMeters + 1e-6
+    /// The look agrees with where the ghost stands.
+    private func isHeld(_ look: Look) -> Bool {
+        guard look.place == place else { return false }
+        guard place == .atTheAim else { return true }
+        return Self.sameSurface(look, heldAim, heldPatch)
+    }
+
+    /// Two looks wait together for the hold: the spot and the target's own green, or one surface.
+    private static func waitTogether(_ a: Look, _ b: Look) -> Bool {
+        if a.isLikeTheSpot && b.isLikeTheSpot { return true }
+        guard a.place == .atTheAim, b.place == .atTheAim else { return false }
+        return sameSurface(a, b.aim, b.patch)
+    }
+
+    /// Review 1, I1: at one height and near (or on the same drawn patch).
+    private static func sameSurface(_ look: Look, _ other: SIMD3<Float>?, _ otherPatch: Int?) -> Bool {
+        guard let aim = look.aim, let other else { return true }
+        guard abs(aim.y - other.y) <= sameSurfaceMeters + 1e-6 else { return false }
+        if let patch = look.patch, patch == otherPatch { return true }
+        return simd_distance(SIMD2(aim.x, aim.z), SIMD2(other.x, other.z)) <= CO2GuideConstants.ghostSameSurfaceStepMeters + 1e-6
     }
 }
 
@@ -115,10 +191,11 @@ public extension SensorGhost {
     }
 
     /// Task 127: what Place Here stores for where the ghost stands now (review 2, M1 of task 104: always there).
-    static func placeHereTakes(_ place: Place, followsTheAim: Bool) -> PlaceHere {
+    /// Review 1, I2: a ghost held where the cross was counts only while it is on the screen; off it, nothing is stored.
+    static func placeHereTakes(_ place: Place, followsTheAim: Bool, heldGhostOnScreen: Bool = true) -> PlaceHere {
         switch place {
         case .none: return .theAim
-        case .atTheAim: return followsTheAim ? .theAim : .theSurfaceUnderTheGhost
+        case .atTheAim: return followsTheAim ? .theAim : (heldGhostOnScreen ? .theSurfaceUnderTheGhost : .nothing)
         case .atTheSpot: return .theTopUnderTheSpot
         }
     }

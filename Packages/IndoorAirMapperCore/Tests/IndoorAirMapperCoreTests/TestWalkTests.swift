@@ -191,7 +191,7 @@ final class TestWalkTests: XCTestCase {
         walk.answer(.partlyOff)
         walk.answer(.still)
         let table = try box(x: 0, z: 0, width: 1.0, depth: 0.6, height: 0.75)
-        XCTAssertEqual(walk.recordLine(build: 103, copy: "dev", roomID: roomID, visit: 2, box: table),
+        XCTAssertEqual(walk.recordLine(build: 103, copy: .dev, roomID: roomID, visit: 2, box: table),
                        "test walk: build=103 copy=dev room=1A2B3C4D visit=2 green=partlyOff sensor=still corner1=(-0.470,0.751,-0.340) "
                        + "corner2=(0.500,0.750,0.300) cornerToBox1=0.050m cornerToBox2=0.000m")
     }
@@ -208,7 +208,7 @@ final class TestWalkTests: XCTestCase {
         var walk = TestWalk()
         walk.look(placingIsOpen: true, spotMeters: nil, camera: .zero, now: 0)
         walk.markCorner(SIMD3(1, 1, 1))
-        let line = walk.recordLine(build: 103, copy: "dev", roomID: roomID, visit: 1, box: nil)
+        let line = walk.recordLine(build: 103, copy: .dev, roomID: roomID, visit: 1, box: nil)
         XCTAssertTrue(line.contains("corner1=(1.000,1.000,1.000) corner2=none cornerToBox1=none cornerToBox2=none"), line)
     }
 
