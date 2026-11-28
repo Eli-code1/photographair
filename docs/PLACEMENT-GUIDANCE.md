@@ -542,6 +542,23 @@ dont know why", and in a living room the arrows did not show at all.
 | The line under the aim | named the nearest sofa, bed, chair or door first, even on the floor, so it flipped as the aim crossed the room | too low or too high comes first: on the floor or a seat it says "Put it on a table or shelf" |
 | The recorder | | `co2 guide sensor heights` (the base, the green, the live top and the reading, above the floor), the route's straight line and how far the spot is, why there is no route, the marked spot's top and its height |
 
+### Task 128: offline checks on frozen rooms, every build
+
+Frozen copies of the owner's rooms (outside the repository) are checked once per build with no iPad, so the spot,
+the green and the arrows can be compared with numbers from build to build (the AR testing plan, section 6). The
+controller runs `Scripts/frozen-room-checks.sh <rooms folder> <results folder>`, which runs `FrozenRoomChecksTests`
+through `buildq --here` (the rooms stay on this Mac). Rooms are read in place and printed as Room A, B and on, by
+folder name. A room with fewer than 4 walls or no floor (the small self test rooms) is skipped and says so; a run that can check no room fails. The script refuses folders inside any git checkout or `.git` folder. The checks
+themselves are tested on made-up rooms (`FrozenRoomCheckRulesTests`).
+
+| Check | What it does | Fails or reports |
+|---|---|---|
+| C1. The arrows | The guide's route to every spot of the room from starts every 20 cm over its floor, with the strip, its rounded corners and the drawn chevrons (`GuideRouteReplay`, shared with `GuideRoomReplayTests`). One line per room: spots, the starts of each (and how many end out of arm's reach of it), the nearest a chevron came to a wall, to furniture, and to the spot's own top | Fails on any wall crossed or chevron on a wall or furniture, a spot whose guide can't be made, and a spot no start reaches |
+| C2. The spot's error budget | For the spot the guide leads to first: how far it is from where the scan began, the green's depth and width through it, how far it is from the green's edge (in any direction) and from the top's edge (in the top's own frame), and the box's RoomPlan confidence (captured-room.json). The budget is the scan's own limit at that distance ("Position accuracy" in AR-SESSION-RULES.md: 3 cm plus the distance times the tangent of 0.5 degrees) plus 10 cm for the come back. Moved by the whole budget, the green's middle stays on the green, leaves the green but stays on the top, or leaves the top. When it doesn't stay on the green, it names another top, nearer or with a deeper green, that holds it better | Reports. The budget adds the upper ends of two errors, so it is a bad visit, not the usual one, and the spot is chosen for its room (the green with the most area), a product rule; a failure would only stay red until that rule changes. C4 catches the day the answer changes |
+| C3. Box error | Every box moved 5 cm along each of six directions (with no turn and with a 2 degree turn either way) and turned 2 degrees alone: 20 ways, then the same 20 for the chosen top alone (RoomPlan's error is one per box). The spot choice runs again on the moved boxes, and the green drawn on the boxes as scanned is laid over the moved top | Reports a change of top, a sensor at the spot hanging off the moved top, and a move that leaves less than 95 percent of the green over the moved top |
+| C4. The same answer as last build | Writes each room's spot (its top and place), the route's length from where the scan began and its mean from all C1 starts, the chosen green's area, all green and the number of patches to a new file in the results folder (`frozen-room-checks-<time>.json`, to the millisecond and never replaced, by folder name), and lists what changed since the newest earlier file. The first run makes the baseline. A run that checks no room writes nothing and fails. A line never names a folder: a room gone from the folder is "a room no longer in the folder", and a checked room that lost its spot says "checked, no spot this time" | Reports: a change is fine when a task asked for it, and the controller reads the list |
+| C5. The box against measured points | When a room folder has `level-points.json` (task 129: `{"version":1,"savedAt":"...","points":[[x,y,z],...]}`, in the scan's world numbers, points of level surfaces 0.3 to 1.6 m up), the share of each green, in its own 5 cm cells, that has a measured point within 3 cm of its height (each cell looks half a step of the points' grid wider on each side: `gridMeters` in the file, else measured from the points). The points are in the scan's own frame. The app draws the green at the room model's numbers as they are, in a live world the position check holds on the scan's frame, so C5 judges the green there. When scan-alignment.json has a `scanFrameOffset`, it also gives the share with the green moved by that offset, as the position check moves the model. A gap between the two says the green is drawn off its top by the offset. Without the file it says "no measured points" | Fails when the chosen green has less than 80 percent, as the plan says, and on a file it can't read whole (not the agreed JSON, another version, a point that isn't three numbers); other greens are reported |
+
 ### Task 132: spots with room for error
 
 The owner, build 102: "It looked like the green thing was way. way off the table". Task 128's offline checks showed
@@ -558,7 +575,8 @@ green partly off its top when the spot sits near a top's edge or on a narrow top
 
 The room's middle is the middle of its walls' feet, each wall counted by its length: the position check measures the
 walls all round, while the scan's own start depends on where the person began. The patch itself (the green) is as it
-was. Nothing of the green's glow, the sensor, Place Here or the route changed.
+was. Nothing of the green's glow, the sensor, Place Here or the route changed. Task 128's C2 above says the spot is chosen by
+area; since task 132 that is area first, then the room a spot keeps after the turn.
 
 ## Changes
 
