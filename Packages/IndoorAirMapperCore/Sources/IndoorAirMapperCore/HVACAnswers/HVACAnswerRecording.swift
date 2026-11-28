@@ -99,9 +99,12 @@ public enum HVACAnswerRecording {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
         // Task 133: in the scan's frame, as the candidate and the list are.
         let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
-        let context = geometry?.spatialContext ?? RoomSpatialContext()
-        // Scored as the list scores it: on its surface of the room model.
-        let placed = HVACCandidateSelection.select([candidate], geometry: geometry).kept.first ?? candidate
+        let roomContext = geometry?.spatialContext ?? RoomSpatialContext()
+        // Scored as the list scores it: on its surface of the room model, at its own floor and ceiling (task 142, with the
+        // floor and ceiling parts the mesh measured).
+        let rules = HVACCandidateRoomRules(geometry: geometry, levels: await LevelPointsFiles.readParts(store: store, projectID: projectID, roomID: roomID))
+        let placed = HVACCandidateSelection.select([candidate], rules: rules).kept.first ?? candidate
+        let context = rules?.scoringContext(for: placed, otherwise: roomContext) ?? roomContext
         let score = HVACCandidateScorer().score(placed, context: context)
         let entry = HVACAnswerEntryBuilder.confirmed(placed, score: score, type: type, context: context, projectID: projectID, roomID: roomID, date: date)
         await keepingPicture?(entry)
