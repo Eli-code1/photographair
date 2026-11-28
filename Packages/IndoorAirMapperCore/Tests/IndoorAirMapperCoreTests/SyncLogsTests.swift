@@ -90,6 +90,15 @@ final class SyncLogsTests: XCTestCase {
         XCTAssertNil(SyncLogs.appBuild(in: Data("SELFTEST start mode=hvac\n".utf8)))
     }
 
+    /// Review 1 of task 127, I3: the launch line also names the release a dev copy belongs to (`releaseBuild=`); the lab
+    /// still gets the bundle's own build.
+    func testTheLabGetsTheBundlesOwnBuildBesideTheReleaseItBelongsTo() {
+        let dev = "2026 | app | launch version=0.1.0 build=1 releaseBuild=102 device=iPad16,3 os=26.5\n"
+        XCTAssertEqual(SyncLogs.appBuild(in: Data(dev.utf8)), "1")
+        let release = "2026 | app | launch version=0.2.0 build=103 releaseBuild=103 device=iPad16,3 os=26.5\n"
+        XCTAssertEqual(SyncLogs.appBuild(in: Data(release.utf8)), "103")
+    }
+
     func testThePieceOfALiveFileIsReadFromItsBytes() throws {
         let directory = try SyncTestFixtures.temporaryDirectory("piece")
         let url = directory.appendingPathComponent("flight-D.log")
