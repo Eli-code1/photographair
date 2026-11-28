@@ -451,20 +451,29 @@ final class MonitorPlacementRoomTests: XCTestCase {
     /// Review 2, N1 (the reviewer's probe P6): a 12 by 12 m room with no tops, three doors in its front wall, and a row
     /// of tall wardrobes right across it. The back half ranks first (farther from the doors) but no route reaches it.
     /// The spot is in the front half, found at once: one fill of the free floor, not a guide per point.
+    ///
+    /// Task 143: the work is counted, not timed. The 1 s limit took 0.79 s alone and 2.5 s on a Mac Studio busy with
+    /// other tests side by side. What it guards is the count: one guide and one fill for the room, and a guide for each
+    /// of at most `floorConfirmTries` points, where a guide per point (the build before review 2) made hundreds.
     func testACutOffBackHalfGivesASpotInTheFrontHalfQuickly() throws {
         var surfaces = try walls(width: 12, depth: 12)
         surfaces += [try door(x: 2), try door(x: 6), try door(x: 10)]
         // z 6.0 to 6.6, wall to wall.
         let row = try (0..<6).map { try box("wardrobe", x: 1 + 2 * Float($0), z: 6.3, width: 2, depth: 0.6, height: 2.0) }
         let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: row, capturedAt: date)
+        let work = MonitorPlacementRoom.FloorWork()
         let started = ProcessInfo.processInfo.systemUptime
-        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let spots = MonitorPlacementRoom.$floorWork.withValue(work) { MonitorPlacementSpots.find(geometry: geometry, vents: []) }
         let seconds = ProcessInfo.processInfo.systemUptime - started
-        print(String(format: "task 132 review 2: the wardrobe room took %.2f s", seconds))
+        print(String(format: "task 132 review 2: the wardrobe room took %.2f s, %d guides, %d fills", seconds, work.guides, work.fills))
         let marked = try XCTUnwrap(spots.fallback)
         XCTAssertLessThan(marked.position.z, 6.0, "in the front half")
         XCTAssertTrue(marked.isConfirmedByTheGuide)
-        XCTAssertLessThan(seconds, 1.0)
+        XCTAssertEqual(work.fills, 1, "one fill of the free floor for the room")
+        XCTAssertGreaterThanOrEqual(work.guides, 2, "the room's guide and at least one confirmation")
+        XCTAssertLessThanOrEqual(work.guides, 1 + MonitorPlacementRoom.floorConfirmTries, "never a guide per floor point")
+        // Only a disaster: the counts above are the measure (as in `testLargeRoomIsFast`).
+        XCTAssertLessThan(seconds, 60)
         let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: marked.position))
         let way = try XCTUnwrap(guide.way(from: SIMD3(6, 1.3, 0.3)))
         let end = try XCTUnwrap(way.points.last)
