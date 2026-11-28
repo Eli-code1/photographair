@@ -50,13 +50,15 @@ extension AnnotateModel {
         case .success(let hit):
             // Review 1, I2: each corner keeps the box of the top it was marked on.
             let box = testWalkBox
-            switch walk.markCorner(hit.position, box: box) {
+            // Review 2, I4: judged on the live top the green stands on; the box's top only when none was read.
+            let top = co2Guide?.spotOnTheTop?.y ?? box.map(TestWalk.topY(of:))
+            switch walk.markCorner(hit.position, box: box, topY: top) {
             case .marked: break
             case .notAskedFor: return
             case .belowTheTop:
                 // Review 1, M1: the ray went past the edge on to the floor behind it; the step stays.
                 AppLog.record("sensor", String(format: "test walk corner not taken: %.3f m under the top", locale: Locale(identifier: "en_US_POSIX"),
-                                               (box.map { TestWalk.topCorners(of: $0).map(\.y).max() ?? 0 } ?? 0) - hit.position.y))
+                                               (top ?? hit.position.y) - hit.position.y))
                 return
             }
             let p = hit.position
@@ -81,8 +83,8 @@ extension AnnotateModel {
     }
 
     /// At close: the answers and the corners in one line, once. The coordinator, review 1: a visit counts only once
-    /// placing opened; one closed before says `visit=none step=lookAround`. Review 1, M3: counted by the bundle's own
-    /// build too.
+    /// placing opened; one closed before says `visit=none step=lookAround`. Review 2, m1: counted by the release build
+    /// number and the copy.
     func recordTheTestWalk(build: Int?, copy: CO2GuideVisitMeasures.Copy?) {
         guard let walk = testWalkState else { return }
         testWalkState = nil
@@ -90,7 +92,7 @@ extension AnnotateModel {
         if walk.countsAsAVisit {
             var visits = (UserDefaults.standard.data(forKey: Self.testWalkVisitsKey)).flatMap { try? JSONDecoder().decode(TestWalkVisits.self, from: $0) }
                 ?? TestWalkVisits()
-            visit = visits.next(build: build, bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String, roomID: roomID)
+            visit = visits.next(build: build, copy: copy, roomID: roomID)
             if let data = try? JSONEncoder().encode(visits) { UserDefaults.standard.set(data, forKey: Self.testWalkVisitsKey) }
         }
         AppLog.record("sensor", walk.recordLine(build: build, copy: copy, roomID: roomID, visit: visit))

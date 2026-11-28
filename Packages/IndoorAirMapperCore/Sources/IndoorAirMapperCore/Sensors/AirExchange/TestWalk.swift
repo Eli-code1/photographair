@@ -12,8 +12,11 @@ public enum TestWalkConstants {
     /// than this from the edge of the spot's top, seen from above. So a spot deep inside a big top can't stick the walk,
     /// and readings round a metre never stop it.
     public static let awayMeters: Float = 1.2
-    /// Review 1, M1: a mark more than this under the top of its box met the floor behind the edge, not the corner.
-    public static let cornerBelowTheTopMeters: Float = 0.10
+    /// Review 1, M1, and review 2, I4: a mark more than this under the top met the floor behind the edge, not the
+    /// corner. The top is the live one the green stands on, or the box's when none was read. Tops are 0.5 to 1.5 m up,
+    /// so every floor hit is far more than this under one, while a box the live tops accept (up to 20 cm off,
+    /// `MonitorSpotLiveTops.searchMeters`) still takes a real corner.
+    public static let cornerBelowTheTopMeters: Float = 0.25
     /// How long the iPad is held still at the spot before the corners are asked for.
     public static let holdSeconds: TimeInterval = 5
     /// The iPad counts as held still while it stays within this of where the hold began.
@@ -169,11 +172,12 @@ public struct TestWalk: Equatable, Sendable {
     }
 
     /// Mark Corner: where the middle of the screen met something, in the scan's numbers, with the box of the spot's
-    /// top at that moment (nil for a spot on the floor or none).
+    /// top at that moment (nil for a spot on the floor or none) and the height of the live top the green stands on
+    /// (review 2, I4: nil when none was read, and then the box's top decides).
     @discardableResult
-    public mutating func markCorner(_ point: SIMD3<Float>, box: RoomObject?) -> CornerMark {
+    public mutating func markCorner(_ point: SIMD3<Float>, box: RoomObject?, topY: Float? = nil) -> CornerMark {
         guard showsMarkCorner, corners.count < TestWalkConstants.cornerCount else { return .notAskedFor }
-        if let box, point.y < Self.topY(of: box) - TestWalkConstants.cornerBelowTheTopMeters { return .belowTheTop }
+        if let top = topY ?? box.map(Self.topY(of:)), point.y < top - TestWalkConstants.cornerBelowTheTopMeters { return .belowTheTop }
         corners.append(Corner(point: point, box: box))
         hold = nil
         step = corners.count >= TestWalkConstants.cornerCount ? .questions : .tapCorners
@@ -199,7 +203,7 @@ public struct TestWalk: Equatable, Sendable {
     }
 
     /// The height of the box's top.
-    static func topY(of box: RoomObject) -> Float {
+    public static func topY(of box: RoomObject) -> Float {
         topCorners(of: box).map(\.y).max() ?? 0
     }
 
@@ -259,16 +263,17 @@ public struct TestWalk: Equatable, Sendable {
     }
 }
 
-/// Which visit of a build to a room this is (the walk is done twice per build and room). Saved on the iPad. Review 1,
-/// M3: keyed by the bundle's own build too, so a dev copy and the archive of one build count apart.
+/// Which visit of a build to a room this is (the walk is done twice per build and room). Saved on the iPad. Review 2,
+/// m1: keyed by the copy too (`CO2GuideVisitMeasures.Copy`, by the build's configuration), so a dev copy and the
+/// archive of one build count apart.
 public struct TestWalkVisits: Codable, Equatable, Sendable {
     private var counts: [String: Int] = [:]
 
     public init() {}
 
     /// Counts this visit and says its number, 1 for the first of this build in this room.
-    public mutating func next(build: Int?, bundleBuild: String?, roomID: UUID) -> Int {
-        let key = "\(build.map(String.init) ?? "none") \(bundleBuild ?? "none") \(roomID.uuidString)"
+    public mutating func next(build: Int?, copy: CO2GuideVisitMeasures.Copy?, roomID: UUID) -> Int {
+        let key = "\(build.map(String.init) ?? "none") \(copy?.rawValue ?? "none") \(roomID.uuidString)"
         let visit = (counts[key] ?? 0) + 1
         counts[key] = visit
         return visit
