@@ -472,9 +472,9 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
     }
 
     /// The coordinator's note from task 129's review: the measured points are in the scan's own frame, the room model
-    /// is not when scan-alignment.json has an offset. The app draws the green at the model's numbers in a live world held
-    /// on the scan's frame, so C5 judges it there, and also says how it would do moved by the offset, as the position
-    /// check moves the model.
+    /// is not when scan-alignment.json has an offset. Since task 133 the app draws the green on the model moved into the
+    /// scan's frame (`CameraRoomModel`), so C5 judges it there, and also says how the green at the model's own numbers
+    /// (where build 102 drew it) would do.
     func testWithAScanFrameOffsetTheGreenIsMeasuredWhereItIsDrawnAndWhereItsBoxLiesInTheScansFrame() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("frozen-rooms-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -504,17 +504,18 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
 
         let room = try XCTUnwrap(FrozenRoomChecks.rooms(in: folder).first)
         XCTAssertEqual(room.scanFrameOffset, offset)
-        let moved = try XCTUnwrap(FrozenRoomChecks.chosenSupportShare(for: room, in: .movedIntoTheScansFrame))
-        XCTAssertEqual(moved, 1, accuracy: 1e-9, "moved as the position check moves the model, the green lies on the measured table")
+        // Task 133: the camera draws the green on the model moved into the scan's frame, so it lies on the measured table.
         let drawn = try XCTUnwrap(FrozenRoomChecks.chosenSupportShare(for: room))
-        XCTAssertLessThan(drawn, FrozenRoomChecks.minimumSupportShare, "drawn at the model's numbers, it lies off the measured table")
+        XCTAssertEqual(drawn, 1, accuracy: 1e-9, "drawn on the model in the scan's frame, the green lies on the measured table")
+        let unmoved = try XCTUnwrap(FrozenRoomChecks.chosenSupportShare(for: room, in: .atTheModelsNumbers))
+        XCTAssertLessThan(unmoved, FrozenRoomChecks.minimumSupportShare, "at the model's own numbers (before task 133) it lies off the measured table")
         let line = try XCTUnwrap(FrozenRoomChecks.supportLine(for: room))
-        XCTAssertTrue(line.hasPrefix(String(format: "chosen green %.0f%% on measured points where it is drawn, 100%% moved by the scan frame offset", drawn * 100)), line)
+        XCTAssertTrue(line.hasPrefix(String(format: "chosen green 100%% on measured points where it is drawn, %.0f%% at the model's own numbers before task 133", unmoved * 100)), line)
 
         // Without the offset the two frames are one.
         var plain = room
         plain.scanFrameOffset = nil
-        XCTAssertEqual(FrozenRoomChecks.chosenSupportShare(for: plain, in: .movedIntoTheScansFrame), FrozenRoomChecks.chosenSupportShare(for: plain))
+        XCTAssertEqual(FrozenRoomChecks.chosenSupportShare(for: plain, in: .atTheModelsNumbers), FrozenRoomChecks.chosenSupportShare(for: plain))
         XCTAssertFalse(try XCTUnwrap(FrozenRoomChecks.supportLine(for: plain)).contains("offset"))
     }
 }
