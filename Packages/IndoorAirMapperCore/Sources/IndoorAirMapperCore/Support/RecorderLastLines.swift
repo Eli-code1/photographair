@@ -4,7 +4,7 @@ import Foundation
 /// (task 127), the vent score (task 130) and the test walk (task 131). Read only; the files stay as they are.
 public enum RecorderLastLines {
     public static let visitScorePrefix = "visit score:"
-    public static let ventScorePrefix = "vent score:"
+    public static let ventScorePrefix = VentOutlineScore.linePrefix
     public static let diagnosticsPrefixes = [visitScorePrefix, ventScorePrefix, TestWalkText.linePrefix]
 
     /// One row of Diagnostics: its label and the line without its start, or "None yet".
