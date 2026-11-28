@@ -132,7 +132,7 @@ final class HVACDetectionPipeline {
     @ObservationIgnored private var detectionStartedAt: TimeInterval?
     @ObservationIgnored private var lastFrameTimestamp: TimeInterval?
     /// Task b98: the uptime the tracker's times count from, read once in this launch (the first time the vent search
-    /// runs), so no time since the iPad started reaches hvac-candidates.json.
+    /// or, since task 130, the scan overlay reads it), so no time since the iPad started reaches hvac-candidates.json.
     private static let clockOrigin = ProcessInfo.processInfo.systemUptime
     /// Task 130: an uptime (a camera picture's time) on the tracker's clock, so the scan's outline numbers can compare it
     /// with a candidate's `firstSeen`.

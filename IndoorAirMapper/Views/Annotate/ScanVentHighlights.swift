@@ -32,6 +32,8 @@ final class ScanVentHighlights {
     @ObservationIgnored private let sessionManager: ARSessionManager
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let roomID: () -> UUID
+    /// Task 130, review 1: how the capture ended, read when the outlines stop, for the recorder's line.
+    @ObservationIgnored private let captureEnd: () -> VentOutlineScore.CaptureEnd
     @ObservationIgnored private let projectID: UUID
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -46,6 +48,11 @@ final class ScanVentHighlights {
     @ObservationIgnored private var offOutlineTaps: [ScanTap] = []
     /// Task 130: the numbers of this capture's outlines, written to the flight recorder as one line when it ends.
     @ObservationIgnored private var score: VentOutlineScore?
+    /// Task 130, review 1: the build the recorder's line names, as the visit score line of task 127 does: the
+    /// archive's own number, or the newest release notes entry's for a dev copy.
+    private static let buildNumber = VentOutlineScore.buildNumber(
+        bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String, newestNotesBuild: ReleaseNotesFile.load()?.newest?.build
+    )
     /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
     private static let refreshInterval: Duration = .milliseconds(66)
     /// The near and far planes only shape the projection matrix; the field of view comes from it.
@@ -65,7 +72,11 @@ final class ScanVentHighlights {
     static weak var running: ScanVentHighlights?
     #endif
 
-    init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, store: any ProjectStoring, projectID: UUID, roomID: @escaping () -> UUID) {
+    init(
+        sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, store: any ProjectStoring, projectID: UUID, roomID: @escaping () -> UUID,
+        captureEnd: @escaping () -> VentOutlineScore.CaptureEnd = { .cancelled }
+    ) {
+        self.captureEnd = captureEnd
         self.sessionManager = sessionManager
         self.pipeline = pipeline
         self.store = store
@@ -102,7 +113,7 @@ final class ScanVentHighlights {
 
     func stop() {
         // Task 130: the scan's outline numbers, once per capture, with the marks it ended with.
-        if task != nil, let score { AppLog.record("hvac", score.recorderLine(marked: markedIDs)) }
+        if task != nil, let score { AppLog.record("hvac", score.recorderLine(marked: markedIDs, build: Self.buildNumber, ended: captureEnd())) }
         score = nil
         task?.cancel()
         task = nil
@@ -138,7 +149,7 @@ final class ScanVentHighlights {
         // outline of the detector is offered after the scan too. Taking the mark back leaves it a
         // candidate in the list.
         let isMarked = markedIDs.contains(id)
-        if isMarked { score?.marked(id) }
+        if isMarked { score?.marked(id) } else { score?.unmarked(id) }
         if isMarked { pipeline.markDuringScan(id, roomID: roomID()) } else { pipeline.unmarkDuringScan(id, roomID: roomID()) }
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
         // Design A: a tap that marks opens the small chooser near the outline.
@@ -221,6 +232,7 @@ final class ScanVentHighlights {
         offOutlineTaps = outcome.taps
         if let id = outcome.broughtUp, let candidate = hidden.first(where: { $0.id == id }) {
             broughtUp.bringUp(id, at: now)
+            score?.broughtUp(id)
             updateQuietBadges()
             pipeline.bringUpByTaps(id, roomID: room)
             AppLog.record("hvac", ScanTapBringUpRule.recorderLine(candidate, taps: outcome.repeatedTaps))
@@ -240,6 +252,21 @@ final class ScanVentHighlights {
     /// Through `currentFrameWhileRunning` (rule 8a): a camera that stalls gives no outlines, not
     /// outlines frozen on an old pose (review A, M7).
     private func refresh() {
+        // Review 1 of task 130: no outline until this room's vent search runs for this capture. On a Scan Again the
+        // room's memory still holds the capture before until then, at places that mean nothing in the new session.
+        guard VentHighlightPlanner.scanOutlinesMayShow(searchIsRunning: pipeline.isRunning, searchRoomID: pipeline.currentRoom?.roomID, roomID: roomID()) else {
+            lastCamera = nil
+            lastScan = ([], RoomSpatialContext())
+            if !highlights.isEmpty {
+                highlights = []
+                chooserID = nil
+                #if DEBUG
+                outlinedCandidates = []
+                outlinedStyles = [:]
+                #endif
+            }
+            return
+        }
         guard viewportSize.width > 0, viewportSize.height > 0,
               let frame = sessionManager.currentFrameWhileRunning,
               let orientation = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.interfaceOrientation }).first
@@ -270,6 +297,17 @@ final class ScanVentHighlights {
             outlinedCandidates = scan.candidates.filter { candidate in next.contains { $0.candidateID == candidate.id } }
             outlinedStyles = Dictionary(next.map { ($0.candidateID, $0.style) }, uniquingKeysWith: { first, _ in first })
             #endif
+        }
+    }
+}
+
+extension ScanFlowModel.Phase {
+    /// Task 130, review 1: how a capture ended, read when its outlines stop (the phase has moved on by then).
+    var outlineCaptureEnd: VentOutlineScore.CaptureEnd {
+        switch self {
+        case .processing, .complete: .finished
+        case .failed: .failed
+        case .preparing, .rescanBlocked, .guidance, .starting, .capturing, .cancelled: .cancelled
         }
     }
 }
