@@ -184,7 +184,10 @@ public struct CO2GuideTargeting: Equatable, Sendable {
            let back = MonitorPlacementTarget.footing(of: planned, in: shown), Self.flatDistance(back, planned.position) <= 1e-5 {
             let since = plannedFitsSince ?? now
             plannedFitsSince = since
-            if now - since >= Self.returnHoldSeconds - 1e-9 {
+            // Fix round 3 (R4): when the spot must move anyway (the sensor no longer fits where it stands), straight
+            // there, one move; the hold is only for leaving a spot that still fits.
+            let mustMove = MonitorPlacementTarget.followedSpot(of: target, in: shown) != nil
+            if mustMove || now - since >= Self.returnHoldSeconds - 1e-9 {
                 plannedFitsSince = nil
                 moveSpot(to: back)
                 return back

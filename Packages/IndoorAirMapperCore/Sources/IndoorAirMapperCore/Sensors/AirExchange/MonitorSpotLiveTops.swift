@@ -377,6 +377,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// Task 135: ARKit's level planes over this top's green, near its box top, held since the readings started
         /// (fix round 1, I2: `holdPlanes`).
         var planes: [LevelPlane] = []
+        /// Fix round 3 (R2, R5): per held plane (same order), the change waiting to land: its new rectangle, or that
+        /// ARKit no longer has its anchor, and since when.
+        var pendingPlanes: [PendingPlane?] = []
 
         static func == (lhs: Top, rhs: Top) -> Bool {
             lhs.objectID == rhs.objectID && lhs.state == rhs.state && lhs.readings == rhs.readings
@@ -401,7 +404,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// Task 135: ARKit has a plane of this level, and `place` lies less than `planeEdgeMarginMeters` in from the
         /// edge of every such plane: no real top is known there, so that part isn't drawn. A plane says so only when it
         /// agrees with the readings: its height is the level's (`planeLevelMeters`) and the planes of the level hold
-        /// every place the probes read the level at (fix round 1, m2: inside them, no slack), so a plane still
+        /// every place the probes read the level at (fix round 1, m2; fix round 3, R2: none more than `planeHoldMeters`
+        /// outside them, so a wobble across a reading never switches the cut off and on), so a plane still
         /// growing over a top the looks have read farther along cuts nothing, and neither does a shelf's plane at
         /// another height. Fix round 1 (I1, as review S4 of task 116 for the parts seen through): only where the camera
         /// has looked, that is once the probe point nearest to `place` had a look since the readings started that says
@@ -412,7 +416,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             let own = planes.filter { abs($0.center.y - level.y) <= MonitorSpotLiveTops.planeLevelMeters + 1e-6 }
             guard !own.isEmpty else { return false }
             let read = level.whereRead
-            guard !read.isEmpty, read.allSatisfy({ readPlace in own.contains { $0.inside(readPlace) >= -1e-5 } }) else { return false }
+            guard !read.isEmpty, read.allSatisfy({ readPlace in own.contains { $0.inside(readPlace) >= -MonitorSpotLiveTops.planeHoldMeters - 1e-5 } }) else { return false }
             return !own.contains { $0.inside(place) >= MonitorSpotLiveTops.planeEdgeMarginMeters - 1e-4 }
         }
 
@@ -454,12 +458,19 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
 
         /// Fix round 2 (F2): one held rectangle per ARKit plane, the one of its anchor (or, with no anchor known, the
         /// held one it overlaps most), replaced only when one of its edges or its height moved more than
-        /// `planeHoldMeters`, in or out, so a wobble costs at most that and never adds up. A plane ARKit no longer gives
-        /// goes once another held plane covers it (two merged). A look with no planes keeps them all. True when the
-        /// held planes changed.
-        mutating func holdPlanes(_ seen: [LevelPlane]) -> Bool {
+        /// `planeHoldMeters`, in or out, so a wobble costs at most that and never adds up. Fix round 3 (R2, R5): and only
+        /// once the new rectangle has lasted `planeHoldSeconds` (as the levels are held), and a held plane whose anchor
+        /// the frame (`frameAnchors`, every plane ARKit has now) no longer has goes after the same time, so a merge
+        /// lands as one change. A plane new to the top shows at once. A look with no planes keeps them all. With no
+        /// time (`now` nil) a change lands at once. True when the held planes changed.
+        mutating func holdPlanes(_ seen: [LevelPlane], frameAnchors: Set<UUID>, now: TimeInterval?) -> Bool {
             var changed = false
             let hold = MonitorSpotLiveTops.planeHoldMeters
+            while pendingPlanes.count < planes.count { pendingPlanes.append(nil) }
+            func lasted(_ pending: PendingPlane?) -> Bool {
+                guard let now, let pending else { return now == nil }
+                return now - pending.since >= MonitorSpotLiveTops.planeHoldSeconds - 1e-9
+            }
             for plane in seen {
                 let match: Int?
                 if let anchor = plane.anchorID {
@@ -468,26 +479,46 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                     match = planes.indices.filter { planes[$0].anchorID == nil && planes[$0].overlapShare(with: plane) > 0.5 }
                         .max { planes[$0].overlapShare(with: plane) < planes[$1].overlapShare(with: plane) }
                 }
-                if let match {
-                    guard planes[match].edgesMoved(to: plane) > hold + 1e-5 else { continue }
-                    planes[match] = plane
-                } else {
+                guard let match else {
                     planes.append(plane)
+                    pendingPlanes.append(nil)
+                    changed = true
+                    continue
                 }
-                changed = true
+                guard planes[match].edgesMoved(to: plane) > hold + 1e-5 else {
+                    pendingPlanes[match] = nil
+                    continue
+                }
+                var pending = pendingPlanes[match]
+                if pending?.plane.map({ $0.edgesMoved(to: plane) <= hold + 1e-5 }) != true {
+                    pending = PendingPlane(plane: plane, since: now ?? 0)
+                }
+                if lasted(pending) {
+                    planes[match] = plane
+                    pendingPlanes[match] = nil
+                    changed = true
+                } else {
+                    pendingPlanes[match] = pending
+                }
             }
-            let seenAnchors = Set(seen.compactMap(\.anchorID))
-            let gone = planes.indices.filter { index in
-                guard let anchor = planes[index].anchorID, !seenAnchors.contains(anchor) else { return false }
-                return planes.indices.contains { $0 != index && planes[$0].covers(planes[index], slackMeters: 0) }
-            }
-            if !gone.isEmpty {
-                for index in gone.reversed() { planes.remove(at: index) }
-                changed = true
+            if !frameAnchors.isEmpty {
+                var gone: [Int] = []
+                for index in planes.indices {
+                    guard let anchor = planes[index].anchorID, !frameAnchors.contains(anchor) else { continue }
+                    let pending = pendingPlanes[index].flatMap { $0.plane == nil ? $0 : nil } ?? PendingPlane(plane: nil, since: now ?? 0)
+                    if lasted(pending) { gone.append(index) } else { pendingPlanes[index] = pending }
+                }
+                for index in gone.reversed() {
+                    planes.remove(at: index)
+                    pendingPlanes.remove(at: index)
+                }
+                changed = changed || !gone.isEmpty
             }
             if planes.count > MonitorSpotLiveTops.keptPlanes {
-                planes.sort { $0.width * $0.depth > $1.width * $1.depth }
-                planes.removeLast(planes.count - MonitorSpotLiveTops.keptPlanes)
+                let order = planes.indices.sorted { planes[$0].width * planes[$0].depth > planes[$1].width * planes[$1].depth }
+                    .prefix(MonitorSpotLiveTops.keptPlanes)
+                planes = order.map { planes[$0] }
+                pendingPlanes = order.map { pendingPlanes[$0] }
                 changed = true
             }
             return changed
@@ -686,18 +717,30 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// no planes or a plane a little smaller changes nothing); a found top's green is then drawn only on the plane of
     /// its level where the camera has looked (`Top.liesOffItsPlanes`). Returns true when what is drawn changes; the
     /// tops it changed are in `lastPlaneCuts`.
+    /// Fix round 3 (R2): how long a plane's new rectangle (or its anchor's absence) must last before the held one
+    /// follows it, as the levels' `holdSeconds`.
+    public static let planeHoldSeconds: TimeInterval = 2
+
+    /// `planes` is every horizontal plane of the frame (fix round 3, R5: their anchors say which ARKit still has);
+    /// `now` the time of the look (nil: changes land at once, for the tests' still pictures).
     @discardableResult
-    public mutating func planesSeen(_ planes: [LevelPlane]) -> Bool {
+    public mutating func planesSeen(_ planes: [LevelPlane], at now: TimeInterval? = nil) -> Bool {
         lastPlaneCuts = []
+        // A look with no planes at all (an old frame) changes nothing.
+        guard !planes.isEmpty else { return false }
+        let frameAnchors = Set(planes.compactMap(\.anchorID))
         for index in tops.indices {
             var top = tops[index]
             let own = planes.filter { plane in
                 SpatialMath.isFinite(plane.center) && plane.width.isFinite && plane.depth.isFinite
                     && abs(plane.center.y - top.scanTopY) <= Self.searchMeters + 1e-5 && top.greenPoints.contains(where: plane.holds)
             }
-            guard !own.isEmpty else { continue }
+            guard !own.isEmpty || !top.planes.isEmpty else { continue }
             let before = top
-            guard top.holdPlanes(own) else { continue }
+            guard top.holdPlanes(own, frameAnchors: frameAnchors, now: now) else {
+                tops[index] = top
+                continue
+            }
             tops[index] = top
             // Fix round 1 (m5): only a found top's drawing depends on its planes.
             guard case .found = top.state, before.drawnParts != top.drawnParts else { continue }
@@ -872,7 +915,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), let point = probe.pointIndex,
            tops[index].probePoints.indices.contains(point), !tops[index].judgedLooks.contains(point) {
             let inColumn = hit.map { simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(probe.point.x, probe.point.z)) <= Self.columnMeters + 1e-5 } ?? false
-            let close = (probe.distanceMeters ?? 0) <= Self.closeMeters + 1e-5
+            // Fix round 3 (R1): a look from close by that had nothing in its column counts only when its ray still met
+            // something (past the Tester shelf's end, the floor beyond); a ray that met nothing (a dark top) says nothing.
+            let close = hit != nil && (probe.distanceMeters ?? 0) <= Self.closeMeters + 1e-5
             if inColumn || close {
                 tops[index].judgedLooks.insert(point)
                 if tops[index].hasPartsOffItsPlanes(near: point) { changed = true }
@@ -1010,6 +1055,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             tops[index].seenThrough = [:]
             // Task 135: the planes were in the numbers of the old position; the next look brings the new ones.
             tops[index].planes = []
+            tops[index].pendingPlanes = []
             tops[index].stale += tops[index].levels
             tops[index].levels = []
             tops[index].pointLooks = Array(repeating: 0, count: tops[index].probePoints.count)
@@ -1565,3 +1611,24 @@ extension MonitorPlacementSpots.Fallback {
     }
 }
 
+/// Task 135, fix round 3 (R2, R5): a held plane's change waiting to land (`Top.holdPlanes`): its new rectangle, or nil
+/// for its anchor gone from the frame, and since when.
+struct PendingPlane: Equatable, Sendable {
+    var plane: LevelPlane?
+    var since: TimeInterval
+}
+
+/// Task 135, fix round 3 (R3): which refused spots' green is left undrawn (`MonitorPlacementSpots.hiding`): a spot
+/// refused for `hideAfterSeconds` on end. A spot allowed again shows at once.
+public struct RefusedGreenHold: Equatable, Sendable {
+    public static let hideAfterSeconds: TimeInterval = 1
+    private var refusedSince: [Int: TimeInterval] = [:]
+
+    public init() {}
+
+    public mutating func hidden(refused: Set<Int>, now: TimeInterval) -> Set<Int> {
+        refusedSince = refusedSince.filter { refused.contains($0.key) }
+        for index in refused where refusedSince[index] == nil { refusedSince[index] = now }
+        return Set(refusedSince.filter { now - $0.value >= Self.hideAfterSeconds - 1e-9 }.keys)
+    }
+}
