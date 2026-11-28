@@ -152,29 +152,21 @@ public enum MonitorPlacementRoom {
 
     /// The floor of a room with no tops: where the sensor fits, and which floor the guide's route reaches.
     ///
-    /// Review 2, N1: the guide's free floor is laid out once per room on the guide's own grid (`SensorSpotGuide`: cells
-    /// of `cellMeters` from the box of the walls and the floors, open on the floor at `wallClearanceMeters` from the
-    /// walls and `tightFurnitureClearanceMeters` from furniture, eight ways with no corner cut) and filled once, so a
-    /// floor point is only offered when free floor of the room's main region lies within arm's reach of it. The guide
-    /// itself then confirms the pick. (`SensorSpotGuide.swift` isn't changed, so the grid is laid out again here by the
-    /// same rules, not read from the guide.)
+    /// Review 2, N1: the guide's own free floor (`SensorSpotGuide.freeFloor`, review 3: one copy of its rules) is
+    /// filled once per room, so a floor point is only offered when free floor of the room's main region lies within
+    /// arm's reach of it. The guide then confirms the pick. Review 3: the main region must hold a circle
+    /// `standingRoomMeters` across, clear of walls and furniture and on the floor, where a person can stand; a floor
+    /// narrower than that (a scan's 20 cm strip) gets no floor spot.
     struct Floor {
         let geometry: RoomGeometry
         let floorY: Float
         let pieces: [(SIMD2<Float>, SIMD2<Float>)]
-        let closedPieces: [(SIMD2<Float>, SIMD2<Float>)]
         let footprints: [SensorSpotGuide.Footprint]
         let floors: [SensorSpotGuide.FloorRectangle]
-        let origin: SIMD2<Float>
-        let columns: Int
-        let rows: Int
-        /// Each cell: in the main region of free floor, and how far its middle is from the nearest wall piece (closed
-        /// gaps included), so a short line from it can't cross one.
-        let reached: [Bool]
-        let wallRoom: [Float]
-        /// Review 2, N1 (the cost): how many reached cells lie in each cell's square of `reachMeters` around it, as a
-        /// table of sums, so a floor point far from all reached floor is turned down at once.
-        let reachedSums: [Int]
+        /// The room's guide, its spot at the walls' middle (only its free floor is used, which doesn't depend on it).
+        let guide: SensorSpotGuide
+        /// The main region of free floor; nil when there is none a person can stand in.
+        let reached: GuideReachedFloor?
         /// Where a person comes into the room, on the floor plan: just inside each door or opening (`doorStepInMeters`)
         /// whose free floor is the main region; with none, the main region's cell nearest the room's middle (review 2,
         /// N2: the walls' middle can lie outside an L shaped room).
@@ -183,155 +175,58 @@ public enum MonitorPlacementRoom {
         init?(_ geometry: RoomGeometry) {
             guard let floorY = geometry.floorY else { return nil }
             let pieces = SensorSpotGuide.wallPieces(in: geometry)
-            guard !pieces.isEmpty else { return nil }
-            let closedPieces = SensorSpotGuide.closedWallPieces(pieces, geometry: geometry)
-            let footprints = SensorSpotGuide.footprints(in: geometry, floorY: floorY)
-            let floorSurfaces = geometry.surfaces.filter { $0.kind == .floor }
-            let floors = floorSurfaces.map(SensorSpotGuide.FloorRectangle.init)
+            guard !pieces.isEmpty, let middle = MonitorPlacementRoom.middle(of: geometry),
+                  let guide = SensorSpotGuide(geometry: geometry, target: SIMD3(middle.x, floorY, middle.y)) else { return nil }
             self.geometry = geometry
             self.floorY = floorY
             self.pieces = pieces
-            self.closedPieces = closedPieces
-            self.footprints = footprints
-            self.floors = floors
-
-            // The guide's grid: the box of the walls and the floors' corners, a cell wider all round.
-            var low = SIMD2<Float>(repeating: .infinity), high = SIMD2<Float>(repeating: -.infinity)
-            for (a, b) in pieces {
-                low = simd_min(low, simd_min(a, b))
-                high = simd_max(high, simd_max(a, b))
-            }
-            for floor in floorSurfaces {
-                for corner in floor.worldCorners where SpatialMath.isFinite(corner) {
-                    low = simd_min(low, SIMD2(corner.x, corner.z))
-                    high = simd_max(high, SIMD2(corner.x, corner.z))
-                }
-            }
-            let cell = SensorSpotGuideConstants.cellMeters
-            let origin = low - SIMD2(repeating: cell)
-            let columns = max(1, Int(((high.x - low.x) / cell).rounded(.up)) + 2)
-            let rows = max(1, Int(((high.y - low.y) / cell).rounded(.up)) + 2)
-            self.origin = origin
-            self.columns = columns
-            self.rows = rows
-            func center(_ c: Int, _ r: Int) -> SIMD2<Float> { origin + (SIMD2(Float(c), Float(r)) + 0.5) * cell }
-            var open = [Bool](repeating: false, count: columns * rows)
-            var wallRoom = [Float](repeating: 0, count: columns * rows)
-            // `closedWallPieces` is the wall pieces, then the joins across real gaps at wall ends.
-            let joins = closedPieces.dropFirst(pieces.count)
-            for r in 0..<rows {
-                for c in 0..<columns {
-                    let point = center(c, r)
-                    var wall = Float.infinity
-                    for piece in pieces { wall = min(wall, SensorSpotGuide.distance(point, toSegment: piece)) }
-                    var room = wall
-                    for join in joins { room = min(room, SensorSpotGuide.distance(point, toSegment: join)) }
-                    wallRoom[r * columns + c] = room
-                    guard wall >= SensorSpotGuideConstants.wallClearanceMeters, floors.isEmpty || floors.contains(where: { $0.contains(point) }) else { continue }
-                    var clear = true
-                    for footprint in footprints where footprint.distance(to: point) < SensorSpotGuideConstants.tightFurnitureClearanceMeters {
-                        clear = false
-                        break
-                    }
-                    open[r * columns + c] = clear
-                }
-            }
-            self.wallRoom = wallRoom
-
-            // The regions of free floor, eight ways, no corner cut, as the guide's search walks.
-            var region = [Int](repeating: -1, count: columns * rows)
-            var sizes: [Int] = []
-            var insideSizes: [Int] = []
+            self.guide = guide
+            footprints = SensorSpotGuide.footprints(in: geometry, floorY: floorY)
+            floors = geometry.surfaces.filter { $0.kind == .floor }.map(SensorSpotGuide.FloorRectangle.init)
+            let free = guide.freeFloor()
             let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
-            for startIndex in open.indices where open[startIndex] && region[startIndex] < 0 {
-                let label = sizes.count
-                var size = 0, inside = 0
-                var stack = [startIndex]
-                region[startIndex] = label
-                while let index = stack.popLast() {
-                    size += 1
-                    let c = index % columns, r = index / columns
-                    let middle = center(c, r)
-                    if walls.contains(SIMD3(middle.x, floorY, middle.y)) { inside += 1 }
-                    for dr in -1...1 {
-                        for dc in -1...1 where dr != 0 || dc != 0 {
-                            let nc = c + dc, nr = r + dr
-                            guard nc >= 0, nr >= 0, nc < columns, nr < rows else { continue }
-                            let next = nr * columns + nc
-                            guard open[next], region[next] < 0 else { continue }
-                            if dc != 0, dr != 0, !(open[r * columns + nc] && open[nr * columns + c]) { continue }
-                            region[next] = label
-                            stack.append(next)
-                        }
-                    }
-                }
-                sizes.append(size)
-                insideSizes.append(inside)
-            }
-
-            // The door entrances and the region each starts in: its own cell, or the nearest free one within
-            // `startSearchMeters` with no wall between, as the guide starts a route.
-            func startRegion(_ point: SIMD2<Float>) -> Int? {
-                let own = SIMD2(Int(((point.x - origin.x) / cell).rounded(.down)), Int(((point.y - origin.y) / cell).rounded(.down)))
-                let steps = Int((1.0 / cell).rounded(.up))
-                var best: (distance: Float, label: Int)?
-                for dr in -steps...steps {
-                    for dc in -steps...steps {
-                        let c = own.x + dc, r = own.y + dr
-                        guard c >= 0, r >= 0, c < columns, r < rows, open[r * columns + c] else { continue }
-                        let middle = center(c, r)
-                        let distance = simd_distance(middle, point)
-                        guard distance <= 1.0 + cell, best.map({ distance < $0.distance }) ?? true,
-                              !closedPieces.contains(where: { SensorSpotGuide.segmentsCross(point, middle, $0.0, $0.1) }) else { continue }
-                        best = (distance, region[r * columns + c])
-                    }
-                }
-                return best?.label
+            func isInside(_ point: SIMD2<Float>) -> Bool { walls.contains(SIMD3(point.x, floorY, point.y)) }
+            // How many cells of each region lie inside the walls.
+            var insideSizes = [Int](repeating: 0, count: free.sizes.count)
+            for region in free.sizes.indices {
+                insideSizes[region] = guide.cellMiddles(ofRegion: region, in: free).filter(isInside).count
             }
             let step = SensorSpotGuideConstants.doorStepInMeters
-            var doorStarts: [(point: SIMD2<Float>, label: Int)] = []
+            var doorStarts: [(point: SIMD2<Float>, region: Int)] = []
             for surface in geometry.surfaces where surface.kind == .door || surface.kind == .opening {
                 let matrix = surface.transform.simdMatrix
                 let along = SIMD2(matrix.columns.0.x, matrix.columns.0.z)
                 guard simd_length(along) > 1e-4 else { continue }
                 let unit = simd_normalize(along)
-                let middle = SIMD2(surface.transform.position.x, surface.transform.position.z)
+                let doorMiddle = SIMD2(surface.transform.position.x, surface.transform.position.z)
                 for side in [SIMD2(-unit.y, unit.x), SIMD2(unit.y, -unit.x)] {
-                    let inside = middle + side * step
-                    guard walls.contains(SIMD3(inside.x, floorY, inside.y)), let label = startRegion(inside) else { continue }
-                    doorStarts.append((inside, label))
+                    let inside = doorMiddle + side * step
+                    guard isInside(inside), let region = guide.region(ofStart: inside, in: free) else { continue }
+                    doorStarts.append((inside, region))
                 }
             }
             // Review 2, m2: the main region holds the most door entrances, then the most of the room's floor; with no
             // door (N2), the region with the most free floor inside the walls.
             let main: Int?
             if !doorStarts.isEmpty {
-                let counts = Dictionary(doorStarts.map { ($0.label, 1) }, uniquingKeysWith: +)
+                let counts = Dictionary(doorStarts.map { ($0.region, 1) }, uniquingKeysWith: +)
                 main = counts.keys.max { lhs, rhs in
                     counts[lhs]! != counts[rhs]! ? counts[lhs]! < counts[rhs]! : (insideSizes[lhs], rhs) < (insideSizes[rhs], lhs)
                 }
             } else {
                 main = insideSizes.indices.filter { insideSizes[$0] > 0 }.max { insideSizes[$0] != insideSizes[$1] ? insideSizes[$0] < insideSizes[$1] : $0 > $1 }
             }
-            let reached = region.map { $0 >= 0 && $0 == main }
-            self.reached = reached
-            // The sums of reached cells over every rectangle from the grid's corner, (columns + 1) by (rows + 1).
-            var sums = [Int](repeating: 0, count: (columns + 1) * (rows + 1))
-            for r in 0..<rows {
-                for c in 0..<columns {
-                    sums[(r + 1) * (columns + 1) + c + 1] = (reached[r * columns + c] ? 1 : 0)
-                        + sums[r * (columns + 1) + c + 1] + sums[(r + 1) * (columns + 1) + c] - sums[r * (columns + 1) + c]
-                }
-            }
-            reachedSums = sums
-            if let main, !doorStarts.isEmpty {
-                entrances = doorStarts.filter { $0.label == main }.map(\.point)
-            } else if let main {
-                let aim = MonitorPlacementRoom.middle(of: geometry) ?? origin
-                let cells = region.indices.filter { region[$0] == main }.map { center($0 % columns, $0 / columns) }
-                entrances = cells.min { simd_distance($0, aim) < simd_distance($1, aim) }.map { [$0] } ?? []
-            } else {
+            // Review 3: no floor spot without room for a person to stand.
+            guard let main, guide.hasRoomToStand(inRegion: main, of: free, radius: MonitorPlacementRoom.standingRoomMeters / 2) else {
+                reached = nil
                 entrances = []
+                return
+            }
+            reached = guide.reachedFloor(region: main, of: free)
+            if !doorStarts.isEmpty {
+                entrances = doorStarts.filter { $0.region == main }.map(\.point)
+            } else {
+                entrances = guide.cellMiddles(ofRegion: main, in: free).min { simd_distance($0, middle) < simd_distance($1, middle) }.map { [$0] } ?? []
             }
         }
 
@@ -353,35 +248,10 @@ public enum MonitorPlacementRoom {
         }
 
         /// Review 2, N1: a cell of the main region's free floor lies within `reachMeters` of `point` with no wall
-        /// between, the guide's own test of where a person reaches the spot.
+        /// between (`SensorSpotGuide.isWithinReach(of:from:)`). False when the room has no floor to stand on.
         func isNearReachedFloor(_ point: SIMD3<Float>) -> Bool {
-            let flat = SIMD2(point.x, point.z)
-            let cell = SensorSpotGuideConstants.cellMeters
-            let reach = SensorSpotGuideConstants.reachMeters
-            let own = SIMD2(Int(((flat.x - origin.x) / cell).rounded(.down)), Int(((flat.y - origin.y) / cell).rounded(.down)))
-            let steps = Int((reach / cell).rounded(.up))
-            // No reached cell in the square round it: turned down at once.
-            let c0 = min(max(own.x - steps, 0), columns), c1 = min(max(own.x + steps + 1, 0), columns)
-            let r0 = min(max(own.y - steps, 0), rows), r1 = min(max(own.y + steps + 1, 0), rows)
-            let width = columns + 1
-            guard reachedSums[r1 * width + c1] - reachedSums[r0 * width + c1] - reachedSums[r1 * width + c0] + reachedSums[r0 * width + c0] > 0 else { return false }
-            // Nearest rings first, so a point on open floor answers at once.
-            for ring in 0...steps {
-                for dr in -ring...ring {
-                    for dc in -ring...ring where max(abs(dr), abs(dc)) == ring {
-                        let c = own.x + dc, r = own.y + dr
-                        guard c >= 0, r >= 0, c < columns, r < rows else { continue }
-                        let index = r * columns + c
-                        guard reached[index] else { continue }
-                        let middle = origin + (SIMD2(Float(c), Float(r)) + 0.5) * cell
-                        let distance = simd_distance(middle, flat)
-                        guard distance <= reach else { continue }
-                        if distance < wallRoom[index] { return true }
-                        if !closedPieces.contains(where: { SensorSpotGuide.segmentsCross(middle, flat, $0.0, $0.1) }) { return true }
-                    }
-                }
-            }
-            return false
+            guard let reached else { return false }
+            return guide.isWithinReach(of: SIMD2(point.x, point.z), from: reached)
         }
 
         /// A person can stand at `point` by the guide's own limits: on the floor, `wallClearanceMeters` from the walls
@@ -407,6 +277,10 @@ public enum MonitorPlacementRoom {
             }
         }
     }
+
+    /// Review 3: a floor spot needs floor where a person can stand to set the sensor down: a circle this wide (medium:
+    /// a person's standing width), clear of walls and furniture and on the floor, in the free floor the route reaches.
+    public static let standingRoomMeters: Float = 0.5
 
     /// Review 2, N1: the guide confirms at most this many of the best floor points (medium: the fill and the guide walk
     /// the same free floor, so they nearly always agree); past that, the best point the fill kept is the spot.

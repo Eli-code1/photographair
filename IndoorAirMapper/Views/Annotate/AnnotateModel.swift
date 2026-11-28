@@ -864,6 +864,11 @@ final class AnnotateModel {
             }
             self.sensorZonesTask = nil
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
+            // Review 3 of task 132: a floor spot the guide's route didn't confirm, so the fill's best point was taken.
+            if let marked = zones.spots.fallback, !marked.isConfirmedByTheGuide {
+                AppLog.record("sensor", "co2 sensor floor spot not confirmed by the route room=\(room) at="
+                              + String(format: "(%.2f,%.2f,%.2f)", marked.position.x, marked.position.y, marked.position.z) + " using the fill's best point")
+            }
             self.startShowing(zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
         }
     }

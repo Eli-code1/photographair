@@ -390,6 +390,9 @@ final class MonitorPlacementRoomTests: XCTestCase {
         let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [one, two], capturedAt: date)
         let marked = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
         XCTAssertFalse(marked.position.x < 0.8 && marked.position.z > 3.7, "in the pocket")
+        // Review 3: the guide's own free floor splits into the pocket and the rest.
+        let guide0 = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: SIMD3(2, 0, 2.25)))
+        XCTAssertGreaterThanOrEqual(guide0.freeFloor().sizes.count, 2)
         // From the door the route ends within arm's reach.
         let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: marked.position))
         let way = try XCTUnwrap(guide.way(from: SIMD3(3.0, 1.3, 0.3)))
@@ -435,6 +438,7 @@ final class MonitorPlacementRoomTests: XCTestCase {
         print(String(format: "task 132 review 2: the wardrobe room took %.2f s", seconds))
         let marked = try XCTUnwrap(spots.fallback)
         XCTAssertLessThan(marked.position.z, 6.0, "in the front half")
+        XCTAssertTrue(marked.isConfirmedByTheGuide)
         XCTAssertLessThan(seconds, 1.0)
         let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: marked.position))
         let way = try XCTUnwrap(guide.way(from: SIMD3(6, 1.3, 0.3)))
@@ -496,6 +500,26 @@ final class MonitorPlacementRoomTests: XCTestCase {
         let cancelled = await search.value
         XCTAssertTrue(cancelled.patches.isEmpty)
         XCTAssertNil(cancelled.fallback)
+    }
+
+    /// Review 3: a floor spot needs room for a person to stand, a circle 50 cm across clear of walls and furniture and on
+    /// the floor. A scan that caught one wall and a 20 cm strip of floor (as the self test's rooms do), and a passage
+    /// 45 cm wide, get no floor spot, so the guide says it can't find a best spot.
+    func testAFloorWithNoRoomToStandGetsNoSpot() throws {
+        var flat = simd_float4x4(simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(1, 0, 0)))
+        flat.columns.3 = SIMD4<Float>(0.5, 0, 0.1, 1)
+        let strip = RoomGeometry(source: .fixture, surfaces: [
+            RoomSurface(kind: .wall, transform: try transform(0.5, 0.15, 0), dimensions: CodableVector3(x: 0.4, y: 0.3, z: 0)),
+            RoomSurface(kind: .floor, transform: try SpatialTransform(validating: flat), dimensions: CodableVector3(x: 0.6, y: 0.2, z: 0)),
+        ], objects: [], capturedAt: date)
+        XCTAssertNil(MonitorPlacementSpots.find(geometry: strip, vents: []).fallback, "a 20 cm strip of floor")
+        let passage = RoomGeometry(source: .fixture, surfaces: try walls(width: 3, depth: 0.45), objects: [], capturedAt: date)
+        XCTAssertNil(MonitorPlacementSpots.find(geometry: passage, vents: []).fallback, "a passage 45 cm wide")
+        XCTAssertTrue(MonitorPlacementTarget.targets(of: MonitorPlacementSpots.find(geometry: passage, vents: [])).isEmpty)
+        // 60 cm wide is enough.
+        let wider = RoomGeometry(source: .fixture, surfaces: try walls(width: 3, depth: 0.6), objects: [], capturedAt: date)
+        XCTAssertNotNil(MonitorPlacementSpots.find(geometry: wider, vents: []).fallback, "a passage 60 cm wide")
+        XCTAssertEqual(MonitorPlacementRoom.standingRoomMeters, 0.5)
     }
 
     /// A closet too small for anyone to stand in by the guide's limits: no spot on its floor at all, so the guide says

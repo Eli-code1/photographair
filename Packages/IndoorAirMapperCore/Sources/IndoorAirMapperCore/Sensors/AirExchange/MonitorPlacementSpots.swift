@@ -121,6 +121,10 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         /// The aim is over the drawn spot.
         public func contains(_ point: SIMD3<Float>) -> Bool { rectangle.contains(point) }
 
+        /// Review 3 of task 132: false for a floor spot the guide's route didn't confirm (none of its few tries reached
+        /// it), so the fill's best point was taken; the placing screen writes a recorder line for it.
+        public var isConfirmedByTheGuide = true
+
         /// Task 122: the room has no tops, so the spot lies on the floor, where nothing green is drawn.
         public var isOnTheFloor: Bool { objectID == nil }
     }
@@ -379,7 +383,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         guard let transform = try? SpatialTransform(validating: matrix) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         return MonitorPlacementSpots(patches: [], fallback: Fallback(
             position: pick.point, objectID: nil, check: pick.check,
-            rectangle: MonitorPlacementPatch.Rectangle(transform: transform, width: side, depth: side)
+            rectangle: MonitorPlacementPatch.Rectangle(transform: transform, width: side, depth: side),
+            isConfirmedByTheGuide: confirmed != nil
         ))
     }
 

@@ -1000,3 +1000,124 @@ public extension SensorSpotGuide {
         return GuideArrowClearance(wallMeters: wall.isFinite ? wall : nil, furnitureMeters: near.isFinite ? near : nil, pastWalls: past)
     }
 }
+
+// MARK: - Task 132: the free floor a route can reach
+
+/// Task 132 (reviews 2 and 3): the guide's own free floor, the cells its search walks at the tight clearance (on the
+/// floor, `wallClearanceMeters` from the walls and `tightFurnitureClearanceMeters` from furniture, eight ways with no
+/// corner cut), split into the regions a person can walk between. The floor spot of a room with no tops is chosen
+/// from these (`MonitorPlacementRoom.Floor`), so there is one copy of the free floor rules.
+struct GuideFreeFloor: Sendable {
+    /// Each cell's region, -1 where the floor isn't free.
+    let label: [Int]
+    /// How many cells each region holds.
+    let sizes: [Int]
+}
+
+/// Task 132: one region of `GuideFreeFloor`, with a table of sums over its cells so a point far from all of it is
+/// turned down at once.
+struct GuideReachedFloor: Sendable {
+    let region: Int
+    let cells: [Bool]
+    let sums: [Int]
+}
+
+extension SensorSpotGuide {
+    /// The free floor's regions (`GuideFreeFloor`).
+    func freeFloor() -> GuideFreeFloor {
+        let clearance = SensorSpotGuideConstants.tightFurnitureClearanceMeters
+        var label = [Int](repeating: -1, count: columns * rows)
+        var sizes: [Int] = []
+        for start in label.indices where label[start] < 0 && isFree(SIMD2(start % columns, start / columns), clearance: clearance) {
+            let region = sizes.count
+            var size = 0
+            var stack = [start]
+            label[start] = region
+            while let index = stack.popLast() {
+                size += 1
+                let here = SIMD2(index % columns, index / columns)
+                for dy in -1...1 {
+                    for dx in -1...1 where dx != 0 || dy != 0 {
+                        let next = here &+ SIMD2(dx, dy)
+                        guard let nextIndex = self.index(next), label[nextIndex] < 0, isFree(next, clearance: clearance) else { continue }
+                        // A diagonal step never cuts the corner of a blocked cell, as in the search.
+                        if dx != 0, dy != 0, !(isFree(here &+ SIMD2(dx, 0), clearance: clearance) && isFree(here &+ SIMD2(0, dy), clearance: clearance)) { continue }
+                        label[nextIndex] = region
+                        stack.append(nextIndex)
+                    }
+                }
+            }
+            sizes.append(size)
+        }
+        return GuideFreeFloor(label: label, sizes: sizes)
+    }
+
+    /// The region a route from `point` starts in: its own cell, or the nearest free one within `startSearchMeters` on
+    /// its side of every wall, as `way(from:)` starts. Nil when there is none.
+    func region(ofStart point: SIMD2<Float>, in floor: GuideFreeFloor) -> Int? {
+        nearestFreeCell(to: point, clearance: SensorSpotGuideConstants.tightFurnitureClearanceMeters)
+            .flatMap(index).map { floor.label[$0] }.flatMap { $0 >= 0 ? $0 : nil }
+    }
+
+    /// The middles of a region's cells.
+    func cellMiddles(ofRegion region: Int, in floor: GuideFreeFloor) -> [SIMD2<Float>] {
+        floor.label.indices.filter { floor.label[$0] == region }.map { center(SIMD2($0 % columns, $0 / columns)) }
+    }
+
+    /// Review 3 of task 132: the region has room for a person to stand: a cell whose middle has `radius` of room from
+    /// the walls and the furniture, with the whole circle on a scanned floor (when the room has floors).
+    func hasRoomToStand(inRegion region: Int, of floor: GuideFreeFloor, radius: Float) -> Bool {
+        floor.label.indices.contains { index in
+            guard floor.label[index] == region, wallRoom[index] >= radius - 1e-3, furnitureRoom[index] >= radius - 1e-3 else { return false }
+            let middle = center(SIMD2(index % columns, index / columns))
+            return floors.isEmpty || floors.contains { $0.holds(middle, radius: radius) }
+        }
+    }
+
+    /// The region as `GuideReachedFloor`.
+    func reachedFloor(region: Int, of floor: GuideFreeFloor) -> GuideReachedFloor {
+        let cells = floor.label.map { $0 == region }
+        var sums = [Int](repeating: 0, count: (columns + 1) * (rows + 1))
+        for r in 0..<rows {
+            for c in 0..<columns {
+                sums[(r + 1) * (columns + 1) + c + 1] = (cells[r * columns + c] ? 1 : 0)
+                    + sums[r * (columns + 1) + c + 1] + sums[(r + 1) * (columns + 1) + c] - sums[r * (columns + 1) + c]
+            }
+        }
+        return GuideReachedFloor(region: region, cells: cells, sums: sums)
+    }
+
+    /// A cell of `reached` lies within `reachMeters` of `point` with no wall between, the test `isReached` makes of
+    /// where a person reaches a spot on the floor.
+    func isWithinReach(of point: SIMD2<Float>, from reached: GuideReachedFloor) -> Bool {
+        let reach = SensorSpotGuideConstants.reachMeters
+        let own = cell(of: point)
+        let steps = Int((reach / SensorSpotGuideConstants.cellMeters).rounded(.up))
+        let c0 = min(max(own.x - steps, 0), columns), c1 = min(max(own.x + steps + 1, 0), columns)
+        let r0 = min(max(own.y - steps, 0), rows), r1 = min(max(own.y + steps + 1, 0), rows)
+        let width = columns + 1
+        guard reached.sums[r1 * width + c1] - reached.sums[r0 * width + c1] - reached.sums[r1 * width + c0] + reached.sums[r0 * width + c0] > 0 else { return false }
+        // Nearest rings first, so a point on open floor answers at once.
+        for ring in 0...steps {
+            for dy in -ring...ring {
+                for dx in -ring...ring where max(abs(dx), abs(dy)) == ring {
+                    let next = own &+ SIMD2(dx, dy)
+                    guard let nextIndex = index(next), reached.cells[nextIndex] else { continue }
+                    let middle = center(next)
+                    guard simd_distance(middle, point) <= reach, !isAWallBetween(middle, point) else { continue }
+                    return true
+                }
+            }
+        }
+        return false
+    }
+}
+
+extension SensorSpotGuide.FloorRectangle {
+    /// Task 132: a circle of `radius` round `point` lies on the scanned floor itself (not the cell wider all round).
+    func holds(_ point: SIMD2<Float>, radius: Float) -> Bool {
+        let local = inverse * SIMD4<Float>(point.x, y, point.y, 1)
+        let inner = half - SIMD2(repeating: SensorSpotGuideConstants.cellMeters)
+        return abs(local.x) <= inner.x - radius + 1e-3 && abs(local.y) <= inner.y - radius + 1e-3
+    }
+}
