@@ -83,11 +83,35 @@ public struct VisitScore: Equatable, Sendable {
     public var summary: [String: String]?
 
     /// Task 134: what the test walk's own line (task 131, `TestWalk.recordLine`) says, written at close next to the
-    /// visit line. Only the visit number, the step, the two answers, the larger corner distance and the build and copy
-    /// are kept; the line's room and box ids and its corner points are never read.
+    /// visit line: the visit number, the step, the two answers, the two marked corners, the larger corner to box
+    /// distance and the build and copy. The line's room id is never read. A corner's box id is kept only to pair the
+    /// same corner across visits and is never printed.
     public struct TestWalkAnswers: Equatable, Sendable {
-        /// Which walk visit of the build to the room this was; nil for `visit=none` (closed before placing opened).
+        /// A marked corner, in the scan's frame (the same frame for every visit of a frozen room).
+        public struct Corner: Equatable, Sendable {
+            /// 1 for the first corner tapped (the near left), 2 for the second (the near right).
+            public var index: Int
+            public var x: Double
+            public var y: Double
+            public var z: Double
+            /// The first 8 characters of the box the corner was marked on, only to pair it; never printed.
+            public var box: String?
+
+            public init(index: Int, x: Double, y: Double, z: Double, box: String?) {
+                self.index = index
+                self.x = x
+                self.y = y
+                self.z = z
+                self.box = box
+            }
+        }
+
+        /// Which walk visit of the build to the room this was; nil for `visit=none` or when not logged.
         public var visit: Int?
+        /// `visit=none`: the walk visit closed before placing opened. Listed, never compared. A missing or odd
+        /// `visit=` is not logged, not closed early (review 1, M2).
+        public var closedEarly = false
+        public var corners: [Corner] = []
         public var step: String?
         public var green: TestWalkGreenAnswer?
         public var sensor: TestWalkSensorAnswer?
@@ -97,9 +121,6 @@ public struct VisitScore: Equatable, Sendable {
         public var copy: String?
 
         public init() {}
-
-        /// `visit=none`: the walk visit closed before placing opened. Listed, never compared.
-        public var closedEarly: Bool { visit == nil }
     }
 
     public var walk: TestWalkAnswers?
@@ -232,10 +253,23 @@ public enum VisitScorer {
     /// Task 134: the words a "visit score:" line may carry, each with the only values kept (`copy` and `testWalk`).
     public static let words: [String: Set<String>] = ["copy": copies, "testWalk": ["on"]]
 
-    /// Task 134: the answers of a "test walk:" line. Its room and box ids and corner points are never read.
+    /// Task 134, review 1, I2: `corner1=(x,y,z)` with its `box1=`, or nil for `none` or an odd value.
+    static func corner(_ index: Int, in message: String) -> VisitScore.TestWalkAnswers.Corner? {
+        guard let range = message.range(of: " corner\(index)=(") else { return nil }
+        let numbers = message[range.upperBound...].prefix { $0 != ")" }.split(separator: ",").map { Double($0) }
+        guard numbers.count == 3, let x = numbers[0], let y = numbers[1], let z = numbers[2],
+              x.isFinite, y.isFinite, z.isFinite else { return nil }
+        let box = value("box\(index)", in: message).map { $0.prefix { $0.isLetter || $0.isNumber }.prefix(8) }
+        return .init(index: index, x: x, y: y, z: z, box: box.flatMap { $0.count == 8 ? String($0) : nil })
+    }
+
+    /// Task 134: the answers of a "test walk:" line. Its room id is never read; a box id only pairs corners.
     public static func walkAnswers(_ message: String) -> VisitScore.TestWalkAnswers {
         var walk = VisitScore.TestWalkAnswers()
-        walk.visit = numberValue("visit", in: message).flatMap(whole)
+        let visit = value("visit", in: message)
+        walk.closedEarly = visit == "none"
+        walk.visit = visit.flatMap(number).flatMap(whole)
+        walk.corners = (1...TestWalkConstants.cornerCount).compactMap { corner($0, in: message) }
         walk.step = value("step", in: message).flatMap { step in TestWalk.Step(rawValue: step).map { _ in step } }
         walk.green = value("green", in: message).flatMap(TestWalkGreenAnswer.init(rawValue:))
         walk.sensor = value("sensor", in: message).flatMap(TestWalkSensorAnswer.init(rawValue:))
