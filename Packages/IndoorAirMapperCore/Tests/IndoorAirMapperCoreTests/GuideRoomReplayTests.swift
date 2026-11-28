@@ -18,82 +18,18 @@ final class GuideRoomReplayTests: XCTestCase {
         let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
         let targets = MonitorPlacementTarget.targets(of: spots)
         print("replay floorY=\(floorY) patches=\(spots.patches.count) fallback=\(spots.fallback != nil) targets=\(targets.count)")
-        let pieces = SensorSpotGuide.wallPieces(in: geometry)
-        for piece in pieces { print(String(format: "replay wallPiece (%.2f,%.2f)-(%.2f,%.2f)", piece.0.x, piece.0.y, piece.1.x, piece.1.y)) }
+        // Task 128: the replay itself is shared with the frozen room checks (`GuideRouteReplay`).
+        let replay = try XCTUnwrap(GuideRouteReplay(geometry: geometry))
+        for piece in replay.pieces { print(String(format: "replay wallPiece (%.2f,%.2f)-(%.2f,%.2f)", piece.0.x, piece.0.y, piece.1.x, piece.1.y)) }
         for target in targets {
-            let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: target.position, targetObjectID: target.objectID))
-            let others = SensorSpotGuide.footprints(in: geometry, floorY: floorY, except: target.objectID)
             print(String(format: "replay target (%.2f,%.2f,%.2f)", target.position.x, target.position.y, target.position.z))
-            var counts: [String: Int] = [:]
-            var starts = 0
-            // Review of task 122: the starts cover the room's own walls, every 20 cm.
-            let corners = pieces.flatMap { [$0.0, $0.1] }
-            let low = corners.reduce(SIMD2<Float>(repeating: .infinity)) { simd_min($0, $1) }
-            let high = corners.reduce(SIMD2<Float>(repeating: -.infinity)) { simd_max($0, $1) }
-            for x in stride(from: low.x, through: high.x, by: 0.2) {
-                for z in stride(from: low.y, through: high.y, by: 0.2) {
-                    let person = SIMD3<Float>(x, floorY + 1.3, z)
-                    guard let way = guide.way(from: person) else { continue }
-                    starts += 1
-                    let strip = guide.stripPoints(for: way)
-                    let rounded = GuideRibbon.rounded(strip)
-                    func crossings(_ points: [SIMD3<Float>]) -> [Int] {
-                        zip(points, points.dropFirst()).enumerated().compactMap { index, pair in
-                            pieces.contains { SensorSpotGuide.segmentsCross(SIMD2(pair.0.x, pair.0.z), SIMD2(pair.1.x, pair.1.z), $0.0, $0.1) } ? index : nil
-                        }
-                    }
-                    func throughFurniture(_ points: [SIMD3<Float>]) -> Bool {
-                        zip(points, points.dropFirst()).contains { a, b in
-                            (0...20).contains { step in
-                                let p = a + (b - a) * (Float(step) / 20)
-                                return others.contains { $0.distance(to: SIMD2(p.x, p.z)) <= 0 }
-                            }
-                        }
-                    }
-                    var why: [String] = []
-                    let wayCross = crossings(way.points)
-                    if !wayCross.isEmpty { why.append("wayCrossesWall@\(wayCross)") }
-                    if crossings(strip).count > wayCross.count { why.append("stepCrossesWall") }
-                    if crossings(rounded).count > 0, wayCross.isEmpty { why.append("roundedCrossesWall") }
-                    if throughFurniture(way.points) { why.append("wayThroughFurniture") }
-                    if throughFurniture(strip), !throughFurniture(way.points) { why.append("stepThroughFurniture") }
-                    if throughFurniture(rounded), !throughFurniture(strip) { why.append("roundedThroughFurniture") }
-                    // What is drawn: the whole chevrons from just ahead of the feet, none on a blocked part.
-                    let trail = GuideChevronTrail(points: strip, blocked: guide.chevronBlockedMeters(along: strip))
-                    let drawn = SensorSpotWay(points: trail.points, chevrons: [])
-                    let from = GuideRibbon.startMeters(progressMeters: drawn.progress(of: person).meters, totalMeters: drawn.lengthMeters)
-                    var nearFurniture = false, nearWall = false
-                    for seconds in [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5] {
-                        for chevron in trail.chevrons(fromMeters: from, toMeters: trail.totalMeters, atSeconds: seconds) {
-                            let along = SIMD2(chevron.heading.x, chevron.heading.z), across = SIMD2(-along.y, along.x)
-                            let middle = SIMD2(chevron.center.x, chevron.center.z)
-                            for a: Float in [-1, -0.5, 0, 0.5, 1] {
-                                for b: Float in [-1, -0.5, 0, 0.5, 1] {
-                                    let p = middle + along * (a * GuideChevronTrail.lengthMeters / 2) + across * (b * GuideChevronTrail.widthMeters / 2)
-                                    if others.contains(where: { $0.distance(to: p) <= 0 }) { nearFurniture = true }
-                                    if pieces.contains(where: { SensorSpotGuide.distance(p, toSegment: $0) < 0.005 }) { nearWall = true }
-                                }
-                            }
-                        }
-                    }
-                    if way.isStraightLine { why.append("straightLine") }
-                    if let end = way.points.last, simd_distance(SIMD2(end.x, end.z), SIMD2(target.position.x, target.position.z)) > 1.2 {
-                        why.append("endsFarFromTheSpot")
-                    }
-                    if nearFurniture { why.append("drawnOverFurniture") }
-                    if nearWall { why.append("drawnOverAWall") }
-                    for reason in why { counts[reason, default: 0] += 1 }
-                    if !why.isEmpty, (counts[why[0]] ?? 0) <= 4 {
-                        let line = way.points.map { String(format: "(%.2f,%.2f)", $0.x, $0.z) }.joined(separator: " ")
-                        print("replay start (\(String(format: "%.1f,%.1f", x, z))) \(why) door=\(way.startsAtADoor) way: \(line)")
-                    }
-                }
-            }
-            print("replay starts=\(starts) faults=\(counts)")
+            let result = try XCTUnwrap(replay.replay(to: target))
+            for example in result.examples { print("replay \(example)") }
+            print("replay starts=\(result.starts) faults=\(result.faults)")
             // Review of task 122: from every start, no wall crossed and no chevron on a wall or on furniture.
-            XCTAssertGreaterThan(starts, 0)
-            for fault in ["wayCrossesWall", "stepCrossesWall", "roundedCrossesWall", "drawnOverFurniture", "drawnOverAWall"] {
-                XCTAssertEqual(counts.filter { $0.key.hasPrefix(fault) }.values.reduce(0, +), 0, fault)
+            XCTAssertGreaterThan(result.starts, 0)
+            for fault in GuideRouteReplay.failingFaults {
+                XCTAssertEqual(result.count(of: fault), 0, fault)
             }
         }
     }
