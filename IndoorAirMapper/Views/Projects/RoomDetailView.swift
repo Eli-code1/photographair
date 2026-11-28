@@ -686,11 +686,15 @@ private struct RoomMetadataFields: View {
             LabeledContent(RoomScreenText.nameLabel) {
                 TextField(RoomScreenText.nameLabel, text: $values.name, prompt: Text(""))
                     .multilineTextAlignment(.trailing)
+                    // Task 141: the empty prompt left an empty field without a name for VoiceOver.
+                    .accessibilityLabel(RoomScreenText.nameLabel)
                     .accessibilityIdentifier("room.nameField")
             }
             LabeledContent(RoomScreenText.numberLabel) {
                 TextField(RoomScreenText.numberLabel, text: $values.roomNumber, prompt: Text(""))
                     .multilineTextAlignment(.trailing)
+                    // Task 141: the empty prompt left an empty field without a name for VoiceOver.
+                    .accessibilityLabel(RoomScreenText.numberLabel)
                     .accessibilityIdentifier("room.roomNumberField")
             }
             // Task b109: saved on its own when a scan starts, so it's shown, never edited. Task 90: the row shows
