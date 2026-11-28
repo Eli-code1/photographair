@@ -14,7 +14,10 @@ import Foundation
 /// 2. Only chunks of the parameter, after the command, are taken.
 /// 3. When the notifications stop short, the log is asked for again over the same connection from the first missing
 ///    reading, as long as the last asking brought something new, `askingsPerParameter` times in all.
-/// 4. A disconnect ends the whole download; every other end ends only this parameter, and the download then keeps or
+///    The sensor's end-of-log packet (no values, or a start past the end, as the community client reads it) asks
+///    again at once instead of after the quiet (review 1, M3).
+/// 4. One time limit for the whole parameter, the wait for "on" and every asking (review 1, M6).
+/// 5. A disconnect ends the whole download; every other end ends only this parameter, and the download then keeps or
 ///    refuses what came (`AranetHistory.canBeKept`), so good readings already held are never touched.
 ///
 /// The newer V2 read (a 0x61 command, then reads) doesn't use this.
@@ -38,6 +41,8 @@ public struct AranetV1LogRead: Equatable, Sendable {
         case notificationsNeverOn
         /// The connection went.
         case disconnected
+        /// The parameter's time limit passed.
+        case outOfTime
 
         /// Only a disconnect ends the whole download; the other ends leave it to `AranetHistory.canBeKept`.
         public var endsTheDownload: Bool {
@@ -52,6 +57,7 @@ public struct AranetV1LogRead: Equatable, Sendable {
             case .notificationsRefused: "notifications refused"
             case .notificationsNeverOn: "notifications never confirmed on"
             case .disconnected: "disconnected"
+            case .outOfTime: "out of time"
             }
         }
     }
@@ -65,9 +71,13 @@ public struct AranetV1LogRead: Equatable, Sendable {
     }
 
     public static let askingsPerParameter = 3
+    /// The whole parameter's time, the wait for "on" and every asking. A full log of 2016 readings comes in well
+    /// under a minute on an ordinary link.
+    public static let secondsPerParameter: TimeInterval = 180
 
     public let parameter: AranetHistoryParameter
     public let totalReadings: Int
+    public let startedAt: Date
     public private(set) var phase: Phase = .subscribing
     /// How many times the command was written.
     public private(set) var askings = 0
@@ -75,9 +85,22 @@ public struct AranetV1LogRead: Equatable, Sendable {
     private var receivedAtLastAsking = 0
 
     /// Made right as notifications are asked for.
-    public init(parameter: AranetHistoryParameter, totalReadings: Int) {
+    public init(parameter: AranetHistoryParameter, totalReadings: Int, startedAt: Date = Date()) {
         self.parameter = parameter
         self.totalReadings = max(totalReadings, 0)
+        self.startedAt = startedAt
+    }
+
+    /// How long the next wait may last at most.
+    public func secondsLeft(now: Date) -> TimeInterval {
+        max(0, Self.secondsPerParameter - now.timeIntervalSince(startedAt))
+    }
+
+    /// Nil while there is time left. Once the limit has passed the read ends (an earlier end stays).
+    public mutating func outOfTime(now: Date) -> Step? {
+        if case .ended(let end) = phase { return .end(end) }
+        guard secondsLeft(now: now) <= 0 else { return nil }
+        return end(.outOfTime)
     }
 
     /// The sensor's answer to the subscription (`didUpdateNotificationStateFor`); `refused` when it came with an error.
@@ -104,6 +127,25 @@ public struct AranetV1LogRead: Equatable, Sendable {
     public mutating func took(_ history: AranetHistory) -> Step {
         guard phase == .collecting else { return phaseStep }
         return history.isComplete(parameter) ? end(.complete) : .wait
+    }
+
+    /// The sensor's "that was all" for this read.
+    public func isEndOfLog(_ chunk: AranetHistoryChunk) -> Bool {
+        accepts(chunk) && (chunk.values.isEmpty || chunk.start > totalReadings)
+    }
+
+    /// Adds the chunks this read accepts to `history` and says what comes next. An end-of-log packet among them asks
+    /// again at once, but only when this asking has brought something: one that comes before may be the last asking's,
+    /// late, and the quiet decides then.
+    public mutating func take(_ chunks: [AranetHistoryChunk], into history: inout AranetHistory) -> Step {
+        var sawTheEnd = false
+        for chunk in chunks where accepts(chunk) {
+            if isEndOfLog(chunk) { sawTheEnd = true }
+            history.add(chunk)
+        }
+        let step = took(history)
+        guard step == .wait, sawTheEnd, history.received(parameter) > receivedAtLastAsking else { return step }
+        return quiet(history)
     }
 
     /// No notification came for a while: ask again from the first missing reading, or end.
