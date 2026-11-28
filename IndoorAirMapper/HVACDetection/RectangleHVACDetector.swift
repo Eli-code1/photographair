@@ -74,9 +74,12 @@ struct RectangleHVACDetector: HVACDetecting {
 /// region of interest (checked on the Mac Studio in tasks 136 and its review). The corners come back in the whole
 /// picture, as every detector's do. Review 1, important 2: only the few rectangles at the finger are handed on
 /// (`ScanTapPictureSearch.atTheFinger`), so a tap never fills the tracker with what lies elsewhere in the square;
-/// `counts` says how many the search found in all.
+/// `counts` says how many the search found in all. Review 2, minor 3: the room model's windows and doors are dropped
+/// before the few are chosen (`camera`, `rules`), so a window's rectangles never take a vent's slots.
 struct TapRegionRectangleDetector: HVACDetecting {
     let area: ScanTapPictureSearchArea
+    let camera: CapturedCamera?
+    let rules: HVACCandidateRoomRules?
     let counts: TapRegionCounts
 
     /// Created once: a CIContext is expensive to make and safe to use from several threads.
@@ -113,7 +116,7 @@ struct TapRegionRectangleDetector: HVACDetecting {
                 confidence: observation.confidence, in: covered
             )
         }
-        let atTheFinger = ScanTapPictureSearch.atTheFinger(found, in: area)
+        let atTheFinger = ScanTapPictureSearch.atTheFinger(found, in: area, camera: camera, rules: rules).kept
         counts.set(found: found.count, atTheFinger: atTheFinger.count)
         return atTheFinger
     }
