@@ -61,7 +61,8 @@ final class AerosolSenseNoStandTests: XCTestCase {
     /// The Apollo's suggestions as they were before version 5, taken from the build before this change.
     /// Version 6 (task 49) makes nearness to the return the strongest reason, so in the demo classroom (the only room
     /// here with vents) the best spot moved from x 2.0 to 2.5 and the third from (3.5, -1.5) to (1.0, -2.0).
-    /// The rooms without vents keep their picks.
+    /// The rooms without vents keep their picks. Task 143: the table top's intake moved about 3 cm (the Apollo's
+    /// grille is in front of the middle of the device, which now stands centered on the spot), so its z reads -0.0.
     func testTheApolloKeepsItsResults() throws {
         let bundle = DemoClassroom.make(now: date)
         let rooms: [(String, RoomGeometry, RoomAnnotations)] = [
@@ -80,8 +81,8 @@ final class AerosolSenseNoStandTests: XCTestCase {
         XCTAssertEqual(lines, [
             "demo true Best spot|floor|true|1.2|2.5|-1.5;Also good|floor|true|1.2|3.0|0.0;Also good|floor|true|1.2|1.0|-2.0 || Three suggested spots, best first.",
             "demo false  || No spot can be suggested. Every table or shelf top left is within 2.0 m of sampler AE-104.",
-            "table true Best spot|floor|true|1.2|0.0|-1.0;Also good|floor|true|1.2|0.0|1.0;Also good|top of the table|false|0.8|-0.1|0.0 || Three suggested spots, best first.",
-            "table false Best spot|top of the table|false|0.8|-0.1|0.0 || One suggested spot.",
+            "table true Best spot|floor|true|1.2|0.0|-1.0;Also good|floor|true|1.2|0.0|1.0;Also good|top of the table|false|0.8|-0.1|-0.0 || Three suggested spots, best first.",
+            "table false Best spot|top of the table|false|0.8|-0.1|-0.0 || One suggested spot.",
             "standard true Best spot|floor|true|1.2|0.0|0.0;Also good|floor|true|1.2|-1.5|0.0;Also good|floor|true|1.2|0.0|-1.5 || Three suggested spots, best first.",
             "standard false  || No table or shelf at a usable height was found, so without a tripod the sampler would stand on the floor, below breathing height.",
         ])
