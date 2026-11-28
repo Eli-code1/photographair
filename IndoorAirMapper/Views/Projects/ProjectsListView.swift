@@ -193,6 +193,8 @@ struct ProjectsListView: View {
             let readings = await CO2RunningReadings.sessions(ofProject: summary.id, store: environment.projectStore)
             try await environment.projectStore.deleteProject(id: summary.id)
             CO2ReadingReminders.remove(for: readings)
+            // Task 138 (store audit): a big file of the project the system was still uploading doesn't go after all.
+            SyncBackgroundUploads.shared.cancel(projectID: summary.id)
         } catch {
             errorTitle = AlertTitles.projectNotDeleted
             errorMessage = error.localizedDescription

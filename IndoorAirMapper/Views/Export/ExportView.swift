@@ -104,7 +104,9 @@ struct ExportView: View {
         #else
         let forcedFailure: ExportError? = nil
         #endif
-        viewModel = ExportViewModel(exportService: environment.exportService, projectID: projectID, forcedFailure: forcedFailure)
+        let diagnostics = environment.diagnostics
+        viewModel = ExportViewModel(exportService: environment.exportService, projectID: projectID, forcedFailure: forcedFailure,
+                                    finished: { diagnostics.recordExport(succeeded: $0) })
         await loadSummary()
     }
 
