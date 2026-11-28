@@ -746,7 +746,8 @@ final class AnnotateModel {
             // Review S5 of task 108: over a top drawn on its box (its real surface not found), the aim on the real
             // surface is judged on the green under it.
             if let aimed = point, let onTheBox = liveTops?.onItsBox(aimed) { point = onTheBox }
-            aim = sensorZones.aim(at: point)
+            // Task 135, fix round 1 (m6): no "Good spot" over the green of a spot the guide refuses.
+            aim = sensorZones.aim(at: point, refusedPatches: co2Guide?.refusedPatches ?? [])
         }
         rawSensorAim = aim
         // Task 104, the guide: far away the person follows the arrows, so nothing under the camera is judged.
@@ -947,11 +948,11 @@ final class AnnotateModel {
         guard var live = liveTops, let plannedSensorZones else { return }
         var changed = false
         // Task 135: ARKit's planes of the real tops first, so a top found by this look is drawn only on its plane at once.
-        let offBefore = live.objectIDs.map { live.partsOffItsPlanes(of: $0) }
+        // Fix round 1 (I2, m5): the planes are held, so only a real change redraws or logs.
         if live.planesSeen(frameSource.levelPlanes()) {
             changed = true
-            for (id, before) in zip(live.objectIDs, offBefore) where live.partsOffItsPlanes(of: id) != before {
-                AppLog.record("sensor", "co2 sensor green kept to the live plane of its top leftOut=\(live.partsOffItsPlanes(of: id)) before=\(before)")
+            for cut in live.lastPlaneCuts where cut.leftOut != cut.leftOutBefore {
+                AppLog.record("sensor", "co2 sensor green kept to the live plane of its top leftOut=\(cut.leftOut) before=\(cut.leftOutBefore)")
             }
         }
         // Second review of task 122: with the time, so a level moves only for a change that lasts.

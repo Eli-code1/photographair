@@ -776,8 +776,10 @@ final class CO2GuideModel {
         defer { followTheFooting() }
         // Task 116: a spot whose drawn green has no room for the whole sensor (part of it left out past the top's real
         // edge) is refused too (`MonitorSpotLiveTops.refuses(_:shown:)`).
+        // Task 135, fix round 1 (m3): a spot given up for no room stays refused while its green is the same.
         guard !isPlaced, let reason = targeting.leaveARefusedSpot({ live.refuses($0, shown: shown) },
-                                                                person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+                                                                person: lastPerson, now: ProcessInfo.processInfo.systemUptime,
+                                                                greenOf: greenOf(shown)) else { return }
         switch reason {
         case .everyLiveTopRefused:
             leadsNowhere = true
@@ -803,13 +805,25 @@ final class CO2GuideModel {
     private func followTheFooting() {
         // Second review m3: the decision is the package's (`MonitorPlacementTarget.followedSpot`).
         guard !isPlaced, !leadsNowhere, let target, liveTops != nil,
-              let footing = MonitorPlacementTarget.followedSpot(of: target, in: spots) else { return }
+              let footing = MonitorPlacementTarget.followedSpot(of: target, planned: targeting.plannedTarget, in: spots) else { return }
         let searchesAgain = MonitorPlacementTarget.footingMovesTheRoute(from: target.position, to: footing)
         targeting.moveSpot(to: footing)
         AppLog.record("sensor", "co2 guide spot moved to where the sensor fits dx=\(String(format: "%.2f", simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z)))) wayAgain=\(searchesAgain)")
         // Second review m2: the old strip stays until the new route is ready.
         makeGuide(keepingTheWay: true, replanning: searchesAgain)
     }
+
+    /// Task 135, fix round 1 (m3): each target's drawn green in `shown`, by its index.
+    private func greenOf(_ shown: MonitorPlacementSpots) -> (Int) -> [MonitorPlacementPatch.Rectangle] {
+        let targets = targets
+        return { index in
+            guard targets.indices.contains(index), let patch = targets[index].patchIndex, shown.patches.indices.contains(patch) else { return [] }
+            return shown.patches[patch].rectangles
+        }
+    }
+
+    /// Task 135, fix round 1 (m6): the patches whose spot the guide refuses, so the aim marker gives no "Good spot" there.
+    var refusedPatches: Set<Int> { Set(targeting.refused.compactMap { targets.indices.contains($0) ? targets[$0].patchIndex : nil }) }
 
     /// Second review S2 of task 116: a spot whose drawn green has no room for the sensor is given up after
     /// `GuideNoRoomWait.seconds` with it on the screen, whatever is still to be read.
@@ -822,9 +836,11 @@ final class CO2GuideModel {
         guard noRoomWait.update(noRoom: noRoom, topInView: inView, now: now) else { return }
         noRoomWait = GuideNoRoomWait()
         let shown = spots
-        let stuck = target.position
-        guard let reason = targeting.leaveARefusedSpot({ $0.position == stuck || liveTops.refuses($0, shown: shown) },
-                                                        person: lastPerson, now: ProcessInfo.processInfo.systemUptime) else { return }
+        // Task 135, fix round 1 (m3): given up until its green changes, so the aim can't take it back at the next redraw.
+        targeting.giveUp(targeting.index, green: shown.patches[patchIndex].rectangles)
+        guard let reason = targeting.leaveARefusedSpot({ liveTops.refuses($0, shown: shown) },
+                                                        person: lastPerson, now: ProcessInfo.processInfo.systemUptime,
+                                                        greenOf: greenOf(shown)) else { return }
         AppLog.record("sensor", "co2 guide spot with no room for the sensor given up")
         switch reason {
         case .everyLiveTopRefused:
