@@ -16,11 +16,17 @@ struct PlacementWallFoot: Sendable {
     /// Review 1, I1: a door, an opening or an open window whose middle lies this close to a wall's line, and runs along
     /// it, opens the wall where it lies (`SensorSpotGuideConstants.doorOnWallMeters`, the CO2 guide's rule).
     static let openingOnWallMeters: Float = 0.2
+    /// How far out from the wall, each way, a gap's sides are checked to lie inside the room.
+    static let insideCheckMeters: Float = 0.15
 
     /// The feet of the walls air can't pass, in pieces. RoomPlan sets a door, a window or an opening inside its wall and
     /// the wall's rectangle runs across it, so each is cut out of the wall it lies in: an opening and every door (a
     /// closed door gets opened, as principle 5 has it), and a window that is open. Low walls are left out.
-    static func airWalls(wallCorners: [[SIMD3<Float>]], openings: [PlacementLabeledOpening], floorY: Float) -> [PlacementWallFoot] {
+    ///
+    /// Review 2, M2: a gap is cut only where the room lies on both sides of the wall (`isInside` a step out each way):
+    /// a door between two parts of the room. A door in an outer wall leads out, and the way never leaves through one
+    /// door and comes back through another.
+    static func airWalls(wallCorners: [[SIMD3<Float>]], openings: [PlacementLabeledOpening], floorY: Float, isInside: (SIMD3<Float>) -> Bool) -> [PlacementWallFoot] {
         let gaps: [(center: SIMD2<Float>, along: SIMD2<Float>, half: Float)] = openings.compactMap { opening in
             guard opening.kind == .opening || opening.kind == .door || (opening.kind == .window && opening.isOpen == true),
                   let foot = Self.foot(of: opening.corners) else { return nil }
@@ -40,6 +46,9 @@ struct PlacementWallFoot: Sendable {
                 let t = simd_dot(offset, along)
                 let away = abs(offset.x * along.y - offset.y * along.x)
                 guard away <= openingOnWallMeters, abs(simd_dot(gap.along, along)) > 0.7, t >= -gap.half, t <= length + gap.half else { continue }
+                let onTheWall = foot.0 + along * min(max(t, 0), length)
+                let across = SIMD2(-along.y, along.x) * insideCheckMeters
+                guard [onTheWall + across, onTheWall - across].allSatisfy({ isInside(SIMD3($0.x, floorY, $0.y)) }) else { continue }
                 cuts.append(max(0, t - gap.half)...min(length, t + gap.half))
             }
             var start: Float = 0
