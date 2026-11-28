@@ -19,6 +19,8 @@ enum FrozenRoomChecks {
         var confidences: [UUID: String]?
         /// The measured points of level surfaces (level-points.json, task 129); nil without that file.
         var levelPoints: [SIMD3<Float>]?
+        /// Review 2, m3: the grid the points were written on (`gridMeters`), when the file says.
+        var levelPointsGridMeters: Float?
         var hasLevelPointsFile = false
         /// Review 1 of task 128, I2: why level-points.json couldn't be read; C5 fails on it.
         var levelPointsError: String?
@@ -54,7 +56,9 @@ enum FrozenRoomChecks {
             if let points = data("level-points.json") {
                 room.hasLevelPointsFile = true
                 do {
-                    room.levelPoints = try levelPoints(from: points)
+                    let file = try levelPointsFile(from: points)
+                    room.levelPoints = file.points
+                    room.levelPointsGridMeters = file.gridMeters
                 } catch let error as LevelPointsError {
                     room.levelPointsError = error.words
                 } catch {
@@ -484,7 +488,10 @@ enum FrozenRoomChecks {
     /// Plain lines for what changed from `old` to `new`, room by room in the order of their labels. Empty when
     /// nothing did. `labels` holds every room folder of this run, checked or not. Review 1, I1: a folder name is never
     /// printed; a room of the earlier file whose folder is gone is "a room no longer in the folder".
-    static func changes(from old: ResultsFile, to new: ResultsFile, labels: [String: String]) -> [String] {
+    /// Review 2, m1: `skipReasons` holds why each folder of this run was skipped; a folder with a letter and no reason
+    /// was checked, so a missing result means it has no spot this time.
+    static func changes(from old: ResultsFile, to new: ResultsFile, labels: [String: String],
+                        skipReasons: [String: String] = [:]) -> [String] {
         let keys = Set(old.rooms.keys).union(new.rooms.keys)
         let gone = keys.filter { labels[$0] == nil }.sorted()
         func name(_ key: String) -> String {
@@ -504,13 +511,19 @@ enum FrozenRoomChecks {
         func centimetres(_ meters: Float) -> Int { Int((abs(meters) * 100).rounded()) }
         for key in ordered {
             let label = name(key)
+            func place(_ result: RoomResult) -> String { result.spotTop == nil ? "the floor" : "a \(result.spotCategory ?? "top")" }
             guard let now = new.rooms[key] else {
-                lines.append(labels[key] == nil ? "\(label): no result this time" : "\(label): not checked this run")
+                if labels[key] == nil {
+                    lines.append("\(label): no result this time")
+                } else if let reason = skipReasons[key] {
+                    lines.append("\(label): not checked this run (\(reason))")
+                } else {
+                    lines.append("\(label): checked, no spot this time" + (old.rooms[key].map { ", was on \(place($0))" } ?? ""))
+                }
                 continue
             }
             guard let was = old.rooms[key] else { lines.append("\(label): new room, no earlier result"); continue }
             if now.spotTop != was.spotTop {
-                func place(_ result: RoomResult) -> String { result.spotTop == nil ? "the floor" : "a \(result.spotCategory ?? "top")" }
                 lines.append("\(label): spot moved from \(place(was)) to \(place(now))")
             } else {
                 let moved = simd_distance(SIMD3(now.spotX, now.spotY, now.spotZ), SIMD3(was.spotX, was.spotY, was.spotZ))
@@ -542,6 +555,9 @@ enum FrozenRoomChecks {
         var version: Int
         var savedAt: String
         var points: [[Float]]
+        /// Review 2, m3: the spacing of the grid the points were written on; optional, so version 1 files without it
+        /// still read.
+        var gridMeters: Float?
     }
 
     /// Review 1 of task 128, I2: why a points file can't be used, said plainly.
@@ -554,6 +570,11 @@ enum FrozenRoomChecks {
     /// The points, or an error for a file that isn't the agreed JSON, has another version, or has a point that isn't
     /// three finite numbers: C5 never judges a file it couldn't read whole.
     static func levelPoints(from data: Data) throws -> [SIMD3<Float>] {
+        try levelPointsFile(from: data).points
+    }
+
+    /// The points and the grid they were written on, when the file says, or an error as `levelPoints(from:)`.
+    static func levelPointsFile(from data: Data) throws -> (points: [SIMD3<Float>], gridMeters: Float?) {
         let file: LevelPointsFile
         do {
             file = try JSONDecoder().decode(LevelPointsFile.self, from: data)
@@ -567,7 +588,10 @@ enum FrozenRoomChecks {
         guard bad == 0 else {
             throw LevelPointsError(words: "level-points.json has \(bad) of \(file.points.count) points that aren't three numbers")
         }
-        return file.points.map { SIMD3($0[0], $0[1], $0[2]) }
+        if let grid = file.gridMeters, !(grid.isFinite && grid > 0) {
+            throw LevelPointsError(words: "level-points.json has gridMeters \(grid), not a spacing")
+        }
+        return (file.points.map { SIMD3($0[0], $0[1], $0[2]) }, file.gridMeters)
     }
 
     /// A measured point counts for a green when it lies this close to the green's height.
@@ -581,9 +605,41 @@ enum FrozenRoomChecks {
     struct PointIndex {
         private var buckets: [SIMD2<Int32>: [SIMD3<Float>]] = [:]
         static let bucketMeters: Float = 0.05
+        /// Review 2, m3: how far apart the points lie, from the file's `gridMeters`, else measured. A cell looks for a
+        /// point this much wider (half on each side), so a cell turned against the points' grid always meets one where
+        /// the surface was measured, whatever the grid (task 129 writes 2 cm, and up to 10 cm in a big room).
+        let spacingMeters: Float
 
-        init(_ points: [SIMD3<Float>]) {
+        /// `spacingMeters` nil: measured from the points.
+        init(_ points: [SIMD3<Float>], spacingMeters: Float? = nil) {
             for point in points where SpatialMath.isFinite(point) { buckets[Self.key(point.x, point.z), default: []].append(point) }
+            self.spacingMeters = spacingMeters ?? Self.spacing(of: points, in: buckets)
+        }
+
+        /// The median distance, seen from above, from a point to its nearest neighbour at its level (within the 3 cm
+        /// band), from up to 500 points spread through the file; 0 when there are too few.
+        private static func spacing(of points: [SIMD3<Float>], in buckets: [SIMD2<Int32>: [SIMD3<Float>]]) -> Float {
+            guard points.count >= 2 else { return 0 }
+            let step = max(1, points.count / 500)
+            var nearest: [Float] = []
+            for index in stride(from: 0, to: points.count, by: step) {
+                let point = points[index]
+                guard SpatialMath.isFinite(point) else { continue }
+                let reach: Float = 0.15
+                let low = key(point.x - reach, point.z - reach), high = key(point.x + reach, point.z + reach)
+                var best = Float.infinity
+                for x in low.x...high.x {
+                    for z in low.y...high.y {
+                        for other in buckets[SIMD2(x, z)] ?? [] where abs(other.y - point.y) <= FrozenRoomChecks.supportHeightMeters {
+                            let distance = simd_distance(SIMD2(point.x, point.z), SIMD2(other.x, other.z))
+                            if distance > 1e-4 { best = min(best, distance) }
+                        }
+                    }
+                }
+                if best <= reach { nearest.append(best) }
+            }
+            guard !nearest.isEmpty else { return 0 }
+            return nearest.sorted()[nearest.count / 2]
         }
 
         static func key(_ x: Float, _ z: Float) -> SIMD2<Int32> {
@@ -610,6 +666,7 @@ enum FrozenRoomChecks {
             let zs = MonitorPlacementSpots.cellMiddles(across: rectangle.depth, spacing: supportCellMeters)
             guard !xs.isEmpty, !zs.isEmpty else { continue }
             let half = SIMD2(rectangle.width / Float(xs.count), rectangle.depth / Float(zs.count)) / 2
+                + SIMD2(repeating: points.spacingMeters / 2)
             forEachCell(of: rectangle, spacing: supportCellMeters) { middle, area in
                 all += area
                 let localMiddle = inverse * SIMD4<Float>(middle, 1)
@@ -656,7 +713,8 @@ enum FrozenRoomChecks {
         let green = green(of: target, in: choice.spots)
         guard let first = green.first else { return nil }
         let topY = target.patchIndex.map { choice.spots.patches[$0].topY } ?? first.transform.position.y
-        return supportShare(rectangles: rectangles(green, in: frame, offset: room.scanFrameOffset), topY: topY, points: PointIndex(points))
+        return supportShare(rectangles: rectangles(green, in: frame, offset: room.scanFrameOffset), topY: topY,
+                            points: PointIndex(points, spacingMeters: room.levelPointsGridMeters))
     }
 
     /// C5's line for a room: the chosen green's share, then every other green's.
@@ -665,7 +723,7 @@ enum FrozenRoomChecks {
         guard let points = room.levelPoints else { return room.hasLevelPointsFile ? (room.levelPointsError ?? "level-points.json unreadable") : "no measured points" }
         guard let chosen = chosenSupportShare(for: room) else { return "\(points.count) measured points, no spot on a top" }
         let choice = choice(in: geometry)
-        let index = PointIndex(points)
+        let index = PointIndex(points, spacingMeters: room.levelPointsGridMeters)
         let others = choice.spots.patches.indices.filter { $0 != choice.target?.patchIndex }
             .map { String(format: "%.0f%%", supportShare(of: choice.spots.patches[$0], points: index) * 100) }
         var line = String(format: "chosen green %.0f%% on measured points where it is drawn", chosen * 100)
@@ -673,7 +731,8 @@ enum FrozenRoomChecks {
             line += String(format: ", %.0f%% moved by the scan frame offset (turn %.2f degrees, shift %.0f and %.0f cm)",
                            moved * 100, offset.turnDegrees, offset.shiftXMeters * 100, offset.shiftZMeters * 100)
         }
-        line += " (\(points.count) points)"
+        line += String(format: " (%d points, %.1f cm apart%@)", points.count, index.spacingMeters * 100,
+                       room.levelPointsGridMeters == nil ? ", measured" : "")
         if !others.isEmpty { line += ", other greens " + others.joined(separator: ", ") }
         return line
     }

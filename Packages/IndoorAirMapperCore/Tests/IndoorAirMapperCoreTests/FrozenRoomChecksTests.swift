@@ -179,7 +179,8 @@ final class FrozenRoomChecksTests: XCTestCase {
             return
         }
         let earlier = try FrozenRoomChecks.read(earlierURL)
-        let changes = FrozenRoomChecks.changes(from: earlier, to: file, labels: labels)
+        let skipReasons = Dictionary(uniqueKeysWithValues: all.compactMap { room in room.skipReason.map { (room.folderName, $0) } })
+        let changes = FrozenRoomChecks.changes(from: earlier, to: file, labels: labels, skipReasons: skipReasons)
         print("C4 compared with \(earlierURL.lastPathComponent) (\(earlier.label)): " + (changes.isEmpty ? "no change" : "\(changes.count) changes"))
         for change in changes { print("C4   \(change)") }
     }

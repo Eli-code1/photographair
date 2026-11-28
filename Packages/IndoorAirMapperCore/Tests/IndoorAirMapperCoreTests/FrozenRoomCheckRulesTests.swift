@@ -311,11 +311,15 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         let one = FrozenRoomChecks.RoomResult(spotTop: "A", spotCategory: "table", spotX: 0, spotY: 0, spotZ: 0,
                                               routeFromOriginMeters: nil, meanRouteMeters: nil, chosenPatchAreaSquareMeters: 0.5,
                                               greenAreaSquareMeters: 0.5, patches: 1)
-        let old = FrozenRoomChecks.ResultsFile(savedAt: "", label: "", rooms: ["room-gone-1": one, "room-gone-2": one, "room-skipped": one, "room-kept": one])
+        let old = FrozenRoomChecks.ResultsFile(savedAt: "", label: "", rooms: ["room-gone-1": one, "room-gone-2": one, "room-skipped": one,
+                                                                                "room-kept": one, "room-lost-its-spot": one])
         let new = FrozenRoomChecks.ResultsFile(savedAt: "", label: "", rooms: ["room-kept": one])
-        let changes = FrozenRoomChecks.changes(from: old, to: new, labels: ["room-kept": "Room A", "room-skipped": "Room B"])
+        // Review 2, m1: a checked room with no spot is a change of its own, not a skipped folder.
+        let changes = FrozenRoomChecks.changes(from: old, to: new, labels: ["room-kept": "Room A", "room-skipped": "Room B", "room-lost-its-spot": "Room C"],
+                                               skipReasons: ["room-skipped": "1 wall"])
         XCTAssertEqual(changes, [
-            "Room B: not checked this run",
+            "Room B: not checked this run (1 wall)",
+            "Room C: checked, no spot this time, was on a table",
             "A room no longer in the folder (1 of 2): no result this time",
             "A room no longer in the folder (2 of 2): no result this time",
         ])
@@ -385,6 +389,35 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         XCTAssertNil(room.levelPoints)
         XCTAssertEqual(room.levelPointsError, "level-points.json isn't the agreed JSON")
         XCTAssertEqual(FrozenRoomChecks.supportLine(for: room), "level-points.json isn't the agreed JSON")
+    }
+
+    /// Review 2, m3: points on a 6 cm grid along the room's axes, over a table turned 45 degrees. The green's 5 cm cells
+    /// are smaller than the grid, so some hold no point however well the table was measured; a cell that looks half a
+    /// grid step wider on each side always meets one. The spacing comes from `gridMeters`, else from the points.
+    func testCellsLookAsWideAsTheGridThePointsWereWrittenOn() throws {
+        let turn: Float = .pi / 4
+        let table = RoomObject(category: "table", transform: try LiveTopsRoom.transform(1.5, floorY + 0.375, 1.5).rotatedAboutWorldY(radians: turn),
+                               dimensions: CodableVector3(x: 1.0, y: 0.75, z: 0.6), confidence: .high)
+        let geometry = try room(width: 3, depth: 3, [table])
+        let patch = try XCTUnwrap(FrozenRoomChecks.choice(in: geometry).spots.patches.first)
+        let topY = floorY + 0.75
+        let points = stride(from: Float(0.5), through: 2.5, by: 0.06).flatMap { x in
+            stride(from: Float(0.5), through: 2.5, by: 0.06).map { z in SIMD3<Float>(x, topY, z) }
+        }.filter { FrozenRoomChecks.isOver(table, $0) }
+        XCTAssertLessThan(FrozenRoomChecks.supportShare(of: patch, points: FrozenRoomChecks.PointIndex(points, spacingMeters: 0)), 0.95,
+                          "5 cm cells alone miss some of a 6 cm grid")
+        XCTAssertEqual(FrozenRoomChecks.supportShare(of: patch, points: FrozenRoomChecks.PointIndex(points, spacingMeters: 0.06)), 1, accuracy: 1e-9)
+        let measured = FrozenRoomChecks.PointIndex(points)
+        XCTAssertEqual(measured.spacingMeters, 0.06, accuracy: 0.001, "measured from the points when the file doesn't say")
+        XCTAssertEqual(FrozenRoomChecks.supportShare(of: patch, points: measured), 1, accuracy: 1e-9)
+    }
+
+    func testThePointsFilesGridIsReadWhenItIsThere() throws {
+        let with = try FrozenRoomChecks.levelPointsFile(from: Data(#"{"version":1,"savedAt":"2026-11-28","gridMeters":0.04,"points":[[1,2,3]]}"#.utf8))
+        XCTAssertEqual(with.gridMeters, 0.04)
+        XCTAssertEqual(with.points, [SIMD3(1, 2, 3)])
+        XCTAssertNil(try FrozenRoomChecks.levelPointsFile(from: Data(#"{"version":1,"savedAt":"2026-11-28","points":[]}"#.utf8)).gridMeters)
+        XCTAssertThrowsError(try FrozenRoomChecks.levelPointsFile(from: Data(#"{"version":1,"savedAt":"2026-11-28","gridMeters":0,"points":[]}"#.utf8)))
     }
 
     func testTheShareOfAGreenWithMeasuredPointsAtItsHeight() throws {

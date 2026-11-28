@@ -21,11 +21,12 @@ if [[ ! -d $rooms ]]; then
   exit 2
 fi
 # Review 1 of task 128, M3: neither folder may lie in any git checkout (this one, the main one, or any other
-# worktree), so no room's data is ever one `git add` from a commit. The test is made on the nearest folder that exists.
+# worktree), so no room's data is ever one `git add` from a commit. Review 2, m2: nor inside a `.git` folder, where
+# --show-toplevel fails but --git-dir still finds the repository. The test is made on the nearest folder that exists.
 in_a_checkout() {
   local folder=$1
   while [[ ! -d $folder ]]; do folder=${folder:h}; done
-  git -C $folder rev-parse --show-toplevel >/dev/null 2>&1
+  git -C $folder rev-parse --show-toplevel >/dev/null 2>&1 || git -C $folder rev-parse --git-dir >/dev/null 2>&1
 }
 if in_a_checkout $results; then
   echo "The results folder must lie outside every git checkout" >&2
