@@ -8,7 +8,7 @@ import simd
 /// plan, in the same numbers as the level points (the scan's frame). Saved with them in level-points.json
 /// (`LevelPointsFile.parts`), taken from the same meshes at the same moments.
 public struct RoomLevelParts: Equatable, Sendable {
-    /// One point per surface per cell of this size: the ring the rules look at is `standingRoomMeters` wide.
+    /// One point per surface per cell of this size, a fifth of the least area a part needs (`smallestPartSquareMeters`).
     public static let gridMeters: Float = 0.2
     /// The coarser grids for a room with more than `mostPointsEach` points on either side at 0.2 m.
     static let coarserGrids: [Float] = [0.3, 0.4, 0.5]
@@ -123,18 +123,18 @@ public struct RoomLevelParts: Equatable, Sendable {
     }
 }
 
-/// Task 142: the parts looked up around a spot. A part counts at a height when it reaches from the spot's edge out
-/// `MonitorPlacementRoom.standingRoomMeters` (the room a person needs to stand) along at least `smallestShareOfTheRays`
-/// of `rayCount` rays from the spot's middle, every cell on the way holding a point within `sameHeightMeters` of that
-/// height: a part as wide as a person stands, on at least a quarter of the spot's sides (a register in the corner of a
-/// platform has a quarter). A box, a shelf or a hood around a vent reaches no such distance; a platform, a step and a
-/// soffit do.
+/// Task 142: the parts looked up around a spot. Fix round 1 (review 1, I1): a part is the connected surface at one
+/// height reached from the spot, cell by cell (each of the 8 neighbors of a cell holding a point within
+/// `sameHeightMeters` of that height), and it counts when it covers at least `smallestPartSquareMeters`: more than a
+/// hood (about 0.4 to 0.7 square meters) or a shelf, as much as a narrow bulkhead (0.4 by 2.5 m). So a slot diffuser in
+/// a narrow bulkhead counts, where rays from the spot needed room on every side.
 struct RoomLevelPartsIndex: Sendable {
-    static let rayCount = 16
-    static let smallestShareOfTheRays: Float = 0.25
+    static let smallestPartSquareMeters: Float = 1.0
     /// Two points of one level part: within half the rules' own reach of a surface.
     static let sameHeightMeters: Float = HVACDetectionConstants.roomSurfaceDistanceMeters / 2
-    static var reachMeters: Float { MonitorPlacementRoom.standingRoomMeters }
+    /// The mesh measured a ceiling around a spot when it has a point this far from the spot's edge or nearer: the
+    /// room a person needs to stand (`MonitorPlacementRoom.standingRoomMeters`).
+    static var measuredReachMeters: Float { MonitorPlacementRoom.standingRoomMeters }
 
     let gridMeters: Float
     private let floorCells: [SIMD2<Int32>: [Float]]
@@ -154,39 +154,81 @@ struct RoomLevelPartsIndex: Sendable {
         ceilingCells = cells(parts.ceilingPoints)
     }
 
+    /// A part found around a spot: its height and the middles of its cells seen from above (x, z).
+    struct Part {
+        var height: Float
+        var cellMiddles: [SIMD2<Float>]
+    }
+
     private static func cell(_ point: SIMD3<Float>, grid: Float) -> SIMD2<Int32> {
         SIMD2(Int32((point.x / grid).rounded(.down)), Int32((point.z / grid).rounded(.down)))
     }
 
-    /// The highest floor part around `center` (a spot `radius` from its middle to its edge) from `lowest` to `highest`.
-    func floorY(around center: SIMD3<Float>, radius: Float, from lowest: Float, to highest: Float) -> Float? {
-        heights(in: floorCells, around: center, radius: radius, from: lowest, to: highest).max()
+    private func middle(of cell: SIMD2<Int32>) -> SIMD2<Float> {
+        SIMD2((Float(cell.x) + 0.5) * gridMeters, (Float(cell.y) + 0.5) * gridMeters)
     }
 
-    /// The ceiling parts around `center` from `lowest` to `highest`.
-    func ceilingYs(around center: SIMD3<Float>, radius: Float, from lowest: Float, to highest: Float) -> [Float] {
-        heights(in: ceilingCells, around: center, radius: radius, from: lowest, to: highest)
+    /// The floor parts at the spot (`radius` from its middle to its edge), from `lowest` to `highest`.
+    func floorParts(around center: SIMD3<Float>, radius: Float, from lowest: Float, to highest: Float) -> [Part] {
+        parts(in: floorCells, around: center, radius: radius, from: lowest, to: highest)
     }
 
-    /// Every height from `lowest` to `highest` that reaches far enough along enough of the rays.
-    private func heights(in cells: [SIMD2<Int32>: [Float]], around center: SIMD3<Float>, radius: Float, from lowest: Float, to highest: Float) -> [Float] {
-        guard !cells.isEmpty, center.x.isFinite, center.z.isFinite, radius.isFinite, lowest <= highest else { return [] }
-        let step = gridMeters / 2
-        let samples = max(Int((Self.reachMeters / step).rounded(.up)), 1)
-        let rays: [[[Float]]] = (0..<Self.rayCount).map { index in
-            let angle = 2 * Float.pi * Float(index) / Float(Self.rayCount)
-            let direction = SIMD2(cos(angle), sin(angle))
-            return (1...samples).map { sample in
-                let distance = max(radius, 0) + min(Float(sample) * step, Self.reachMeters)
-                let point = SIMD3(center.x + direction.x * distance, center.y, center.z + direction.y * distance)
-                return (cells[Self.cell(point, grid: gridMeters)] ?? []).filter { $0 >= lowest && $0 <= highest }
+    /// The ceiling parts at the spot, from `lowest` to `highest`.
+    func ceilingParts(around center: SIMD3<Float>, radius: Float, from lowest: Float, to highest: Float) -> [Part] {
+        parts(in: ceilingCells, around: center, radius: radius, from: lowest, to: highest)
+    }
+
+    /// Fix round 1 (review 1, C1): whether the mesh measured any ceiling around the spot, at any height. Then the mesh
+    /// says where the ceiling is there, and no wall top does.
+    func measuredACeiling(around center: SIMD3<Float>, radius: Float) -> Bool {
+        !cells(near: center, within: max(radius, 0) + Self.measuredReachMeters).allSatisfy { (ceilingCells[$0] ?? []).isEmpty }
+    }
+
+    /// The cells whose middle is within `distance` of the spot seen from above.
+    private func cells(near center: SIMD3<Float>, within distance: Float) -> [SIMD2<Int32>] {
+        guard center.x.isFinite, center.z.isFinite, distance.isFinite else { return [] }
+        let flat = SIMD2(center.x, center.z)
+        let middleCell = Self.cell(center, grid: gridMeters)
+        let reach = Int32((distance / gridMeters).rounded(.up)) + 1
+        var found: [SIMD2<Int32>] = []
+        for i in (middleCell.x - reach)...(middleCell.x + reach) {
+            for k in (middleCell.y - reach)...(middleCell.y + reach) {
+                let cell = SIMD2(i, k)
+                if simd_distance(middle(of: cell), flat) <= distance { found.append(cell) }
             }
         }
-        let tried = Set(rays.flatMap { $0.flatMap { $0 } })
-        let needed = Self.smallestShareOfTheRays * Float(Self.rayCount)
-        return tried.filter { height in
-            let reaching = rays.filter { ray in ray.allSatisfy { cell in cell.contains { abs($0 - height) <= Self.sameHeightMeters } } }.count
-            return Float(reaching) >= needed
-        }.sorted()
+        return found
+    }
+
+    /// Every part from `lowest` to `highest` that the spot's own cells (out one cell past its edge) reach, at least
+    /// `smallestPartSquareMeters` large.
+    private func parts(in cells: [SIMD2<Int32>: [Float]], around center: SIMD3<Float>, radius: Float, from lowest: Float, to highest: Float) -> [Part] {
+        guard !cells.isEmpty, lowest <= highest, radius.isFinite else { return [] }
+        let seeds = self.cells(near: center, within: max(radius, 0) + gridMeters)
+        let tried = seeds.flatMap { cells[$0] ?? [] }.filter { $0 >= lowest && $0 <= highest }.sorted()
+        let needed = Int((Self.smallestPartSquareMeters / (gridMeters * gridMeters)).rounded(.up))
+        var found: [Part] = []
+        var filled: [Float] = []
+        for height in tried where !filled.contains(where: { abs($0 - height) <= Self.sameHeightMeters }) {
+            filled.append(height)
+            func holds(_ cell: SIMD2<Int32>) -> Bool { (cells[cell] ?? []).contains { abs($0 - height) <= Self.sameHeightMeters } }
+            var reached = Set(seeds.filter(holds))
+            var waiting = Array(reached)
+            while let cell = waiting.popLast() {
+                for di in Int32(-1)...1 {
+                    for dk in Int32(-1)...1 where di != 0 || dk != 0 {
+                        let next = SIMD2(cell.x + di, cell.y + dk)
+                        if !reached.contains(next), holds(next) {
+                            reached.insert(next)
+                            waiting.append(next)
+                        }
+                    }
+                }
+            }
+            if reached.count >= needed {
+                found.append(Part(height: height, cellMiddles: reached.map(middle(of:))))
+            }
+        }
+        return found
     }
 }

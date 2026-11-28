@@ -158,7 +158,6 @@ public enum HVACCandidateListBuilder {
         // list any more (it leaves hvac-candidates.json when rejected) is listed from its record.
         // Task 142: `levels` are the level parts of the floor and the ceiling the mesh measured (level-points.json).
         let rules = HVACCandidateRoomRules(geometry: geometry, levels: levels)
-        let roomHeights = geometry?.spatialContext
         let unresolved = candidates
             // Task b119: a candidate the person tapped is listed even when a save set it aside.
             .filter { ($0.status == .stable || marked.contains($0.id)) && isFinite($0) }
@@ -187,8 +186,7 @@ public enum HVACCandidateListBuilder {
         func row(_ candidate: HVACCandidate, rejection: UUID?) -> HVACCandidateRow {
             // Task 142: scored at the floor under it and the ceiling over it when they aren't the room's own heights (a
             // lowered part of the ceiling, a raised part of the floor); otherwise with `context`, as before.
-            let local = rules?.spatialContext(for: candidate)
-            let placeContext = local.flatMap { $0 == roomHeights ? nil : $0 } ?? context
+            let placeContext = rules?.scoringContext(for: candidate, otherwise: context) ?? context
             let score = scorer.score(candidate, context: placeContext)
             // Task 36: no note for an unsteady position any more. The owner's real vents were
             // seen in parts and read unsteady; the note worried about a vent that was there,

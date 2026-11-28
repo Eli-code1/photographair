@@ -245,12 +245,9 @@ struct VentWallPlan {
         return all.filter { $0.distance <= nearest + VentIntoRoomConstants.ceilingWallsWithinMeters }.map(\.segment.top).max()
     }
 
-    /// Task 142: the tops of the same walls as `ceiling(at:)`, every one of them. Where a lowered part of the ceiling
-    /// meets a wall, that wall's top is the lowered part's height.
-    func tops(near point: SIMD2<Float>) -> [Float] {
-        let all = feet(from: point)
-        guard let nearest = all.map(\.distance).min() else { return [] }
-        return all.filter { $0.distance <= nearest + VentIntoRoomConstants.ceilingWallsWithinMeters }.map(\.segment.top)
+    /// Task 142, fix round 1: the top of the nearest wall and how far its foot is.
+    func nearestTop(to point: SIMD2<Float>) -> (top: Float, distance: Float)? {
+        feet(from: point).min { $0.distance < $1.distance }.map { ($0.segment.top, $0.distance) }
     }
 
     private static func ray(from origin: SIMD2<Float>, along direction: SIMD2<Float>, crosses segment: Segment) -> Bool {

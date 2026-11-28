@@ -106,7 +106,8 @@ final class RoomLevelPartsTests: XCTestCase {
         let meshes = [
             square(x: 0, z: 0, y: 2.6, side: 2, facingUp: false),
             square(x: 2, z: 0, y: 0.35, side: 2, facingUp: true),
-            // A table top 0.75 m up is a floor part as far as the mesh can tell; RoomPlan's furniture box decides it.
+            // A table top 0.75 m up is taken like any level face; the rules count it as a floor only if it reaches a wall
+            // and is no furniture top (`HVACUnevenRoomReviewTests`).
             square(x: -2, z: 0, y: 0.75, side: 1, facingUp: true),
             // Too high to be a floor, too low to be a ceiling.
             square(x: -2, z: 2, y: 1.5, side: 1, facingUp: true),

@@ -82,9 +82,9 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 /// 6. At a wall or the ceiling, facing another way: out. Anything else: out.
 ///
 /// Task 142 (audit VENT-4, VENT-5, VENT-6): "the floor" and "the ceiling" above are the floor under and the ceiling over
-/// the candidate (`VentRoomHeights`): RoomPlan's floors, the tops of the walls around it and the level parts the mesh
-/// measured (`RoomLevelParts`), so a diffuser in a lowered part of a ceiling and a register on a raised part of a floor
-/// are kept. A floor or ceiling candidate beyond the room's walls (seen through a door, a window or an opening) is not
+/// the candidate (`VentRoomHeights`): RoomPlan's floors, the level parts the mesh measured (`RoomLevelParts`) and, where
+/// the mesh measured no ceiling, the top of the wall right beside it, so a diffuser in a lowered part of a ceiling and a
+/// register on a raised part of a floor are kept. Fix round 1: rules 1 and 2 use RoomPlan's floor only. A floor or ceiling candidate beyond the room's walls (seen through a door, a window or an opening) is not
 /// this room's: with a closed outline of walls when it is clearly outside it and more than `roomSurfaceDistanceMeters`
 /// from every wall, with an open one when it lies beyond the plane of a door, a window or an opening by more than that,
 /// within its width.
@@ -113,7 +113,7 @@ public struct HVACCandidateRoomRules: Sendable {
         furniture = geometry.objects.filter { !HVACDetectionConstants.categoriesThatAreNotFurniture.contains($0.category) }
         plan = VentWallPlan(walls: walls)
         heights = VentRoomHeights(lowestFloorY: floorY, highestCeilingY: ceilingY, floors: geometry.surfaces.filter { $0.kind == .floor },
-                                  plan: plan, parts: levels)
+                                  furniture: furniture, plan: plan, parts: levels)
         roomSide = Self.roomSide(of: walls)
         outline = AirflowWallOutline(walls: walls)
     }
@@ -190,6 +190,14 @@ public struct HVACCandidateRoomRules: Sendable {
         return RoomSpatialContext(floorY: floor, ceilingY: ceiling ?? ceilingY)
     }
 
+    /// Task 142, fix round 1 (review 1, M1): the heights to score `candidate` with and to record with its answer: its
+    /// own floor and ceiling where they aren't the room's (a lowered part of the ceiling, a raised part of the floor),
+    /// `otherwise` where they are, so a room of one floor and one ceiling height scores exactly as before.
+    public func scoringContext(for candidate: HVACCandidate, otherwise: RoomSpatialContext) -> RoomSpatialContext {
+        let local = spatialContext(for: candidate)
+        return local == RoomSpatialContext(floorY: floorY, ceilingY: ceilingY) ? otherwise : local
+    }
+
     /// Section 2 of Task 36: smaller is out, with or without a room model.
     public static func isTooSmall(_ candidate: HVACCandidate) -> Bool {
         max(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.minimumLongerSideMeters
@@ -218,13 +226,14 @@ public struct HVACCandidateRoomRules: Sendable {
     private func verdict(for candidate: HVACCandidate, facing: CodableVector3) -> HVACCandidateRoomVerdict {
         let center = candidate.center.simd
         let normal = facing.simd
-        // Task 142: the floor under this candidate, not the room's lowest.
-        let floorY = floorUnder(candidate, facing: normal)
+        // Task 142, fix round 1 (review 1, C2): the floor RoomPlan shows under this candidate decides the door band and the
+        // furniture rule, as before; a floor part the mesh measured decides only once the candidate is clear of furniture.
+        let roomPlanFloorY = heights.roomPlanFloorY(under: center)
 
         // Audit VENT-12: a door, an opening and a floor length window end at the floor, where a floor register's center
         // is within a centimeter. The lowest `floorNormalUntrustedHeightMeters` of an opening is left to the floor rules,
         // so the same register isn't kept or dropped by a millimeter between scans.
-        let isAtFloorHeight = center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters
+        let isAtFloorHeight = center.y - roomPlanFloorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters
         if !isAtFloorHeight, openings.contains(where: { Self.liesOn($0, center) }) {
             return .setAside(.onWindowOrDoor)
         }
@@ -243,6 +252,8 @@ public struct HVACCandidateRoomRules: Sendable {
         if isInFurniture, !isBehindFurniture {
             return .setAside(.onFurniture)
         }
+        // Task 142: the floor under this candidate, a platform or step the mesh measured included.
+        let floorY = floorUnder(candidate, facing: normal)
 
         // Task b115: a face low on a wall that slants out of it, measured at its corners, keeps its slant on that wall.
         // Fix round 1: measured by its four-corner sightings, center hits ignored. Fix round 2: only when they agree

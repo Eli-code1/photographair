@@ -47,9 +47,11 @@ final class HVACUnevenRoomRulesTests: XCTestCase {
         return RoomGeometry(source: .fixture, surfaces: surfaces, capturedAt: AirflowTestRooms.date)
     }
 
+    /// Fix round 1: without the mesh, the walls show a lowered part only next to the wall it meets (the diffuser is 0.4 m
+    /// from the east wall); farther in, the mesh must show it (`HVACUnevenRoomReviewTests`).
     func testADiffuserInTheLoweredPartOfTheCeilingIsKeptOnTheCeiling() throws {
         let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try roomWithALoweredThird()))
-        guard case .kept(let place) = rules.verdict(for: candidate(at: SIMD3(2, 2.39, 0.3), normal: SIMD3(0, -1, 0))) else {
+        guard case .kept(let place) = rules.verdict(for: candidate(at: SIMD3(2.6, 2.39, 0.3), normal: SIMD3(0, -1, 0))) else {
             return XCTFail("a diffuser in the lowered part is kept")
         }
         XCTAssertEqual(place.surface, .ceiling)
@@ -76,7 +78,7 @@ final class HVACUnevenRoomRulesTests: XCTestCase {
 
     func testTheListScoresTheLoweredDiffuserOnTheCeiling() throws {
         let geometry = try roomWithALoweredThird()
-        let diffuser = candidate(at: SIMD3(2, 2.39, 0.3), normal: SIMD3(0, -1, 0))
+        let diffuser = candidate(at: SIMD3(2.6, 2.39, 0.3), normal: SIMD3(0, -1, 0))
         let list = HVACCandidateListBuilder.build(
             candidates: [diffuser], context: geometry.spatialContext, annotations: RoomAnnotations(roomID: UUID()), geometry: geometry,
             locale: Locale(identifier: "en_US")
