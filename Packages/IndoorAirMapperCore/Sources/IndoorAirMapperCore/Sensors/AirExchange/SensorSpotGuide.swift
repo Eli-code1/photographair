@@ -970,3 +970,32 @@ public struct SensorSpotWaySearch: Equatable, Sendable {
         isSearching = false
     }
 }
+
+public extension SensorSpotGuide {
+    /// Task 127 (4d, for the recorder): the drawn chevrons of `trail` against the room model: the least distance from a
+    /// chevron's middle to a wall piece and to a piece of furniture (the spot's table too), seen from above, and how
+    /// many lie past a wall (the trail crossed a wall piece before them) or on one (within `chevronClearMeters`).
+    func arrowClearance(of chevrons: [GuideChevronTrail.Chevron], on trail: GuideChevronTrail) -> GuideArrowClearance {
+        guard !chevrons.isEmpty else { return GuideArrowClearance(wallMeters: nil, furnitureMeters: nil, pastWalls: 0) }
+        // Where along the trail it first crosses a wall piece (doors and openings are cut out of them).
+        var crossedAt = Float.infinity
+        for index in trail.points.indices.dropFirst() {
+            let a = trail.points[index - 1], b = trail.points[index]
+            let p = SIMD2(a.x, a.z), q = SIMD2(b.x, b.z)
+            if wallPieces.contains(where: { Self.segmentsCross(p, q, $0.0, $0.1) }) {
+                crossedAt = trail.distances[index - 1]
+                break
+            }
+        }
+        let furniture = otherFootprints + (targetTop.map { [$0] } ?? [])
+        var wall = Float.infinity, near = Float.infinity, past = 0
+        for chevron in chevrons {
+            let middle = SIMD2(chevron.center.x, chevron.center.z)
+            let toWall = wallPieces.map { Self.distance(middle, toSegment: $0) }.min() ?? .infinity
+            wall = min(wall, toWall)
+            near = min(near, furniture.map { $0.distance(to: middle) }.min() ?? .infinity)
+            if chevron.alongMeters > crossedAt || toWall < SensorSpotGuideConstants.chevronClearMeters { past += 1 }
+        }
+        return GuideArrowClearance(wallMeters: wall.isFinite ? wall : nil, furnitureMeters: near.isFinite ? near : nil, pastWalls: past)
+    }
+}
