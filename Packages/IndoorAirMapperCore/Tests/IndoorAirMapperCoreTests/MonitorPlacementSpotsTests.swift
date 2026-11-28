@@ -323,11 +323,11 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(MonitorPlacementSpots.brokenRules(fallback.check).shortfallMeters, (oneRule.map(\.shortfallMeters).min() ?? 0) - 1e-9)
     }
 
-    /// Every floor point of a small room is within a metre of the bed in its middle. Task 132: of the floor points that
-    /// break the fewest rules, the marked spot has the most room from the walls and the bed (up to 30 cm), here the line
-    /// halfway between them, and on that line it is the point farthest from the bed. Before, it was the corner, 5 cm
-    /// from two walls.
-    func testTheFloorSpotHasTheMostRoomThenIsFarthestFromWhatItBreaks() throws {
+    /// Every floor point of a small room is within a metre of the bed in its middle. Task 132, review 1 (the
+    /// coordinator's order): of the floor points that break the fewest rules, the marked spot has at least 10 cm from the
+    /// walls and the bed, and of those it is the farthest from the bed: about 15 cm from two walls and 0.50 m from the
+    /// bed. Before task 132 it was the corner, 5 cm from two walls and 0.64 m from the bed.
+    func testTheFloorSpotHasTenCentimetresThenIsFarthestFromWhatItBreaks() throws {
         let geometry = RoomGeometry(source: .fixture, surfaces: [
             RoomSurface(kind: .wall, transform: try transform(1, 1.25, 0), dimensions: CodableVector3(x: 2, y: 2.5, z: 0)),
             RoomSurface(kind: .wall, transform: try transform(1, 1.25, 2), dimensions: CodableVector3(x: 2, y: 2.5, z: 0)),
@@ -344,11 +344,11 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         let fallback = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
         XCTAssertNil(fallback.objectID)
         XCTAssertEqual(fallback.check.verdict, .advice([.fartherFromSeatOrBed, .raiseToHeadHeight]))
-        // 25 cm from two walls, the most room this ring of floor has, and 25 cm out from a corner of the bed both ways.
-        XCTAssertEqual(abs(fallback.position.x - 1), 0.75, accuracy: 1e-3)
-        XCTAssertEqual(abs(fallback.position.z - 1), 0.75, accuracy: 1e-3)
-        XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, (0.25 * 0.25 * 2).squareRoot(), accuracy: 1e-3)
-        XCTAssertLessThan(fallback.check.nearestSeatOrBedMeters ?? 0, distances.max() ?? 0)
+        // 15 cm from two walls, and 35 cm out from a corner of the bed both ways: 0.50 m from it.
+        XCTAssertEqual(abs(fallback.position.x - 1), 0.85, accuracy: 1e-3)
+        XCTAssertEqual(abs(fallback.position.z - 1), 0.85, accuracy: 1e-3)
+        XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, (0.35 * 0.35 * 2).squareRoot(), accuracy: 1e-3)
+        XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, 0.50, accuracy: 0.01)
     }
 
     /// Two tables pushed together, their scanned boxes overlapping 10 cm at nearly one height: each cell is green

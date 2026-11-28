@@ -9,11 +9,12 @@ import simd
 ///   stove set into it, a thing standing on it), among the points where the whole sensor fits on the green. Only
 ///   points that pass every placement check are on a green, so the deepest point still passes them.
 /// - Area still chooses among the greens first. Among the greens at least half as large as the largest one left, the
-///   one whose spot keeps the most room after a bad visit's turn about the room's middle comes first: more room to its
-///   edges, and nearer the middle, where a turn moves a spot the least. Within a centimetre of that, the larger.
+///   one whose spot keeps the most room after a bad visit's turn comes first: more room to its edges, and nearer both
+///   the room's middle and where the scan began, where a turn moves a spot the least. Within a centimetre of that, the
+///   larger.
 /// - A spot on the floor (a room with no tops) is only where the whole sensor fits clear of walls and furniture, and
-///   where the guide's free floor lies within arm's reach. Of those, after the placement checks, the one with the most
-///   room from walls and floor furniture, up to 30 cm.
+///   where the guide's own route from the room's door ends within arm's reach. Of those: the fewest rules broken, then
+///   10 cm of room from walls and floor furniture, then the farthest from what it breaks, then up to 30 cm of room.
 public enum MonitorPlacementRoom {
     /// A bad visit's turn (medium): the room found again turned this much about the vertical and not corrected. The
     /// AR testing plan's build 102 log measured 2.3 degrees left uncorrected; "Position accuracy" allows 0.5 degrees
@@ -27,6 +28,11 @@ public enum MonitorPlacementRoom {
     /// Task 132, second part: a floor spot's room from walls and floor furniture counts up to this (medium: room for the
     /// sensor and a hand round it, without walking out into the room's path).
     public static let floorClearanceMeters: Float = 0.3
+    /// Review 1, M2: room to a top's real edges counts up to this (medium: about a bad visit's error at a usual spot).
+    public static let topRoomCapMeters: Float = 0.3
+    /// Review 1, I3: a floor spot's first room from walls and floor furniture counts up to this (medium: the sensor and
+    /// a hand round it).
+    public static let floorNearClearanceMeters: Float = 0.1
     /// Two points are equally deep within this.
     static let tieMeters: Float = 0.001
 
@@ -48,13 +54,14 @@ public enum MonitorPlacementRoom {
     }
 
     /// Which of `candidates` the spot is (`MonitorPlacementTarget.target(in:index:)`): among those with room for the
-    /// sensor on the green (`greenRooms` at least `needed`), the most room to the top's real edges, then the most room
-    /// to the green's edge; ties go to the one nearest the middle of the tied points, then the first. Without a known
-    /// surface, the most room to the green's edge, as before task 132. Nil when the sensor fits nowhere.
+    /// sensor on the green (`greenRooms` at least `needed`), the most room to the top's real edges, counted up to
+    /// `topRoomCapMeters` (review 1, M2: past that, room on the green matters more than yet more top), then the most
+    /// room to the green's edge; ties go to the one nearest the middle of the tied points, then the first. Without a
+    /// known surface, the most room to the green's edge, as before task 132. Nil when the sensor fits nowhere.
     static func deepest(_ candidates: [SIMD3<Float>], greenRooms: [Float], in patch: MonitorPlacementPatch, needed: Float) -> Int? {
         let fitting = candidates.indices.filter { greenRooms[$0] >= needed - 1e-4 }
         guard !fitting.isEmpty else { return nil }
-        let real = fitting.map { roomToTheEdges(of: candidates[$0], in: patch) ?? greenRooms[$0] }
+        let real = fitting.map { roomToTheEdges(of: candidates[$0], in: patch).map { min($0, topRoomCapMeters) } ?? greenRooms[$0] }
         let mostReal = real.max() ?? 0
         let deep = fitting.indices.filter { real[$0] >= mostReal - tieMeters }.map { fitting[$0] }
         let mostGreen = deep.map { greenRooms[$0] }.max() ?? 0
@@ -78,12 +85,17 @@ public enum MonitorPlacementRoom {
         return total > 1e-3 ? sum / total : nil
     }
 
-    /// The room a spot keeps after `badVisitTurnRadians` about the room's middle: its room to the top's edges less how
-    /// far the turn moves it.
-    public static func roomAfterABadTurn(roomMeters: Float, at point: SIMD3<Float>, middle: SIMD2<Float>?) -> Float {
-        guard let middle else { return roomMeters }
-        return roomMeters - simd_distance(SIMD2(point.x, point.z), middle) * tan(badVisitTurnRadians)
+    /// The room a spot keeps after `badVisitTurnRadians` about the worse of `pivots` (review 1, M1: the room's middle,
+    /// and where the scan began, which "Position accuracy" measures from): its room to the top's edges less how far the
+    /// turn moves it.
+    public static func roomAfterABadTurn(roomMeters: Float, at point: SIMD3<Float>, pivots: [SIMD2<Float>]) -> Float {
+        let flat = SIMD2(point.x, point.z)
+        guard let farthest = pivots.map({ simd_distance(flat, $0) }).max() else { return roomMeters }
+        return roomMeters - farthest * tan(badVisitTurnRadians)
     }
+
+    /// Where the scan began, on the floor plan: the origin of the scan's own numbers.
+    public static let scanStart = SIMD2<Float>(0, 0)
 
     /// The order of greens, best first: of those left, the ones at least `closeAreaShare` as large as the largest;
     /// of those, the ones within `sameRoomMeters` of the most room after a bad turn; of those, the largest, then the
@@ -120,60 +132,60 @@ public enum MonitorPlacementRoom {
     // MARK: - The floor
 
     /// Which floor point is the spot, from each point's rules broken, its shortfall (`MonitorPlacementSpots.brokenRules`)
-    /// and its room from walls and floor furniture. The same idea as on a top: the placement checks first (the fewest
-    /// rules broken), then the most room, counted up to `floorClearanceMeters` and alike within `sameRoomMeters`, then
-    /// the least shortfall (the farthest from what it breaks, alike within a millimetre), then the first. So a floor
-    /// spot is never a corner 5 cm from two walls when the floor has a point with more room, and it stops 30 cm out
-    /// instead of walking into the middle of the room.
+    /// and its room from walls and floor furniture. Review 1, I3 (the coordinator's order): the fewest rules broken;
+    /// then room counted up to `floorNearClearanceMeters`, so the sensor and a hand fit and the arrows have room; then
+    /// the least shortfall, the farthest from what it breaks (a sensor in a sleeper's breath reads the person, not the
+    /// room); then room counted up to `floorClearanceMeters`, so it doesn't walk into the room's path; then the first.
+    /// Room and shortfall differences under `sameRoomMeters` don't count.
     static func floorPick(_ entries: [(broken: Int, shortfall: Double, clearance: Float)]) -> Int? {
         guard let fewest = entries.map(\.broken).min() else { return nil }
-        let few = entries.indices.filter { entries[$0].broken == fewest }
-        func room(_ index: Int) -> Float { min(entries[index].clearance, floorClearanceMeters) }
-        let most = few.map(room).max() ?? 0
-        let roomy = few.filter { room($0) >= most - sameRoomMeters }
-        // Shortfalls within a millimetre are alike, so a floor's float noise never picks the point.
-        let least = roomy.map { entries[$0].shortfall }.min() ?? 0
-        return roomy.first { entries[$0].shortfall <= least + 1e-3 }
+        var left = entries.indices.filter { entries[$0].broken == fewest }
+        func keepMost(_ value: (Int) -> Float) {
+            let most = left.map(value).max() ?? 0
+            left = left.filter { value($0) >= most - sameRoomMeters }
+        }
+        keepMost { min(entries[$0].clearance, floorNearClearanceMeters) }
+        keepMost { -Float(entries[$0].shortfall) }
+        keepMost { min(entries[$0].clearance, floorClearanceMeters) }
+        return left.first
     }
 
-    /// The floor of a room with no tops: where the guide's free floor lies, so a spot there can be reached.
+    /// The floor of a room with no tops: where the sensor fits, and whether the guide's route reaches a point.
     struct Floor {
+        let geometry: RoomGeometry
+        let floorY: Float
         let pieces: [(SIMD2<Float>, SIMD2<Float>)]
-        let closedPieces: [(SIMD2<Float>, SIMD2<Float>)]
         let footprints: [SensorSpotGuide.Footprint]
-        /// The guide's free floor on its own grid: inside the floor, `wallClearanceMeters` from the walls and
-        /// `tightFurnitureClearanceMeters` from furniture, as the route needs to stand there.
-        let free: [SIMD2<Float>]
+        let floors: [SensorSpotGuide.FloorRectangle]
+        /// Review 1, I2: where a person comes into the room, on the floor plan: just inside each door or opening
+        /// (`doorStepInMeters`), or the room's middle when it has none.
+        let entrances: [SIMD2<Float>]
 
         init?(_ geometry: RoomGeometry) {
             guard let floorY = geometry.floorY else { return nil }
             let pieces = SensorSpotGuide.wallPieces(in: geometry)
             guard !pieces.isEmpty else { return nil }
-            let footprints = SensorSpotGuide.footprints(in: geometry, floorY: floorY)
+            self.geometry = geometry
+            self.floorY = floorY
             self.pieces = pieces
-            self.footprints = footprints
-            closedPieces = SensorSpotGuide.closedWallPieces(pieces, geometry: geometry)
-            let floors = geometry.surfaces.filter { $0.kind == .floor }.map(SensorSpotGuide.FloorRectangle.init)
-            let corners = pieces.flatMap { [$0.0, $0.1] }
-            let low = corners.reduce(SIMD2<Float>(repeating: .infinity)) { simd_min($0, $1) }
-            let high = corners.reduce(SIMD2<Float>(repeating: -.infinity)) { simd_max($0, $1) }
-            let cell = SensorSpotGuideConstants.cellMeters
-            var free: [SIMD2<Float>] = []
-            var z = low.y + cell / 2
-            while z < high.y {
-                var x = low.x + cell / 2
-                while x < high.x {
-                    let point = SIMD2(x, z)
-                    if floors.isEmpty || floors.contains(where: { $0.contains(point) }),
-                       pieces.allSatisfy({ SensorSpotGuide.distance(point, toSegment: $0) >= SensorSpotGuideConstants.wallClearanceMeters }),
-                       footprints.allSatisfy({ $0.distance(to: point) >= SensorSpotGuideConstants.tightFurnitureClearanceMeters }) {
-                        free.append(point)
-                    }
-                    x += cell
+            footprints = SensorSpotGuide.footprints(in: geometry, floorY: floorY)
+            floors = geometry.surfaces.filter { $0.kind == .floor }.map(SensorSpotGuide.FloorRectangle.init)
+            let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
+            let step = SensorSpotGuideConstants.doorStepInMeters
+            var entrances: [SIMD2<Float>] = []
+            for surface in geometry.surfaces where surface.kind == .door || surface.kind == .opening {
+                let matrix = surface.transform.simdMatrix
+                let along = SIMD2(matrix.columns.0.x, matrix.columns.0.z)
+                guard simd_length(along) > 1e-4 else { continue }
+                let unit = simd_normalize(along)
+                let middle = SIMD2(surface.transform.position.x, surface.transform.position.z)
+                for side in [SIMD2(-unit.y, unit.x), SIMD2(unit.y, -unit.x)] {
+                    let inside = middle + side * step
+                    if walls.contains(SIMD3(inside.x, floorY, inside.y)) { entrances.append(inside) }
                 }
-                z += cell
             }
-            self.free = free
+            if entrances.isEmpty, let middle = MonitorPlacementRoom.middle(of: geometry) { entrances.append(middle) }
+            self.entrances = entrances
         }
 
         /// The whole sensor with its margin (`edgeMarginMeters`) fits at `point`, clear of every wall and every piece
@@ -193,15 +205,31 @@ public enum MonitorPlacementRoom {
             return min(wall, furniture)
         }
 
-        /// The guide's free floor lies within `reachMeters` of `point` with no wall between, so a person standing
-        /// where the route ends can set the sensor there.
-        func isWithinReach(_ point: SIMD3<Float>) -> Bool {
-            let flat = SIMD2(point.x, point.z)
-            let reach = SensorSpotGuideConstants.reachMeters
-            return free.contains { stand in
-                simd_distance(stand, flat) <= reach
-                    && !closedPieces.contains { SensorSpotGuide.segmentsCross(stand, flat, $0.0, $0.1) }
+        /// A person can stand at `point` by the guide's own limits: on the floor, `wallClearanceMeters` from the walls
+        /// and `tightFurnitureClearanceMeters` from furniture.
+        func isFreeFloor(_ point: SIMD2<Float>) -> Bool {
+            (floors.isEmpty || floors.contains { $0.contains(point) })
+                && pieces.allSatisfy { SensorSpotGuide.distance(point, toSegment: $0) >= SensorSpotGuideConstants.wallClearanceMeters }
+                && footprints.allSatisfy { $0.distance(to: point) >= SensorSpotGuideConstants.tightFurnitureClearanceMeters }
+        }
+
+        /// Review 1, I2: the guide itself, with `point` as its spot, leads a person from one of the room's entrances to
+        /// within `reachMeters` of it through the free floor (no straight line past furniture, no end twice as far), or
+        /// the person standing there on free floor already reaches it. So a pocket behind cabinets is never the spot.
+        func isReachable(_ point: SIMD3<Float>) -> Bool {
+            guard let guide = SensorSpotGuide(geometry: geometry, target: point) else { return false }
+            let spot = SIMD2(point.x, point.z)
+            let reach = SensorSpotGuideConstants.reachMeters + 1e-3
+            return entrances.contains { entrance in
+                let person = SIMD3(entrance.x, floorY + 1.3, entrance.y)
+                guard let way = guide.way(from: person) else { return isFreeFloor(entrance) && guide.isWithinReach(person) }
+                guard !way.isStraightLine, let end = way.points.last else { return false }
+                return simd_distance(SIMD2(end.x, end.z), spot) <= reach
             }
         }
     }
+
+    /// Review 1, I2: at most this many floor points are tried with the guide, best first (medium: a pocket holds a
+    /// handful of the floor's points; past this the room gets no floor spot rather than a slow scan end).
+    static let floorReachTries = 200
 }

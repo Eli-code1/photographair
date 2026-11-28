@@ -19,15 +19,15 @@ final class MonitorPlacementRoomTests: XCTestCase {
 
     /// Four walls 2.5 m high round a floor at 0, x 0 to `width`, z 0 to `depth`. The floor can reach `floorOver` past
     /// the walls, as a scan's floor sometimes does.
-    private func walls(width: Float = 4, depth: Float = 4.5, floorOver: Float = 0) throws -> [RoomSurface] {
+    private func walls(width: Float = 4, depth: Float = 4.5, floorOver: Float = 0, x0: Float = 0, z0: Float = 0) throws -> [RoomSurface] {
         [
-            RoomSurface(kind: .wall, transform: try transform(width / 2, 1.25, 0), dimensions: CodableVector3(x: width, y: 2.5, z: 0)),
-            RoomSurface(kind: .wall, transform: try transform(width / 2, 1.25, depth), dimensions: CodableVector3(x: width, y: 2.5, z: 0)),
-            RoomSurface(kind: .wall, transform: try transform(0, 1.25, depth / 2).rotatedAboutWorldY(radians: .pi / 2),
+            RoomSurface(kind: .wall, transform: try transform(x0 + width / 2, 1.25, z0), dimensions: CodableVector3(x: width, y: 2.5, z: 0)),
+            RoomSurface(kind: .wall, transform: try transform(x0 + width / 2, 1.25, z0 + depth), dimensions: CodableVector3(x: width, y: 2.5, z: 0)),
+            RoomSurface(kind: .wall, transform: try transform(x0, 1.25, z0 + depth / 2).rotatedAboutWorldY(radians: .pi / 2),
                         dimensions: CodableVector3(x: depth, y: 2.5, z: 0)),
-            RoomSurface(kind: .wall, transform: try transform(width, 1.25, depth / 2).rotatedAboutWorldY(radians: .pi / 2),
+            RoomSurface(kind: .wall, transform: try transform(x0 + width, 1.25, z0 + depth / 2).rotatedAboutWorldY(radians: .pi / 2),
                         dimensions: CodableVector3(x: depth, y: 2.5, z: 0)),
-            RoomSurface(kind: .floor, transform: try flat(width / 2, 0, depth / 2),
+            RoomSurface(kind: .floor, transform: try flat(x0 + width / 2, 0, z0 + depth / 2),
                         dimensions: CodableVector3(x: width + 2 * floorOver, y: depth + 2 * floorOver, z: 0)),
         ]
     }
@@ -110,6 +110,60 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertEqual(MonitorPlacementRoom.roomToTheEdges(of: target.position, in: patch) ?? 0, 0.25, accuracy: 1e-3)
     }
 
+    /// Review 1, M5 (the reviewer's probe P2): a counter turned 30 degrees with a sink set into its right part. The real
+    /// edges turn with the counter and include the sink: the spot is left of the sink, never nearer it than its room.
+    func testASinkInATurnedCounterIsARealEdge() throws {
+        let turn: Float = .pi / 6
+        let counter = RoomObject(category: "counter", transform: try transform(2.0, 0.45, 2.25).rotatedAboutWorldY(radians: turn),
+                                 dimensions: CodableVector3(x: 1.6, y: 0.9, z: 0.6))
+        // The sink at the counter's local x 0.3, flush with its top, turned with it (local x maps to cos, 0, -sin).
+        let sinkCenter = SIMD3<Float>(2.0 + 0.3 * cos(turn), 0.8, 2.25 - 0.3 * sin(turn))
+        let sink = RoomObject(category: "sink", transform: try transform(sinkCenter.x, sinkCenter.y, sinkCenter.z).rotatedAboutWorldY(radians: turn),
+                              dimensions: CodableVector3(x: 0.5, y: 0.2, z: 0.4))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [counter, sink], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        let patch = try XCTUnwrap(target.patchIndex.map { spots.patches[$0] })
+        let local = counter.transform.simdMatrix.inverse * SIMD4<Float>(target.position, 1)
+        let room = try XCTUnwrap(MonitorPlacementRoom.roomToTheEdges(of: target.position, in: patch))
+        let sinkLocal = sink.transform.simdMatrix.inverse * SIMD4<Float>(target.position, 1)
+        let toSink = max(abs(sinkLocal.x) - 0.25, abs(sinkLocal.z) - 0.2)
+        XCTAssertLessThanOrEqual(room, toSink + 0.03)
+        XCTAssertLessThan(local.x, 0.04)
+        // Halfway between the counter's left end and the sink: 30 cm to its long sides, the most there is.
+        XCTAssertEqual(room, 0.3, accuracy: 0.005)
+    }
+
+    /// Review 1, M2: room to the top's edges counts up to 30 cm, then room on the green decides. A big table half within a
+    /// metre of a bed: its green begins at the rule's line, where the table's own room is largest. The spot keeps its
+    /// 30 cm to the table's edges and moves into the green, not onto the rule's line 5 cm from it.
+    func testRoomToTheTopsEdgesCountsUpToThirtyCentimetres() throws {
+        // x 1.2 to 2.8, z 1.45 to 3.05.
+        let table = try box("table", x: 2.0, z: 2.25, width: 1.6, depth: 1.6, height: 0.75)
+        // x 0 to 1.1: the green begins about 2.1.
+        let bed = try box("bed", x: 0.55, z: 2.25, width: 1.1, depth: 2.0, height: 0.6)
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [table, bed], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        let patch = try XCTUnwrap(target.patchIndex.map { spots.patches[$0] })
+        XCTAssertGreaterThanOrEqual(MonitorPlacementRoom.roomToTheEdges(of: target.position, in: patch) ?? 0, MonitorPlacementRoom.topRoomCapMeters - 1e-3)
+        XCTAssertGreaterThanOrEqual(target.roomMeters, 0.25, "well inside the green, not by the rule's line")
+    }
+
+    /// Review 1, M3: a counter whose box reaches 10 cm through its wall. The real top ends at the wall, so the room to
+    /// the edges is measured to the wall, not to the box's far side.
+    func testATopEndsAtItsWall() throws {
+        // x 1.5 to 2.5, z 4.0 to 4.6, the wall at z 4.5.
+        let counter = try box("storage", x: 2.0, z: 4.3, width: 1.0, depth: 0.6, height: 0.9)
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [counter], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        let patch = try XCTUnwrap(target.patchIndex.map { spots.patches[$0] })
+        let room = try XCTUnwrap(MonitorPlacementRoom.roomToTheEdges(of: target.position, in: patch))
+        XCTAssertEqual(room, min(target.position.z - 4.0, 4.5 - target.position.z), accuracy: 1e-3)
+        XCTAssertEqual(target.position.z, 4.25, accuracy: 0.026)
+    }
+
     // MARK: - 2. Choosing among greens
 
     /// A long shelf and a table of about the same area, both as far from the room's middle: the table's green holds
@@ -156,6 +210,20 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertEqual(spots.patches.filter(\.isBest).count, 1)
     }
 
+    /// Review 1, M1: the turn is taken about the worse of two places, the room's middle and where the scan began (the
+    /// scan's origin, which "Position accuracy" measures from). Two tables just alike in a long room: one 0.5 m past the
+    /// middle but 4 m from the scan's start, one 1.5 m before the middle and 2 m from the start. The second comes first.
+    func testTheTurnIsTakenAboutTheWorseOfTheMiddleAndTheScansStart() throws {
+        // A room 8 m by 2 m from x -0.5 to 7.5: its middle at x 3.5, the scan's start at x 0.
+        let far = try box("table", x: 4.0, z: 0, width: 0.8, depth: 0.6, height: 0.75)
+        let near = try box("table", x: 2.0, z: 0, width: 0.8, depth: 0.6, height: 0.75)
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(width: 8, depth: 2, x0: -0.5, z0: -1), objects: [far, near], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        XCTAssertEqual(spots.patches.count, 2)
+        XCTAssertEqual(spots.best?.objectID, near.id)
+        XCTAssertEqual(MonitorPlacementTarget.targets(of: spots).map(\.objectID), [near.id, far.id])
+    }
+
     func testTheRoomsMiddleIsTheMiddleOfItsWalls() throws {
         let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [], capturedAt: date)
         let middle = try XCTUnwrap(MonitorPlacementRoom.middle(of: geometry))
@@ -178,10 +246,13 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertEqual(MonitorPlacementRoom.order([]), [])
     }
 
-    func testTheTurnTakesTheDistanceFromTheMiddleTimesTheTangentOfTwoDegrees() {
-        let room = MonitorPlacementRoom.roomAfterABadTurn(roomMeters: 0.2, at: SIMD3(3, 0.8, 0), middle: SIMD2(0, 0))
-        XCTAssertEqual(room, 0.2 - 3 * tan(2 * .pi / 180), accuracy: 1e-5)
-        XCTAssertEqual(MonitorPlacementRoom.roomAfterABadTurn(roomMeters: 0.2, at: SIMD3(3, 0.8, 0), middle: nil), 0.2)
+    func testTheTurnTakesTheDistanceFromTheWorsePivotTimesTheTangentOfTwoDegrees() {
+        let point = SIMD3<Float>(3, 0.8, 0)
+        XCTAssertEqual(MonitorPlacementRoom.roomAfterABadTurn(roomMeters: 0.2, at: point, pivots: [SIMD2(2.5, 0), SIMD2(0, 0)]),
+                       0.2 - 3 * tan(2 * .pi / 180), accuracy: 1e-5)
+        XCTAssertEqual(MonitorPlacementRoom.roomAfterABadTurn(roomMeters: 0.2, at: point, pivots: [SIMD2(0, 0), SIMD2(2.5, 0)]),
+                       0.2 - 3 * tan(2 * .pi / 180), accuracy: 1e-5)
+        XCTAssertEqual(MonitorPlacementRoom.roomAfterABadTurn(roomMeters: 0.2, at: point, pivots: []), 0.2)
     }
 
     // MARK: - 3. The marked spot
@@ -213,6 +284,23 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertEqual(MonitorPlacementTarget.targets(of: spots).first?.position, marked.position)
     }
 
+    /// Review 1, I1 (the reviewer's probe P1): only a thin strip at a table's far end is a metre from the bed, too thin
+    /// for a green, so the room gets a marked spot. Its square's middle would lie within a metre of the bed, while the
+    /// point 5 cm in from the table's end breaks no rule: the spot stays there.
+    func testTheMarkedSpotKeepsItsPointWhenTheMiddleWouldBreakARule() throws {
+        let bed = try box("bed", x: 0.5, z: 2.25, width: 0.8, depth: 2.0, height: 0.6)
+        // x 1.4 to 1.98.
+        let table = try box("table", x: 1.69, z: 2.25, width: 0.58, depth: 0.5, height: 0.75)
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [bed, table], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        XCTAssertTrue(spots.patches.isEmpty)
+        let marked = try XCTUnwrap(spots.fallback)
+        XCTAssertEqual(marked.check.verdict, .fine)
+        XCTAssertEqual(marked.check, MonitorPlacementCheck.check(position: CodableVector3(marked.position), statedHeightMeters: nil, geometry: geometry, vents: []))
+        XCTAssertTrue(marked.rectangle.contains(marked.position))
+        XCTAssertGreaterThanOrEqual(roomInTheBox(marked.position, table), MonitorPlacementSpots.edgeMarginMeters - 1e-4, "the whole sensor on the table")
+    }
+
     // MARK: - 4. Floor spots
 
     /// A small washroom with no tops (after task 128's review of a frozen room, made up here): a sink hung on the wall
@@ -238,12 +326,28 @@ final class MonitorPlacementRoomTests: XCTestCase {
         for footprint in SensorSpotGuide.footprints(in: geometry, floorY: 0) {
             XCTAssertGreaterThanOrEqual(footprint.distance(to: flat), margin - 1e-4, "clear of the sink and the toilet")
         }
-        // The route reaches it: from the door, it ends within arm's reach of the spot.
+        // Review 1, I2: the route reaches it from every place a person can stand in the room (the guide's free floor,
+        // every 10 cm): it ends within arm's reach of the spot, or the person already is there.
         let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: marked.position))
-        let way = try XCTUnwrap(guide.way(from: SIMD3(0.9, 1.3, 0.3)))
-        let end = try XCTUnwrap(way.points.last)
-        XCTAssertLessThanOrEqual(simd_distance(SIMD2(end.x, end.z), flat), SensorSpotGuideConstants.reachMeters + 1e-3)
-        XCTAssertFalse(way.isStraightLine)
+        let footprints = SensorSpotGuide.footprints(in: geometry, floorY: 0)
+        var starts = 0
+        for x in stride(from: Float(0.05), to: 1.2, by: 0.1) {
+            for z in stride(from: Float(0.05), to: 2.0, by: 0.1) {
+                let feet = SIMD2(x, z)
+                guard pieces.allSatisfy({ SensorSpotGuide.distance(feet, toSegment: $0) >= SensorSpotGuideConstants.wallClearanceMeters }),
+                      footprints.allSatisfy({ $0.distance(to: feet) >= SensorSpotGuideConstants.tightFurnitureClearanceMeters }) else { continue }
+                starts += 1
+                let person = SIMD3(x, 1.3, z)
+                guard let way = guide.way(from: person) else {
+                    XCTAssertTrue(guide.isWithinReach(person), "no way from (\(x), \(z)) and not within reach")
+                    continue
+                }
+                let end = try XCTUnwrap(way.points.last)
+                XCTAssertLessThanOrEqual(simd_distance(SIMD2(end.x, end.z), flat), SensorSpotGuideConstants.reachMeters + 1e-3, "from (\(x), \(z))")
+                XCTAssertFalse(way.isStraightLine)
+            }
+        }
+        XCTAssertGreaterThan(starts, 10)
     }
 
     /// Task 132, second part: a bare room, so every floor point breaks only the height rule. The floor spot keeps 30 cm
@@ -259,9 +363,9 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertLessThan(wall, MonitorPlacementRoom.floorClearanceMeters + 0.1, "not walked into the middle")
     }
 
-    /// The washroom again: of its qualifying floor points, the spot has the most room there is, so never a corner 5 cm
-    /// from two walls when a point with more room is there.
-    func testTheWashroomsFloorSpotHasTheMostRoomItsFloorOffers() throws {
+    /// The washroom again: its spot keeps at least 10 cm from the walls and the fixtures (review 1, I3: room up to 10 cm
+    /// comes before the distance from what it breaks), so never a corner 5 cm from two walls.
+    func testTheWashroomsFloorSpotKeepsTenCentimetresFromWallsAndFixtures() throws {
         var surfaces = try walls(width: 1.2, depth: 2.0, floorOver: 0.04)
         surfaces.append(RoomSurface(kind: .door, transform: try transform(0.9, 1.0, 0), dimensions: CodableVector3(x: 0.6, y: 2.0, z: 0.05)))
         let sink = try box("sink", x: 0.25, z: 1.70, width: 0.5, depth: 0.56, height: 0.2, bottom: 0.75)
@@ -269,21 +373,40 @@ final class MonitorPlacementRoomTests: XCTestCase {
         let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [sink, toilet], capturedAt: date)
         let marked = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
         let floor = try XCTUnwrap(MonitorPlacementRoom.Floor(geometry))
-        let capped = { (point: SIMD3<Float>) in min(floor.clearance(at: point), MonitorPlacementRoom.floorClearanceMeters) }
-        let most = MonitorPlacementSpots.floorPoints(in: geometry).map(\.point)
-            .filter { floor.sensorFits(at: $0) && floor.isWithinReach($0) }.map(capped).max() ?? 0
-        XCTAssertGreaterThan(most, 0.2)
-        XCTAssertEqual(capped(marked.position), most, accuracy: MonitorPlacementRoom.sameRoomMeters + 1e-4)
+        XCTAssertGreaterThanOrEqual(floor.clearance(at: marked.position), MonitorPlacementRoom.floorNearClearanceMeters - 1e-4)
     }
 
+    /// Review 1, I2 (the reviewer's probe P3): two tall cabinets close off a corner of a room with no tops. The pocket's
+    /// middle has floor of its own, but no route from the door enters it, so the floor spot is never there.
+    func testAFloorSpotIsNeverInAPocketTheRouteCantEnter() throws {
+        let one = try box("refrigerator", x: 1.0, z: 3.9, width: 0.4, depth: 1.2, height: 1.8)
+        let two = try box("refrigerator", x: 0.6, z: 3.5, width: 1.2, depth: 0.4, height: 1.8)
+        var surfaces = try walls()
+        surfaces.append(RoomSurface(kind: .door, transform: try transform(3.0, 1.0, 0), dimensions: CodableVector3(x: 0.8, y: 2.0, z: 0.05)))
+        let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [one, two], capturedAt: date)
+        let marked = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
+        XCTAssertFalse(marked.position.x < 0.8 && marked.position.z > 3.7, "in the pocket")
+        // From the door the route ends within arm's reach.
+        let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: marked.position))
+        let way = try XCTUnwrap(guide.way(from: SIMD3(3.0, 1.3, 0.3)))
+        let end = try XCTUnwrap(way.points.last)
+        XCTAssertLessThanOrEqual(simd_distance(SIMD2(end.x, end.z), SIMD2(marked.position.x, marked.position.z)), SensorSpotGuideConstants.reachMeters + 1e-3)
+    }
+
+    /// Review 1, I3 (the coordinator's order): fewest rules broken; room up to 10 cm; the least shortfall (the farthest
+    /// from what it breaks); room up to 30 cm; the first. Differences under a centimetre don't count.
     func testTheFloorRule() {
         // Fewest rules first.
         XCTAssertEqual(MonitorPlacementRoom.floorPick([(2, 0.1, 0.30), (1, 0.5, 0.05)]), 1)
-        // Then the most room up to 30 cm, then the least shortfall.
-        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.05), (1, 0.7, 0.25)]), 1)
-        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.7, 0.45), (1, 0.6, 0.31)]), 1)
+        // Room up to 10 cm before the shortfall.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.2, 0.05), (1, 0.7, 0.10)]), 1)
+        // Past 10 cm, the shortfall before more room.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.30), (1, 0.4, 0.12)]), 1)
+        // Shortfalls alike within a centimetre: room up to 30 cm.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.12), (1, 0.505, 0.30)]), 1)
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.45), (1, 0.5, 0.31)]), 0)
         // Within a centimetre of room is the same room.
-        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.7, 0.25), (1, 0.6, 0.245)]), 1)
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.25), (1, 0.5, 0.245)]), 0)
         // All alike: the first.
         XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.4), (1, 0.5, 0.4)]), 0)
         XCTAssertNil(MonitorPlacementRoom.floorPick([]))

@@ -26,6 +26,7 @@ final class GuideRoomReplayTests: XCTestCase {
             let result = try XCTUnwrap(replay.replay(to: target))
             for example in result.examples { print("replay \(example)") }
             print("replay starts=\(result.starts) faults=\(result.faults)")
+            print("replay of them from outside the walls: starts=\(result.startsOutside) faults=\(result.faultsOutside)")
             // Review of task 122: from every start, no wall crossed and no chevron on a wall or on furniture.
             XCTAssertGreaterThan(result.starts, 0)
             for fault in GuideRouteReplay.failingFaults {

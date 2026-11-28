@@ -55,16 +55,20 @@ final class FrozenRoomChecksTests: XCTestCase {
             let wall = results.compactMap(\.worstWallClearanceMeters).min()
             let furniture = results.compactMap(\.worstFurnitureClearanceMeters).min()
             let ownTop = results.compactMap(\.worstOwnTopClearanceMeters).min()
-            var faults: [String: Int] = [:]
+            var faults: [String: Int] = [:], outside: [String: Int] = [:]
             for result in results {
                 for (fault, count) in result.faults { faults[fault.components(separatedBy: "@")[0], default: 0] += count }
+                for (fault, count) in result.faultsOutside { outside[fault.components(separatedBy: "@")[0], default: 0] += count }
             }
             // Review 1, I3: the starts of each spot, and how many of them end out of arm's reach of it.
             let perSpot = arrows.spots.map { spot in
                 spot.result.map { "\($0.starts)" + ($0.count(of: "endsFarFromTheSpot") > 0 ? " (\($0.count(of: "endsFarFromTheSpot")) end far)" : "") }
                     ?? "no guide"
             }.joined(separator: ", ")
-            let faultWords = faults.isEmpty ? "no faults" : faults.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+            // Review 1 of task 132: how many of each fault came from starts outside the walls.
+            let faultWords = faults.isEmpty ? "no faults" : faults.sorted { $0.key < $1.key }.map { fault in
+                "\(fault.key) \(fault.value)" + ((outside[fault.key] ?? 0) > 0 ? " (\(outside[fault.key] ?? 0) from outside the walls)" : "")
+            }.joined(separator: ", ")
             let spotWord = arrows.spots.count == 1 ? "spot" : "spots"
             print("C1 \(room.label): \(arrows.spots.count) \(spotWord), starts \(perSpot); worst wall clearance \(cm(wall)), "
                   + "worst furniture clearance \(cm(furniture)), nearest the spot's own top \(cm(ownTop)); \(faultWords)")

@@ -22,6 +22,11 @@ struct GuideRouteReplay {
         var starts = 0
         /// How many starts showed each fault (a fault name may carry where it happened, `wayCrossesWall@[2]`).
         var faults: [String: Int] = [:]
+        /// Review 1 of task 132: the starts outside the room's walls (the starts fill the box of the walls, so a turned
+        /// or L shaped room has some), and their faults, already counted in `starts` and `faults`. From outside, with no
+        /// door to start from, the guide's straight line toward the spot is what it is meant to do, not a fault.
+        var startsOutside = 0
+        var faultsOutside: [String: Int] = [:]
         /// The nearest any drawn chevron came to a wall, and to furniture other than the spot's top (0 when on it).
         var worstWallClearanceMeters: Float?
         var worstFurnitureClearanceMeters: Float?
@@ -79,9 +84,12 @@ struct GuideRouteReplay {
         let others = SensorSpotGuide.footprints(in: geometry, floorY: floorY, except: target.objectID)
         let ownTop = target.objectID.flatMap { id in geometry.objects.first { $0.id == id } }.flatMap(SensorSpotGuide.footprint(of:))
         var result = Result()
+        let walls = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
         for person in starts {
             guard let way = guide.way(from: person) else { continue }
             result.starts += 1
+            let outside = !walls.contains(SIMD3(person.x, floorY, person.z))
+            if outside { result.startsOutside += 1 }
             result.routeMeters.append(way.lengthMeters)
             let strip = guide.stripPoints(for: way)
             let rounded = GuideRibbon.rounded(strip)
@@ -120,10 +128,13 @@ struct GuideRouteReplay {
             }
             if nearFurniture { why.append("drawnOverFurniture") }
             if nearWall { why.append("drawnOverAWall") }
-            for reason in why { result.faults[reason, default: 0] += 1 }
+            for reason in why {
+                result.faults[reason, default: 0] += 1
+                if outside { result.faultsOutside[reason, default: 0] += 1 }
+            }
             if !why.isEmpty, (result.faults[why[0]] ?? 0) <= examplesPerFault {
                 let line = way.points.map { String(format: "(%.2f,%.2f)", $0.x, $0.z) }.joined(separator: " ")
-                result.examples.append("start (\(String(format: "%.1f,%.1f", person.x, person.z))) \(why) door=\(way.startsAtADoor) way: \(line)")
+                result.examples.append("start (\(String(format: "%.1f,%.1f", person.x, person.z)))\(outside ? " outside" : "") \(why) door=\(way.startsAtADoor) way: \(line)")
             }
         }
         return result

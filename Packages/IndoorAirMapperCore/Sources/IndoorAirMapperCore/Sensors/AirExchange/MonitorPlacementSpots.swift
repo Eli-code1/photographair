@@ -212,7 +212,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                     let point = grid.point(column: column, row: row)
                     guard SpatialMath.isFinite(point) else { continue }
                     let isFree = !isCovered(point, in: geometry, excluding: object.id) && !isSetIntoTheTop(point, in: geometry, excluding: object.id)
-                    if isFree { surface.insert(MonitorSpotOutline.Cell(column: column, row: row)) }
+                    // Review 1, M3: a box reaching through its wall ends at the wall.
+                    if isFree, walls.contains(point) { surface.insert(MonitorSpotOutline.Cell(column: column, row: row)) }
                     // Furniture the scan saw through a door is not in this room, a top under something standing
                     // on it is not free, and where two tops overlap at one height the larger one keeps the cell.
                     guard walls.contains(point), isFree, !isOnALargerTop(point, index: index, of: tops) else { continue }
@@ -240,13 +241,13 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         }
 
         // Task 132: area first, then, among greens of about one size, the spot with the most room after a bad visit's
-        // turn about the room's middle (`MonitorPlacementRoom.order`).
+        // turn about the worse of the room's middle and the scan's start (`MonitorPlacementRoom.order`).
         if !patches.isEmpty {
             let middle = MonitorPlacementRoom.middle(of: geometry)
             let entries = patches.indices.map { index -> (area: Double, room: Float) in
                 guard let target = MonitorPlacementTarget.target(in: patches[index], index: index) else { return (patches[index].areaSquareMeters, -.infinity) }
                 let room = MonitorPlacementRoom.roomToTheEdges(of: target.position, in: patches[index]) ?? target.roomMeters
-                return (patches[index].areaSquareMeters, MonitorPlacementRoom.roomAfterABadTurn(roomMeters: room, at: target.position, middle: middle))
+                return (patches[index].areaSquareMeters, MonitorPlacementRoom.roomAfterABadTurn(roomMeters: room, at: target.position, pivots: (middle.map { [$0] } ?? []) + [MonitorPlacementRoom.scanStart]))
             }
             for (rank, index) in MonitorPlacementRoom.order(entries).enumerated() {
                 patches[index].rank = rank
@@ -259,7 +260,7 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         // top: smaller where it must be, and kept to the top's edge (not 5 cm in) only where nothing else fits, as
         // on a vanity whose sink leaves a 10 cm strip. A candidate whose square fits somewhere comes first.
         func markedSquare(_ candidate: (point: SIMD3<Float>, check: MonitorPlacementCheck, top: RoomObject))
-            -> (position: SIMD3<Float>, rectangle: MonitorPlacementPatch.Rectangle)? {
+            -> (point: SIMD3<Float>, rectangle: MonitorPlacementPatch.Rectangle)? {
             guard let grid = TopGrid(candidate.top) else { return nil }
             func isFree(_ point: SIMD3<Float>) -> Bool {
                 !isCovered(point, in: geometry, excluding: candidate.top.id) && !isSetIntoTheTop(point, in: geometry, excluding: candidate.top.id)
@@ -270,36 +271,56 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                 for side in [MonitorPlacementSpots.fallbackSideMeters, 0.15, 0.1] {
                     guard let square = grid.square(around: position, side: side, inset: inset),
                           MonitorPlacementSpots.samples(of: square).allSatisfy(isFree) else { continue }
-                    // Task 132 (task 128's review): the point in its square's middle, so the sensor has room on every
-                    // side; before, it sat on the square's edge, 5 cm from the top's.
-                    return (square.transform.position, square)
+                    return (square.contains(position) ? position : square.transform.position, square)
                 }
             }
             return nil
         }
-        let fitting = candidates.indices.filter { markedSquare(candidates[$0]) != nil }
-        if let index = leastBroken(fitting.map { candidates[$0].check }).map({ fitting[$0] }) ?? leastBroken(candidates.map(\.check)) {
+        // Task 132 (task 128's review): the point goes to its square's middle, so the sensor has room on every side;
+        // before, it sat on the square's edge, 5 cm from the top's. Review 1, I1: only when the middle breaks no more
+        // rules than that point, so a point that passes every rule is never moved onto a rule's wrong side.
+        func placed(_ point: SIMD3<Float>, in square: MonitorPlacementPatch.Rectangle)
+            -> (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle) {
+            let middle = square.transform.position
+            let pointCheck = judge(point), middleCheck = judge(middle)
+            return brokenRules(middleCheck).count <= brokenRules(pointCheck).count ? (middle, middleCheck, square) : (point, pointCheck, square)
+        }
+        // Each candidate is judged where it would be placed, so the choice sees what the spot really breaks.
+        let fitting = candidates.compactMap { candidate in
+            markedSquare(candidate).map { (top: candidate.top, marked: placed($0.point, in: $0.rectangle)) }
+        }
+        if let index = leastBroken(fitting.map(\.marked.check)) {
+            let pick = fitting[index]
+            return MonitorPlacementSpots(patches: [], fallback: Fallback(position: pick.marked.position, objectID: pick.top.id,
+                                                                         check: pick.marked.check, rectangle: pick.marked.rectangle))
+        }
+        if let index = leastBroken(candidates.map(\.check)) {
             let pick = candidates[index]
-            let marked = markedSquare(pick) ?? TopGrid(pick.top).flatMap { grid in
-                grid.square(around: pick.point, side: 0.1).map { ($0.transform.position, $0) }
-            }
-            // Task 132: what it breaks is judged where the point now is.
+            let marked = TopGrid(pick.top).flatMap { grid in grid.square(around: pick.point, side: 0.1).map { placed(pick.point, in: $0) } }
             return MonitorPlacementSpots(patches: [], fallback: marked.map {
-                Fallback(position: $0.position, objectID: pick.top.id, check: judge($0.position), rectangle: $0.rectangle)
+                Fallback(position: $0.position, objectID: pick.top.id, check: $0.check, rectangle: $0.rectangle)
             })
         }
         // No tops: the floor. Task 132 (task 128's review: a floor spot in the 2 cm gap behind a wall hung sink, 1 and
         // 2 cm from two walls, where no one could reach and the sensor couldn't stand): only where the whole sensor
-        // fits and the guide's free floor lies within arm's reach.
-        guard let reachable = MonitorPlacementRoom.Floor(geometry) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        // fits, in `floorPick`'s order, and (review 1, I2) only where the guide's own route from the room's door ends
+        // within arm's reach.
+        guard let room = MonitorPlacementRoom.Floor(geometry) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         let floor = floorPoints(in: geometry)
-            .filter { reachable.sensorFits(at: $0.point) && reachable.isWithinReach($0.point) }
+            .filter { room.sensorFits(at: $0.point) }
             .map { (point: $0.point, check: judge($0.point), turn: $0.turn) }
         let entries = floor.map { point -> (broken: Int, shortfall: Double, clearance: Float) in
             let broken = brokenRules(point.check)
-            return (broken.count, broken.shortfallMeters, reachable.clearance(at: point.point))
+            return (broken.count, broken.shortfallMeters, room.clearance(at: point.point))
         }
-        guard let index = MonitorPlacementRoom.floorPick(entries) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        var left = Array(floor.indices)
+        var reached: Int?
+        for _ in 0..<MonitorPlacementRoom.floorReachTries {
+            guard let next = MonitorPlacementRoom.floorPick(left.map { entries[$0] }) else { break }
+            if room.isReachable(floor[left[next]].point) { reached = left[next]; break }
+            left.remove(at: next)
+        }
+        guard let index = reached else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         let pick = floor[index]
         let side = fallbackSideMeters
         var matrix = pick.turn
