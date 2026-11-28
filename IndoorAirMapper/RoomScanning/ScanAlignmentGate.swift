@@ -324,7 +324,8 @@ struct ScanAlignmentGate {
             }
             Self.log(result, outcome: outcome, seconds: now - attempt.firstStartedAt, framesWithDepth: attempt.framesWithDepth)
             // Second review M2: the pass carries the stamp its samples were taken in, so a frame change after them voids it.
-            sessionManager.frameVerificationEnded(
+            // Task 129, review 3, minor 2: true only for a pass the session counted (the frame held after it).
+            let passCounted = sessionManager.frameVerificationEnded(
                 outcome: outcome, result: result, measuredUnder: attempt.stamp, judgedBy: attempt.rule(basedOn: rule, scan: scan)
             )
             // Task 118 (the alignment audit's M1 and m4): what the check measured at its end, "unmeasured" when it couldn't;
@@ -333,16 +334,17 @@ struct ScanAlignmentGate {
             // Task 129, review 2: a passed check's estimate also tells the scan's level points whether it found the walls
             // where the scan left them (`PassedChecksSinceTheScan`).
             let sessionManager = sessionManager
-            let passed = outcome == .passed
             Task.detached(priority: .utility) {
-                let estimate = FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan)
+                // Review 3, important 1: with whether the turn was held at 0, which the level points count as unmeasured.
+                let saying = FrameCorrectionEstimator.estimateSayingTheTurn(samples: endSamples, geometry: geometry, scan: scan)
+                let estimate = saying.estimate
                 let line = FrameEstimateLines.checkLine(estimate, samples: endSamples, geometry: geometry)
                 // Task 127 (A2, 4a): kept for the recorder's error at the spot; nothing is moved by it.
                 let middle = PositionCheckMeasured.samplesMiddle(endSamples)
                 await MainActor.run {
                     AppLog.record("ar", line)
                     sessionManager.positionCheckMeasured(estimate, samplesMiddle: middle, roomID: roomID)
-                    if passed { sessionManager.passedCheckWasMeasured(estimate, inScanGeneration: generation) }
+                    if passCounted { sessionManager.passedCheckWasMeasured(saying, inScanGeneration: generation) }
                 }
             }
             return outcome

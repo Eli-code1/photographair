@@ -619,12 +619,15 @@ final class ARSessionManager {
     /// could not run (no depth, no room model) or was broken off does not. `measuredUnder` is
     /// the stamp of the samples: a result for a frame that has changed since is not taken.
     /// `rule` is the rule the result was judged by, for the lines of the recording.
+    /// Returns true when the check passed and counted: the frame is held after it (task 129, review 3, minor 2).
+    @discardableResult
     func frameVerificationEnded(
         outcome: FrameVerificationOutcome,
         result: ScanAlignmentResult?,
         measuredUnder: FrameStamp? = nil,
         judgedBy rule: ScanAlignmentRule? = nil
-    ) {
+    ) -> Bool {
+        var counted = false
         isVerifyingFrame = false
         verificationRequest = nil
         lastFrameVerification = result
@@ -646,6 +649,7 @@ final class ARSessionManager {
             handle(.physicalVerification(passed: outcome == .passed, disturbance: measuredUnder?.disturbance))
         }
         if outcome == .passed, worldFrameState == .held {
+            counted = true
             hasPassedPositionCheck = true
             // Task 129, review 2: its floor now, its estimate when the gate has worked it out (`passedCheckWasMeasured`).
             passedChecksSinceTheScan.passed(floorChangeMeters: result.flatMap { $0.floorWasJudged ? $0.floorChangeSinceScanMeters : nil })
@@ -669,6 +673,7 @@ final class ARSessionManager {
                 AppLog.record("ar", comeBackMeasures.recordLine)
             }
         }
+        return counted
     }
 
     // MARK: - Is the camera on
@@ -918,9 +923,9 @@ final class ARSessionManager {
 
     /// Task 129, review 2: the estimate of the check that passed last, worked out off the main thread after it ended. One
     /// for another scan or another visit's session is dropped.
-    func passedCheckWasMeasured(_ estimate: FrameCorrectionEstimate?, inScanGeneration generation: Int) {
+    func passedCheckWasMeasured(_ estimate: FrameCorrectionEstimateWithTheTurn, inScanGeneration generation: Int) {
         guard generation == scanGeneration else { return }
-        passedChecksSinceTheScan.measured(estimate)
+        passedChecksSinceTheScan.measured(estimate.estimate, turnHeldAtZero: estimate.turnHeldAtZero)
     }
 
     /// Task 127: a position check's estimate at its end, for the recorder only (nothing is moved by it). Review 1,
