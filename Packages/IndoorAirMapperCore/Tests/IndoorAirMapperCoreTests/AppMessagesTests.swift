@@ -249,6 +249,8 @@ final class AppMessagesTests: XCTestCase {
         // Task 131: the test walk of a dev copy, a step to take and two questions; its switch and facts in Diagnostics.
         .annotateTestWalk: .information,
         .settingsTestWalk: .information,
+        // Task 141: the camera's label and actions for VoiceOver and Switch Control.
+        .cameraAccessibility: .information,
     ]
 
     func testEveryMessageHasItsKind() {
