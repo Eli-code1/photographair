@@ -6,10 +6,11 @@ import XCTest
 ///
 /// - `IAM_SCORE_LOGS`: a folder of `flight-*.log` files (one build), or a folder of such folders (one build each,
 ///   in number order: b98, b99, b100), or several folders separated by ":" (one build each, in that order). Each
-///   build is compared with the one before it. A log pulled with more than one build counts once, for the earliest
-///   folder it is in, read from its longest copy (the app may still have been writing when the first pull was made).
-///   A visit whose "visit score:" line names its build (`build=102`) goes to that build's card instead: the folder
-///   whose name has that number, or a card of its own.
+///   build is compared with the one before it. The cards keep that order, never the order of the folders' names
+///   (`VisitLogCards`). A log pulled with more than one build counts once, for the earliest folder it is in, read
+///   from its longest copy. A visit whose "visit score:" line names its build (`build=102`) goes to that build's card
+///   instead: the folder whose name has that number, or a card of its own after the folder with the nearest lower
+///   number.
 /// - `IAM_SCORE_PREVIOUS` (optional): a folder of logs to compare the first build with.
 /// - `IAM_SCORE_OUT` (optional): a file the cards are also written to.
 ///
@@ -55,16 +56,6 @@ final class VisitScoreLogsTests: XCTestCase {
         try files.flatMap { VisitScorer.visits(inLog: try String(contentsOf: $0, encoding: .utf8)) }
     }
 
-    private func size(_ url: URL) -> Int {
-        ((try? manager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
-    }
-
-    /// One card: a folder, or a build named by the visit score line with no folder of its own.
-    private struct Card: Hashable {
-        let order: Int
-        let title: String
-    }
-
     func testPrintTheReportCardOfTheLogsInIAMScoreLogs() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let setting = environment["IAM_SCORE_LOGS"], !setting.isEmpty else { throw XCTSkip("no folder of flight logs in IAM_SCORE_LOGS") }
@@ -79,47 +70,21 @@ final class VisitScoreLogsTests: XCTestCase {
             previous = before
         }
 
-        // Review 1, M2: each log once, for the earliest folder it is in, from its longest copy.
-        var firstFolder: [String: Int] = [:]
-        var longest: [String: URL] = [:]
-        var folderCount: [String: Int] = [:]
-        for (index, build) in builds.enumerated() {
-            for url in logs(in: build.folder) {
-                let name = url.lastPathComponent
-                if firstFolder[name] == nil { firstFolder[name] = index }
-                folderCount[name, default: 0] += 1
-                if longest[name].map({ size(url) > size($0) }) ?? true { longest[name] = url }
-            }
+        // Review 2, I1: the cards keep the order of the list; `VisitLogCards` decides what goes where.
+        let folders = try builds.map { build in
+            VisitLogCards.Folder(name: build.name, logs: try logs(in: build.folder).map {
+                VisitLogCards.Log(name: $0.lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
+            })
         }
-        let folderCards = builds.map { Card(order: order($0.name), title: "Logs in \($0.name)") }
-        var cardVisits: [Card: [VisitScore]] = [:]
-        var notes: [Card: [String]] = [:]
-        for card in folderCards { cardVisits[card] = [] }
-        for (index, card) in folderCards.enumerated() {
-            let names = firstFolder.filter { $0.value == index }.map(\.key)
-            var lines = ["Logs read: \(names.count)."]
-            let twice = names.filter { (folderCount[$0] ?? 0) > 1 }.count
-            if twice > 0 { lines.append("Logs also pulled with a later build, counted here once, from the longest copy: \(twice).") }
-            notes[card] = lines
-        }
-        for name in firstFolder.keys.sorted() {
-            guard let url = longest[name], let index = firstFolder[name] else { continue }
-            for visit in try visits(of: [url]) {
-                var card = folderCards[index]
-                if let build = visit.build, build != card.order {
-                    card = folderCards.first { $0.order == build } ?? Card(order: build, title: "Build \(build), named by the visit score line")
-                    notes[folderCards[index], default: []].append("A visit moved to build \(build), which its visit score line names.")
-                }
-                cardVisits[card, default: []].append(visit)
-            }
-        }
-
         var cards: [String] = ["# Visit report card", ""]
-        for card in cardVisits.keys.sorted(by: { ($0.order, $0.title) < ($1.order, $1.title) }) {
-            let visits = cardVisits[card] ?? []
-            cards.append(VisitReportCard.markdown(title: card.title, visits: visits, previous: previous, rooms: &rooms, notes: notes[card] ?? []))
-            // A build with no visits leaves the next one compared with the last build that had some.
+        var previousScans: [ScanVentScore]?
+        for card in VisitLogCards.cards(folders) {
+            let visits = card.visits
+            cards.append(VisitReportCard.markdown(title: card.title, visits: visits, previous: previous, rooms: &rooms, notes: card.notes,
+                                                  scans: card.scans, previousScans: previousScans))
+            // A build with no visits (or scans) leaves the next one compared with the last build that had some.
             if !visits.isEmpty { previous = visits }
+            if !card.scans.isEmpty { previousScans = card.scans }
         }
         let text = cards.joined(separator: "\n")
         print(text)
