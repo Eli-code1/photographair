@@ -78,6 +78,10 @@ protocol AnnotateFrameSource: AnyObject {
     var positionCheckAskNumber: Int { get }
     /// Task 120 (audit S7): the light estimate of the newest camera picture, nil without one.
     var lightLumens: Float? { get }
+    /// Task 127 (A2): what the newest position check of the visit measured at its end, for the recorder.
+    var lastPositionCheckMeasured: PositionCheckMeasured? { get }
+    /// Task 127 (A2, 4b): ARKit's horizontal plane anchors now, in the scan's numbers, for the recorder only.
+    func levelPlanes() -> [LevelPlane]
 }
 
 /// One look at the search for the room (task 53).
@@ -120,6 +124,8 @@ extension AnnotateFrameSource {
     var positionCheckRequest: WorldFrameTexts.Request? { nil }
     var positionCheckAskNumber: Int { 0 }
     var lightLumens: Float? { nil }
+    var lastPositionCheckMeasured: PositionCheckMeasured? { nil }
+    func levelPlanes() -> [LevelPlane] { [] }
 
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
@@ -225,6 +231,26 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     var lightLumens: Float? {
         sessionManager.currentFrameWhileRunning?.lightEstimate.map { Float($0.ambientIntensity) }
+    }
+
+    var lastPositionCheckMeasured: PositionCheckMeasured? { sessionManager.lastPositionCheckMeasured }
+
+    /// Task 127 (A2, 4b): the horizontal plane anchors of the newest frame (the annotation configuration finds them),
+    /// as rectangles in the scan's numbers (the true floor shift taken off, as every raycast). Only read here, for the
+    /// recorder; the frame is let go on return.
+    func levelPlanes() -> [LevelPlane] {
+        guard let frame = sessionManager.currentFrameWhileRunning else { return [] }
+        let shift = Float(sessionManager.trueFloorShiftMeters)
+        return frame.anchors.compactMap { anchor -> LevelPlane? in
+            guard let plane = anchor as? ARPlaneAnchor, plane.alignment == .horizontal else { return nil }
+            let matrix = plane.transform
+            let center = matrix * SIMD4<Float>(plane.center, 1)
+            let turn = plane.planeExtent.rotationOnYAxis
+            let alongX = matrix * SIMD4<Float>(cos(turn), 0, -sin(turn), 0)
+            guard center.x.isFinite, center.y.isFinite, center.z.isFinite else { return nil }
+            return LevelPlane(center: SIMD3(center.x, center.y - shift, center.z), alongX: SIMD3(alongX.x, alongX.y, alongX.z),
+                              width: plane.planeExtent.width, depth: plane.planeExtent.height, kind: String(describing: plane.classification))
+        }
     }
 
     func endVisitBeforeTheRoomWasFound(roomID: UUID) {
