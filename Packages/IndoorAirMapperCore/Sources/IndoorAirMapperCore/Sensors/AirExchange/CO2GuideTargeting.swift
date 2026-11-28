@@ -39,6 +39,8 @@ public struct CO2GuideTargeting: Equatable, Sendable {
     /// they had then (`giveUp`).
     private let planned: [MonitorPlacementTarget]
     private var givenUp: [Int: [MonitorPlacementPatch.Rectangle]] = [:]
+    /// Fix round 2 (F3): since when the whole sensor has fitted at the scan's spot while the spot stood elsewhere.
+    private var plannedFitsSince: TimeInterval?
     public private(set) var phase = CO2GuidePhase()
     /// Within `closeEnterMeters` of a spot other than the target, until past `closeLeaveMeters`.
     public private(set) var isNearAnother = false
@@ -166,6 +168,35 @@ public struct CO2GuideTargeting: Equatable, Sendable {
         givenUp[index] = green
     }
 
+    /// Task 135, fix round 2 (F3): the spot goes back to the scan's own spot (`plannedTarget`) only once the whole
+    /// sensor has fitted there this long, so green coming and going under it never moves the spot each time.
+    public static let returnHoldSeconds: TimeInterval = 1
+
+    /// Task 135: where the spot goes on the green as drawn (`shown`) now, or nil while it stays, and the spot moved
+    /// there (`moveSpot`). Off a cut at once, to where the whole sensor fits (`MonitorPlacementTarget.followedSpot`);
+    /// back to the scan's spot once the sensor has fitted there for `returnHoldSeconds` (fix rounds 1 and 2: I1, F3),
+    /// meanwhile staying where it is while the sensor fits there. Called at every redraw and every look, so the hold
+    /// ends without a redraw.
+    public mutating func followTheFooting(in shown: MonitorPlacementSpots, now: TimeInterval) -> SIMD3<Float>? {
+        guard let target else { plannedFitsSince = nil; return nil }
+        if let planned = plannedTarget,
+           Self.flatDistance(target.position, planned.position) > MonitorPlacementTarget.footingMovesSpotMeters,
+           let back = MonitorPlacementTarget.footing(of: planned, in: shown), Self.flatDistance(back, planned.position) <= 1e-5 {
+            let since = plannedFitsSince ?? now
+            plannedFitsSince = since
+            if now - since >= Self.returnHoldSeconds - 1e-9 {
+                plannedFitsSince = nil
+                moveSpot(to: back)
+                return back
+            }
+        } else {
+            plannedFitsSince = nil
+        }
+        guard let next = MonitorPlacementTarget.followedSpot(of: target, in: shown) else { return nil }
+        moveSpot(to: next)
+        return next
+    }
+
     public mutating func moveSpot(to position: SIMD3<Float>) {
         guard targets.indices.contains(index), SpatialMath.isFinite(position) else { return }
         targets[index].position = position
@@ -218,6 +249,7 @@ public struct CO2GuideTargeting: Equatable, Sendable {
     private mutating func change(to next: Int, now: TimeInterval, person: SIMD3<Float>?) {
         index = next
         changedAt = now
+        plannedFitsSince = nil
         // Review 2, m4: the stage from the new spot's distance at once.
         phase.forgetTheAim(at: now, distanceMeters: person.map { Self.flatDistance($0, targets[next].position) })
     }

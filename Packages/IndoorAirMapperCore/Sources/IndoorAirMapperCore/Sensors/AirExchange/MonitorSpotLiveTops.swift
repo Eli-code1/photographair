@@ -350,6 +350,10 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var nextPoint = 0
         /// Third round SF-2: the looks each probe point had.
         var pointLooks: [Int]
+        /// Task 135, fix round 2 (F1): the probe points whose look says something about the top there, for the plane
+        /// cut: it met something in the point's own column (`columnMeters`, fourth round SF-A), or it was taken with
+        /// the person within `closeMeters` (fourth round m-E: only then does reading nothing say something).
+        var judgedLooks: Set<Int> = []
         /// Second review S2 of task 116: the probe points that have been on the screen since the looks last started.
         var seenInView: Set<Int> = []
         /// Third round m-3: how long it was in view, still looked for, with the person farther than `closeMeters`.
@@ -400,10 +404,11 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// every place the probes read the level at (fix round 1, m2: inside them, no slack), so a plane still
         /// growing over a top the looks have read farther along cuts nothing, and neither does a shelf's plane at
         /// another height. Fix round 1 (I1, as review S4 of task 116 for the parts seen through): only where the camera
-        /// has looked, that is once the probe point nearest to `place` had its look since the readings started, so a
-        /// young plane over the part the person has looked at never takes the green of the rest away.
+        /// has looked, that is once the probe point nearest to `place` had a look since the readings started that says
+        /// something there (fix round 2, F1: `judgedLooks`), so a young plane over the part the person has looked at
+        /// never takes the green of the rest away, nor do far looks that read nothing.
         func liesOffItsPlanes(_ place: SIMD2<Float>, level: Level) -> Bool {
-            guard !planes.isEmpty, let nearest = nearestProbePoint(to: place), pointLooks[nearest] >= 1 else { return false }
+            guard !planes.isEmpty, let nearest = nearestProbePoint(to: place), judgedLooks.contains(nearest) else { return false }
             let own = planes.filter { abs($0.center.y - level.y) <= MonitorSpotLiveTops.planeLevelMeters + 1e-6 }
             guard !own.isEmpty else { return false }
             let read = level.whereRead
@@ -447,18 +452,43 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             greenPoints.map { point in height(at: SIMD2(point.x, point.z)).map { !$0.refused } ?? false }
         }
 
-        /// Fix round 1 (I2): the planes seen now join the held ones. A plane that every held one covers within
-        /// `planeHoldMeters` adds nothing; held ones a new plane covers go. True when the held planes changed.
+        /// Fix round 2 (F2): one held rectangle per ARKit plane, the one of its anchor (or, with no anchor known, the
+        /// held one it overlaps most), replaced only when one of its edges or its height moved more than
+        /// `planeHoldMeters`, in or out, so a wobble costs at most that and never adds up. A plane ARKit no longer gives
+        /// goes once another held plane covers it (two merged). A look with no planes keeps them all. True when the
+        /// held planes changed.
         mutating func holdPlanes(_ seen: [LevelPlane]) -> Bool {
             var changed = false
-            for plane in seen where !planes.contains(where: { $0.covers(plane, slackMeters: MonitorSpotLiveTops.planeHoldMeters) }) {
-                planes.removeAll { plane.covers($0, slackMeters: MonitorSpotLiveTops.planeHoldMeters / 4) }
-                planes.append(plane)
+            let hold = MonitorSpotLiveTops.planeHoldMeters
+            for plane in seen {
+                let match: Int?
+                if let anchor = plane.anchorID {
+                    match = planes.firstIndex { $0.anchorID == anchor }
+                } else {
+                    match = planes.indices.filter { planes[$0].anchorID == nil && planes[$0].overlapShare(with: plane) > 0.5 }
+                        .max { planes[$0].overlapShare(with: plane) < planes[$1].overlapShare(with: plane) }
+                }
+                if let match {
+                    guard planes[match].edgesMoved(to: plane) > hold + 1e-5 else { continue }
+                    planes[match] = plane
+                } else {
+                    planes.append(plane)
+                }
+                changed = true
+            }
+            let seenAnchors = Set(seen.compactMap(\.anchorID))
+            let gone = planes.indices.filter { index in
+                guard let anchor = planes[index].anchorID, !seenAnchors.contains(anchor) else { return false }
+                return planes.indices.contains { $0 != index && planes[$0].covers(planes[index], slackMeters: 0) }
+            }
+            if !gone.isEmpty {
+                for index in gone.reversed() { planes.remove(at: index) }
                 changed = true
             }
             if planes.count > MonitorSpotLiveTops.keptPlanes {
                 planes.sort { $0.width * $0.depth > $1.width * $1.depth }
                 planes.removeLast(planes.count - MonitorSpotLiveTops.keptPlanes)
+                changed = true
             }
             return changed
         }
@@ -837,11 +867,16 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             tops[index] = top
         }
         changed = probeLooked(probe, inView: inView, at: now) || changed
-        // Fix round 1 (I1): a point's first look lets its planes leave the parts round it out.
+        // Fix round 1 (I1), fix round 2 (F1): a point's first look that says something there lets its planes leave
+        // the parts round it out.
         if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), let point = probe.pointIndex,
-           tops[index].pointLooks.indices.contains(point), tops[index].pointLooks[point] == 1,
-           tops[index].hasPartsOffItsPlanes(near: point) {
-            changed = true
+           tops[index].probePoints.indices.contains(point), !tops[index].judgedLooks.contains(point) {
+            let inColumn = hit.map { simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(probe.point.x, probe.point.z)) <= Self.columnMeters + 1e-5 } ?? false
+            let close = (probe.distanceMeters ?? 0) <= Self.closeMeters + 1e-5
+            if inColumn || close {
+                tops[index].judgedLooks.insert(point)
+                if tops[index].hasPartsOffItsPlanes(near: point) { changed = true }
+            }
         }
         // Third round m-5: the recorder says how far the person was when the glass rule put a top on its box too.
         if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), case .onTheBox = tops[index].state,
@@ -885,6 +920,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         if case .onTheBox = top.state { isOnTheBox = true }
         guard wasOnTheBox != isOnTheBox else { return }
         top.pointLooks = Array(repeating: 0, count: top.probePoints.count)
+        top.judgedLooks = []
         top.seenInView = []
     }
 
@@ -977,6 +1013,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             tops[index].stale += tops[index].levels
             tops[index].levels = []
             tops[index].pointLooks = Array(repeating: 0, count: tops[index].probePoints.count)
+            tops[index].judgedLooks = []
             tops[index].seenInView = []
             tops[index].nextPoint = 0
             tops[index].inViewSeconds = 0

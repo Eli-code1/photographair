@@ -201,7 +201,12 @@ public struct LevelPlane: Equatable, Sendable {
     /// ARKit's word for it (table, floor, seat, none), for the recorder only.
     public var kind: String
 
-    public init(center: SIMD3<Float>, alongX: SIMD3<Float>, width: Float, depth: Float, kind: String) {
+    /// Task 135, fix round 2 (F2): ARKit's anchor of this plane, so each plane is held by its own rectangle. Nil when
+    /// unknown.
+    public var anchorID: UUID?
+
+    public init(center: SIMD3<Float>, alongX: SIMD3<Float>, width: Float, depth: Float, kind: String, anchorID: UUID? = nil) {
+        self.anchorID = anchorID
         self.center = center
         self.alongX = alongX
         self.width = width
@@ -230,6 +235,33 @@ public struct LevelPlane: Equatable, Sendable {
     public func covers(_ other: LevelPlane, slackMeters: Float) -> Bool {
         abs(other.center.y - center.y) <= slackMeters + 1e-5
             && other.corners.allSatisfy { inside(SIMD2($0.x, $0.z)) >= -slackMeters - 1e-5 }
+    }
+
+    /// Fix round 2 of task 135 (F2): how far the edges of `other` lie from this one's, measured along this one's sides
+    /// (the farthest of the four), or the heights apart when that is more.
+    public func edgesMoved(to other: LevelPlane) -> Float {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        let alongX = other.corners.map { simd_dot($0 - center, x) }
+        let alongZ = other.corners.map { simd_dot($0 - center, z) }
+        guard let lowX = alongX.min(), let highX = alongX.max(), let lowZ = alongZ.min(), let highZ = alongZ.max() else { return .infinity }
+        return max(abs(lowX + width / 2), abs(highX - width / 2), abs(lowZ + depth / 2), abs(highZ - depth / 2), abs(other.center.y - center.y))
+    }
+
+    /// Fix round 2 of task 135 (F2): the share of the smaller of the two that lies over the other, seen from above
+    /// (from a 5 by 5 grid over it).
+    public func overlapShare(with other: LevelPlane) -> Float {
+        let (small, large) = width * depth <= other.width * other.depth ? (self, other) : (other, self)
+        let x = MonitorPlacementTarget.level(small.alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        var inside = 0
+        for a in 0..<5 {
+            for b in 0..<5 {
+                let point = small.center + (Float(a) - 2) / 5 * small.width * x + (Float(b) - 2) / 5 * small.depth * z
+                if large.holds(point) { inside += 1 }
+            }
+        }
+        return Float(inside) / 25
     }
 
     /// Over the plane's rectangle, seen from above.
