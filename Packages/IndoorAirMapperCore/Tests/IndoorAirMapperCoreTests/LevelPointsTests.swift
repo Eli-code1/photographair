@@ -338,6 +338,24 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertNil(withoutGrid.gridMeters)
     }
 
+    /// Review 3, minor 3: after every n-th point was kept the points lie farther apart than the grid, so the file leaves
+    /// the key out, and the offline checks' reader takes the larger of the key and the spacing it measures.
+    func testAThinnedFileLeavesItsGridOutAndTheReaderMeasuresTheSpacing() {
+        let thinned = LevelPoints.take(from: [top(x: 0...1.2, z: 0...1.2, height: 0.75)], room: LevelPointsRoom(floorY: floorY), mostPoints: 100)
+        XCTAssertEqual(thinned.keptEvery, 2)
+        XCTAssertNil(LevelPointsFile.gridMeters(of: thinned), "no grid key after thinning")
+        let plain = LevelPoints.take(from: [top(x: 0...0.2, z: 0...0.2, height: 0.75)], floorY: floorY)
+        XCTAssertEqual(LevelPointsFile.gridMeters(of: plain) ?? 0, 0.02, accuracy: 0.00001)
+
+        // Points 6 cm apart in a file that says 2 cm: the reader goes by the 6 cm; one that says 8 cm keeps 8.
+        let sixApart = stride(from: Float(0), through: 1.2, by: 0.06).flatMap { x in
+            stride(from: Float(0), through: 1.2, by: 0.06).map { z in SIMD3<Float>(x, 0.75, z) }
+        }
+        XCTAssertEqual(FrozenRoomChecks.PointIndex(sixApart, fileGridMeters: 0.02).spacingMeters, 0.06, accuracy: 0.001)
+        XCTAssertEqual(FrozenRoomChecks.PointIndex(sixApart, fileGridMeters: 0.08).spacingMeters, 0.08, accuracy: 0.0001)
+        XCTAssertEqual(FrozenRoomChecks.PointIndex(sixApart, fileGridMeters: nil).spacingMeters, 0.06, accuracy: 0.001)
+    }
+
     func testTheSavedFileHasTheGridItWasTakenOn() async throws {
         let (store, projectID, roomID) = try await makeRoom()
         let floor = try await floor(of: store, projectID, roomID)
@@ -441,6 +459,18 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, nil))), "no estimate at all")
         XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, .notNeeded, measured: false))),
                       "its estimate is still being worked out")
+
+        // Review 3, important 1: a check whose turn wasn't measured, in both shapes the estimator gives it.
+        var leftOut = FrameCorrection(transform: matrix_identity_float4x4, yawDegrees: 0, shift: SIMD3(0.005, 0, 0), matchedWallSamples: 120,
+                                      residualMeters: 0.01, shareWithinResidualLimit: 0.95, wallSamplesPerDirection: [60, 60])
+        leftOut.turnLeftOut = true
+        leftOut.measuredTurnDegrees = 0.8
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, .correction(leftOut)))), "a correction with the turn left out")
+        var heldAtZero = PassedChecksSinceTheScan()
+        heldAtZero.passed(floorChangeMeters: 0)
+        heldAtZero.measured(.notNeeded, turnHeldAtZero: true)
+        XCTAssertEqual(heldAtZero.withoutAnEstimate, 1)
+        XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: heldAtZero)), "not needed, from the fit with the turn held at 0")
 
         // The worst check counts: a good one after a bad one doesn't make it good.
         var two = checks(floor: 0, estimate(meters: 0.03, degrees: 0))

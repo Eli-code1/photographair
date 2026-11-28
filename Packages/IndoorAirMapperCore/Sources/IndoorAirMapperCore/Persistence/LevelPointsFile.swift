@@ -21,7 +21,8 @@ public struct LevelPointsFile: Equatable, Sendable {
     public var version: Int
     public var savedAt: Date
     /// The grid the points were taken on: 0.02, or the coarser one a room over the cap got (`LevelPointsTake.gridMeters`).
-    /// Written after `savedAt` when known (task 128's review asked for it); a reader treats it as optional.
+    /// Written after `savedAt` when known (task 128's review asked for it); a reader treats it as optional. Left out when
+    /// only every n-th point was kept, since the points then lie farther apart than the grid.
     public var gridMeters: Float?
     public var points: [SIMD3<Float>]
 
@@ -30,6 +31,12 @@ public struct LevelPointsFile: Equatable, Sendable {
         self.savedAt = savedAt
         self.gridMeters = gridMeters
         self.points = points
+    }
+
+    /// The key for `take`: its grid, or nil after only every n-th point was kept (review 3, minor 3): the points then lie
+    /// farther apart than the grid, and a reader measures the spacing, as for a file written before the key.
+    public static func gridMeters(of take: LevelPointsTake) -> Float? {
+        take.keptEvery == 1 ? take.gridMeters : nil
     }
 
     /// The file's bytes. The date has whole seconds, as `JSONCoding` reads it.
@@ -151,14 +158,23 @@ public struct PassedChecksSinceTheScan: Equatable, Sendable {
         }
     }
 
-    /// The estimate of the check that passed last came in. Nil, or one that couldn't tell, counts as none.
-    public mutating func measured(_ estimate: FrameCorrectionEstimate?) {
+    /// The estimate of the check that passed last came in. Nil, or one that couldn't tell, counts as none. Review 3,
+    /// important 1: so does one whose turn wasn't measured, in either shape the estimator gives it: a correction with the
+    /// turn left out (`turnLeftOut`), or a `.notNeeded` of the fit with the turn held at 0 (`turnHeldAtZero`). Such a
+    /// check found the shift small and could not tell the turn, and a turn of 0.8 degrees is 6 cm 4 m away.
+    public mutating func measured(_ estimate: FrameCorrectionEstimate?, turnHeldAtZero: Bool = false) {
         guard awaitingAnEstimate > 0 else { return }
         awaitingAnEstimate -= 1
+        if turnHeldAtZero {
+            withoutAnEstimate += 1
+            return
+        }
         switch estimate {
         case .notNeeded:
             largestShiftMeters = max(largestShiftMeters ?? 0, 0)
             largestTurnDegrees = max(largestTurnDegrees ?? 0, 0)
+        case .correction(let found) where found.turnLeftOut:
+            withoutAnEstimate += 1
         case .correction(let found):
             largestShiftMeters = max(largestShiftMeters ?? 0, Double(abs(found.movedMeters)))
             largestTurnDegrees = max(largestTurnDegrees ?? 0, Double(abs(found.yawDegrees)))
@@ -339,7 +355,7 @@ public enum LevelPointsSaving {
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: nil) {
             return skip(reason)
         }
-        let data = LevelPointsFile(savedAt: date, gridMeters: take.gridMeters, points: take.points).encoded()
+        let data = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points).encoded()
         let saved = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.points.count
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: saved) {
             return skip(reason, count: take.points.count, saved: saved)

@@ -126,6 +126,19 @@ public struct FrameCorrection: Equatable, Sendable {
     }
 }
 
+/// Task 129, review 3: an estimate, with whether the turn was held at 0 for it (`FrameCorrectionEstimator.estimateSayingTheTurn`).
+public struct FrameCorrectionEstimateWithTheTurn: Equatable, Sendable {
+    public var estimate: FrameCorrectionEstimate
+    /// True when the free fit's turn was too uncertain (`largestTurnErrorDegrees`) and `estimate` comes from the fit with
+    /// the turn held at 0.
+    public var turnHeldAtZero: Bool
+
+    public init(estimate: FrameCorrectionEstimate, turnHeldAtZero: Bool) {
+        self.estimate = estimate
+        self.turnHeldAtZero = turnHeldAtZero
+    }
+}
+
 public enum FrameCorrectionEstimate: Equatable, Sendable {
     case correction(FrameCorrection)
     /// What the camera sees lies on the room model already.
@@ -402,20 +415,31 @@ public enum FrameCorrectionEstimator {
     /// Task 118 (the alignment audit's S3): when the turn's standard error is over `largestTurnErrorDegrees`, the fit is
     /// made again with the turn held at 0, and only the shift is applied (`FrameCorrection.turnLeftOut`).
     public static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult? = nil) -> FrameCorrectionEstimate {
+        estimateSayingTheTurn(samples: all, geometry: geometry, scan: scan).estimate
+    }
+
+    /// `estimate`, and whether it came from the fit with the turn held at 0 (task 129, review 3). Then the turn is not
+    /// known, whatever the estimate says: a `.notNeeded` of that fit says only that the shift is small.
+    public static func estimateSayingTheTurn(samples all: [ScanAlignmentSample], geometry: RoomGeometry,
+                                             scan: ScanAlignmentResult? = nil) -> FrameCorrectionEstimateWithTheTurn {
         let free = estimate(samples: all, geometry: geometry, scan: scan, lockTurn: false)
         guard case .correction(let correction) = free, let error = correction.turnErrorDegrees,
-              error > FrameCorrectionConstants.largestTurnErrorDegrees else { return free }
-        switch estimate(samples: all, geometry: geometry, scan: scan, lockTurn: true) {
-        case .correction(var shiftOnly):
-            shiftOnly.turnLeftOut = true
-            shiftOnly.measuredTurnDegrees = correction.yawDegrees
-            shiftOnly.turnErrorDegrees = error
-            return .correction(shiftOnly)
-        case .notNeeded:
-            return .notNeeded
-        case .cannotTell(let reason):
-            return .cannotTell(reason)
+              error > FrameCorrectionConstants.largestTurnErrorDegrees else {
+            return FrameCorrectionEstimateWithTheTurn(estimate: free, turnHeldAtZero: false)
         }
+        let shiftOnly: FrameCorrectionEstimate
+        switch estimate(samples: all, geometry: geometry, scan: scan, lockTurn: true) {
+        case .correction(var correctionOfTheShift):
+            correctionOfTheShift.turnLeftOut = true
+            correctionOfTheShift.measuredTurnDegrees = correction.yawDegrees
+            correctionOfTheShift.turnErrorDegrees = error
+            shiftOnly = .correction(correctionOfTheShift)
+        case .notNeeded:
+            shiftOnly = .notNeeded
+        case .cannotTell(let reason):
+            shiftOnly = .cannotTell(reason)
+        }
+        return FrameCorrectionEstimateWithTheTurn(estimate: shiftOnly, turnHeldAtZero: true)
     }
 
     private static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?, lockTurn: Bool) -> FrameCorrectionEstimate {
