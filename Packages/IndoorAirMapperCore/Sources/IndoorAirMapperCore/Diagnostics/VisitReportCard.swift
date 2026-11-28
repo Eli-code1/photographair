@@ -53,6 +53,9 @@ public enum VisitReportCard {
         public let name: String
         public let unit: String
         public let lowerIsBetter: Bool
+        /// Task 134: a yes or no answer. A room's value in a build is the share of its visits that said yes, and the
+        /// room is judged only when its visits agree within each build (review 1, I1).
+        public var isAnswer = false
         public let value: @Sendable (VisitScore) -> Double?
     }
 
@@ -72,8 +75,124 @@ public enum VisitReportCard {
         Feature(name: "Ghost moves by the visit score line", unit: "", lowerIsBetter: true) { VisitReportCard.summaryNumber("ghostMoves", of: $0) },
         Feature(name: "Arrows on furniture", unit: "", lowerIsBetter: true) { VisitReportCard.summaryNumber("arrowsOnFurniture", of: $0) },
         Feature(name: "Arrows past walls", unit: "", lowerIsBetter: true) { VisitReportCard.summaryNumber("arrowsPastWalls", of: $0) },
-        Feature(name: "Time with no way shown", unit: "s", lowerIsBetter: true) { VisitReportCard.summaryNumber("noWayShown", of: $0) },
+        // Task 134 (task 131, review 1, M8): the walk's card covers part of the screen, so what the guide counts as in
+        // view differs on a walk. Walk visits are compared only with walk visits, the others only with the others.
+        Feature(name: "Time with no way shown, walk visits", unit: "s", lowerIsBetter: true) {
+            $0.isTestWalk && $0.walk?.closedEarly != true ? VisitReportCard.summaryNumber("noWayShown", of: $0) : nil
+        },
+        Feature(name: "Time with no way shown, other visits", unit: "s", lowerIsBetter: true) {
+            $0.isTestWalk ? nil : VisitReportCard.summaryNumber("noWayShown", of: $0)
+        },
+        // Task 134: Eli's own answers on the walk, as the share of walk visits that said so (plan section 5).
+        Feature(name: "Green on the Top (share of walk visits)", unit: "", lowerIsBetter: false, isAnswer: true) {
+            VisitReportCard.walkAnswer($0) { $0.green.map { $0 == .onTheTop } }
+        },
+        Feature(name: "Sensor Still (share of walk visits)", unit: "", lowerIsBetter: false, isAnswer: true) {
+            VisitReportCard.walkAnswer($0) { $0.sensor.map { $0 == .still } }
+        },
     ]
+
+    /// Task 134, review 1, I2: a tap on a corner varies by about this much, so a change of a room's corner spread up to
+    /// this is inside (the spread is one number per room and build, so it has no spread of its own to judge by).
+    public static let cornerTapToleranceCentimeters = 2.0
+
+    /// Task 134, review 1, I2 (plan section 5, Mark Corner): per room, how far the marks of the same corner lie apart
+    /// over a build's walk visits, seen from above, in cm: corner 1 with corner 1 and corner 2 with corner 2, on the
+    /// same box. The box of a frozen room never moves, so that spread is the come back's own variation. The room's
+    /// value is the larger of its corners'; a room with no corner marked twice has none. Walk visits closed early
+    /// don't count.
+    public static func cornerSpreads(_ visits: [VisitScore]) -> [String: Double] {
+        struct Key: Hashable { let room: String; let corner: Int; let box: String }
+        var marks: [Key: [VisitScore.TestWalkAnswers.Corner]] = [:]
+        for visit in visits {
+            guard let room = visit.roomID, let walk = visit.walk, !walk.closedEarly else { continue }
+            for corner in walk.corners {
+                guard let box = corner.box else { continue }
+                marks[Key(room: room, corner: corner.index, box: box), default: []].append(corner)
+            }
+        }
+        var spreads: [String: Double] = [:]
+        for (key, list) in marks where list.count >= 2 {
+            var most = 0.0
+            for (i, a) in list.enumerated() {
+                for b in list[(i + 1)...] {
+                    most = max(most, ((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)).squareRoot() * 100)
+                }
+            }
+            spreads[key.room] = max(spreads[key.room] ?? 0, most)
+        }
+        return spreads
+    }
+
+    /// Per room, the walk visits that marked a corner on a box (not closed early): what a room's spread is over.
+    public static func cornerSpreadVisits(_ visits: [VisitScore]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for visit in visits {
+            guard let room = visit.roomID, let walk = visit.walk, !walk.closedEarly,
+                  walk.corners.contains(where: { $0.box != nil }) else { continue }
+            counts[room, default: 0] += 1
+        }
+        return counts
+    }
+
+    /// The corners' spread compared between builds, lower is better, by the two room rule, with the tap tolerance as
+    /// each room's band. Review 2, M2: more visits give a spread more chances to grow, so a room is judged only when
+    /// both builds have the same number of walk visits behind its spread.
+    public static func compareCornerSpread(now: [VisitScore], before: [VisitScore],
+                                           rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
+        let nowCounts = cornerSpreadVisits(now)
+        let beforeCounts = cornerSpreadVisits(before)
+        var unjudged: [String: String] = [:]
+        for (room, count) in nowCounts {
+            if let earlier = beforeCounts[room], earlier != count {
+                unjudged[room] = "the counts of walk visits differ (\(count) and \(earlier))"
+            }
+        }
+        return compareRooms(name: "Corner marks spread", unit: "cm", lowerIsBetter: true,
+                            now: cornerSpreads(now).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
+                            before: cornerSpreads(before).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
+                            rooms: names, what: "build", fixedBand: cornerTapToleranceCentimeters, unjudged: unjudged)
+    }
+
+    /// The larger corner to box distance of a walk visit, in cm (the "Mark to box" column): how far RoomPlan's box
+    /// sits from the real top. Shown, never compared (the plan, section 5).
+    static func boxOffCentimeters(_ visit: VisitScore) -> Double? {
+        guard let meters = visit.walk?.cornerOffTheBoxMeters, meters.isFinite else { return nil }
+        return meters * 100
+    }
+
+    /// Task 134: per room, how far the marked corners spread over this build's walk visits. Empty when no corner
+    /// with a box was marked.
+    static func cornerSpreadLines(_ visits: [VisitScore], rooms: inout VisitRoomNames) -> [String] {
+        let spreads = cornerSpreads(visits)
+        let counts = cornerSpreadVisits(visits)
+        var order: [String] = []
+        for visit in visits {
+            guard let id = visit.roomID, let walk = visit.walk, !walk.closedEarly, walk.corners.contains(where: { $0.box != nil }),
+                  !order.contains(id) else { continue }
+            order.append(id)
+        }
+        guard !order.isEmpty else { return [] }
+        var lines = ["", "How far the marked corners spread (the farthest two marks of the same corner lie apart over this "
+            + "build's walk visits, seen from above; the box of a frozen room never moves, so this is the come back's own "
+            + "variation):", ""]
+        for id in order {
+            let room = rooms.name(for: id)
+            let over = "over \(VisitReportCard.count(counts[id] ?? 0, "walk visit"))"
+            guard let spread = spreads[id] else {
+                lines.append("- \(room): each corner marked once so far, so no spread yet, \(over)")
+                continue
+            }
+            lines.append("- \(room): \(number(spread, digits: 1)) cm \(over)")
+        }
+        return lines
+    }
+
+    /// 1 or 0 for a walk visit's answer, nil when it wasn't answered or the walk visit closed early (`visit=none`).
+    static func walkAnswer(_ visit: VisitScore, _ answer: (VisitScore.TestWalkAnswers) -> Bool?) -> Double? {
+        guard let walk = visit.walk, !walk.closedEarly, let yes = answer(walk) else { return nil }
+        return yes ? 1 : 0
+    }
 
     static func summaryNumber(_ key: String, of visit: VisitScore) -> Double? {
         visit.summary?[key].flatMap(VisitScorer.number)
@@ -96,6 +215,8 @@ public enum VisitReportCard {
         public let band: Double?
         /// Nil inside the band or without a band.
         public let better: Bool?
+        /// Why the room has no band, when it has none.
+        public var noBand: String?
     }
 
     public struct Comparison: Sendable {
@@ -110,12 +231,14 @@ public enum VisitReportCard {
                                rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
         compareRooms(name: feature.name, unit: feature.unit, lowerIsBetter: feature.lowerIsBetter,
                      now: now.map { ($0.roomID, feature.value($0)) }, before: before.map { ($0.roomID, feature.value($0)) },
-                     rooms: names, what: "visit")
+                     rooms: names, what: "visit", answers: feature.isAnswer)
     }
 
     /// The room by room rule (see the type's comment) on (room id, value) pairs, for visits and for scans alike.
     static func compareRooms(name: String, unit: String, lowerIsBetter: Bool, now: [(String?, Double?)],
-                             before: [(String?, Double?)], rooms names: VisitRoomNames, what: String) -> Comparison {
+                             before: [(String?, Double?)], rooms names: VisitRoomNames, what: String,
+                             answers: Bool = false, fixedBand: Double? = nil, unjudged: [String: String] = [:]) -> Comparison {
+        func middle(_ values: [Double]) -> Double? { answers ? mean(values) : median(values) }
         var names = names
         func byRoom(_ pairs: [(String?, Double?)]) -> [(id: String, values: [Double])] {
             var order: [String] = []
@@ -140,20 +263,33 @@ public enum VisitReportCard {
         var changes: [RoomChange] = []
         for room in nowRooms {
             guard let earlier = beforeRooms.first(where: { $0.id == room.id })?.values,
-                  let middleNow = median(room.values), let middleBefore = median(earlier) else { continue }
-            let band = [room.values, earlier].filter { $0.count >= 2 }.map { ($0.max() ?? 0) - ($0.min() ?? 0) }.max()
+                  let middleNow = middle(room.values), let middleBefore = middle(earlier) else { continue }
+            var band = [room.values, earlier].filter { $0.count >= 2 }.map { ($0.max() ?? 0) - ($0.min() ?? 0) }.max()
+            var why = "one \(what) in each build"
+            if answers, band != nil {
+                // Review 1, I1: an answer judges a room only when its visits agree in each build.
+                let agree = Set(room.values).count == 1 && Set(earlier).count == 1
+                band = agree ? 0 : nil
+                if !agree { why = "the answers differ within a build" }
+            }
+            if let fixedBand { band = fixedBand }
+            if let reason = unjudged[room.id] {
+                band = nil
+                why = reason
+            }
             let change = middleNow - middleBefore
             var better: Bool?
             if let band, abs(change) > band { better = lowerIsBetter ? change < 0 : change > 0 }
-            changes.append(RoomChange(room: names.name(for: room.id), now: middleNow, before: middleBefore, band: band, better: better))
+            changes.append(RoomChange(room: names.name(for: room.id), now: middleNow, before: middleBefore, band: band, better: better,
+                                      noBand: band == nil ? why : nil))
         }
         guard !changes.isEmpty else { return made(.cannotTell, [], "no room has it in both builds") }
 
         let detail = changes.map { change -> String in
             let values = "\(change.room) \(text(change.now)), was \(text(change.before))"
-            guard let band = change.band else { return values + ", one \(what) in each build" }
+            guard let band = change.band else { return values + ", " + (change.noBand ?? "one \(what) in each build") }
             let moved = change.better.map { $0 ? "better" : "worse" } ?? "inside"
-            return values + ", spread \(text(band)), \(moved)"
+            return values + (fixedBand == nil ? ", spread " : ", within ") + "\(text(band)), \(moved)"
         }.joined(separator: "; ")
         let better = changes.filter { $0.better == true }.count
         let worse = changes.filter { $0.better == false }.count
@@ -184,8 +320,8 @@ public enum VisitReportCard {
 
         lines.append("| Room | Visit | Kind | Copy | Ended | Length | Found | Placing open | Check | Shift | Turn | Correction "
             + "| Walls seen | Phases reached | Distance at the closest phase change | Ghost moves (switches, aim over 10 cm) "
-            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light |")
-        lines.append("|" + String(repeating: "---|", count: 21))
+            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light | Test walk | Eli said | Mark to box |")
+        lines.append("|" + String(repeating: "---|", count: 24))
         for (visit, name) in zip(visits, names) {
             let cells = [
                 name,
@@ -208,8 +344,18 @@ public enum VisitReportCard {
                 visit.pathLengthsMeters.isEmpty ? notLogged : visit.pathLengthsMeters.map { number($0, digits: 2) }.joined(separator: ", ") + " m",
                 visit.hiddenBecause.map { $0.isEmpty ? "none" : $0.joined(separator: ", ") } ?? notLogged,
                 lightText(visit),
+                walkText(visit),
+                visit.saidText ?? notLogged,
+                boxOffCentimeters(visit).map { number($0, digits: 1) + " cm" } ?? notLogged,
             ]
             lines.append("| " + cells.joined(separator: " | ") + " |")
+        }
+
+        lines += cornerSpreadLines(visits, rooms: &rooms)
+        if visits.contains(where: \.isTestWalk) {
+            // Review 1, M1.
+            lines += ["", "Walk visits closed before placing opened (visit none) are listed and left out of the walk's own "
+                + "lines; like any visit closed early they still count in Room found, the check and the ghost numbers."]
         }
 
         lines += ["", "From the visit score line:", ""]
@@ -223,9 +369,15 @@ public enum VisitReportCard {
 
         if let previous {
             for visit in previous { _ = rooms.name(for: visit.roomID) }
-            lines += ["", "Compared with the previous build, room by room (Same means every room stayed inside the spread "
-                + "of its own visits in one build; Better or Worse needs two rooms that agree):", ""]
+            lines += ["", "Compared with the previous build, room by room (Better, Same or Worse each need two rooms that "
+                + "agree, judged against the spread of each room's own visits in one build):", ""]
             lines += features.map { compare($0, now: visits, before: previous, rooms: rooms).line }
+            lines.append(compareCornerSpread(now: visits, before: previous, rooms: rooms).line)
+            if visits.contains(where: \.isTestWalk) || previous.contains(where: \.isTestWalk) {
+                // Review 1, M3 (task 131's M8 names only the time with no way shown and the big arrow).
+                lines += ["", "Walk and ordinary visits are pooled on every line but the time with no way shown, so compare a "
+                    + "walk build with a walk build."]
+            }
         }
         lines += ventsMarkdown(scans: scans, previous: previousScans, rooms: &rooms)
         lines.append("")
@@ -243,6 +395,21 @@ public enum VisitReportCard {
 
     static func number(_ value: Double, digits: Int) -> String {
         String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    static func mean(_ values: [Double]) -> Double? {
+        values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+    }
+
+    /// "visit 1", "visit none" (closed before placing opened), "on" (the visit line says so, no walk line), "off"
+    /// (a visit line without it), or not logged.
+    static func walkText(_ visit: VisitScore) -> String {
+        if let walk = visit.walk {
+            if let number = walk.visit { return "visit \(number)" }
+            return walk.closedEarly ? "visit none" : "visit not logged"
+        }
+        if visit.isTestWalk { return "on" }
+        return visit.summary == nil ? notLogged : "off"
     }
 
     static func median(_ values: [Double]) -> Double? {
