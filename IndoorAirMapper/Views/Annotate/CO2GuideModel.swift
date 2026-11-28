@@ -244,8 +244,10 @@ final class CO2GuideModel {
     /// Review 2 of task 127, I1: the tap's own hit with the ghost under the cross counts only when it is level, can take
     /// the sensor, and is the ghost's surface by the hold's rule (the last look was up to a fifteenth of a second
     /// earlier, and a bed's edge reads the floor the next look). Nil: store the hit; otherwise the ray under the ghost.
-    func placeHereRay(afterTheCrossMet hit: RaycastHit) -> PlaceHereRay? {
+    /// Review 3, Minor 1: a tap whose raycast met nothing (`hit` nil) takes the ray under the ghost too.
+    func placeHereRay(afterTheCrossMet hit: RaycastHit?) -> PlaceHereRay? {
         guard ghost != nil, ghostPlace == .atTheAim, let ghostAimHit, let target else { return nil }
+        guard let hit else { return .downUnderTheGhost(ghostAimHit + SIMD3(0, 0.3, 0)) }
         let (_, look) = ghostLook(hit, target: target)
         if SensorGhostHold.isOnTheSameSurface(look, as: ghostAimHit, patch: ghostHold.heldPatch) { return nil }
         return .downUnderTheGhost(ghostAimHit + SIMD3(0, 0.3, 0))

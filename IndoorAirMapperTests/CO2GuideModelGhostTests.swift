@@ -196,4 +196,52 @@ final class CO2GuideModelGhostTests: XCTestCase {
         look(visit, nil, now: now)
         XCTAssertNil(visit.model.unheldAim)
     }
+
+    // Review 3, Minor 2: the green as the app draws it, lifted onto the live top the iPad found 2 cm under the box.
+    func testTheLiftedGreenIsTheTargetsGreenAndOneSurface() throws {
+        let geometry = try room()
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        let model = CO2GuideModel(zones: zones, geometry: geometry)
+        let desk = try XCTUnwrap(model.target?.objectID)
+        var live = MonitorSpotLiveTops(spots: zones.spots, geometry: geometry)
+        let realTop = floorY + 0.75 - 0.02
+        let places: [SIMD2<Float>] = [SIMD2(1.1, 1.35), SIMD2(1.4, 1.65), SIMD2(1.7, 1.4), SIMD2(1.9, 1.6), SIMD2(1.25, 1.5), SIMD2(1.75, 1.55)]
+        for pass in 0..<30 {
+            for (index, place) in places.enumerated() {
+                live.read(SIMD3(place.x, realTop, place.y), normal: up, at: Double(pass * places.count + index) * 0.1)
+            }
+        }
+        XCTAssertEqual(try XCTUnwrap(live.state(of: desk).drawnY), realTop, accuracy: 0.005, "the desk's real top is found")
+        model.liveTopsChanged(live, shown: live.shown(zones.spots))
+        let target = try XCTUnwrap(model.target)
+        let spot = try XCTUnwrap(model.spotOnTheTop)
+        XCTAssertEqual(spot.y, realTop, accuracy: 0.005, "the spot stands on the lifted green")
+        let person = SIMD3(spot.x + 0.9, floorY + 1.3, spot.z + 0.3)
+        let visit = Visit(model: model, spot: spot, bed: SIMD3(3.4, floorY + 0.65, 3.0), floor: SIMD3(2.0, floorY, 2.2), person: person)
+        // The lifted green 20 cm along the desk from the spot, read at the real top.
+        let onTheGreen = SIMD3(spot.x - 0.2, realTop + 0.005, spot.z)
+        XCTAssertNotNil(target.patchIndex)
+        // On the bed, then the cross flips between the lifted green and nothing: it waits with the spot, so the ghost
+        // leaves the bed at the hold's 0.3 s, not the drop back's 0.5 s.
+        var now: TimeInterval = 100
+        try onTheBed(visit, from: &now)
+        XCTAssertEqual(model.ghostAimHit, visit.bed)
+        let started = now + step
+        var leftAt: TimeInterval?
+        for index in 1...12 {
+            now += step
+            look(visit, index % 2 == 1 ? try hit(onTheGreen) : nil, lookAt: spot, now: now)
+            if leftAt == nil, model.ghostAimHit != visit.bed { leftAt = now }
+        }
+        XCTAssertLessThan((leftAt ?? 9) - started, CO2GuideConstants.ghostDropBackSeconds - 1e-6, "the lifted green counts as the target's green")
+        // Steady on the lifted green: the ghost follows the cross there, and a tap 50 cm on along the same green is the
+        // same surface (one patch), so the tap's own hit is stored.
+        for _ in 0..<6 { now += step; look(visit, try hit(onTheGreen), lookAt: spot, now: now) }
+        XCTAssertEqual(model.ghostPlace, .atTheAim)
+        XCTAssertEqual(model.placeHereRay, .theCross)
+        XCTAssertNil(model.placeHereRay(afterTheCrossMet: try hit(SIMD3(spot.x + 0.3, realTop - 0.005, spot.z))), "one surface: the tap's hit")
+        XCTAssertEqual(model.placeHereRay(afterTheCrossMet: try hit(visit.floor)), .downUnderTheGhost(onTheGreen + SIMD3(0, 0.3, 0)))
+        // Review 3, Minor 1: a tap whose raycast met nothing takes the ray under the ghost.
+        XCTAssertEqual(model.placeHereRay(afterTheCrossMet: nil), .downUnderTheGhost(onTheGreen + SIMD3(0, 0.3, 0)))
+    }
 }

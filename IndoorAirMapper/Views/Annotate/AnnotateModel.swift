@@ -1311,6 +1311,12 @@ final class AnnotateModel {
             ?? raycaster.raycastFromScreenCenter()
         switch result {
         case .failure(let error):
+            // Review 3 of task 127, Minor 1: the cross met nothing while the ghost stands under it: the ray under it.
+            if error != .trackingTooPoor, guideRay == .theCross, let co2Guide, case .downUnderTheGhost(let origin)? = co2Guide.placeHereRay(afterTheCrossMet: nil) {
+                AppLog.record("sensor", "co2 sensor place here: the cross met nothing, so the surface under the sensor")
+                placeUnderTheHeldSensor(co2Guide, origin: origin)
+                return
+            }
             // Spec §138: say so and store nothing.
             message = error == .trackingTooPoor ? (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) : error.errorDescription
         case .success(let hit):
