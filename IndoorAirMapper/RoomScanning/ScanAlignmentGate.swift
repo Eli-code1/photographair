@@ -330,10 +330,17 @@ struct ScanAlignmentGate {
             // Task 118 (the alignment audit's M1 and m4): what the check measured at its end, "unmeasured" when it couldn't;
             // logged after the check ended, off the main thread, so no wait comes between the samples and the outcome.
             let endSamples = attempt.samples
+            // Task 129, review 2: a passed check's estimate also tells the scan's level points whether it found the walls
+            // where the scan left them (`PassedChecksSinceTheScan`).
+            let manager = sessionManager
+            let passed = outcome == .passed
             Task.detached(priority: .utility) {
-                let line = FrameEstimateLines.checkLine(FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan),
-                                                        samples: endSamples, geometry: geometry)
-                await MainActor.run { AppLog.record("ar", line) }
+                let estimate = FrameCorrectionEstimator.estimate(samples: endSamples, geometry: geometry, scan: scan)
+                let line = FrameEstimateLines.checkLine(estimate, samples: endSamples, geometry: geometry)
+                await MainActor.run {
+                    AppLog.record("ar", line)
+                    if passed { manager.passedCheckWasMeasured(estimate, inScanGeneration: generation) }
+                }
             }
             return outcome
         }

@@ -31,9 +31,13 @@ final class ARSessionManager {
     /// Goes up by one every time a room scan begins. Code that waits can tell with it whether
     /// the session still belongs to the scan it started with, also when the room is the same.
     @ObservationIgnored private(set) var scanGeneration = 0
-    /// Task 129, review 1 minor 4: raised only when a scan of a room begins (`beginRoom`), not by a come back, so
-    /// work for the scan on disk can tell whether that scan is still the room's.
-    @ObservationIgnored private(set) var scansBegun = 0
+    /// Task 129, review 1 minor 4 and review 2 minor 3: the scans begun of each room (`beginRoom`), not raised by a come
+    /// back nor by a scan of another room, so work for a room's scan on disk can tell whether it is still the room's.
+    @ObservationIgnored private var scansBegunByRoom: [UUID: Int] = [:]
+    func scansBegun(of roomID: UUID) -> Int { scansBegunByRoom[roomID] ?? 0 }
+    /// Task 129, review 2 important 1: what the position checks that passed since the scan measured (the worst of each),
+    /// cleared wherever `hasPassedPositionCheck` is.
+    @ObservationIgnored private(set) var passedChecksSinceTheScan = PassedChecksSinceTheScan()
     private(set) var worldFrameState: WorldFrameState = .notEstablished
     /// True when the position of the iPad in the room could not be confirmed in several
     /// attempts. Placing in AR is over for this room on this visit then; `endRoom` starts afresh.
@@ -640,6 +644,8 @@ final class ARSessionManager {
         }
         if outcome == .passed, worldFrameState == .held {
             hasPassedPositionCheck = true
+            // Task 129, review 2: its floor now, its estimate when the gate has worked it out (`passedCheckWasMeasured`).
+            passedChecksSinceTheScan.passed(floorChangeMeters: result.flatMap { $0.floorWasJudged ? $0.floorChangeSinceScanMeters : nil })
             positionCheckPass.passed(at: ProcessInfo.processInfo.systemUptime)
             if let result {
                 // Task 118 (the alignment audit's S6): the median of the floor the passed checks of this frame found.
@@ -732,7 +738,7 @@ final class ARSessionManager {
         startFreshFrameIfNeeded()
         activeRoomID = roomID
         scanGeneration += 1
-        scansBegun += 1
+        scansBegunByRoom[roomID, default: 0] += 1
         // Nothing may be stored as a position while the room is being captured and until its
         // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
         placementBlockMessage = ScanRules.placingOpensAfterScanMessage
@@ -748,6 +754,7 @@ final class ARSessionManager {
         originChangedAtFrameTime = nil
         verificationRequest = nil
         hasPassedPositionCheck = false
+        passedChecksSinceTheScan = PassedChecksSinceTheScan()
         markerIsDueSince = nil
         isVerifyingFrame = false
         beginVisit(keptWorldMap: nil)
@@ -803,6 +810,7 @@ final class ARSessionManager {
         originChangedAtFrameTime = nil
         verificationRequest = nil
         hasPassedPositionCheck = false
+        passedChecksSinceTheScan = PassedChecksSinceTheScan()
         markerIsDueSince = nil
         isVerifyingFrame = false
         isCapturing = false
@@ -850,6 +858,7 @@ final class ARSessionManager {
         originChangedAtFrameTime = nil
         verificationRequest = nil
         hasPassedPositionCheck = false
+        passedChecksSinceTheScan = PassedChecksSinceTheScan()
         markerIsDueSince = nil
         isVerifyingFrame = false
         positionCheckSequenceRuns = false
@@ -902,6 +911,13 @@ final class ARSessionManager {
     /// Task 110: what the come back's check decided about putting the frame back, for the measures.
     func comeBackDecided(_ decision: ComeBackCorrection.Decision) {
         comeBackMeasures.decided(decision)
+    }
+
+    /// Task 129, review 2: the estimate of the check that passed last, worked out off the main thread after it ended. One
+    /// for another scan or another visit's session is dropped.
+    func passedCheckWasMeasured(_ estimate: FrameCorrectionEstimate?, inScanGeneration generation: Int) {
+        guard generation == scanGeneration else { return }
+        passedChecksSinceTheScan.measured(estimate)
     }
 
     /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
