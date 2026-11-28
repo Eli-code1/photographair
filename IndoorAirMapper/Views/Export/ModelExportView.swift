@@ -45,7 +45,10 @@ struct ModelExportView: View {
         .navigationTitle(kind.title)
         .task {
             guard viewModel == nil else { return }
-            let model = ModelExportViewModel(service: Self.service(for: environment, kind: kind), projectID: projectID)
+            let diagnostics = environment.diagnostics
+            // Fix round 1 of task 138 (review M7): the 3D model export writes the last export status too.
+            let model = ModelExportViewModel(service: Self.service(for: environment, kind: kind), projectID: projectID,
+                                             finished: { diagnostics.recordExport(succeeded: $0) })
             viewModel = model
             // The files are made as soon as the screen opens, so one tap leads to the share button.
             await model.run()
@@ -183,9 +186,13 @@ final class ModelExportViewModel {
     private let service: any RoomModelExporting
     private let projectID: UUID
 
-    init(service: any RoomModelExporting, projectID: UUID) {
+    /// Fix round 1 of task 138 (review M7): how a run ended, for Settings > Diagnostics.
+    private let finished: @MainActor (_ succeeded: Bool) -> Void
+
+    init(service: any RoomModelExporting, projectID: UUID, finished: @escaping @MainActor (_ succeeded: Bool) -> Void = { _ in }) {
         self.service = service
         self.projectID = projectID
+        self.finished = finished
     }
 
     /// A second call while one runs does nothing, so a fast double tap on Try Again makes one set of files.
@@ -202,10 +209,13 @@ final class ModelExportViewModel {
                 try await service.exportModels(projectID: projectID)
             }.value
             phase = .done(result)
+            finished(true)
         } catch let error as RoomModelExportError {
             phase = .failed(error.localizedDescription)
+            finished(false)
         } catch {
             phase = .failed(RoomModelExportError.projectUnreadable.localizedDescription)
+            finished(false)
         }
     }
 }
