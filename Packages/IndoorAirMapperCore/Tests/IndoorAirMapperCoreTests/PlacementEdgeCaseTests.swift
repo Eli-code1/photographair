@@ -241,4 +241,131 @@ final class PlacementEdgeCaseTests: XCTestCase {
         vent.heightMeters = 1e200
         XCTAssertEqual(AirflowPathwaySeeds.pathwayCount(for: vent), AirflowConstants.pathwaysPerVentMaximum)
     }
+
+    // MARK: - Review 1 of task 143
+
+    /// A wall from `a` to `b` seen from above (x, z), `height` tall.
+    private func wall(_ a: SIMD2<Float>, _ b: SIMD2<Float>, height: Float = 3) throws -> RoomSurface {
+        let along = b - a
+        let middle = (a + b) / 2
+        return try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(middle.x, height / 2, middle.y), width: simd_length(along), height: height, yaw: atan2(-along.y, along.x))
+    }
+
+    private func returnCheck(_ extra: [RoomSurface], vent: HVACAnnotation, spot: SIMD3<Float>) throws -> PlacementPrincipleCheck {
+        try check(standSpot(spot), in: try room(try AirflowTestRooms.standardRoom(extraSurfaces: extra), hvac: [vent]), .towardReturn)
+    }
+
+    private let southReturn = SIMD3<Float>(-2, 2.2, -2.99)
+
+    /// Review 1, I1: a doorway, an opening or an open window in a wall lets the air through. RoomPlan's wall runs across
+    /// it, so the wall alone was solid and the spot beyond read closed off.
+    func testTheWayGoesThroughAnOpeningOrADoorInAWall() throws {
+        let fullWall = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(0, 1.5, 0), width: 8, height: 3, yaw: 0)
+        let spot = SIMD3<Float>(-2, 1.2, 1.5)
+        let vent = try AirflowTestRooms.vent(.returnAir, at: southReturn, surfaceNormal: SIMD3(0, 0, 1))
+        let straight = Double(simd_distance(spot, southReturn))
+        let throughs: [(String, RoomSurface)] = [
+            ("opening", try AirflowTestRooms.verticalSurface(.opening, center: SIMD3(-2, 1.0, 0), width: 1.2, height: 2.0, yaw: 0)),
+            ("open door", try AirflowTestRooms.verticalSurface(.door, center: SIMD3(-2, 1.0, 0.03), width: 0.9, height: 2.0, yaw: 0, doorIsOpen: true)),
+            ("closed door", try AirflowTestRooms.verticalSurface(.door, center: SIMD3(-2, 1.0, 0), width: 0.9, height: 2.0, yaw: 0, doorIsOpen: false)),
+            ("open window", try AirflowTestRooms.verticalSurface(.window, center: SIMD3(-2, 1.4, 0), width: 1.0, height: 1.0, yaw: 0, doorIsOpen: true)),
+        ]
+        for (name, through) in throughs {
+            let result = try returnCheck([fullWall, through], vent: vent, spot: spot)
+            XCTAssertEqual(try XCTUnwrap(result.measuredMeters, "\(name): \(result.sentence)"), straight, accuracy: 0.01, name)
+            XCTAssertFalse(result.sentence.contains("around") || result.sentence.contains("other side"), "\(name): \(result.sentence)")
+        }
+        // Off to the side of the opening the way goes through it.
+        let opening = throughs[0].1
+        let aside = try returnCheck([fullWall, opening], vent: vent, spot: SIMD3(2, 1.2, 1.5))
+        XCTAssertGreaterThan(try XCTUnwrap(aside.measuredMeters), Double(simd_distance(SIMD3(2, 1.2, 1.5), southReturn)), aside.sentence)
+        XCTAssertTrue(aside.sentence.contains("around a wall"), aside.sentence)
+        // A closed window is no way through.
+        let window = try AirflowTestRooms.verticalSurface(.window, center: SIMD3(-2, 1.4, 0), width: 1.0, height: 1.0, yaw: 0, doorIsOpen: false)
+        XCTAssertTrue(try returnCheck([fullWall, window], vent: vent, spot: spot).sentence.contains("other side of a wall"))
+    }
+
+    /// Review 1, I2: a vent saved a little behind its own wall (a grille set into it, a visit lined up a few cm off) is
+    /// still in the room: its wall doesn't cut it off.
+    func testAVentSavedJustBehindItsWallStillReachesTheRoom() throws {
+        let spot = SIMD3<Float>(-2, 1.2, 1.5)
+        for behind: Float in [0.12, 0.25] {
+            let position = SIMD3<Float>(-2, 2.2, -3 - behind)
+            let result = try returnCheck([], vent: try AirflowTestRooms.vent(.returnAir, at: position, surfaceNormal: SIMD3(0, 0, 1)), spot: spot)
+            XCTAssertEqual(try XCTUnwrap(result.measuredMeters, result.sentence), Double(simd_distance(spot, position)), accuracy: 0.01, "\(behind) m behind")
+            XCTAssertFalse(result.sentence.contains("around") || result.sentence.contains("other side"), result.sentence)
+        }
+        // Behind the partial partition it still goes round its end.
+        let partition = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(-1.5, 1.5, 0), width: 5, height: 3, yaw: 0)
+        let round = try returnCheck([partition], vent: try AirflowTestRooms.vent(.returnAir, at: SIMD3(-2, 2.2, -3.12), surfaceNormal: SIMD3(0, 0, 1)), spot: SIMD3(-2, 1.2, 1))
+        XCTAssertTrue(round.sentence.contains("around a wall"), round.sentence)
+    }
+
+    /// Review 1, M1: a half wall (a kitchen bar wall, a stair wall) leaves the air free above it.
+    func testALowWallDoesNotBlockTheWay() throws {
+        let spot = SIMD3<Float>(-2, 1.2, 1.5)
+        let low = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(-1.5, 0.5, 0), width: 5, height: 1.0, yaw: 0)
+        let result = try returnCheck([low], vent: try AirflowTestRooms.vent(.returnAir, at: southReturn, surfaceNormal: SIMD3(0, 0, 1)), spot: spot)
+        XCTAssertEqual(try XCTUnwrap(result.measuredMeters), Double(simd_distance(spot, southReturn)), accuracy: 0.01, result.sentence)
+    }
+
+    /// Review 1, M3: a vent on one face of a free-standing partition doesn't reach straight through it.
+    func testAVentOnAPartitionGoesRoundItToTheOtherSide() throws {
+        let partition = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(0, 1.5, 0), width: 3, height: 3, yaw: 0)
+        let position = SIMD3<Float>(0, 2.2, -0.02)
+        let vent = try AirflowTestRooms.vent(.returnAir, at: position, surfaceNormal: SIMD3(0, 0, -1))
+        let behind = try returnCheck([partition], vent: vent, spot: SIMD3(0, 1.2, 1))
+        XCTAssertTrue(behind.sentence.contains("around a wall"), behind.sentence)
+        XCTAssertGreaterThan(try XCTUnwrap(behind.measuredMeters), 3)
+        // On its own face: straight.
+        let front = try returnCheck([partition], vent: vent, spot: SIMD3(0, 1.2, -1.5))
+        XCTAssertEqual(try XCTUnwrap(front.measuredMeters), Double(simd_distance(SIMD3(0, 1.2, -1.5), position)), accuracy: 0.01, front.sentence)
+    }
+
+    /// Review 1, M8: the facts for the on-device model measure a vent behind a wall the same way round.
+    func testTheFactsMeasureTheWayRoundAWallToo() throws {
+        let partition = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(-1.5, 1.5, 0), width: 5, height: 3, yaw: 0)
+        let vent = try AirflowTestRooms.vent(.returnAir, at: southReturn, surfaceNormal: SIMD3(0, 0, 1))
+        let facts = PlacementTestRooms.facts(try AirflowTestRooms.standardRoom(extraSurfaces: [partition]), RoomAnnotations(roomID: roomID, hvac: [vent]))
+        let behind = facts.candidates.filter { $0.position.z > 0.3 && $0.position.x < 0 }
+        XCTAssertFalse(behind.isEmpty)
+        for candidate in behind {
+            let meters = try XCTUnwrap(candidate.vents.first?.meters)
+            XCTAssertGreaterThan(meters, Double(simd_distance(candidate.position.simd, southReturn)) + 0.5, candidate.id)
+        }
+    }
+
+    /// Review 1, M4: the way round costs at most one straight test and a few tries round per vent and spot, even in a
+    /// room of 64 walls (15 pillars), so a search done again for every spot fails here.
+    func testTheWayRoundStaysCheapInARoomOfManyWalls() throws {
+        var surfaces = try [
+            wall(SIMD2(-20, -15), SIMD2(20, -15)), wall(SIMD2(20, -15), SIMD2(20, 15)),
+            wall(SIMD2(20, 15), SIMD2(-20, 15)), wall(SIMD2(-20, 15), SIMD2(-20, -15)),
+        ]
+        for i in 0..<5 {
+            for j in 0..<3 {
+                let c = SIMD2<Float>(-16 + Float(i) * 8, -8 + Float(j) * 8)
+                let h: Float = 0.25
+                surfaces += try [
+                    wall(c + SIMD2(-h, -h), c + SIMD2(h, -h)), wall(c + SIMD2(h, -h), c + SIMD2(h, h)),
+                    wall(c + SIMD2(h, h), c + SIMD2(-h, h)), wall(c + SIMD2(-h, h), c + SIMD2(-h, -h)),
+                ]
+            }
+        }
+        XCTAssertEqual(surfaces.count, 64)
+        let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, capturedAt: date)
+        let hvac = try [
+            AirflowTestRooms.vent(.supply, at: SIMD3(-12, 2.9, -12), pattern: .fourWay), AirflowTestRooms.vent(.supply, at: SIMD3(12, 2.9, 12), pattern: .fourWay),
+            AirflowTestRooms.vent(.returnAir, at: SIMD3(-19.9, 2.9, 0)), AirflowTestRooms.vent(.returnAir, at: SIMD3(0, 2.9, 14.9)),
+        ]
+        var work = PlacementGuidanceMeasure.Work()
+        _ = PlacementGuidanceAdvisor.evaluate(
+            roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, hvac: hvac),
+            samplerKind: "Apollo", standHeightRange: nil, guidance: g, now: date, work: &work
+        )
+        print("task 143 review 1, M4: \(work.spots) spots, \(work.airWayTests) wall crossings tried")
+        XCTAssertGreaterThan(work.spots, 1000)
+        // Per vent and spot: one straight test of the 64 walls, and on average fewer than 8 tries round.
+        XCTAssertLessThan(work.airWayTests, work.spots * hvac.count * 64 * 9)
+    }
 }
