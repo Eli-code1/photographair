@@ -18,17 +18,17 @@ final class CameraPictureLoadingTests: XCTestCase {
 
     func testABlackPictureKeepsTheSpinner() {
         var loading = CameraPictureLoading()
-        loading.readView(brightness: 0.000)
-        loading.readView(brightness: nil)
-        loading.readView(brightness: .nan)
+        loading.readView(brightness: 0.000, cameraIsLive: true)
+        loading.readView(brightness: nil, cameraIsLive: true)
+        loading.readView(brightness: .nan, cameraIsLive: true)
         XCTAssertTrue(loading.showsSpinner(secondsSinceOpen: 2))
         XCTAssertFalse(loading.pictureShows)
     }
 
     func testTheFirstRealPictureEndsTheSpinner() {
         var loading = CameraPictureLoading()
-        loading.readView(brightness: 0.000)
-        loading.readView(brightness: 0.514)
+        loading.readView(brightness: 0.000, cameraIsLive: true)
+        loading.readView(brightness: 0.514, cameraIsLive: true)
         XCTAssertTrue(loading.pictureShows)
         XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 2))
     }
@@ -36,17 +36,17 @@ final class CameraPictureLoadingTests: XCTestCase {
     /// A dark room still reads well above the line of the watch.
     func testTheSameLineAsTheWatchCountsAsBlack() {
         var dark = CameraPictureLoading()
-        dark.readView(brightness: CameraPictureWatch.blackBelow)
+        dark.readView(brightness: CameraPictureWatch.blackBelow, cameraIsLive: true)
         XCTAssertTrue(dark.pictureShows)
         var black = CameraPictureLoading()
-        black.readView(brightness: CameraPictureWatch.blackBelow - 0.001)
+        black.readView(brightness: CameraPictureWatch.blackBelow - 0.001, cameraIsLive: true)
         XCTAssertFalse(black.pictureShows)
     }
 
     /// The field case: three black ticks, then the app's own picture draws a frame.
     func testTheOwnPictureDrawingAFrameEndsTheSpinner() {
         var loading = CameraPictureLoading()
-        for _ in 0..<3 { loading.readView(brightness: 0.000) }
+        for _ in 0..<3 { loading.readView(brightness: 0.000, cameraIsLive: true) }
         XCTAssertTrue(loading.showsSpinner(secondsSinceOpen: 3.4))
         loading.ownPictureDrew()
         XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 3.5))
@@ -57,17 +57,41 @@ final class CameraPictureLoadingTests: XCTestCase {
     func testAViewReadingWhileTheOwnPictureDrawsIsIgnored() {
         var loading = CameraPictureLoading()
         loading.ownPictureDrew()
-        loading.readView(brightness: 0.000)
+        loading.readView(brightness: 0.000, cameraIsLive: true)
         XCTAssertTrue(loading.pictureShows)
     }
 
-    func testAPictureThatTurnsBlackLaterBringsTheSpinnerBackUntilItShowsAgain() {
+    /// Review 1 of task 137, Minor 1: once the picture has shown, one dark reading (a hand over the lens, a very dim
+    /// room) never brings the spinner back over a live picture. Only two black readings in a row while frames don't
+    /// arrive do.
+    func testOnceShownOneDarkReadingNeverBringsTheSpinnerBack() {
         var loading = CameraPictureLoading()
-        loading.readView(brightness: 0.45)
-        loading.readView(brightness: 0.001)
-        XCTAssertTrue(loading.showsSpinner(secondsSinceOpen: 20))
-        loading.readView(brightness: 0.40)
-        XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 21))
+        loading.readView(brightness: 0.45, cameraIsLive: true)
+        loading.readView(brightness: 0.001, cameraIsLive: false)
+        XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 20))
+        loading.readView(brightness: 0.30, cameraIsLive: false)
+        loading.readView(brightness: 0.001, cameraIsLive: false)
+        XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 22), "the bright reading in between starts the count again")
+    }
+
+    func testOnceShownBlackWhileFramesArriveNeverBringsTheSpinnerBack() {
+        var loading = CameraPictureLoading()
+        loading.readView(brightness: 0.45, cameraIsLive: true)
+        for _ in 0..<5 { loading.readView(brightness: 0.0, cameraIsLive: true) }
+        XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 30), "a dim room or a covered lens with a live camera")
+    }
+
+    func testOnceShownTwoBlackReadingsWithoutFramesBringTheSpinnerBackUntilItShowsAgain() {
+        var loading = CameraPictureLoading()
+        loading.readView(brightness: 0.45, cameraIsLive: true)
+        loading.readView(brightness: 0.001, cameraIsLive: false)
+        loading.readView(brightness: 0.0, cameraIsLive: true)
+        XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 20), "a reading with frames arriving starts the count again")
+        loading.readView(brightness: 0.001, cameraIsLive: false)
+        loading.readView(brightness: 0.0, cameraIsLive: false)
+        XCTAssertTrue(loading.showsSpinner(secondsSinceOpen: 21))
+        loading.readView(brightness: 0.40, cameraIsLive: true)
+        XCTAssertFalse(loading.showsSpinner(secondsSinceOpen: 22))
     }
 
     /// The own picture holds the last frame it drew. What the user sees is black only when frames
@@ -82,9 +106,11 @@ final class CameraPictureLoadingTests: XCTestCase {
         var stalled = CameraPictureLoading()
         stalled.ownPictureDrew()
         stalled.readSeen(brightness: 0.000, cameraIsLive: false)
-        XCTAssertTrue(stalled.showsSpinner(secondsSinceOpen: 12))
+        XCTAssertFalse(stalled.showsSpinner(secondsSinceOpen: 12), "one dark reading")
+        stalled.readSeen(brightness: 0.000, cameraIsLive: false)
+        XCTAssertTrue(stalled.showsSpinner(secondsSinceOpen: 13))
         stalled.ownPictureDrew()
-        XCTAssertFalse(stalled.showsSpinner(secondsSinceOpen: 13))
+        XCTAssertFalse(stalled.showsSpinner(secondsSinceOpen: 14))
     }
 
     func testASeenReadingBeforeTheOwnPictureDrewChangesNothing() {
@@ -94,15 +120,25 @@ final class CameraPictureLoadingTests: XCTestCase {
         XCTAssertTrue(loading.showsSpinner(secondsSinceOpen: 1))
     }
 
-    /// Readings come quicker than the watch's ticks while the spinner may show, so it goes soon
-    /// after the picture comes, and stop once the picture shows.
-    func testReadingsComeOnlyWhileThePictureIsNotShowing() {
+    /// Review 1 of task 137, Minor 3: the screen reads the picture often only until it has shown once, every 0.2 s
+    /// for the first 3 s and every 0.5 s after, and reads nothing while frames don't arrive (the camera is off in
+    /// Split View or the background; nothing can change until they come, and the watch's ticks still read).
+    func testQuickReadingsComeOnlyUntilThePictureHasShownOnceAndSlowDown() {
         var loading = CameraPictureLoading()
-        XCTAssertTrue(loading.wantsReadings)
         XCTAssertLessThan(CameraPictureLoading.secondsBetweenReadings, CameraPictureWatch.secondsWhileWatching)
-        loading.readView(brightness: 0.5)
-        XCTAssertFalse(loading.wantsReadings)
-        loading.readView(brightness: 0.0)
-        XCTAssertTrue(loading.wantsReadings)
+        XCTAssertEqual(loading.nextReading(secondsSinceOpen: 0, cameraIsLive: true),
+                       .init(afterSeconds: CameraPictureLoading.secondsBetweenReadings, readsPicture: true))
+        XCTAssertEqual(loading.nextReading(secondsSinceOpen: CameraPictureLoading.secondsOfQuickReadings + 0.1, cameraIsLive: true),
+                       .init(afterSeconds: CameraPictureLoading.secondsBetweenSlowReadings, readsPicture: true))
+        XCTAssertEqual(loading.nextReading(secondsSinceOpen: 1, cameraIsLive: false)?.readsPicture, false)
+        XCTAssertEqual(CameraPictureLoading.secondsOfQuickReadings, 3)
+        XCTAssertEqual(CameraPictureLoading.secondsBetweenSlowReadings, 0.5)
+        loading.readView(brightness: 0.5, cameraIsLive: true)
+        XCTAssertNil(loading.nextReading(secondsSinceOpen: 1, cameraIsLive: true))
+        // Black again later: no quick readings, the watch's ticks read.
+        loading.readView(brightness: 0.0, cameraIsLive: false)
+        loading.readView(brightness: 0.0, cameraIsLive: false)
+        XCTAssertTrue(loading.showsSpinner(secondsSinceOpen: 30))
+        XCTAssertNil(loading.nextReading(secondsSinceOpen: 30, cameraIsLive: true))
     }
 }
