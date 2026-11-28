@@ -104,7 +104,9 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
             // a slot diffuser); the ones nearest the middle are measured.
             request.minimumAspectRatio = VentOutlineConstants.searchMinimumAspectRatio
             request.maximumAspectRatio = RectangleDetectionSettings.maximumAspectRatio
-            request.minimumSize = VentOutlineConstants.searchMinimumSize
+            // Fix round 1 (review 1, M4): Vision measures the size from the picture it reads, the cut; the search's
+            // smallest rectangle stays measured against the whole picture, as before the cut.
+            request.minimumSize = min(VentOutlineConstants.searchMinimumSize / Float(regionFraction), 1)
             request.maximumObservations = VentOutlineConstants.searchVisionObservations
             request.minimumConfidence = RectangleDetectionSettings.minimumConfidence
             request.quadratureTolerance = RectangleDetectionSettings.quadratureToleranceDegrees

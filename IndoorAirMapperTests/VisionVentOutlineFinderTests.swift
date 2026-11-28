@@ -32,6 +32,31 @@ final class VisionVentOutlineFinderTests: XCTestCase {
         return buffer
     }
 
+    /// The same picture as ARKit hands it: biplanar YUV, full range (420f). White is Y 255, the dark rectangles Y 25, and
+    /// every color sample neutral (128).
+    private func cameraPicture(width: Int, height: Int, rectangles: [CGRect]) throws -> CVPixelBuffer {
+        var made: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, attributes, &made), kCVReturnSuccess)
+        let buffer = try XCTUnwrap(made)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let luma = try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(buffer, 0)).assumingMemoryBound(to: UInt8.self)
+        let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        for y in 0..<height {
+            for x in 0..<width {
+                let dark = rectangles.contains { $0.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) }
+                luma[y * lumaRow + x] = dark ? 25 : 255
+            }
+        }
+        let chroma = try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(buffer, 1)).assumingMemoryBound(to: UInt8.self)
+        let chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+        for row in 0..<CVPixelBufferGetHeightOfPlane(buffer, 1) {
+            for byte in 0..<chromaRow { chroma[row * chromaRow + byte] = 128 }
+        }
+        return buffer
+    }
+
     /// The found rectangle whose corners are within `tolerance` of `expected` (pixels, origin at the top left).
     private func found(_ expected: CGRect, among found: [HVACImageCandidate], width: Int, height: Int, tolerance: CGFloat = 0.01) -> HVACImageCandidate? {
         let w = CGFloat(width), h = CGFloat(height)
@@ -63,6 +88,13 @@ final class VisionVentOutlineFinderTests: XCTestCase {
         let buffer = try picture(width: 1440, height: 1920, rectangles: [inside])
         let rectangles = await VisionVentOutlineFinder.rectangles(in: VentOutlineFrame(pixelBuffer: buffer))
         XCTAssertNotNil(found(inside, among: rectangles, width: 1440, height: 1920), describe(rectangles))
+    }
+
+    func testACameraPictureInYUVGivesTheCornersWhereTheRectangleIs() async throws {
+        let inside = CGRect(x: 1000, y: 500, width: 300, height: 200)
+        let buffer = try cameraPicture(width: 1920, height: 1440, rectangles: [inside])
+        let rectangles = await VisionVentOutlineFinder.rectangles(in: VentOutlineFrame(pixelBuffer: buffer))
+        XCTAssertNotNil(found(inside, among: rectangles, width: 1920, height: 1440), describe(rectangles))
     }
 
     func testARectangleNearTheEdgeOfTheSearchedPartKeepsItsCorners() async throws {
