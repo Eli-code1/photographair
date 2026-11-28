@@ -81,13 +81,12 @@ public actor AnnotationEditor {
         try await withExclusiveAccess {
             let annotations = try await performLoad()
             // Task 133: the first opening of a room with a scan frame offset saves the file in the scan's frame and
-            // marked (`HandPlacedFrame`), and (review 1, I2) clears a saved estimate of the air movement in the same
-            // step: it was worked out on the model's own numbers.
+            // marked (`HandPlacedFrame`); that save clears a saved estimate of the air movement (`persist`).
             if handPlacedFrame == .inTheScansFrame, let read = lastReadFromTheFile, read.handPlacedInTheScansFrame != true,
                !read.samplers.isEmpty || !read.hvac.isEmpty {
                 do {
-                    try await persist(annotations, clearingTheAirflowEstimate: true)
-                    AppLog.record("annotate", "hand placed positions in the scan's frame saved and marked room=\(roomID.uuidString) moved=\(HandPlacedFrame.changesWhatWasPlacedOnTheModel(from: read, to: annotations)) airflowEstimateCleared=true")
+                    try await persist(annotations)
+                    AppLog.record("annotate", "hand placed positions in the scan's frame saved and marked room=\(roomID.uuidString) moved=\(HandPlacedFrame.changesWhatWasPlacedOnTheModel(from: read, to: annotations))")
                 } catch {
                     AppLog.record("annotate", "hand placed positions in the scan's frame not saved room=\(roomID.uuidString): \(error.localizedDescription)")
                 }
@@ -144,8 +143,9 @@ public actor AnnotationEditor {
 
     /// Saves to the store and only then updates the in-memory snapshot, so a throwing save
     /// leaves `current` at the last state that was actually written to disk.
-    func persist(_ annotations: RoomAnnotations, clearingTheAirflowEstimate: Bool = false) async throws {
+    func persist(_ annotations: RoomAnnotations) async throws {
         var annotations = annotations
+        var clearsTheEstimate = false
         // Task 133, review 1: in a room with an offset, what was placed on the (moved) model since is marked; when the
         // frame isn't known, a position placed on the model isn't saved.
         switch handPlacedFrame {
@@ -153,9 +153,12 @@ public actor AnnotationEditor {
             break
         case .inTheScansFrame:
             annotations = HandPlacedFrame.markingNewPlacements(annotations)
+            // Review 2, Minor 2: the save that writes the file's mark for the first time also takes out a saved estimate
+            // of the air movement, worked out on the model's own numbers, whichever save that is.
+            clearsTheEstimate = lastReadFromTheFile?.handPlacedInTheScansFrame != true
         case .unsure:
             if HandPlacedFrame.changesWhatWasPlacedOnTheModel(from: lastReadFromTheFile, to: annotations) {
-                throw PersistenceError.invalidData(reason: "the room's scan alignment can't be read now, so a spot placed on the room model can't be saved")
+                throw HandPlacedFrameError.alignmentUnreadable
             }
         }
         // Audit TEST-9: what the disk can't save (a size or a measured value that isn't a number) is refused here, on
@@ -170,7 +173,7 @@ public actor AnnotationEditor {
         loaded = annotations
         // Audit PLACE-6: a saved estimate of the air movement no longer matches changed vents or doors. Review in 3D
         // works a new one out after its own edits.
-        if clearingTheAirflowEstimate || before.map({ AirflowEstimateExpiry.changesAirflow(from: $0, to: annotations) }) == true {
+        if clearsTheEstimate || before.map({ AirflowEstimateExpiry.changesAirflow(from: $0, to: annotations) }) == true {
             await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
         }
     }

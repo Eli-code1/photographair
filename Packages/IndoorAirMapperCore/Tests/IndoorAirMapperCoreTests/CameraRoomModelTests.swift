@@ -491,12 +491,17 @@ final class CameraRoomModelTests: XCTestCase {
     func testAFailedSaveAtTheFirstOpeningMovesNothingTwice() async throws {
         let (backing, projectID, roomID) = try await storeWithTheRoom(offset: offset)
         try await backing.saveAnnotations(try olderFile(roomID: roomID), projectID: projectID)
+        var airflow = AirflowDocument(roomID: roomID)
+        airflow.estimate = AirflowEstimate(arrows: [], streamlines: [], generatedAt: date)
+        try await backing.saveAirflow(airflow, projectID: projectID)
         let store = FailingProjectStore(wrapping: backing)
         await store.setFailSaveAnnotations(true)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
         let unsaved = try await backing.loadAnnotations(projectID: projectID, roomID: roomID)
         XCTAssertNil(unsaved.handPlacedInTheScansFrame, "the failed save left the file as it was")
+        let keptForNow = try await backing.loadAirflow(projectID: projectID, roomID: roomID)
+        XCTAssertNotNil(keptForNow.estimate, "nothing saved, so the estimate stays with the file it matches")
         await store.setFailSaveAnnotations(false)
         try await editor.addSampler(values: SamplerFormValues(samplerID: "New"), transform: try SpatialTransform(translation: realSpot + SIMD3(0.3, 0, 0)),
                                     surfaceNormal: SIMD3(0, 1, 0), provenance: provenance(.roomModelTap), now: date)
@@ -504,6 +509,9 @@ final class CameraRoomModelTests: XCTestCase {
         XCTAssertLessThan(simd_distance(try sampler("Tapped", in: file).transform.position, realSpot), 1e-4, "moved once")
         XCTAssertEqual(try sampler("New", in: file).transform.position, realSpot + SIMD3(0.3, 0, 0), "placed on the moved model, kept")
         XCTAssertEqual(try sampler("New", in: file).provenance.inTheScansFrame, true, "marked when saved")
+        // Review 2, Minor 2: the good save that wrote the mark took the old estimate out.
+        let airflowAfter = try await backing.loadAirflow(projectID: projectID, roomID: roomID)
+        XCTAssertNil(airflowAfter.estimate)
         let reopened = try await AnnotationEditor(store: backing, projectID: projectID, roomID: roomID).load()
         XCTAssertEqual(reopened.samplers, file.samplers)
     }
@@ -524,7 +532,15 @@ final class CameraRoomModelTests: XCTestCase {
             try await editor.addSampler(values: SamplerFormValues(samplerID: "New"), transform: try SpatialTransform(translation: realSpot),
                                         surfaceNormal: nil, provenance: provenance(.roomModelTap), now: date)
             XCTFail("a position placed on the model isn't saved in an unknown frame")
-        } catch {}
+        } catch {
+            // Review 2, Minor 1: refused with the camera screen's own text for this room, once.
+            XCTAssertEqual(error as? HandPlacedFrameError, .alignmentUnreadable)
+            XCTAssertEqual(error.localizedDescription, AppMessage.scanResultMissing.texts.first)
+        }
+        // Review 2, Minor 3: Review in 3D keeps the same reading for the screen.
+        let reviewReading = try await store.readCameraRoomModel(projectID: projectID, roomID: roomID)
+        XCTAssertEqual(reviewReading.alignment, .unreadable)
+        XCTAssertEqual(reviewReading.geometry, try savedModel(), "nothing moved on a failed read")
         try await editor.addSampler(values: SamplerFormValues(samplerID: "FromTheCamera"), transform: try SpatialTransform(translation: realSpot),
                                     surfaceNormal: nil, provenance: provenance(.lidarRaycast), now: date)
         let file = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
@@ -698,5 +714,20 @@ final class ExportInTheScansFrameTests: ExportServiceTestCase {
         // The room's own file is only read.
         let file = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
         XCTAssertEqual(file, annotations)
+    }
+}
+
+/// Review 2, Minor 1: the refusal's text is one app message with a kind, the camera screen's for the same room.
+final class HandPlacedFrameRefusalTests: XCTestCase {
+    func testTheRefusalIsTheCameraScreensMessage() {
+        let refusal = HandPlacedFrameError.alignmentUnreadable
+        XCTAssertEqual(refusal.message, .scanResultMissing)
+        XCTAssertEqual(refusal.message.kind, .mustAct)
+        XCTAssertEqual(refusal.text, ScanRules.alignmentMissingMessage)
+        XCTAssertTrue(refusal.text.hasPrefix("Scan the room again: "))
+        XCTAssertFalse(refusal.text.contains("\u{2014}"))
+        for banned in ["tracking", "frame", "coordinate", "relocalize", "features", "alignment"] {
+            XCTAssertFalse(refusal.text.lowercased().contains(banned), banned)
+        }
     }
 }

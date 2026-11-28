@@ -65,10 +65,10 @@ public extension ProjectStoring {
     /// before the end of a scan wrote that file asks again (`CameraRoomModel.readsAgain`).
     func readCameraRoomModel(projectID: UUID, roomID: UUID) async throws -> CameraRoomModelReading {
         guard let saved = try await loadGeometry(projectID: projectID, roomID: roomID) else {
-            return CameraRoomModelReading(geometry: nil, alignmentWasRead: false)
+            return CameraRoomModelReading(geometry: nil, alignment: .missing)
         }
-        let alignment = await loadScanAlignment(projectID: projectID, roomID: roomID)
-        return CameraRoomModelReading(geometry: CameraRoomModel.inTheScanFrame(saved, alignment: alignment), alignmentWasRead: alignment != nil)
+        let alignment = await readScanAlignment(projectID: projectID, roomID: roomID)
+        return CameraRoomModelReading(geometry: CameraRoomModel.inTheScanFrame(saved, alignment: alignment.document), alignment: alignment)
     }
 }
 
@@ -85,16 +85,30 @@ public enum ScanAlignmentReading: Equatable, Sendable {
     }
 }
 
-/// What `readCameraRoomModel` read: the model in the scan's frame, and whether the room's scan-alignment.json was
-/// there. Without the file the model is the saved one; the end of a scan writes the file a moment after the model.
+/// What `readCameraRoomModel` read: the model in the scan's frame, and how the room's scan-alignment.json was read.
+/// Without the file the model is the saved one; the end of a scan writes the file a moment after the model. Review in
+/// 3D keeps this one reading (review 2, Minor 3): when the file couldn't be read, it places nothing on the model.
 public struct CameraRoomModelReading: Sendable {
     public var geometry: RoomGeometry?
-    public var alignmentWasRead: Bool
+    public var alignment: ScanAlignmentReading
 
-    public init(geometry: RoomGeometry?, alignmentWasRead: Bool) {
+    public var alignmentWasRead: Bool { alignment.document != nil }
+
+    public init(geometry: RoomGeometry?, alignment: ScanAlignmentReading) {
         self.geometry = geometry
-        self.alignmentWasRead = alignmentWasRead
+        self.alignment = alignment
     }
+}
+
+/// Task 133, review 2: why something placed on the room model isn't saved: the room's scan-alignment.json is there but
+/// can't be read, so the frame of what is placed isn't known. Its text is the camera screen's for the same room
+/// (`AppMessage.scanResultMissing`, must act): "Scan the room again: ...".
+public enum HandPlacedFrameError: Error, Equatable, LocalizedError {
+    case alignmentUnreadable
+
+    public var message: AppMessage { .scanResultMissing }
+    public var text: String { ScanRules.alignmentMissingMessage }
+    public var errorDescription: String? { text }
 }
 
 public extension CameraRoomModel {
