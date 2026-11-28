@@ -96,7 +96,9 @@ struct VentAirQuestion: View {
             let layout = stacksTheTiles ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 8))
             layout {
                 VentAirPicture(answer: answer, isChosen: isChosen)
-                    .frame(width: stacksTheTiles ? 120 : nil, height: 64)
+                    .frame(height: 64)
+                    // Its own width beside the words, so the arrows never run into them.
+                    .fixedSize(horizontal: stacksTheTiles, vertical: false)
                 Text(VentAirQuestionText.title(answer))
                     .font(.headline)
                     .multilineTextAlignment(stacksTheTiles ? .leading : .center)
