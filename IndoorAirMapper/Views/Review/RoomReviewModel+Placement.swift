@@ -61,6 +61,11 @@ extension RoomReviewModel {
 
     func beginPlacement(_ goal: ReviewPlacementSession.Goal) {
         guard hasGeometry else { return }
+        // Task 133, review 2: the frame of what would be placed isn't known; the screen says what to do, once.
+        if let placingRefusal {
+            errorMessage = placingRefusal
+            return
+        }
         if !goal.isMove { selection = nil }
         clearOpeningSelection()
         placementForm = nil
@@ -186,6 +191,10 @@ extension RoomReviewModel {
     /// "Place Here": a new annotation opens its form; a move is saved at once, in one save.
     func confirmPlacement() async {
         guard let session = placementSession, session.placement != nil else { return }
+        if let placingRefusal {
+            errorMessage = placingRefusal
+            return
+        }
         switch session.goal {
         case .sampler: placementForm = .sampler
         case .hvac:
