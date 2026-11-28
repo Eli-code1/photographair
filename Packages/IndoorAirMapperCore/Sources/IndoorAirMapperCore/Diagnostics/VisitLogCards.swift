@@ -106,7 +106,7 @@ public enum VisitLogCards {
                     folderCards[index].visits.append(visit)
                     continue
                 }
-                moved[index, default: [:]][Moved(what: "Visits", line: visit.summaryBuild == nil ? "launch line" : "visit score line", build: build), default: 0] += 1
+                moved[index, default: [:]][Moved(what: "Visits", line: visit.summaryBuild != nil ? "visit score line" : visit.walk?.build != nil ? "test walk line" : "launch line", build: build), default: 0] += 1
                 if let target = numbers.firstIndex(of: build) {
                     folderCards[target].visits.append(visit)
                 } else {
