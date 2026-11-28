@@ -366,6 +366,7 @@ final class AnnotateModel {
     /// Task 135, fix round 2 (F4): the spots as the live tops draw them, and the patches left undrawn for a refused spot.
     @ObservationIgnored private var shownSensorSpots: MonitorPlacementSpots?
     @ObservationIgnored private var hiddenSensorPatches: Set<Int> = []
+    @ObservationIgnored private var refusedGreenHold = RefusedGreenHold()
     /// Review m9 of task 104: the top of the CO2 sensor's hint panel in the window's points, measured by the panel, so
     /// the guide's edge arrow stays above it at any text size.
     @ObservationIgnored var co2PanelTopPoints: Float?
@@ -897,6 +898,7 @@ final class AnnotateModel {
         co2Guide?.cancel()
         co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
         hiddenSensorPatches = []
+        refusedGreenHold = RefusedGreenHold()
         showTheLiveTops()
         if let live {
             // Task 122: the marked spot's top too (it was left out, so a room with no green showed no height at all).
@@ -930,7 +932,8 @@ final class AnnotateModel {
     /// back when a reading changes it. Placing there by hand works as before. Run after each redraw and each look.
     private func drawTheRefusedSpotsAway(redrawn: Bool = false) {
         guard let plannedSensorZones, let shownSensorSpots else { return }
-        let refused = co2Guide?.refusedPatches ?? []
+        // Fix round 3 (R3): hidden only once refused for a second; shown again at once.
+        let refused = refusedGreenHold.hidden(refused: co2Guide?.refusedPatches ?? [], now: ProcessInfo.processInfo.systemUptime)
         let changed = refused != hiddenSensorPatches
         guard changed || (redrawn && !refused.isEmpty) else { return }
         hiddenSensorPatches = refused
@@ -972,7 +975,9 @@ final class AnnotateModel {
         var changed = false
         // Task 135: ARKit's planes of the real tops first, so a top found by this look is drawn only on its plane at once.
         // Fix round 1 (I2, m5): the planes are held, so only a real change redraws or logs.
-        if live.planesSeen(frameSource.levelPlanes()) {
+        // Fix round 3 (R2, R5): with the time, so a plane's change lands only once it has lasted; every plane of the
+        // frame, so a held one whose anchor ARKit dropped goes.
+        if live.planesSeen(frameSource.levelPlanes(), at: now) {
             changed = true
             for cut in live.lastPlaneCuts where cut.leftOut != cut.leftOutBefore {
                 AppLog.record("sensor", "co2 sensor green kept to the live plane of its top leftOut=\(cut.leftOut) before=\(cut.leftOutBefore)")
