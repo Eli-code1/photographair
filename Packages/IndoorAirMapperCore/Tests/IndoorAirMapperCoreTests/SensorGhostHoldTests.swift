@@ -132,4 +132,123 @@ final class SensorGhostHoldTests: XCTestCase {
         XCTAssertFalse(SensorGhost.isUnderTheGhost(stood + SIMD3(0.05, 0, 0), normalY: 1, ghost: stood), "5 cm aside")
         XCTAssertFalse(SensorGhost.isUnderTheGhost(stood, normalY: 0.5, ghost: stood), "not level")
     }
+
+    // MARK: - Review 1
+
+    private func aim(_ x: Float, _ y: Float, _ z: Float, patch: Int? = nil, green: Bool = false) -> SensorGhostHold.Look {
+        SensorGhostHold.Look(.atTheAim, aim: SIMD3(x, y, z), patch: patch, onTheTargetsGreen: green)
+    }
+
+    /// I1: a desk at 0.75 m and the bed beside it at 0.72 m are two surfaces, though their heights agree.
+    func testADeskAndTheBedBesideItAtOneHeightAreTwoSurfaces() {
+        let desk = aim(0, floorY + 0.75, 0, patch: 0, green: true)
+        let bed = aim(1, floorY + 0.72, 0)
+        for start in [desk, SensorGhostHold.Look(.atTheSpot)] {
+            var hold = SensorGhostHold()
+            hold.update(start, now: 0)
+            var now: TimeInterval = 0
+            var places: Set<SensorGhost.Place> = []
+            var heldX: Set<Float> = []
+            for index in 1...143 {
+                now += 0.07
+                places.insert(hold.update(index % 2 == 0 ? desk : bed, now: now))
+                if let x = hold.heldAim?.x { heldX.insert(x) }
+            }
+            XCTAssertEqual(places, [start.place], "the desk and the bed take turns for 10 s: it never moves")
+            XCTAssertEqual(hold.moves, 0)
+            XCTAssertTrue(heldX.allSatisfy { $0 == 0 }, "never drawn on the bed")
+            // Then a steady 0.3 s on the bed: one move.
+            for _ in 0..<5 { now += 0.07; hold.update(bed, now: now) }
+            XCTAssertEqual(hold.place, .atTheAim)
+            XCTAssertEqual(hold.heldAim?.x, 1)
+            XCTAssertEqual(hold.moves, 1)
+        }
+    }
+
+    func testACrossSweepingOverOneTableIsFollowedAtOnce() {
+        var hold = SensorGhostHold()
+        hold.update(aim(0, tableY, 0), now: 0)
+        // 3 cm a look across a 2 m counter with no green: the ghost follows every look.
+        for index in 1...60 {
+            hold.update(aim(Float(index) * 0.03, tableY + (index % 2 == 0 ? 0.01 : -0.01), 0), now: Double(index) / 15)
+            XCTAssertTrue(hold.followsTheAim, "look \(index)")
+        }
+        XCTAssertEqual(hold.moves, 0)
+        // Across one patch of green a jump of more than the step is the same surface.
+        hold.update(aim(0, tableY, 0, patch: 2), now: 5)
+        XCTAssertFalse(hold.followsTheAim, "back 1.8 m in one look: another place, it waits")
+        hold.forget()
+        hold.update(aim(0, tableY, 0, patch: 2), now: 6)
+        hold.update(aim(0.6, tableY, 0.1, patch: 2), now: 6.07)
+        XCTAssertTrue(hold.followsTheAim, "on one drawn patch")
+    }
+
+    /// I2: on the bed, then the cross on the target's green flips level, not level, every look: the ghost leaves the bed
+    /// in 0.3 to 0.4 s.
+    func testTheGhostLeavesTheBedWhileTheCrossFlipsOnTheGreen() {
+        var hold = SensorGhostHold()
+        let bed = aim(1, floorY + 0.72, 0)
+        hold.update(bed, now: 0)
+        let green = aim(-1, floorY + 0.97, 0.5, patch: 0, green: true)
+        var now: TimeInterval = 0
+        var leftAt: TimeInterval?
+        for index in 1...20 {
+            now += 0.07
+            hold.update(index % 2 == 1 ? green : SensorGhostHold.Look(.atTheSpot), now: now)
+            if leftAt == nil, hold.heldAim?.x != 1 { leftAt = now }
+        }
+        // Measured from the first look on the green.
+        let left = (leftAt ?? 9) - 0.07
+        XCTAssertGreaterThanOrEqual(left, 0.3 - 1e-6)
+        XCTAssertLessThanOrEqual(left, 0.4 + 1e-6)
+        XCTAssertNotEqual(hold.heldAim?.x, 1)
+    }
+
+    /// I2: two places taking turns that both differ from the held one, and neither on the green: back to the spot once
+    /// the held place hasn't been seen for 0.3 s.
+    func testTheHoldNeverGetsStuckBetweenTwoNewPlaces() {
+        var hold = SensorGhostHold()
+        hold.update(aim(1, floorY + 0.72, 0), now: 0)
+        let desk = aim(-1, floorY + 0.75, 1)
+        var now: TimeInterval = 0
+        var places: [SensorGhost.Place] = []
+        for index in 1...10 {
+            now += 0.07
+            places.append(hold.update(index % 2 == 1 ? desk : SensorGhostHold.Look(.atTheSpot), now: now))
+        }
+        XCTAssertEqual(hold.place, .atTheSpot, "after 0.3 s without the bed")
+        XCTAssertEqual(places.prefix(4), [.atTheAim, .atTheAim, .atTheAim, .atTheAim])
+    }
+
+    func testPlaceHereRefusesAHeldGhostOffTheScreen() {
+        XCTAssertEqual(SensorGhost.placeHereTakes(.atTheAim, followsTheAim: false, heldGhostOnScreen: false), .nothing)
+        XCTAssertEqual(SensorGhost.placeHereTakes(.atTheAim, followsTheAim: false, heldGhostOnScreen: true), .theSurfaceUnderTheGhost)
+        XCTAssertEqual(SensorGhost.placeHereTakes(.atTheAim, followsTheAim: true, heldGhostOnScreen: false), .theAim,
+                       "under the cross it is where the cross is")
+        XCTAssertEqual(SensorGhost.placeHereTakes(.atTheSpot, followsTheAim: false, heldGhostOnScreen: false), .theTopUnderTheSpot)
+    }
+
+    /// Minor 2: a forgotten hold keeps nothing of before; the next look shows at once.
+    func testAForgottenHoldShowsTheNextLookAtOnce() {
+        var hold = SensorGhostHold()
+        hold.update(aim(1, tableY, 0), now: 0)
+        hold.update(SensorGhostHold.Look(.atTheSpot), now: 0.1)
+        hold.forget()
+        XCTAssertEqual(hold.place, SensorGhost.Place.none)
+        XCTAssertNil(hold.heldAim)
+        XCTAssertFalse(hold.followsTheAim)
+        XCTAssertEqual(hold.update(SensorGhostHold.Look(.atTheSpot), now: 0.15), .atTheSpot, "at once, no wait left from before")
+        XCTAssertEqual(hold.moves, 0)
+    }
+
+    /// The open point: the soft bed never held, so the ghost stayed on the spot; the recorder can say where the cross was.
+    func testTheNewestUnheldAimIsKeptForTheRecorder() {
+        var hold = SensorGhostHold()
+        hold.update(SensorGhostHold.Look(.atTheSpot), now: 0)
+        hold.update(aim(1, floorY + 0.72, 0), now: 0.07)
+        XCTAssertEqual(hold.place, .atTheSpot)
+        XCTAssertEqual(hold.newestUnheldAim, SIMD3(1, floorY + 0.72, 0))
+        hold.update(SensorGhostHold.Look(.atTheSpot), now: 0.14)
+        XCTAssertNil(hold.newestUnheldAim)
+    }
 }
