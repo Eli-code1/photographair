@@ -7,6 +7,14 @@ import simd
 public enum CO2GuideMeasureConstants {
     /// The new probes (the green's grid, the chevrons) run at most this often, beside the live tops' own raycasts.
     public static let probeEverySeconds: TimeInterval = 1
+    /// Review 1 of task 127, Minor 7: the green's rays and the chevrons' rays at least this far apart, so one look never
+    /// carries both.
+    public static let probesApartSeconds: TimeInterval = 0.5
+
+    /// A probe is due once a second, and at least `probesApartSeconds` after the other kind.
+    public static func probeIsDue(now: TimeInterval, lastOwn: TimeInterval, lastOther: TimeInterval) -> Bool {
+        now - lastOwn >= probeEverySeconds - 1e-9 && now - lastOther >= probesApartSeconds - 1e-9
+    }
     /// The green is probed only while it is on the screen and this near, seen from above (the LiDAR reads well to
     /// about there).
     public static let greenProbeMeters: Float = 2.5
@@ -141,8 +149,9 @@ public enum GreenSupport {
     public struct Result: Equatable, Sendable {
         public var probed: Int
         public var supported: Int
-        /// For each unsupported point, the distance to the nearest supported one, seen from above; the largest. Nil
-        /// when no point is supported (the whole green hangs off) or nothing was probed.
+        /// For each unsupported point, the distance to the nearest supported one, seen from above; the largest. When
+        /// no point is held (the whole green hangs off), the green's largest grid distance (review 1, Minor 1). Nil when
+        /// nothing was probed.
         public var overhangMeters: Float?
         public var share: Float { probed == 0 ? 0 : Float(supported) / Float(probed) }
     }
@@ -154,9 +163,15 @@ public enum GreenSupport {
         }
         let held = pairs.filter(\.1).map(\.0)
         let loose = pairs.filter { !$0.1 }.map(\.0)
-        let overhang: Float? = held.isEmpty ? nil : loose.map { point in
-            held.map { simd_distance(SIMD2(point.x, point.z), SIMD2($0.x, $0.z)) }.min() ?? 0
-        }.max() ?? 0
+        func flat(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float { simd_distance(SIMD2(a.x, a.z), SIMD2(b.x, b.z)) }
+        let overhang: Float?
+        if pairs.isEmpty {
+            overhang = nil
+        } else if held.isEmpty {
+            overhang = loose.flatMap { a in loose.map { flat(a, $0) } }.max() ?? 0
+        } else {
+            overhang = loose.map { point in held.map { flat(point, $0) }.min() ?? 0 }.max() ?? 0
+        }
         return Result(probed: pairs.count, supported: held.count, overhangMeters: overhang)
     }
 }
@@ -259,7 +274,8 @@ public struct GhostMotion: Equatable, Sendable {
     private var lastAt: TimeInterval?
     private var lastPosition: SIMD3<Float>?
     private var stillFrom: SIMD3<Float>?
-    private var stillSince: TimeInterval = 0
+    /// Review 1, Minor 5: the still stretch's time from capped steps, so a pause in the looks never counts.
+    private var stillSeconds: TimeInterval = 0
 
     public init() {}
 
@@ -285,10 +301,11 @@ public struct GhostMotion: Equatable, Sendable {
             busiestWindowMoves = max(busiestWindowMoves, moveTimes.filter { $0 > now - window - 1e-9 }.count)
         }
         if let from = stillFrom, simd_distance(from, position) <= CO2GuideMeasureConstants.stillMeters + 1e-6 {
-            longestStillSeconds = max(longestStillSeconds, now - stillSince)
+            stillSeconds += step
+            longestStillSeconds = max(longestStillSeconds, stillSeconds)
         } else {
             stillFrom = position
-            stillSince = now
+            stillSeconds = 0
         }
         lastPosition = position
     }
@@ -391,15 +408,26 @@ public struct CO2GuideVisitMeasures: Equatable, Sendable {
         return newestNotesBuild ?? own
     }
 
+    /// Review 1 of task 127, I4 (the controller's decision): which copy the visit ran on. A dev copy is installed from
+    /// the same code right after a build is archived, so it belongs to that build, marked `copy=dev` so the scorer can
+    /// tell it apart from the archive (`copy=release`).
+    public enum Copy: String, Equatable, Sendable { case dev, release }
+
+    public static func copy(bundleBuild: String?) -> Copy {
+        let own = bundleBuild.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        return (own ?? 0) > 1 ? .release : .dev
+    }
+
     /// The visit's summary line, keys in this order where known (units fixed, the scorer compares builds by them:
     /// metres with "m", seconds with "s", shares as plain numbers from 0 to 1):
-    /// `visit score: build=103 found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41
+    /// `visit score: build=103 copy=release found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41
     /// arrowsOnFurniture=0 arrowsPastWalls=0 noWayShown=0.0s light=930`. The green's numbers are the medians of the
     /// once a second probes; the arrows' the worst look.
-    public func visitScoreLine(build: Int?, foundSeconds: TimeInterval?, placingOpenSeconds: TimeInterval?) -> String {
+    public func visitScoreLine(build: Int?, copy: Copy? = nil, foundSeconds: TimeInterval?, placingOpenSeconds: TimeInterval?) -> String {
         let n = CO2GuideMeasureFormat.self
         var fields: [String] = []
         if let build { fields.append("build=\(build)") }
+        if let copy { fields.append("copy=\(copy.rawValue)") }
         if let foundSeconds { fields.append("found=\(n.number(foundSeconds, 1))s") }
         if let placingOpenSeconds { fields.append("placingOpen=\(n.number(placingOpenSeconds, 1))s") }
         if let spotError { fields.append("spotError=\(n.number(spotError.meters, 2))m") }

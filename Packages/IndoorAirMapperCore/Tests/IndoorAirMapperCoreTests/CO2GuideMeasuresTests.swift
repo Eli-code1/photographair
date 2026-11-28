@@ -88,7 +88,8 @@ final class CO2GuideMeasuresTests: XCTestCase {
         XCTAssertEqual(result.overhangMeters ?? 0, 0.1, accuracy: 1e-4, "the front row is a row's step (10 cm) from the middle row")
         let book = GreenSupport.judge(points: points, hits: points.map { $0 + SIMD3(0, 0.05, 0) })
         XCTAssertEqual(book.supported, 0, "5 cm over the green is not its top")
-        XCTAssertNil(book.overhangMeters, "nothing held: the whole green hangs off")
+        XCTAssertEqual(book.overhangMeters ?? 0, simd_length(SIMD2<Float>(0.6, 0.2)), accuracy: 1e-4,
+                       "nothing held: the whole green hangs off, its largest grid distance (review 1, Minor 1)")
         let none = GreenSupport.judge(points: points, hits: Array(repeating: nil, count: points.count))
         XCTAssertEqual(none.share, 0)
         XCTAssertEqual(GreenSupport.judge(points: points, hits: points.map { $0 }).overhangMeters, 0)
@@ -133,6 +134,8 @@ final class CO2GuideMeasuresTests: XCTestCase {
         // A pause in the looks is not time on screen.
         motion.look(at: now + 30, position: spot, moved: false, surfaceY: nil)
         XCTAssertEqual(motion.shownSeconds, 61.0 / 15 + CO2GuideMeasureConstants.longestLookSeconds, accuracy: 0.01)
+        motion.look(at: now + 60, position: spot, moved: false, surfaceY: nil)
+        XCTAssertEqual(motion.longestStillSeconds, 44.0 / 15, accuracy: 0.01, "pauses in the looks are no still time (review 1, Minor 5)")
         XCTAssertTrue(motion.summaryLine.hasPrefix("co2 guide ghost summary shown="), motion.summaryLine)
         XCTAssertTrue(motion.summaryLine.contains(" moves=2 "), motion.summaryLine)
     }
@@ -154,14 +157,15 @@ final class CO2GuideMeasuresTests: XCTestCase {
 
     func testTheArrowsAgainstTheRoomModel() throws {
         let table = try LiveTopsRoom.standing("table", x: 2.2, z: 1.5, width: 0.6, depth: 0.6, height: 0.75)
-        let geometry = try LiveTopsRoom.room([table])
+        let chair = try LiveTopsRoom.standing("chair", x: 1.2, z: 2.0, width: 0.4, depth: 0.4, height: 0.45)
+        let geometry = try LiveTopsRoom.room([table, chair])
         let guide = try XCTUnwrap(SensorSpotGuide(geometry: geometry, target: SIMD3(2.2, floorY + 0.75, 1.5), targetObjectID: table.id))
         let inside = GuideChevronTrail(points: [SIMD3(0.6, floorY, 1.5), SIMD3(1.85, floorY, 1.5)], floorY: floorY)
         let clear = guide.arrowClearance(of: inside.chevrons(fromMeters: 0, toMeters: inside.totalMeters, atSeconds: nil), on: inside)
         XCTAssertEqual(clear.pastWalls, 0)
         XCTAssertGreaterThan(clear.wallMeters ?? 0, 0.3)
-        XCTAssertGreaterThan(clear.furnitureMeters ?? 0, 0)
-        XCTAssertLessThan(clear.furnitureMeters ?? 9, 0.4, "the spot's table ahead counts")
+        XCTAssertEqual(clear.furnitureMeters ?? 0, 0.3, accuracy: 0.01,
+                       "the chair beside the strip, not the spot's own table the route ends at (review 1, Minor 6)")
         // A strip that runs out through the wall at x = 0.
         let out = GuideChevronTrail(points: [SIMD3(1.0, floorY, 1.5), SIMD3(-1.0, floorY, 1.5)], floorY: floorY)
         let past = guide.arrowClearance(of: out.chevrons(fromMeters: 0, toMeters: out.totalMeters, atSeconds: nil), on: out)
@@ -200,8 +204,8 @@ final class CO2GuideMeasuresTests: XCTestCase {
         visit.light(900)
         visit.light(930)
         visit.light(1262)
-        XCTAssertEqual(visit.visitScoreLine(build: 103, foundSeconds: 13.5, placingOpenSeconds: 16.0),
-                       "visit score: build=103 found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41 "
+        XCTAssertEqual(visit.visitScoreLine(build: 103, copy: .release, foundSeconds: 13.5, placingOpenSeconds: 16.0),
+                       "visit score: build=103 copy=release found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41 "
                        + "arrowsOnFurniture=0 arrowsPastWalls=0 noWayShown=0.0s light=930")
         XCTAssertEqual(CO2GuideVisitMeasures().visitScoreLine(build: nil, foundSeconds: nil, placingOpenSeconds: nil),
                        "visit score: ghostMoves=0 noWayShown=0.0s", "only what is known")
@@ -215,9 +219,32 @@ final class CO2GuideMeasuresTests: XCTestCase {
         XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: nil, newestNotesBuild: 102), 102)
         XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "x", newestNotesBuild: nil), nil)
         XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: nil), 1)
+        // Review 1, I4: a dev copy belongs to the build just archived from the same code, marked so the scorer can
+        // tell it apart.
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "103"), .release)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "1"), .dev)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: nil), .dev)
+        XCTAssertEqual(CO2GuideVisitMeasures().visitScoreLine(build: 102, copy: .dev, foundSeconds: nil, placingOpenSeconds: nil),
+                       "visit score: build=102 copy=dev ghostMoves=0 noWayShown=0.0s")
     }
 
     // MARK: - Budget
+
+    /// Review 1, Minor 7: the green's rays and the chevrons' rays never come on the same look.
+    func testTheTwoProbesComeHalfASecondApart() {
+        var green: TimeInterval = -.infinity, chevrons: TimeInterval = -.infinity
+        var times: [(String, TimeInterval)] = []
+        for tick in 0..<60 {
+            let now = Double(tick) / 15
+            if CO2GuideMeasureConstants.probeIsDue(now: now, lastOwn: green, lastOther: chevrons) { green = now; times.append(("green", now)) }
+            if CO2GuideMeasureConstants.probeIsDue(now: now, lastOwn: chevrons, lastOther: green) { chevrons = now; times.append(("chevrons", now)) }
+        }
+        XCTAssertEqual(times.filter { $0.0 == "green" }.count, 4)
+        XCTAssertEqual(times.filter { $0.0 == "chevrons" }.count, 4)
+        for (a, b) in zip(times, times.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(b.1 - a.1, CO2GuideMeasureConstants.probesApartSeconds - 1e-6, "\(a.0) then \(b.0)")
+        }
+    }
 
     func testTheNewProbesRunAtMostOnceASecondAndStayFew() {
         XCTAssertEqual(CO2GuideMeasureConstants.probeEverySeconds, 1)

@@ -903,13 +903,15 @@ final class ARSessionManager {
         comeBackMeasures.decided(decision)
     }
 
-    /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
-    /// Task 127: a position check's estimate at its end, for the recorder only (nothing is moved by it).
-    func positionCheckMeasured(_ estimate: FrameCorrectionEstimate, samplesMiddle: SIMD3<Float>?) {
+    /// Task 127: a position check's estimate at its end, for the recorder only (nothing is moved by it). Review 1,
+    /// Minor 3: kept only while the session still holds the room the check ran in, so it never lands in the next room.
+    func positionCheckMeasured(_ estimate: FrameCorrectionEstimate, samplesMiddle: SIMD3<Float>?, roomID: UUID) {
+        guard activeRoomID == roomID else { return }
         lastPositionCheckMeasured = PositionCheckMeasured(estimate: estimate, samplesMiddle: samplesMiddle,
                                                           number: (lastPositionCheckMeasured?.number ?? 0) + 1)
     }
 
+    /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
     func frameWasLinedUp(_ new: FrameAlignmentRecord) {
         // Review m2: a correction kept earlier in the visit stays the record while it is in force.
         let record = FrameAlignmentRecord.forTheVisit(new, previous: frameAlignment, correctionInForce: correctionInForce)

@@ -338,7 +338,7 @@ struct ScanAlignmentGate {
                 let middle = PositionCheckMeasured.samplesMiddle(endSamples)
                 await MainActor.run {
                     AppLog.record("ar", line)
-                    sessionManager.positionCheckMeasured(estimate, samplesMiddle: middle)
+                    sessionManager.positionCheckMeasured(estimate, samplesMiddle: middle, roomID: roomID)
                 }
             }
             return outcome
