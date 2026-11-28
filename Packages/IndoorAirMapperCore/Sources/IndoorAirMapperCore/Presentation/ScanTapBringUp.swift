@@ -70,11 +70,14 @@ public struct ScanTapOutcome: Equatable, Sendable {
     public var repeatedTaps: Int
     /// The candidate whose outline comes up now, nil for none.
     public var broughtUp: UUID?
+    /// Task 136: the tap this outcome is for (after a picture search, the newest tap on the spot searched).
+    public var tap: ScanTap?
 
-    public init(taps: [ScanTap], repeatedTaps: Int, broughtUp: UUID?) {
+    public init(taps: [ScanTap], repeatedTaps: Int, broughtUp: UUID?, tap: ScanTap? = nil) {
         self.taps = taps
         self.repeatedTaps = repeatedTaps
         self.broughtUp = broughtUp
+        self.tap = tap
     }
 }
 
@@ -84,19 +87,48 @@ public enum ScanTapBringUpRule {
         let recent = earlier.filter { tap.time - $0.time <= ScanTapBringUpConstants.withinSeconds && $0.time <= tap.time }
         let repeated = recent.filter { onOneSpot($0, tap) }.count + 1
         if repeated >= ScanTapBringUpConstants.tapsNeeded, let id = candidate(at: tap, among: options) {
-            return ScanTapOutcome(taps: [], repeatedTaps: repeated, broughtUp: id)
+            return ScanTapOutcome(taps: [], repeatedTaps: repeated, broughtUp: id, tap: tap)
         }
         let kept = Array((recent + [tap]).suffix(ScanTapBringUpConstants.maximumKept))
-        return ScanTapOutcome(taps: kept, repeatedTaps: repeated, broughtUp: nil)
+        return ScanTapOutcome(taps: kept, repeatedTaps: repeated, broughtUp: nil, tap: tap)
     }
 
-    /// Two taps are on one spot when they land near each other in the room; without a place in the room for both,
-    /// when they are near each other on the screen.
+    /// Two taps are on one spot when they land near each other in the room, so a turn of the iPad between them doesn't
+    /// matter, or when they are near each other on the screen. Task 136: a finger that stayed put is on one spot
+    /// wherever the two raycasts landed: at the edge of a vent one can hit the wall behind it and the next the vent's own
+    /// surface, a meter apart, and the taps never counted together.
     static func onOneSpot(_ a: ScanTap, _ b: ScanTap) -> Bool {
+        if simd_distance(a.screenPoint, b.screenPoint) <= ScanTapBringUpConstants.nearOnScreenPoints { return true }
         if let pa = a.roomPoint, let pb = b.roomPoint, isFinite(pa), isFinite(pb) {
             return simd_distance(pa, pb) <= ScanTapBringUpConstants.nearInRoomMeters
         }
-        return simd_distance(a.screenPoint, b.screenPoint) <= ScanTapBringUpConstants.nearOnScreenPoints
+        return false
+    }
+
+    /// Task 136: a search of the camera picture under `searched` (`ScanTapPictureSearch`) has put what it found among
+    /// the candidates, and `options` are the hidden ones the camera shows now. `taps` are the taps kept since (the
+    /// newest outcome's). When the taps on that spot within `withinSeconds` of `now` are enough, the newest of them
+    /// brings up the candidate under its finger now, as `after` would have. Nil when there is nothing to decide: the
+    /// taps started over (something came up meanwhile) or went stale.
+    public static func afterPictureSearch(of searched: ScanTap, taps: [ScanTap], now: TimeInterval, options: [ScanTapOption]) -> ScanTapOutcome? {
+        let recent = taps.filter { now - $0.time <= ScanTapBringUpConstants.withinSeconds && $0.time <= now }
+        let onSpot = recent.filter { onOneSpot($0, searched) || $0 == searched }
+        guard let newest = onSpot.max(by: { $0.time < $1.time }) else { return nil }
+        let repeated = recent.filter { onOneSpot($0, newest) }.count
+        if repeated >= ScanTapBringUpConstants.tapsNeeded, let id = candidate(at: newest, among: options) {
+            return ScanTapOutcome(taps: [], repeatedTaps: repeated, broughtUp: id, tap: newest)
+        }
+        return ScanTapOutcome(taps: recent, repeatedTaps: repeated, broughtUp: nil, tap: newest)
+    }
+
+    /// Task 136, for the recorder: the candidate whose outline is nearest the tap on the screen, and how far, in points
+    /// (0 when it holds the tap).
+    public static func nearest(to point: SIMD2<Float>, among options: [ScanTapOption]) -> (id: UUID, points: Float)? {
+        options.compactMap { option -> (id: UUID, points: Float)? in
+            guard option.screenCorners.count == 4 else { return nil }
+            let holds = VentHighlightPlanner.contains(option.screenCorners, point)
+            return (option.candidateID, holds ? 0 : distance(from: point, to: option.screenCorners))
+        }.min { $0.points < $1.points }
     }
 
     /// The hidden candidate under the tap: its outline holds the tap or lies within `reachPoints` of it on the screen,
@@ -152,14 +184,17 @@ public enum ScanTapBringUpRule {
     }
 
     /// The flight recorder's line when taps brought up a candidate, with what was found.
-    public static func recorderLine(_ candidate: HVACCandidate, taps: Int) -> String {
+    /// Task 136: `foundByPictureSearch` when the search of the picture under the finger found it.
+    public static func recorderLine(_ candidate: HVACCandidate, taps: Int, foundByPictureSearch: Bool = false) -> String {
         let confidence = candidate.detectorConfidence.map { String(format: "%.2f", $0) } ?? "none"
         return "vent tap brought up a candidate candidate=\(candidate.id.uuidString) taps=\(taps) source=\(candidate.source.rawValue) "
             + "status=\(candidate.status.rawValue) sightings=\(candidate.observationCount) seenByDetector=\(candidate.seenByDetector) "
             + "detectorConfidence=\(confidence) size=\(String(format: "%.2fx%.2f", candidate.widthMeters, candidate.heightMeters))"
+            + (foundByPictureSearch ? " foundBy=pictureSearch" : "")
     }
 
-    /// The flight recorder's line when repeated taps found nothing to bring up, once per spot.
+    /// The flight recorder's line when repeated taps found nothing to bring up. Task 136: the start of
+    /// `ScanTapNothingThere.line`, which says what was near and what the picture search did.
     public static func nothingThereLine(taps: Int) -> String {
         "vent taps found no candidate there taps=\(taps)"
     }
