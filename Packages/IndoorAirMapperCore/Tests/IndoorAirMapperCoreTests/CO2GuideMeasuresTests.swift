@@ -46,6 +46,17 @@ final class CO2GuideMeasuresTests: XCTestCase {
         XCTAssertNil(SpotErrorAtTheSpot.at(spot, estimate: .cannotTell(.samplesDoNotAgree), samplesMiddle: SIMD3(1, 0, 1)))
     }
 
+    func testTheChecksMiddleIsTheMiddleOfItsWallSamplesFromTheDepth() {
+        let samples = [
+            ScanAlignmentSample(position: SIMD3(0, 1, 0), normal: SIMD3(1, 0, 0)),
+            ScanAlignmentSample(position: SIMD3(2, 1, 0), normal: SIMD3(-1, 0, 0)),
+            ScanAlignmentSample(position: SIMD3(9, 0, 9), normal: SIMD3(0, 1, 0)),
+            ScanAlignmentSample(position: SIMD3(9, 1, 9), normal: SIMD3(1, 0, 0), source: .anchor),
+        ]
+        XCTAssertEqual(PositionCheckMeasured.samplesMiddle(samples), SIMD3(1, 1, 0), "the floor and an anchor sample left out")
+        XCTAssertNil(PositionCheckMeasured.samplesMiddle([samples[2]]))
+    }
+
     // MARK: - 4b
 
     func testTheGridCoversTheDrawnGreenAtItsLevel() throws {

@@ -586,6 +586,8 @@ final class AnnotateModel {
         spokenLineTask = nil
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
+        // Task 127 (A2, 4f): the visit's summary lines, before the room's session ends.
+        co2Guide?.recordTheVisit(frameSource.comeBackMeasures)
         co2Guide?.cancel()
         liveTops = nil
         automaticCheck?.cancel()
@@ -774,6 +776,27 @@ final class AnnotateModel {
         }
         co2Guide.panelTopPoints = co2PanelTopPoints
         co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
+        measureTheCO2Visit(co2Guide, camera: camera, now: now)
+    }
+
+    /// Task 127 (A2): the recorder's visit measures. The new probes straight down (the green's grid of 9, up to 8
+    /// chevrons) run at most once a second each, beside the live tops' own raycasts, which stay as they are. Only
+    /// looks: nothing found here is stored.
+    private func measureTheCO2Visit(_ co2Guide: CO2GuideModel, camera: ViewCamera, now: TimeInterval) {
+        func down(_ origins: [SIMD3<Float>]) -> [RaycastHit?] {
+            origins.map { origin in
+                if case .success(let hit) = raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) { return hit }
+                return nil
+            }
+        }
+        co2Guide.positionChecked(frameSource.lastPositionCheckMeasured)
+        co2Guide.noteLight(frameSource.lightLumens, now: now)
+        if let origins = co2Guide.wantsGreenProbe(now: now, camera: camera) {
+            co2Guide.greenProbed(down(origins), planes: frameSource.levelPlanes())
+        }
+        if let origins = co2Guide.wantsChevronProbe(now: now) {
+            co2Guide.chevronsProbed(down(origins))
+        }
     }
 
     /// Task 104: "Another Spot".

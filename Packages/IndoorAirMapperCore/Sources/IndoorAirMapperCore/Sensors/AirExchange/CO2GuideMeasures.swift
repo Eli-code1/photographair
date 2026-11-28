@@ -432,3 +432,25 @@ enum CO2GuideMeasureFormat {
         String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value.isFinite ? value : 0)
     }
 }
+
+/// Task 127 (4a): what a position check measured at its end, kept by the session manager for the recorder's error
+/// at the spot. `number` goes up with each check, so a visit takes each one once.
+public struct PositionCheckMeasured: Equatable, Sendable {
+    public var estimate: FrameCorrectionEstimate
+    /// The middle of the check's wall samples from the depth (where the estimate measures its shift).
+    public var samplesMiddle: SIMD3<Float>?
+    public var number: Int
+
+    public init(estimate: FrameCorrectionEstimate, samplesMiddle: SIMD3<Float>?, number: Int) {
+        self.estimate = estimate
+        self.samplesMiddle = samplesMiddle
+        self.number = number
+    }
+
+    /// The middle of the depth samples on walls, as `FrameCorrectionEstimator` takes it. Nil without one.
+    public static func samplesMiddle(_ samples: [ScanAlignmentSample]) -> SIMD3<Float>? {
+        let walls = samples.filter { $0.source == .depth && $0.isOnVerticalSurface == true }.map(\.position).filter(SpatialMath.isFinite)
+        guard !walls.isEmpty else { return nil }
+        return walls.reduce(SIMD3<Float>(repeating: 0), +) / Float(walls.count)
+    }
+}

@@ -77,6 +77,9 @@ final class ARSessionManager {
     let correctsComeBacks = FrameCorrectionFeature.isEnabledForComeBacks(arguments: ProcessInfo.processInfo.arguments, isDebugBuild: AppBuild.isDebug)
     /// Task 110 (the review's success measures): what this come back measured.
     @ObservationIgnored private(set) var comeBackMeasures = ComeBackMeasures()
+    /// Task 127 (A2, 4a): what the newest position check of this room's visit measured at its end, for the recorder's
+    /// error at the spot. Nil until one ended; gone with the room.
+    @ObservationIgnored private(set) var lastPositionCheckMeasured: PositionCheckMeasured?
     /// Task 118 (the flow audit's M2): how the frame was lined up by the last check that passed, kept with every position
     /// taken with the camera (`AnnotationProvenance.frameAlignment`). Nil before a check passed in this visit.
     @ObservationIgnored private(set) var frameAlignment: FrameAlignmentRecord?
@@ -901,6 +904,12 @@ final class ARSessionManager {
     }
 
     /// Task 118 (the flow audit's M2): a check passed; this is how the frame is lined up for what is placed from now on.
+    /// Task 127: a position check's estimate at its end, for the recorder only (nothing is moved by it).
+    func positionCheckMeasured(_ estimate: FrameCorrectionEstimate, samplesMiddle: SIMD3<Float>?) {
+        lastPositionCheckMeasured = PositionCheckMeasured(estimate: estimate, samplesMiddle: samplesMiddle,
+                                                          number: (lastPositionCheckMeasured?.number ?? 0) + 1)
+    }
+
     func frameWasLinedUp(_ new: FrameAlignmentRecord) {
         // Review m2: a correction kept earlier in the visit stays the record while it is in force.
         let record = FrameAlignmentRecord.forTheVisit(new, previous: frameAlignment, correctionInForce: correctionInForce)
@@ -1425,6 +1434,7 @@ final class ARSessionManager {
         updateCameraView(at: .roomEnds)
         removeFrameMarker()
         activeRoomID = nil
+        lastPositionCheckMeasured = nil
         endComeBack()
         beginVisit(keptWorldMap: nil)
         placementBlockMessage = nil
