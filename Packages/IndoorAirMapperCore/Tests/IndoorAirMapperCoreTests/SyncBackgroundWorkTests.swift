@@ -202,6 +202,26 @@ final class SyncHandoffTests: XCTestCase {
 
     /// The request of a background upload: the PUT of the ordinary path, the key in its header,
     /// `If-None-Match: *`, and no token (a PUT needs none).
+    /// Task 138 (store audit, lab upload and pass 18): a project deleted on the iPad cancels the uploads the system still
+    /// holds for it, and only those: another project's, and the device's own files, go on.
+    func testADeletedProjectCancelsOnlyItsOwnBackgroundUploads() {
+        let deleted = UUID()
+        let other = UUID()
+        let paths = [
+            SyncManifest.roomFolder(deviceID: "D", projectID: deleted, roomID: UUID()) + "/room.usdz",
+            SyncManifest.projectFolder(deviceID: "D", projectID: deleted) + "/project.json",
+            SyncManifest.roomFolder(deviceID: "D", projectID: other, roomID: UUID()) + "/room.usdz",
+            "devices/D/logs/flight-1.log",
+        ]
+        XCTAssertEqual(paths.filter { SyncHandoff.belongs($0, toProject: deleted) }, Array(paths.prefix(2)))
+        XCTAssertEqual(paths.filter { SyncHandoff.belongs($0, toProject: other) }, [paths[2]])
+        XCTAssertFalse(SyncHandoff.belongs(paths[3], toProject: deleted))
+        // A project id that only starts the same never matches.
+        let prefix = SyncManifest.projectFolder(deviceID: "D", projectID: deleted) + "0/room.usdz"
+        XCTAssertFalse(SyncHandoff.belongs(prefix, toProject: deleted))
+        XCTAssertFalse(SyncHandoff.belongs(nil, toProject: deleted), "a task with no description is left alone")
+    }
+
     func testTheBackgroundRequestIsTheOrdinaryPut() {
         let client = LabKeyClient(apiKey: "test-key-not-real", configuration: .ephemeral)
         let request = client.putRequest(to: "devices/D/a.usdz")
