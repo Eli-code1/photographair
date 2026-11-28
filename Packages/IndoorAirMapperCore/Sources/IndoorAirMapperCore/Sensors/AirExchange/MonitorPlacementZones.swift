@@ -188,7 +188,10 @@ public struct MonitorPlacementZones: Equatable, Sendable {
     /// the reading, with no stated height: a room without a floor judges no height. Over the one marked spot of a
     /// room where no top passes (task b91), it says so, whatever the check gives there. A point that passes off the
     /// drawn green and off the marked spot gets no verdict (review S5 of task 104).
-    public func aim(at point: SIMD3<Float>?) -> MonitorAim? {
+    /// Task 135, fix round 1 (m6): `refusedPatches` are the patches whose spot the guide refuses (no room for the
+    /// whole sensor, or a top too low or too high): their green judges as off the green, with no verdict, so the
+    /// marker never says "Good spot" where the guide won't lead.
+    public func aim(at point: SIMD3<Float>?, refusedPatches: Set<Int> = []) -> MonitorAim? {
         guard let point, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return nil }
         let check = MonitorPlacementCheck.check(position: CodableVector3(point), statedHeightMeters: nil, geometry: geometry, vents: vents)
         let first: MonitorPlacementCheck.Advice?
@@ -212,7 +215,9 @@ public struct MonitorPlacementZones: Equatable, Sendable {
             // verdict, so the marker and the green never disagree. A room with nothing drawn judges as before.
             // Task 108: green waiting for its live top counts too, so nothing gets a check mark before it shows.
             if spots.hasGreen, spots.fallback?.contains(point) != true,
-               !spots.patches.contains(where: { $0.rectangles.contains { $0.contains(point) } }) { return nil }
+               !spots.patches.indices.contains(where: { !refusedPatches.contains($0) && spots.patches[$0].rectangles.contains { $0.contains(point) } }) {
+                return nil
+            }
             return MonitorAim(look: .good, check: check, nearestZoneID: nil,
                               symbol: SensorSpotText.goodSymbol, line: SensorSpotText.good)
         }

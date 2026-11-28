@@ -218,6 +218,20 @@ public struct LevelPlane: Equatable, Sendable {
         return min(width / 2 - abs(simd_dot(offset, x)), depth / 2 - abs(simd_dot(offset, z)))
     }
 
+    /// Fix round 1 of task 135: its four corners, seen from above, at its height.
+    public var corners: [SIMD3<Float>] {
+        let x = MonitorPlacementTarget.level(alongX)
+        let z = SIMD3<Float>(-x.z, 0, x.x)
+        return [(-1, -1), (-1, 1), (1, -1), (1, 1)].map { a, b in center + Float(a) * width / 2 * x + Float(b) * depth / 2 * z }
+    }
+
+    /// Fix round 1 of task 135 (I2): `other` lies within this rectangle, its edges no more than `slackMeters` past this
+    /// one's and its height within `slackMeters`.
+    public func covers(_ other: LevelPlane, slackMeters: Float) -> Bool {
+        abs(other.center.y - center.y) <= slackMeters + 1e-5
+            && other.corners.allSatisfy { inside(SIMD2($0.x, $0.z)) >= -slackMeters - 1e-5 }
+    }
+
     /// Over the plane's rectangle, seen from above.
     public func holds(_ point: SIMD3<Float>) -> Bool {
         let x = MonitorPlacementTarget.level(alongX)

@@ -277,6 +277,21 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     /// Task 135: a plane belongs to a level of the top when its height lies this close to the level's (the LiDAR's
     /// readings of one top wander this much, `sameLevelMeters`).
     public static var planeLevelMeters: Float { sameLevelMeters }
+    /// Task 135, fix round 1 (I2): ARKit keeps refining a plane's edges by a centimetre or two (the owner's Tester shelf,
+    /// settled: 0.86 x 0.38 m, then 0.41, then 0.38 within seconds). A top keeps the planes it has seen since its
+    /// readings started; a new plane counts only where it reaches more than this past them, so a wobble never
+    /// redraws the green, judges the spots again or moves the spot. Planes only grow until the readings start again.
+    public static let planeHoldMeters: Float = 0.02
+    /// Task 135, fix round 1: at most this many held planes per top (the smallest goes first).
+    public static let keptPlanes = 12
+
+    /// Task 135, fix round 1 (m5): for the recorder, a top whose drawn green a change of the planes changed, and how
+    /// many of its green's points the planes leave out before and after.
+    public struct PlaneCut: Equatable, Sendable {
+        public var objectID: UUID
+        public var leftOutBefore: Int
+        public var leftOut: Int
+    }
 
     private struct Reading: Equatable, Sendable {
         var place: SIMD2<Float>
@@ -355,7 +370,8 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var lastBoxLookAt: TimeInterval = -.infinity
         /// Task 135: every point of this top's green (its patches' points), to tell what a plane leaves out.
         var greenPoints: [SIMD3<Float>] = []
-        /// Task 135: ARKit's level planes over this top's green now, near its box top (`planesSeen`).
+        /// Task 135: ARKit's level planes over this top's green, near its box top, held since the readings started
+        /// (fix round 1, I2: `holdPlanes`).
         var planes: [LevelPlane] = []
 
         static func == (lhs: Top, rhs: Top) -> Bool {
@@ -381,29 +397,70 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// Task 135: ARKit has a plane of this level, and `place` lies less than `planeEdgeMarginMeters` in from the
         /// edge of every such plane: no real top is known there, so that part isn't drawn. A plane says so only when it
         /// agrees with the readings: its height is the level's (`planeLevelMeters`) and the planes of the level hold
-        /// every place the probes read the level at (`columnMeters` slack), so a plane still growing over a top the
-        /// looks have read farther along cuts nothing, and neither does a shelf's plane at another height.
+        /// every place the probes read the level at (fix round 1, m2: inside them, no slack), so a plane still
+        /// growing over a top the looks have read farther along cuts nothing, and neither does a shelf's plane at
+        /// another height. Fix round 1 (I1, as review S4 of task 116 for the parts seen through): only where the camera
+        /// has looked, that is once the probe point nearest to `place` had its look since the readings started, so a
+        /// young plane over the part the person has looked at never takes the green of the rest away.
         func liesOffItsPlanes(_ place: SIMD2<Float>, level: Level) -> Bool {
+            guard !planes.isEmpty, let nearest = nearestProbePoint(to: place), pointLooks[nearest] >= 1 else { return false }
             let own = planes.filter { abs($0.center.y - level.y) <= MonitorSpotLiveTops.planeLevelMeters + 1e-6 }
             guard !own.isEmpty else { return false }
             let read = level.whereRead
-            guard !read.isEmpty, read.allSatisfy({ readPlace in own.contains { $0.inside(readPlace) >= -MonitorSpotLiveTops.columnMeters - 1e-5 } })
-            else { return false }
+            guard !read.isEmpty, read.allSatisfy({ readPlace in own.contains { $0.inside(readPlace) >= -1e-5 } }) else { return false }
             return !own.contains { $0.inside(place) >= MonitorSpotLiveTops.planeEdgeMarginMeters - 1e-4 }
+        }
+
+        /// Fix round 1 (I1): the probe point nearest to `place`, seen from above.
+        func nearestProbePoint(to place: SIMD2<Float>) -> Int? {
+            probePoints.indices.min { simd_distance(SIMD2(probePoints[$0].x, probePoints[$0].z), place)
+                < simd_distance(SIMD2(probePoints[$1].x, probePoints[$1].z), place) }
+        }
+
+        /// Task 135: the part of this found top's green at `point` is left out by its planes.
+        private func isOffItsPlanes(_ point: SIMD3<Float>) -> Bool {
+            let place = SIMD2(point.x, point.z)
+            return nearestLevel(to: place).map { liesOffItsPlanes(place, level: $0) } ?? false
         }
 
         /// Task 135: the parts of this found top's green its planes leave out (`liesOffItsPlanes`).
         var partsOffItsPlanes: Int {
             guard case .found = state, !planes.isEmpty else { return 0 }
-            return greenPoints.filter { point in
-                let place = SIMD2(point.x, point.z)
-                return nearestLevel(to: place).map { liesOffItsPlanes(place, level: $0) } ?? false
-            }.count
+            return greenPoints.filter(isOffItsPlanes).count
+        }
+
+        /// Fix round 1 (m5): any part left out, stopping at the first.
+        var hasPartsOffItsPlanes: Bool {
+            guard case .found = state, !planes.isEmpty else { return false }
+            return greenPoints.contains(where: isOffItsPlanes)
+        }
+
+        /// Fix round 1 (I1): a part whose nearest probe point is `point` is left out by its planes (after that point's
+        /// first look).
+        func hasPartsOffItsPlanes(near point: Int) -> Bool {
+            guard case .found = state, !planes.isEmpty else { return false }
+            return greenPoints.contains { nearestProbePoint(to: SIMD2($0.x, $0.z)) == point && isOffItsPlanes($0) }
         }
 
         /// Task 135: which parts of the green are drawn, for telling whether a change of the planes redraws it.
         var drawnParts: [Bool] {
             greenPoints.map { point in height(at: SIMD2(point.x, point.z)).map { !$0.refused } ?? false }
+        }
+
+        /// Fix round 1 (I2): the planes seen now join the held ones. A plane that every held one covers within
+        /// `planeHoldMeters` adds nothing; held ones a new plane covers go. True when the held planes changed.
+        mutating func holdPlanes(_ seen: [LevelPlane]) -> Bool {
+            var changed = false
+            for plane in seen where !planes.contains(where: { $0.covers(plane, slackMeters: MonitorSpotLiveTops.planeHoldMeters) }) {
+                planes.removeAll { plane.covers($0, slackMeters: MonitorSpotLiveTops.planeHoldMeters / 4) }
+                planes.append(plane)
+                changed = true
+            }
+            if planes.count > MonitorSpotLiveTops.keptPlanes {
+                planes.sort { $0.width * $0.depth > $1.width * $1.depth }
+                planes.removeLast(planes.count - MonitorSpotLiveTops.keptPlanes)
+            }
+            return changed
         }
 
         /// Review S-new-1 and fourth round m-C: the level read nearest to `place`, but a higher level only when its
@@ -455,7 +512,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         var drawsLevelsApart: Bool {
             if case .onTheBox = state { return false }
             let all = levels + stale
-            return all.count > 1 || all.contains { $0.refusal != nil } || !seenThrough.isEmpty || partsOffItsPlanes > 0
+            return all.count > 1 || all.contains { $0.refusal != nil } || !seenThrough.isEmpty || hasPartsOffItsPlanes
         }
 
         /// Seen from above, the point lies over this top's green, and no farther than `searchMeters` above or below
@@ -594,33 +651,33 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         }
     }
 
-    /// Task 135: ARKit's horizontal planes now (in the scan's numbers, as every reading), every look. Each top keeps
-    /// the ones over its green within `searchMeters` of its box top; a found top's green is then drawn only on the
-    /// plane of its level (`Top.liesOffItsPlanes`), from the moment the top is found. Returns true when what is drawn
-    /// changes.
+    /// Task 135: ARKit's horizontal planes now (in the scan's numbers, as every reading), every look. Each top holds
+    /// the ones over its green within `searchMeters` of its box top (fix round 1, I2: `Top.holdPlanes`, so a look with
+    /// no planes or a plane a little smaller changes nothing); a found top's green is then drawn only on the plane of
+    /// its level where the camera has looked (`Top.liesOffItsPlanes`). Returns true when what is drawn changes; the
+    /// tops it changed are in `lastPlaneCuts`.
     @discardableResult
     public mutating func planesSeen(_ planes: [LevelPlane]) -> Bool {
-        var changed = false
+        lastPlaneCuts = []
         for index in tops.indices {
             var top = tops[index]
             let own = planes.filter { plane in
                 SpatialMath.isFinite(plane.center) && plane.width.isFinite && plane.depth.isFinite
                     && abs(plane.center.y - top.scanTopY) <= Self.searchMeters + 1e-5 && top.greenPoints.contains(where: plane.holds)
             }
-            guard own != top.planes else { continue }
-            var drawsDifferently = false
-            if case .found = top.state {
-                let before = top.drawnParts
-                top.planes = own
-                drawsDifferently = top.drawnParts != before
-            } else {
-                top.planes = own
-            }
-            changed = changed || drawsDifferently
+            guard !own.isEmpty else { continue }
+            let before = top
+            guard top.holdPlanes(own) else { continue }
             tops[index] = top
+            // Fix round 1 (m5): only a found top's drawing depends on its planes.
+            guard case .found = top.state, before.drawnParts != top.drawnParts else { continue }
+            lastPlaneCuts.append(PlaneCut(objectID: top.objectID, leftOutBefore: before.partsOffItsPlanes, leftOut: top.partsOffItsPlanes))
         }
-        return changed
+        return !lastPlaneCuts.isEmpty
     }
+
+    /// Fix round 1 (m5): the tops whose drawing the last `planesSeen` changed, for the recorder.
+    public private(set) var lastPlaneCuts: [PlaneCut] = []
 
     /// Task 135, for the recorder: how many points of the green of `objectID` its planes leave out now.
     public func partsOffItsPlanes(of objectID: UUID) -> Int {
@@ -780,6 +837,12 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
             tops[index] = top
         }
         changed = probeLooked(probe, inView: inView, at: now) || changed
+        // Fix round 1 (I1): a point's first look lets its planes leave the parts round it out.
+        if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), let point = probe.pointIndex,
+           tops[index].pointLooks.indices.contains(point), tops[index].pointLooks[point] == 1,
+           tops[index].hasPartsOffItsPlanes(near: point) {
+            changed = true
+        }
         // Third round m-5: the recorder says how far the person was when the glass rule put a top on its box too.
         if let index = tops.firstIndex(where: { $0.objectID == probe.objectID }), case .onTheBox = tops[index].state,
            stateBefore != tops[index].state {

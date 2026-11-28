@@ -40,6 +40,16 @@ final class GuideTask135Tests: XCTestCase {
         return false
     }
 
+    /// Fix round 1 (I1): a plane takes green away only where the camera has looked, so after the top is found the
+    /// looks go on for `seconds` (ten a second, every point in view) before the green is judged.
+    private func lookOn(_ live: inout MonitorSpotLiveTops, surfaces: [LiveTopsRoom.Surface], planes: [LevelPlane], seconds: TimeInterval) {
+        let camera = SIMD3<Float>(1.5, floorY + 1.35, 0.95)
+        for step in 0..<Int((seconds * 10).rounded()) {
+            live.planesSeen(planes)
+            LiveTopsRoom.look(&live, from: camera, at: surfaces, start: 100 + Double(step) * 0.1, seconds: 0.1, castsStraightDown: false)
+        }
+    }
+
     private func corners(of rectangle: MonitorPlacementPatch.Rectangle) -> [SIMD3<Float>] {
         let m = rectangle.transform.simdMatrix
         return [(-1, -1), (-1, 1), (1, -1), (1, 1)].map { a, b in
@@ -50,13 +60,15 @@ final class GuideTask135Tests: XCTestCase {
 
     // MARK: - The green and the spot on the real top at the first update
 
-    func testAShelfBoxLongerThanTheRealShelfDrawsGreenAndTheSpotOnlyOnThePlaneTheMomentTheTopIsFound() throws {
+    func testAShelfBoxLongerThanTheRealShelfDrawsGreenAndTheSpotOnlyOnThePlaneWithinASecondOfFindingTheTop() throws {
         let (shelf, geometry, spots) = try shelfRoom()
         // The plane covers the box's right half only (its middle 0.45 m right of the box's), so the scan's best spot,
         // in the middle of the box, lies past the real end.
         let (surface, plane) = realTop(offset: 0.45)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         XCTAssertTrue(lookUntilFound(&live, shelf: shelf, surfaces: [surface], planes: [plane]), "the real top is found")
+        // Fix round 1 (I1): within a second, once every point in view had its look (it was 12 s on the iPad).
+        lookOn(&live, surfaces: [surface], planes: [plane], seconds: 1)
         let shown = live.shown(spots)
         let green = shown.patches.filter { $0.objectID == shelf.id }.flatMap(\.rectangles)
         XCTAssertFalse(green.isEmpty, "the green is drawn on the real top")
@@ -84,11 +96,12 @@ final class GuideTask135Tests: XCTestCase {
         let (surface, plane) = realTop(offset: 0.13)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         XCTAssertTrue(lookUntilFound(&live, shelf: shelf, surfaces: [surface], planes: [plane]))
+        lookOn(&live, surfaces: [surface], planes: [plane], seconds: 1)
         let shown = live.shown(spots)
         let green = shown.patches.filter { $0.objectID == shelf.id }.flatMap(\.rectangles)
         XCTAssertFalse(green.isEmpty)
         let compared = try XCTUnwrap(GreenAgainstThePlane.compare(green, planes: [plane]))
-        XCTAssertEqual(compared.insideShare, 1, accuracy: 1e-5, "inside=1.00 from the first update, not 0.82 for 12 s")
+        XCTAssertEqual(compared.insideShare, 1, accuracy: 1e-5, "inside=1.00 within a second, not 0.82 for 12 s")
         let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first { $0.objectID == shelf.id })
         let footing = try XCTUnwrap(MonitorPlacementTarget.footing(of: target, in: shown))
         XCTAssertTrue(SensorGhost.corners(at: footing, alongX: target.alongX).allSatisfy(plane.holds))
@@ -100,6 +113,7 @@ final class GuideTask135Tests: XCTestCase {
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         // Found with no plane yet: the green lies on the whole box, as before.
         XCTAssertTrue(lookUntilFound(&live, shelf: shelf, surfaces: [surface], planes: []))
+        lookOn(&live, surfaces: [surface], planes: [], seconds: 1)
         XCTAssertTrue(live.planesSeen([plane]), "the plane leaves part of the green out: redrawn")
         XCTAssertFalse(live.planesSeen([plane]), "the same plane again: nothing to redraw")
         XCTAssertGreaterThan(live.partsOffItsPlanes(of: shelf.id), 0, "for the recorder")
@@ -118,20 +132,24 @@ final class GuideTask135Tests: XCTestCase {
         let (_, small) = realTop(offset: 0.3, width: 0.3, depth: 0.3)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         XCTAssertTrue(lookUntilFound(&live, shelf: shelf, surfaces: [surface], planes: [small]))
-        var noPlane = live
-        noPlane.planesSeen([])
-        XCTAssertEqual(live.shown(spots), noPlane.shown(spots), "drawn as with no plane")
-        XCTAssertEqual(live.partsOffItsPlanes(of: shelf.id), 0)
+        lookOn(&live, surfaces: [surface], planes: [small], seconds: 1)
+        XCTAssertEqual(live.partsOffItsPlanes(of: shelf.id), 0, "drawn as with no plane")
     }
 
     func testAPlaneAtAnotherHeightCutsNothing() throws {
-        // A shelf 10 cm under the top (inside the unit) has its own plane; it says nothing about the top's ends.
+        // Fix round 1 (m4): a shelf 6 cm under the top (inside the unit) has its own plane, over the real top's right
+        // half only and holding every place the top was read at (the readings rule alone wouldn't stop it).
         let (shelf, geometry, spots) = try shelfRoom()
-        let (surface, _) = realTop(offset: 0, width: 1.0)
-        let (_, lower) = realTop(offset: 0.4, dy: -0.1)
+        let (surface, _) = realTop(offset: 0.45)
+        let (_, lower) = realTop(offset: 0.45, dy: -0.06)
         var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
         XCTAssertTrue(lookUntilFound(&live, shelf: shelf, surfaces: [surface], planes: [lower]))
+        lookOn(&live, surfaces: [surface], planes: [lower], seconds: 1)
         XCTAssertEqual(live.partsOffItsPlanes(of: shelf.id), 0)
+        var level = live
+        let (_, same) = realTop(offset: 0.45)
+        level.planesSeen([same])
+        XCTAssertGreaterThan(level.partsOffItsPlanes(of: shelf.id), 0, "the same plane at the top's own height does cut")
     }
 
     // MARK: - The spot follows the footing at once, however short the move
@@ -215,5 +233,156 @@ final class GuideTask135Tests: XCTestCase {
         XCTAssertEqual(result.over, 1, "one ray met something 6 cm over the green (a thing on the top, a hand)")
         XCTAssertEqual(result.missed, 1, "one ray met nothing")
         XCTAssertEqual(GreenSupport.heightsLine(points: points, hits: hits), "+0.01,+0.06,none,-0.70")
+    }
+
+    // MARK: - Fix round 1
+
+    private func longTable() throws -> (RoomObject, RoomGeometry, MonitorPlacementSpots) {
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 2.0, depth: 0.8, height: 0.75)
+        let geometry = try LiveTopsRoom.room([table])
+        return (table, geometry, MonitorPlacementSpots.find(geometry: geometry, vents: []))
+    }
+
+    private func tablePlane(fromX: Float, toX: Float, y: Float, depth: Float = 0.8) -> LevelPlane {
+        LevelPlane(center: SIMD3((fromX + toX) / 2, y, 1.5), alongX: SIMD3(1, 0, 0), width: toX - fromX, depth: depth, kind: "table")
+    }
+
+    /// I1 (the review's probe A): a 2 m table, the person at its near end. The first readings and ARKit's young plane
+    /// cover only the near 0.8 m. Nothing takes the far green away, so the spot stays where the scan put it.
+    func testAYoungPlaneOverTheNearEndOfALongTableKeepsTheFarGreenAndTheSpot() throws {
+        let (table, geometry, spots) = try longTable()
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let y = floorY + 0.75
+        for (i, (x, z)) in [(Float(0.70), Float(1.50)), (0.90, 1.30), (1.10, 1.65)].enumerated() {
+            live.read(SIMD3(x, y, z), normal: LiveTopsRoom.up, from: .probe, at: Double(i) * 0.1)
+        }
+        guard case .found = live.state(of: table.id) else { return XCTFail("found") }
+        live.planesSeen([tablePlane(fromX: 0.5, toX: 1.3, y: y)])
+        let far = live.shown(spots).patches.flatMap(\.points).map(\.x).max() ?? 0
+        XCTAssertGreaterThan(far, 1.9, "the far end's green stays")
+        let target = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        XCTAssertNil(MonitorPlacementTarget.followedSpot(of: target, in: live.shown(spots)), "the scan's spot stays")
+    }
+
+    /// I1: probes looked only at the near end (the far end out of view): the far green stays.
+    func testOnlyGreenWhoseProbePointWasLookedAtIsCutByThePlane() throws {
+        let (table, geometry, spots) = try longTable()
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let y = floorY + 0.75
+        let near = tablePlane(fromX: 0.5, toX: 1.3, y: y)
+        let surface = LiveTopsRoom.Surface(y: y, x: 0.5...2.5, z: 1.1...1.9)
+        let camera = SIMD3<Float>(0.6, y + 0.6, 0.8)
+        let nearEnd: (SIMD3<Float>) -> Bool = { $0.x < 1.3 }
+        for step in 0..<30 {
+            live.planesSeen([near])
+            LiveTopsRoom.look(&live, from: camera, at: [surface], start: Double(step) * 0.1, seconds: 0.1, inView: nearEnd, castsStraightDown: false)
+        }
+        guard case .found = live.state(of: table.id) else { return XCTFail("found on the near end") }
+        let far = live.shown(spots).patches.filter { $0.objectID == table.id }.flatMap(\.points).map(\.x).max() ?? 0
+        XCTAssertGreaterThan(far, 1.9, "green the camera hasn't looked at stays")
+    }
+
+    /// I1: a spot moved by a cut goes back to the scan's most room spot once the green under that spot is back.
+    func testASpotMovedByACutGoesBackToTheScansSpotWhenItsGreenReturns() throws {
+        let counter = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 2.0, depth: 0.6, height: 0.9)
+        let spots = MonitorPlacementSpots.find(geometry: try LiveTopsRoom.room([counter]), vents: [])
+        let planned = try XCTUnwrap(MonitorPlacementTarget.targets(of: spots).first)
+        var patches = spots.patches
+        let kept = MonitorPlacementPatch.Inset(transform: try LiveTopsRoom.transform(planned.position.x + 0.55, planned.position.y, 1.5),
+                                               halfSize: SIMD2(0.5, 0.25))
+        patches[0] = patches[0].cut(at: kept)
+        patches[0].points = patches[0].points.filter { point in patches[0].rectangles.contains { $0.contains(point) } }
+        let cut = MonitorPlacementSpots(patches: patches, fallback: nil)
+        let away = try XCTUnwrap(MonitorPlacementTarget.followedSpot(of: planned, planned: planned, in: cut))
+        var moved = planned
+        moved.position = away
+        XCTAssertNil(MonitorPlacementTarget.followedSpot(of: moved, planned: planned, in: cut), "it stays while the cut stands")
+        let back = try XCTUnwrap(MonitorPlacementTarget.followedSpot(of: moved, planned: planned, in: spots), "the green is back")
+        XCTAssertEqual(simd_distance(SIMD2(back.x, back.z), SIMD2(planned.position.x, planned.position.z)), 0, accuracy: 1e-5)
+        var targeting = CO2GuideTargeting(targets: [planned])
+        targeting.moveSpot(to: away)
+        XCTAssertEqual(targeting.plannedTarget?.position, planned.position, "the scan's spot is kept")
+    }
+
+    /// I2 (the review's probe B): ARKit's plane edge wobbling 1 cm each way redraws the green at most once.
+    func testAPlaneEdgeWobblingACentimetreRedrawsAtMostOnce() throws {
+        let (table, geometry, spots) = try longTable()
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let y = floorY + 0.75
+        let surface = LiveTopsRoom.Surface(y: y, x: 0.5...2.5, z: 1.1...1.9)
+        for step in 0..<40 {
+            LiveTopsRoom.look(&live, from: SIMD3(1.5, y + 0.6, 0.8), at: [surface], start: Double(step) * 0.1, seconds: 0.1, castsStraightDown: false)
+        }
+        guard case .found = live.state(of: table.id) else { return XCTFail("found") }
+        var redraws = 0
+        for step in 0..<10 {
+            let half: Float = step % 2 == 0 ? 0.92 : 0.93
+            if live.planesSeen([tablePlane(fromX: 1.5 - half, toX: 1.5 + half, y: y)]) { redraws += 1 }
+        }
+        XCTAssertLessThanOrEqual(redraws, 1)
+        XCTAssertFalse(live.planesSeen([]), "a look with no planes keeps the last ones")
+        XCTAssertFalse(live.planesSeen([tablePlane(fromX: 0.6, toX: 2.4, y: y + 0.004, depth: 0.79)]), "nor does a plane a little smaller")
+    }
+
+    /// m2: a reading 4 cm outside ARKit's plane says the plane is short there: it cuts nothing.
+    func testAPlaneThatMissesAReadingCutsNothing() throws {
+        let (table, geometry, spots) = try longTable()
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let y = floorY + 0.75
+        let surface = LiveTopsRoom.Surface(y: y, x: 0.5...2.5, z: 1.1...1.9)
+        for step in 0..<40 {
+            LiveTopsRoom.look(&live, from: SIMD3(1.5, y + 0.6, 0.8), at: [surface], start: Double(step) * 0.1, seconds: 0.1, castsStraightDown: false)
+        }
+        guard case .found = live.state(of: table.id) else { return XCTFail("found") }
+        live.read(SIMD3(2.44, y, 1.5), normal: LiveTopsRoom.up, from: .probe, at: 5)
+        live.planesSeen([tablePlane(fromX: 0.5, toX: 2.4, y: y)])
+        XCTAssertEqual(live.partsOffItsPlanes(of: table.id), 0)
+    }
+
+    /// m1 (the review's probe C): Another Spot still reaches an allowed spot 30 cm from a refused one.
+    func testAnotherSpotReachesAnAllowedSpotNextToARefusedOne() {
+        func spot(_ x: Float, _ patch: Int) -> MonitorPlacementTarget {
+            MonitorPlacementTarget(position: SIMD3(x, 0.8, 0), alongX: SIMD3(1, 0, 0), objectID: UUID(), patchIndex: patch,
+                                   roomMeters: 0.1, areaSquareMeters: 0.2, isBest: patch == 0)
+        }
+        let targets = [spot(0, 0), spot(2, 1), spot(2.3, 2)]
+        var targeting = CO2GuideTargeting(targets: targets)
+        XCTAssertNil(targeting.leaveARefusedSpot({ $0.objectID == targets[1].objectID }, person: nil, now: 0))
+        XCTAssertTrue(targeting.canGoToAnotherSpot)
+        XCTAssertTrue(targeting.anotherSpot(person: nil, now: 1))
+        XCTAssertEqual(targeting.index, 2)
+    }
+
+    /// m3: a spot given up for no room stays refused until its green changes, so the aim can't take it back.
+    func testASpotGivenUpForNoRoomStaysRefusedUntilItsGreenChanges() {
+        let targets = twoSpots()
+        var targeting = CO2GuideTargeting(targets: targets)
+        let green = [MonitorPlacementPatch.Rectangle(transform: .identity, width: 0.2, depth: 0.08)]
+        targeting.giveUp(0, green: green)
+        XCTAssertEqual(targeting.leaveARefusedSpot({ _ in false }, person: nil, now: 0), .liveTopRefused)
+        let person = SIMD3<Float>(0.3, 1.4, -0.6)
+        var now: TimeInterval = 0.1
+        var reasons: [CO2GuideTargeting.Reason] = []
+        while now < 2.1 {
+            if let reason = targeting.update(person: person, aim: .green, aimedPatch: 0, now: now) { reasons.append(reason) }
+            if let reason = targeting.leaveARefusedSpot({ _ in false }, person: person, now: now, greenOf: { $0 == 0 ? green : [] }) {
+                reasons.append(reason)
+            }
+            now += 1.0 / 15
+        }
+        XCTAssertEqual(reasons, [], "no 4 s flip loop")
+        XCTAssertEqual(targeting.index, 1)
+        // The green under it changed (a new reading): judged again, and allowed.
+        XCTAssertNil(targeting.leaveARefusedSpot({ _ in false }, person: person, now: 3, greenOf: { _ in [] }))
+        XCTAssertFalse(targeting.refused.contains(0))
+    }
+
+    /// m6: the aim marker gives no "Good spot" over the green of a spot the guide refuses.
+    func testTheAimOverARefusedSpotsGreenIsNotAGoodSpot() throws {
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let zones = MonitorPlacementZones(geometry: try LiveTopsRoom.room([table]), vents: [])
+        let point = try XCTUnwrap(zones.spots.patches.first?.points.first)
+        XCTAssertEqual(zones.aim(at: point)?.look, .good)
+        XCTAssertNil(zones.aim(at: point, refusedPatches: [0]), "no verdict, as off the green")
     }
 }

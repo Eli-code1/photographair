@@ -172,6 +172,19 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
         return footing
     }
 
+    /// Task 135, fix round 1 (I1): as `followedSpot(of:in:)`, and back to the scan's own spot (`planned`, the most
+    /// room choice of task 132) as soon as the whole sensor fits there again, so a spot moved by a cut that is later
+    /// undone (a plane grew, a part was read again) returns to it.
+    public static func followedSpot(of target: MonitorPlacementTarget, planned: MonitorPlacementTarget?, in shown: MonitorPlacementSpots) -> SIMD3<Float>? {
+        if let planned, planned.patchIndex == target.patchIndex,
+           simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(planned.position.x, planned.position.z)) > footingMovesSpotMeters,
+           let back = footing(of: planned, in: shown),
+           simd_distance(SIMD2(back.x, back.z), SIMD2(planned.position.x, planned.position.z)) <= 1e-5 {
+            return back
+        }
+        return followedSpot(of: target, in: shown)
+    }
+
     public static func footingMovesTheRoute(from spot: SIMD3<Float>, to footing: SIMD3<Float>) -> Bool {
         simd_distance(SIMD2(spot.x, spot.z), SIMD2(footing.x, footing.z)) > footingMovesRouteMeters
     }
