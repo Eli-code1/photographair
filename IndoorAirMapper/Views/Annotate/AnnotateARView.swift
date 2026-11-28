@@ -89,6 +89,8 @@ struct AnnotateARView: UIViewRepresentable {
         private var lastLabelUpdate: TimeInterval = 0
         /// Watches whether the view really shows the camera, for the flight recorder.
         private var livenessTask: Task<Void, Never>?
+        /// Task 137: quicker readings of the picture while it is still black, for the spinner only.
+        private var loadingTask: Task<Void, Never>?
         private var renderedUpdates = 0
         /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
         private var pictureWatch = CameraPictureWatch()
@@ -156,8 +158,33 @@ struct AnnotateARView: UIViewRepresentable {
             // by the app from the start.
             pictureWatch = CameraPictureWatch(knownBlack: model.sessionManager.cameraViewIsKnownBlack(arView))
             showPictureTheWatchAsksFor()
+            model.cameraPictureLoading.opened()
+            startLoadingReadings()
             startLivenessRecording()
             watchAgainWhenActive()
+        }
+
+        /// Task 137: while the picture doesn't show, it is read every 0.2 s (`CameraPictureLoading`), so the spinner
+        /// goes soon after the picture comes. Only RealityKit's picture is read; the own picture says it drew a frame
+        /// itself. Nothing is recorded: the watch's ticks do that. Ends once the picture shows.
+        private func startLoadingReadings() {
+            guard loadingTask == nil else { return }
+            loadingTask = Task { [weak self] in
+                defer { self?.loadingTask = nil }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(CameraPictureLoading.secondsBetweenReadings))
+                    guard let self, !Task.isCancelled, let arView = self.arView else { return }
+                    let sign = self.model.cameraPictureLoading
+                    if self.pictureSwitch.isDrawing {
+                        sign.update()
+                    } else {
+                        let brightness = CameraPictureReading.mean(await CameraPictureReading.snapshotGrid(of: arView))
+                        guard !Task.isCancelled else { return }
+                        sign.readView(brightness: brightness)
+                    }
+                    if !sign.wantsReadings { return }
+                }
+            }
         }
 
         /// A picture that was fine can turn black later in the same opening, after the iPad was
@@ -222,6 +249,15 @@ struct AnnotateARView: UIViewRepresentable {
                         "camera view tick=\(tick) drawn=\(updates) brightness=\(text) picture=\(self.pictureSwitch.recordName)\(seen) "
                             + "inWindow=\(window) size=\(size) sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
+                    // Task 137: the spinner reads the same picture the user sees, and its quick readings start again
+                    // when a picture that showed turns black.
+                    let sign = self.model.cameraPictureLoading
+                    if self.pictureSwitch.isDrawing {
+                        sign.readSeen(brightness: seenBrightness, cameraIsLive: manager.isCameraLive)
+                    } else {
+                        sign.readView(brightness: brightness)
+                    }
+                    if sign.wantsReadings { self.startLoadingReadings() }
                     // While the app draws its own picture over a fine one (-ownPictureAlways, or the
                     // self test ownPicture forcing it), the snapshot of the view does not show
                     // RealityKit's picture, so it must not challenge the fine verdict.
@@ -261,6 +297,10 @@ struct AnnotateARView: UIViewRepresentable {
             if restoringTheView { pictureSwitch.remove() }
             livenessTask?.cancel()
             livenessTask = nil
+            loadingTask?.cancel()
+            loadingTask = nil
+            // The view is the next screen's already when it isn't restored, and so is the spinner's answer.
+            if restoringTheView { model.cameraPictureLoading.closed() }
             if let activeObserver {
                 NotificationCenter.default.removeObserver(activeObserver)
             }
@@ -481,7 +521,10 @@ struct AnnotateARView: UIViewRepresentable {
         private func sceneDidUpdate() {
             if pictureSwitch.isDrawing, let arView, let frame = model.sessionManager.currentFrameWhileRunning,
                let orientation = arView.window?.windowScene?.interfaceOrientation {
+                let drawnBefore = pictureSwitch.lastDrawnFrameTime
                 pictureSwitch.draw(frame, orientation: orientation, viewSize: arView.bounds.size)
+                // Task 137: a new frame of the camera, not the last one drawn again.
+                if pictureSwitch.lastDrawnFrameTime != drawnBefore { model.cameraPictureLoading.ownPictureDrew() }
             }
             // Outlines follow the vent as the iPad moves, so their camera is set every frame,
             // but only while something drawn follows it: each new camera redraws what reads it
