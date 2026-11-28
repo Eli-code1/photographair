@@ -25,12 +25,18 @@ public struct LevelPointsFile: Equatable, Sendable {
     /// only every n-th point was kept, since the points then lie farther apart than the grid.
     public var gridMeters: Float?
     public var points: [SIMD3<Float>]
+    /// Task 142: the level parts of the floor and the ceiling (`RoomLevelParts`), for the vent search's room rules, in the
+    /// same numbers as `points`. Written after `points` as `"partsGridMeters"`, `"floorParts"` and `"ceilingParts"` when
+    /// the mesh had any; nil in files written before, which a reader of version 1 still reads as before.
+    public var parts: RoomLevelParts?
 
-    public init(version: Int = LevelPointsFile.currentVersion, savedAt: Date, gridMeters: Float? = nil, points: [SIMD3<Float>]) {
+    public init(version: Int = LevelPointsFile.currentVersion, savedAt: Date, gridMeters: Float? = nil, points: [SIMD3<Float>],
+                parts: RoomLevelParts? = nil) {
         self.version = version
         self.savedAt = savedAt
         self.gridMeters = gridMeters
         self.points = points
+        self.parts = parts
     }
 
     /// The key for `take`: its grid, or nil after only every n-th point was kept (review 3, minor 3): the points then lie
@@ -46,27 +52,47 @@ public struct LevelPointsFile: Equatable, Sendable {
         if let gridMeters, gridMeters.isFinite, gridMeters > 0 {
             text += "\"gridMeters\":" + Self.millimeters(gridMeters) + ","
         }
-        text += "\"points\":["
-        text.reserveCapacity(text.utf8.count + points.count * 22 + 2)
+        text += "\"points\":"
+        let partCount = (parts?.floorPoints.count ?? 0) + (parts?.ceilingPoints.count ?? 0)
+        text.reserveCapacity(text.utf8.count + (points.count + partCount) * 22 + 80)
+        Self.append(points, to: &text)
+        if let parts, !parts.isEmpty, parts.gridMeters.isFinite, parts.gridMeters > 0 {
+            text += ",\"partsGridMeters\":" + Self.millimeters(parts.gridMeters) + ",\"floorParts\":"
+            Self.append(parts.floorPoints, to: &text)
+            text += ",\"ceilingParts\":"
+            Self.append(parts.ceilingPoints, to: &text)
+        }
+        text += "}"
+        return Data(text.utf8)
+    }
+
+    private static func append(_ points: [SIMD3<Float>], to text: inout String) {
+        text += "["
         for (index, point) in points.enumerated() {
             if index > 0 { text += "," }
-            text += "[" + Self.millimeters(point.x) + "," + Self.millimeters(point.y) + "," + Self.millimeters(point.z) + "]"
+            text += "[" + millimeters(point.x) + "," + millimeters(point.y) + "," + millimeters(point.z) + "]"
         }
-        text += "]}"
-        return Data(text.utf8)
+        text += "]"
     }
 
     /// Reads a file of any version; a reader that needs version 1 checks `version`. Throws for anything that is not
     /// a list of three numbers per point.
     public static func decode(from data: Data) throws -> LevelPointsFile {
         let stored = try JSONCoding.decoder().decode(Stored.self, from: data)
-        let points = try stored.points.map { numbers -> SIMD3<Float> in
-            guard numbers.count == 3, numbers.allSatisfy(\.isFinite) else {
-                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a point is not three numbers"))
+        func read(_ list: [[Double]]) throws -> [SIMD3<Float>] {
+            try list.map { numbers -> SIMD3<Float> in
+                guard numbers.count == 3, numbers.allSatisfy(\.isFinite) else {
+                    throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a point is not three numbers"))
+                }
+                return SIMD3(Float(numbers[0]), Float(numbers[1]), Float(numbers[2]))
             }
-            return SIMD3(Float(numbers[0]), Float(numbers[1]), Float(numbers[2]))
         }
-        return LevelPointsFile(version: stored.version, savedAt: stored.savedAt, gridMeters: stored.gridMeters.map(Float.init), points: points)
+        var parts: RoomLevelParts?
+        if let grid = stored.partsGridMeters, grid.isFinite, grid > 0 {
+            parts = RoomLevelParts(gridMeters: Float(grid), floorPoints: try read(stored.floorParts ?? []), ceilingPoints: try read(stored.ceilingParts ?? []))
+        }
+        return LevelPointsFile(version: stored.version, savedAt: stored.savedAt, gridMeters: stored.gridMeters.map(Float.init),
+                               points: try read(stored.points), parts: parts)
     }
 
     private struct Stored: Decodable {
@@ -74,6 +100,9 @@ public struct LevelPointsFile: Equatable, Sendable {
         var savedAt: Date
         var gridMeters: Double?
         var points: [[Double]]
+        var partsGridMeters: Double?
+        var floorParts: [[Double]]?
+        var ceilingParts: [[Double]]?
     }
 
     /// Meters with at most three decimals and no trailing zeros: 1.235, -0.45, 2, 0.
@@ -357,7 +386,9 @@ public enum LevelPointsSaving {
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: nil) {
             return skip(reason)
         }
-        let data = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points).encoded()
+        // Task 142: the level parts of the floor and the ceiling ride along, for the vent search's room rules.
+        let parts = RoomLevelParts.take(from: meshes, room: room)
+        let data = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points, parts: parts).encoded()
         let saved = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.points.count
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: saved) {
             return skip(reason, count: take.points.count, saved: saved)

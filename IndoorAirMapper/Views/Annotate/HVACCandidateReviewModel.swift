@@ -79,6 +79,9 @@ final class HVACCandidateReviewModel {
     // MARK: - End Task 19 additions
 
     @ObservationIgnored private var spatialContext = RoomSpatialContext()
+    /// Task 142: the level parts of the floor and the ceiling the mesh measured (level-points.json, the scan's numbers,
+    /// as the candidates and the model moved into the scan's frame are), for the room rules. Nil without a file.
+    @ObservationIgnored private var levels: RoomLevelParts?
     /// Task 33: the fixed table plus what was learned from the user's answers.
     @ObservationIgnored private var scorer = HVACCandidateScorer()
     /// Task 33: the scan the room's positions belong to. Rejections of another scan are not compared.
@@ -134,6 +137,7 @@ final class HVACCandidateReviewModel {
             geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
+            levels = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.parts
             // The same model for the doors and windows, so the room shown with the candidates is in one frame (their
             // names go by their order around the room, which the move keeps).
             openings = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: geometry, annotations: annotations)
@@ -411,7 +415,7 @@ final class HVACCandidateReviewModel {
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         // Task 89: Apple's rectangle search alone offers nothing; what the vent model saw and what was tapped are listed.
         HVACCandidateListBuilder.build(
-            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs, broughtBack: broughtBackIDs), context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
+            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs, broughtBack: broughtBackIDs), context: spatialContext, annotations: annotations, geometry: geometry, levels: levels, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates,
             marked: markedIDs
         ).keepingRejectedInPlace(rejectedInPlace)
