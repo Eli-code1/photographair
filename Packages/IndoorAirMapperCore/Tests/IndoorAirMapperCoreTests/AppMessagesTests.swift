@@ -246,6 +246,9 @@ final class AppMessagesTests: XCTestCase {
         .annotateTurnOnLights: .information,
         .annotateFindItsPlaceAgain: .mustAct,
         .co2PlacingHoldOverTheSpot: .information,
+        // Task 131: the test walk of a dev copy, a step to take and two questions; its switch and facts in Diagnostics.
+        .annotateTestWalk: .information,
+        .settingsTestWalk: .information,
     ]
 
     func testEveryMessageHasItsKind() {

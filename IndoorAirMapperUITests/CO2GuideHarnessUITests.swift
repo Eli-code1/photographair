@@ -14,7 +14,9 @@ final class CO2GuideHarnessUITests: XCTestCase {
 
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-co2GuideHarness"] + arguments
+        // Task 131: the Test Walk switch is saved on the simulator, so every test says whether it is on.
+        let walk = arguments.contains("-diagnostics.testWalk") ? [] : ["-diagnostics.testWalk", "NO"]
+        app.launchArguments = ["-co2GuideHarness"] + arguments + walk
         app.launch()
         XCTAssertTrue(element("co2GuideHarness.readout", in: app).waitUntilExists(timeout: 15), "the harness opens")
         return app
@@ -246,5 +248,83 @@ final class CO2GuideHarnessUITests: XCTestCase {
             save("co2guide-119-moving-\(index + 1)")
             app.terminate()
         }
+    }
+
+    // MARK: - Task 131: the test walk of a dev copy
+
+    /// With the Test Walk switch off the camera screen is as it was: no step line, no Mark Corner, no questions.
+    func testWithTheTestWalkSwitchOffThereIsNoWalk() {
+        let app = launch(["-co2GuidePhase", "onGreen", "-diagnostics.testWalk", "NO"])
+        XCTAssertFalse(element("annotate.testWalk", in: app).waitUntilExists(timeout: 2), "no walk card")
+        XCTAssertFalse(element("annotate.testWalk.markCorner", in: app).exists)
+        XCTAssertFalse(readout(app).contains("walk="), readout(app))
+        XCTAssertEqual(element("annotate.place", in: app).label, "Place Here", "the panel as before")
+    }
+
+    /// The step line through the walk: look around while the room is found, follow the arrows, hold still at the spot
+    /// (Mark Corner shows from there on).
+    func testTheTestWalkSaysOneStepAtATime() {
+        let steps: [([String], String, Bool, String)] = [
+            (["-co2GuidePhase", "far", "-co2GuideTestWalkFinding"], "Look at the walls on your left, ahead and on your right, then the floor", false, "co2guide-131-look-around"),
+            (["-co2GuidePhase", "far"], "Follow the arrows", false, "co2guide-131-follow"),
+            (["-co2GuidePhase", "close"], "Hold the iPad still over the green for 5 seconds", true, "co2guide-131-hold-still"),
+        ]
+        for (arguments, line, marks, name) in steps {
+            let app = launch(arguments + ["-diagnostics.testWalk", "YES"])
+            let shown = element("annotate.testWalk.line", in: app)
+            XCTAssertTrue(shown.waitUntilExists(timeout: 5), name)
+            XCTAssertEqual(shown.label, line)
+            XCTAssertEqual(element("annotate.testWalk.markCorner", in: app).exists, marks, name)
+            XCTAssertFalse(element("annotate.testWalk.greenQuestion", in: app).exists, "no questions yet")
+            let card = element("annotate.testWalk", in: app).frame
+            XCTAssertTrue(app.windows.firstMatch.frame.contains(card), "the card is on the screen: \(card)")
+            XCTAssertLessThanOrEqual(card.maxY, element("annotate.place", in: app).frame.minY, "above the panel")
+            XCTAssertLessThan(card.height, 160, "a small card: \(card)")
+            save(name)
+            app.terminate()
+        }
+    }
+
+    /// After the 5 still seconds: Mark Corner twice, then the two questions with their buttons in Title Case; the answers
+    /// and both corners go into the one recorder line (here in the readout), and an answer can be changed.
+    func testTheTestWalkMarksTwoCornersThenAsksTheTwoQuestions() {
+        let app = launch(["-co2GuidePhase", "onGreen", "-diagnostics.testWalk", "YES"])
+        let line = element("annotate.testWalk.line", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertEqual(line.label, "Aim at the near left corner of the top, then tap Mark Corner")
+        let mark = element("annotate.testWalk.markCorner", in: app)
+        XCTAssertEqual(mark.label, "Mark Corner")
+        // Review 1 round: the card stays small with the longer corner line (it once stretched down the screen).
+        XCTAssertLessThan(element("annotate.testWalk", in: app).frame.height, 160, "a small card")
+        save("co2guide-131-corners")
+        mark.tap()
+        XCTAssertTrue(QuickWait.until(timeout: 3) { line.label == "Now aim at the near right corner, then tap Mark Corner" }, line.label)
+        mark.tap()
+        let green = element("annotate.testWalk.greenQuestion", in: app)
+        XCTAssertTrue(green.waitUntilExists(timeout: 3), "the questions")
+        XCTAssertEqual(green.label, "The green was:")
+        XCTAssertEqual(element("annotate.testWalk.sensorQuestion", in: app).label, "The white sensor was:")
+        XCTAssertFalse(element("annotate.testWalk.markCorner", in: app).exists, "two corners are enough")
+        XCTAssertFalse(element("annotate.testWalk.line", in: app).exists, "the questions take the line's place")
+        for (id, title) in [("green.onTheTop", "On the Top"), ("green.partlyOff", "Partly Off"), ("green.off", "Off"),
+                            ("sensor.still", "Still"), ("sensor.jumpy", "Jumpy")] {
+            let button = element("annotate.testWalk.\(id)", in: app)
+            XCTAssertTrue(button.exists, id)
+            XCTAssertEqual(button.label, title)
+            XCTAssertTrue(button.isHittable, id)
+        }
+        XCTAssertTrue(readout(app).contains("green=none sensor=none"), readout(app))
+        XCTAssertLessThan(element("annotate.testWalk", in: app).frame.height, 200, "the questions stay small")
+        save("co2guide-131-questions")
+        element("annotate.testWalk.green.partlyOff", in: app).tap()
+        element("annotate.testWalk.sensor.jumpy", in: app).tap()
+        element("annotate.testWalk.green.onTheTop", in: app).tap()
+        XCTAssertTrue(QuickWait.until(timeout: 3) { self.readout(app).contains("green=onTheTop sensor=jumpy") }, readout(app))
+        XCTAssertTrue(element("annotate.testWalk.green.onTheTop", in: app).isSelected, "the chosen answer shows as chosen")
+        let walk = readout(app)
+        XCTAssertTrue(walk.contains("walk=questions test walk: build="), walk)
+        XCTAssertTrue(walk.contains(" copy=dev room=1A2B3C4D visit=1 step=questions green=onTheTop sensor=jumpy corner1=(-0.470,0.750,-1.710) "
+                                    + "corner2=(0.500,0.750,-1.750) box1=7AB1E131 box2=7AB1E131 cornerToBox1=0.050m cornerToBox2=0.000m"), walk)
+        save("co2guide-131-answered")
     }
 }
