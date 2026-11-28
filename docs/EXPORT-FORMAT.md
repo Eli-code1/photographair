@@ -770,8 +770,9 @@ How the points are taken: every face of the mesh that points up within 10 degree
 a face too small for one gives its own middle, and a face too large to be furniture (a broken one) gives none. The
 band of 0.3 to 1.6 m hangs from the floor the scan's own check measured (the floor found in `scan-alignment.json`, as
 the CO2 guide's floor strip uses it), or from the lowest floor corner of `room-geometry.json` when that check found
-no floor to trust. Points more than 0.5 m outside the room's walls (seen through a door, in the hall) are left out; the
-walls are the model's, so the offset above is used for that test only. A cell keeps one point per surface: two points of
+no floor to trust. Points openly outside the room's walls (most directions from them meet no wall: seen through a door,
+in the hall) and more than 0.5 m from them are left out; a desk between two partitions stays. The walls are the
+model's, so the offset above is used for that test only. A cell keeps one point per surface: two points of
 one cell less than 2 cm apart in height count as one, while a shelf over a desk keeps both. A room with more than
 25,000 points at 2 cm is filled at 3 cm instead (then 4, 5, 6, 8 or 10 cm), and past 10 cm only every second (third,
 and so on) point is kept, so a file never holds more than 25,000 points and stays under 600 kB; the spacing of the
@@ -779,10 +780,14 @@ points shows which grid was used. A typical room with a few square meters of top
 400 kB.
 
 When: right after the scan is saved, and again when the camera screen of the scan closes, if the iPad's place in the
-room was held, its numbers are still the scan's own, and the newer points are at least as many. The numbers count as
-no longer the scan's own once a position check had to confirm the place after the scan (an interruption, the app in
-the background), a floor shift was found, or a correction moved the frame: the mesh can then mix pieces from before
-and after, so the second take is skipped and the first one stays. RoomPlan makes no mesh while it scans, so at the end
+room was held, its numbers are still the scan's own, and the newer points are at least as many. A short moment away
+from the app (the screen locked, Control Center, a system question) makes the iPad check its place again before
+anything is placed. The numbers stay the scan's own when every such check that passed found the floor within 1.5 cm
+of the scan's and the walls within 2 cm and 0.3 degrees, and no correction moved the frame. A check that didn't
+judge the floor or couldn't tell where the walls are, a floor shift, or a correction counts as moved: the mesh could
+then mix pieces from before and after, so the second take is skipped and the first one stays. A screen locked while
+the scan was processed leaves the end of the scan without a file (its place isn't held yet) and the second take
+writes it. RoomPlan makes no mesh while it scans, so at the end
 of the scan the mesh holds only what the camera saw in the seconds after it; the second take, after the person looked
 around on the Room Scanned screen, is the fuller one. A later visit of the room never writes the file. Missing in rooms
 scanned before task 129, and when the iPad had no mesh (an iPad without LiDAR) or saw no level surface. A new scan of
