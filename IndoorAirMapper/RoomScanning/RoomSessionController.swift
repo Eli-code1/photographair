@@ -169,6 +169,9 @@ struct RoomSessionController {
         }
         // Another screen may have begun a scan or a come back of a room while the map was taken.
         guard holdsSession(of: roomID), sessionManager.scanGeneration == generation else { return }
+        // Task 129: the mesh is taken once more while the camera still runs, so the points of level surfaces hold what
+        // the person looked at since the scan. Only the session of the scan writes them (`LevelPointsSaveRule`).
+        LevelPointsRecorder.save(at: .cameraScreenClosed, sessionManager: sessionManager, store: store, projectID: projectID, roomID: roomID)
         handle(event, roomID: roomID)
     }
 
