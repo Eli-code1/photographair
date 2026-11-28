@@ -58,11 +58,11 @@ enum PlacementFactsBuilder {
         let vents = room.vents.map { vent -> PlacementVentFact in
             let offset = point - vent.position
             let distance = simd_length(offset)
-            let angle: Int? = vent.measuredDirection.flatMap { direction in
-                guard distance > 0 else { return nil }
+            // Task 143: the nearest of the vent's chosen throws, both of a vent that blows to two sides.
+            let angle: Int? = distance > 0 ? vent.measuredDirections.map { direction in
                 let cosine = min(max(simd_dot(offset / distance, direction), -1), 1)
                 return Int((Double(acos(cosine)) * 180 / .pi).rounded())
-            }
+            }.min() : nil
             let line = vent.type == .supply
                 ? room.lineFromSupply(vent.position, to: point, supportingObjectID: candidate.supportingObject?.object.id)
                 : nil
