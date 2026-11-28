@@ -276,6 +276,12 @@ struct AnnotateScreen: View {
                 if !model.isFindingRoom {
                     ScanPrivacyLine()
                 }
+                // Task 131: the test walk of a dev copy, with its switch on: the step line, Mark Corner, the questions.
+                if let walk = model.testWalk {
+                    TestWalkCard(walk: walk, canMarkCorner: model.canPlace, onMarkCorner: model.markTestWalkCorner,
+                                 onGreen: { model.answerTestWalk($0) }, onSensor: { model.answerTestWalk($0) })
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.testWalkCardTopPoints = Float($0) }
+                }
                 AnnotateSelectionPanel(model: model)
                 if model.isFindingRoom {
                     // Task 53: nothing to place yet. The camera and the one line are all.

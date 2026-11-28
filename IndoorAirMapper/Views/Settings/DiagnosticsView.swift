@@ -15,6 +15,20 @@ struct DiagnosticsView: View {
     @AppStorage(TypedPositionRepair.storageKey) private var typesPositions = TypedPositionRepair.isOnByDefault
     /// Task b85: read from every room's vent-moves.json when the screen opens.
     @State private var ventMoves = VentMoveCounts.none
+    /// Task 131: the last visit score, vent score and test walk lines of the recorder, read when the section shows.
+    @State private var lastScores = RecorderLastLines.rows([:], testWalk: DiagnosticsView.hasTestWalk)
+    /// Review 1, M5: the test walk's row only where the walk can be, a dev copy.
+    private static var hasTestWalk: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+    #if DEBUG
+    /// Task 131: the test walk of the CO2 sensor's camera screen, on dev copies only.
+    @AppStorage(TestWalkText.storageKey) private var testWalkIsOn = TestWalkText.isOnByDefault
+    #endif
     @State private var isLoadingDemo = false
     @State private var alert: (title: String, message: String)?
 
@@ -81,6 +95,7 @@ struct DiagnosticsView: View {
         .task(id: environment.developerSection.isShown) {
             guard environment.developerSection.isShown else { return }
             ventMoves = await VentMoveRecording.counts(store: environment.projectStore)
+            lastScores = await Self.readLastScores()
         }
         .onDisappear { environment.developerSection.screenClosed() }
     }
@@ -176,7 +191,28 @@ struct DiagnosticsView: View {
                 }
             }
         }
+        // Task 131: the last lines the scorer reads, as facts.
+        Section(TestWalkText.lastScoresSection) {
+            ForEach(lastScores, id: \.label) { row in
+                LabeledContent(row.label) {
+                    Text(row.value)
+                        .font(.footnote.monospaced())
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
+                }
+                .accessibilityIdentifier("diagnostics.lastScore.\(row.label)")
+            }
+        }
         #if DEBUG
+        // Task 131 (B1 of the AR testing plan): the fixed walk of the CO2 sensor's camera screen.
+        Section {
+            Toggle(TestWalkText.switchTitle, isOn: $testWalkIsOn)
+                .accessibilityIdentifier("diagnostics.testWalk")
+        } header: {
+            Text(TestWalkText.switchSection)
+        } footer: {
+            Text(TestWalkText.switchFooter)
+        }
         Section("Development") {
             NavigationLink("Sampler model preview") { SamplerModelPreviewView() }
                 .accessibilityIdentifier("diagnostics.samplerPreviewLink")
@@ -231,6 +267,16 @@ struct DiagnosticsView: View {
         } footer: {
             Text(TypedPositionRepair.switchFooter)
         }
+    }
+
+    /// Read away from the main thread: the recorder's files can hold a few MB each.
+    private static func readLastScores() async -> [RecorderLastLines.Row] {
+        await Task.detached(priority: .utility) {
+            let walk = hasTestWalk
+            guard let directory = try? FlightRecorder.defaultDirectory() else { return RecorderLastLines.rows([:], testWalk: walk) }
+            let found = RecorderLastLines.lastMessages(inRecorderDirectory: directory, prefixes: RecorderLastLines.prefixes(testWalk: walk))
+            return RecorderLastLines.rows(found, testWalk: walk)
+        }.value
     }
 
     private func loadDemo() async {

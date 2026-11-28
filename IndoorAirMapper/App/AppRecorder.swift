@@ -8,8 +8,17 @@ enum AppRecorder {
     /// newest release notes entry's for a dev copy.
     @MainActor static let buildNumber: Int? = CO2GuideVisitMeasures.buildNumber(
         bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String, newestNotesBuild: ReleaseNotesFile.load()?.newest?.build)
-    /// Review 1 of task 127, I4: a dev copy or the archive, for the visit line.
-    @MainActor static let copy: CO2GuideVisitMeasures.Copy = CO2GuideVisitMeasures.copy(bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
+    /// Review 1 of task 127, I4: a dev copy or the archive, for the visit line. Review 2 of task 131, m1: by the build's
+    /// configuration, a Debug build is a dev copy whatever number it is stamped with.
+    @MainActor static let copy: CO2GuideVisitMeasures.Copy = CO2GuideVisitMeasures.copy(isDebugBuild: isDebugBuild)
+
+    private static var isDebugBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
 
     @MainActor
     static func startForThisLaunch(arguments: [String]) {

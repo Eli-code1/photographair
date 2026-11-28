@@ -221,9 +221,10 @@ final class CO2GuideMeasuresTests: XCTestCase {
         XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: nil), 1)
         // Review 1, I4: a dev copy belongs to the build just archived from the same code, marked so the scorer can
         // tell it apart.
-        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "103"), .release)
-        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "1"), .dev)
-        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: nil), .dev)
+        // Review 2 of task 131, m1 (the coordinator's decision): the copy is the build's configuration, so a Debug
+        // device build stamped with a number still says dev, and only a Release build says release.
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(isDebugBuild: true), .dev)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(isDebugBuild: false), .release)
         XCTAssertEqual(CO2GuideVisitMeasures().visitScoreLine(build: 102, copy: .dev, foundSeconds: nil, placingOpenSeconds: nil),
                        "visit score: build=102 copy=dev ghostMoves=0 noWayShown=0.0s")
     }

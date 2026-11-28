@@ -413,9 +413,11 @@ public struct CO2GuideVisitMeasures: Equatable, Sendable {
     /// tell it apart from the archive (`copy=release`).
     public enum Copy: String, Equatable, Sendable { case dev, release }
 
-    public static func copy(bundleBuild: String?) -> Copy {
-        let own = bundleBuild.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        return (own ?? 0) > 1 ? .release : .dev
+    /// Review 2 of task 131, m1 (the coordinator's decision): by the build's configuration, so a Debug build stamped
+    /// with a build number (`Scripts/build-photographair.sh device <n>`) still says dev; only a Release build says
+    /// release.
+    public static func copy(isDebugBuild: Bool) -> Copy {
+        isDebugBuild ? .dev : .release
     }
 
     /// The visit's summary line, keys in this order where known (units fixed, the scorer compares builds by them:
