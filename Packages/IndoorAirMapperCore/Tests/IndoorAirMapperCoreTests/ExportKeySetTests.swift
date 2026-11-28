@@ -789,7 +789,9 @@ final class ExportKeySetTests: ExportServiceTestCase {
     static let notWritten: [String: Set<String>] = [
         // Review of task 98: the steady clock mark stays on the iPad. A stretch (`DateInterval`) is written as its start
         // and its duration.
-        "co2-sessions.json": ["CO2Session.startClock", "DateInterval.end"],
+        // Task 132, review 4: the distance to the nearest seat with toilets included is for the spot choice only and isn't
+        // saved, so the fresh air estimate and the export read the same seat fields as before.
+        "co2-sessions.json": ["CO2Session.startClock", "DateInterval.end", "MonitorPlacementCheck.nearestSeatMeters"],
         // Task 88: Vision's numbers of candidate pictures stay on the iPad (`ExportHVACAnswers`).
         "hvac-answers.json": ["HVACAnswerFacts.featurePrint"],
         // Position checks after the scan are not stored, so the check of the scan never has these (EXPORT-FORMAT.md).
