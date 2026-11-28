@@ -56,16 +56,35 @@ public enum VentHighlightPlanner {
         }
     }
 
+    /// Where a candidate's outline would show: its four corners, all in front of the camera, and its middle, which must
+    /// lie in the picture. Nil when no outline can be drawn for it from this camera.
+    public static func screenPlace(of candidate: HVACCandidate, camera: ViewCamera) -> (corners: [SIMD2<Float>], center: SIMD2<Float>)? {
+        let corners = VentOutlineMeasurement.corners(of: candidate).compactMap(camera.project)
+        guard corners.count == 4, let center = camera.project(candidate.center.simd),
+              center.x >= 0, center.y >= 0, center.x <= camera.viewportSize.x, center.y <= camera.viewportSize.y
+        else { return nil }
+        return (corners, center)
+    }
+
+    /// Task 130, review 1: true when this camera could draw the candidate's outline (`screenPlace`).
+    public static func isDrawable(_ candidate: HVACCandidate, camera: ViewCamera) -> Bool {
+        screenPlace(of: candidate, camera: camera) != nil
+    }
+
+    /// Task 130, review 1: the scan's outlines show only while the vent search runs for the room being scanned. On a
+    /// Scan Again it starts again only once the new capture has room data; until then the room's memory still holds
+    /// the capture before, whose places mean nothing in the new session.
+    public static func scanOutlinesMayShow(searchIsRunning: Bool, searchRoomID: UUID?, roomID: UUID) -> Bool {
+        searchIsRunning && searchRoomID == roomID
+    }
+
     /// Review of task 115, S2: one in `broughtUp` comes before the others in the distance cut, so it is never left out;
     /// review 2, minor 3: a marked one before it, so a marked one stays drawn and its mark can be taken back.
     public static func highlights(candidates: [HVACCandidate], camera: ViewCamera, marked: [UUID], broughtUp: Set<UUID> = []) -> [VentHighlight] {
         let middle = camera.viewportSize / 2
         let shown: [VentHighlight] = candidates.compactMap { candidate in
-            let corners = VentOutlineMeasurement.corners(of: candidate).compactMap(camera.project)
-            guard corners.count == 4, let center = camera.project(candidate.center.simd),
-                  center.x >= 0, center.y >= 0, center.x <= camera.viewportSize.x, center.y <= camera.viewportSize.y
-            else { return nil }
-            return VentHighlight(candidateID: candidate.id, screenCorners: corners, center: center, isMarked: marked.contains(candidate.id))
+            guard let place = screenPlace(of: candidate, camera: camera) else { return nil }
+            return VentHighlight(candidateID: candidate.id, screenCorners: place.corners, center: place.center, isMarked: marked.contains(candidate.id))
         }
         return Array(shown.sorted { a, b in
             let am = marked.contains(a.candidateID), bm = marked.contains(b.candidateID)
