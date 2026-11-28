@@ -189,8 +189,9 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
     func testARealTopTooHighOrTooLowForASensorIsNeverDrawn() throws {
         // A shelf whose box says 1.2 m (green from the scan) but the real top reads 1.35 m (task 122: the highest top
         // is 1.25 m, was 1.5 m with a 1.45 m box reading 1.6 m); a low table whose box says 0.52 m but reads 0.44 m.
-        let shelf = try standing("shelf", x: 2.5, z: 0.35, width: 0.6, depth: 0.4, height: 1.2)
-        let low = try standing("table", x: 1.2, z: 1.6, width: 0.6, depth: 0.5, height: 0.52)
+        // Task 132, review 3: a toilet is a seat for the sensor, so both stand more than a metre from it.
+        let shelf = try standing("shelf", x: 0.4, z: 1.3, width: 0.6, depth: 0.4, height: 1.2)
+        let low = try standing("table", x: 0.4, z: 1.95, width: 0.6, depth: 0.5, height: 0.52)
         let room = try bathroom(extra: [shelf, low])
         let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: [])
         XCTAssertTrue(spots.patches.contains { $0.objectID == shelf.id }, "the scan's box says green")
@@ -240,8 +241,9 @@ final class MonitorSpotLiveTopsTests: XCTestCase {
     // MARK: - The guide
 
     func testTheGuideLeavesASpotWhoseTopIsRefused() throws {
-        // Task 122: 1.2 m, under the highest top (1.25 m, was 1.5 m with a 1.45 m shelf).
-        let shelf = try standing("shelf", x: 2.5, z: 0.35, width: 0.6, depth: 0.4, height: 1.2)
+        // Task 122: 1.2 m, under the highest top (1.25 m, was 1.5 m with a 1.45 m shelf). Task 132, review 3: more than a
+        // metre from the toilet, a seat for the sensor.
+        let shelf = try standing("shelf", x: 0.4, z: 1.3, width: 0.6, depth: 0.4, height: 1.2)
         let room = try bathroom(extra: [shelf])
         let spots = MonitorPlacementSpots.find(geometry: room.geometry, vents: [])
         let targets = MonitorPlacementTarget.targets(of: spots)

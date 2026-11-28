@@ -502,9 +502,8 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertNil(cancelled.fallback)
     }
 
-    /// Review 3: a floor spot needs room for a person to stand, a circle 50 cm across clear of walls and furniture and on
-    /// the floor. A scan that caught one wall and a 20 cm strip of floor (as the self test's rooms do), and a passage
-    /// 45 cm wide, get no floor spot, so the guide says it can't find a best spot.
+    /// Before review 3: a floor spot needs room for a person to stand. A scan that caught one wall and a 20 cm strip of
+    /// floor (as the self test's rooms do) gets no floor spot, so the guide says it can't find a best spot.
     func testAFloorWithNoRoomToStandGetsNoSpot() throws {
         var flat = simd_float4x4(simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(1, 0, 0)))
         flat.columns.3 = SIMD4<Float>(0.5, 0, 0.1, 1)
@@ -512,14 +511,49 @@ final class MonitorPlacementRoomTests: XCTestCase {
             RoomSurface(kind: .wall, transform: try transform(0.5, 0.15, 0), dimensions: CodableVector3(x: 0.4, y: 0.3, z: 0)),
             RoomSurface(kind: .floor, transform: try SpatialTransform(validating: flat), dimensions: CodableVector3(x: 0.6, y: 0.2, z: 0)),
         ], objects: [], capturedAt: date)
-        XCTAssertNil(MonitorPlacementSpots.find(geometry: strip, vents: []).fallback, "a 20 cm strip of floor")
-        let passage = RoomGeometry(source: .fixture, surfaces: try walls(width: 3, depth: 0.45), objects: [], capturedAt: date)
-        XCTAssertNil(MonitorPlacementSpots.find(geometry: passage, vents: []).fallback, "a passage 45 cm wide")
-        XCTAssertTrue(MonitorPlacementTarget.targets(of: MonitorPlacementSpots.find(geometry: passage, vents: [])).isEmpty)
-        // 60 cm wide is enough.
-        let wider = RoomGeometry(source: .fixture, surfaces: try walls(width: 3, depth: 0.6), objects: [], capturedAt: date)
-        XCTAssertNotNil(MonitorPlacementSpots.find(geometry: wider, vents: []).fallback, "a passage 60 cm wide")
-        XCTAssertEqual(MonitorPlacementRoom.standingRoomMeters, 0.5)
+        let spots = MonitorPlacementSpots.find(geometry: strip, vents: [])
+        XCTAssertNil(spots.fallback, "a 20 cm strip of floor")
+        XCTAssertTrue(MonitorPlacementTarget.targets(of: spots).isEmpty)
+        XCTAssertEqual(MonitorPlacementRoom.standingRoomMeters, 0.4)
+    }
+
+    /// Review 3, I1 (the reviewer's probe P9): small rooms a person stands in every day all get a floor spot, whether
+    /// the scan drew the floor flush with the walls, 4 cm past them or 5 cm short: halls from 50 to 80 cm wide, and
+    /// toilet rooms 80 cm wide with 45 to 55 cm in front of a 40 by 70 cm toilet, and a larger one.
+    func testHallsAndCompactToiletRoomsGetAFloorSpot() throws {
+        for floorOver: Float in [0, 0.04, -0.05] {
+            for width: Float in [0.5, 0.55, 0.6, 0.65, 0.7, 0.8] {
+                var surfaces = try walls(width: 3, depth: width, floorOver: floorOver)
+                surfaces.append(RoomSurface(kind: .door, transform: try transform(0, 1.0, width / 2).rotatedAboutWorldY(radians: .pi / 2),
+                                            dimensions: CodableVector3(x: min(0.4, width - 0.1), y: 2.0, z: 0.05)))
+                let hall = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [], capturedAt: date)
+                XCTAssertNotNil(MonitorPlacementSpots.find(geometry: hall, vents: []).fallback, "a hall \(width) m wide, floor \(floorOver) past")
+            }
+            for (width, front) in [(Float(0.8), Float(0.45)), (0.8, 0.5), (0.8, 0.55), (0.9, 0.6)] {
+                let depth = front + 0.7
+                var surfaces = try walls(width: width, depth: depth, floorOver: floorOver)
+                surfaces.append(RoomSurface(kind: .door, transform: try transform(width / 2, 1.0, 0), dimensions: CodableVector3(x: 0.6, y: 2.0, z: 0.05)))
+                let toilet = try box("toilet", x: width / 2, z: depth - 0.35, width: 0.4, depth: 0.7, height: 0.75)
+                let room = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [toilet], capturedAt: date)
+                let marked = MonitorPlacementSpots.find(geometry: room, vents: []).fallback
+                XCTAssertNotNil(marked, "a toilet room \(width) by \(depth) m, floor \(floorOver) past")
+            }
+        }
+    }
+
+    /// Review 3, m5: a person sits on a toilet, so the placement check keeps the sensor a metre from it as from a chair,
+    /// and the aim's line names it. The sampler guidance's seats are unchanged.
+    func testAToiletIsASeatForTheSensor() throws {
+        let toilet = try box("toilet", x: 2.0, z: 4.15, width: 0.4, depth: 0.7, height: 0.75)
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [toilet], capturedAt: date)
+        let near = MonitorPlacementCheck.check(position: CodableVector3(x: 2.0, y: 0.8, z: 3.3), statedHeightMeters: nil, geometry: geometry, vents: [])
+        XCTAssertEqual(near.verdict, .advice([.fartherFromSeatOrBed]))
+        XCTAssertEqual(near.nearestSeatOrBedMeters ?? 0, 0.5, accuracy: 0.06)
+        XCTAssertTrue(MonitorPlacementCheck.seatCategories.contains("toilet"))
+        XCTAssertFalse(PlacementGeometry.seatCategories.contains("toilet"))
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        XCTAssertEqual(zones.zones.map(\.thing), [.toilet])
+        XCTAssertEqual(SensorSpotText.fartherFrom(.toilet), "A bit farther from the toilet")
     }
 
     /// A closet too small for anyone to stand in by the guide's limits: no spot on its floor at all, so the guide says

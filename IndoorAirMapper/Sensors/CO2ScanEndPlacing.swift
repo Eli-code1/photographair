@@ -39,6 +39,11 @@ enum CO2ScanEndPlacing {
             CO2ScanEndOffer.hasGreenSpot(geometry: geometry, vents: vents)
         }
         let found = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        // Review 3 of task 132, m4: a cancelled search never worked the answer out, so the line says so.
+        guard !Task.isCancelled else {
+            AppLog.record("sensor", "co2 sensor offer after the scan room=\(roomID.uuidString) cancelled after \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - started)) s")
+            return false
+        }
         #if DEBUG
         if let delay = uiTestGreenDelay { try? await Task.sleep(for: .seconds(delay)) }
         #endif

@@ -1064,13 +1064,16 @@ extension SensorSpotGuide {
         floor.label.indices.filter { floor.label[$0] == region }.map { center(SIMD2($0 % columns, $0 / columns)) }
     }
 
-    /// Review 3 of task 132: the region has room for a person to stand: a cell whose middle has `radius` of room from
-    /// the walls and the furniture, with the whole circle on a scanned floor (when the room has floors).
+    /// Task 132 (review 3 of it, I1): the region has room for a person to stand: a cell whose middle has `radius` of
+    /// room from the walls and the furniture, less half a cell so the answer doesn't hang on where the grid falls,
+    /// and whose middle lies on a scanned floor itself, half a cell inside its edge (when the room has floors). The
+    /// floor's edge is no wall: a scan draws it a few cm short or past the walls.
     func hasRoomToStand(inRegion region: Int, of floor: GuideFreeFloor, radius: Float) -> Bool {
-        floor.label.indices.contains { index in
-            guard floor.label[index] == region, wallRoom[index] >= radius - 1e-3, furnitureRoom[index] >= radius - 1e-3 else { return false }
+        let halfCell = SensorSpotGuideConstants.cellMeters / 2
+        return floor.label.indices.contains { index in
+            guard floor.label[index] == region, wallRoom[index] >= radius - halfCell - 1e-3, furnitureRoom[index] >= radius - halfCell - 1e-3 else { return false }
             let middle = center(SIMD2(index % columns, index / columns))
-            return floors.isEmpty || floors.contains { $0.holds(middle, radius: radius) }
+            return floors.isEmpty || floors.contains { $0.holds(middle, inset: halfCell) }
         }
     }
 
@@ -1114,10 +1117,11 @@ extension SensorSpotGuide {
 }
 
 extension SensorSpotGuide.FloorRectangle {
-    /// Task 132: a circle of `radius` round `point` lies on the scanned floor itself (not the cell wider all round).
-    func holds(_ point: SIMD2<Float>, radius: Float) -> Bool {
+    /// Task 132: `point` lies on the scanned floor itself (not the cell wider all round), at least `inset` inside its
+    /// edge.
+    func holds(_ point: SIMD2<Float>, inset: Float) -> Bool {
         let local = inverse * SIMD4<Float>(point.x, y, point.y, 1)
         let inner = half - SIMD2(repeating: SensorSpotGuideConstants.cellMeters)
-        return abs(local.x) <= inner.x - radius + 1e-3 && abs(local.y) <= inner.y - radius + 1e-3
+        return abs(local.x) <= inner.x - inset + 1e-3 && abs(local.y) <= inner.y - inset + 1e-3
     }
 }

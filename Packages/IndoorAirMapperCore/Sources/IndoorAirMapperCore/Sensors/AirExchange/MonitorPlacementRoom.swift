@@ -154,9 +154,9 @@ public enum MonitorPlacementRoom {
     ///
     /// Review 2, N1: the guide's own free floor (`SensorSpotGuide.freeFloor`, review 3: one copy of its rules) is
     /// filled once per room, so a floor point is only offered when free floor of the room's main region lies within
-    /// arm's reach of it. The guide then confirms the pick. Review 3: the main region must hold a circle
-    /// `standingRoomMeters` across, clear of walls and furniture and on the floor, where a person can stand; a floor
-    /// narrower than that (a scan's 20 cm strip) gets no floor spot.
+    /// arm's reach of it. The guide then confirms the pick. The main region must hold a circle
+    /// `standingRoomMeters` across, clear of walls and furniture with its middle on the floor, where a person can
+    /// stand; a floor narrower than that (a scan's 20 cm strip) gets no floor spot.
     struct Floor {
         let geometry: RoomGeometry
         let floorY: Float
@@ -278,9 +278,11 @@ public enum MonitorPlacementRoom {
         }
     }
 
-    /// Review 3: a floor spot needs floor where a person can stand to set the sensor down: a circle this wide (medium:
-    /// a person's standing width), clear of walls and furniture and on the floor, in the free floor the route reaches.
-    public static let standingRoomMeters: Float = 0.5
+    /// Before review 3: a floor spot needs floor where a person can stand to set the sensor down, in the free floor the
+    /// route reaches: a circle this wide clear of walls and furniture, its middle on the scanned floor (medium: a
+    /// person's stance is about 30 to 40 cm). Review 3, I1: measured to walls and furniture only, so a compact toilet
+    /// room with 45 cm in front of the toilet, or a 50 cm hall, has it, and a scan's 20 cm strip of floor doesn't.
+    public static let standingRoomMeters: Float = 0.4
 
     /// Review 2, N1: the guide confirms at most this many of the best floor points (medium: the fill and the guide walk
     /// the same free floor, so they nearly always agree); past that, the best point the fill kept is the spot.

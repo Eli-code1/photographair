@@ -81,8 +81,9 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
     /// the same as the sampler guidance's "not suggested" distance from a door or a supply (docs/PLACEMENT-GUIDANCE.md).
     public static let minimumFromOpeningsMeters = 1.0
     public static let minimumFromSupplyMeters = 1.0
-    /// Where people sit or sleep, by RoomPlan's categories: the same set the sampler guidance reads.
-    public static var seatCategories: Set<String> { PlacementGeometry.seatCategories }
+    /// Where people sit or sleep, by RoomPlan's categories: the set the sampler guidance reads, and (review 3 of task
+    /// 132) a toilet, where a person sits too, so the sensor isn't put in their breath.
+    public static var seatCategories: Set<String> { PlacementGeometry.seatCategories.union(["toilet"]) }
 
     public static func check(position: CodableVector3?, statedHeightMeters: Double?, geometry: RoomGeometry?, vents: [HVACAnnotation]) -> MonitorPlacementCheck {
         guard let position, position.x.isFinite, position.y.isFinite, position.z.isFinite else {
