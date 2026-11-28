@@ -98,6 +98,27 @@ final class GuideRoomReplayTests: XCTestCase {
         }
     }
 
+    /// Task 133: the model the camera screens use for this room (`CameraRoomModel`), read with the room's
+    /// scan-alignment.json. A room without a scan frame offset gets its saved model to the bit, and the same green.
+    func testTheCameraModelOfTheRoom() throws {
+        let geometry = try geometry()
+        let folder = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["IAM_REPLAY_ROOM"]))
+        let data = try? Data(contentsOf: folder.appendingPathComponent(RoomArtifact.scanAlignment.fileName))
+        // The room's id is in its own file; the alignment file must name the same room.
+        let roomID = (try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("room.json"))) as? [String: Any])
+            .flatMap { $0?["id"] as? String }.flatMap(UUID.init(uuidString:))
+        let alignment = roomID.flatMap { CameraRoomModel.alignment(from: data, roomID: $0) }
+        let camera = try XCTUnwrap(CameraRoomModel.inTheScanFrame(geometry, alignment: alignment))
+        let offset = alignment?.scanFrameOffset
+        print("replay camera model: alignmentFile=\(data != nil) readable=\(alignment != nil) measured=\(alignment?.scanFrameMeasured?.rawValue ?? "none") "
+            + (offset.map { String(format: "offset turn=%.2f shift=(%.3f, %.3f)", $0.turnDegrees, $0.shiftXMeters, $0.shiftZMeters) } ?? "offset=none"))
+        guard offset == nil else { return }
+        XCTAssertEqual(camera, geometry)
+        XCTAssertEqual(try JSONCoding.encoder().encode(camera), try JSONCoding.encoder().encode(geometry))
+        XCTAssertEqual(MonitorPlacementSpots.find(geometry: camera, vents: []), MonitorPlacementSpots.find(geometry: geometry, vents: []))
+        print("replay camera model: unchanged")
+    }
+
     /// Every top the zone rule looks at: its grid points' checks, so it shows why no patch passed.
     func testReplayTheTops() throws {
         let geometry = try geometry()
