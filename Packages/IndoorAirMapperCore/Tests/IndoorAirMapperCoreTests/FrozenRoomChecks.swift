@@ -20,6 +20,8 @@ enum FrozenRoomChecks {
         /// The measured points of level surfaces (level-points.json, task 129); nil without that file.
         var levelPoints: [SIMD3<Float>]?
         var hasLevelPointsFile = false
+        /// Review 1 of task 128, I2: why level-points.json couldn't be read; C5 fails on it.
+        var levelPointsError: String?
         /// The scan's own frame against its room model, from scan-alignment.json (task 118); nil when the two agree,
         /// the measurement was weak, or the file is older.
         var scanFrameOffset: ScanFrameOffset?
@@ -51,7 +53,13 @@ enum FrozenRoomChecks {
                 .flatMap { try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: $0) }?.scanFrameOffset
             if let points = data("level-points.json") {
                 room.hasLevelPointsFile = true
-                room.levelPoints = try? levelPoints(from: points)
+                do {
+                    room.levelPoints = try levelPoints(from: points)
+                } catch let error as LevelPointsError {
+                    room.levelPointsError = error.words
+                } catch {
+                    room.levelPointsError = "level-points.json isn't the agreed JSON"
+                }
             }
             return room
         }
@@ -117,6 +125,39 @@ enum FrozenRoomChecks {
     static func category(of id: UUID?, in geometry: RoomGeometry) -> String {
         guard let id, let object = geometry.objects.first(where: { $0.id == id }) else { return "floor" }
         return MonitorPlacementCheck.seatCategory(of: object)
+    }
+
+    // MARK: - C1, the arrows replay
+
+    struct SpotArrows {
+        /// The spot's place in the guide's order, from 1.
+        var number: Int
+        /// Nil when the guide can't be made for this spot.
+        var result: GuideRouteReplay.Result?
+    }
+
+    struct Arrows {
+        var spots: [SpotArrows]
+
+        /// Review 1 of task 128, I3: what fails C1, spot by spot: a guide that can't be made, a spot no start reaches,
+        /// and a wall crossed or a chevron on a wall or furniture.
+        var failures: [String] {
+            spots.flatMap { spot -> [String] in
+                guard let result = spot.result else { return ["spot \(spot.number): the guide can't be made"] }
+                var lines: [String] = []
+                if result.starts == 0 { lines.append("spot \(spot.number): no start reaches it") }
+                if result.failingCount > 0 { lines.append("spot \(spot.number): \(result.failingCount) starts with a wall crossed or a chevron on a wall or furniture") }
+                return lines
+            }
+        }
+    }
+
+    /// The arrows replay to every spot of the room, in the guide's order.
+    static func arrows(in geometry: RoomGeometry, choice: Choice) -> Arrows {
+        let replay = GuideRouteReplay(geometry: geometry)
+        return Arrows(spots: choice.targets.enumerated().map { index, target in
+            SpotArrows(number: index + 1, result: replay?.replay(to: target))
+        })
     }
 
     // MARK: - C2, the spot's error budget
@@ -187,13 +228,36 @@ enum FrozenRoomChecks {
         }
         let reaches = [reach(alongX), reach(-alongX), reach(alongZ), reach(-alongZ)]
         let spanX = reaches[0] + reaches[1], spanZ = reaches[2] + reaches[3]
+        // Review 1, M1: the room to the green's edge in every direction, from the green's own edges, so a notch or a hole
+        // the four rays run past still counts. The rays give the depth and the width.
+        let edges = greenEdges(of: target, in: spots)
+        let flat = SIMD2(spot.x, spot.z)
+        let greenRoom = edges.isEmpty ? (reaches.min() ?? 0)
+            : edges.map { SensorSpotGuide.distance(flat, toSegment: $0) }.min() ?? 0
         let local = matrix.inverse * SIMD4<Float>(spot, 1)
         let half = simd_abs(top.dimensions.simd) / 2
         let distance = simd_length(SIMD2(spot.x, spot.z))
         return Budget(distanceFromOriginMeters: distance, greenDepthMeters: min(spanX, spanZ), greenWidthMeters: max(spanX, spanZ),
-                      greenRoomMeters: reaches.min() ?? 0, topRoomMeters: max(0, min(half.x - abs(local.x), half.z - abs(local.z))),
+                      greenRoomMeters: onGreen(spot) ? greenRoom : 0, topRoomMeters: max(0, min(half.x - abs(local.x), half.z - abs(local.z))),
                       budgetMeters: budgetMeters(distanceFromOriginMeters: distance),
                       confidence: confidences?[id] ?? top.confidence.rawValue)
+    }
+
+    /// The green's edges seen from above: its patch's outline (cut at the edge margin), or the marked spot's square.
+    static func greenEdges(of target: MonitorPlacementTarget, in spots: MonitorPlacementSpots) -> [(SIMD2<Float>, SIMD2<Float>)] {
+        var loops: [[SIMD3<Float>]] = []
+        if let index = target.patchIndex, spots.patches.indices.contains(index) {
+            loops = spots.patches[index].outline
+        } else if let fallback = spots.fallback, !fallback.isOnTheFloor {
+            let rectangle = fallback.rectangle, matrix = rectangle.transform.simdMatrix
+            loops = [[(-1, -1), (-1, 1), (1, 1), (1, -1)].map { a, b in
+                let world = matrix * SIMD4<Float>(Float(a) * rectangle.width / 2, 0, Float(b) * rectangle.depth / 2, 1)
+                return SIMD3(world.x, world.y, world.z)
+            }]
+        }
+        return loops.filter { $0.count >= 2 }.flatMap { loop in
+            loop.indices.map { (SIMD2(loop[$0].x, loop[$0].z), SIMD2(loop[($0 + 1) % loop.count].x, loop[($0 + 1) % loop.count].z)) }
+        }
     }
 
     struct BetterTop {
@@ -252,10 +316,12 @@ enum FrozenRoomChecks {
             + [Variant(shift: .zero, turnDegrees: t), Variant(shift: .zero, turnDegrees: -t)]
     }()
 
-    /// The room with every box moved; walls, doors, windows and the floor stay.
-    static func moved(_ geometry: RoomGeometry, by variant: Variant) -> RoomGeometry {
+    /// The room with every box moved, or only the box `only` (review 1, M5: RoomPlan's error is one per box); walls,
+    /// doors, windows and the floor stay.
+    static func moved(_ geometry: RoomGeometry, by variant: Variant, only: UUID? = nil) -> RoomGeometry {
         var moved = geometry
         moved.objects = geometry.objects.map { object in
+            guard only == nil || object.id == only else { return object }
             var object = object
             var matrix = object.transform.rotatedAboutWorldY(radians: variant.turnDegrees * .pi / 180).simdMatrix
             matrix.columns.3 += SIMD4(variant.shift, 0)
@@ -267,6 +333,8 @@ enum FrozenRoomChecks {
 
     struct Robustness {
         var variant: Variant
+        /// Only the chosen top moved, the rest of the room as scanned; else every box moved together.
+        var alone = false
         /// The spot choice on the moved boxes picks the same top.
         var sameTop: Bool
         var chosenTopID: UUID?
@@ -276,19 +344,20 @@ enum FrozenRoomChecks {
         var sensorOnTheMovedTop: Bool
     }
 
-    /// Every variant's answer for the chosen spot; empty when the spot is on the floor or there is none.
+    /// Every variant's answer for the chosen spot, every box moved together and then the chosen top alone; empty when
+    /// the spot is on the floor or there is none.
     static func robustness(geometry: RoomGeometry, choice: Choice) -> [Robustness] {
         guard let target = choice.target, let id = target.objectID else { return [] }
         let rectangles = green(of: target, in: choice.spots)
-        return variants.compactMap { variant in
-            let room = moved(geometry, by: variant)
+        return [false, true].flatMap { alone in variants.compactMap { variant -> Robustness? in
+            let room = moved(geometry, by: variant, only: alone ? id : nil)
             guard let top = room.objects.first(where: { $0.id == id }) else { return nil }
             let again = self.choice(in: room).target
             let sensor = SensorGhost.corners(at: target.position, alongX: target.alongX)
-            return Robustness(variant: variant, sameTop: again?.objectID == id, chosenTopID: again?.objectID,
+            return Robustness(variant: variant, alone: alone, sameTop: again?.objectID == id, chosenTopID: again?.objectID,
                               greenShareOnTheMovedTop: share(of: rectangles, over: top),
                               sensorOnTheMovedTop: sensor.allSatisfy { isOver(top, $0) })
-        }
+        } }
     }
 
     /// Seen from above, the point lies over the box.
@@ -374,7 +443,8 @@ enum FrozenRoomChecks {
         let url = folder.appendingPathComponent("\(resultsPrefix)\(stamp).json")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(file).write(to: url, options: .atomic)
+        // Review 1, M7: an earlier result is never replaced.
+        try encoder.encode(file).write(to: url, options: .withoutOverwriting)
         return url
     }
 
@@ -382,11 +452,28 @@ enum FrozenRoomChecks {
         try JSONDecoder().decode(ResultsFile.self, from: Data(contentsOf: url))
     }
 
-    /// The newest results file in `folder` written before `url` (their names sort by time).
+    /// The time stamp of a results file: its name without the prefix and ".json".
+    static func stamp(of name: String) -> String? {
+        guard name.hasPrefix(resultsPrefix), name.hasSuffix(".json") else { return nil }
+        return String(name.dropFirst(resultsPrefix.count).dropLast(".json".count))
+    }
+
+    /// A results file's stamp, UTC to the millisecond, so two runs never share one.
+    static func stamp(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        return formatter.string(from: date)
+    }
+
+    /// The newest results file in `folder` written before `url`: stamps sort by time, also against the first run's
+    /// stamps, which stop at the second.
     static func newestEarlier(in folder: URL, than url: URL) -> URL? {
+        guard let own = stamp(of: url.lastPathComponent) else { return nil }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.filter { $0.hasPrefix(resultsPrefix) && $0.hasSuffix(".json") && $0 < url.lastPathComponent }
-            .sorted().last.map { folder.appendingPathComponent($0) }
+        return names.compactMap { name in stamp(of: name).map { (name, $0) } }
+            .filter { $0.1 < own }.max { $0.1 < $1.1 }.map { folder.appendingPathComponent($0.0) }
     }
 
     /// A spot moved this far, a route this much, or a green this much counts as a change.
@@ -395,15 +482,32 @@ enum FrozenRoomChecks {
     static let areaChangeSquareMeters = 0.001
 
     /// Plain lines for what changed from `old` to `new`, room by room in the order of their labels. Empty when
-    /// nothing did.
+    /// nothing did. `labels` holds every room folder of this run, checked or not. Review 1, I1: a folder name is never
+    /// printed; a room of the earlier file whose folder is gone is "a room no longer in the folder".
     static func changes(from old: ResultsFile, to new: ResultsFile, labels: [String: String]) -> [String] {
-        func name(_ key: String) -> String { labels[key] ?? key }
-        let keys = Set(old.rooms.keys).union(new.rooms.keys).sorted { (name($0), $0) < (name($1), $1) }
+        let keys = Set(old.rooms.keys).union(new.rooms.keys)
+        let gone = keys.filter { labels[$0] == nil }.sorted()
+        func name(_ key: String) -> String {
+            if let label = labels[key] { return label }
+            let number = (gone.firstIndex(of: key) ?? 0) + 1
+            return gone.count == 1 ? "A room no longer in the folder" : "A room no longer in the folder (\(number) of \(gone.count))"
+        }
+        let ordered = keys.sorted { lhs, rhs in
+            switch (labels[lhs], labels[rhs]) {
+            case let (l?, r?): return (l.count, l) < (r.count, r)
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return (gone.firstIndex(of: lhs) ?? 0) < (gone.firstIndex(of: rhs) ?? 0)
+            }
+        }
         var lines: [String] = []
         func centimetres(_ meters: Float) -> Int { Int((abs(meters) * 100).rounded()) }
-        for key in keys {
+        for key in ordered {
             let label = name(key)
-            guard let now = new.rooms[key] else { lines.append("\(label): no result this time"); continue }
+            guard let now = new.rooms[key] else {
+                lines.append(labels[key] == nil ? "\(label): no result this time" : "\(label): not checked this run")
+                continue
+            }
             guard let was = old.rooms[key] else { lines.append("\(label): new room, no earlier result"); continue }
             if now.spotTop != was.spotTop {
                 func place(_ result: RoomResult) -> String { result.spotTop == nil ? "the floor" : "a \(result.spotCategory ?? "top")" }
@@ -440,8 +544,30 @@ enum FrozenRoomChecks {
         var points: [[Float]]
     }
 
+    /// Review 1 of task 128, I2: why a points file can't be used, said plainly.
+    struct LevelPointsError: Error, Equatable {
+        var words: String
+    }
+
+    static let levelPointsVersion = 1
+
+    /// The points, or an error for a file that isn't the agreed JSON, has another version, or has a point that isn't
+    /// three finite numbers: C5 never judges a file it couldn't read whole.
     static func levelPoints(from data: Data) throws -> [SIMD3<Float>] {
-        try JSONDecoder().decode(LevelPointsFile.self, from: data).points.compactMap { $0.count == 3 ? SIMD3($0[0], $0[1], $0[2]) : nil }
+        let file: LevelPointsFile
+        do {
+            file = try JSONDecoder().decode(LevelPointsFile.self, from: data)
+        } catch {
+            throw LevelPointsError(words: "level-points.json isn't the agreed JSON")
+        }
+        guard file.version == levelPointsVersion else {
+            throw LevelPointsError(words: "level-points.json has version \(file.version), C5 reads version \(levelPointsVersion)")
+        }
+        let bad = file.points.filter { $0.count != 3 || !$0.allSatisfy(\.isFinite) }.count
+        guard bad == 0 else {
+            throw LevelPointsError(words: "level-points.json has \(bad) of \(file.points.count) points that aren't three numbers")
+        }
+        return file.points.map { SIMD3($0[0], $0[1], $0[2]) }
     }
 
     /// A measured point counts for a green when it lies this close to the green's height.
@@ -536,7 +662,7 @@ enum FrozenRoomChecks {
     /// C5's line for a room: the chosen green's share, then every other green's.
     static func supportLine(for room: Room) -> String? {
         guard room.skipReason == nil, let geometry = room.geometry else { return nil }
-        guard let points = room.levelPoints else { return room.hasLevelPointsFile ? "level-points.json unreadable" : "no measured points" }
+        guard let points = room.levelPoints else { return room.hasLevelPointsFile ? (room.levelPointsError ?? "level-points.json unreadable") : "no measured points" }
         guard let chosen = chosenSupportShare(for: room) else { return "\(points.count) measured points, no spot on a top" }
         let choice = choice(in: geometry)
         let index = PointIndex(points)

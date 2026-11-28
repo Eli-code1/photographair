@@ -23,14 +23,17 @@ final class FrozenRoomChecksTests: XCTestCase {
     }
 
     /// The checked rooms with their geometry; a skipped room gets one line saying why.
-    private func checked(_ check: String) throws -> [(room: FrozenRoomChecks.Room, geometry: RoomGeometry)] {
-        try rooms().compactMap { room in
+    private func checked(_ check: String, from all: [FrozenRoomChecks.Room]? = nil) throws -> [(room: FrozenRoomChecks.Room, geometry: RoomGeometry)] {
+        let checked: [(room: FrozenRoomChecks.Room, geometry: RoomGeometry)] = try (all ?? rooms()).compactMap { room in
             guard room.skipReason == nil, let geometry = room.geometry else {
                 print("\(check) \(room.label): skipped (\(room.skipReason ?? "no geometry"))")
                 return nil
             }
             return (room, geometry)
         }
+        // Review 1, M4: a folder one level off (every room skipped) is a mistake in the run, never a pass.
+        XCTAssertFalse(checked.isEmpty, "\(check): no room in IAM_FROZEN_ROOMS can be checked")
+        return checked
     }
 
     private func cm(_ meters: Float?) -> String {
@@ -41,29 +44,37 @@ final class FrozenRoomChecksTests: XCTestCase {
 
     func testC1TheArrowsReplayInEveryRoom() throws {
         for (room, geometry) in try checked("C1") {
-            let targets = FrozenRoomChecks.choice(in: geometry).targets
-            guard let replay = GuideRouteReplay(geometry: geometry), !targets.isEmpty else {
+            let choice = FrozenRoomChecks.choice(in: geometry)
+            guard !choice.targets.isEmpty else {
                 print("C1 \(room.label): no spot to lead to")
                 continue
             }
-            var starts = 0, failing = 0
-            var wall: Float?, furniture: Float?
+            let arrows = FrozenRoomChecks.arrows(in: geometry, choice: choice)
+            let results = arrows.spots.compactMap(\.result)
+            if let first = arrows.spots.first?.result { Self.chosenReplays[room.folderName] = first }
+            let wall = results.compactMap(\.worstWallClearanceMeters).min()
+            let furniture = results.compactMap(\.worstFurnitureClearanceMeters).min()
+            let ownTop = results.compactMap(\.worstOwnTopClearanceMeters).min()
             var faults: [String: Int] = [:]
-            for (index, target) in targets.enumerated() {
-                guard let result = replay.replay(to: target) else { continue }
-                if index == 0 { Self.chosenReplays[room.folderName] = result }
-                starts += result.starts
-                failing += result.failingCount
-                wall = [wall, result.worstWallClearanceMeters].compactMap { $0 }.min()
-                furniture = [furniture, result.worstFurnitureClearanceMeters].compactMap { $0 }.min()
+            for result in results {
                 for (fault, count) in result.faults { faults[fault.components(separatedBy: "@")[0], default: 0] += count }
-                for example in result.examples where result.failingCount > 0 { print("C1 \(room.label):   \(example)") }
             }
+            // Review 1, I3: the starts of each spot, and how many of them end out of arm's reach of it.
+            let perSpot = arrows.spots.map { spot in
+                spot.result.map { "\($0.starts)" + ($0.count(of: "endsFarFromTheSpot") > 0 ? " (\($0.count(of: "endsFarFromTheSpot")) end far)" : "") }
+                    ?? "no guide"
+            }.joined(separator: ", ")
             let faultWords = faults.isEmpty ? "no faults" : faults.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-            print("C1 \(room.label): \(targets.count) \(targets.count == 1 ? "spot" : "spots"), \(starts) starts, worst wall clearance \(cm(wall)), "
-                  + "worst furniture clearance \(cm(furniture)), \(faultWords)")
-            XCTAssertGreaterThan(starts, 0, room.label)
-            XCTAssertEqual(failing, 0, "\(room.label): a route crosses a wall or a chevron lies on a wall or furniture")
+            let spotWord = arrows.spots.count == 1 ? "spot" : "spots"
+            print("C1 \(room.label): \(arrows.spots.count) \(spotWord), starts \(perSpot); worst wall clearance \(cm(wall)), "
+                  + "worst furniture clearance \(cm(furniture)), nearest the spot's own top \(cm(ownTop)); \(faultWords)")
+            for spot in arrows.spots {
+                guard let result = spot.result, result.failingCount > 0 else { continue }
+                for example in result.examples { print("C1 \(room.label):   spot \(spot.number) \(example)") }
+            }
+            for failure in arrows.failures {
+                XCTFail("\(room.label) \(failure)")
+            }
         }
     }
 
@@ -103,11 +114,15 @@ final class FrozenRoomChecksTests: XCTestCase {
             let choice = FrozenRoomChecks.choice(in: geometry)
             let results = FrozenRoomChecks.robustness(geometry: geometry, choice: choice)
             guard !results.isEmpty else { print("C3 \(room.label): no spot on a top"); continue }
-            let same = results.filter(\.sameTop).count
-            let standing = results.filter(\.sensorOnTheMovedTop).count
-            let worst = results.map(\.greenShareOnTheMovedTop).min() ?? 0
-            print(String(format: "C3 %@: %d moves of every box; same top in %d, the sensor on its moved top in %d, "
-                         + "at least %.0f%% of the green over its moved top", room.label, results.count, same, standing, worst * 100))
+            // Review 1, M5: every box moved together, then the chosen top alone.
+            for (alone, words) in [(false, "moves of every box"), (true, "moves of the chosen top alone")] {
+                let some = results.filter { $0.alone == alone }
+                let same = some.filter(\.sameTop).count
+                let standing = some.filter(\.sensorOnTheMovedTop).count
+                let worst = some.map(\.greenShareOnTheMovedTop).min() ?? 0
+                print(String(format: "C3 %@: %d %@; same top in %d, the sensor on its moved top in %d, "
+                             + "at least %.0f%% of the green over its moved top", room.label, some.count, words, same, standing, worst * 100))
+            }
             for result in results where !result.sameTop || !result.sensorOnTheMovedTop || result.greenShareOnTheMovedTop < FrozenRoomChecks.greenShareToReport {
                 var what: [String] = []
                 if !result.sameTop { what.append("the spot goes to a \(FrozenRoomChecks.category(of: result.chosenTopID, in: geometry))") }
@@ -115,7 +130,7 @@ final class FrozenRoomChecksTests: XCTestCase {
                 if result.greenShareOnTheMovedTop < FrozenRoomChecks.greenShareToReport {
                     what.append(String(format: "%.0f%% of the green over the moved top", result.greenShareOnTheMovedTop * 100))
                 }
-                print("C3 \(room.label):   \(result.variant.name): \(what.joined(separator: ", "))")
+                print("C3 \(room.label):   \(result.alone ? "the top alone " : "")\(result.variant.name): \(what.joined(separator: ", "))")
             }
         }
     }
@@ -123,7 +138,8 @@ final class FrozenRoomChecksTests: XCTestCase {
     // MARK: - C4
 
     func testC4TheSameAnswerAsLastBuild() throws {
-        let rooms = try checked("C4")
+        let all = try self.rooms()
+        let rooms = try checked("C4", from: all)
         // The rooms are there, so a missing results folder is a mistake in the run, not a reason to skip.
         guard let path = ProcessInfo.processInfo.environment["IAM_FROZEN_RESULTS"], !path.isEmpty else {
             XCTFail("IAM_FROZEN_ROOMS is set but IAM_FROZEN_RESULTS isn't: C4 needs a folder outside the repository for its results")
@@ -131,9 +147,9 @@ final class FrozenRoomChecksTests: XCTestCase {
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         var results: [String: FrozenRoomChecks.RoomResult] = [:]
-        var labels: [String: String] = [:]
+        // Review 1, I1: every folder's letter, skipped ones too, so no folder name is ever printed.
+        let labels = Dictionary(uniqueKeysWithValues: all.map { ($0.folderName, $0.label) })
         for (room, geometry) in rooms {
-            labels[room.folderName] = room.label
             let choice = FrozenRoomChecks.choice(in: geometry)
             let mean = Self.chosenReplays[room.folderName]?.meanRouteMeters
                 ?? choice.target.flatMap { target in GuideRouteReplay(geometry: geometry)?.replay(to: target)?.meanRouteMeters }
@@ -149,14 +165,15 @@ final class FrozenRoomChecksTests: XCTestCase {
                          result.meanRouteMeters.map { String(format: "%.2f m", $0) } ?? "none",
                          result.chosenPatchAreaSquareMeters, result.greenAreaSquareMeters, result.patches, result.patches == 1 ? "patch" : "patches"))
         }
+        // Review 1, M4: no file for a run with no result, so the next right run doesn't call every room new.
+        guard !results.isEmpty else {
+            XCTFail("C4: no room gave a result, so nothing is written")
+            return
+        }
         let now = Date()
-        let stamp = DateFormatter()
-        stamp.locale = Locale(identifier: "en_US_POSIX")
-        stamp.timeZone = TimeZone(identifier: "UTC")
-        stamp.dateFormat = "yyyyMMdd-HHmmss"
         let label = ProcessInfo.processInfo.environment["IAM_FROZEN_LABEL"].flatMap { $0.isEmpty ? nil : $0 } ?? "unlabelled"
         let file = FrozenRoomChecks.ResultsFile(savedAt: ISO8601DateFormatter().string(from: now), label: label, rooms: results)
-        let url = try FrozenRoomChecks.write(file, to: folder, stamp: stamp.string(from: now))
+        let url = try FrozenRoomChecks.write(file, to: folder, stamp: FrozenRoomChecks.stamp(for: now))
         guard let earlierURL = FrozenRoomChecks.newestEarlier(in: folder, than: url) else {
             print("C4 first run: \(url.lastPathComponent) is the baseline")
             return
@@ -172,6 +189,10 @@ final class FrozenRoomChecksTests: XCTestCase {
     func testC5TheBoxAgainstMeasuredPoints() throws {
         for (room, _) in try checked("C5") {
             print("C5 \(room.label): \(FrozenRoomChecks.supportLine(for: room) ?? "no spot")")
+            // Review 1, I2: a points file that couldn't be read whole fails, never passes quietly.
+            if room.hasLevelPointsFile, room.levelPoints == nil {
+                XCTFail("\(room.label): \(room.levelPointsError ?? "level-points.json unreadable")")
+            }
             if let share = FrozenRoomChecks.chosenSupportShare(for: room) {
                 XCTAssertGreaterThanOrEqual(share, FrozenRoomChecks.minimumSupportShare,
                                             "\(room.label): the chosen green has too little of it on measured points")

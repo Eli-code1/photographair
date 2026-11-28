@@ -25,6 +25,9 @@ struct GuideRouteReplay {
         /// The nearest any drawn chevron came to a wall, and to furniture other than the spot's top (0 when on it).
         var worstWallClearanceMeters: Float?
         var worstFurnitureClearanceMeters: Float?
+        /// Review 1 of task 128, M6: the nearest a drawn chevron came to the spot's own top (0 when on it). Reported, not
+        /// failed: the strip ends before the top, and the guide keeps chevrons off it.
+        var worstOwnTopClearanceMeters: Float?
         /// The route's length from every start that has one.
         var routeMeters: [Float] = []
         /// The first few faulty starts of each kind, ready to print.
@@ -74,6 +77,7 @@ struct GuideRouteReplay {
     func replay(to target: MonitorPlacementTarget, examplesPerFault: Int = 4) -> Result? {
         guard let guide = SensorSpotGuide(geometry: geometry, target: target.position, targetObjectID: target.objectID) else { return nil }
         let others = SensorSpotGuide.footprints(in: geometry, floorY: floorY, except: target.objectID)
+        let ownTop = target.objectID.flatMap { id in geometry.objects.first { $0.id == id } }.flatMap(SensorSpotGuide.footprint(of:))
         var result = Result()
         for person in starts {
             guard let way = guide.way(from: person) else { continue }
@@ -106,6 +110,7 @@ struct GuideRouteReplay {
                         if wall < Self.onAWallMeters { nearWall = true }
                         if furniture.isFinite { result.worstFurnitureClearanceMeters = min(result.worstFurnitureClearanceMeters ?? .infinity, furniture) }
                         if wall.isFinite { result.worstWallClearanceMeters = min(result.worstWallClearanceMeters ?? .infinity, wall) }
+                        if let ownTop { result.worstOwnTopClearanceMeters = min(result.worstOwnTopClearanceMeters ?? .infinity, ownTop.distance(to: point)) }
                     }
                 }
             }

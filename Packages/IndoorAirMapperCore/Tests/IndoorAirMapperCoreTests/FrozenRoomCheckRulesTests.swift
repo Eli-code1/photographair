@@ -69,7 +69,33 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         XCTAssertEqual(result.failingCount, 0)
         XCTAssertGreaterThan(try XCTUnwrap(result.worstWallClearanceMeters), GuideRouteReplay.onAWallMeters)
         XCTAssertNil(result.worstFurnitureClearanceMeters, "the only furniture is the spot's own table")
+        XCTAssertGreaterThan(try XCTUnwrap(result.worstOwnTopClearanceMeters), 0, "review 1, M6: the spot's own top is measured apart")
         XCTAssertGreaterThan(try XCTUnwrap(result.meanRouteMeters), 0)
+    }
+
+    /// Review 1 of task 128, I3: a closet with no door holds the second spot, so no start reaches it: from inside the
+    /// closet the spot is already within reach, and from outside no way goes through its walls.
+    func testASpotNoStartReachesFailsTheArrowsCheck() throws {
+        let table = try box("table", x: 1.5, z: 1.2, width: 1.2, depth: 0.6, height: 0.75)
+        let inTheCloset = try box("table", x: 3.6, z: 2.6, width: 0.5, depth: 0.5, height: 0.75)
+        var geometry = try room(width: 4, depth: 3, [table, inTheCloset])
+        let middle = floorY + 1.2
+        geometry.surfaces += [
+            RoomSurface(kind: .wall, transform: try LiveTopsRoom.transform(3.6, middle, 2.2), dimensions: CodableVector3(x: 0.8, y: 2.4, z: 0)),
+            RoomSurface(kind: .wall, transform: try LiveTopsRoom.transform(3.2, middle, 2.6).rotatedAboutWorldY(radians: .pi / 2),
+                        dimensions: CodableVector3(x: 0.8, y: 2.4, z: 0)),
+        ]
+        let choice = FrozenRoomChecks.choice(in: geometry)
+        XCTAssertEqual(choice.targets.map(\.objectID), [table.id, inTheCloset.id], "the larger table first, the closet's second")
+        let arrows = FrozenRoomChecks.arrows(in: geometry, choice: choice)
+        XCTAssertGreaterThan(try XCTUnwrap(arrows.spots.first?.result).starts, 0)
+        XCTAssertEqual(try XCTUnwrap(arrows.spots.last?.result).starts, 0)
+        XCTAssertEqual(arrows.failures, ["spot 2: no start reaches it"])
+    }
+
+    func testASpotWhoseGuideCantBeMadeFailsTheArrowsCheck() {
+        let arrows = FrozenRoomChecks.Arrows(spots: [FrozenRoomChecks.SpotArrows(number: 1, result: nil)])
+        XCTAssertEqual(arrows.failures, ["spot 1: the guide can't be made"])
     }
 
     // MARK: - C2, the spot's error budget
@@ -115,6 +141,54 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         XCTAssertTrue(better.isNearer && better.isWider)
     }
 
+    /// Review 1, M2: a table turned 30 degrees with a television standing on its right end, so the spot lies off the
+    /// table's middle. Worked out by hand in the table's own frame: the green runs from 5 cm in at the left end (x -0.55)
+    /// to the television (x 0.2), and 5 cm in from the long sides (z -0.25 to 0.25); its middle, the spot, is at x
+    /// -0.175, z 0. From there it is 25 cm to the green's edge (across) and 30 cm to the top's edge (across), however the
+    /// table is turned.
+    func testTheBudgetOfATurnedTableIsMeasuredInTheTablesOwnFrame() throws {
+        let turn: Float = .pi / 6
+        let middle = SIMD3<Float>(1.5, floorY + 0.375, 1.5)
+        let table = RoomObject(category: "table", transform: try LiveTopsRoom.transform(middle.x, middle.y, middle.z).rotatedAboutWorldY(radians: turn),
+                               dimensions: CodableVector3(x: 1.2, y: 0.75, z: 0.6), confidence: .high)
+        let along = simd_quatf(angle: turn, axis: SIMD3<Float>(0, 1, 0))
+        let tvMiddle = middle + along.act(SIMD3(0.4, 0, 0)) + SIMD3(0, 0.375 + 0.15, 0)
+        let television = RoomObject(category: "television",
+                                    transform: try LiveTopsRoom.transform(tvMiddle.x, tvMiddle.y, tvMiddle.z).rotatedAboutWorldY(radians: turn),
+                                    dimensions: CodableVector3(x: 0.4, y: 0.3, z: 0.6))
+        let geometry = try room(width: 3, depth: 3, [table, television])
+        let choice = FrozenRoomChecks.choice(in: geometry)
+        let target = try XCTUnwrap(choice.target)
+        XCTAssertEqual(target.objectID, table.id)
+        let local = table.transform.simdMatrix.inverse * SIMD4<Float>(target.position, 1)
+        XCTAssertEqual(local.x, -0.175, accuracy: 0.011, "off the table's middle")
+        XCTAssertEqual(local.z, 0, accuracy: 0.011)
+        let budget = try XCTUnwrap(FrozenRoomChecks.budget(of: target, in: choice.spots, geometry: geometry))
+        XCTAssertEqual(budget.topRoomMeters, 0.30, accuracy: 0.006)
+        XCTAssertEqual(budget.greenRoomMeters, 0.25, accuracy: 0.006)
+        XCTAssertEqual(budget.greenDepthMeters, 0.5, accuracy: 0.011)
+        XCTAssertEqual(budget.greenWidthMeters, 0.75, accuracy: 0.011)
+        XCTAssertEqual(budget.verdict, .onTheGreen)
+    }
+
+    /// Review 1, M1: the room to the green's edge counts every direction. Four things standing on a table's corners
+    /// leave a plus shaped green; from its middle the four rays run down the arms, but a corner of a notch is nearer.
+    func testTheRoomToTheGreensEdgeCountsANotchsCornerOffTheFourRays() throws {
+        let table = try box("table", x: 1.5, z: 1.5, width: 1.2, depth: 1.2, height: 0.75)
+        let corners = try [(-1, -1), (-1, 1), (1, -1), (1, 1)].map { a, b in
+            try box("television", x: 1.5 + Float(a) * 0.4, z: 1.5 + Float(b) * 0.4, width: 0.4, depth: 0.4, height: 0.75 + 0.3)
+        }
+        let geometry = try room(width: 3, depth: 3, [table] + corners)
+        let choice = FrozenRoomChecks.choice(in: geometry)
+        let target = try XCTUnwrap(choice.target)
+        XCTAssertEqual(target.position.x, 1.5, accuracy: 0.011)
+        XCTAssertEqual(target.position.z, 1.5, accuracy: 0.011)
+        let budget = try XCTUnwrap(FrozenRoomChecks.budget(of: target, in: choice.spots, geometry: geometry))
+        // The arms run 0.55 m to the green's edge; the notches' corners lie 0.2 m along and 0.2 m across: 0.28 m away.
+        XCTAssertEqual(budget.greenRoomMeters, (0.2 * 0.2 * 2 as Float).squareRoot(), accuracy: 0.011)
+        XCTAssertEqual(budget.greenWidthMeters, 1.1, accuracy: 0.011, "the rays still give the width")
+    }
+
     func testNoBetterTopIsOfferedWhenTheChosenOneHoldsTheGreen() throws {
         let table = try box("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
         let geometry = try room(width: 3, depth: 3, [table])
@@ -151,7 +225,8 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         let table = try box("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
         let geometry = try room(width: 3, depth: 3, [table])
         let results = FrozenRoomChecks.robustness(geometry: geometry, choice: FrozenRoomChecks.choice(in: geometry))
-        XCTAssertEqual(results.count, FrozenRoomChecks.variants.count)
+        XCTAssertEqual(results.count, 2 * FrozenRoomChecks.variants.count, "every box together, then the top alone")
+        XCTAssertEqual(results.filter(\.alone).count, FrozenRoomChecks.variants.count)
         XCTAssertTrue(results.allSatisfy(\.sameTop))
         XCTAssertTrue(results.allSatisfy(\.sensorOnTheMovedTop))
         XCTAssertGreaterThanOrEqual(results.map(\.greenShareOnTheMovedTop).min() ?? 0, FrozenRoomChecks.greenShareToReport)
@@ -178,6 +253,19 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         XCTAssertFalse(up.sameTop)
         XCTAssertEqual(up.chosenTopID, low.id)
         XCTAssertTrue(results.filter { $0.variant.shift.y <= 0 }.allSatisfy(\.sameTop))
+    }
+
+    /// Review 1, M5: the chosen top moved on its own, the rest of the room as scanned.
+    func testTheChosenTopCanMoveAlone() throws {
+        let table = try box("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let chair = try box("chair", x: 1.5, z: 2.3, width: 0.5, depth: 0.5, height: 0.9)
+        let geometry = try room(width: 3, depth: 3, [table, chair])
+        let variant = FrozenRoomChecks.Variant(shift: SIMD3(0.05, 0, 0), turnDegrees: 0)
+        let moved = FrozenRoomChecks.moved(geometry, by: variant, only: table.id)
+        XCTAssertEqual(moved.objects[0].transform.position.x, 1.55, accuracy: 1e-5)
+        XCTAssertEqual(moved.objects[1], chair, "the chair stays where it was scanned")
+        let together = FrozenRoomChecks.moved(geometry, by: variant)
+        XCTAssertEqual(together.objects[1].transform.position.x, 1.55, accuracy: 1e-5)
     }
 
     // MARK: - C4, the same answer as last build
@@ -218,6 +306,36 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         XCTAssertEqual(FrozenRoomChecks.changes(from: first, to: first, labels: [:]), [])
     }
 
+    /// Review 1, I1: no folder name is ever printed, whether a room's folder is gone or it is skipped this run.
+    func testAChangeLineNeverNamesAFolder() {
+        let one = FrozenRoomChecks.RoomResult(spotTop: "A", spotCategory: "table", spotX: 0, spotY: 0, spotZ: 0,
+                                              routeFromOriginMeters: nil, meanRouteMeters: nil, chosenPatchAreaSquareMeters: 0.5,
+                                              greenAreaSquareMeters: 0.5, patches: 1)
+        let old = FrozenRoomChecks.ResultsFile(savedAt: "", label: "", rooms: ["room-gone-1": one, "room-gone-2": one, "room-skipped": one, "room-kept": one])
+        let new = FrozenRoomChecks.ResultsFile(savedAt: "", label: "", rooms: ["room-kept": one])
+        let changes = FrozenRoomChecks.changes(from: old, to: new, labels: ["room-kept": "Room A", "room-skipped": "Room B"])
+        XCTAssertEqual(changes, [
+            "Room B: not checked this run",
+            "A room no longer in the folder (1 of 2): no result this time",
+            "A room no longer in the folder (2 of 2): no result this time",
+        ])
+        XCTAssertFalse(changes.contains { $0.contains("room-") })
+    }
+
+    /// Review 1, M7: two runs never share a file, and stamps to the millisecond sort after the first run's.
+    func testAResultsFileIsNeverReplacedAndStampsSortByTime() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("frozen-results-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = FrozenRoomChecks.ResultsFile(savedAt: "", label: "", rooms: [:])
+        let first = try FrozenRoomChecks.write(file, to: folder, stamp: "20261128-061533")
+        XCTAssertThrowsError(try FrozenRoomChecks.write(file, to: folder, stamp: "20261128-061533"))
+        let later = try FrozenRoomChecks.write(file, to: folder, stamp: "20261128-061533-120")
+        let latest = try FrozenRoomChecks.write(file, to: folder, stamp: "20261129-000000-000")
+        XCTAssertEqual(FrozenRoomChecks.newestEarlier(in: folder, than: later), first)
+        XCTAssertEqual(FrozenRoomChecks.newestEarlier(in: folder, than: latest), later)
+        XCTAssertEqual(FrozenRoomChecks.stamp(for: Date(timeIntervalSince1970: 1.25)), "19700101-000001-250")
+    }
+
     func testASpotOnAnotherTopIsNamedAsSuch() throws {
         let one = FrozenRoomChecks.RoomResult(spotTop: "A", spotCategory: "table", spotX: 0, spotY: 0, spotZ: 0,
                                               routeFromOriginMeters: nil, meanRouteMeters: nil, chosenPatchAreaSquareMeters: 0.5,
@@ -238,6 +356,35 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         let json = #"{"version":1,"savedAt":"2026-11-27T10:00:00Z","points":[[1.0,-0.5,2.0],[1.1,-0.49,2.0]]}"#
         let points = try FrozenRoomChecks.levelPoints(from: Data(json.utf8))
         XCTAssertEqual(points, [SIMD3(1.0, -0.5, 2.0), SIMD3(1.1, -0.49, 2.0)])
+    }
+
+    /// Review 1, I2: a file C5 can't read whole is an error, never a quiet pass.
+    func testAPointsFileThatCantBeReadWholeIsAnError() {
+        func words(_ json: String) -> String? {
+            do { _ = try FrozenRoomChecks.levelPoints(from: Data(json.utf8)); return nil } catch let error as FrozenRoomChecks.LevelPointsError {
+                return error.words
+            } catch { return "other" }
+        }
+        XCTAssertEqual(words(#"{"version":1,"savedAt":"2026-11-28","points":[[1,2,3],[4,5"#), "level-points.json isn't the agreed JSON")
+        XCTAssertEqual(words(#"{"version":2,"savedAt":"2026-11-28","points":[[1,2,3]]}"#), "level-points.json has version 2, C5 reads version 1")
+        XCTAssertEqual(words(#"{"version":1,"savedAt":"2026-11-28","points":[[1,2,3],[4,5],[6,7,8,9]]}"#),
+                       "level-points.json has 2 of 3 points that aren't three numbers")
+        XCTAssertNil(words(#"{"version":1,"savedAt":"2026-11-28","points":[]}"#))
+    }
+
+    func testARoomWithAnUnreadablePointsFileSaysWhy() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("frozen-rooms-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let table = try box("table", x: 1.5, z: 1.5, width: 1.2, depth: 0.6, height: 0.75)
+        let roomFolder = folder.appendingPathComponent("room-A")
+        try FileManager.default.createDirectory(at: roomFolder, withIntermediateDirectories: true)
+        try JSONCoding.encoder().encode(try room(width: 3, depth: 3, [table])).write(to: roomFolder.appendingPathComponent("room-geometry.json"))
+        try Data(#"{"version":1,"savedAt":"2026-11-28","points":[[1,2,3],[4,5"#.utf8).write(to: roomFolder.appendingPathComponent("level-points.json"))
+        let room = try XCTUnwrap(FrozenRoomChecks.rooms(in: folder).first)
+        XCTAssertTrue(room.hasLevelPointsFile)
+        XCTAssertNil(room.levelPoints)
+        XCTAssertEqual(room.levelPointsError, "level-points.json isn't the agreed JSON")
+        XCTAssertEqual(FrozenRoomChecks.supportLine(for: room), "level-points.json isn't the agreed JSON")
     }
 
     func testTheShareOfAGreenWithMeasuredPointsAtItsHeight() throws {

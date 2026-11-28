@@ -20,12 +20,21 @@ if [[ ! -d $rooms ]]; then
   echo "No folder of rooms at $rooms" >&2
   exit 2
 fi
-case $results/ in
-  $repo/*) echo "The results folder must lie outside the repository" >&2; exit 2 ;;
-esac
-case $rooms/ in
-  $repo/*) echo "The rooms folder must lie outside the repository" >&2; exit 2 ;;
-esac
+# Review 1 of task 128, M3: neither folder may lie in any git checkout (this one, the main one, or any other
+# worktree), so no room's data is ever one `git add` from a commit. The test is made on the nearest folder that exists.
+in_a_checkout() {
+  local folder=$1
+  while [[ ! -d $folder ]]; do folder=${folder:h}; done
+  git -C $folder rev-parse --show-toplevel >/dev/null 2>&1
+}
+if in_a_checkout $results; then
+  echo "The results folder must lie outside every git checkout" >&2
+  exit 2
+fi
+if in_a_checkout $rooms; then
+  echo "The rooms folder must lie outside every git checkout" >&2
+  exit 2
+fi
 mkdir -p $results
 
 label=$(git -C $repo rev-parse --abbrev-ref HEAD)@$(git -C $repo rev-parse --short HEAD)
