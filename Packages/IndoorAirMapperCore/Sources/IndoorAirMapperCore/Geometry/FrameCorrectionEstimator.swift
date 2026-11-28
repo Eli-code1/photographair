@@ -132,10 +132,21 @@ public struct FrameCorrectionEstimateWithTheTurn: Equatable, Sendable {
     /// True when the free fit's turn was too uncertain (`largestTurnErrorDegrees`) and `estimate` comes from the fit with
     /// the turn held at 0.
     public var turnHeldAtZero: Bool
+    /// Review 4: the standard error of the free fit's turn, for a "not needed" too; nil when the fit couldn't tell or the
+    /// error couldn't be worked out (3 or fewer samples on the walls, a singular fit).
+    public var turnErrorDegrees: Float?
 
-    public init(estimate: FrameCorrectionEstimate, turnHeldAtZero: Bool) {
+    public init(estimate: FrameCorrectionEstimate, turnHeldAtZero: Bool, turnErrorDegrees: Float? = nil) {
         self.estimate = estimate
         self.turnHeldAtZero = turnHeldAtZero
+        self.turnErrorDegrees = turnErrorDegrees
+    }
+
+    /// True when the free fit measured its turn well enough: not held at 0, and an error known and at most
+    /// `largestTurnErrorDegrees` (0.15 degrees).
+    public var turnIsKnown: Bool {
+        guard !turnHeldAtZero, let turnErrorDegrees, turnErrorDegrees.isFinite else { return false }
+        return turnErrorDegrees <= FrameCorrectionConstants.largestTurnErrorDegrees
     }
 }
 
@@ -422,13 +433,15 @@ public enum FrameCorrectionEstimator {
     /// known, whatever the estimate says: a `.notNeeded` of that fit says only that the shift is small.
     public static func estimateSayingTheTurn(samples all: [ScanAlignmentSample], geometry: RoomGeometry,
                                              scan: ScanAlignmentResult? = nil) -> FrameCorrectionEstimateWithTheTurn {
-        let free = estimate(samples: all, geometry: geometry, scan: scan, lockTurn: false)
+        var freeTurnError: Float?
+        let free = estimate(samples: all, geometry: geometry, scan: scan, lockTurn: false, turnErrorOfTheFit: &freeTurnError)
         guard case .correction(let correction) = free, let error = correction.turnErrorDegrees,
               error > FrameCorrectionConstants.largestTurnErrorDegrees else {
-            return FrameCorrectionEstimateWithTheTurn(estimate: free, turnHeldAtZero: false)
+            return FrameCorrectionEstimateWithTheTurn(estimate: free, turnHeldAtZero: false, turnErrorDegrees: freeTurnError)
         }
         let shiftOnly: FrameCorrectionEstimate
-        switch estimate(samples: all, geometry: geometry, scan: scan, lockTurn: true) {
+        var heldTurnError: Float?
+        switch estimate(samples: all, geometry: geometry, scan: scan, lockTurn: true, turnErrorOfTheFit: &heldTurnError) {
         case .correction(var correctionOfTheShift):
             correctionOfTheShift.turnLeftOut = true
             correctionOfTheShift.measuredTurnDegrees = correction.yawDegrees
@@ -439,10 +452,13 @@ public enum FrameCorrectionEstimator {
         case .cannotTell(let reason):
             shiftOnly = .cannotTell(reason)
         }
-        return FrameCorrectionEstimateWithTheTurn(estimate: shiftOnly, turnHeldAtZero: true)
+        return FrameCorrectionEstimateWithTheTurn(estimate: shiftOnly, turnHeldAtZero: true, turnErrorDegrees: error)
     }
 
-    private static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?, lockTurn: Bool) -> FrameCorrectionEstimate {
+    /// `turnErrorOfTheFit`: the standard error of the turn the fit found, set when the fit got that far (a "not needed" or
+    /// a correction), left nil otherwise or when the error can't be worked out (task 129, review 4).
+    private static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry, scan: ScanAlignmentResult?, lockTurn: Bool,
+                                 turnErrorOfTheFit: inout Float?) -> FrameCorrectionEstimate {
         let samples = all.filter { $0.source == .depth }
         let verticalIndices = all.indices.filter { all[$0].source == .depth && all[$0].isOnVerticalSurface == true }
         let vertical = verticalIndices.map { all[$0] }
@@ -483,11 +499,13 @@ public enum FrameCorrectionEstimator {
                     return .cannotTell(.tooFarOff)
                 }
                 if abs(update.turn) < 0.0001, simd_length(update.shift) < 0.0005 {
-                    return result(pose: pose, lift: lift, vertical: vertical, indices: verticalIndices, planes: planes, required: required)
+                    return result(pose: pose, lift: lift, vertical: vertical, indices: verticalIndices, planes: planes, required: required,
+                          turnErrorOfTheFit: &turnErrorOfTheFit)
                 }
             }
         }
-        return result(pose: pose, lift: lift, vertical: vertical, indices: verticalIndices, planes: planes, required: required)
+        return result(pose: pose, lift: lift, vertical: vertical, indices: verticalIndices, planes: planes, required: required,
+                          turnErrorOfTheFit: &turnErrorOfTheFit)
     }
 
     /// The share of the scan's own check, nil when it has no numbers to compare with (as
@@ -642,7 +660,8 @@ public enum FrameCorrectionEstimator {
     }
 
     private static func result(
-        pose: Pose, lift: Float, vertical: [ScanAlignmentSample], indices: [Int], planes: [ModelPlane], required: Float
+        pose: Pose, lift: Float, vertical: [ScanAlignmentSample], indices: [Int], planes: [ModelPlane], required: Float,
+        turnErrorOfTheFit: inout Float?
     ) -> FrameCorrectionEstimate {
         let matches = matched(vertical, pose: pose, lift: lift, planes: planes)
         guard matches.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
@@ -735,6 +754,9 @@ public enum FrameCorrectionEstimator {
               simd_length(SIMD2(shift.x, shift.z)) <= FrameCorrectionConstants.searchDistanceMeters else {
             return .cannotTell(.tooFarOff)
         }
+        // Review 4 of task 129: worked out before the "not needed" return too, so a caller can tell how sure its turn is.
+        let turnErrorDegrees = turnError(of: kept.filter { abs($0.distance) <= limit })
+        turnErrorOfTheFit = turnErrorDegrees
         if simd_length(shift) < FrameCorrectionConstants.smallestShiftMeters, abs(yawDegrees) < FrameCorrectionConstants.smallestTurnDegrees {
             return .notNeeded
         }
@@ -754,7 +776,7 @@ public enum FrameCorrectionEstimator {
                     .reduce(0) { $0 + facings[$1].all - facings[$1].front }
             }.sorted(by: >)
         )
-        correction.turnErrorDegrees = turnError(of: kept.filter { abs($0.distance) <= limit })
+        correction.turnErrorDegrees = turnErrorDegrees
         correction.middle = middle
         correction.facingsLeftOut = judged.count - agreeing.count
         correction.samplesInFrontLeftOut = leftInFront

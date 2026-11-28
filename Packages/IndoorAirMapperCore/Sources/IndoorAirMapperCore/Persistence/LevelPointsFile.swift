@@ -159,17 +159,18 @@ public struct PassedChecksSinceTheScan: Equatable, Sendable {
     }
 
     /// The estimate of the check that passed last came in. Nil, or one that couldn't tell, counts as none. Review 3,
-    /// important 1: so does one whose turn wasn't measured, in either shape the estimator gives it: a correction with the
-    /// turn left out (`turnLeftOut`), or a `.notNeeded` of the fit with the turn held at 0 (`turnHeldAtZero`). Such a
-    /// check found the shift small and could not tell the turn, and a turn of 0.8 degrees is 6 cm 4 m away.
-    public mutating func measured(_ estimate: FrameCorrectionEstimate?, turnHeldAtZero: Bool = false) {
+    /// important 1, and review 4: so does one whose turn wasn't measured well enough: from the fit with the turn held at
+    /// 0, a correction with the turn left out, or a "not needed" or correction of the free fit whose turn error is
+    /// unknown or over 0.15 degrees (`FrameCorrectionEstimateWithTheTurn.turnIsKnown`). Such a check found the shift small
+    /// and could not tell the turn, and a turn of 0.8 degrees is 6 cm 4 m away.
+    public mutating func measured(_ measurement: FrameCorrectionEstimateWithTheTurn?) {
         guard awaitingAnEstimate > 0 else { return }
         awaitingAnEstimate -= 1
-        if turnHeldAtZero {
+        guard let measurement, measurement.turnIsKnown else {
             withoutAnEstimate += 1
             return
         }
-        switch estimate {
+        switch measurement.estimate {
         case .notNeeded:
             largestShiftMeters = max(largestShiftMeters ?? 0, 0)
             largestTurnDegrees = max(largestTurnDegrees ?? 0, 0)
@@ -178,7 +179,7 @@ public struct PassedChecksSinceTheScan: Equatable, Sendable {
         case .correction(let found):
             largestShiftMeters = max(largestShiftMeters ?? 0, Double(abs(found.movedMeters)))
             largestTurnDegrees = max(largestTurnDegrees ?? 0, Double(abs(found.yawDegrees)))
-        case .cannotTell, nil:
+        case .cannotTell:
             withoutAnEstimate += 1
         }
     }

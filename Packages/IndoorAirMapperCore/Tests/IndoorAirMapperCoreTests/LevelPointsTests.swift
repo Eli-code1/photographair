@@ -422,7 +422,8 @@ final class LevelPointsTests: XCTestCase {
     private func checks(floor: Double?, _ estimate: FrameCorrectionEstimate?, measured: Bool = true) -> PassedChecksSinceTheScan {
         var checks = PassedChecksSinceTheScan()
         checks.passed(floorChangeMeters: floor)
-        if measured { checks.measured(estimate) }
+        // A turn measured well (0.05 degrees of error) unless a test says otherwise.
+        if measured { checks.measured(estimate.map { FrameCorrectionEstimateWithTheTurn(estimate: $0, turnHeldAtZero: false, turnErrorDegrees: 0.05) }) }
         return checks
     }
 
@@ -468,14 +469,27 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: checks(floor: 0, .correction(leftOut)))), "a correction with the turn left out")
         var heldAtZero = PassedChecksSinceTheScan()
         heldAtZero.passed(floorChangeMeters: 0)
-        heldAtZero.measured(.notNeeded, turnHeldAtZero: true)
+        heldAtZero.measured(FrameCorrectionEstimateWithTheTurn(estimate: .notNeeded, turnHeldAtZero: true, turnErrorDegrees: 0.4))
         XCTAssertEqual(heldAtZero.withoutAnEstimate, 1)
         XCTAssertTrue(skips(LevelPointsFrameSinceTheScan(checks: heldAtZero)), "not needed, from the fit with the turn held at 0")
+
+        // Review 4: the free fit's own answer, "not needed" or a small correction, with its turn error unknown or over 0.15.
+        func free(_ estimate: FrameCorrectionEstimate, turnError: Float?) -> LevelPointsFrameSinceTheScan {
+            var one = PassedChecksSinceTheScan()
+            one.passed(floorChangeMeters: 0)
+            one.measured(FrameCorrectionEstimateWithTheTurn(estimate: estimate, turnHeldAtZero: false, turnErrorDegrees: turnError))
+            return LevelPointsFrameSinceTheScan(checks: one)
+        }
+        XCTAssertTrue(skips(free(.notNeeded, turnError: 0.5)), "not needed, with a turn 0.5 degrees unsure")
+        XCTAssertTrue(skips(free(.notNeeded, turnError: nil)), "not needed, with the turn's error unknown")
+        XCTAssertTrue(skips(free(estimate(meters: 0.01, degrees: 0.1), turnError: nil)), "a small correction, the turn's error unknown")
+        XCTAssertTrue(skips(free(estimate(meters: 0.01, degrees: 0.1), turnError: 0.2)), "a small correction, the turn 0.2 degrees unsure")
+        XCTAssertFalse(skips(free(.notNeeded, turnError: 0.15)), "an error of 0.15 degrees is still known")
 
         // The worst check counts: a good one after a bad one doesn't make it good.
         var two = checks(floor: 0, estimate(meters: 0.03, degrees: 0))
         two.passed(floorChangeMeters: 0)
-        two.measured(.notNeeded)
+        two.measured(FrameCorrectionEstimateWithTheTurn(estimate: .notNeeded, turnHeldAtZero: false, turnErrorDegrees: 0.05))
         XCTAssertFalse(two.leftTheFrameAsTheScans)
         XCTAssertEqual(two.count, 2)
 
