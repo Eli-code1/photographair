@@ -21,8 +21,10 @@ final class ScanVentScoreTests: XCTestCase {
         return lines
     }
 
-    private func scan(_ room: String, kept: Int, shown: Int = 10, cameBack: Int = 0, seconds: Double = 1) -> ScanVentScore {
+    private func scan(_ room: String, kept: Int, shown: Int = 10, cameBack: Int = 0, seconds: Double = 1,
+                      ended: String? = nil) -> ScanVentScore {
         var score = ScanVentScore()
+        score.ended = ended
         score.roomID = room
         score.shown = shown
         score.kept = kept
@@ -92,9 +94,9 @@ final class ScanVentScoreTests: XCTestCase {
         unknown.shown = 3
         let card = VisitReportCard.markdown(title: "Build 1", visits: [], previous: nil, rooms: &rooms,
                                             scans: [scan("CCCC3333", kept: 5), unknown, scan("DDDD4444", kept: 7)])
-        XCTAssertTrue(card.contains("| 1 | Room A | 10 | 5 |"), card)
-        XCTAssertTrue(card.contains("| 2 | not logged | 3 | not logged |"), card)
-        XCTAssertTrue(card.contains("| 3 | Room B | 10 | 7 |"), card)
+        XCTAssertTrue(card.contains("| 1 | Room A | not logged | 10 | 5 |"), card)
+        XCTAssertTrue(card.contains("| 2 | not logged | not logged | 3 | not logged |"), card)
+        XCTAssertTrue(card.contains("| 3 | Room B | not logged | 10 | 7 |"), card)
         XCTAssertFalse(card.contains("CCCC3333"))
         XCTAssertFalse(card.contains("Vent outlines compared"), "no previous build, so no comparison")
     }
@@ -137,6 +139,34 @@ final class ScanVentScoreTests: XCTestCase {
         let card = VisitReportCard.markdown(title: "Build 2", visits: [], previous: [], rooms: &rooms,
                                             scans: [scan("A", kept: 8)], previousScans: [scan("A", kept: 3)])
         for feature in VisitReportCard.scanFeatures { XCTAssertTrue(card.contains("- \(feature.name): "), feature.name) }
-        XCTAssertTrue(card.contains("one scan in each build"))
+        XCTAssertTrue(card.contains("one finished scan in each build"))
+    }
+
+    func testTheLineWithItsBuildAndHowTheScanEnded() throws {
+        let text = line(0, "hvac", "vent score: build=103 ended=cancelled shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4s secondsToOutlineMax=3.9s")
+        let scan = try XCTUnwrap(ScanVentScorer.scans(inLog: text).first)
+        XCTAssertEqual(scan.build, 103)
+        XCTAssertEqual(scan.ended, "cancelled")
+        XCTAssertFalse(scan.countsInComparisons)
+        XCTAssertEqual(scan.secondsToOutline, 1.4, "seconds with the s")
+        XCTAssertEqual(scan.secondsToOutlineMax, 3.9)
+        let odd = try XCTUnwrap(ScanVentScorer.scans(inLog: line(0, "hvac", "vent score: build=lots ended=Kitchen shown=2")).first)
+        XCTAssertNil(odd.build)
+        XCTAssertNil(odd.ended, "only finished, cancelled or failed")
+        XCTAssertTrue(odd.countsInComparisons)
+    }
+
+    func testCancelledAndFailedScansAreListedButLeftOutOfTheComparison() {
+        let kept = "Vent outlines kept (share of shown)"
+        let now = [scan("A", kept: 8, ended: "finished"), scan("A", kept: 9, ended: "finished"),
+                   scan("B", kept: 8, ended: "finished"), scan("B", kept: 9, ended: "finished"),
+                   scan("A", kept: 0, ended: "cancelled"), scan("B", kept: 0, ended: "failed")]
+        let before = [scan("A", kept: 3), scan("A", kept: 4), scan("B", kept: 3), scan("B", kept: 4)]
+        // Counted, the cancelled and failed scans would widen each room's spread into a Same.
+        XCTAssertEqual(verdict(kept, now: now, before: before), .better)
+        var rooms = VisitRoomNames()
+        let card = VisitReportCard.markdown(title: "Build 2", visits: [], previous: nil, rooms: &rooms, scans: now)
+        XCTAssertTrue(card.contains("| 5 | Room A | cancelled |"), card)
+        XCTAssertTrue(card.contains("| 6 | Room B | failed |"), card)
     }
 }

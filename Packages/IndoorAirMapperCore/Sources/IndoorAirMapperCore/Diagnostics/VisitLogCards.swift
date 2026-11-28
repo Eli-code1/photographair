@@ -6,7 +6,8 @@ import Foundation
 ///
 /// - The folder cards keep the order of the list they come in, never the order of their names. Two folders with
 ///   the same name stay two cards.
-/// - A scan's vent score line (task 130) goes on the card of the folder its log counts for.
+/// - A scan's vent score line (task 130) goes on the card of the folder its log counts for, or, when it names its
+///   build, on that build's card by the same rule as a visit.
 /// - A log in more than one folder (a pull from the iPad often brings the last build's log again) counts once, for
 ///   the earliest folder it is in, read from its longest copy (the app may still have been writing at the first pull).
 /// - A visit whose "visit score:" line names its build (`build=103`) goes on the card of the first folder whose name
@@ -71,10 +72,22 @@ public enum VisitLogCards {
         let numbers = folders.map { number(in: $0.name) }
         var namedCards: [Int: Card] = [:]
         var moved: [Int: [Int: Int]] = [:]
+        var movedScans: [Int: [Int: Int]] = [:]
 
         for name in firstFolder.keys.sorted() {
             guard let text = longest[name], let index = firstFolder[name] else { continue }
-            folderCards[index].scans += ScanVentScorer.scans(inLog: text)
+            for scan in ScanVentScorer.scans(inLog: text) {
+                guard let build = scan.build, build != numbers[index] else {
+                    folderCards[index].scans.append(scan)
+                    continue
+                }
+                movedScans[index, default: [:]][build, default: 0] += 1
+                if let target = numbers.firstIndex(of: build) {
+                    folderCards[target].scans.append(scan)
+                } else {
+                    namedCards[build, default: Card(title: "Build \(build), named by its score lines", visits: [], notes: [])].scans.append(scan)
+                }
+            }
             for visit in VisitScorer.visits(inLog: text) {
                 guard let build = visit.build, build != numbers[index] else {
                     folderCards[index].visits.append(visit)
@@ -84,13 +97,18 @@ public enum VisitLogCards {
                 if let target = numbers.firstIndex(of: build) {
                     folderCards[target].visits.append(visit)
                 } else {
-                    namedCards[build, default: Card(title: "Build \(build), named by its visit score line", visits: [], notes: [])].visits.append(visit)
+                    namedCards[build, default: Card(title: "Build \(build), named by its score lines", visits: [], notes: [])].visits.append(visit)
                 }
             }
         }
         for (index, builds) in moved {
             for (build, count) in builds.sorted(by: { $0.key < $1.key }) {
                 folderCards[index].notes.append("Visits moved to build \(build), which their visit score line names: \(count).")
+            }
+        }
+        for (index, builds) in movedScans {
+            for (build, count) in builds.sorted(by: { $0.key < $1.key }) {
+                folderCards[index].notes.append("Scans moved to build \(build), which their vent score line names: \(count).")
             }
         }
 

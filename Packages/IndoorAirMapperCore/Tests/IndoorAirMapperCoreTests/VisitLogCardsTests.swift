@@ -71,10 +71,27 @@ final class VisitLogCardsTests: XCTestCase {
             VisitLogCards.Folder(name: "tonight", logs: [log("flight-3.log", build: 50)]),
         ])
         XCTAssertEqual(cards.map(\.title), [
-            "Logs in b102", "Build 103, named by its visit score line",
-            "Logs in b100", "Build 101, named by its visit score line",
-            "Logs in tonight", "Build 50, named by its visit score line",
+            "Logs in b102", "Build 103, named by its score lines",
+            "Logs in b100", "Build 101, named by its score lines",
+            "Logs in tonight", "Build 50, named by its score lines",
         ])
         XCTAssertEqual(cards.map(\.visits.count), [0, 1, 0, 1, 0, 1])
+    }
+
+    func testAScanGoesToTheBuildItsVentScoreLineNames() {
+        let scanLog = VisitLogCards.Log(name: "flight-9.log", text: [
+            line(0, "app", "launch version=0.1.0 build=1"),
+            line(1, "ar", "beginRoom room=AAAA1111-0000-4000-8000-000000000001 generation=1"),
+            line(50, "hvac", "vent score: build=101 ended=finished shown=4 kept=2"),
+            line(51, "hvac", "vent score: ended=finished shown=6 kept=6"),
+            line(60, "hvac", "vent score: build=104 ended=cancelled shown=1 kept=0"),
+        ].joined(separator: "\n"))
+        let cards = VisitLogCards.cards([
+            VisitLogCards.Folder(name: "b101", logs: []),
+            VisitLogCards.Folder(name: "b102", logs: [scanLog]),
+        ])
+        XCTAssertEqual(cards.map(\.title), ["Logs in b101", "Logs in b102", "Build 104, named by its score lines"])
+        XCTAssertEqual(cards.map { $0.scans.map(\.shown) }, [[4], [6], [1]])
+        XCTAssertTrue(cards[1].notes.contains("Scans moved to build 101, which their vent score line names: 1."))
     }
 }
