@@ -246,6 +246,49 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertFalse(way.isStraightLine)
     }
 
+    /// Task 132, second part: a bare room, so every floor point breaks only the height rule. The floor spot keeps 30 cm
+    /// from the walls (not the first corner of the floor, 5 cm from two walls) and stops there: it doesn't walk to the
+    /// middle of the room.
+    func testAFloorSpotKeepsThirtyCentimetresFromTheWallsAndNoMore() throws {
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(width: 3, depth: 3), objects: [], capturedAt: date)
+        let marked = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
+        XCTAssertNil(marked.objectID)
+        let flat = SIMD2(marked.position.x, marked.position.z)
+        let wall = SensorSpotGuide.wallPieces(in: geometry).map { SensorSpotGuide.distance(flat, toSegment: $0) }.min() ?? 0
+        XCTAssertGreaterThanOrEqual(wall, MonitorPlacementRoom.floorClearanceMeters - 1e-4)
+        XCTAssertLessThan(wall, MonitorPlacementRoom.floorClearanceMeters + 0.1, "not walked into the middle")
+    }
+
+    /// The washroom again: of its qualifying floor points, the spot has the most room there is, so never a corner 5 cm
+    /// from two walls when a point with more room is there.
+    func testTheWashroomsFloorSpotHasTheMostRoomItsFloorOffers() throws {
+        var surfaces = try walls(width: 1.2, depth: 2.0, floorOver: 0.04)
+        surfaces.append(RoomSurface(kind: .door, transform: try transform(0.9, 1.0, 0), dimensions: CodableVector3(x: 0.6, y: 2.0, z: 0.05)))
+        let sink = try box("sink", x: 0.25, z: 1.70, width: 0.5, depth: 0.56, height: 0.2, bottom: 0.75)
+        let toilet = try box("toilet", x: 0.9, z: 1.65, width: 0.4, depth: 0.7, height: 0.75)
+        let geometry = RoomGeometry(source: .fixture, surfaces: surfaces, objects: [sink, toilet], capturedAt: date)
+        let marked = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
+        let floor = try XCTUnwrap(MonitorPlacementRoom.Floor(geometry))
+        let capped = { (point: SIMD3<Float>) in min(floor.clearance(at: point), MonitorPlacementRoom.floorClearanceMeters) }
+        let most = MonitorPlacementSpots.floorPoints(in: geometry).map(\.point)
+            .filter { floor.sensorFits(at: $0) && floor.isWithinReach($0) }.map(capped).max() ?? 0
+        XCTAssertGreaterThan(most, 0.2)
+        XCTAssertEqual(capped(marked.position), most, accuracy: MonitorPlacementRoom.sameRoomMeters + 1e-4)
+    }
+
+    func testTheFloorRule() {
+        // Fewest rules first.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(2, 0.1, 0.30), (1, 0.5, 0.05)]), 1)
+        // Then the most room up to 30 cm, then the least shortfall.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.05), (1, 0.7, 0.25)]), 1)
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.7, 0.45), (1, 0.6, 0.31)]), 1)
+        // Within a centimetre of room is the same room.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.7, 0.25), (1, 0.6, 0.245)]), 1)
+        // All alike: the first.
+        XCTAssertEqual(MonitorPlacementRoom.floorPick([(1, 0.5, 0.4), (1, 0.5, 0.4)]), 0)
+        XCTAssertNil(MonitorPlacementRoom.floorPick([]))
+    }
+
     /// A closet too small for anyone to stand in by the guide's limits: no spot on its floor at all, so the guide says
     /// the iPad can't find a best spot.
     func testAFloorNoOneCanReachGetsNoSpot() throws {

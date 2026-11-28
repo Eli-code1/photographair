@@ -295,7 +295,11 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         let floor = floorPoints(in: geometry)
             .filter { reachable.sensorFits(at: $0.point) && reachable.isWithinReach($0.point) }
             .map { (point: $0.point, check: judge($0.point), turn: $0.turn) }
-        guard let index = leastBroken(floor.map(\.check)) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
+        let entries = floor.map { point -> (broken: Int, shortfall: Double, clearance: Float) in
+            let broken = brokenRules(point.check)
+            return (broken.count, broken.shortfallMeters, reachable.clearance(at: point.point))
+        }
+        guard let index = MonitorPlacementRoom.floorPick(entries) else { return MonitorPlacementSpots(patches: [], fallback: nil) }
         let pick = floor[index]
         let side = fallbackSideMeters
         var matrix = pick.turn

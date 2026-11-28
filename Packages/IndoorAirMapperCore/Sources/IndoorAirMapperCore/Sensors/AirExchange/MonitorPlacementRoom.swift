@@ -12,7 +12,8 @@ import simd
 ///   one whose spot keeps the most room after a bad visit's turn about the room's middle comes first: more room to its
 ///   edges, and nearer the middle, where a turn moves a spot the least. Within a centimetre of that, the larger.
 /// - A spot on the floor (a room with no tops) is only where the whole sensor fits clear of walls and furniture, and
-///   where the guide's free floor lies within arm's reach.
+///   where the guide's free floor lies within arm's reach. Of those, after the placement checks, the one with the most
+///   room from walls and floor furniture, up to 30 cm.
 public enum MonitorPlacementRoom {
     /// A bad visit's turn (medium): the room found again turned this much about the vertical and not corrected. The
     /// AR testing plan's build 102 log measured 2.3 degrees left uncorrected; "Position accuracy" allows 0.5 degrees
@@ -23,6 +24,9 @@ public enum MonitorPlacementRoom {
     public static let closeAreaShare: Double = 0.5
     /// Differences in room smaller than this don't count (medium: a centimetre, finer than a box of the scan).
     public static let sameRoomMeters: Float = 0.01
+    /// Task 132, second part: a floor spot's room from walls and floor furniture counts up to this (medium: room for the
+    /// sensor and a hand round it, without walking out into the room's path).
+    public static let floorClearanceMeters: Float = 0.3
     /// Two points are equally deep within this.
     static let tieMeters: Float = 0.001
 
@@ -115,6 +119,23 @@ public enum MonitorPlacementRoom {
 
     // MARK: - The floor
 
+    /// Which floor point is the spot, from each point's rules broken, its shortfall (`MonitorPlacementSpots.brokenRules`)
+    /// and its room from walls and floor furniture. The same idea as on a top: the placement checks first (the fewest
+    /// rules broken), then the most room, counted up to `floorClearanceMeters` and alike within `sameRoomMeters`, then
+    /// the least shortfall (the farthest from what it breaks, alike within a millimetre), then the first. So a floor
+    /// spot is never a corner 5 cm from two walls when the floor has a point with more room, and it stops 30 cm out
+    /// instead of walking into the middle of the room.
+    static func floorPick(_ entries: [(broken: Int, shortfall: Double, clearance: Float)]) -> Int? {
+        guard let fewest = entries.map(\.broken).min() else { return nil }
+        let few = entries.indices.filter { entries[$0].broken == fewest }
+        func room(_ index: Int) -> Float { min(entries[index].clearance, floorClearanceMeters) }
+        let most = few.map(room).max() ?? 0
+        let roomy = few.filter { room($0) >= most - sameRoomMeters }
+        // Shortfalls within a millimetre are alike, so a floor's float noise never picks the point.
+        let least = roomy.map { entries[$0].shortfall }.min() ?? 0
+        return roomy.first { entries[$0].shortfall <= least + 1e-3 }
+    }
+
     /// The floor of a room with no tops: where the guide's free floor lies, so a spot there can be reached.
     struct Floor {
         let pieces: [(SIMD2<Float>, SIMD2<Float>)]
@@ -162,6 +183,14 @@ public enum MonitorPlacementRoom {
             let margin = MonitorPlacementSpots.edgeMarginMeters - 1e-4
             return pieces.allSatisfy { SensorSpotGuide.distance(flat, toSegment: $0) >= margin }
                 && footprints.allSatisfy { $0.distance(to: flat) >= margin }
+        }
+
+        /// How far `point` is from the nearest wall or piece of floor furniture, seen from above.
+        func clearance(at point: SIMD3<Float>) -> Float {
+            let flat = SIMD2(point.x, point.z)
+            let wall = pieces.map { SensorSpotGuide.distance(flat, toSegment: $0) }.min() ?? .infinity
+            let furniture = footprints.map { $0.distance(to: flat) }.min() ?? .infinity
+            return min(wall, furniture)
         }
 
         /// The guide's free floor lies within `reachMeters` of `point` with no wall between, so a person standing
