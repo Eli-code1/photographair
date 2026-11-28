@@ -946,6 +946,14 @@ final class AnnotateModel {
                                     camera: SIMD3<Float>, imagePoint: (SIMD3<Float>) -> CGPoint?) {
         guard var live = liveTops, let plannedSensorZones else { return }
         var changed = false
+        // Task 135: ARKit's planes of the real tops first, so a top found by this look is drawn only on its plane at once.
+        let offBefore = live.objectIDs.map { live.partsOffItsPlanes(of: $0) }
+        if live.planesSeen(frameSource.levelPlanes()) {
+            changed = true
+            for (id, before) in zip(live.objectIDs, offBefore) where live.partsOffItsPlanes(of: id) != before {
+                AppLog.record("sensor", "co2 sensor green kept to the live plane of its top leftOut=\(live.partsOffItsPlanes(of: id)) before=\(before)")
+            }
+        }
         // Second review of task 122: with the time, so a level moves only for a change that lasts.
         if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal, from: .aim, at: now) || changed }
         if let underTheSpot { changed = live.read(underTheSpot.position, normal: underTheSpot.normal, from: .probe, at: now) || changed }

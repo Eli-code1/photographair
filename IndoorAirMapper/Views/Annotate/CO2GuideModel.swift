@@ -796,17 +796,19 @@ final class CO2GuideModel {
         }
     }
 
-    /// Review S3 of task 116: when the spot moved on its top to where the whole sensor lies on drawn green, by more
-    /// than `MonitorPlacementTarget.footingMovesRouteMeters`, the target moves there and the route is made once again
-    /// to end there, so the pin, the sensor, the big arrow, Place Here and the route agree.
+    /// Review S3 of task 116: when the spot moved on its top to where the whole sensor lies on drawn green, the target
+    /// moves there and the route is made again to end there, so the pin, the sensor, the big arrow, Place Here and the
+    /// route agree. Task 135: at the same update, however short the move (`MonitorPlacementTarget.followedSpot`); the
+    /// way is looked for again past `footingMovesRouteMeters`, else kept with its last step aimed anew.
     private func followTheFooting() {
         // Second review m3: the decision is the package's (`MonitorPlacementTarget.followedSpot`).
         guard !isPlaced, !leadsNowhere, let target, liveTops != nil,
               let footing = MonitorPlacementTarget.followedSpot(of: target, in: spots) else { return }
+        let searchesAgain = MonitorPlacementTarget.footingMovesTheRoute(from: target.position, to: footing)
         targeting.moveSpot(to: footing)
-        AppLog.record("sensor", "co2 guide spot moved to where the sensor fits dx=\(String(format: "%.2f", simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z))))")
+        AppLog.record("sensor", "co2 guide spot moved to where the sensor fits dx=\(String(format: "%.2f", simd_distance(SIMD2(target.position.x, target.position.z), SIMD2(footing.x, footing.z)))) wayAgain=\(searchesAgain)")
         // Second review m2: the old strip stays until the new route is ready.
-        makeGuide(keepingTheWay: true, replanning: true)
+        makeGuide(keepingTheWay: true, replanning: searchesAgain)
     }
 
     /// Second review S2 of task 116: a spot whose drawn green has no room for the sensor is given up after
@@ -952,8 +954,11 @@ final class CO2GuideModel {
         let result = GreenSupport.judge(points: greenProbePoints, hits: level)
         measures.greenProbed(result)
         let n = { (value: Float, digits: Int) in String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value) }
+        // Task 135: what each ray met, so a low support says whether the green hangs off, lies under something or
+        // the rays met nothing.
         var line = "co2 guide green on the top support=\(n(result.share, 2)) (\(result.supported) of \(result.probed)) "
-            + "overhang=\(result.overhangMeters.map { n($0, 2) } ?? "all") m away=\(distanceMeters.map { n($0, 2) } ?? "none") m"
+            + "overhang=\(result.overhangMeters.map { n($0, 2) } ?? "all") m away=\(distanceMeters.map { n($0, 2) } ?? "none") m "
+            + "over=\(result.over) missed=\(result.missed) dy=\(GreenSupport.heightsLine(points: greenProbePoints, hits: level))"
         if let plane = GreenAgainstThePlane.compare(greenProbeRectangles, planes: planes) {
             line += " plane=\(plane.plane.kind) inside=\(n(plane.insideShare, 2)) offDepth=\(n(plane.alongDepthMeters, 3)) m "
                 + "offWidth=\(n(plane.alongWidthMeters, 3)) m planeDy=\(n(plane.dyMeters, 3)) m planeSize=\(n(plane.plane.width, 2))x\(n(plane.plane.depth, 2)) m"
