@@ -462,7 +462,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
                                       secondsToGetTheMap: 0.1, savedOn: .endOfScan, session: .scan)
         try await store.saveArtifact(Data([9]), kind: .worldMap, projectID: projectID, roomID: roomID)
         try await store.saveArtifact(try JSONCoding.encoder().encode(worldMap), kind: .worldMapRecord, projectID: projectID, roomID: roomID)
-        try await LevelPointsFiles.save(LevelPointsFile(savedAt: now, points: [SIMD3(1, 0.75, -2), SIMD3(1.02, 0.75, -2)]),
+        try await LevelPointsFiles.save(LevelPointsFile(savedAt: now, gridMeters: 0.02, points: [SIMD3(1, 0.75, -2), SIMD3(1.02, 0.75, -2)]),
                                         store: store, projectID: projectID, roomID: roomID)
 
         // Review 2 of task 101 (should fix 2): a room the project lists whose room.json can't be read, so manifest.json
@@ -779,7 +779,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "scanFrameOffset.turnDegrees", "scanFrameOffset.turnErrorDegrees", "scanFrameOffset.wallSamples",
         "schemaVersion", "userOverride"
     ]
-    static let levelPoints: Set<String> = ["points", "savedAt", "version"]
+    static let levelPoints: Set<String> = ["gridMeters", "points", "savedAt", "version"]
     static let worldMapRecord: Set<String> = [
         "anchorCount", "bytes", "includesTheMarker", "mappingStatus", "roomID", "savedAt", "savedOn", "schemaVersion",
         "secondsToGetTheMap", "session"

@@ -312,6 +312,34 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertEqual(back.points[1].z, -12.5, accuracy: 0.00001)
     }
 
+    /// Task 128's review: the grid the points were taken on, after `savedAt`. Version 1 still; a file without it reads.
+    func testTheFileSaysItsGridAfterTheDate() throws {
+        let file = LevelPointsFile(savedAt: Date(timeIntervalSince1970: 1_795_000_000), gridMeters: 0.03, points: [SIMD3(1, 0.75, -2)])
+        let text = try XCTUnwrap(String(data: file.encoded(), encoding: .utf8))
+        XCTAssertEqual(text, #"{"version":1,"savedAt":"2026-11-18T11:06:40Z","gridMeters":0.03,"points":[[1,0.75,-2]]}"#)
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: file.encoded()) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["version", "savedAt", "gridMeters", "points"])
+        let back = try LevelPointsFile.decode(from: file.encoded())
+        XCTAssertEqual(back.version, 1)
+        XCTAssertEqual(back.gridMeters ?? 0, 0.03, accuracy: 0.00001)
+        XCTAssertNil(try LevelPointsFile.decode(from: Data(#"{"version":1,"savedAt":"2026-11-18T11:06:40Z","points":[]}"#.utf8)).gridMeters,
+                     "a file without the grid")
+    }
+
+    func testTheSavedFileHasTheGridItWasTakenOn() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        func gridOfTheSavedFile(_ mesh: LevelPointsMesh) async -> Float? {
+            _ = await LevelPointsSaving.save([mesh], meshAnchorCount: 1, moment: .cameraScreenClosed, store: store, projectID: projectID,
+                                             roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
+            return await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.gridMeters
+        }
+        let fine = await gridOfTheSavedFile(top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.75))
+        XCTAssertEqual(fine ?? 0, 0.02, accuracy: 0.00001)
+        let capped = await gridOfTheSavedFile(top(x: 0...4, z: 0...4, height: floor - floorY + 0.75))
+        XCTAssertEqual(capped ?? 0, 0.03, accuracy: 0.00001, "the cap moved the room to 3 cm")
+    }
+
     func testAFileThatIsNotPointsIsRefused() {
         XCTAssertThrowsError(try LevelPointsFile.decode(from: Data(#"{"version":1,"savedAt":"2026-11-18T11:06:40Z","points":[[1,2]]}"#.utf8)))
         XCTAssertThrowsError(try LevelPointsFile.decode(from: Data(#"{"version":1,"points":[]}"#.utf8)))

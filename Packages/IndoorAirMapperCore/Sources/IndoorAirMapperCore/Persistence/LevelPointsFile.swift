@@ -3,9 +3,10 @@ import simd
 import Synchronization
 
 /// Task 129: level-points.json, the measured points of level surfaces of a room's scan (`LevelPoints`). The format is
-/// agreed with the offline room checks (task 128): `{"version":1,"savedAt":"<ISO date>","points":[[x,y,z],...]}`,
-/// meters to the millimeter, written without spaces so a room's file stays under 600 kB. Only rooms scanned since task
-/// 129 have it; nothing in the app reads it.
+/// agreed with the offline room checks (task 128):
+/// `{"version":1,"savedAt":"<ISO date>","gridMeters":0.02,"points":[[x,y,z],...]}`, meters to the millimeter, written
+/// without spaces so a room's file stays under 600 kB. Only rooms scanned since task 129 have it; nothing in the app
+/// reads it.
 ///
 /// The numbers are the scan's frame, raw, like the positions of annotations.json (review 1 of task 129, important 2):
 /// the frame of every position taken with the camera. room-geometry.json is the model's numbers. They are the same
@@ -19,18 +20,26 @@ public struct LevelPointsFile: Equatable, Sendable {
 
     public var version: Int
     public var savedAt: Date
+    /// The grid the points were taken on: 0.02, or the coarser one a room over the cap got (`LevelPointsTake.gridMeters`).
+    /// Written after `savedAt` when known (task 128's review asked for it); a reader treats it as optional.
+    public var gridMeters: Float?
     public var points: [SIMD3<Float>]
 
-    public init(version: Int = LevelPointsFile.currentVersion, savedAt: Date, points: [SIMD3<Float>]) {
+    public init(version: Int = LevelPointsFile.currentVersion, savedAt: Date, gridMeters: Float? = nil, points: [SIMD3<Float>]) {
         self.version = version
         self.savedAt = savedAt
+        self.gridMeters = gridMeters
         self.points = points
     }
 
     /// The file's bytes. The date has whole seconds, as `JSONCoding` reads it.
     public func encoded() -> Data {
         let formatter = ISO8601DateFormatter()
-        var text = "{\"version\":\(version),\"savedAt\":\"\(formatter.string(from: savedAt))\",\"points\":["
+        var text = "{\"version\":\(version),\"savedAt\":\"\(formatter.string(from: savedAt))\","
+        if let gridMeters, gridMeters.isFinite, gridMeters > 0 {
+            text += "\"gridMeters\":" + Self.millimeters(gridMeters) + ","
+        }
+        text += "\"points\":["
         text.reserveCapacity(text.utf8.count + points.count * 22 + 2)
         for (index, point) in points.enumerated() {
             if index > 0 { text += "," }
@@ -50,12 +59,13 @@ public struct LevelPointsFile: Equatable, Sendable {
             }
             return SIMD3(Float(numbers[0]), Float(numbers[1]), Float(numbers[2]))
         }
-        return LevelPointsFile(version: stored.version, savedAt: stored.savedAt, points: points)
+        return LevelPointsFile(version: stored.version, savedAt: stored.savedAt, gridMeters: stored.gridMeters.map(Float.init), points: points)
     }
 
     private struct Stored: Decodable {
         var version: Int
         var savedAt: Date
+        var gridMeters: Double?
         var points: [[Double]]
     }
 
@@ -329,7 +339,7 @@ public enum LevelPointsSaving {
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: nil) {
             return skip(reason)
         }
-        let data = LevelPointsFile(savedAt: date, points: take.points).encoded()
+        let data = LevelPointsFile(savedAt: date, gridMeters: take.gridMeters, points: take.points).encoded()
         let saved = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.points.count
         if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: saved) {
             return skip(reason, count: take.points.count, saved: saved)
