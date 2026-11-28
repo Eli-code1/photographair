@@ -14,6 +14,10 @@ public extension CO2GuideConstants {
     /// one it followed, seen from above (or on the same drawn patch). A cross sweeping over one table moves a few
     /// centimetres a look at 15 looks a second; a desk and the bed beside it at one height lie a metre apart.
     static let ghostSameSurfaceStepMeters: Float = 0.25
+    /// Review 2 of task 127, Minor 1: a held place at the aim that hasn't been seen this long gives way to the spot.
+    /// Longer than the hold, so a new place holding steadily (after one look on the floor or an edge on the way) wins
+    /// first and the ghost goes straight there, never by way of the spot.
+    static let ghostDropBackSeconds: TimeInterval = 0.5
 }
 
 /// Task 127 (A3, the owner on build 102: "It looked like the green thing was way. way off the table"). His log showed
@@ -64,7 +68,8 @@ public struct SensorGhostHold: Equatable, Sendable {
     /// For the recorder (review 1, the open point): the newest look's aim on a level surface the ghost doesn't stand
     /// on (it never held), nil when the newest look agrees with where the ghost stands.
     public private(set) var newestUnheldAim: SIMD3<Float>?
-    private var heldPatch: Int?
+    /// The drawn patch the held reading lies on (nil off every patch).
+    public private(set) var heldPatch: Int?
     private var waiting: Look?
     private var waitingSince: TimeInterval = 0
     /// Review 1, I2: since when the held place hasn't been seen (the first look that didn't agree with it).
@@ -106,7 +111,8 @@ public struct SensorGhostHold: Equatable, Sendable {
             newestUnheldAim = nil
             if look.place == .atTheAim {
                 heldAim = look.aim ?? heldAim
-                heldPatch = look.patch ?? heldPatch
+                // Review 2, Minor 2: the newest reading's patch, nil off every patch, so a patch never outlives it.
+                heldPatch = look.patch
             }
             followsTheAim = place == .atTheAim
             return place
@@ -126,7 +132,7 @@ public struct SensorGhostHold: Equatable, Sendable {
         }
         // Review 1, I2: a held place at the aim that hasn't been seen for the hold's time gives way to the spot, even
         // when no single new place held (two of them taking turns).
-        if place == .atTheAim, let unseenSince, now - unseenSince >= CO2GuideConstants.ghostHoldSeconds - 1e-9 {
+        if place == .atTheAim, let unseenSince, now - unseenSince >= CO2GuideConstants.ghostDropBackSeconds - 1e-9 {
             moves += 1
             show(Look(.atTheSpot))
         }
@@ -156,6 +162,12 @@ public struct SensorGhostHold: Equatable, Sendable {
         if a.isLikeTheSpot && b.isLikeTheSpot { return true }
         guard a.place == .atTheAim, b.place == .atTheAim else { return false }
         return sameSurface(a, b.aim, b.patch)
+    }
+
+    /// Review 2 of task 127, I1: a reading is on the surface the ghost stands on (Place Here's fresh hit, judged by the
+    /// hold's own rule).
+    public static func isOnTheSameSurface(_ look: Look, as held: SIMD3<Float>, patch heldPatch: Int?) -> Bool {
+        look.place == .atTheAim && sameSurface(look, held, heldPatch)
     }
 
     /// Review 1, I1: at one height and near (or on the same drawn patch).

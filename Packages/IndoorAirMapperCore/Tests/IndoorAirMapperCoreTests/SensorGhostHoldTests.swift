@@ -251,4 +251,38 @@ final class SensorGhostHoldTests: XCTestCase {
         hold.update(SensorGhostHold.Look(.atTheSpot), now: 0.14)
         XCTAssertNil(hold.newestUnheldAim)
     }
+
+    // MARK: - Review 2
+
+    /// Minor 1: from a desk (not the target), one look on the floor on the way, then steady on the bed: straight to the
+    /// bed, one move, never by way of the spot.
+    func testAMoveBetweenTwoSurfacesGoesStraightThere() {
+        var hold = SensorGhostHold()
+        hold.update(aim(0, floorY + 0.75, 0), now: 0)
+        hold.update(SensorGhostHold.Look(.atTheSpot), now: 0.07)
+        var now: TimeInterval = 0.07
+        var places: [SensorGhost.Place] = []
+        while hold.heldAim?.x != 1, now < 1 {
+            now += 0.07
+            places.append(hold.update(aim(1, floorY + 0.72, 0), now: now))
+        }
+        XCTAssertEqual(hold.heldAim?.x, 1)
+        XCTAssertLessThanOrEqual(now, 0.5, "the bed's 0.3 s (the first look after 0.44 s) wins before the drop back at 0.57 s")
+        XCTAssertFalse(places.contains(.atTheSpot), "never by way of the spot")
+        XCTAssertEqual(hold.moves, 1)
+        XCTAssertEqual(CO2GuideConstants.ghostDropBackSeconds, 0.5, accuracy: 1e-9)
+    }
+
+    /// Minor 2: the ghost follows from the desk's green onto the bed's edge beside it; the desk's far end is then
+    /// another surface (the patch went with the reading), so it waits.
+    func testAHeldPatchNeverOutlivesTheReadingItCameFrom() {
+        var hold = SensorGhostHold()
+        hold.update(aim(0, tableY, 0, patch: 0), now: 0)
+        hold.update(aim(0.2, tableY - 0.02, 0), now: 0.07)
+        XCTAssertTrue(hold.followsTheAim, "the bed's edge 20 cm on, at one height: followed")
+        XCTAssertNil(hold.heldPatch)
+        hold.update(aim(-1, tableY, 0, patch: 0), now: 0.14)
+        XCTAssertFalse(hold.followsTheAim, "the desk's far end a metre back waits")
+        XCTAssertEqual(hold.heldAim?.x, 0.2)
+    }
 }

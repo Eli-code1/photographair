@@ -1284,47 +1284,28 @@ final class AnnotateModel {
             message = placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage
             return
         }
-        // Review 2 of task 104, M1: whenever the CO2 sensor's ghost is shown, Place Here stores where it stands. With the
-        // ghost on the spot (the cross on a wall or on nothing), that is the top straight down under the spot, through
-        // the same raycaster and checks as every position, and only where the ghost stands.
-        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, let origin = co2Guide.placeHereOriginUnderTheSpot {
-            switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
-            case .success(let hit) where co2Guide.isUnderTheSpot(hit):
-                // Review S1 of task 108: stored where the see-through sensor stands, on the green's agreed height.
-                let stored = co2Guide.onTheSpotsHeight(hit)
-                AppLog.record("sensor", "co2 sensor place here took the top under the spot dy=\(String(format: "%.3f", hit.position.y - stored.position.y))")
-                // Review 1 of task 127, the open point: the cross was on another level surface that never held (a soft
-                // bed), so the spot was stored while the real sensor may stand there.
-                if let unheld = co2Guide.unheldAim {
-                    AppLog.record("sensor", "co2 sensor place here took the spot while the cross was on another level surface that never held "
-                                  + "dy=\(String(format: "%.3f", unheld.y - stored.position.y)) away=\(String(format: "%.2f", simd_distance(SIMD2(unheld.x, unheld.z), SIMD2(stored.position.x, stored.position.z))))")
-                }
-                handle(stored)
-            case .success, .failure:
-                AppLog.record("sensor", "co2 sensor place here found no top under the spot")
-                // Task 120 (audit m1): said in the panel, not in an alert.
+        // Review 2 of task 104, M1: whenever the CO2 sensor's ghost is shown, Place Here stores where it stands. Task 127,
+        // review 2 I1: which ray and how its hit is judged is the guide's (`CO2GuideModel.placeHereRay`).
+        let guideRay = normalizedImagePoint == nil && mode == .placingCO2Sensor ? co2Guide?.placeHereRay : nil
+        if let co2Guide, let guideRay {
+            switch guideRay {
+            case .theCross:
+                break
+            case .downUnderTheSpot(let origin):
+                // With the ghost on the spot (the cross on a wall or on nothing), the top straight down under the spot,
+                // through the same raycaster and checks as every position, and only where the ghost stands.
+                placeOnTheTopUnderTheSpot(co2Guide, origin: origin)
+                return
+            case .downUnderTheGhost(let origin):
+                // Task 127: the ghost is held where the aim was: the surface straight down under it, never the cross.
+                placeUnderTheHeldSensor(co2Guide, origin: origin)
+                return
+            case .nothing:
+                // Review 1 of task 127, I2: a held ghost off the screen: nothing is stored.
+                AppLog.record("sensor", "co2 sensor place here stored nothing: the held sensor is off the screen")
                 showCO2PanelNote(CO2GuideText.aimAtTheTop)
+                return
             }
-            return
-        }
-        // Review 1 of task 127, I2: a held ghost off the screen: nothing is stored.
-        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, co2Guide.placeHereTakes == .nothing {
-            AppLog.record("sensor", "co2 sensor place here stored nothing: the held sensor is off the screen")
-            showCO2PanelNote(CO2GuideText.aimAtTheTop)
-            return
-        }
-        // Task 127: the ghost is held where the aim was (the cross has just left that surface): Place Here takes the
-        // surface straight down under it, never the cross.
-        if normalizedImagePoint == nil, mode == .placingCO2Sensor, let co2Guide, let origin = co2Guide.placeHereOriginUnderTheGhost {
-            switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
-            case .success(let hit) where co2Guide.isUnderTheGhost(hit):
-                AppLog.record("sensor", "co2 sensor place here took the surface under the held sensor")
-                handle(hit)
-            case .success, .failure:
-                AppLog.record("sensor", "co2 sensor place here found no surface under the held sensor")
-                showCO2PanelNote(CO2GuideText.aimAtTheTop)
-            }
-            return
         }
         let result = normalizedImagePoint.map { raycaster.raycast(normalizedImagePoint: $0) }
             ?? raycaster.raycastFromScreenCenter()
@@ -1333,7 +1314,45 @@ final class AnnotateModel {
             // Spec §138: say so and store nothing.
             message = error == .trackingTooPoor ? (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) : error.errorDescription
         case .success(let hit):
+            // Review 2 of task 127, I1: the tap's own hit counts only on the ghost's surface; else the ray under it.
+            if guideRay == .theCross, let co2Guide, case .downUnderTheGhost(let origin)? = co2Guide.placeHereRay(afterTheCrossMet: hit) {
+                AppLog.record("sensor", "co2 sensor place here: the cross met another surface than the sensor's, so the surface under the sensor")
+                placeUnderTheHeldSensor(co2Guide, origin: origin)
+                return
+            }
             handle(hit)
+        }
+    }
+
+    /// Review S1 of task 108: stored where the see-through sensor stands, on the green's agreed height.
+    private func placeOnTheTopUnderTheSpot(_ co2Guide: CO2GuideModel, origin: SIMD3<Float>) {
+        switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+        case .success(let hit) where co2Guide.isUnderTheSpot(hit):
+            let stored = co2Guide.onTheSpotsHeight(hit)
+            AppLog.record("sensor", "co2 sensor place here took the top under the spot dy=\(String(format: "%.3f", hit.position.y - stored.position.y))")
+            // Review 1 of task 127, the open point: the cross was on another level surface that never held (a soft
+            // bed), so the spot was stored while the real sensor may stand there.
+            if let unheld = co2Guide.unheldAim {
+                AppLog.record("sensor", "co2 sensor place here took the spot while the cross was on another level surface that never held "
+                              + "dy=\(String(format: "%.3f", unheld.y - stored.position.y)) away=\(String(format: "%.2f", simd_distance(SIMD2(unheld.x, unheld.z), SIMD2(stored.position.x, stored.position.z))))")
+            }
+            handle(stored)
+        case .success, .failure:
+            AppLog.record("sensor", "co2 sensor place here found no top under the spot")
+            // Task 120 (audit m1): said in the panel, not in an alert.
+            showCO2PanelNote(CO2GuideText.aimAtTheTop)
+        }
+    }
+
+    /// Task 127: the surface straight down under the held sensor, only where it stands.
+    private func placeUnderTheHeldSensor(_ co2Guide: CO2GuideModel, origin: SIMD3<Float>) {
+        switch raycaster.raycast(origin: origin, direction: SIMD3(0, -1, 0)) {
+        case .success(let hit) where co2Guide.isUnderTheGhost(hit):
+            AppLog.record("sensor", "co2 sensor place here took the surface under the held sensor")
+            handle(hit)
+        case .success, .failure:
+            AppLog.record("sensor", "co2 sensor place here found no surface under the held sensor")
+            showCO2PanelNote(CO2GuideText.aimAtTheTop)
         }
     }
 
