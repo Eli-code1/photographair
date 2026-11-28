@@ -174,6 +174,7 @@ struct ProjectDetailView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus")
+                            .accessibilityHidden(true)
                         Text(ProjectScreenText.addRoom)
                     }
                 }
@@ -181,6 +182,7 @@ struct ProjectDetailView: View {
                 NavigationLink(value: AppRoute.export(projectID: projectID)) {
                     HStack(spacing: 6) {
                         Image(systemName: "square.and.arrow.up")
+                            .accessibilityHidden(true)
                         Text(ProjectScreenText.export)
                     }
                 }

@@ -147,6 +147,8 @@ private struct ReviewPlacementDetails: View {
             }
             ReviewSuggestSpotButton(model: model)
         }
+        // Task 141: a tap that didn't land says so to VoiceOver too.
+        .announcesStatusLine(session.missMessage)
     }
 }
 

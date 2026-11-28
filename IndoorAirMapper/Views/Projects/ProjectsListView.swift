@@ -99,6 +99,7 @@ struct ProjectsListView: View {
                 Button { isShowingNewProject = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus")
+                            .accessibilityHidden(true)
                         Text(ProjectScreenText.newProject)
                     }
                 }

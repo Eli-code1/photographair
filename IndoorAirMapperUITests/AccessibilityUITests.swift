@@ -168,6 +168,30 @@ final class AccessibilityUITests: XCTestCase {
         vents.tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitUntilExists(timeout: 10))
         auditTopAndBottom("possible-vents", in: app)
+        // The vent chooser (the audit's pass 13 named it): Vent on a row opens the picture question.
+        for _ in 0..<6 { app.swipeDown(velocity: .slow) }
+        let confirm = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "hvacReview.confirm.")).firstMatch
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
+        app.scrollGently(to: confirm, in: app)
+        confirm.tap()
+        XCTAssertTrue(element("hvacConfirm.answer.airComesOut", in: app).waitUntilExists(timeout: 10))
+        auditTopAndBottom("vent-chooser", in: app, last: element("hvacConfirm.saveButton", in: app))
+    }
+
+    func testAPastCO2ReadingWithItsChartAtTheLargestText() {
+        let app = launch(["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub",
+                          "-uiTestingCO2Seed", "people", "-releaseNotes.lastSeenBuild", "999999"])
+        openRoom("HVAC Candidate Test Room", in: app)
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
+        app.scrollGently(to: row, in: app)
+        row.tap()
+        let reading = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(reading.waitUntilExists(timeout: 10))
+        app.scrollGently(to: reading, in: app)
+        reading.tap()
+        XCTAssertTrue(element("co2.air.noRate", in: app).waitUntilExists(timeout: 10))
+        auditTopAndBottom("co2-reading", in: app)
     }
 
     func testTheCO2PageAndItsStartSheetAtTheLargestText() {

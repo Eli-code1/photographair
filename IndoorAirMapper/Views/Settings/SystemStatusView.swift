@@ -83,7 +83,9 @@ private struct SystemStatusRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
+            // Task 141: the title and the line under it say the state; the sign is for the eye.
             icon
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(row.title).font(.headline)
                 Text(row.detail).font(.subheadline).foregroundStyle(.secondary)

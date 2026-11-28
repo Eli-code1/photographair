@@ -85,6 +85,14 @@ struct SamplerModelPreviewView: View {
                     )
                     .accessibilityElement()
                     .accessibilityLabel(description.displayName)
+                    // Task 141: the drag that turns the model, as steps.
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: yaw += .pi / 8
+                        case .decrement: yaw -= .pi / 8
+                        @unknown default: break
+                        }
+                    }
                     .accessibilityIdentifier("samplerPreview.model")
                 let size = description.boundingSize * 100
                 Text(String(format: "%@: %.1f x %.1f x %.1f cm (w x h x d), %d triangles", description.displayName, size.x, size.y, size.z, SamplerModelFactory.triangleCount(of: SamplerModelFactory.makeEntity(for: description))))
