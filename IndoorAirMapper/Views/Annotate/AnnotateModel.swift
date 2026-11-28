@@ -363,6 +363,10 @@ final class AnnotateModel {
     private(set) var co2Guide: CO2GuideModel?
     /// Task 104: the aim's verdict before it is steadied, for the guide's own half-second rest (`CO2GuidePhase`).
     @ObservationIgnored private var rawSensorAim: MonitorAim?
+    /// Task 135, fix round 2 (F4): the spots as the live tops draw them, and the patches left undrawn for a refused spot.
+    @ObservationIgnored private var shownSensorSpots: MonitorPlacementSpots?
+    @ObservationIgnored private var hiddenSensorPatches: Set<Int> = []
+    @ObservationIgnored private var refusedGreenHold = RefusedGreenHold()
     /// Review m9 of task 104: the top of the CO2 sensor's hint panel in the window's points, measured by the panel, so
     /// the guide's edge arrow stays above it at any text size.
     @ObservationIgnored var co2PanelTopPoints: Float?
@@ -748,7 +752,8 @@ final class AnnotateModel {
             // Review S5 of task 108: over a top drawn on its box (its real surface not found), the aim on the real
             // surface is judged on the green under it.
             if let aimed = point, let onTheBox = liveTops?.onItsBox(aimed) { point = onTheBox }
-            aim = sensorZones.aim(at: point)
+            // Task 135, fix round 1 (m6): no "Good spot" over the green of a spot the guide refuses.
+            aim = sensorZones.aim(at: point, refusedPatches: co2Guide?.refusedPatches ?? [])
         }
         rawSensorAim = aim
         // Task 104, the guide: far away the person follows the arrows, so nothing under the camera is judged.
@@ -791,6 +796,7 @@ final class AnnotateModel {
         }
         co2Guide.panelTopPoints = [co2PanelTopPoints, testWalkCardTopPoints].compactMap { $0 }.min()
         co2Guide.update(camera: camera, aim: rawSensorAim, aimedHit: aimedHit, now: now, reduceMotion: reduceMotion)
+        drawTheRefusedSpotsAway()
         measureTheCO2Visit(co2Guide, camera: camera, now: now)
         lookTheTestWalk(camera: cameraPosition, now: now)
     }
@@ -891,6 +897,8 @@ final class AnnotateModel {
         liveTopsFrame = currentLiveTopsFrame
         co2Guide?.cancel()
         co2Guide = CO2GuideModel(zones: zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
+        hiddenSensorPatches = []
+        refusedGreenHold = RefusedGreenHold()
         showTheLiveTops()
         if let live {
             // Task 122: the marked spot's top too (it was left out, so a room with no green showed no height at all).
@@ -909,11 +917,28 @@ final class AnnotateModel {
         guard let plannedSensorZones else { return }
         guard let liveTops else {
             sensorZones = plannedSensorZones
+            shownSensorSpots = nil
             return
         }
         let shown = liveTops.shown(plannedSensorZones.spots)
         sensorZones = plannedSensorZones.showing(shown)
         co2Guide?.liveTopsChanged(liveTops, shown: shown)
+        shownSensorSpots = shown
+        drawTheRefusedSpotsAway(redrawn: true)
+    }
+
+    /// Task 135, fix round 2 (F4, the controller's decision): the green of a spot the guide refuses (no room for the
+    /// whole sensor) isn't drawn; the guide keeps judging it on the green as it is (`shownSensorSpots`), so it comes
+    /// back when a reading changes it. Placing there by hand works as before. Run after each redraw and each look.
+    private func drawTheRefusedSpotsAway(redrawn: Bool = false) {
+        guard let plannedSensorZones, let shownSensorSpots else { return }
+        // Fix round 3 (R3): hidden only once refused for a second; shown again at once.
+        let refused = refusedGreenHold.hidden(refused: co2Guide?.refusedPatches ?? [], now: ProcessInfo.processInfo.systemUptime)
+        let changed = refused != hiddenSensorPatches
+        guard changed || (redrawn && !refused.isEmpty) else { return }
+        hiddenSensorPatches = refused
+        sensorZones = plannedSensorZones.showing(shownSensorSpots.hiding(refused))
+        if changed { AppLog.record("sensor", "co2 sensor green of refused spots not drawn patches=\(refused.sorted())") }
     }
 
     private var currentLiveTopsFrame: MonitorSpotLiveTops.Frame {
@@ -948,6 +973,16 @@ final class AnnotateModel {
                                     camera: SIMD3<Float>, imagePoint: (SIMD3<Float>) -> CGPoint?) {
         guard var live = liveTops, let plannedSensorZones else { return }
         var changed = false
+        // Task 135: ARKit's planes of the real tops first, so a top found by this look is drawn only on its plane at once.
+        // Fix round 1 (I2, m5): the planes are held, so only a real change redraws or logs.
+        // Fix round 3 (R2, R5): with the time, so a plane's change lands only once it has lasted; every plane of the
+        // frame, so a held one whose anchor ARKit dropped goes.
+        if live.planesSeen(frameSource.levelPlanes(), at: now) {
+            changed = true
+            for cut in live.lastPlaneCuts where cut.leftOut != cut.leftOutBefore {
+                AppLog.record("sensor", "co2 sensor green kept to the live plane of its top leftOut=\(cut.leftOut) before=\(cut.leftOutBefore)")
+            }
+        }
         // Second review of task 122: with the time, so a level moves only for a change that lasts.
         if let aimedHit { changed = live.read(aimedHit.position, normal: aimedHit.normal, from: .aim, at: now) || changed }
         if let underTheSpot { changed = live.read(underTheSpot.position, normal: underTheSpot.normal, from: .probe, at: now) || changed }

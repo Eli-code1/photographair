@@ -526,8 +526,12 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             let matrix = floor.transform.simdMatrix
             let turn = levelTurn(alongX: SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z))
             // A floor's rectangle lies in its local x and y.
-            for y in cellMiddles(across: abs(floor.dimensions.y), spacing: spacing) {
-                for x in cellMiddles(across: abs(floor.dimensions.x), spacing: spacing) {
+            // Fix round 2 of task 135: a floor with a size no room has gets no spots.
+            let ys = cellMiddles(across: abs(floor.dimensions.y), spacing: spacing)
+            let xs = cellMiddles(across: abs(floor.dimensions.x), spacing: spacing)
+            guard xs.count * ys.count <= maximumGridCells else { continue }
+            for y in ys {
+                for x in xs {
                     let world = matrix * SIMD4<Float>(x, y, 0, 1)
                     keep(SIMD3(world.x, world.y, world.z), turn: turn)
                 }
@@ -537,8 +541,11 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             let feet = geometry.surfaces.filter { $0.kind == .wall }.flatMap(\.worldCorners).filter(SpatialMath.isFinite)
             guard let minX = feet.map(\.x).min(), let maxX = feet.map(\.x).max(),
                   let minZ = feet.map(\.z).min(), let maxZ = feet.map(\.z).max() else { return points }
-            for z in cellMiddles(across: maxZ - minZ, spacing: spacing) {
-                for x in cellMiddles(across: maxX - minX, spacing: spacing) {
+            let zs = cellMiddles(across: maxZ - minZ, spacing: spacing)
+            let xs = cellMiddles(across: maxX - minX, spacing: spacing)
+            guard xs.count * zs.count <= maximumGridCells else { return points }
+            for z in zs {
+                for x in xs {
                     keep(SIMD3((minX + maxX) / 2 + x, floorY, (minZ + maxZ) / 2 + z), turn: matrix_identity_float4x4)
                 }
             }
@@ -566,9 +573,32 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
     }
 
     /// The middles of equal cells no wider than `spacing` that tile a side of `length`, centred on 0.
+    /// Task 135, fix round 2 (F4, the controller's decision): the spots as drawn with the green of `patches` left out
+    /// (the guide refuses their spot: no room there for the whole sensor). The list keeps its places, as
+    /// `MonitorSpotLiveTops.shown` does, so the targets' patches stay theirs. Placing there by hand still works.
+    public func hiding(_ patches: Set<Int>) -> MonitorPlacementSpots {
+        guard !patches.isEmpty else { return self }
+        var hidden = self
+        for index in patches where hidden.patches.indices.contains(index) {
+            hidden.patches[index].rectangles = []
+            hidden.patches[index].outline = []
+        }
+        return hidden
+    }
+
+    /// Task 135, fix round 2 (from task 143's store audit, pass 12): a saved room or top with a size no room has (a
+    /// corrupt file) must not hang the spots or fill the memory. An axis of more than this many cells gets none (100 m
+    /// of top at 5 cm, 200 m of floor at 10 cm), and a grid of more than `maximumGridCells` gets none (a top of 500 m^2
+    /// at 5 cm, a floor of 50 by 50 m at 10 cm). Far past anything RoomPlan scans.
+    static let maximumCellsPerAxis = 2_000
+    static let maximumGridCells = 250_000
+
     static func cellMiddles(across length: Float, spacing: Float) -> [Float] {
-        guard length.isFinite, length > 0 else { return [] }
-        let count = max(1, Int((length / spacing - 1e-4).rounded(.up)))
+        guard length.isFinite, length > 0, spacing.isFinite, spacing > 0 else { return [] }
+        // Fix round 2 of task 135: no endless count from a size no room has.
+        let cells = (length / spacing - 1e-4).rounded(.up)
+        guard cells.isFinite, cells <= Float(maximumCellsPerAxis) else { return [] }
+        let count = max(1, Int(cells))
         let cell = length / Float(count)
         return (0..<count).map { -length / 2 + (Float($0) + 0.5) * cell }
     }
@@ -593,6 +623,8 @@ struct TopGrid {
         self.size = size
         columns = MonitorPlacementSpots.cellMiddles(across: size.x, spacing: spacing).count
         rows = MonitorPlacementSpots.cellMiddles(across: size.z, spacing: spacing).count
+        // Fix round 2 of task 135: a top with a size no furniture has gets no grid.
+        guard columns > 0, rows > 0, columns * rows <= MonitorPlacementSpots.maximumGridCells else { return nil }
         cellWidth = size.x / Float(columns)
         cellDepth = size.z / Float(rows)
     }
