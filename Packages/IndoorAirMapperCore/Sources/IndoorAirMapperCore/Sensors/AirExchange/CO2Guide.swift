@@ -99,9 +99,11 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
         CO2GuideConstants.sensorWidthMeters / 2 + CO2GuideConstants.footprintMarginMeters
     }
 
-    /// The patch's point with the most room around it, nil when the footprint with its margin fits nowhere. Room is
-    /// measured square along the top (the patch's cells are square to it), so it says exactly whether a square
-    /// footprint fits. Ties go to the one nearest the middle of the tied points, then the first.
+    /// The patch's point where the footprint with its margin fits on the green, nil when it fits nowhere. Room on the
+    /// green is measured square along the top (the patch's cells are square to it), so it says exactly whether a square
+    /// footprint fits. Task 132: of those, the point with the most room to the top's real edges
+    /// (`MonitorPlacementRoom.deepest`), then the most room on the green. Ties go to the one nearest the middle of the
+    /// tied points, then the first.
     public static func target(in patch: MonitorPlacementPatch, index: Int) -> MonitorPlacementTarget? {
         guard let first = patch.rectangles.first, !patch.points.isEmpty else { return nil }
         let matrix = first.transform.simdMatrix
@@ -120,13 +122,10 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
         // Second review: only points on the drawn green (a patch cut on the live top keeps its points of the scan).
         let candidates = Self.candidates(in: patch, matrix: matrix, inverse: inverse).filter { point in patch.rectangles.contains { $0.contains(point) } }
         let rooms = candidates.map { point in edges.map { Self.squareDistance(local(point), to: $0) }.min() ?? 0 }
-        guard let most = rooms.max() else { return nil }
-        let tied = candidates.indices.filter { rooms[$0] >= most - 1e-4 }
-        let middle = tied.map { candidates[$0] }.reduce(SIMD3<Float>(repeating: 0), +) / Float(tied.count)
-        guard let pick = tied.min(by: { simd_distance(candidates[$0], middle) < simd_distance(candidates[$1], middle) }),
-              most >= neededRoomMeters - 1e-4 else { return nil }
+        // Task 132: of the points with room for the sensor on the green, the one deepest on the top's real surface.
+        guard let pick = MonitorPlacementRoom.deepest(candidates, greenRooms: rooms, in: patch, needed: neededRoomMeters) else { return nil }
         return MonitorPlacementTarget(position: candidates[pick], alongX: Self.level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
-                                      objectID: patch.objectID, patchIndex: index, roomMeters: most,
+                                      objectID: patch.objectID, patchIndex: index, roomMeters: rooms[pick],
                                       areaSquareMeters: patch.areaSquareMeters, isBest: patch.isBest)
     }
 
@@ -189,17 +188,12 @@ public struct MonitorPlacementTarget: Equatable, Sendable {
         return Self.target(in: patch, index: index)?.position
     }
 
-    /// Every target of the room: the best patch first, then the rest by area (the scan's order for equal ones), or
-    /// the one marked spot.
+    /// Every target of the room: the best patch first, then the rest in the greens' order (task 132), or the one
+    /// marked spot.
     public static func targets(of spots: MonitorPlacementSpots) -> [MonitorPlacementTarget] {
         let found = spots.patches.enumerated().compactMap { target(in: $0.element, index: $0.offset) }
-        if !found.isEmpty {
-            return found.enumerated().sorted { lhs, rhs in
-                if lhs.element.isBest != rhs.element.isBest { return lhs.element.isBest }
-                if lhs.element.areaSquareMeters != rhs.element.areaSquareMeters { return lhs.element.areaSquareMeters > rhs.element.areaSquareMeters }
-                return lhs.offset < rhs.offset
-            }.map(\.element)
-        }
+        // Task 132: in the order `MonitorPlacementSpots.find` ranked the greens (`MonitorPlacementRoom.order`).
+        if !found.isEmpty { return MonitorPlacementRoom.ordered(found, in: spots) }
         guard let fallback = spots.fallback else { return [] }
         let matrix = fallback.rectangle.transform.simdMatrix
         return [MonitorPlacementTarget(position: fallback.position, alongX: level(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),

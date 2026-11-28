@@ -211,11 +211,11 @@ final class MonitorPlacementSpotsTests: XCTestCase {
         XCTAssertEqual(fallback.position.y, 0.55, accuracy: 1e-5)
         // It breaks one rule (the bed), and it is the point of the top farthest from the bed.
         XCTAssertEqual(fallback.check.verdict, .advice([.fartherFromSeatOrBed]))
-        // Task 116: moved in from the edge cell (0.675 + 0.025) to 5 cm from the edge, so the sensor lies on the top.
-        XCTAssertEqual(fallback.position.x, 0.675 + MonitorPlacementSpots.edgeMarginMeters, accuracy: 1e-4)
-        let gridPoints = MonitorPlacementSpots.gridPoints(on: nightstand)
-        let farthest = gridPoints.map { MonitorPlacementCheck.check(position: CodableVector3($0), statedHeightMeters: nil, geometry: geometry, vents: []).nearestSeatOrBedMeters ?? 0 }.max() ?? 0
-        XCTAssertEqual(fallback.check.nearestSeatOrBedMeters ?? 0, farthest, accuracy: 1e-6)
+        // Task 116: its square starts 5 cm in from the edge nearest that point, so the sensor lies on the top. Task 132:
+        // the point is the square's middle, 10 cm further in, so the sensor has room on every side.
+        XCTAssertEqual(fallback.rectangle.transform.position.x - fallback.rectangle.width / 2, 0.675 + MonitorPlacementSpots.edgeMarginMeters, accuracy: 1e-4)
+        XCTAssertEqual(fallback.position.x, 0.675 + MonitorPlacementSpots.edgeMarginMeters + MonitorPlacementSpots.fallbackSideMeters / 2, accuracy: 1e-4)
+        XCTAssertEqual(fallback.check, MonitorPlacementCheck.check(position: CodableVector3(fallback.position), statedHeightMeters: nil, geometry: geometry, vents: []))
         // The spot lies on the top and contains its own point.
         XCTAssertTrue(fallback.rectangle.contains(fallback.position))
         XCTAssertEqual(fallback.rectangle.transform.position.y, 0.55, accuracy: 1e-5)
@@ -317,7 +317,10 @@ final class MonitorPlacementSpotsTests: XCTestCase {
 
         let fallback = try XCTUnwrap(MonitorPlacementSpots.find(geometry: geometry, vents: []).fallback)
         XCTAssertEqual(fallback.objectID, nightstand.id)
-        XCTAssertEqual(MonitorPlacementSpots.brokenRules(fallback.check).shortfallMeters, oneRule.map(\.shortfallMeters).min() ?? 0, accuracy: 1e-9)
+        // Task 132: what it breaks is judged at the middle of its square, so the one rule it breaks is broken by a little
+        // more than at the nightstand's farthest point.
+        XCTAssertEqual(MonitorPlacementSpots.brokenRules(fallback.check).count, 1)
+        XCTAssertGreaterThanOrEqual(MonitorPlacementSpots.brokenRules(fallback.check).shortfallMeters, (oneRule.map(\.shortfallMeters).min() ?? 0) - 1e-9)
     }
 
     /// Every floor point of a small room is within a metre of the bed in its middle: the marked spot is the floor
