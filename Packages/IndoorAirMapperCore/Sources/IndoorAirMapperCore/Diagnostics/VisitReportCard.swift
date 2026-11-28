@@ -53,6 +53,8 @@ public enum VisitReportCard {
         public let name: String
         public let unit: String
         public let lowerIsBetter: Bool
+        /// Task 134: a room's value in a build is the mean of its visits (a share of yes or no answers), not the median.
+        public var averaged = false
         public let value: @Sendable (VisitScore) -> Double?
     }
 
@@ -72,8 +74,28 @@ public enum VisitReportCard {
         Feature(name: "Ghost moves by the visit score line", unit: "", lowerIsBetter: true) { VisitReportCard.summaryNumber("ghostMoves", of: $0) },
         Feature(name: "Arrows on furniture", unit: "", lowerIsBetter: true) { VisitReportCard.summaryNumber("arrowsOnFurniture", of: $0) },
         Feature(name: "Arrows past walls", unit: "", lowerIsBetter: true) { VisitReportCard.summaryNumber("arrowsPastWalls", of: $0) },
-        Feature(name: "Time with no way shown", unit: "s", lowerIsBetter: true) { VisitReportCard.summaryNumber("noWayShown", of: $0) },
+        // Task 134 (task 131, review 1, M8): the walk's card covers part of the screen, so what the guide counts as in
+        // view differs on a walk. Walk visits are compared only with walk visits, the others only with the others.
+        Feature(name: "Time with no way shown, walk visits", unit: "s", lowerIsBetter: true) {
+            $0.isTestWalk && $0.walk?.closedEarly != true ? VisitReportCard.summaryNumber("noWayShown", of: $0) : nil
+        },
+        Feature(name: "Time with no way shown, other visits", unit: "s", lowerIsBetter: true) {
+            $0.isTestWalk ? nil : VisitReportCard.summaryNumber("noWayShown", of: $0)
+        },
+        // Task 134: Eli's own answers on the walk, as the share of walk visits that said so (plan section 5).
+        Feature(name: "Green on the Top (share of walk visits)", unit: "", lowerIsBetter: false, averaged: true) {
+            VisitReportCard.walkAnswer($0) { $0.green.map { $0 == .onTheTop } }
+        },
+        Feature(name: "Sensor Still (share of walk visits)", unit: "", lowerIsBetter: false, averaged: true) {
+            VisitReportCard.walkAnswer($0) { $0.sensor.map { $0 == .still } }
+        },
     ]
+
+    /// 1 or 0 for a walk visit's answer, nil when it wasn't answered or the walk visit closed early (`visit=none`).
+    static func walkAnswer(_ visit: VisitScore, _ answer: (VisitScore.TestWalkAnswers) -> Bool?) -> Double? {
+        guard let walk = visit.walk, !walk.closedEarly, let yes = answer(walk) else { return nil }
+        return yes ? 1 : 0
+    }
 
     static func summaryNumber(_ key: String, of visit: VisitScore) -> Double? {
         visit.summary?[key].flatMap(VisitScorer.number)
@@ -110,12 +132,13 @@ public enum VisitReportCard {
                                rooms names: VisitRoomNames = VisitRoomNames()) -> Comparison {
         compareRooms(name: feature.name, unit: feature.unit, lowerIsBetter: feature.lowerIsBetter,
                      now: now.map { ($0.roomID, feature.value($0)) }, before: before.map { ($0.roomID, feature.value($0)) },
-                     rooms: names, what: "visit")
+                     rooms: names, what: "visit", middle: feature.averaged ? mean : median)
     }
 
     /// The room by room rule (see the type's comment) on (room id, value) pairs, for visits and for scans alike.
     static func compareRooms(name: String, unit: String, lowerIsBetter: Bool, now: [(String?, Double?)],
-                             before: [(String?, Double?)], rooms names: VisitRoomNames, what: String) -> Comparison {
+                             before: [(String?, Double?)], rooms names: VisitRoomNames, what: String,
+                             middle: ([Double]) -> Double? = VisitReportCard.median) -> Comparison {
         var names = names
         func byRoom(_ pairs: [(String?, Double?)]) -> [(id: String, values: [Double])] {
             var order: [String] = []
@@ -140,7 +163,7 @@ public enum VisitReportCard {
         var changes: [RoomChange] = []
         for room in nowRooms {
             guard let earlier = beforeRooms.first(where: { $0.id == room.id })?.values,
-                  let middleNow = median(room.values), let middleBefore = median(earlier) else { continue }
+                  let middleNow = middle(room.values), let middleBefore = middle(earlier) else { continue }
             let band = [room.values, earlier].filter { $0.count >= 2 }.map { ($0.max() ?? 0) - ($0.min() ?? 0) }.max()
             let change = middleNow - middleBefore
             var better: Bool?
@@ -184,8 +207,8 @@ public enum VisitReportCard {
 
         lines.append("| Room | Visit | Kind | Copy | Ended | Length | Found | Placing open | Check | Shift | Turn | Correction "
             + "| Walls seen | Phases reached | Distance at the closest phase change | Ghost moves (switches, aim over 10 cm) "
-            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light |")
-        lines.append("|" + String(repeating: "---|", count: 21))
+            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light | Test walk | Eli said | Corner off the box |")
+        lines.append("|" + String(repeating: "---|", count: 24))
         for (visit, name) in zip(visits, names) {
             let cells = [
                 name,
@@ -208,6 +231,9 @@ public enum VisitReportCard {
                 visit.pathLengthsMeters.isEmpty ? notLogged : visit.pathLengthsMeters.map { number($0, digits: 2) }.joined(separator: ", ") + " m",
                 visit.hiddenBecause.map { $0.isEmpty ? "none" : $0.joined(separator: ", ") } ?? notLogged,
                 lightText(visit),
+                walkText(visit),
+                visit.saidText ?? notLogged,
+                visit.walk?.cornerOffTheBoxMeters.map { number($0 * 100, digits: 1) + " cm" } ?? notLogged,
             ]
             lines.append("| " + cells.joined(separator: " | ") + " |")
         }
@@ -243,6 +269,18 @@ public enum VisitReportCard {
 
     static func number(_ value: Double, digits: Int) -> String {
         String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    static func mean(_ values: [Double]) -> Double? {
+        values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+    }
+
+    /// "visit 1", "visit none" (closed before placing opened), "on" (the visit line says so, no walk line), "off"
+    /// (a visit line without it), or not logged.
+    static func walkText(_ visit: VisitScore) -> String {
+        if let walk = visit.walk { return walk.visit.map { "visit \($0)" } ?? "visit none" }
+        if visit.isTestWalk { return "on" }
+        return visit.summary == nil ? notLogged : "off"
     }
 
     static func median(_ values: [Double]) -> Double? {
