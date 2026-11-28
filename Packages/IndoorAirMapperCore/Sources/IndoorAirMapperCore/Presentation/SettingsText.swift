@@ -40,13 +40,19 @@ public enum SettingsText {
     public static let releaseNotesRow = "Release notes"
     public static let releaseNotesTitle = "Release notes"
 
-    /// The row's value: the newest build with notes, "Build 66". Empty when there are no notes.
-    public static func releaseNotesValue(newestBuild: Int?) -> String {
-        newestBuild.map { "Build \($0)" } ?? ""
+    /// The row's value: the newest build with notes, "Build 66". Empty when there are no notes. Task 139: from the store
+    /// version on, an entry with a version says it, "Version 1.0".
+    public static func releaseNotesValue(newestBuild: Int?, version: String? = nil) -> String {
+        guard let newestBuild else { return "" }
+        return releaseNotesBuildLabel(build: newestBuild, version: version)
     }
 
-    /// Task b85: the top line of one build on the Release Notes page, "Build 66".
-    public static func releaseNotesBuildLabel(build: Int) -> String { "Build \(build)" }
+    /// Task b85: the top line of one build on the Release Notes page, "Build 66". Task 139: "Version 1.0" for an entry
+    /// with a version.
+    public static func releaseNotesBuildLabel(build: Int, version: String? = nil) -> String {
+        if let version, !version.isEmpty { return "Version \(version)" }
+        return "Build \(build)"
+    }
 
     /// The title of one build's section: "Build 66, Title".
     public static func releaseNotesEntryTitle(build: Int, title: String) -> String {

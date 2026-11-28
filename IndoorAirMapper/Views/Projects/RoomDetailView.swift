@@ -39,6 +39,8 @@ struct RoomDetailView: View {
     @State private var hasWorldMap = false
     /// Task 53: "Scan Again" on the annotation screen, when the room was not found.
     @State private var scansAfterAnnotation = false
+    /// Task 139: the room the scan flow ended in; another room than this one after "Scan as New Room".
+    @State private var scanLandedOn: UUID?
     /// Task 66: the room has a room model, so it counts as scanned.
     @State private var hasRoomModel = false
     /// Task 82: the room's CO2 sensor and its readings.
@@ -226,6 +228,12 @@ struct RoomDetailView: View {
             }
         }
         .fullScreenCover(item: $fullScreenFlow, onDismiss: {
+            // Task 139 (store recheck, pass 14): after "Scan as New Room" the new room's screen takes this one's place,
+            // so the new scan shows where the user ends up and Back still leads to the project.
+            if let landed = scanLandedOn {
+                scanLandedOn = nil
+                if showsRoom(landed) { return }
+            }
             if scansAfterAnnotation {
                 scansAfterAnnotation = false
                 fullScreenFlow = .scan
@@ -239,7 +247,7 @@ struct RoomDetailView: View {
             }
         }) { flow in
             switch flow {
-            case .scan: ScanFlowView(projectID: projectID, roomID: roomID)
+            case .scan: ScanFlowView(projectID: projectID, roomID: roomID, onLanding: { scanLandedOn = $0 })
             case .annotate: AnnotateView(projectID: projectID, roomID: roomID, onScanAgain: { scansAfterAnnotation = true })
             }
         }
@@ -570,6 +578,25 @@ struct RoomDetailView: View {
         if ProcessInfo.processInfo.arguments.contains(Self.uiTestRoomCanComeBackArgument) { return true }
         #endif
         return CO2PlacementRules.canPlaceWithCamera(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack)
+    }
+
+    /// Task 139: this screen gives its place on the path to the screen of `room`. False when `room` is this room.
+    private func showsRoom(_ room: UUID) -> Bool {
+        let steps = router.path.map { route -> ScanFlowLanding.Step in
+            switch route {
+            case .project(let id): return .project(id)
+            case .room(let project, let room): return .room(project, room)
+            default: return .other
+            }
+        }
+        let landed = ScanFlowLanding.path(steps, landingOn: room, from: roomID)
+        guard landed != steps else { return false }
+        AppLog.record("scan", "the room screen shows the room the scan went into")
+        router.path = zip(router.path, landed).map { route, step in
+            if case .room(let project, let room) = step { return .room(projectID: project, roomID: room) }
+            return route
+        }
+        return true
     }
 
     private func open(_ flow: FullScreenFlow) {

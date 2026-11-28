@@ -207,6 +207,8 @@ struct AnnotateScreen: View {
             }
             // Task 141: the camera's actions for VoiceOver and Switch Control (no tap on a point needed).
             AnnotateCameraAccessibilityLayer(model: model)
+            // Task 137: while the camera picture is still black. Not with the spinner of preparing or saving.
+            CameraLoadingSpinner(shows: model.cameraPictureLoading.showsSpinner && !(model.isPreparing || model.isSaving))
 
             if model.showsHighlights {
                 AnnotateHighlightLayer(model: model)

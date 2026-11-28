@@ -57,8 +57,14 @@ extension HVACDetectionPipeline {
     /// S4), and with neither only what the vent model saw.
     /// Review 2, finding 1: `outlined` are the candidates themselves, so what folds into one of them stays out.
     func hiddenScanCandidates(for roomID: UUID, outlined: [HVACCandidate], only: Set<UUID>? = nil) -> [HVACCandidate] {
-        guard let roomMemory = memory[roomID] else { return [] }
-        return HVACHiddenCandidatePool.candidates(
+        explainedHiddenScanCandidates(for: roomID, outlined: outlined, only: only).kept
+    }
+
+    /// Task 136: the same pool, with why each candidate it leaves out is left out, for the recorder's line when taps
+    /// found nothing.
+    func explainedHiddenScanCandidates(for roomID: UUID, outlined: [HVACCandidate], only: Set<UUID>? = nil) -> HVACHiddenCandidatePool.Explained {
+        guard let roomMemory = memory[roomID] else { return HVACHiddenCandidatePool.Explained(kept: [], leftOut: []) }
+        return HVACHiddenCandidatePool.explained(
             carried: roomMemory.carried, tracked: roomMemory.tracker.candidates, dismissed: Set(roomMemory.dismissed.map(\.id)),
             outlined: outlined, ventSpots: roomMemory.ventSpots, rules: roomMemory.rules, liveOpenings: LiveRoomOpenings.current,
             broughtUp: roomMemory.broughtUpByTaps, only: only

@@ -323,6 +323,10 @@ private struct HarnessControls: View {
                 }
             }
             button("harness.alert", "Alert") { model.message = "Harness message" }
+            // Task 137: the harness's camera is a black stand-in; these play the picture still black, then showing. Here,
+            // not in the frame column, whose window has no room for more buttons.
+            button("harness.cameraBlack", "Camera Black") { model.cameraPictureLoading.debugOpenedBlack() }
+            button("harness.cameraShows", "Camera Shows") { model.cameraPictureLoading.readView(brightness: 0.45, cameraIsLive: true) }
         }
         .buttonStyle(.bordered)
         // Task 85: under the strip of frame buttons on an iPhone.
