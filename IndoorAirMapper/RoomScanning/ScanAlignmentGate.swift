@@ -18,14 +18,9 @@ struct ScanAlignmentGate {
     }
 
     /// The document as it is stored, nil when there is none or it cannot be read.
+    /// Task 133: the one reader of the file (`ProjectStoring.loadScanAlignment`), as the camera screens read it.
     func storedDocument(projectID: UUID, roomID: UUID) async -> ScanAlignmentDocument? {
-        guard let url = await store.artifactURL(.scanAlignment, projectID: projectID, roomID: roomID),
-              let data = try? Data(contentsOf: url),
-              let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data),
-              document.roomID == roomID else {
-            return nil
-        }
-        return document
+        await store.loadScanAlignment(projectID: projectID, roomID: roomID)
     }
 
     func save(_ document: ScanAlignmentDocument, projectID: UUID) async throws {

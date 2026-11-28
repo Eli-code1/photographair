@@ -142,7 +142,10 @@ enum ReviewAirflowStatus: Equatable {
             failure = error
         }
         do {
-            geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 133: the room model moved into the scan's frame (`CameraRoomModel`), where every position the camera
+            // took lies. What is placed or moved here is then in that frame too, as Place Here's is, and the camera's
+            // samplers and vents are drawn on the room where they really are.
+            geometry = try await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             #if DEBUG
             geometry = geometry.map(Self.debugAddingDemoChairs)
             #endif

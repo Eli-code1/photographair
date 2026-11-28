@@ -60,6 +60,9 @@ final class HVACDetectionPipeline {
         var carriedUnshown: [HVACCandidate] = []
         /// Task 36: the rules of the room model. Nil for a room without one.
         var rules: HVACCandidateRoomRules?
+        /// Task 133: whether `rules` were built with the room's scan-alignment.json read, so in the scan's frame. Rules
+        /// built before the end of a scan wrote that file are built again at the next save (`CameraRoomModel.readsAgain`).
+        var rulesHaveTheAlignment = false
         /// Task 56: the floor and ceiling of the room model of an earlier scan, for scoring the
         /// candidates outlined during a scan. Unknown in a room without one.
         var context = RoomSpatialContext()
@@ -337,7 +340,8 @@ final class HVACDetectionPipeline {
         // coordinate frame the old positions mean other places in the room.
         let scanCompletedAt = (try? await store.loadRoom(projectID: room.projectID, roomID: room.roomID))?.scanCompletedAt
         // Task 133: the candidates come from the camera, in the scan's frame, so the room rules use the model moved there.
-        let geometry = try? await store.loadGeometryInTheScanFrame(projectID: room.projectID, roomID: room.roomID)
+        let reading = try? await store.readCameraRoomModel(projectID: room.projectID, roomID: room.roomID)
+        let geometry = reading?.geometry
         guard generation == runGeneration else { return false }
         // Task 58: what the X dismissed during the scan stays dismissed when annotation resumes.
         let dismissed = saved?.dismissedDuringScan ?? []
@@ -353,6 +357,7 @@ final class HVACDetectionPipeline {
             context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
             ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )
+        memory[room.roomID]?.rulesHaveTheAlignment = reading?.alignmentWasRead ?? false
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
     }

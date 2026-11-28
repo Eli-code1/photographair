@@ -30,7 +30,8 @@ struct PlacementTestRun: Sendable {
         let geometry: RoomGeometry?
         let annotations: RoomAnnotations
         do {
-            let stored = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 133: as Review in 3D reads it, in the scan's frame where the annotations are.
+            let stored = try await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
             // Task 30: the current door and window states, as the review's suggestion uses them.
             geometry = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: stored, annotations: annotations).currentGeometry(stored)
