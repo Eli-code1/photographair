@@ -46,7 +46,10 @@ struct ReviewSceneView: View {
                     shouldBeginTurn: { model.beginHandTurn() },
                     onTurn: { rotation in model.handTurn(screenRotation: Float(rotation)) },
                     onTurnEnd: { Task { await model.endHandTurn() } },
-                    onTurnCancel: { model.cancelHandTurn() }
+                    onTurnCancel: { model.cancelHandTurn() },
+                    // Task 141: the middle of the view, and steps that turn and zoom it, for VoiceOver and Switch Control.
+                    accessibilityActionNames: CameraAccessibility.reviewActionNames(isPlacing: model.placementSession != nil),
+                    onAccessibilityAction: { model.performReviewAccessibilityAction($0) }
                 )
                 ReviewMarkerAccessibilityLayer(model: model, size: geometry.size)
             }

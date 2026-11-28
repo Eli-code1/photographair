@@ -84,6 +84,8 @@ struct ScanCaptureView: View {
                     .keptClearOfVentBadges()
                 }
                 .padding()
+                // Task 141: VoiceOver hears the line that shows, calmly (`StatusLineAnnouncing`).
+                .announcesStatusLine(spokenLine(at: timeline.date, stillMissing: stillMissing))
             }
         }
         // "Finish Room" is never off for something that was hardly seen. It says what it is,
@@ -100,6 +102,16 @@ struct ScanCaptureView: View {
         } message: { asked in
             Text(asked.advice)
         }
+    }
+
+    /// The one line VoiceOver hears: the warning or the line at the top first, then the camera starting, then what
+    /// Finish Room still needs.
+    private func spokenLine(at date: Date, stillMissing: String?) -> String? {
+        if isProcessing { return Self.processingText }
+        if let warning = warning(date) { return warning }
+        if let trackingMessage { return trackingMessage }
+        if isStartingCamera(date) { return ScanCameraStart.text }
+        return stillMissing
     }
 
     private func finishTapped() {

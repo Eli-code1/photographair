@@ -25,6 +25,9 @@ struct CameraGestureHost: UIViewRepresentable {
     var onTurn: (@MainActor (CGFloat) -> Void)?
     var onTurnEnd: (@MainActor () -> Void)?
     var onTurnCancel: (@MainActor () -> Void)?
+    /// Task 141: what VoiceOver and Switch Control offer in place of the gestures (`CameraAccessibility.reviewActionNames`).
+    var accessibilityActionNames: [String] = []
+    var onAccessibilityAction: (@MainActor (String) -> Void)?
 
     func makeUIView(context: Context) -> CameraGestureView {
         CameraGestureView()
@@ -44,7 +47,15 @@ struct CameraGestureHost: UIViewRepresentable {
         view.onTurn = onTurn
         view.onTurnEnd = onTurnEnd
         view.onTurnCancel = onTurnCancel
-        view.accessibilityValue = cameraDescription
+        // Task 141: the camera's numbers are for UI tests only (they read the view's value); VoiceOver never hears them.
+        view.accessibilityValue = AppBuild.isDebug && !UIAccessibility.isVoiceOverRunning ? cameraDescription : nil
+        let perform = onAccessibilityAction
+        view.accessibilityCustomActions = accessibilityActionNames.map { name in
+            UIAccessibilityCustomAction(name: name) { _ in
+                MainActor.assumeIsolated { perform?(name) }
+                return perform != nil
+            }
+        }
     }
 }
 

@@ -133,6 +133,8 @@ struct ScanCompleteView: View {
         .multilineTextAlignment(.center)
         .padding(32)
         .frame(maxWidth: Self.ventsWidth + 64)
+        // Task 141: VoiceOver hears the check of the iPad's position as it starts and as it ends.
+        .announcesStatusLine(spokenPositionLine)
         .alert(RoomResemblance.anotherRoomTitle, isPresented: $isAskingForName) {
             TextField("Room name", text: $typedName)
                 .accessibilityIdentifier("scan.otherRoomNameField")
@@ -242,6 +244,12 @@ struct ScanCompleteView: View {
             warningBox(ScanRules.completionMessageWhilePositionIsNotConfirmed)
                 .accessibilityIdentifier("scan.positionNotConfirmed")
         }
+    }
+
+    private var spokenPositionLine: String? {
+        guard frameIsLost else { return nil }
+        if isCheckingPosition { return ScanRules.completionMessageWhileCheckingPosition }
+        return offersTryAgain ? ScanRules.completionMessageWhilePositionIsNotConfirmed : nil
     }
 
     private var actions: [ScanCompletionAction] { screen.actions }

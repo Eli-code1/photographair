@@ -205,6 +205,8 @@ struct AnnotateScreen: View {
             } else {
                 Color.black.ignoresSafeArea()
             }
+            // Task 141: the camera's actions for VoiceOver and Switch Control (no tap on a point needed).
+            AnnotateCameraAccessibilityLayer(model: model)
 
             if model.showsHighlights {
                 AnnotateHighlightLayer(model: model)
@@ -227,7 +229,7 @@ struct AnnotateScreen: View {
                 // Task 119 (audit S7): a small dot while the sensor stands at the aim.
                 SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: model.co2Guide?.isPlaced == true,
                                 stepsBack: model.co2Guide?.sensorStandsAtTheAim == true)
-            } else if model.mode != .idle {
+            } else if model.mode != .idle || model.showsCornerAimForAssistiveTouch {
                 AnnotateReticle()
             }
 
@@ -309,6 +311,8 @@ struct AnnotateScreen: View {
         .onChange(of: model.framePresentation.showsMarkers, initial: true) { _, shows in
             if shows { model.openMarkedGroupIfNeeded() }
         }
+        // Task 141: the line at the top is spoken when it shows, calmly.
+        .announcesStatusLine(model.spokenStatusLine)
         .confirmationDialog(AppWords.addVentTitle, isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
             hvacTypeButtons(model: model)
             Button("Cancel", role: .cancel) {}

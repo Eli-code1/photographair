@@ -33,6 +33,13 @@ struct VentOutlineOverlay: View {
                         )
                         .accessibilityElement()
                         .accessibilityLabel("Corner \(index + 1)")
+                        .accessibilityValue(model.outlineSizeText ?? "")
+                        // Task 141: the drag as steps, for VoiceOver and Switch Control.
+                        .accessibilityActions {
+                            ForEach(OutlineCornerStep.allCases, id: \.self) { step in
+                                Button(step.name) { model.moveOutlineCorner(index, to: step.moved(corners[index])) }
+                            }
+                        }
                         .accessibilityIdentifier("annotate.outline.corner\(index)")
                 }
 
@@ -54,6 +61,31 @@ struct VentOutlineOverlay: View {
     }
 
     static let space = "ventOutline"
+}
+
+/// Task 141: one step of an outline's corner, the way a drag would move it, for VoiceOver and Switch Control.
+enum OutlineCornerStep: CaseIterable {
+    case up, down, left, right
+
+    static let points: CGFloat = 10
+
+    var name: String {
+        switch self {
+        case .up: return CameraAccessibilityText.moveUp
+        case .down: return CameraAccessibilityText.moveDown
+        case .left: return CameraAccessibilityText.moveLeft
+        case .right: return CameraAccessibilityText.moveRight
+        }
+    }
+
+    func moved(_ point: CGPoint) -> CGPoint {
+        switch self {
+        case .up: return CGPoint(x: point.x, y: point.y - Self.points)
+        case .down: return CGPoint(x: point.x, y: point.y + Self.points)
+        case .left: return CGPoint(x: point.x - Self.points, y: point.y)
+        case .right: return CGPoint(x: point.x + Self.points, y: point.y)
+        }
+    }
 }
 
 /// "Looks Right" and "Set Size Myself" under the outline.
