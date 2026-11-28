@@ -117,6 +117,19 @@ import IndoorAirMapperCore
         }
     }
 
+    /// Task 138 (store audit, lab upload and pass 18): a project deleted on the iPad cancels the uploads the system still
+    /// holds for its files (`SyncHandoff.belongs`). Each ends as a failed upload in the book, and the plan no longer has
+    /// the file, so it never goes again.
+    func cancel(projectID: UUID) {
+        connect()
+        guard let session else { return }
+        Task {
+            let tasks = await session.allTasks.filter { SyncHandoff.belongs($0.taskDescription, toProject: projectID) }
+            for task in tasks { task.cancel() }
+            if !tasks.isEmpty { AppLog.record("sync", "background uploads of a deleted project cancelled files=\(tasks.count)") }
+        }
+    }
+
     /// The app delegate's `handleEventsForBackgroundURLSession`: kept and called when the session
     /// has delivered every answer.
     func backgroundEvents(identifier: String, completion: @escaping () -> Void) {

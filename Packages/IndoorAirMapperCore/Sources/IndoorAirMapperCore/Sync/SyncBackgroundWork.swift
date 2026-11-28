@@ -100,6 +100,16 @@ public enum SyncHandoff {
                 book.pending[$0.labKeyPath] == nil && $0.labKeyPath != inFlight
         }
     }
+
+    /// Task 138 (store audit, lab upload and pass 18): whether a background upload (its task description is the file's
+    /// path at the lab) is a file of this project (`SyncManifest.projectFolder`), so deleting the project on the iPad
+    /// cancels it. A file already at the lab stays there; the policy's deletion request covers that.
+    public static func belongs(_ labKeyPath: String?, toProject projectID: UUID) -> Bool {
+        guard let labKeyPath else { return false }
+        let parts = labKeyPath.split(separator: "/", omittingEmptySubsequences: true)
+        let id = projectID.uuidString.lowercased()
+        return zip(parts, parts.dropFirst()).contains { $0 == "projects" && $1.lowercased() == id }
+    }
 }
 
 /// Task 90: what was handed to the background upload session and what it answered, kept in
