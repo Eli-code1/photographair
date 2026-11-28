@@ -1164,7 +1164,13 @@ mesh anchors of `currentFrameWhileRunning` on the main actor, at two moments: ri
 capture view was let go and the annotation configuration ran again) and when the camera screen of the scan's session
 closes, before the session ends (`LevelPointsRecorder`). The points are worked out and written in the background; the
 session is never run, paused or changed for them. Only the session of the scan, with its place held, writes them;
-a come back never does. RoomPlan's own configuration has no mesh (task 10: no mesh anchors until the annotation
+a come back never does. Review 1 of task 129: nor does the scan's own session once its numbers are no longer the
+scan's: after a position check had to confirm the place (`hasPassedPositionCheck`), with a true floor shift
+(`trueFloorShiftMeters` not 0), or with a correction applied or in force (`LevelPointsFrameSinceTheScan`,
+`frameMovedSinceTheScan` in the recorder line). The marker putting the origin back after a run of the session keeps
+the scan's frame and doesn't count. The points are the session's raw numbers, the scan's frame, like every position
+taken with the camera; the takes of a room are written one after another (`LevelPointsWriter`), and only a new scan
+(`scansBegun`), not a come back, makes a take belong to no scan on disk. RoomPlan's own configuration has no mesh (task 10: no mesh anchors until the annotation
 configuration runs), so the first take holds only the seconds after the capture. These points are for offline checks
 of the furniture boxes. They never feed a check of the scan or of the position (rule 8b).
 
