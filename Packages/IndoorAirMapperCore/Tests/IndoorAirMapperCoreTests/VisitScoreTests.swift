@@ -418,4 +418,23 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertFalse(visits[0].isComplete, "the scan's endRoom doesn't close the visit")
         XCTAssertNil(visits[0].roomID, "the scan's room is not the visit's")
     }
+
+    func testALaterCheckThatMeasuredNothingClearsTheEstimate() throws {
+        // Review 2, M2: the card follows the last check.
+        let lines = [
+            line(0, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "ar", "come back correction: none reason=cannotTell wallsOfOneDirectionOnly settleSamples=400"),
+            line(5, "ar", "position check passed: 300 depth samples, verdict=aligned reason=none walls=80/100 directions=2"),
+            line(5, "ar", "position check estimate: turn=1.20 degrees turnError=0.07 degrees origin=(0.030 0.000 0.040) residual=0.012 m"),
+            line(20, "ar", "come back correction: none reason=cannotTell samplesDoNotAgree settleSamples=380"),
+            line(20, "ar", "position check passed: 310 depth samples, verdict=aligned reason=none walls=82/100 directions=3"),
+            line(20, "ar", "position check estimate: unmeasured (samplesDoNotAgree); facing=3 signedMedian=-0.020 m samples=40"),
+            line(29, "annotate", "close"),
+        ]
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertNil(visit.shiftMeters)
+        XCTAssertNil(visit.turnDegrees)
+        XCTAssertFalse(visit.shiftFromEstimate)
+        XCTAssertEqual(visit.checksRun, 2)
+    }
 }

@@ -356,7 +356,13 @@ public enum VisitScorer {
         /// "position check estimate: unmeasured (reason); ...", which measured nothing.
         private mutating func readEstimate(_ message: String) {
             score.turnLeftOutDegrees = VisitScorer.number(after: "turn left out: measured", in: message)
-            guard !message.hasPrefix("position check estimate: unmeasured") else { return }
+            guard !message.hasPrefix("position check estimate: unmeasured") else {
+                // Review 2, M2: the card follows the last check, and this one measured nothing.
+                estimateTurnDegrees = nil
+                estimateShiftMeters = nil
+                return
+            }
+            estimateShiftMeters = nil
             estimateTurnDegrees = VisitScorer.numberValue("turn", in: message)
             if let range = message.range(of: "origin=(") {
                 let numbers = message[range.upperBound...].prefix { $0 != ")" }.split(separator: " ").compactMap { Double($0) }
