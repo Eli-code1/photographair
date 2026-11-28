@@ -289,7 +289,9 @@ final class SettingsUITests: XCTestCase {
         // Off until turned on (`TestWalkText.isOnByDefault`, pinned in the package); a run before may have left it on.
         if walk.switchValue == "1" { walk.flipSwitch() }
         XCTAssertEqual(walk.switchValue, "0")
-        XCTAssertTrue(app.staticTexts["Shows the steps of a short fixed walk on the CO2 sensor's camera screen, with Mark Corner and two questions at the end, so builds can be compared fairly."].exists)
+        // The line is longer than a query by its text may be, so it is matched by its label.
+        let footer = "Shows the steps of a short fixed walk on the CO2 sensor's camera screen, with Mark Corner and two questions at the end, so builds can be compared fairly."
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", footer)).firstMatch.exists, "the line under the switch")
         walk.flipSwitch()
         XCTAssertEqual(walk.switchValue, "1")
         attachScreenshot("diagnostics-131-test-walk-on", of: app)
