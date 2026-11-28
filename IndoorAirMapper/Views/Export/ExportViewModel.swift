@@ -54,6 +54,8 @@ final class ExportViewModel {
 
         if let forcedFailure {
             flowState = flowState.applyingFailure(message: forcedFailure.localizedDescription, details: failureDetails(of: forcedFailure), runID: runID)
+            // Fix round 1 of task 138 (review M6): the failure screen's test sees the status too.
+            finished(false)
             return
         }
 

@@ -38,12 +38,10 @@ final class DiagnosticsModel {
         lastSaveAt = Date()
     }
 
-    func recordExport(succeeded: Bool, archiveName: String?) {
-        if succeeded {
-            lastExportStatus = archiveName.map { "Exported \($0)" } ?? "Export succeeded"
-        } else {
-            lastExportStatus = "Export failed"
-        }
+    /// Fix round 1 of task 138 (review M5): only whether an export worked, never a file's name, which holds the project's
+    /// name (spec §90). Every export writes it: the project, the 3D models and Share Pictures for Research.
+    func recordExport(succeeded: Bool) {
+        lastExportStatus = succeeded ? "Export succeeded" : "Export failed"
         lastExportAt = Date()
     }
 }
