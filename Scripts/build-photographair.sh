@@ -2,7 +2,7 @@
 # Builds the app as "PhotographAir" for the team University of Wisconsin-Madison Shared Apps.
 #
 #   Scripts/build-photographair.sh device     build for an iPad (Debug), into .derivedData-photographair
-#   Scripts/build-photographair.sh archive    make a Release archive for TestFlight, into build/PhotographAir.xcarchive
+#   Scripts/build-photographair.sh archive    make a Release archive for TestFlight and the App Store, into build/PhotographAir.xcarchive
 #   Scripts/build-photographair.sh export     make the file for App Store Connect from that archive, into build/export
 #
 # Nothing is uploaded by this script. Uploading to TestFlight is a separate step
@@ -16,9 +16,10 @@ case "$MODE" in
 esac
 # Every TestFlight upload needs a build number that was not used before.
 # The build number is a small whole number (59, 60, ...), the same one the release notes and the What's new card
-# use; the version is 0.2.0 since build 59. Give both: Scripts/build-photographair.sh archive 63 0.2.0
-BUILD_NUMBER="${2:?give the build number, for example 63}"
-MARKETING="${3:-0.2.0}"
+# use; the version is 1.0 from build 104, the first App Store version (0.2.0 from build 59 to 103). Give both:
+# Scripts/build-photographair.sh archive 104 1.0
+BUILD_NUMBER="${2:?give the build number, for example 104}"
+MARKETING="${3:-1.0}"
 case "$BUILD_NUMBER" in
   ""|*[!0-9]*) echo "Give a whole build number." >&2; exit 2 ;;
 esac
@@ -34,6 +35,10 @@ if [ "$MODE" = export ]; then
   xcodebuild -exportArchive -archivePath build/PhotographAir.xcarchive -exportPath build/export \
     -exportOptionsPlist Config/PhotographAir-ExportOptions.plist -allowProvisioningUpdates
   exit
+fi
+# Review 1 of task 139, I2: an archive is made only for the newest release notes entry, with its version.
+if [ "$MODE" = archive ]; then
+  Scripts/check-release-notes.sh "$BUILD_NUMBER" "$MARKETING"
 fi
 # Task 81: the key the app sends to the lab with (docs/SYNC.md). It lives in the Mac's Keychain only, never in a
 # file of the repository, and it is never printed: xcodebuild echoes settings given on its command line, so the key

@@ -21,7 +21,14 @@ struct HVACPipelineStats: Equatable {
     var rectangleSource = HVACSourceStats()
     var detectorSource = HVACSourceStats()
     var rectanglesWithFourCornerHits = 0
+    /// Task 136: also the sightings of the searches under a tap.
     var observationsIngested = 0
+    /// Task 136, review 1, minor 6: the searches of the picture under a tap, the rectangles they found in their square,
+    /// those at the finger, and those placed in the room. Not in the frame counts above.
+    var tapSearches = 0
+    var tapSearchFound = 0
+    var tapSearchAtTheFinger = 0
+    var tapSearchPlaced = 0
     /// Detections that ran on the main thread. Must stay 0 (spec §45).
     var detectionsOnMainThread = 0
     var detectionMilliseconds = RunningSummary()

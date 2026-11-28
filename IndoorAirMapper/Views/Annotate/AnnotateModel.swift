@@ -270,6 +270,8 @@ final class AnnotateModel {
     var pendingPhoto: PendingPhoto?
     /// Set by the AR view. The captured image is always in sensor landscape orientation.
     var interfaceOrientation: UIInterfaceOrientation = .landscapeRight
+    /// Task 137: set by the AR view, read by the spinner while the camera picture is still black.
+    @ObservationIgnored let cameraPictureLoading = CameraPictureLoadingSign()
 
     /// The room's coordinate frame as the session reports it. Injected so the form harness can
     /// drive every frame state; the app uses `SessionManagerFrameSource`.

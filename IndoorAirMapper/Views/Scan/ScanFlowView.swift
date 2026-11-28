@@ -6,6 +6,9 @@ struct ScanFlowView: View {
     private let projectID: UUID
     private let roomID: UUID
     private let providedModel: ScanFlowModel?
+    /// Task 139: told the room the flow ended in right before it closes (`ScanFlowModel.landingRoomID`), so the screen
+    /// under it shows the new room after "Scan as New Room".
+    private let onLanding: ((UUID) -> Void)?
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -22,16 +25,17 @@ struct ScanFlowView: View {
     @State private var co2HasGreenSpot = false
     @State private var co2SpotIsSaved = false
 
-    init(projectID: UUID, roomID: UUID) {
-        self.init(projectID: projectID, roomID: roomID, model: nil)
+    init(projectID: UUID, roomID: UUID, onLanding: ((UUID) -> Void)? = nil) {
+        self.init(projectID: projectID, roomID: roomID, model: nil, onLanding: onLanding)
     }
 
     /// Lets the caller keep a reference to the model, so the device self test can drive the
     /// same flow the buttons drive.
-    init(projectID: UUID, roomID: UUID, model: ScanFlowModel?) {
+    init(projectID: UUID, roomID: UUID, model: ScanFlowModel?, onLanding: ((UUID) -> Void)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         providedModel = model
+        self.onLanding = onLanding
     }
 
     private var model: ScanFlowModel? {
@@ -59,7 +63,7 @@ struct ScanFlowView: View {
             }
             await model?.prepare()
         }
-        .fullScreenCover(isPresented: $isShowingAnnotation, onDismiss: { dismiss() }) {
+        .fullScreenCover(isPresented: $isShowingAnnotation, onDismiss: { close(model) }) {
             // The model's room, not the one the flow was opened for: they differ after "Scan as New Room".
             AnnotateView(projectID: projectID, roomID: model?.roomID ?? roomID)
         }
@@ -164,7 +168,7 @@ struct ScanFlowView: View {
                     // The scan closes as with Done, and the room screen opens Check Pictures when it shows.
                     environment.picturesWaiting.askToOpenCheck(roomID: model.roomID)
                     model.closeAfterCompletion()
-                    dismiss()
+                    close(model)
                 },
                 onContinue: { isShowingAnnotation = true },
                 onContinueWithChoice: {
@@ -184,7 +188,7 @@ struct ScanFlowView: View {
                 onTryAgain: { model.startPositionCheck() },
                 onClose: {
                     model.closeAfterCompletion()
-                    dismiss()
+                    close(model)
                 }
             )
             .frame(maxWidth: .infinity, minHeight: proxy.size.height)
@@ -208,7 +212,7 @@ struct ScanFlowView: View {
             .scrollBounceBehavior(.basedOnSize)
             }
         case .failed(let message):
-            ScanFailureView(message: message, earlierScanWasKept: model.earlierScanWasKept, onClose: { dismiss() })
+            ScanFailureView(message: message, earlierScanWasKept: model.earlierScanWasKept, onClose: { close(model) })
         case .cancelled:
             // The flow is being dismissed. Nothing is left to show.
             Color.clear
@@ -256,6 +260,12 @@ struct ScanFlowView: View {
     /// session is released when it has to be.
     private func leave(_ model: ScanFlowModel) {
         model.cancel()
+        close(model)
+    }
+
+    /// Task 139: says which room the flow ended in, then closes it.
+    private func close(_ model: ScanFlowModel?) {
+        if let model { onLanding?(model.landingRoomID) }
         dismiss()
     }
 }

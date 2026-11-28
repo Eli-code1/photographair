@@ -174,6 +174,9 @@ public enum SyncRows {
         case .pictures: return "sha256"
         case .devices: return "deviceID"
         case .uploads: return "batchID"
+        // Review 1 of task 139, M1: one row per piece the lab holds, so its lab path is the row's key. Once the lab's
+        // list is keyed on it, a row whose answer was lost and goes again answers as there (docs/SYNC.md).
+        case .appLogs: return "filePath"
         default: return nil
         }
     }

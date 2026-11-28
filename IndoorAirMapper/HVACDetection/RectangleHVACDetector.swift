@@ -1,4 +1,6 @@
+import CoreImage
 import CoreVideo
+import Foundation
 import ImageIO
 import IndoorAirMapperCore
 import Vision
@@ -64,4 +66,82 @@ struct RectangleHVACDetector: HVACDetecting {
             )
         }
     }
+}
+
+/// Task 136: the rectangle search on the part of the camera picture under a tap (`ScanTapPictureSearch.area`), with
+/// the scan's own settings. That part is cut out and searched as a picture of its own, so a vent is a bigger share of
+/// it (Vision's sizes count from the picture it reads); Vision's numbers are then of the cut whatever it does with a
+/// region of interest (checked on the Mac Studio in tasks 136 and its review). The corners come back in the whole
+/// picture, as every detector's do. Review 1, important 2: only the few rectangles at the finger are handed on
+/// (`ScanTapPictureSearch.atTheFinger`), so a tap never fills the tracker with what lies elsewhere in the square;
+/// `counts` says how many the search found in all. Review 2, minor 3: the room model's windows and doors are dropped
+/// before the few are chosen (`camera`, `rules`), so a window's rectangles never take a vent's slots.
+struct TapRegionRectangleDetector: HVACDetecting {
+    let area: ScanTapPictureSearchArea
+    let camera: CapturedCamera?
+    let rules: HVACCandidateRoomRules?
+    let counts: TapRegionCounts
+
+    /// Created once: a CIContext is expensive to make and safe to use from several threads.
+    private static let context = CIContext(options: [.cacheIntermediates: false])
+
+    func detect(pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) async throws -> [HVACImageCandidate] {
+        try Task.checkCancellation()
+        guard let rect = ScanTapPictureSearch.pixelRect(
+            of: area.region, imageWidth: CVPixelBufferGetWidth(pixelBuffer), imageHeight: CVPixelBufferGetHeight(pixelBuffer)
+        ), let cut = Self.context.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: rect) else { return [] }
+        // The cut is of whole pixels; its corners are mapped back with the region it really covers.
+        let width = CGFloat(CVPixelBufferGetWidth(pixelBuffer)), height = CGFloat(CVPixelBufferGetHeight(pixelBuffer))
+        let covered = CGRect(x: rect.minX / width, y: 1 - rect.maxY / height, width: rect.width / width, height: rect.height / height)
+        let request = VNDetectRectanglesRequest()
+        request.minimumAspectRatio = RectangleDetectionSettings.minimumAspectRatio
+        request.maximumAspectRatio = RectangleDetectionSettings.maximumAspectRatio
+        request.minimumSize = RectangleDetectionSettings.minimumSize
+        request.maximumObservations = RectangleDetectionSettings.maximumObservations
+        request.minimumConfidence = RectangleDetectionSettings.minimumConfidence
+        request.quadratureTolerance = RectangleDetectionSettings.quadratureToleranceDegrees
+        // Review 1, minor 3: a search let go (the capture ended) stops Vision too.
+        let box = VisionRequestBox(request: request)
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try VNImageRequestHandler(cgImage: cut, orientation: orientation, options: [:]).perform([box.request])
+        } onCancel: {
+            box.request.cancel()
+        }
+        try Task.checkCancellation()
+        let found = (request.results ?? []).compactMap { observation in
+            ScanTapPictureSearch.candidate(
+                visionTopLeft: observation.topLeft, visionTopRight: observation.topRight,
+                visionBottomRight: observation.bottomRight, visionBottomLeft: observation.bottomLeft,
+                confidence: observation.confidence, in: covered
+            )
+        }
+        let atTheFinger = ScanTapPictureSearch.atTheFinger(found, in: area, camera: camera, rules: rules).kept
+        counts.set(found: found.count, atTheFinger: atTheFinger.count)
+        return atTheFinger
+    }
+}
+
+/// Task 136: how many rectangles the search under a tap found in its square, and how many of them at the finger. Written
+/// once by the detection task and read after it ended.
+final class TapRegionCounts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values = (found: 0, atTheFinger: 0)
+
+    func set(found: Int, atTheFinger: Int) {
+        lock.lock()
+        values = (found, atTheFinger)
+        lock.unlock()
+    }
+
+    var current: (found: Int, atTheFinger: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return values
+    }
+}
+
+/// A Vision request handed to the cancellation handler, which may run on another thread; `cancel()` is safe there.
+private struct VisionRequestBox: @unchecked Sendable {
+    let request: VNRequest
 }
