@@ -48,15 +48,15 @@ final class VentOutlineScoreTests: XCTestCase {
     func testAScanWithNoOutlinesSaysSoAndLeavesOutTheTimes() {
         let score = VentOutlineScore(startedAt: 90)
         XCTAssertEqual(
-            score.recorderLine(marked: [], build: 103, ended: .finished),
-            "vent score: build=103 ended=finished shown=0 kept=0 rejected=0 takenBack=0 added=0 cameBack=0"
+            score.recorderLine(marked: [], build: 103, copy: .release, ended: .finished),
+            "vent score: build=103 copy=release ended=finished shown=0 kept=0 rejected=0 takenBack=0 added=0 cameBack=0"
         )
         XCTAssertEqual(
-            score.recorderLine(marked: [], build: nil, ended: .cancelled),
-            "vent score: ended=cancelled shown=0 kept=0 rejected=0 takenBack=0 added=0 cameBack=0",
+            score.recorderLine(marked: [], build: nil, copy: .dev, ended: .cancelled),
+            "vent score: copy=dev ended=cancelled shown=0 kept=0 rejected=0 takenBack=0 added=0 cameBack=0",
             "a build the app can't tell is left out, as in the visit score line"
         )
-        XCTAssertEqual(values(score.recorderLine(marked: [], build: 103, ended: .failed))["ended"], "failed")
+        XCTAssertEqual(values(score.recorderLine(marked: [], build: 103, copy: .release, ended: .failed))["ended"], "failed")
     }
 
     func testTheBuildIsTheArchivesOwnOrElseTheNewestReleaseNotesEntrys() {
@@ -65,6 +65,15 @@ final class VentOutlineScoreTests: XCTestCase {
         XCTAssertEqual(VentOutlineScore.buildNumber(bundleBuild: nil, newestNotesBuild: 102), 102)
         XCTAssertNil(VentOutlineScore.buildNumber(bundleBuild: "x", newestNotesBuild: nil))
         XCTAssertEqual(VentOutlineScore.buildNumber(bundleBuild: "1", newestNotesBuild: nil), 1)
+    }
+
+    func testADevCopyIsMarkedSoItIsNeverTakenForTheArchiveOfItsBuild() {
+        // Review 2, minor 1: task 127's rule. A dev copy says build 1 and takes the newest release notes entry's number.
+        XCTAssertEqual(VentOutlineScore.copy(bundleBuild: "103"), .release)
+        XCTAssertEqual(VentOutlineScore.copy(bundleBuild: "1"), .dev)
+        XCTAssertEqual(VentOutlineScore.copy(bundleBuild: nil), .dev)
+        let line = VentOutlineScore(startedAt: 90).recorderLine(marked: [], build: 102, copy: .dev, ended: .finished)
+        XCTAssertTrue(line.hasPrefix("vent score: build=102 copy=dev ended=finished "), line)
     }
 
     func testEachOutlineCountsOnceAndTheTapsSayWhatHappenedToIt() {
@@ -159,7 +168,7 @@ final class VentOutlineScoreTests: XCTestCase {
         assertClose(summary.timed.sorted(), [1.0, 1.4, 3.9])
         XCTAssertEqual(summary.secondsToOutline ?? -1, 1.4, accuracy: 0.0001)
         XCTAssertEqual(summary.secondsToOutlineMax ?? -1, 3.9, accuracy: 0.0001)
-        let line = values(score.recorderLine(marked: [], build: 103, ended: .finished))
+        let line = values(score.recorderLine(marked: [], build: 103, copy: .release, ended: .finished))
         XCTAssertEqual(line["secondsToOutline"], "1.4s")
         XCTAssertEqual(line["secondsToOutlineMax"], "3.9s")
         XCTAssertEqual(line["shown"], "3")
@@ -193,7 +202,7 @@ final class VentOutlineScoreTests: XCTestCase {
         XCTAssertEqual(summary.takenBack, 0)
         XCTAssertEqual(summary.cameBack, 0)
         XCTAssertTrue(summary.timed.isEmpty)
-        let line = values(score.recorderLine(marked: [early.id], build: 103, ended: .finished))
+        let line = values(score.recorderLine(marked: [early.id], build: 103, copy: .release, ended: .finished))
         XCTAssertNil(line["secondsToOutline"])
         XCTAssertNil(line["secondsToOutlineMax"])
     }
@@ -218,7 +227,7 @@ final class VentOutlineScoreTests: XCTestCase {
             refresh(&score, [a, b], at: 102.5 + Double(step))
         }
         XCTAssertEqual(score.summary(marked: []).cameBack, 1)
-        XCTAssertEqual(values(score.recorderLine(marked: [], build: 103, ended: .finished))["cameBack"], "1")
+        XCTAssertEqual(values(score.recorderLine(marked: [], build: 103, copy: .release, ended: .finished))["cameBack"], "1")
     }
 
     func testAnOutlineSwappedForAnotherOnTheSameSpotDidNotComeAndGo() {
@@ -296,11 +305,11 @@ final class VentOutlineScoreTests: XCTestCase {
         var score = VentOutlineScore(startedAt: 90)
         refresh(&score, [a], at: 101.25)
         score.marked(a.id)
-        let line = score.recorderLine(marked: [a.id], build: 103, ended: .finished)
+        let line = score.recorderLine(marked: [a.id], build: 103, copy: .release, ended: .finished)
         XCTAssertTrue(line.hasPrefix("vent score: "))
         XCTAssertFalse(line.contains("\n"))
         let keys = line.dropFirst(VentOutlineScore.linePrefix.count).split(separator: " ").map { String($0.split(separator: "=")[0]) }
-        XCTAssertEqual(keys, ["build", "ended", "shown", "kept", "rejected", "takenBack", "added", "cameBack", "secondsToOutline", "secondsToOutlineMax"])
+        XCTAssertEqual(keys, ["build", "copy", "ended", "shown", "kept", "rejected", "takenBack", "added", "cameBack", "secondsToOutline", "secondsToOutlineMax"])
         XCTAssertEqual(values(line)["build"], "103")
         XCTAssertEqual(values(line)["kept"], "1")
         XCTAssertEqual(values(line)["secondsToOutline"], "1.2s", "one decimal, with a point whatever the iPad's language, and the unit")
