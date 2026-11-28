@@ -798,7 +798,8 @@ import Observation
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
         roomGeometry = geometry
         roomGeometryInTheScanFrame = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
-        roomVents = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID))?.hvac ?? []
+        // Task 133: in the scan's frame, as `roomGeometryInTheScanFrame`, for the sensor's check.
+        roomVents = (try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID))?.hvac ?? []
         var volume = geometry?.dimensions?.volumeCubicMeters
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains(CO2ShotSeed.noRoomSizeArgument) { volume = nil }

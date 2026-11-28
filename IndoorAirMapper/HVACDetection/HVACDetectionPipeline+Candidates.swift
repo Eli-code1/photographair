@@ -360,7 +360,7 @@ extension HVACDetectionPipeline {
             }
         }
         // Task 65: vents placed by hand count too; the annotations say where every saved vent is.
-        refreshVentCenters(of: room, from: try? await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID))
+        refreshVentCenters(of: room, from: try? await store.loadAnnotationsInTheScanFrame(projectID: room.projectID, roomID: room.roomID))
         // Read again after the writes: the list may have changed meanwhile.
         let current = memory[room.roomID] ?? roomMemory
         // Task 36: candidates the rules set aside, and those the tracker lets go (stale, capped),

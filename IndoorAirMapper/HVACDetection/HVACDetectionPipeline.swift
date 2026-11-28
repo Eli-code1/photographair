@@ -308,7 +308,8 @@ final class HVACDetectionPipeline {
     private func prepareMemory(for room: RoomKey, carryFileCandidates: Bool, generation runGeneration: Int) async -> Bool {
         let annotations: RoomAnnotations
         do {
-            annotations = try await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID)
+            // Task 133: in the scan's frame, as the candidates and the room rules are.
+            annotations = try await store.loadAnnotationsInTheScanFrame(projectID: room.projectID, roomID: room.roomID)
         } catch {
             AppLog.hvac.error("HVAC detection paused, the room's annotations could not be read: \(String(describing: error), privacy: .public)")
             guard generation == runGeneration else { return false }
