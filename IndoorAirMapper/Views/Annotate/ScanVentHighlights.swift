@@ -44,6 +44,8 @@ final class ScanVentHighlights {
     /// Task 115: the camera of the newest refresh, and the taps where no outline is, kept for the next one.
     @ObservationIgnored private var lastCamera: ViewCamera?
     @ObservationIgnored private var offOutlineTaps: [ScanTap] = []
+    /// Task 130: the numbers of this capture's outlines, written to the flight recorder as one line when it ends.
+    @ObservationIgnored private var score: VentOutlineScore?
     /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
     private static let refreshInterval: Duration = .milliseconds(66)
     /// The near and far planes only shape the projection matrix; the field of view comes from it.
@@ -83,6 +85,7 @@ final class ScanVentHighlights {
         // Review 2, minor 8: no doors or windows of an earlier capture; RoomPlan's next report of this room fills it.
         LiveRoomOpenings.reset()
         lastCamera = nil
+        score = VentOutlineScore(startedAt: HVACDetectionPipeline.searchTime(uptime: ProcessInfo.processInfo.systemUptime))
         #if DEBUG
         dismissCount = 0
         chooserCount = 0
@@ -98,6 +101,9 @@ final class ScanVentHighlights {
     }
 
     func stop() {
+        // Task 130: the scan's outline numbers, once per capture, with the marks it ended with.
+        if task != nil, let score { AppLog.record("hvac", score.recorderLine(marked: markedIDs)) }
+        score = nil
         task?.cancel()
         task = nil
         highlights = []
@@ -132,6 +138,7 @@ final class ScanVentHighlights {
         // outline of the detector is offered after the scan too. Taking the mark back leaves it a
         // candidate in the list.
         let isMarked = markedIDs.contains(id)
+        if isMarked { score?.marked(id) }
         if isMarked { pipeline.markDuringScan(id, roomID: roomID()) } else { pipeline.unmarkDuringScan(id, roomID: roomID()) }
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
         // Design A: a tap that marks opens the small chooser near the outline.
@@ -165,6 +172,7 @@ final class ScanVentHighlights {
     func dismiss(_ id: UUID) {
         hint.outlineTouched()
         guard let candidate = lastScan.candidates.first(where: { $0.id == id }) else { return }
+        score?.dismissed(id)
         markedIDs.removeAll { $0 == id }
         broughtUp.forget(id)
         highlights.removeAll { $0.candidateID == id }
@@ -253,6 +261,8 @@ final class ScanVentHighlights {
         let next = VentHighlightPlanner.scanHighlights(
             candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs, broughtUp: broughtUpIDs
         )
+        // Task 130: every refresh, so an outline that goes while its vent is in the picture is seen going.
+        score?.drawn(next, candidates: scan.candidates, camera: camera, broughtUp: broughtUpIDs, at: HVACDetectionPipeline.searchTime(uptime: frame.timestamp))
         if next != highlights {
             highlights = next
             chooserID = ScanTypeChooserRule.stillOpen(chooserID, shown: next.map(\.candidateID))
