@@ -169,4 +169,13 @@ final class ScanVentScoreTests: XCTestCase {
         XCTAssertTrue(card.contains("| 5 | Room A | cancelled |"), card)
         XCTAssertTrue(card.contains("| 6 | Room B | failed |"), card)
     }
+
+    func testAScanTakesTheLaunchLinesReleaseBuildWhenItsLineHasNone() {
+        let text = [
+            line(0, "app", "launch version=0.2.0 build=1 releaseBuild=103"),
+            line(50, "hvac", "vent score: ended=finished shown=4 kept=2"),
+            line(60, "hvac", "vent score: build=104 ended=finished shown=4 kept=2"),
+        ].joined(separator: "\n")
+        XCTAssertEqual(ScanVentScorer.scans(inLog: text).map(\.build), [103, 104])
+    }
 }

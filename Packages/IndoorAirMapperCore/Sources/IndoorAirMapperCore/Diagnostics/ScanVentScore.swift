@@ -11,7 +11,7 @@ public struct ScanVentScore: Equatable, Sendable {
     /// The first 8 characters of the scan's room id, from the scan's "beginRoom" line, or else from the next "endRoom".
     public var roomID: String?
     public var at: Date?
-    /// The build the line names (`build=103`), like the visit score line's.
+    /// The build the line names (`build=103`), like the visit score line's, or else the launch line's `releaseBuild=`.
     public var build: Int?
     /// How the scan ended: "finished", "cancelled" or "failed"; nil when the line doesn't say.
     public var ended: String?
@@ -42,6 +42,7 @@ public enum ScanVentScorer {
     public static func scans(inLog text: String) -> [ScanVentScore] {
         var scans: [ScanVentScore] = []
         var scanRoom: String?
+        var releaseBuild: Int?
         /// Scans read since the last beginRoom with no room of their own yet, waiting for an endRoom.
         var waiting: [Int] = []
         for raw in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
@@ -50,6 +51,7 @@ public enum ScanVentScorer {
             if message.hasPrefix("launch version") {
                 scanRoom = nil
                 waiting = []
+                releaseBuild = VisitScorer.launchReleaseBuild(message)
             } else if message.hasPrefix("beginRoom") {
                 scanRoom = VisitScorer.roomID(in: message)
                 waiting = []
@@ -61,6 +63,7 @@ public enum ScanVentScorer {
                 var scan = read(message)
                 scan.at = line.time
                 scan.roomID = scanRoom
+                if scan.build == nil { scan.build = releaseBuild }
                 scans.append(scan)
                 if scanRoom == nil { waiting.append(scans.count - 1) }
             }

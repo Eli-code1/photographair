@@ -84,9 +84,18 @@ public struct VisitScore: Equatable, Sendable {
 
     public init() {}
 
-    /// The build the summary line names (`build=102`), when it names one.
+    /// The release build the launch line names (`releaseBuild=103`); never its `build=`, which is the bundle's own
+    /// number (1 for a dev copy).
+    public var launchReleaseBuild: Int?
+
+    /// The build the summary line names (`build=103`), or else the launch line's release build.
     public var build: Int? {
-        summary?["build"].flatMap(VisitScorer.number).flatMap(VisitScorer.whole)
+        summary?["build"].flatMap(VisitScorer.number).flatMap(VisitScorer.whole) ?? launchReleaseBuild
+    }
+
+    /// Which copy of that build the summary line names: "dev" or "release". A visit stays under its build either way.
+    public var copy: String? {
+        summary?["copy"]
     }
 
     public var lengthSeconds: Double? {
@@ -103,6 +112,7 @@ public enum VisitScorer {
         var open: Builder?
         /// A visit just closed by "close": a following "endRoom" may still give its room.
         var justClosed: Int?
+        var releaseBuild: Int?
 
         func finish(complete: Bool) {
             guard var builder = open else { return }
@@ -118,6 +128,7 @@ public enum VisitScorer {
             if message.hasPrefix("launch version") {
                 finish(complete: false)
                 justClosed = nil
+                releaseBuild = launchReleaseBuild(message)
                 continue
             }
             // Review 1, M8: a scan writes its own endRoom, so a visit that never closed ends where a scan begins, cut off.
@@ -132,6 +143,7 @@ public enum VisitScorer {
                 finish(complete: false)
                 justClosed = nil
                 open = Builder(start: line)
+                open?.score.launchReleaseBuild = releaseBuild
             }
             let isClose = line.category == "annotate" && (message == "close" || message.hasPrefix("close "))
             let isEndRoom = message.hasPrefix("endRoom")
@@ -159,11 +171,21 @@ public enum VisitScorer {
     }
 
     /// The keys of the "visit score:" line the scorer keeps (task 127's, plan section 4f). Any other key, and any
-    /// value that doesn't start with a number, is dropped, so nothing but numbers reaches a report card.
+    /// value that doesn't start with a number, is dropped, so nothing but numbers reaches a report card. The one word
+    /// kept is `copy`, and only as "dev" or "release".
     public static let summaryKeys: Set<String> = [
         "build", "found", "placingOpen", "spotError", "greenSupport", "overhang", "ghostMoves",
         "arrowsOnFurniture", "arrowsPastWalls", "noWayShown", "light",
     ]
+
+    /// The release build on a launch line (`releaseBuild=103`). The line's `build=` is the bundle's own number and is
+    /// never read as the build.
+    public static func launchReleaseBuild(_ message: String) -> Int? {
+        numberValue("releaseBuild", in: message).flatMap(whole)
+    }
+
+    /// The copies a "visit score:" line may name.
+    public static let copies: Set<String> = ["dev", "release"]
 
     /// The known keys and their values of a "visit score:" line, split on spaces.
     public static func summaryValues(_ message: String) -> [String: String] {
@@ -172,6 +194,10 @@ public enum VisitScorer {
             guard let equals = token.firstIndex(of: "="), equals != token.startIndex else { continue }
             let key = String(token[..<equals])
             let value = String(token[token.index(after: equals)...])
+            if key == "copy" {
+                if copies.contains(value) { values[key] = value }
+                continue
+            }
             guard summaryKeys.contains(key), number(value) != nil else { continue }
             values[key] = value
         }

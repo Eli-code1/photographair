@@ -437,4 +437,35 @@ final class VisitScoreTests: XCTestCase {
         XCTAssertFalse(visit.shiftFromEstimate)
         XCTAssertEqual(visit.checksRun, 2)
     }
+
+    func testTheCopyIsKeptAndTheVisitStaysUnderItsBuild() throws {
+        var lines = flickerVisit(room: roomOne)
+        lines.insert(line(30.0, "sensor", "visit score: build=103 copy=dev found=4.2s"), at: lines.count - 1)
+        let visit = try XCTUnwrap(score(lines).first)
+        XCTAssertEqual(visit.build, 103)
+        XCTAssertEqual(visit.copy, "dev")
+        XCTAssertEqual(VisitScorer.summaryValues("visit score: build=103 copy=release")["copy"], "release")
+        XCTAssertNil(VisitScorer.summaryValues("visit score: build=103 copy=Kitchen")["copy"], "only dev or release")
+        var rooms = VisitRoomNames()
+        let card = VisitReportCard.markdown(title: "Build 103", visits: [visit], previous: nil, rooms: &rooms)
+        XCTAssertTrue(card.contains("| Room A | 1 | come back | dev | closed |"), card)
+    }
+
+    func testTheLaunchLinesReleaseBuildNamesTheBuildNeverItsOwnBuild() {
+        let devLaunch = [
+            line(0, "app", "launch version=0.2.0 build=1 releaseBuild=103 device=iPad"),
+            line(1, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "annotate", "close"),
+        ]
+        XCTAssertEqual(score(devLaunch).first?.build, 103)
+        let noRelease = [
+            line(0, "app", "launch version=0.1.0 build=1 device=iPad"),
+            line(1, "annotate", "prepare roomActive=false comesBack=true"),
+            line(5, "annotate", "close"),
+        ]
+        XCTAssertNil(score(noRelease).first?.build, "a dev copy's build=1 is not build 1")
+        // The visit score line's build wins over the launch line's.
+        let both = devLaunch.dropLast() + [line(5, "annotate", "close"), line(5, "sensor", "visit score: build=104")]
+        XCTAssertEqual(score(Array(both)).first?.build, 104)
+    }
 }

@@ -182,14 +182,15 @@ public enum VisitReportCard {
             names.append("\(name) | \(visitNumbers[name] ?? 1)")
         }
 
-        lines.append("| Room | Visit | Kind | Ended | Length | Found | Placing open | Check | Shift | Turn | Correction "
+        lines.append("| Room | Visit | Kind | Copy | Ended | Length | Found | Placing open | Check | Shift | Turn | Correction "
             + "| Walls seen | Phases reached | Distance at the closest phase change | Ghost moves (switches, aim over 10 cm) "
             + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light |")
-        lines.append("|" + String(repeating: "---|", count: 20))
+        lines.append("|" + String(repeating: "---|", count: 21))
         for (visit, name) in zip(visits, names) {
             let cells = [
                 name,
                 kindText(visit.kind),
+                visit.copy ?? notLogged,
                 visit.isComplete ? "closed" : "cut off",
                 visit.lengthSeconds.map { number($0, digits: 1) + " s" } ?? notLogged,
                 foundText(visit),
