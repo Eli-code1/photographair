@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import CoreVideo
 import Foundation
 import IndoorAirMapperCore
@@ -86,9 +87,18 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
 
     /// Vision in the region around the center, off the main actor. The captured image is in the
     /// sensor's orientation, which is what ARKit's normalized image points use, so Vision gets it
-    /// unrotated (as in `HVACFrameAnalysis`).
+    /// unrotated (as in `HVACFrameAnalysis`). Task 142: the region is cut out and searched as a picture of its own
+    /// (`VentOutlineSearchRegion`), and the corners are put back into the whole picture. Until then the search set
+    /// Vision's region of interest and mapped the corners back from it, but Vision already gives them in the whole
+    /// picture, so the outline came out shrunk toward the middle.
     nonisolated static func rectangles(in frame: VentOutlineFrame) async -> [HVACImageCandidate] {
         await Task.detached(priority: .userInitiated) {
+            let pixelBuffer = frame.pixelBuffer
+            let width = CVPixelBufferGetWidth(pixelBuffer), height = CVPixelBufferGetHeight(pixelBuffer)
+            // Core Image's pixel rects have their origin at the bottom left, as Vision's normalized ones do.
+            guard let rect = VentOutlineSearchRegion.pixelRect(of: VentOutlineSearchRegion.centered(fraction: regionFraction), imageWidth: width, imageHeight: height),
+                  let cut = VentOutlineCutContext.shared.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: rect) else { return [] }
+            let covered = VentOutlineSearchRegion.covered(by: rect, imageWidth: width, imageHeight: height)
             let request = VNDetectRectanglesRequest()
             // Task 47: smaller and thinner than during the scan (a far ceiling vent, one slot of
             // a slot diffuser); the ones nearest the middle are measured.
@@ -98,28 +108,27 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
             request.maximumObservations = VentOutlineConstants.searchVisionObservations
             request.minimumConfidence = RectangleDetectionSettings.minimumConfidence
             request.quadratureTolerance = RectangleDetectionSettings.quadratureToleranceDegrees
-            let side = regionFraction
-            // Vision's region is normalized with the origin at the bottom left; a centered region is the same either way.
-            let region = CGRect(x: (1 - side) / 2, y: (1 - side) / 2, width: side, height: side)
-            request.regionOfInterest = region
-            let handler = VNImageRequestHandler(cvPixelBuffer: frame.pixelBuffer, orientation: .up, options: [:])
+            let handler = VNImageRequestHandler(cgImage: cut, orientation: .up, options: [:])
             guard (try? handler.perform([request])) != nil else { return [] }
             let found = (request.results ?? []).compactMap { observation -> HVACImageCandidate? in
-                // Results are normalized to the region; put them back into the whole image.
-                func full(_ point: CGPoint) -> CGPoint {
-                    CGPoint(x: region.minX + point.x * region.width, y: region.minY + point.y * region.height)
-                }
+                func whole(_ point: CGPoint) -> CGPoint { VentOutlineSearchRegion.wholePicturePoint(point, cutCovering: covered) }
                 return ImageCornerConversion.candidate(
-                    visionTopLeft: full(observation.topLeft),
-                    visionTopRight: full(observation.topRight),
-                    visionBottomRight: full(observation.bottomRight),
-                    visionBottomLeft: full(observation.bottomLeft),
+                    visionTopLeft: whole(observation.topLeft),
+                    visionTopRight: whole(observation.topRight),
+                    visionBottomRight: whole(observation.bottomRight),
+                    visionBottomLeft: whole(observation.bottomLeft),
                     confidence: observation.confidence
                 )
             }
             return VentOutlineSearch.nearestToMiddle(found)
         }.value
     }
+}
+
+/// Task 142: one Core Image context for the cuts of the one-tap search: a context is expensive to make and safe to use
+/// from several threads.
+enum VentOutlineCutContext {
+    static let shared = CIContext(options: [.cacheIntermediates: false])
 }
 
 /// A camera image handed to Vision. ARKit never writes to a delivered buffer again, and only
