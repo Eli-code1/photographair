@@ -264,13 +264,26 @@ not from the lab's manual.
 ## Walls between a vent and the spot (task 143)
 
 Air goes round furniture (the airflow picture since task 68), so only walls change the way air
-takes from a vent to a spot. Seen from above, a wall between them (not the wall or corner the
-vent sits on, within 10 cm) sends the way round the wall's end: through a point 15 cm past each
-end of each wall, inside the walls and 10 cm from every wall, the shortest way. The height
-between the vent and the intake is added at the end. Past 64 walls (no scan has that many) the
-straight distance is used. Supply distances (principle 2), return distances (principle 3) and
-the supply side use this way; the stream test of principle 2 stays a straight line that walls,
-doors, windows and furniture block.
+takes from a vent to a spot. Seen from above, a wall between them sends the way round the wall's
+end: through a point 15 cm past each end of each wall piece, inside the walls and 10 cm from every
+wall, the shortest way. The height between the vent and the intake is added at the end. Past 64
+wall pieces (no scan has that many) the straight distance is used. Supply distances (principle 2),
+return distances (principle 3), the supply side, and the facts for the on-device model use this
+way; the stream test of principle 2 stays a straight line that walls, doors, windows and furniture
+block, and the facing ignores a supply with a wall between.
+
+Review 1 of task 143:
+- A door (open or closed, since doors get opened, as in principle 5), an opening, and a window
+  marked open are gaps in the wall they lie in (their middle within 20 cm of the wall's line, as
+  the CO2 guide's route has it), so the way goes through a doorway or an archway.
+- A wall lower than 1.5 m (a kitchen bar wall, a stair wall) leaves the air free above it and is
+  no wall here.
+- Walls within 30 cm of the vent are its own: the way starts 15 cm in front of each of them, on the
+  room's side (for a partition, the vent's own side). So a vent saved a little behind its wall
+  still reaches the room, and a vent on one face of a partition goes round it to the other side.
+- A gap narrower than about 25 cm at a wall's end (the end's point must be 10 cm from every wall)
+  counts as closed. This keeps the way from slipping through a corner where two scanned walls
+  don't quite meet.
 
 ## Rooms saved with sizes no room has (task 143)
 
