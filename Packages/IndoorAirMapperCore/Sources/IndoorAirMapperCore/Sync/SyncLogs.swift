@@ -54,10 +54,79 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         public var offCut: Bool?
     }
 
+    /// Task 139 (store recheck, pass 02): the AppLogs row of a piece the lab holds, owed until the lab took it. A log
+    /// was marked sent before its row went, so a row the lab refused, or a run that stopped right there, was never tried
+    /// again. The row is kept with every value it had when its piece went, so it goes the same once the file is gone.
+    public struct OwedRow: Codable, Equatable, Sendable {
+        public var file: String
+        public var filePath: String
+        public var startedAt: Date
+        public var bytes: Int64
+        public var warnings: Int
+        public var appBuild: String
+        public var sentAt: Date
+        /// How many runs the lab refused the row in.
+        public var refusals: Int
+
+        public init(file: String, filePath: String, startedAt: Date, bytes: Int64, warnings: Int, appBuild: String, sentAt: Date, refusals: Int = 0) {
+            self.file = file
+            self.filePath = filePath
+            self.startedAt = startedAt
+            self.bytes = bytes
+            self.warnings = warnings
+            self.appBuild = appBuild
+            self.sentAt = sentAt
+            self.refusals = refusals
+        }
+
+        public func row(deviceID: String) -> SyncRow {
+            SyncRows.appLogRow(deviceID: deviceID, file: file, filePath: filePath, startedAt: startedAt, bytes: bytes, warnings: warnings,
+                               appBuild: appBuild, sentAt: sentAt)
+        }
+    }
+
+    /// A row the lab refused this many times is let go, so one bad row never keeps every run refused. A run that stops
+    /// (no answer, the key not accepted) doesn't count.
+    public static let refusalsBeforeLettingGo = 5
+
     public var files: [String: Entry]
+    /// Nil in a record written before task 139.
+    private var owed: [OwedRow]?
 
     public init() {
         files = [:]
+    }
+
+    private enum CodingKeys: String, CodingKey { case files, owed }
+
+    /// The rows owed, oldest piece first.
+    public var rowsOwed: [OwedRow] { owed ?? [] }
+
+    /// The piece went: its row is owed until `rowWent(forPath:)`. One row per piece.
+    public mutating func owe(_ row: OwedRow) {
+        var rows = rowsOwed
+        guard !rows.contains(where: { $0.filePath == row.filePath }) else { return }
+        rows.append(row)
+        owed = rows
+    }
+
+    public mutating func rowWent(forPath path: String) {
+        setOwed(rowsOwed.filter { $0.filePath != path })
+    }
+
+    /// The lab refused the row in this run; the fifth refusal lets it go.
+    public mutating func rowRefused(forPath path: String) {
+        setOwed(rowsOwed.compactMap { row in
+            guard row.filePath == path else { return row }
+            var refused = row
+            refused.refusals += 1
+            return refused.refusals >= Self.refusalsBeforeLettingGo ? nil : refused
+        })
+    }
+
+    /// None owed reads as a record without the list, as one written before task 139.
+    private mutating func setOwed(_ rows: [OwedRow]) {
+        owed = rows.isEmpty ? nil : rows
     }
 
     public static func load(fromDirectory directory: URL) -> LogSendRecord {
@@ -94,7 +163,8 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         }
     }
 
-    /// The flight recorder keeps 8 files: the record forgets the ones it removed.
+    /// The flight recorder keeps 8 files: the record forgets the ones it removed. Rows owed stay: the lab holds their
+    /// files.
     public mutating func keepOnly(names: Set<String>) {
         files = files.filter { names.contains($0.key) }
     }

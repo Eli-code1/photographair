@@ -1206,6 +1206,17 @@ struct SyncDeviceFacts: Sendable {
         let files = SyncLogs.files(flightDirectory: flight, selftestDirectory: selftest, liveNames: live)
         var record = logRecordDirectory.map(LogSendRecord.load(fromDirectory:)) ?? LogSendRecord()
         record.keepOnly(names: Set(files.map(\.name)))
+        // Task 139 (store recheck, pass 02): the rows owed since an earlier run go first, once per run (the live part
+        // comes after the closed one in the same run).
+        if part != .live {
+            for owed in record.rowsOwed {
+                if let hold = holdNow(force: force) {
+                    AppLog.record("sync", "log rows held: \(hold.rawValue)")
+                    break
+                }
+                try await insertLogRow(client, owed, record: &record)
+            }
+        }
         // Task b85a: a file written to in a walked off time, with no cut in the record, goes not at all.
         let sends = SyncLogs.plan(files, record: record, deviceID: device.deviceID, endOfSession: endOfSession, part: part, offWindows: offState.logWindows)
         // Task b85a, fix round 1: no id of a room or project that stays on the iPad goes in a log line.
@@ -1239,17 +1250,34 @@ struct SyncDeviceFacts: Sendable {
                 continue
             }
             record.recordSent(send)
-            if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) }
             let fileData = (try? Data(contentsOf: send.file.url)) ?? Data()
             let text = SyncLogs.rowText(of: send, fileData: fileData, cut: cut)
-            let row = SyncRows.appLogRow(
-                deviceID: device.deviceID, file: send.file.name, filePath: send.labKeyPath, startedAt: send.file.startedAt, bytes: send.end,
+            // Task 139: the piece is at the lab, so its row is owed, in the same write, until the lab takes it.
+            let owed = LogSendRecord.OwedRow(
+                file: send.file.name, filePath: send.labKeyPath, startedAt: send.file.startedAt, bytes: send.end,
                 warnings: SyncLogs.warningCount(in: text), appBuild: SyncLogs.appBuild(in: fileData) ?? device.appBuild, sentAt: Date()
             )
-            try await insert(client, .appLogs, [row])
+            record.owe(owed)
+            if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) }
+            try await insertLogRow(client, owed, record: &record)
         }
         if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) }
         if !sends.isEmpty { AppLog.record("sync", "logs sent=\(sends.count)\(endOfSession ? " at the end of the session" : "")") }
+    }
+
+    /// Task 139: one owed AppLogs row. It stays owed until the lab took it; a refusal counts toward letting it go
+    /// (`LogSendRecord.refusalsBeforeLettingGo`), and a run that stops keeps it for the next run. The record is written
+    /// after each answer, as the files' record is.
+    private func insertLogRow(_ client: LabKeyClient, _ owed: LogSendRecord.OwedRow, record: inout LogSendRecord) async throws {
+        defer { if let logRecordDirectory { try? record.save(toDirectory: logRecordDirectory) } }
+        if try await insert(client, .appLogs, [owed.row(deviceID: device.deviceID)]) {
+            record.rowWent(forPath: owed.filePath)
+            return
+        }
+        record.rowRefused(forPath: owed.filePath)
+        if !record.rowsOwed.contains(where: { $0.filePath == owed.filePath }) {
+            AppLog.record("sync", "log row let go after \(LogSendRecord.refusalsBeforeLettingGo) refusals file=\(owed.file)")
+        }
     }
 
     /// The app went to the background: the rest of the live log goes now, in the time the system
