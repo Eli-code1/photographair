@@ -21,9 +21,11 @@ enum PlacementFactsBuilder {
         case .some(true): outline = .estimatedFromWalls
         case .none: outline = .notMeasured
         }
+        // Review 1 of task 143, M8: the distances go the way the air goes, as in the guidance.
+        let ways = room.vents.map { PlacementAirWay(vent: $0.position, room: room) }
         let candidates = PlacementCandidateGenerator.select(in: room, footprint: footprint, maximumCount: maximumCandidates)
             .enumerated()
-            .map { candidateFacts(id: "C\($0.offset + 1)", $0.element, in: room) }
+            .map { candidateFacts(id: "C\($0.offset + 1)", $0.element, in: room, ways: ways) }
         var facts = PlacementRoomFacts(
             schemaVersion: SchemaVersion.current,
             roomID: roomID,
@@ -52,12 +54,14 @@ enum PlacementFactsBuilder {
         return facts
     }
 
-    private static func candidateFacts(id: String, _ candidate: PlacementCandidate, in room: PlacementGeometry) -> PlacementCandidateFacts {
+    private static func candidateFacts(id: String, _ candidate: PlacementCandidate, in room: PlacementGeometry, ways: [PlacementAirWay]) -> PlacementCandidateFacts {
         let point = candidate.position
         let surface = candidate.supportingObject.map { "top of \($0.label) \($0.object.category.lowercased())" } ?? "floor"
-        let vents = room.vents.map { vent -> PlacementVentFact in
+        let vents = zip(room.vents, ways).map { vent, way -> PlacementVentFact in
             let offset = point - vent.position
             let distance = simd_length(offset)
+            var tests = 0
+            let meters = way.way(to: point, tests: &tests).meters ?? distance
             // Task 143: the nearest of the vent's chosen throws, both of a vent that blows to two sides.
             let angle: Int? = distance > 0 ? vent.measuredDirections.map { direction in
                 let cosine = min(max(simd_dot(offset / distance, direction), -1), 1)
@@ -66,7 +70,7 @@ enum PlacementFactsBuilder {
             let line = vent.type == .supply
                 ? room.lineFromSupply(vent.position, to: point, supportingObjectID: candidate.supportingObject?.object.id)
                 : nil
-            return PlacementVentFact(label: vent.label, type: vent.type, meters: rounded(Double(distance)), dischargeAngleDegrees: angle, lineFromSupply: line)
+            return PlacementVentFact(label: vent.label, type: vent.type, meters: rounded(Double(meters)), dischargeAngleDegrees: angle, lineFromSupply: line)
         }
         var facts = PlacementCandidateFacts(
             id: id,

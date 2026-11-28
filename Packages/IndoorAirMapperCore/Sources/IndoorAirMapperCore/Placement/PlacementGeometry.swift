@@ -77,7 +77,8 @@ struct PlacementGeometry: Sendable {
     let wallOutline: AirflowWallOutline
     let floorAreaSquareMeters: Double?
     let wallCorners: [[SIMD3<Float>]]
-    /// The walls' feet seen from above, for the way air goes round them (`PlacementAirWay`).
+    /// The walls' feet seen from above, cut at doors, openings and open windows, without low walls: what the way air
+    /// goes must go round (`PlacementAirWay`).
     let wallFeet: [PlacementWallFoot]
     let openings: [PlacementLabeledOpening]
     let objects: [PlacementLabeledObject]
@@ -102,7 +103,6 @@ struct PlacementGeometry: Sendable {
         let floors = geometry.surfaces.filter { $0.kind == .floor }
         floorAreaSquareMeters = floors.isEmpty ? nil : floors.reduce(0) { $0 + Double(abs($1.dimensions.x * $1.dimensions.y)) }
         wallCorners = geometry.surfaces.filter { $0.kind == .wall }.map(\.worldCorners)
-        wallFeet = wallCorners.compactMap(PlacementWallFoot.init(corners:))
 
         var openings: [PlacementLabeledOpening] = []
         let names = OpeningNumbering.names(in: geometry, annotations: annotations)
@@ -115,6 +115,7 @@ struct PlacementGeometry: Sendable {
             }
         }
         self.openings = openings
+        wallFeet = PlacementWallFoot.airWalls(wallCorners: wallCorners, openings: openings, floorY: floorY)
         objects = geometry.objects.enumerated().map { PlacementLabeledObject(label: "F\($0.offset + 1)", object: $0.element) }
         vents = annotations.hvac
             .filter { $0.userConfirmed && SpatialMath.isFinite($0.transform.position) }

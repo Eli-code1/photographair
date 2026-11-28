@@ -218,10 +218,9 @@ enum PlacementFacing {
         }.map(\.element)
     }
 
-    /// Task 143: a wall other than the vent's own stands between `vent` and `point`, seen from above.
+    /// Task 143: a wall stands between `vent` and `point`, seen from above, as the way air goes has it (`PlacementAirWay`).
     private static func isAWallBetween(_ vent: SIMD3<Float>, _ point: SIMD3<Float>, room: PlacementGeometry) -> Bool {
-        let from = SIMD2(vent.x, vent.z), to = SIMD2(point.x, point.z)
-        return room.wallFeet.contains { $0.distance(to: from) > PlacementAirWay.ownWallMeters && $0.isCrossed(from: from, to: to) }
+        !PlacementAirWay(vent: vent, room: room, searchesTheWayRound: false).isStraight(to: point)
     }
 
     private static func front(_ yaw: Float) -> SIMD3<Float> { SIMD3(sin(yaw), 0, cos(yaw)) }

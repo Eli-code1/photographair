@@ -140,6 +140,7 @@ public enum PlacementGuidanceAdvisor {
             }
         // Marks only: the sentences are built for the picked spots below.
         let context = PlacementGuidanceMeasure.Context(room: room, guidance: g)
+        work.airWayTests += context.airWaySearchTests
         var evaluated: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])] = []
         evaluated.reserveCapacity(spots.count)
         for spot in spots {

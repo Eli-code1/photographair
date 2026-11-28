@@ -87,6 +87,8 @@ enum PlacementGuidanceMeasure {
         /// Task 143: the way air goes from each supply and each return or exhaust, in the same order.
         let supplyWays: [PlacementAirWay]
         let sinkWays: [PlacementAirWay]
+        /// The wall crossings the searches tried, once per room.
+        var airWaySearchTests: Int { (supplyWays + sinkWays).map(\.searchTests).reduce(0, +) }
 
         init(room: PlacementGeometry, guidance g: PlacementGuidance) {
             self.room = room
