@@ -165,6 +165,21 @@ public struct SyncHandoffBook: Codable, Equatable, Sendable {
         return answer
     }
 
+    /// Fix round 1 of task 138 (review M1): how a background upload ended. An upload with no answer goes again on the
+    /// ordinary path, except one cancelled because its project was deleted on the iPad (`cancelledProjects`): the plan
+    /// no longer has that file, so it is neither a failure nor a reason to wake the iPad.
+    public enum End: Equatable, Sendable {
+        case answered(LabKeyAnswer)
+        case goesAgain
+        case cancelledWithItsProject
+    }
+
+    /// `finish`, and what that end means.
+    public mutating func end(labKeyPath: String, status: Int?, at date: Date, cancelledProjects: Set<UUID>) -> End {
+        if let answer = finish(labKeyPath: labKeyPath, status: status, at: date) { return .answered(answer) }
+        return cancelledProjects.contains { SyncHandoff.belongs(labKeyPath, toProject: $0) } ? .cancelledWithItsProject : .goesAgain
+    }
+
     /// At launch: an upload the system no longer holds (the app was closed from the switcher, the
     /// iPad restarted) is forgotten, so the file goes again. Returns the forgotten paths.
     public mutating func reconcile(running: Set<String>) -> [String] {

@@ -24,6 +24,8 @@ import IndoorAirMapperCore
     private var session: URLSession?
     private var eventsDone: (() -> Void)?
     private var reconciled = false
+    /// Fix round 1 of task 138: the projects deleted in this launch whose uploads were cancelled.
+    private var cancelledProjects: Set<UUID> = []
 
     private override init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -118,11 +120,12 @@ import IndoorAirMapperCore
     }
 
     /// Task 138 (store audit, lab upload and pass 18): a project deleted on the iPad cancels the uploads the system still
-    /// holds for its files (`SyncHandoff.belongs`). Each ends as a failed upload in the book, and the plan no longer has
-    /// the file, so it never goes again.
+    /// holds for its files (`SyncHandoff.belongs`). Fix round 1 (review M1): each ends as cancelled with its project
+    /// (`SyncHandoffBook.End`), so the recorder doesn't call it a failure and the iPad isn't woken to send it again.
     func cancel(projectID: UUID) {
         connect()
         guard let session else { return }
+        cancelledProjects.insert(projectID)
         Task {
             let tasks = await session.allTasks.filter { SyncHandoff.belongs($0.taskDescription, toProject: projectID) }
             for task in tasks { task.cancel() }
@@ -142,14 +145,17 @@ import IndoorAirMapperCore
     }
 
     private func finished(labKeyPath: String, sha256: String?, status: Int?, error: String?) {
-        let answer = book.finish(labKeyPath: labKeyPath, status: status, at: Date())
+        let end = book.end(labKeyPath: labKeyPath, status: status, at: Date(), cancelledProjects: cancelledProjects)
         if let sha256, let linkDirectory {
             try? FileManager.default.removeItem(at: linkDirectory.appendingPathComponent(sha256 + ".upload"))
         }
         save()
-        if let answer {
+        switch end {
+        case .answered(let answer):
             AppLog.record("sync", "background upload answered file=\(labKeyPath) answer=\(answer.rawValue)")
-        } else {
+        case .cancelledWithItsProject:
+            AppLog.record("sync", "background upload of a deleted project cancelled file=\(labKeyPath)")
+        case .goesAgain:
             AppLog.record("sync", "background upload failed, it goes again file=\(labKeyPath) status=\(status.map(String.init) ?? "none")\(error.map { " reason=\($0)" } ?? "")")
             uploadFailed()
         }
