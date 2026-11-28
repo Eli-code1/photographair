@@ -620,6 +620,55 @@ final class LevelPointsTests: XCTestCase {
         let more = await save(top(x: 0...0.6, z: 0...0.4, height: floor - floorY + 0.8), .cameraScreenClosed)
         XCTAssertTrue(more.hasPrefix("scan level points saved count=600 "), more)
     }
+
+    // MARK: - Task 142, fix round 1 (review 1, M2): the floor and ceiling parts are saved on their own merits
+
+    /// A square of the ceiling `height` above the floor, facing down.
+    private func ceiling(x: ClosedRange<Float>, z: ClosedRange<Float>, height: Float, floor: Float) -> LevelPointsMesh {
+        var mesh = top(x: x, z: z, height: height, floor: floor)
+        mesh.normals = Array(repeating: SIMD3(0, -1, 0), count: 4)
+        return mesh
+    }
+
+    func testARoomWithNoTopsStillSavesItsCeilingParts() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        let line = await LevelPointsSaving.save([ceiling(x: 0...1, z: 0...1, height: 2.5, floor: floor)], meshAnchorCount: 1, moment: .endOfScan,
+                                                store: store, projectID: projectID, roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
+        XCTAssertTrue(line.hasPrefix("scan level points saved count=0 "), line)
+        let read = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        let file = try XCTUnwrap(read)
+        XCTAssertTrue(file.points.isEmpty)
+        XCTAssertEqual(file.parts?.ceilingPoints.count, 25)
+    }
+
+    func testALaterTakeWithFewerTopsButMoreCeilingKeepsTheSavedTopsAndItsOwnParts() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        func save(_ meshes: [LevelPointsMesh], _ moment: LevelPointsSaveMoment) async -> String {
+            await LevelPointsSaving.save(meshes, meshAnchorCount: meshes.count, moment: moment, store: store, projectID: projectID, roomID: roomID,
+                                         at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
+        }
+        _ = await save([top(x: 0...0.4, z: 0...0.4, height: floor - floorY + 0.75)], .endOfScan)
+        let line = await save([top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.75), ceiling(x: 0...1, z: 0...1, height: 2.5, floor: floor)],
+                              .cameraScreenClosed)
+        XCTAssertTrue(line.hasPrefix("scan level points saved count=400 "), line)
+        let read = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        let file = try XCTUnwrap(read)
+        XCTAssertEqual(file.points.count, 400, "the saved tops")
+        XCTAssertEqual(file.parts?.ceilingPoints.count, 25, "the newer ceiling")
+        // A take with fewer of both is skipped, as before.
+        let skipped = await save([top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.75)], .cameraScreenClosed)
+        XCTAssertTrue(skipped.contains("reason=fewerThanSaved"), skipped)
+        XCTAssertEqual(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, partSquareMeters: 0, savedPointCount: nil), .noLevelSurface)
+        XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 0, partSquareMeters: 0.12, savedPointCount: nil))
+        // Fix round 2 (review 2, M-b): by area, so a fuller mesh taken on a coarser grid with fewer points still wins.
+        let sparse = RoomLevelParts(gridMeters: 0.2, floorPoints: [], ceilingPoints: Array(repeating: SIMD3(0, 2.5, 0), count: 100))
+        let fuller = RoomLevelParts(gridMeters: 0.3, floorPoints: [], ceilingPoints: Array(repeating: SIMD3(0, 2.5, 0), count: 80))
+        XCTAssertNil(LevelPointsSaveRule.skipAfterTaking(pointCount: 10, partSquareMeters: fuller.squareMeters, savedPointCount: 20,
+                                                         savedPartSquareMeters: sparse.squareMeters), "7.2 square meters against 4")
+    }
+
 }
 
 private actor TakeOrder {

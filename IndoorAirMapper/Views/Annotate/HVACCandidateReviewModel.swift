@@ -79,6 +79,15 @@ final class HVACCandidateReviewModel {
     // MARK: - End Task 19 additions
 
     @ObservationIgnored private var spatialContext = RoomSpatialContext()
+    /// Task 142: the level parts of the floor and the ceiling the mesh measured (level-points.json, the scan's numbers,
+    /// as the candidates and the model moved into the scan's frame are), for the room rules. Nil without a file.
+    @ObservationIgnored private var levels: RoomLevelParts?
+
+    /// Task 142, fix round 1 (review 1, M1): the heights a candidate was scored with in the list (its own floor and
+    /// ceiling in an uneven room), for the facts its answer records.
+    private func context(for candidate: HVACCandidate) -> RoomSpatialContext {
+        HVACCandidateRoomRules(geometry: geometry, levels: levels)?.scoringContext(for: candidate, otherwise: spatialContext) ?? spatialContext
+    }
     /// Task 33: the fixed table plus what was learned from the user's answers.
     @ObservationIgnored private var scorer = HVACCandidateScorer()
     /// Task 33: the scan the room's positions belong to. Rejections of another scan are not compared.
@@ -134,6 +143,7 @@ final class HVACCandidateReviewModel {
             geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
+            levels = await LevelPointsFiles.readParts(store: store, projectID: projectID, roomID: roomID)
             // The same model for the doors and windows, so the room shown with the candidates is in one frame (their
             // names go by their order around the room, which the move keeps).
             openings = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: geometry, annotations: annotations)
@@ -238,7 +248,7 @@ final class HVACCandidateReviewModel {
             image = .empty
         }
         let features = VentFeatureSummary(
-            candidate: row.candidate, score: row.score, context: spatialContext,
+            candidate: row.candidate, score: row.score, context: context(for: row.candidate),
             savedVents: annotations.hvac, imageLabels: image.labels, recognizedText: image.recognizedText
         )
         let suggestion = await suggestions.suggestion(for: row.id, features: features)
@@ -304,7 +314,7 @@ final class HVACCandidateReviewModel {
             errorMessage = HVACCandidateText.saveFailedMessage
             return false
         }
-        let entry = HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now, duringScan: answeredDuringScan)
+        let entry = HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: context(for: row.candidate), projectID: projectID, roomID: roomID, date: now, duringScan: answeredDuringScan)
         // Task 62: before the candidate's own picture goes away with it.
         await pipeline.keepAnsweredPicture(of: entry)
         await pipeline.resolve(row, as: .confirmed(type), projectID: projectID, roomID: roomID, at: now)
@@ -342,7 +352,7 @@ final class HVACCandidateReviewModel {
             rejectedInPlace.forget(row.id)
             return false
         }
-        let entry = HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: spatialContext, projectID: projectID, roomID: roomID, date: now)
+        let entry = HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: context(for: row.candidate), projectID: projectID, roomID: roomID, date: now)
         // Task 62: before the candidate's own picture goes away with it.
         await pipeline.keepAnsweredPicture(of: entry)
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
@@ -376,7 +386,7 @@ final class HVACCandidateReviewModel {
         await pipeline.bringBack(candidate, projectID: projectID, roomID: roomID)
         // Task 33b: the rejection stays in the answers file, and this entry takes it back.
         await answers.record(HVACAnswerEntryBuilder.rejectionTakenBack(
-            rejected: HVACAnswerEntryBuilder.facts(of: candidate, surface: row.score.surfaceContext, context: spatialContext),
+            rejected: HVACAnswerEntryBuilder.facts(of: candidate, surface: row.score.surfaceContext, context: context(for: candidate)),
             candidateID: candidate.id, projectID: projectID, roomID: roomID, date: Date()
         ))
         annotations = await editor.current
@@ -411,7 +421,7 @@ final class HVACCandidateReviewModel {
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         // Task 89: Apple's rectangle search alone offers nothing; what the vent model saw and what was tapped are listed.
         HVACCandidateListBuilder.build(
-            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs, broughtBack: broughtBackIDs), context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
+            candidates: HVACCandidateOffer.offered(candidates, marked: markedIDs, broughtBack: broughtBackIDs), context: spatialContext, annotations: annotations, geometry: geometry, levels: levels, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates,
             marked: markedIDs
         ).keepingRejectedInPlace(rejectedInPlace)

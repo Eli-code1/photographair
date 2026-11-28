@@ -99,9 +99,12 @@ public enum HVACAnswerRecording {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
         // Task 133: in the scan's frame, as the candidate and the list are.
         let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
-        let context = geometry?.spatialContext ?? RoomSpatialContext()
-        // Scored as the list scores it: on its surface of the room model.
-        let placed = HVACCandidateSelection.select([candidate], geometry: geometry).kept.first ?? candidate
+        let roomContext = geometry?.spatialContext ?? RoomSpatialContext()
+        // Scored as the list scores it: on its surface of the room model, at its own floor and ceiling (task 142, with the
+        // floor and ceiling parts the mesh measured).
+        let rules = HVACCandidateRoomRules(geometry: geometry, levels: await LevelPointsFiles.readParts(store: store, projectID: projectID, roomID: roomID))
+        let placed = HVACCandidateSelection.select([candidate], rules: rules).kept.first ?? candidate
+        let context = rules?.scoringContext(for: placed, otherwise: roomContext) ?? roomContext
         let score = HVACCandidateScorer().score(placed, context: context)
         let entry = HVACAnswerEntryBuilder.confirmed(placed, score: score, type: type, context: context, projectID: projectID, roomID: roomID, date: date)
         await keepingPicture?(entry)
@@ -126,6 +129,11 @@ public enum HVACAnswerRecording {
         guard let annotations = try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID),
               let vent = vent(reference, in: annotations) else { return .ventNotFound }
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        // Task 142: the rules judge positions, so they read the model in the scan's frame, with the mesh's parts.
+        let rules = HVACCandidateRoomRules(
+            geometry: try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID),
+            levels: await LevelPointsFiles.readParts(store: store, projectID: projectID, roomID: roomID)
+        )
         let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
         var candidates = knownCandidates
         for saved in await savedCandidates(store: store, projectID: projectID, roomID: roomID) where !candidates.contains(where: { $0.id == saved.id }) {
@@ -137,6 +145,7 @@ public enum HVACAnswerRecording {
             candidates: candidates,
             annotations: annotations,
             context: geometry?.spatialContext ?? RoomSpatialContext(),
+            rules: rules,
             roomScanCompletedAt: room?.scanCompletedAt,
             scorer: HVACCandidateScorer(answers: answers),
             projectID: projectID,

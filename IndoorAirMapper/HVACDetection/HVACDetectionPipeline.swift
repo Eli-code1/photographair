@@ -63,6 +63,9 @@ final class HVACDetectionPipeline {
         /// Task 133: whether `rules` were built with the room's scan-alignment.json read, so in the scan's frame. Rules
         /// built before the end of a scan wrote that file are built again at the next save (`CameraRoomModel.readsAgain`).
         var rulesHaveTheAlignment = false
+        /// Task 142, fix round 2 (review 2, M-c): whether `rules` were built with the room's floor and ceiling parts. The
+        /// parts are saved in the background after the scan; until they are, each save looks for them again.
+        var rulesHaveTheParts = false
         /// Task 56: the floor and ceiling of the room model of an earlier scan, for scoring the
         /// candidates outlined during a scan. Unknown in a room without one.
         var context = RoomSpatialContext()
@@ -345,6 +348,9 @@ final class HVACDetectionPipeline {
         // Task 133: the candidates come from the camera, in the scan's frame, so the room rules use the model moved there.
         let reading = try? await store.readCameraRoomModel(projectID: room.projectID, roomID: room.roomID)
         let geometry = reading?.geometry
+        // Task 142: the floor and ceiling parts the mesh measured (level-points.json), so the file sets aside what the
+        // list sets aside. None during a first scan: RoomPlan's capture makes no mesh.
+        let levels = await LevelPointsFiles.readParts(store: store, projectID: room.projectID, roomID: room.roomID)
         guard generation == runGeneration else { return false }
         // Task 58: what the X dismissed during the scan stays dismissed when annotation resumes.
         let dismissed = saved?.dismissedDuringScan ?? []
@@ -356,11 +362,12 @@ final class HVACDetectionPipeline {
         let joins = HVACConfirmedVentJoin.releasing(saved?.unshownCandidates ?? [], vents: annotations.hvac)
         memory[room.roomID] = RoomMemory(
             tracker: tracker, carried: (saved?.candidates ?? []) + joins.released, carriedThumbnails: saved?.thumbnails ?? [],
-            carriedUnshown: joins.stillUnshown, rules: HVACCandidateRoomRules(geometry: geometry),
+            carriedUnshown: joins.stillUnshown, rules: HVACCandidateRoomRules(geometry: geometry, levels: levels),
             context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
             ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )
         memory[room.roomID]?.rulesHaveTheAlignment = reading?.alignmentWasRead ?? false
+        memory[room.roomID]?.rulesHaveTheParts = levels != nil
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
     }

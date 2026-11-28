@@ -5,8 +5,10 @@ import Synchronization
 /// Task 129: level-points.json, the measured points of level surfaces of a room's scan (`LevelPoints`). The format is
 /// agreed with the offline room checks (task 128):
 /// `{"version":1,"savedAt":"<ISO date>","gridMeters":0.02,"points":[[x,y,z],...]}`, meters to the millimeter, written
-/// without spaces so a room's file stays under 600 kB. Only rooms scanned since task 129 have it; nothing in the app
-/// reads it.
+/// without spaces: the points under 600 kB, and since task 142 the floor and ceiling parts under 200 kB more, so under
+/// 800 kB in all. Only rooms scanned since task 129 have it. Since task 142 it also
+/// holds the level parts of the floor and the ceiling (`parts`), which the vent list after the scan reads; nothing else
+/// in the app reads it.
 ///
 /// The numbers are the scan's frame, raw, like the positions of annotations.json (review 1 of task 129, important 2):
 /// the frame of every position taken with the camera. room-geometry.json is the model's numbers. They are the same
@@ -25,12 +27,18 @@ public struct LevelPointsFile: Equatable, Sendable {
     /// only every n-th point was kept, since the points then lie farther apart than the grid.
     public var gridMeters: Float?
     public var points: [SIMD3<Float>]
+    /// Task 142: the level parts of the floor and the ceiling (`RoomLevelParts`), for the vent search's room rules, in the
+    /// same numbers as `points`. Written after `points` as `"partsGridMeters"`, `"floorParts"` and `"ceilingParts"` when
+    /// the mesh had any; nil in files written before, which a reader of version 1 still reads as before.
+    public var parts: RoomLevelParts?
 
-    public init(version: Int = LevelPointsFile.currentVersion, savedAt: Date, gridMeters: Float? = nil, points: [SIMD3<Float>]) {
+    public init(version: Int = LevelPointsFile.currentVersion, savedAt: Date, gridMeters: Float? = nil, points: [SIMD3<Float>],
+                parts: RoomLevelParts? = nil) {
         self.version = version
         self.savedAt = savedAt
         self.gridMeters = gridMeters
         self.points = points
+        self.parts = parts
     }
 
     /// The key for `take`: its grid, or nil after only every n-th point was kept (review 3, minor 3): the points then lie
@@ -46,27 +54,47 @@ public struct LevelPointsFile: Equatable, Sendable {
         if let gridMeters, gridMeters.isFinite, gridMeters > 0 {
             text += "\"gridMeters\":" + Self.millimeters(gridMeters) + ","
         }
-        text += "\"points\":["
-        text.reserveCapacity(text.utf8.count + points.count * 22 + 2)
+        text += "\"points\":"
+        let partCount = (parts?.floorPoints.count ?? 0) + (parts?.ceilingPoints.count ?? 0)
+        text.reserveCapacity(text.utf8.count + (points.count + partCount) * 22 + 80)
+        Self.append(points, to: &text)
+        if let parts, !parts.isEmpty, parts.gridMeters.isFinite, parts.gridMeters > 0 {
+            text += ",\"partsGridMeters\":" + Self.millimeters(parts.gridMeters) + ",\"floorParts\":"
+            Self.append(parts.floorPoints, to: &text)
+            text += ",\"ceilingParts\":"
+            Self.append(parts.ceilingPoints, to: &text)
+        }
+        text += "}"
+        return Data(text.utf8)
+    }
+
+    private static func append(_ points: [SIMD3<Float>], to text: inout String) {
+        text += "["
         for (index, point) in points.enumerated() {
             if index > 0 { text += "," }
-            text += "[" + Self.millimeters(point.x) + "," + Self.millimeters(point.y) + "," + Self.millimeters(point.z) + "]"
+            text += "[" + millimeters(point.x) + "," + millimeters(point.y) + "," + millimeters(point.z) + "]"
         }
-        text += "]}"
-        return Data(text.utf8)
+        text += "]"
     }
 
     /// Reads a file of any version; a reader that needs version 1 checks `version`. Throws for anything that is not
     /// a list of three numbers per point.
     public static func decode(from data: Data) throws -> LevelPointsFile {
         let stored = try JSONCoding.decoder().decode(Stored.self, from: data)
-        let points = try stored.points.map { numbers -> SIMD3<Float> in
-            guard numbers.count == 3, numbers.allSatisfy(\.isFinite) else {
-                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a point is not three numbers"))
+        func read(_ list: [[Double]]) throws -> [SIMD3<Float>] {
+            try list.map { numbers -> SIMD3<Float> in
+                guard numbers.count == 3, numbers.allSatisfy(\.isFinite) else {
+                    throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a point is not three numbers"))
+                }
+                return SIMD3(Float(numbers[0]), Float(numbers[1]), Float(numbers[2]))
             }
-            return SIMD3(Float(numbers[0]), Float(numbers[1]), Float(numbers[2]))
         }
-        return LevelPointsFile(version: stored.version, savedAt: stored.savedAt, gridMeters: stored.gridMeters.map(Float.init), points: points)
+        var parts: RoomLevelParts?
+        if let grid = stored.partsGridMeters, grid.isFinite, grid > 0 {
+            parts = RoomLevelParts(gridMeters: Float(grid), floorPoints: try read(stored.floorParts ?? []), ceilingPoints: try read(stored.ceilingParts ?? []))
+        }
+        return LevelPointsFile(version: stored.version, savedAt: stored.savedAt, gridMeters: stored.gridMeters.map(Float.init),
+                               points: try read(stored.points), parts: parts)
     }
 
     private struct Stored: Decodable {
@@ -74,6 +102,9 @@ public struct LevelPointsFile: Equatable, Sendable {
         var savedAt: Date
         var gridMeters: Double?
         var points: [[Double]]
+        var partsGridMeters: Double?
+        var floorParts: [[Double]]?
+        var ceilingParts: [[Double]]?
     }
 
     /// Meters with at most three decimals and no trailing zeros: 1.235, -0.45, 2, 0.
@@ -115,7 +146,7 @@ public enum LevelPointsSkipReason: String, Sendable, CaseIterable {
     case noMesh
     /// The room model has no floor and no wall, so there is no height to measure from.
     case noFloor
-    /// The mesh has no level surface 0.3 to 1.6 m above the floor inside the room.
+    /// The mesh has no level surface 0.3 to 1.6 m above the floor inside the room, and (task 142) no floor or ceiling part.
     case noLevelSurface
     /// The file of this scan already holds more points.
     case fewerThanSaved
@@ -246,10 +277,14 @@ public enum LevelPointsSaveRule {
     }
 
     /// After the points were worked out: a file with none is not written, and a later take replaces the file of the
-    /// same scan only with at least as many points (the newer mesh wins a tie).
-    public static func skipAfterTaking(pointCount: Int, savedPointCount: Int?) -> LevelPointsSkipReason? {
-        if pointCount == 0 { return .noLevelSurface }
-        if let saved = savedPointCount, pointCount < saved { return .fewerThanSaved }
+    /// same scan only with at least as many points (the newer mesh wins a tie). Task 142, fix round 1 (review 1, M2): the
+    /// floor and ceiling parts count too: a take with parts and no points is written, and a later take with fewer
+    /// points but more parts is written (`LevelPointsSaving` then keeps the saved points with the newer parts). Fix round
+    /// 2 (review 2, M-b): the parts are compared by the area they cover (`RoomLevelParts.squareMeters`), since a fuller
+    /// mesh can be taken on a coarser grid with fewer points.
+    public static func skipAfterTaking(pointCount: Int, partSquareMeters: Double = 0, savedPointCount: Int?, savedPartSquareMeters: Double = 0) -> LevelPointsSkipReason? {
+        if pointCount == 0, partSquareMeters <= 0 { return .noLevelSurface }
+        if let saved = savedPointCount, pointCount < saved, partSquareMeters <= savedPartSquareMeters { return .fewerThanSaved }
         return nil
     }
 
@@ -290,10 +325,16 @@ public enum LevelPointsFiles {
         return data.count
     }
 
-    /// Nil when the room has no file or it can't be read. For the offline checks and the save rule; no screen reads it.
+    /// Nil when the room has no file or it can't be read. For the offline checks, the save rule, and (task 142) the vent
+    /// list's level parts.
     public static func read(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> LevelPointsFile? {
         guard let data = await store.loadArtifact(.levelPoints, projectID: projectID, roomID: roomID) else { return nil }
         return try? LevelPointsFile.decode(from: data)
+    }
+
+    /// Task 142: the room's floor and ceiling parts for the vent rules, nil without them.
+    public static func readParts(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> RoomLevelParts? {
+        await read(store: store, projectID: projectID, roomID: roomID)?.parts
     }
 }
 
@@ -354,14 +395,30 @@ public enum LevelPointsSaving {
             return skip(.noFloor)
         }
         let take = LevelPoints.take(from: meshes, room: room)
-        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: nil) {
+        // Task 142: the level parts of the floor and the ceiling, for the vent search's room rules.
+        let parts = RoomLevelParts.take(from: meshes, room: room)
+        let partArea = parts?.squareMeters ?? 0
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partSquareMeters: partArea, savedPointCount: nil) {
             return skip(reason)
         }
-        let data = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points).encoded()
-        let saved = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)?.points.count
-        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, savedPointCount: saved) {
+        let savedFile = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        let saved = savedFile?.points.count
+        let savedPartArea = savedFile?.parts?.squareMeters ?? 0
+        if let reason = LevelPointsSaveRule.skipAfterTaking(pointCount: take.points.count, partSquareMeters: partArea, savedPointCount: saved,
+                                                            savedPartSquareMeters: savedPartArea) {
             return skip(reason, count: take.points.count, saved: saved)
         }
+        // Fix round 1 (review 1, M2): each list from the take with more of it. Both takes are of this scan's session and
+        // frame, so the saved points and the newer parts (or the other way round) belong together.
+        var file = LevelPointsFile(savedAt: date, gridMeters: LevelPointsFile.gridMeters(of: take), points: take.points, parts: parts)
+        if let savedFile {
+            if take.points.count < savedFile.points.count {
+                file.points = savedFile.points
+                file.gridMeters = savedFile.gridMeters
+            }
+            if partArea < savedPartArea { file.parts = savedFile.parts }
+        }
+        let data = file.encoded()
         guard await stillCurrent() else { return skip(.scanMovedOn) }
         do {
             try await store.saveArtifact(data, kind: .levelPoints, projectID: projectID, roomID: roomID)
@@ -371,7 +428,7 @@ public enum LevelPointsSaving {
         let elapsed = clock.now - started
         let ownSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         return LevelPointsSaveRule.savedLine(
-            count: take.points.count, bytes: data.count, milliseconds: Int(((ownSeconds + mainThreadSeconds) * 1000).rounded()),
+            count: file.points.count, bytes: data.count, milliseconds: Int(((ownSeconds + mainThreadSeconds) * 1000).rounded()),
             mainThreadMilliseconds: mainMs, moment: moment, take: take, floorIsTheScans: room.floorIsTheScans,
             meshAnchorCount: meshAnchorCount
         )

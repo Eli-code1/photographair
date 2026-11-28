@@ -245,6 +245,11 @@ struct VentWallPlan {
         return all.filter { $0.distance <= nearest + VentIntoRoomConstants.ceilingWallsWithinMeters }.map(\.segment.top).max()
     }
 
+    /// Task 142, fix round 1: the top of the nearest wall and how far its foot is.
+    func nearestTop(to point: SIMD2<Float>) -> (top: Float, distance: Float)? {
+        feet(from: point).min { $0.distance < $1.distance }.map { ($0.segment.top, $0.distance) }
+    }
+
     private static func ray(from origin: SIMD2<Float>, along direction: SIMD2<Float>, crosses segment: Segment) -> Bool {
         let edge = segment.b - segment.a
         let denominator = direction.x * edge.y - direction.y * edge.x

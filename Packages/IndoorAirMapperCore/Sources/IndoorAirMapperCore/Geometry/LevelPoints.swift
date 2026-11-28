@@ -88,14 +88,16 @@ public struct LevelPointsTake: Equatable, Sendable {
 
 /// Which mesh faces are level surfaces 0.3 to 1.6 m above the floor (tables, desks, counters, sills, seats, shelves),
 /// and the points on them, about one every 2 cm on the floor plan. Offline checks compare these with RoomPlan's furniture
-/// boxes where the green CO2 spot is drawn (check C5 of the AR testing plan). Nothing in the app reads them.
+/// boxes where the green CO2 spot is drawn (check C5 of the AR testing plan). Nothing in the app reads them (task 142's
+/// `RoomLevelParts`, saved in the same file, are read by the vent list).
 ///
 /// Each level face is filled with the middles of the 2 cm cells of the floor plan that lie inside it (a face too small to
 /// hold one gives its own middle; a face so large it would hold more than `mostCellsPerFace` cells is broken and gives
 /// nothing), at the face's height there. A cell keeps one point per surface: a point closer than a cell in height to one
 /// already kept in its cell is the same surface seen again (two anchors overlap), while a shelf over a desk keeps both.
 /// A room with more than `mostPoints` at 2 cm is filled again at 3 cm, then 4 cm, and so on to 10 cm; beyond that only
-/// every n-th point is kept, so the file never holds more than `mostPoints` (under 600 kB).
+/// every n-th point is kept, so the file never holds more than `mostPoints` (under 600 kB; task 142's floor and ceiling
+/// parts add under 200 kB, `RoomLevelParts`).
 public enum LevelPoints {
     public static let lowestAboveFloorMeters: Float = 0.3
     public static let highestAboveFloorMeters: Float = 1.6

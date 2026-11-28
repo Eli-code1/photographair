@@ -355,12 +355,24 @@ extension HVACDetectionPipeline {
         // file sets aside what the list sets aside.
         // Task 133: in the scan's frame, as the candidates are. Rules built before the end of the scan wrote
         // scan-alignment.json (the model is saved first) are built again once it is there.
+        // Task 142, fix round 2 (review 2, M-c): and once the floor and ceiling parts are saved, which happens in the
+        // background after the scan.
+        var levels: RoomLevelParts?
+        var partsAreNew = false
+        if let kept = memory[room.roomID] {
+            let alignmentIsNew = CameraRoomModel.readsAgain(hasKept: kept.rules != nil, keptWithTheAlignment: kept.rulesHaveTheAlignment)
+            if !kept.rulesHaveTheParts || alignmentIsNew {
+                levels = await LevelPointsFiles.readParts(store: store, projectID: room.projectID, roomID: room.roomID)
+                partsAreNew = !kept.rulesHaveTheParts && levels != nil
+            }
+        }
         if let kept = memory[room.roomID],
-           CameraRoomModel.readsAgain(hasKept: kept.rules != nil, keptWithTheAlignment: kept.rulesHaveTheAlignment),
+           CameraRoomModel.readsAgain(hasKept: kept.rules != nil, keptWithTheAlignment: kept.rulesHaveTheAlignment) || partsAreNew,
            let reading = try? await store.readCameraRoomModel(projectID: room.projectID, roomID: room.roomID),
-           let rules = HVACCandidateRoomRules(geometry: reading.geometry) {
+           let rules = HVACCandidateRoomRules(geometry: reading.geometry, levels: levels) {
             memory[room.roomID]?.rules = rules
             memory[room.roomID]?.rulesHaveTheAlignment = reading.alignmentWasRead
+            memory[room.roomID]?.rulesHaveTheParts = rules.hasLevelParts
             if reading.alignmentWasRead, kept.rules != nil {
                 AppLog.record("hvac", "vent search room rules read again with the scan's alignment room=\(room.roomID.uuidString)")
             }

@@ -34,18 +34,23 @@ public enum HVACAnswerEntryBuilder {
     /// `candidates`: every candidate of the room the app knows, of any status, also those never
     /// shown. The nearest within `handAddedMatchRadiusMeters` gives the values and says why it had
     /// not been offered; without one, the vent's own place and size are kept and the detection
-    /// never saw it.
+    /// never saw it. Task 142: with `rules`, each is scored and its facts recorded at its own floor and ceiling, as the
+    /// list scores it (`HVACCandidateRoomRules.scoringContext(for:otherwise:)`).
     public static func addedByHand(
         _ vent: HVACAnnotation,
         candidates: [HVACCandidate],
         annotations: RoomAnnotations,
-        context: RoomSpatialContext,
+        context roomContext: RoomSpatialContext,
+        rules: HVACCandidateRoomRules? = nil,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         projectID: UUID,
         roomID: UUID,
         date: Date
     ) -> HVACAnswerEntry {
+        func heights(_ candidate: HVACCandidate) -> RoomSpatialContext {
+            rules?.scoringContext(for: candidate, otherwise: roomContext) ?? roomContext
+        }
         let position = vent.transform.position
         let nearest = candidates
             .map { (candidate: $0, distance: simd_distance($0.center.simd, position)) }
@@ -54,6 +59,7 @@ public enum HVACAnswerEntryBuilder {
             .candidate
         guard let nearest else {
             let own = ventAsCandidate(vent)
+            let context = heights(own)
             return HVACAnswerEntry(
                 date: date, projectID: projectID, roomID: roomID, outcome: .addedByHand, assignedType: vent.type,
                 facts: HVACAnswerFacts(
@@ -65,6 +71,7 @@ public enum HVACAnswerEntryBuilder {
                 hiddenReason: .neverSeen
             )
         }
+        let context = heights(nearest)
         let score = scorer.score(nearest, context: context)
         // Task 41: the nearest candidate need not be the vent (a part, a tile), so its print is no reference.
         var nearestFacts = facts(of: nearest, surface: score.surfaceContext, context: context)

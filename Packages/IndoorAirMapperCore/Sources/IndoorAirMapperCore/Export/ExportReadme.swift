@@ -185,7 +185,10 @@ enum ExportReadme {
                                   floor (tables, desks, counters, sills), about one every 2 cm, in
                                   the scan's frame like the positions of annotations.json. When
                                   scan-alignment.json has scanFrameOffset, its turn and shift take
-                                  these points into the numbers of room-geometry.json. Only in
+                                  these points into the numbers of room-geometry.json. Newer
+                                  files also hold floorParts and ceilingParts: points of the floor
+                                  (and platforms, steps) and of the ceiling (and lowered parts),
+                                  one every 0.2 m (partsGridMeters), for the vent rules. Only in
                                   newer scans, and only when the iPad made a mesh of the room.
               photos/             Reference photographs. annotations.json refers to them by path, for
                                   example photos/001.heic. A photo marked to stay on the iPad is
