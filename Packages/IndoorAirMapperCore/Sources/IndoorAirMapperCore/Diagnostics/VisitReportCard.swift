@@ -89,7 +89,42 @@ public enum VisitReportCard {
         Feature(name: "Sensor Still (share of walk visits)", unit: "", lowerIsBetter: false, averaged: true) {
             VisitReportCard.walkAnswer($0) { $0.sensor.map { $0 == .still } }
         },
+        // Task 134 (plan section 5, Mark Corner): in a frozen room the box never changes, so how far a marked corner
+        // lands from it is the come back's own error, which a build does change.
+        Feature(name: "Corner off the box", unit: "cm", lowerIsBetter: true) { VisitReportCard.cornerOffTheBoxCentimeters($0) },
     ]
+
+    /// The larger corner to box distance of a walk visit, in cm; nil without one or for a walk visit closed early.
+    static func cornerOffTheBoxCentimeters(_ visit: VisitScore) -> Double? {
+        guard let walk = visit.walk, !walk.closedEarly, let meters = walk.cornerOffTheBoxMeters, meters.isFinite else { return nil }
+        return meters * 100
+    }
+
+    /// Task 134: per room, the spread of the corner off the box within this build, which says how much finding the
+    /// room varies from visit to visit (the box of a frozen room never moves). Empty when no corner was marked.
+    static func roomFindingLines(_ visits: [VisitScore], rooms: inout VisitRoomNames) -> [String] {
+        var order: [String] = []
+        var values: [String: [Double]] = [:]
+        for visit in visits {
+            guard let id = visit.roomID, let value = cornerOffTheBoxCentimeters(visit) else { continue }
+            if values[id] == nil { order.append(id) }
+            values[id, default: []].append(value)
+        }
+        guard !order.isEmpty else { return [] }
+        var lines = ["", "How much finding the room varies (the spread of the corner off the box over this build's walk visits; "
+            + "the box of a frozen room never moves, so the spread is the come back's own error):", ""]
+        for id in order {
+            let room = rooms.name(for: id)
+            let list = values[id] ?? []
+            guard list.count >= 2, let low = list.min(), let high = list.max() else {
+                lines.append("- \(room): one walk visit, so no spread yet (\(number(list.first ?? 0, digits: 1)) cm)")
+                continue
+            }
+            lines.append("- \(room): \(number(high - low, digits: 1)) cm (\(number(low, digits: 1)) to \(number(high, digits: 1)) cm "
+                + "over \(list.count) walk visits)")
+        }
+        return lines
+    }
 
     /// 1 or 0 for a walk visit's answer, nil when it wasn't answered or the walk visit closed early (`visit=none`).
     static func walkAnswer(_ visit: VisitScore, _ answer: (VisitScore.TestWalkAnswers) -> Bool?) -> Double? {
@@ -237,6 +272,8 @@ public enum VisitReportCard {
             ]
             lines.append("| " + cells.joined(separator: " | ") + " |")
         }
+
+        lines += roomFindingLines(visits, rooms: &rooms)
 
         lines += ["", "From the visit score line:", ""]
         lines.append("| Room | Visit | " + summaryKeys.joined(separator: " | ") + " |")
