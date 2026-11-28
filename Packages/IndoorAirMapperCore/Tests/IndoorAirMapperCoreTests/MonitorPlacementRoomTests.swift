@@ -288,6 +288,31 @@ final class MonitorPlacementRoomTests: XCTestCase {
         XCTAssertEqual(MonitorPlacementTarget.targets(of: spots).first?.position, marked.position)
     }
 
+    /// Review 4, I2 (Room H's shape, made up): an 84 by 55 cm counter against the wall with a sink set into it, and a
+    /// toilet beside it as the room's only seat, so all of the counter is within a metre of the toilet and none is
+    /// green. The part farthest from the toilet is a 10 cm strip between the sink and the counter's end, where the
+    /// sensor would have 5 cm of room. The marked spot is chosen as a floor spot is: 10 cm of room before distance from
+    /// the toilet, so it lies on the other side of the sink with room on every side.
+    func testAMarkedSpotBySinkAndToiletKeepsItsRoom() throws {
+        // x 1.0 to 1.84, z 0 to 0.55, 0.8 m up.
+        let counter = try box("storage", x: 1.42, z: 0.275, width: 0.84, depth: 0.55, height: 0.8)
+        // x 1.24 to 1.74, z 0.1 to 0.45, flush with the counter.
+        let sink = try box("sink", x: 1.49, z: 0.275, width: 0.5, depth: 0.35, height: 0.2, bottom: 0.6)
+        // x 0.5 to 0.9, z 0 to 0.7.
+        let toilet = try box("toilet", x: 0.7, z: 0.35, width: 0.4, depth: 0.7, height: 0.75)
+        let geometry = RoomGeometry(source: .fixture, surfaces: try walls(width: 2.5, depth: 2.5), objects: [counter, sink, toilet], capturedAt: date)
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        XCTAssertTrue(spots.patches.isEmpty)
+        let marked = try XCTUnwrap(spots.fallback)
+        XCTAssertEqual(marked.objectID, counter.id)
+        XCTAssertEqual(marked.check.verdict, .advice([.fartherFromSeatOrBed]))
+        let flat = SIMD2(marked.position.x, marked.position.z)
+        let toTheSink = try XCTUnwrap(SensorSpotGuide.footprint(of: sink)).distance(to: flat)
+        XCTAssertGreaterThanOrEqual(roomInTheBox(marked.position, counter), MonitorPlacementRoom.floorNearClearanceMeters - 1e-3, "away from the edge")
+        XCTAssertGreaterThanOrEqual(toTheSink, MonitorPlacementRoom.floorNearClearanceMeters - 1e-3, "away from the sink")
+        XCTAssertLessThan(marked.position.x, 1.24, "the side of the sink with room")
+    }
+
     /// Review 1, I1 (the reviewer's probe P1): only a thin strip at a table's far end is a metre from the bed, too thin
     /// for a green, so the room gets a marked spot. Its square's middle would lie within a metre of the bed, while the
     /// point 5 cm in from the table's end breaks no rule: the spot stays there.
@@ -542,13 +567,25 @@ final class MonitorPlacementRoomTests: XCTestCase {
     }
 
     /// Review 3, m5: a person sits on a toilet, so the placement check keeps the sensor a metre from it as from a chair,
-    /// and the aim's line names it. The sampler guidance's seats are unchanged.
+    /// and the aim's line names it. The sampler guidance's seats are unchanged. Review 4, I1: for where the sensor goes
+    /// only. A sensor 0.8 m from a toilet is not "near people" for the fresh air estimate, and the saved seat distance
+    /// still counts sofas, chairs and beds only, so the estimate and the export don't change.
     func testAToiletIsASeatForTheSensor() throws {
         let toilet = try box("toilet", x: 2.0, z: 4.15, width: 0.4, depth: 0.7, height: 0.75)
         let geometry = RoomGeometry(source: .fixture, surfaces: try walls(), objects: [toilet], capturedAt: date)
         let near = MonitorPlacementCheck.check(position: CodableVector3(x: 2.0, y: 0.8, z: 3.3), statedHeightMeters: nil, geometry: geometry, vents: [])
         XCTAssertEqual(near.verdict, .advice([.fartherFromSeatOrBed]))
-        XCTAssertEqual(near.nearestSeatOrBedMeters ?? 0, 0.5, accuracy: 0.06)
+        XCTAssertEqual(near.nearestSeatMeters ?? 0, 0.5, accuracy: 0.06)
+        let washroom = MonitorPlacementCheck.check(position: CodableVector3(x: 2.0, y: 0.8, z: 3.0), statedHeightMeters: nil, geometry: geometry, vents: [])
+        XCTAssertEqual(washroom.nearestSeatMeters ?? 0, 0.8, accuracy: 0.01)
+        XCTAssertEqual(washroom.verdict, .advice([.fartherFromSeatOrBed]))
+        XCTAssertFalse(washroom.monitorNearPeople, "the fresh air estimate's seats are unchanged")
+        XCTAssertNil(washroom.nearestSeatOrBedMeters, "the saved seat distance counts sofas, chairs and beds")
+        let saved = String(decoding: try JSONEncoder().encode(washroom), as: UTF8.self)
+        XCTAssertFalse(saved.contains("nearestSeatMeters"), "nothing new is saved")
+        let read = try JSONDecoder().decode(MonitorPlacementCheck.self, from: Data(saved.utf8))
+        XCTAssertFalse(read.monitorNearPeople)
+        XCTAssertNil(read.nearestSeatMeters)
         XCTAssertTrue(MonitorPlacementCheck.seatCategories.contains("toilet"))
         XCTAssertFalse(PlacementGeometry.seatCategories.contains("toilet"))
         let zones = MonitorPlacementZones(geometry: geometry, vents: [])

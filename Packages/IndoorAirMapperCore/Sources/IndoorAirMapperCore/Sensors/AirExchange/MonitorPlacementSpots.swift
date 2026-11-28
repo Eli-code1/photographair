@@ -302,7 +302,7 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
         // room. So a point that passes every rule never moves onto a rule's wrong side, and room never costs distance
         // from a bed once the sensor has its 10 cm.
         func placed(_ point: SIMD3<Float>, check pointCheck: MonitorPlacementCheck?, in square: MonitorPlacementPatch.Rectangle, grid: TopGrid)
-            -> (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle) {
+            -> (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle, room: Float) {
             var places: [SIMD3<Float>] = [point]
             let ten = grid.inward(point, margin: MonitorPlacementRoom.floorNearClearanceMeters)
             for other in [ten, square.transform.position] where square.contains(other) && !places.contains(where: { simd_distance($0, other) < 1e-3 }) {
@@ -315,7 +315,7 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
                 return (broken.count, broken.shortfallMeters, roomOnTheTop(places[index], grid: grid))
             }
             let index = MonitorPlacementRoom.floorPick(entries) ?? 0
-            return (places[index], checks[index], square)
+            return (places[index], checks[index], square, entries[index].clearance)
         }
         // Each candidate is judged where it would be placed, so the choice sees what the spot really breaks.
         // Review 2: the room at a place on a top runs to the top's real edges: its own sides, and anything set into it
@@ -332,14 +332,21 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             }
             return room
         }
-        var fitting: [(top: RoomObject, marked: (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle))] = []
+        var fitting: [(top: RoomObject, marked: (position: SIMD3<Float>, check: MonitorPlacementCheck, rectangle: MonitorPlacementPatch.Rectangle, room: Float))] = []
         for candidate in candidates {
             if Task.isCancelled { return MonitorPlacementSpots(patches: [], fallback: nil) }
             guard let marked = markedSquare(candidate) else { continue }
             let pointCheck = simd_distance(marked.point, candidate.point) < 1e-5 ? candidate.check : nil
             fitting.append((candidate.top, placed(marked.point, check: pointCheck, in: marked.rectangle, grid: marked.grid)))
         }
-        if let index = leastBroken(fitting.map(\.marked.check)) {
+        // Review 4 of task 132: the candidates are compared in the same order as the places in a square and the floor
+        // (`floorPick`): the fewest rules broken, then 10 cm of room, then the farthest from what it breaks, then up to
+        // 30 cm of room. So a spot squeezed between a sink and the top's edge loses to one with room.
+        let fittingEntries = fitting.map { candidate -> (broken: Int, shortfall: Double, clearance: Float) in
+            let broken = brokenRules(candidate.marked.check)
+            return (broken.count, broken.shortfallMeters, candidate.marked.room)
+        }
+        if let index = MonitorPlacementRoom.floorPick(fittingEntries) {
             let pick = fitting[index]
             return MonitorPlacementSpots(patches: [], fallback: Fallback(position: pick.marked.position, objectID: pick.top.id,
                                                                          check: pick.marked.check, rectangle: pick.marked.rectangle))
@@ -479,7 +486,8 @@ public struct MonitorPlacementSpots: Equatable, Sendable {
             switch item {
             case .fartherFromSeatOrBed:
                 count += 1
-                shortfall += MonitorPlacementCheck.minimumFromPeopleMeters - (check.nearestSeatOrBedMeters ?? 0)
+                // Review 4 of task 132: from the nearest seat, toilets included, when the check knows it.
+                shortfall += MonitorPlacementCheck.minimumFromPeopleMeters - (check.nearestSeatMeters ?? check.nearestSeatOrBedMeters ?? 0)
             case .raiseToHeadHeight:
                 count += 1
                 shortfall += MonitorPlacementCheck.headHeightMeters.lowerBound - (check.heightAboveFloorMeters ?? 0)
