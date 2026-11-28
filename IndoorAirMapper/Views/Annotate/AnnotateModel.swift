@@ -594,7 +594,8 @@ final class AnnotateModel {
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
         // Task 127 (A2, 4f): the visit's summary lines, before the room's session ends.
-        co2Guide?.recordTheVisit(frameSource.comeBackMeasures, build: AppRecorder.buildNumber, copy: AppRecorder.copy)
+        // Task 131, review 1: the visit line says `testWalk=on` when the walk was on.
+        co2Guide?.recordTheVisit(frameSource.comeBackMeasures, build: AppRecorder.buildNumber, copy: AppRecorder.copy, testWalk: testWalkState != nil)
         // Task 131: the test walk's line, with the visit line's build and copy.
         recordTheTestWalk(build: AppRecorder.buildNumber, copy: AppRecorder.copy)
         co2Guide?.cancel()

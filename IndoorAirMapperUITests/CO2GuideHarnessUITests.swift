@@ -267,7 +267,7 @@ final class CO2GuideHarnessUITests: XCTestCase {
         let steps: [([String], String, Bool, String)] = [
             (["-co2GuidePhase", "far", "-co2GuideTestWalkFinding"], "Look at the walls on your left, ahead and on your right, then the floor", false, "co2guide-131-look-around"),
             (["-co2GuidePhase", "far"], "Follow the arrows", false, "co2guide-131-follow"),
-            (["-co2GuidePhase", "close"], "Hold still at the spot for 5 seconds", true, "co2guide-131-hold-still"),
+            (["-co2GuidePhase", "close"], "Hold the iPad still over the green for 5 seconds", true, "co2guide-131-hold-still"),
         ]
         for (arguments, line, marks, name) in steps {
             let app = launch(arguments + ["-diagnostics.testWalk", "YES"])
@@ -290,12 +290,12 @@ final class CO2GuideHarnessUITests: XCTestCase {
         let app = launch(["-co2GuidePhase", "onGreen", "-diagnostics.testWalk", "YES"])
         let line = element("annotate.testWalk.line", in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 5))
-        XCTAssertEqual(line.label, "Tap two corners of the top")
+        XCTAssertEqual(line.label, "Aim at the near left corner of the top, then tap Mark Corner")
         let mark = element("annotate.testWalk.markCorner", in: app)
         XCTAssertEqual(mark.label, "Mark Corner")
         save("co2guide-131-corners")
         mark.tap()
-        XCTAssertTrue(QuickWait.until(timeout: 3) { line.label == "Tap one more corner of the top" }, line.label)
+        XCTAssertTrue(QuickWait.until(timeout: 3) { line.label == "Now aim at the near right corner, then tap Mark Corner" }, line.label)
         mark.tap()
         let green = element("annotate.testWalk.greenQuestion", in: app)
         XCTAssertTrue(green.waitUntilExists(timeout: 3), "the questions")
@@ -319,8 +319,8 @@ final class CO2GuideHarnessUITests: XCTestCase {
         XCTAssertTrue(element("annotate.testWalk.green.onTheTop", in: app).isSelected, "the chosen answer shows as chosen")
         let walk = readout(app)
         XCTAssertTrue(walk.contains("walk=questions test walk: build="), walk)
-        XCTAssertTrue(walk.contains(" copy=dev room=1A2B3C4D visit=1 green=onTheTop sensor=jumpy corner1=(-0.470,0.750,-2.210) "
-                                    + "corner2=(0.500,0.750,-1.750) cornerToBox1=0.050m cornerToBox2=0.000m"), walk)
+        XCTAssertTrue(walk.contains(" copy=dev room=1A2B3C4D visit=1 step=questions green=onTheTop sensor=jumpy corner1=(-0.470,0.750,-1.710) "
+                                    + "corner2=(0.500,0.750,-1.750) box1=7AB1E131 box2=7AB1E131 cornerToBox1=0.050m cornerToBox2=0.000m"), walk)
         save("co2guide-131-answered")
     }
 }

@@ -271,6 +271,9 @@ final class SettingsUITests: XCTestCase {
     /// Task 131: on a dev copy, Diagnostics' Developer section has the Test Walk switch (off until turned on) with a line
     /// under it, and the last visit score, vent score and test walk lines of the recorder as label and value rows.
     func testDiagnosticsHasTheTestWalkSwitchAndTheLastScores() {
+        // Review 1, M9: whatever happens below, the saved switch is off again afterwards, so no later class starts with
+        // the walk on.
+        addTeardownBlock { @MainActor in self.turnTheTestWalkOff() }
         // No `-diagnostics.testWalk` here: a launch argument would hold the switch where it says.
         let app = launch(extraArguments: ["-uiTestingShowsDeveloper"])
         openDiagnostics(in: app)
@@ -285,17 +288,17 @@ final class SettingsUITests: XCTestCase {
         let walk = element("diagnostics.testWalk", in: app)
         app.scrollGently(to: walk, in: list, steps: 12)
         XCTAssertTrue(walk.waitUntilExists(timeout: 5), "the switch")
-        XCTAssertEqual(walk.label, "Test Walk")
+        XCTAssertEqual(walk.label, "Show the Steps")
+        XCTAssertTrue(header("Test walk", in: app).exists, "the switch's section has a header")
         // Off until turned on (`TestWalkText.isOnByDefault`, pinned in the package); a run before may have left it on.
         if walk.switchValue == "1" { walk.flipSwitch() }
         XCTAssertEqual(walk.switchValue, "0")
-        // The line is longer than a query by its text may be, so it is matched by its label.
-        let footer = "Shows the steps of a short fixed walk on the CO2 sensor's camera screen, with Mark Corner and two questions at the end, so builds can be compared fairly."
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", footer)).firstMatch.exists, "the line under the switch")
+        XCTAssertTrue(app.staticTexts["Shows the steps of a short walk on the CO2 sensor's camera screen, so builds can be compared fairly."].exists,
+                      "the line under the switch")
         walk.flipSwitch()
         XCTAssertEqual(walk.switchValue, "1")
         attachScreenshot("diagnostics-131-test-walk-on", of: app)
-        // Kept for the next launch, then off again so other tests start with it off.
+        // Kept for the next launch.
         app.terminate()
         app.launchArguments = ["-uiTestingTemporaryDiskStore", "-uiTestingShowsDeveloper"]
         app.launch()
@@ -304,8 +307,18 @@ final class SettingsUITests: XCTestCase {
         app.scrollGently(to: again, in: element("diagnostics.list", in: app), steps: 12)
         XCTAssertTrue(again.waitUntilExists(timeout: 5))
         XCTAssertEqual(again.switchValue, "1", "kept across launches")
-        again.flipSwitch()
-        XCTAssertEqual(again.switchValue, "0")
+        app.terminate()
+    }
+
+    /// Task 131: the saved Test Walk switch off, through the screen (the app has no other way to set it).
+    private func turnTheTestWalkOff() {
+        let app = launch(extraArguments: ["-uiTestingShowsDeveloper"])
+        openDiagnostics(in: app)
+        let walk = element("diagnostics.testWalk", in: app)
+        app.scrollGently(to: walk, in: element("diagnostics.list", in: app), steps: 12)
+        if walk.waitUntilExists(timeout: 5), walk.switchValue == "1" { walk.flipSwitch() }
+        XCTAssertEqual(walk.switchValue, "0", "the walk is off for the next tests")
+        app.terminate()
     }
 
     /// Design batch E (review D, rank 12): Vent types, Research pictures and About, the Diagnostics row at the bottom;

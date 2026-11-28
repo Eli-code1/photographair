@@ -26,11 +26,19 @@ extension AnnotateModel {
         AppLog.record("sensor", "test walk started room=\(roomID.uuidString)")
     }
 
-    /// Every look of the guide while placing is open (`updateCO2Guide`).
+    /// The box of the top the guide leads to now (nil for a spot on the floor, or none).
+    private var testWalkBox: RoomObject? {
+        co2Guide?.target?.objectID.flatMap { id in roomGeometry?.objects.first { $0.id == id } }
+    }
+
+    /// Every look of the guide while placing is open (`updateCO2Guide`). Review 1, I1: close by the guide's own stage,
+    /// and clearly away only past `TestWalkConstants.awayMeters` from the edge of the spot's top.
     func lookTheTestWalk(camera: SIMD3<Float>, now: TimeInterval) {
         guard var walk = testWalkState else { return }
         let before = walk.step
-        walk.look(placingIsOpen: true, spotMeters: co2Guide?.target == nil ? nil : co2Guide?.distanceMeters, camera: camera, now: now)
+        let isClose = co2Guide.map { $0.target == nil || $0.stage != .far } ?? false
+        walk.look(placingIsOpen: true, isClose: isClose, awayMeters: testWalkBox.map { TestWalk.distanceToTop(from: camera, box: $0) },
+                  camera: camera, now: now)
         if walk.step != before { AppLog.record("sensor", "test walk step \(before.rawValue) to \(walk.step.rawValue)") }
         setTestWalk(walk)
     }
@@ -40,7 +48,17 @@ extension AnnotateModel {
         guard var walk = testWalkState, walk.showsMarkCorner, canPlace else { return }
         switch raycastForTheTestWalk() {
         case .success(let hit):
-            guard walk.markCorner(hit.position) else { return }
+            // Review 1, I2: each corner keeps the box of the top it was marked on.
+            let box = testWalkBox
+            switch walk.markCorner(hit.position, box: box) {
+            case .marked: break
+            case .notAskedFor: return
+            case .belowTheTop:
+                // Review 1, M1: the ray went past the edge on to the floor behind it; the step stays.
+                AppLog.record("sensor", String(format: "test walk corner not taken: %.3f m under the top", locale: Locale(identifier: "en_US_POSIX"),
+                                               (box.map { TestWalk.topCorners(of: $0).map(\.y).max() ?? 0 } ?? 0) - hit.position.y))
+                return
+            }
             let p = hit.position
             AppLog.record("sensor", "test walk corner \(walk.corners.count) at " + String(format: "(%.3f,%.3f,%.3f)", locale: Locale(identifier: "en_US_POSIX"), p.x, p.y, p.z))
             PlacementFeel.shared.light()
@@ -62,16 +80,20 @@ extension AnnotateModel {
         setTestWalk(walk)
     }
 
-    /// At close: the answers and the corners in one line, once.
+    /// At close: the answers and the corners in one line, once. The coordinator, review 1: a visit counts only once
+    /// placing opened; one closed before says `visit=none step=lookAround`. Review 1, M3: counted by the bundle's own
+    /// build too.
     func recordTheTestWalk(build: Int?, copy: CO2GuideVisitMeasures.Copy?) {
         guard let walk = testWalkState else { return }
         testWalkState = nil
-        var visits = (UserDefaults.standard.data(forKey: Self.testWalkVisitsKey)).flatMap { try? JSONDecoder().decode(TestWalkVisits.self, from: $0) }
-            ?? TestWalkVisits()
-        let visit = visits.next(build: build, roomID: roomID)
-        if let data = try? JSONEncoder().encode(visits) { UserDefaults.standard.set(data, forKey: Self.testWalkVisitsKey) }
-        let box = co2Guide?.target?.objectID.flatMap { id in roomGeometry?.objects.first { $0.id == id } }
-        AppLog.record("sensor", walk.recordLine(build: build, copy: copy, roomID: roomID, visit: visit, box: box))
+        var visit: Int?
+        if walk.countsAsAVisit {
+            var visits = (UserDefaults.standard.data(forKey: Self.testWalkVisitsKey)).flatMap { try? JSONDecoder().decode(TestWalkVisits.self, from: $0) }
+                ?? TestWalkVisits()
+            visit = visits.next(build: build, bundleBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String, roomID: roomID)
+            if let data = try? JSONEncoder().encode(visits) { UserDefaults.standard.set(data, forKey: Self.testWalkVisitsKey) }
+        }
+        AppLog.record("sensor", walk.recordLine(build: build, copy: copy, roomID: roomID, visit: visit))
     }
 
     /// The full state goes in `testWalkState` at every look; the screen's copy only when something it shows changed,

@@ -16,7 +16,15 @@ struct DiagnosticsView: View {
     /// Task b85: read from every room's vent-moves.json when the screen opens.
     @State private var ventMoves = VentMoveCounts.none
     /// Task 131: the last visit score, vent score and test walk lines of the recorder, read when the section shows.
-    @State private var lastScores = RecorderLastLines.rows([:])
+    @State private var lastScores = RecorderLastLines.rows([:], testWalk: DiagnosticsView.hasTestWalk)
+    /// Review 1, M5: the test walk's row only where the walk can be, a dev copy.
+    private static var hasTestWalk: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
     #if DEBUG
     /// Task 131: the test walk of the CO2 sensor's camera screen, on dev copies only.
     @AppStorage(TestWalkText.storageKey) private var testWalkIsOn = TestWalkText.isOnByDefault
@@ -200,6 +208,8 @@ struct DiagnosticsView: View {
         Section {
             Toggle(TestWalkText.switchTitle, isOn: $testWalkIsOn)
                 .accessibilityIdentifier("diagnostics.testWalk")
+        } header: {
+            Text(TestWalkText.switchSection)
         } footer: {
             Text(TestWalkText.switchFooter)
         }
@@ -262,8 +272,10 @@ struct DiagnosticsView: View {
     /// Read away from the main thread: the recorder's files can hold a few MB each.
     private static func readLastScores() async -> [RecorderLastLines.Row] {
         await Task.detached(priority: .utility) {
-            guard let directory = try? FlightRecorder.defaultDirectory() else { return RecorderLastLines.rows([:]) }
-            return RecorderLastLines.rows(RecorderLastLines.lastMessages(inRecorderDirectory: directory, prefixes: RecorderLastLines.diagnosticsPrefixes))
+            let walk = hasTestWalk
+            guard let directory = try? FlightRecorder.defaultDirectory() else { return RecorderLastLines.rows([:], testWalk: walk) }
+            let found = RecorderLastLines.lastMessages(inRecorderDirectory: directory, prefixes: RecorderLastLines.prefixes(testWalk: walk))
+            return RecorderLastLines.rows(found, testWalk: walk)
         }.value
     }
 

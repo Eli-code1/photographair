@@ -991,7 +991,8 @@ final class CO2GuideModel {
     }
 
     /// 4f: the camera screen closes: the ghost's summary, the arrows' and the visit's line, once.
-    func recordTheVisit(_ comeBack: ComeBackMeasures, build: Int?, copy: CO2GuideVisitMeasures.Copy?) {
+    /// Task 131, review 1: `testWalk` adds `testWalk=on` at the end of the visit line (`TestWalk.visitLine`).
+    func recordTheVisit(_ comeBack: ComeBackMeasures, build: Int?, copy: CO2GuideVisitMeasures.Copy?, testWalk: Bool = false) {
         guard !visitRecorded else { return }
         visitRecorded = true
         // The error at the spot where the guide led in the end.
@@ -1003,7 +1004,7 @@ final class CO2GuideModel {
         AppLog.record("sensor", "co2 guide arrows summary leastWall=\(n(measures.leastWallClearanceMeters)) m leastFurniture=\(n(measures.leastFurnitureClearanceMeters)) m "
                       + "mostOnSomething=\(measures.arrowsOnFurniture.map(String.init) ?? "none") mostPastWalls=\(measures.arrowsPastWalls.map(String.init) ?? "none") "
                       + "noWayShown=\(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), measures.noWayShownSeconds)) s")
-        AppLog.record("sensor", measures.visitScoreLine(build: build, copy: copy, foundSeconds: comeBack.foundAfterSeconds, placingOpenSeconds: comeBack.placingOpenedAfterSeconds))
+        AppLog.record("sensor", TestWalk.visitLine(measures.visitScoreLine(build: build, copy: copy, foundSeconds: comeBack.foundAfterSeconds, placingOpenSeconds: comeBack.placingOpenedAfterSeconds), walkIsOn: testWalk))
     }
 
     // MARK: - Placed

@@ -70,10 +70,10 @@ private struct CO2GuideHarnessView: View {
     @State private var walk = CO2GuideHarnessView.madeUpWalk()
     private static let walkRoomID = UUID(uuidString: "1A2B3C4D-0000-4000-8000-000000000131")!
     /// The made-up table under the spot: 1.0 by 0.5 m, 0.75 m high, its middle at (0, -2).
-    private static let walkTable = RoomObject(category: "table", transform: (try? SpatialTransform(translation: SIMD3(0, 0.375, -2)))!,
+    private static let walkTable = RoomObject(id: UUID(uuidString: "7AB1E131-0000-4000-8000-000000000131")!, category: "table", transform: (try? SpatialTransform(translation: SIMD3(0, 0.375, -2)))!,
                                               dimensions: CodableVector3(SIMD3(1.0, 0.75, 0.5)), confidence: .high)
-    /// 3 and 4 cm off the table's near left corner, then on its far right one.
-    private static let walkCorners: [SIMD3<Float>] = [SIMD3(-0.47, 0.75, -2.21), SIMD3(0.5, 0.75, -1.75)]
+    /// 3 and 4 cm off the table's near left corner, then on its near right one.
+    private static let walkCorners: [SIMD3<Float>] = [SIMD3(-0.47, 0.75, -1.71), SIMD3(0.5, 0.75, -1.75)]
 
     private static func madeUpWalk() -> TestWalk? {
         guard UserDefaults.standard.bool(forKey: TestWalkText.storageKey) else { return nil }
@@ -81,11 +81,11 @@ private struct CO2GuideHarnessView: View {
         if CO2GuideHarness.has("-co2GuideTestWalkFinding") { return walk }
         switch CO2GuideHarness.value(after: "-co2GuidePhase") ?? "far" {
         case "close", "offGreen", "floor":
-            walk.look(placingIsOpen: true, spotMeters: 0.6, camera: SIMD3(0, 1.3, 0), now: 0)
+            walk.look(placingIsOpen: true, isClose: true, awayMeters: 0.3, camera: SIMD3(0, 1.3, 0), now: 0)
         case "onGreen", "bestInRoom", "placed":
-            for look in 0...80 { walk.look(placingIsOpen: true, spotMeters: 0.6, camera: SIMD3(0, 1.3, 0), now: Double(look) / 15) }
+            for look in 0...80 { walk.look(placingIsOpen: true, isClose: true, awayMeters: 0.3, camera: SIMD3(0, 1.3, 0), now: Double(look) / 15) }
         default:
-            walk.look(placingIsOpen: true, spotMeters: 3, camera: SIMD3(0, 1.3, 0), now: 0)
+            walk.look(placingIsOpen: true, isClose: false, awayMeters: 2.5, camera: SIMD3(0, 1.3, 0), now: 0)
         }
         return walk
     }
@@ -93,7 +93,7 @@ private struct CO2GuideHarnessView: View {
     private var walkReadout: String {
         guard let walk else { return "" }
         return " walk=\(walk.step.rawValue) " + walk.recordLine(build: AppRecorder.buildNumber, copy: AppRecorder.copy,
-                                                               roomID: Self.walkRoomID, visit: 1, box: Self.walkTable)
+                                                               roomID: Self.walkRoomID, visit: 1)
     }
 
     private var stage: CO2GuidePhase.Stage {
@@ -156,7 +156,7 @@ private struct CO2GuideHarnessView: View {
                     if let shown = walk {
                         TestWalkCard(walk: shown, canMarkCorner: true, onMarkCorner: {
                             guard var next = walk else { return }
-                            next.markCorner(Self.walkCorners[min(next.corners.count, Self.walkCorners.count - 1)])
+                            next.markCorner(Self.walkCorners[min(next.corners.count, Self.walkCorners.count - 1)], box: Self.walkTable)
                             walk = next
                         }, onGreen: { walk?.answer($0) }, onSensor: { walk?.answer($0) })
                         .padding(.horizontal, 16)
