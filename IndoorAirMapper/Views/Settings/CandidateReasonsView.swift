@@ -40,8 +40,11 @@ struct CandidateReasonsView: View {
             let annotations = (try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID)) ?? RoomAnnotations(roomID: roomID)
             // Task 133: as the candidate list reads it.
             let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
+            // Task 142: with the floor and ceiling parts the mesh measured, as the list reads them.
+            let levels = await LevelPointsFiles.readParts(store: store, projectID: projectID, roomID: roomID)
             let list = HVACCandidateListBuilder.build(
-                candidates: candidates, context: geometry?.spatialContext ?? RoomSpatialContext(), annotations: annotations, geometry: geometry
+                candidates: candidates, context: geometry?.spatialContext ?? RoomSpatialContext(), annotations: annotations, geometry: geometry,
+                levels: levels
             )
             rows = list.likely + list.lessLikely
         }

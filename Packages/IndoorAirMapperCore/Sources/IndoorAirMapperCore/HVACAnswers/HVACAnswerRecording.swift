@@ -129,6 +129,11 @@ public enum HVACAnswerRecording {
         guard let annotations = try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID),
               let vent = vent(reference, in: annotations) else { return .ventNotFound }
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        // Task 142: the rules judge positions, so they read the model in the scan's frame, with the mesh's parts.
+        let rules = HVACCandidateRoomRules(
+            geometry: try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID),
+            levels: await LevelPointsFiles.readParts(store: store, projectID: projectID, roomID: roomID)
+        )
         let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
         var candidates = knownCandidates
         for saved in await savedCandidates(store: store, projectID: projectID, roomID: roomID) where !candidates.contains(where: { $0.id == saved.id }) {
@@ -140,6 +145,7 @@ public enum HVACAnswerRecording {
             candidates: candidates,
             annotations: annotations,
             context: geometry?.spatialContext ?? RoomSpatialContext(),
+            rules: rules,
             roomScanCompletedAt: room?.scanCompletedAt,
             scorer: HVACCandidateScorer(answers: answers),
             projectID: projectID,

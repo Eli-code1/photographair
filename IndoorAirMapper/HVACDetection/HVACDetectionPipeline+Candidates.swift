@@ -358,7 +358,8 @@ extension HVACDetectionPipeline {
         if let kept = memory[room.roomID],
            CameraRoomModel.readsAgain(hasKept: kept.rules != nil, keptWithTheAlignment: kept.rulesHaveTheAlignment),
            let reading = try? await store.readCameraRoomModel(projectID: room.projectID, roomID: room.roomID),
-           let rules = HVACCandidateRoomRules(geometry: reading.geometry) {
+           let rules = HVACCandidateRoomRules(geometry: reading.geometry,
+                                              levels: await LevelPointsFiles.readParts(store: store, projectID: room.projectID, roomID: room.roomID)) {
             memory[room.roomID]?.rules = rules
             memory[room.roomID]?.rulesHaveTheAlignment = reading.alignmentWasRead
             if reading.alignmentWasRead, kept.rules != nil {

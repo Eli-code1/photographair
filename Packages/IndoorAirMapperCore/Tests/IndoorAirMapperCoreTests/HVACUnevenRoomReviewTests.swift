@@ -169,4 +169,26 @@ final class HVACUnevenRoomReviewTests: XCTestCase {
         let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try AirflowTestRooms.standardRoom(), levels: levels))
         XCTAssertEqual(rules.verdict(for: candidate(at: SIMD3(0, 1.99, -2.7), normal: SIMD3(0, -1, 0), width: 0.25, height: 0.25)), .setAside(.notOnARoomSurface))
     }
+
+    // MARK: Answers to a vent added by hand
+
+    func testAVentAddedByHandInTheLoweredPartIsRecordedOnTheCeiling() throws {
+        let geometry = try roomWithALoweredThird()
+        // A diffuser 0.4 m from the east wall, under the lowered part; the app saw it and set it aside.
+        var seen = candidate(at: SIMD3(2.6, 2.39, 0.3), normal: SIMD3(0, -1, 0))
+        seen.status = .seenNotShown
+        let vent = HVACAnnotation(
+            type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(2.6, 2.39, 0.3), normal: SIMD3(0, -1, 0)),
+            widthMeters: 0.6, heightMeters: 0.6, surfaceNormal: CodableVector3(x: 0, y: -1, z: 0), detectionMethod: .manual,
+            userConfirmed: true, createdAt: AnnotationEditorTestSupport.date, updatedAt: AnnotationEditorTestSupport.date,
+            provenance: AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userConfirmed, detectionMethod: .manual, estimated: true)
+        )
+        func entry(_ rules: HVACCandidateRoomRules?) -> HVACAnswerEntry {
+            HVACAnswerEntryBuilder.addedByHand(vent, candidates: [seen], annotations: RoomAnnotations(roomID: UUID()), context: geometry.spatialContext,
+                                               rules: rules, projectID: UUID(), roomID: UUID(), date: AnnotationEditorTestSupport.date)
+        }
+        XCTAssertNotEqual(entry(nil).facts.surfaceContext, .ceiling, "at the room's one ceiling, 31 cm off")
+        XCTAssertEqual(entry(HVACCandidateRoomRules(geometry: geometry)).facts.surfaceContext, .ceiling)
+    }
+
 }

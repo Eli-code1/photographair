@@ -345,6 +345,9 @@ final class HVACDetectionPipeline {
         // Task 133: the candidates come from the camera, in the scan's frame, so the room rules use the model moved there.
         let reading = try? await store.readCameraRoomModel(projectID: room.projectID, roomID: room.roomID)
         let geometry = reading?.geometry
+        // Task 142: the floor and ceiling parts the mesh measured (level-points.json), so the file sets aside what the
+        // list sets aside. None during a first scan: RoomPlan's capture makes no mesh.
+        let levels = await LevelPointsFiles.readParts(store: store, projectID: room.projectID, roomID: room.roomID)
         guard generation == runGeneration else { return false }
         // Task 58: what the X dismissed during the scan stays dismissed when annotation resumes.
         let dismissed = saved?.dismissedDuringScan ?? []
@@ -356,7 +359,7 @@ final class HVACDetectionPipeline {
         let joins = HVACConfirmedVentJoin.releasing(saved?.unshownCandidates ?? [], vents: annotations.hvac)
         memory[room.roomID] = RoomMemory(
             tracker: tracker, carried: (saved?.candidates ?? []) + joins.released, carriedThumbnails: saved?.thumbnails ?? [],
-            carriedUnshown: joins.stillUnshown, rules: HVACCandidateRoomRules(geometry: geometry),
+            carriedUnshown: joins.stillUnshown, rules: HVACCandidateRoomRules(geometry: geometry, levels: levels),
             context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
             ventSpots: annotations.hvac.map(HVACResolvedSpot.init(vent:))
         )
