@@ -65,6 +65,32 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
     public var verdict: Verdict
     /// Within a metre of a seat or bed.
     public var monitorNearPeople: Bool
+    /// Review 4 of task 132: how far the nearest place a person sits is, toilets included (`seatCategories`), for
+    /// choosing where the sensor goes. Not saved: `nearestSeatOrBedMeters` and `monitorNearPeople`, which the fresh
+    /// air estimate and the export read, keep the sampler guidance's seats (`breathScreenSeatCategories`).
+    public var nearestSeatMeters: Double? = nil
+
+    /// The saved fields, as before review 4 of task 132.
+    private enum CodingKeys: String, CodingKey {
+        case heightAboveFloorMeters, nearestSeatOrBedMeters, nearestWindowOrDoorMeters, nearestSupplyVentMeters, verdict, monitorNearPeople
+    }
+
+    /// Review 5 of task 132, m2: two checks are the same when their saved fields are, so a check saved and read back
+    /// equals itself (`nearestSeatMeters` isn't saved).
+    public static func == (lhs: MonitorPlacementCheck, rhs: MonitorPlacementCheck) -> Bool {
+        lhs.heightAboveFloorMeters == rhs.heightAboveFloorMeters && lhs.nearestSeatOrBedMeters == rhs.nearestSeatOrBedMeters
+            && lhs.nearestWindowOrDoorMeters == rhs.nearestWindowOrDoorMeters && lhs.nearestSupplyVentMeters == rhs.nearestSupplyVentMeters
+            && lhs.verdict == rhs.verdict && lhs.monitorNearPeople == rhs.monitorNearPeople
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(heightAboveFloorMeters)
+        hasher.combine(nearestSeatOrBedMeters)
+        hasher.combine(nearestWindowOrDoorMeters)
+        hasher.combine(nearestSupplyVentMeters)
+        hasher.combine(verdict)
+        hasher.combine(monitorNearPeople)
+    }
 
     /// At least 1 m from a person: Aranet asks for it during calibration (Aranet help, "Calibration and its
     /// errors"); the UK Health and Safety Executive says over 50 cm. The stricter one.
@@ -81,8 +107,13 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
     /// the same as the sampler guidance's "not suggested" distance from a door or a supply (docs/PLACEMENT-GUIDANCE.md).
     public static let minimumFromOpeningsMeters = 1.0
     public static let minimumFromSupplyMeters = 1.0
-    /// Where people sit or sleep, by RoomPlan's categories: the same set the sampler guidance reads.
-    public static var seatCategories: Set<String> { PlacementGeometry.seatCategories }
+    /// Where people sit or sleep, by RoomPlan's categories: the set the sampler guidance reads, and (review 3 of task
+    /// 132) a toilet, where a person sits too, so the sensor isn't put in their breath. For the advice, the aim and the
+    /// spot choice only.
+    public static var seatCategories: Set<String> { PlacementGeometry.seatCategories.union(["toilet"]) }
+    /// Review 4 of task 132: the seats `nearestSeatOrBedMeters` and `monitorNearPeople` are measured from, as before
+    /// (a sofa, chair or bed, docs/EXPORT-FORMAT.md), so the fresh air estimate and the export don't change.
+    public static var breathScreenSeatCategories: Set<String> { PlacementGeometry.seatCategories }
 
     public static func check(position: CodableVector3?, statedHeightMeters: Double?, geometry: RoomGeometry?, vents: [HVACAnnotation]) -> MonitorPlacementCheck {
         guard let position, position.x.isFinite, position.y.isFinite, position.z.isFinite else {
@@ -92,6 +123,8 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         let point = position.simd
         let height = geometry?.floorY.map { Double(point.y - $0) } ?? statedHeightMeters
         let seats = geometry?.objects.filter(isSeatOrBed)
+            .map { distance(from: point, toBox: $0.transform, size: $0.dimensions.simd) }.min()
+        let breathSeats = geometry?.objects.filter { breathScreenSeatCategories.contains(seatCategory(of: $0)) }
             .map { distance(from: point, toBox: $0.transform, size: $0.dimensions.simd) }.min()
         let openings = geometry?.surfaces.filter(isWindowOrDoor)
             .map { distance(from: point, toBox: $0.transform, size: measuredSize(of: $0)) }.min()
@@ -107,9 +140,10 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         }
         if let openings, openings < minimumFromOpeningsMeters { advice.append(.fartherFromWindowOrDoor) }
         if let supplies, supplies < minimumFromSupplyMeters { advice.append(.fartherFromSupplyVent) }
-        return MonitorPlacementCheck(heightAboveFloorMeters: height, nearestSeatOrBedMeters: seats, nearestWindowOrDoorMeters: openings,
+        return MonitorPlacementCheck(heightAboveFloorMeters: height, nearestSeatOrBedMeters: breathSeats, nearestWindowOrDoorMeters: openings,
                                      nearestSupplyVentMeters: supplies, verdict: advice.isEmpty ? .fine : .advice(advice),
-                                     monitorNearPeople: seats.map { $0 < minimumFromPeopleMeters } ?? false)
+                                     monitorNearPeople: breathSeats.map { $0 < minimumFromPeopleMeters } ?? false,
+                                     nearestSeatMeters: seats)
     }
 
     /// Where people sit or sleep (task b89: the aim marker's zones read the same).

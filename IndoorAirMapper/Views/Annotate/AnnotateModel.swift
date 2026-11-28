@@ -867,6 +867,11 @@ final class AnnotateModel {
             }
             self.sensorZonesTask = nil
             AppLog.record("sensor", "co2 sensor zones room=\(room) zones=\(zones.zones.count) " + Self.spotFacts(zones.spots) + " seconds=\(seconds)")
+            // Review 3 of task 132: a floor spot the guide's route didn't confirm, so the fill's best point was taken.
+            if let marked = zones.spots.fallback, !marked.isConfirmedByTheGuide {
+                AppLog.record("sensor", "co2 sensor floor spot not confirmed by the route room=\(room) at="
+                              + String(format: "(%.2f,%.2f,%.2f)", marked.position.x, marked.position.y, marked.position.z) + " using the fill's best point")
+            }
             self.startShowing(zones, geometry: geometry, scanFloor: scanFloor, targets: targets)
         }
     }
@@ -989,10 +994,13 @@ final class AnnotateModel {
         }.value
     }
 
+    /// Review 2 of task 132, N1: a detached task doesn't hear its caller's cancel, so the cancel is passed on, and the
+    /// package's search stops when placing ends or the room changes (`MonitorPlacementSpots.find`).
     private nonisolated static func makeSensorZones(geometry: RoomGeometry?, vents: [HVACAnnotation]) async -> MonitorPlacementZones {
-        await Task.detached(priority: .userInitiated) {
+        let search = Task.detached(priority: .userInitiated) {
             MonitorPlacementZones(geometry: geometry, vents: vents)
-        }.value
+        }
+        return await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
     }
 
     /// For the flight recorder: what the camera draws, never on a screen.

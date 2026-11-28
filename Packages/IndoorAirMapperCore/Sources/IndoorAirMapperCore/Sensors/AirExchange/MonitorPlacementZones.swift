@@ -18,7 +18,7 @@ public struct MonitorPlacementZone: Equatable, Sendable {
 
     /// What the zone is around, for the marker's symbol and its line.
     public enum Thing: String, Sendable, CaseIterable {
-        case bed, sofa, chair, door, window, opening, supplyVent
+        case bed, sofa, chair, toilet, door, window, opening, supplyVent
     }
 
     public enum Shape: Equatable, Sendable {
@@ -239,6 +239,7 @@ public struct MonitorPlacementZones: Equatable, Sendable {
         switch MonitorPlacementCheck.seatCategory(of: object) {
         case "bed": return .bed
         case "sofa": return .sofa
+        case "toilet": return .toilet
         default: return .chair
         }
     }
@@ -270,6 +271,7 @@ public enum SensorSpotText {
         case .bed: return "A bit farther from the bed"
         case .sofa: return "A bit farther from the sofa"
         case .chair: return "A bit farther from the chair"
+        case .toilet: return "A bit farther from the toilet"
         case .door: return "Farther from the door"
         case .window: return "Farther from the window"
         case .opening: return "Farther from the opening"
@@ -320,6 +322,7 @@ public enum SensorSpotText {
         case .bed: return "bed.double.fill"
         case .sofa: return "sofa.fill"
         case .chair: return "chair.fill"
+        case .toilet: return "toilet.fill"
         case .door, .opening: return "door.left.hand.open"
         case .window: return "window.vertical.closed"
         case .supplyVent: return "wind"
