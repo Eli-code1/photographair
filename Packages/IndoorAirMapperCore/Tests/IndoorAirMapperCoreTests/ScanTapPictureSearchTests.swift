@@ -127,6 +127,61 @@ final class ScanTapPictureSearchTests: XCTestCase {
     }
 }
 
+/// Review 2, minor 3: on a scan again the room model's windows and doors are dropped before the few rectangles at the
+/// finger are chosen, so a window's own rectangles never take the slots of a vent beside it.
+final class ScanTapPictureSearchOpeningsTests: XCTestCase {
+    /// The room of `HVACRectangleGateTests`: a window in the wall at z -1.5 (x -0.5 to 0.5, y 1 to 2), seen from
+    /// (0, 1.5, 0) looking along -z with a focal length of 1000 pixels, so the window's right edge is at x 0.674.
+    private func rules() throws -> HVACCandidateRoomRules {
+        let window = try AirflowTestRooms.verticalSurface(.window, center: SIMD3(0, 1.5, -1.5), width: 1.0, height: 1.0, yaw: 0)
+        let geometry = RoomGeometry(
+            source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 4, length: 3, height: 2.5) + [window],
+            objects: [], capturedAt: AirflowTestRooms.date
+        )
+        return try XCTUnwrap(HVACCandidateRoomRules(geometry: geometry))
+    }
+
+    private var camera: CapturedCamera {
+        var pose = matrix_identity_float4x4
+        pose.columns.3 = SIMD4<Float>(0, 1.5, 0, 1)
+        return CapturedCamera(
+            cameraToWorld: pose, intrinsics: simd_float3x3(columns: (SIMD3(1000, 0, 0), SIMD3(0, 1000, 0), SIMD3(960, 720, 1))),
+            imageResolution: SIMD2(1920, 1440)
+        )
+    }
+
+    private func box(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> HVACImageCandidate {
+        HVACImageCandidate(topLeft: CGPoint(x: x0, y: y0), topRight: CGPoint(x: x1, y: y0), bottomRight: CGPoint(x: x1, y: y1), bottomLeft: CGPoint(x: x0, y: y1), visionConfidence: 0.9)
+    }
+
+    func testAWindowsRectanglesNeverTakeTheSlotsOfAVentBesideIt() throws {
+        // The finger on the wall just right of the window's edge.
+        let area = ScanTapPictureSearchArea(
+            region: CGRect(x: 0.55, y: 0.35, width: 0.3, height: 0.3), tapImagePoint: CGPoint(x: 0.69, y: 0.5),
+            reachPixels: 31, imageSize: CGSize(width: 1920, height: 1440)
+        )
+        // Seven parts of the window's frame and panes, their middles on the window, all holding the finger.
+        let window = (0..<7).map { step in box(0.62, 0.45 - CGFloat(step) * 0.005, 0.70, 0.55 + CGFloat(step) * 0.005) }
+        // The vent on the wall, 10 pixels right of the finger.
+        let vent = box(0.69 + 10.0 / 1920, 0.47, 0.75, 0.53)
+        XCTAssertFalse(ScanTapPictureSearch.atTheFinger(window + [vent], in: area).contains(vent), "the limit alone fills with the window")
+        let kept = ScanTapPictureSearch.atTheFinger(window + [vent], in: area, camera: camera, rules: try rules())
+        XCTAssertEqual(kept.kept, [vent])
+        XCTAssertEqual(kept.droppedOnOpenings, 7)
+    }
+
+    func testWithoutARoomModelNothingIsDroppedFirst() {
+        let area = ScanTapPictureSearchArea(
+            region: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2), tapImagePoint: CGPoint(x: 0.5, y: 0.5),
+            reachPixels: 31, imageSize: CGSize(width: 1920, height: 1440)
+        )
+        let vent = box(0.47, 0.47, 0.53, 0.53)
+        let kept = ScanTapPictureSearch.atTheFinger([vent], in: area, camera: camera, rules: nil)
+        XCTAssertEqual(kept.kept, [vent])
+        XCTAssertEqual(kept.droppedOnOpenings, 0)
+    }
+}
+
 final class ScanTapAfterPictureSearchTests: XCTestCase {
     private func square(_ x: Float, _ y: Float, side: Float = 100) -> [SIMD2<Float>] {
         [SIMD2(x, y), SIMD2(x + side, y), SIMD2(x + side, y + side), SIMD2(x, y + side)]

@@ -115,6 +115,17 @@ public enum ScanTapPictureSearch {
         )
     }
 
+    /// Review 2, minor 3: the room model's windows and doors dropped first (`HVACRectangleGate.droppingOpenings`, on a
+    /// scan again; without a room model nothing is), then the few at the finger, so a window's own rectangles never take
+    /// the slots of a vent beside it.
+    public static func atTheFinger(
+        _ candidates: [HVACImageCandidate], in area: ScanTapPictureSearchArea, camera: CapturedCamera?, rules: HVACCandidateRoomRules?,
+        limit: Int = ScanTapPictureSearchConstants.maximumRectanglesPerTap
+    ) -> (kept: [HVACImageCandidate], droppedOnOpenings: Int) {
+        let gated = HVACRectangleGate.droppingOpenings(candidates, camera: camera, rules: rules)
+        return (atTheFinger(gated.kept, in: area, limit: limit), gated.droppedOnOpenings)
+    }
+
     /// Review 1, important 2: of the rectangles found in the area, those whose outline holds the tap's point or lies within
     /// the finger's reach of it, the ones holding it first, then the nearer; of those holding it, the one whose middle is
     /// nearer. At most `limit`.
