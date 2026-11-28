@@ -4,6 +4,24 @@
 
 Twenty independent reviewers inspected the same source snapshot. The test runs used BuildQueue and synthetic fixtures. The existing TestFlight gate and the independent audit runs are listed separately so a passing older run cannot be mistaken for evidence about a changed binary.
 
+## Recheck for version 1.0 (task 138, 2026-11-28, build 103)
+
+Every "Still open" item, pass and gate above was checked again against build 103's code. Builds 91 to 103 fixed most of
+the code items: partial CO2 history (211e2e67), session save failures (d8ead9f9), room volume for irregular rooms
+(781eaad1), positions after a floor height correction (2cdaafae), explicit vent marks (400b75df, fab74398), one frame
+counted twice (e4dff5ed), old pictures on a newer pose (6b791603), versioned airflow (22943247), late Bluetooth
+callbacks (ffdc4269, 7c11db0c), stale sensors, the demo kept out of the lab and repaired after an interruption
+(bfeeb587), double taps on Scan as New Room, and quiet test skips (76d6bed6). Task 138 added two: deleting a project
+cancels the big uploads the system still holds for it (a5fb7390), and Diagnostics no longer shows rows nothing fills in
+(f0e69fdc).
+
+Still open in code, all low: the AppLogs index row has no retry of its own; the Aranet4 V1 log read writes its command
+before notifications are confirmed on; closing the scan after Scan as New Room lands on the old room; one floor and one
+ceiling height per room in the vent rules; the pass 12 placement items; parts of pass 13 accessibility; a dataset
+picture written as Scan Again starts can share a number. The lab redirect contract, the narrowed key role, signed
+device checks, provenance and the store listing stay with the owner and the lab. The full table is in the task 138
+report in the controller's ledger.
+
 ## Review handoff
 
 | Area | Repaired in this branch | Still open |
