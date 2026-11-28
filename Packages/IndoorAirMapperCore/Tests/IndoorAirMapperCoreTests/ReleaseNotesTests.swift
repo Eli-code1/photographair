@@ -99,7 +99,12 @@ final class ReleaseNotesTests: XCTestCase {
             }
             XCTAssertFalse(text.contains("!"), text)
             XCTAssertFalse(text.lowercased().contains("please"), text)
+            // Review 1 of task 139, M3: the owner writes US English.
+            XCTAssertFalse(text.lowercased().contains("walk round"), text)
         }
+        // M3: the page and the card don't say the same sentence twice.
+        let highlightTexts = Set(entry.highlights.map(\.text))
+        for line in entry.lines { XCTAssertFalse(highlightTexts.contains(line), line) }
     }
 
     /// Task 139: the history keeps every build the app no longer carries, newest first, each once.
