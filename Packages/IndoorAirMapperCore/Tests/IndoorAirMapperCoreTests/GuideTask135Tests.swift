@@ -657,4 +657,82 @@ final class GuideTask135Tests: XCTestCase {
         live.planesSeen([real], at: 2 + MonitorSpotLiveTops.planeHoldSeconds)
         XCTAssertGreaterThan(live.partsOffItsPlanes(of: table.id), 0, "the merged anchor's rectangle went with it")
     }
+
+    // MARK: - Follow-up N1
+
+    /// A box drawn longer than the real top (real end at `realEnd`), found from the front: the looks read the real top
+    /// and past its end meet the floor beyond (as on the Tester shelf).
+    private func foundTable(realEnd: Float) throws -> (RoomObject, MonitorPlacementSpots, MonitorSpotLiveTops, Float) {
+        let table = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 2.0, depth: 0.8, height: 0.75)
+        let geometry = try LiveTopsRoom.room([table])
+        let spots = MonitorPlacementSpots.find(geometry: geometry, vents: [])
+        var live = MonitorSpotLiveTops(spots: spots, geometry: geometry)
+        let y = floorY + 0.75
+        func cast(_ ray: MonitorSpotLiveTops.ProbeRay) -> MonitorSpotLiveTops.Hit? {
+            guard case .fromTheCamera(let p) = ray else { return nil }
+            if p.x <= realEnd { return MonitorSpotLiveTops.Hit(position: SIMD3(p.x, y, p.z), normal: LiveTopsRoom.up) }
+            return MonitorSpotLiveTops.Hit(position: SIMD3(p.x + 0.5, floorY, p.z), normal: LiveTopsRoom.up)
+        }
+        var now: TimeInterval = 0
+        while now < 4 {
+            if let probe = live.nextProbe(at: now, from: SIMD3(1.5, y + 0.6, 0.9), inView: { _ in true }) {
+                live.probed(probe, hit: live.reading(for: probe, inView: { _ in true }, cast: cast), inView: true, at: now)
+            }
+            now += 0.1
+        }
+        for (i, x) in [Float(0.7), 1.3, realEnd - 0.02].enumerated() {
+            live.read(SIMD3(x, y, 1.5), normal: LiveTopsRoom.up, from: .probe, at: 5 + Double(i) * 0.1)
+        }
+        return (table, spots, live, y)
+    }
+
+    /// N1 (review 4's check J): ARKit's anchor still growing when the top is found, 5 cm every 0.25 s up to the real
+    /// end. Growth over where the top was read lands at once, so the green keeps in from the real end within a second
+    /// of the plane reaching it (it was 2 s after the plane settled).
+    func testAPlaneStillGrowingOverTheReadingsCutsAsSoonAsItReachesTheRealEnd() throws {
+        let realEnd: Float = 2.0
+        var (table, spots, live, y) = try foundTable(realEnd: realEnd)
+        guard case .found = live.state(of: table.id) else { return XCTFail("found") }
+        let anchor = UUID()
+        func plane(end: Float) -> LevelPlane {
+            LevelPlane(center: SIMD3((0.5 + end) / 2, y, 1.5), alongX: SIMD3(1, 0, 0), width: end - 0.5, depth: 0.8, kind: "table", anchorID: anchor)
+        }
+        var t: TimeInterval = 10
+        var end: Float = 1.0
+        var reachedAt: TimeInterval?
+        var cutAt: TimeInterval?
+        while t < 18 {
+            live.planesSeen([plane(end: end)], at: t)
+            let far = live.shown(spots).patches.flatMap(\.points).map(\.x).max() ?? 0
+            if end >= realEnd - 1e-4, reachedAt == nil { reachedAt = t }
+            if cutAt == nil, reachedAt != nil, far <= realEnd - 0.05 + 1e-3 { cutAt = t }
+            end = min(end + 0.05, realEnd)
+            t += 0.25
+        }
+        let reached = try XCTUnwrap(reachedAt)
+        let cut = try XCTUnwrap(cutAt, "the green keeps in from the real end")
+        XCTAssertLessThanOrEqual(cut - reached, 1.0, "within a second of the plane reaching its size")
+    }
+
+    /// N1 (review 4's check H2): growth past where the top was read still waits: the anchor's end wobbling 4 cm across
+    /// the last reading every half second never redraws.
+    func testAPlaneEndWobblingPastTheReadingsWithTheLooksTimesDoesNotRedraw() throws {
+        let realEnd: Float = 2.3
+        var (table, _, live, y) = try foundTable(realEnd: realEnd)
+        guard case .found = live.state(of: table.id) else { return XCTFail("found") }
+        let anchor = UUID()
+        func plane(end: Float) -> LevelPlane {
+            LevelPlane(center: SIMD3((0.5 + end) / 2, y, 1.5), alongX: SIMD3(1, 0, 0), width: end - 0.5, depth: 0.8, kind: "table", anchorID: anchor)
+        }
+        var t: TimeInterval = 10
+        live.planesSeen([plane(end: realEnd + 0.01)], at: t)
+        var redraws = 0
+        for step in 0..<20 {
+            t += 0.5
+            if live.planesSeen([plane(end: step % 2 == 0 ? realEnd - 0.03 : realEnd + 0.01)], at: t) { redraws += 1 }
+        }
+        XCTAssertEqual(redraws, 0)
+        // A plane spreading 10 cm past every reading waits the hold, then lands.
+        XCTAssertFalse(live.planesSeen([plane(end: realEnd + 0.12)], at: t + 0.5))
+    }
 }
