@@ -130,23 +130,29 @@ The owner, 2026-11-26: "if someone repeatedly taps in a spot where rectangle fin
 
 ## The scan's outline numbers (task 130)
 
-So each build's outlines on a real walk can be compared (the AR testing plan, task A4), the flight recorder gets one line in the `hvac` group when the outlines of a capture stop (the capture ends or the scan screen goes), for example:
+So each build's outlines on a real walk can be compared (the AR testing plan, task A4), the flight recorder gets one line in the `hvac` group when the outlines of a capture stop, for example:
 
-`vent score: shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4 secondsToOutlineMax=3.9`
+`vent score: build=103 ended=finished shown=5 kept=3 rejected=1 takenBack=0 added=1 cameBack=2 secondsToOutline=1.4s secondsToOutlineMax=3.9s`
 
-Space separated `key=value` words, always in this order, seconds with one decimal, `none` for a time no outline gave. The rules are `VentOutlineScore` in the package; the overlay (`ScanVentHighlights`) only hands it each refresh's outlines and the taps. No screen shows these numbers.
+Space separated `key=value` words, always in this order, written as the visit score line of task 127 is: `build` first (the archive's own number, or the newest release notes entry's for a dev copy; left out when the app can't tell), seconds with one decimal and `s`, and a time no outline gave left out. The rules are `VentOutlineScore` in the package; the overlay (`ScanVentHighlights`) only hands it each refresh's outlines and the taps. No screen shows these numbers.
+
+A capture that is cancelled or fails writes the same line as one that is finished, so `ended` says which: `finished` (Finish, or RoomPlan ended the capture by itself), `cancelled` (the person left the scan) or `failed`. Only a finished capture is a full walk.
 
 | Key | What it counts |
 |---|---|
-| `shown` | The outlines the app drew by itself during the capture, each candidate once. A vent the tracker split into two candidates counts twice |
+| `build` | The build the scan ran on |
+| `ended` | `finished`, `cancelled` or `failed` |
+| `shown` | The outlines the app drew by itself during the capture, each candidate once, only candidates first seen in this capture. A vent the tracker split into two candidates counts twice |
 | `kept` | Of those, the ones still marked as a vent when the capture ended (a tap on the outline) |
 | `rejected` | Of those, the ones dismissed with the X |
 | `takenBack` | Of those, the ones marked and then taken back with the check, not marked at the end |
 | `added` | The outlines the person brought up with taps again and again on a vent the app had not outlined (task 115). Not in `kept`; one the app had outlined by itself earlier is in `shown` too |
-| `cameBack` | Of the outlines shown, the ones that went while their vent's middle was still in the picture and were drawn again later, each once. Going because the iPad turned away, or because of the X, doesn't count |
-| `secondsToOutline`, `secondsToOutlineMax` | From a candidate's first sighting (`firstSeen`, the vent search's clock) to its first outline: the median and the largest, over the outlines shown whose first sighting is of this capture |
+| `cameBack` | Of the outlines shown, the ones that went while they could still be drawn in the picture and were drawn again later, each once |
+| `secondsToOutline`, `secondsToOutlineMax` | From a candidate's first sighting (`firstSeen`, the vent search's clock) to its first outline: the median and the largest, over the outlines shown |
 
-An outline also goes while in the picture when a sixth one takes its place (at most six) or a bigger one covers its spot, and those count in `cameBack` too: it is what the person sees.
+`cameBack` leaves out an outline that went because the iPad turned away (its middle left the picture, or a corner went behind the camera, the planner's own test `VentHighlightPlanner.isDrawable`), because of the X or a mark taken back, or because another outline took its spot (one outline per spot: a slat and the whole grille swapping keeps an outline on the grille all along). Only an outline pushed out by the cap of six, which really goes off the screen, counts besides a real flicker.
+
+Since review 1 of task 130 no outline shows during a capture until this room's vent search runs for it (`VentHighlightPlanner.scanOutlinesMayShow`). Before that, on a Scan Again, the first seconds of the new capture drew the capture before's outlines at their old places, which mean nothing in the new session: the search starts again only once the new capture has room data, and until then the room's memory still held the old candidates.
 
 ## A tilted vent (task b111)
 
