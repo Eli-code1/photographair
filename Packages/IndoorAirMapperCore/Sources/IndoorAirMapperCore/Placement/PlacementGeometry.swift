@@ -115,7 +115,8 @@ struct PlacementGeometry: Sendable {
             }
         }
         self.openings = openings
-        wallFeet = PlacementWallFoot.airWalls(wallCorners: wallCorners, openings: openings, floorY: floorY)
+        let outline = wallOutline
+        wallFeet = PlacementWallFoot.airWalls(wallCorners: wallCorners, openings: openings, floorY: floorY, isInside: { outline.isWalledIn($0) })
         objects = geometry.objects.enumerated().map { PlacementLabeledObject(label: "F\($0.offset + 1)", object: $0.element) }
         vents = annotations.hvac
             .filter { $0.userConfirmed && SpatialMath.isFinite($0.transform.position) }

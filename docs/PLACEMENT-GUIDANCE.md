@@ -275,7 +275,9 @@ block, and the facing ignores a supply with a wall between.
 Review 1 of task 143:
 - A door (open or closed, since doors get opened, as in principle 5), an opening, and a window
   marked open are gaps in the wall they lie in (their middle within 20 cm of the wall's line, as
-  the CO2 guide's route has it), so the way goes through a doorway or an archway.
+  the CO2 guide's route has it), so the way goes through a doorway or an archway. Review 2: only
+  where the room lies on both sides of the wall (15 cm out each way), so a door in an outer wall
+  never lets the way leave the room and come back through another.
 - A wall lower than 1.5 m (a kitchen bar wall, a stair wall) leaves the air free above it and is
   no wall here.
 - Walls within 30 cm of the vent are its own: the way starts 15 cm in front of each of them, on the
