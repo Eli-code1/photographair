@@ -190,6 +190,9 @@ public struct HVACCandidateRoomRules: Sendable {
         return RoomSpatialContext(floorY: floor, ceilingY: ceiling ?? ceilingY)
     }
 
+    /// Task 142, fix round 2 (review 2, M-c): whether the rules were made with the mesh's floor or ceiling parts.
+    public var hasLevelParts: Bool { heights.hasParts }
+
     /// Task 142, fix round 1 (review 1, M1): the heights to score `candidate` with and to record with its answer: its
     /// own floor and ceiling where they aren't the room's (a lowered part of the ceiling, a raised part of the floor),
     /// `otherwise` where they are, so a room of one floor and one ceiling height scores exactly as before.

@@ -191,4 +191,63 @@ final class HVACUnevenRoomReviewTests: XCTestCase {
         XCTAssertEqual(entry(HVACCandidateRoomRules(geometry: geometry)).facts.surfaceContext, .ceiling)
     }
 
+
+    // MARK: Fix round 2 (review 2's probes)
+
+    /// The standard room's south wall replaced by one `height` tall.
+    private func standardRoom(southWallHeight height: Float) throws -> RoomGeometry {
+        var surfaces = try AirflowTestRooms.boxSurfaces(width: 8, length: 6, height: 3)
+        surfaces.removeAll { $0.kind == .wall && abs($0.transform.position.z + 3) < 0.01 }
+        surfaces.append(try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(0, height / 2, -3), width: 8, height: height, yaw: 0))
+        return RoomGeometry(source: .fixture, surfaces: surfaces, capturedAt: AirflowTestRooms.date)
+    }
+
+    private func isKept(_ verdict: HVACCandidateRoomVerdict) -> Bool {
+        if case .kept = verdict { return true }
+        return false
+    }
+
+    func testTheUndersideOfALongHighShelfIsNoCeiling() throws {
+        // A 0.4 m deep wire shelf 2.0 m up along the south wall, 3 m long (1.2 square meters); the real ceiling at 3 m.
+        let shelf = grid(x: -1.5...1.5, z: -3...(-2.6), y: 2.0)
+        let ceiling = grid(x: -4...4, z: -3...3, y: 3).filter { !($0.z < -2.6 && abs($0.x) < 1.5) }
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try AirflowTestRooms.standardRoom(),
+                                                         levels: RoomLevelParts(floorPoints: [], ceilingPoints: shelf + ceiling)))
+        XCTAssertEqual(rules.verdict(for: candidate(at: SIMD3(0.2, 1.99, -2.8), normal: SIMD3(0, -1, 0), width: 0.3, height: 0.3, detector: 2)),
+                       .setAside(.notOnARoomSurface))
+    }
+
+    func testAGrilleOnABedRoomPlanMissedAgainstOneWallIsNoFloorRegister() throws {
+        // A 2 by 1.6 m bed top 0.55 m up against the west wall only, no RoomPlan box.
+        let bed = grid(x: -4...(-2), z: -0.8...0.8, y: 0.55)
+        let floorPoints = grid(x: -4...4, z: -3...3, y: 0).filter { !($0.x < -2 && abs($0.z) < 0.8) }
+        let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: try AirflowTestRooms.standardRoom(),
+                                                         levels: RoomLevelParts(floorPoints: floorPoints + bed, ceilingPoints: [])))
+        XCTAssertEqual(rules.verdict(for: candidate(at: SIMD3(-3, 0.56, 0.1), normal: SIMD3(0, 1, 0), width: 0.3, height: 0.2, detector: 2)),
+                       .setAside(.notOnARoomSurface))
+    }
+
+    func testASoffitTheMeshMissedOrSawInPartKeepsItsDiffuser() throws {
+        // A 0.5 m soffit at 2.4 m along the south wall, which RoomPlan drew 2.4 m tall; the diffuser 0.25 m from the wall.
+        let geometry = try standardRoom(southWallHeight: 2.4)
+        let diffuser = candidate(at: SIMD3(0, 2.39, -2.75), normal: SIMD3(0, -1, 0), width: 0.3, height: 0.3, detector: 2)
+        let mainOnly = grid(x: -4...4, z: -2.5...3, y: 3)
+        for (label, points) in [("the main ceiling only", mainOnly), ("and 0.8 square meters of the soffit", mainOnly + grid(x: -0.8...0.8, z: -3...(-2.5), y: 2.4)),
+                                ("no ceiling at all", [])] {
+            let rules = try XCTUnwrap(HVACCandidateRoomRules(geometry: geometry, levels: RoomLevelParts(floorPoints: grid(x: -4...4, z: -3...3, y: 0), ceilingPoints: points)))
+            XCTAssertTrue(isKept(rules.verdict(for: diffuser)), label)
+        }
+    }
+
+    func testAClosetWithASmallCeilingKeepsItsDiffuser() throws {
+        // A closet scanned as its own room, 0.9 by 0.9 m, its whole 0.81 square meter ceiling measured; walls at the
+        // ceiling, and drawn 10 cm short.
+        let levels = RoomLevelParts(floorPoints: [], ceilingPoints: grid(x: -0.45...0.45, z: -0.45...0.45, y: 2.4))
+        let diffuser = candidate(at: SIMD3(0, 2.39, 0), normal: SIMD3(0, -1, 0), width: 0.25, height: 0.25, detector: 2)
+        for height: Float in [2.4, 2.3] {
+            let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 0.9, length: 0.9, height: height), capturedAt: AirflowTestRooms.date)
+            XCTAssertTrue(isKept(try XCTUnwrap(HVACCandidateRoomRules(geometry: geometry, levels: levels)).verdict(for: diffuser)), "walls \(height) m")
+        }
+    }
+
 }

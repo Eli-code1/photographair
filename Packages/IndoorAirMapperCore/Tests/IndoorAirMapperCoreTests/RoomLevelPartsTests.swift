@@ -132,4 +132,32 @@ final class RoomLevelPartsTests: XCTestCase {
         XCTAssertTrue(String(decoding: plain.encoded(), as: UTF8.self).hasSuffix("\"points\":[[0,0.8,0]]}"))
         XCTAssertNil(try LevelPointsFile.decode(from: plain.encoded()).parts)
     }
+
+    // MARK: Fix round 2 (review 2, N1 and N3): the parts are labeled once, and a lookup reads a few cells
+
+    func testThePartsAreLabeledOnceAndALookupReadsOnlyTheSpotsOwnCells() throws {
+        func index(width: Float, length: Float) throws -> RoomLevelPartsIndex {
+            try XCTUnwrap(RoomLevelPartsIndex(RoomLevelParts(floorPoints: [], ceilingPoints: grid(x: -width / 2...width / 2, z: -length / 2...length / 2, y: 3))))
+        }
+        let small = try index(width: 8, length: 6)
+        let large = try index(width: 16, length: 12)
+        XCTAssertEqual(small.ceiling.parts.count, 1)
+        XCTAssertEqual(try XCTUnwrap(small.ceiling.parts.first).squareMeters, 48, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(large.ceiling.parts.first).squareMeters, 192, accuracy: 0.01)
+        // The work of a lookup is the spot's own cells and one around them, whatever the size of the room.
+        let spot = SIMD3<Float>(0.1, 2.99, 0.1)
+        let looked = small.cells(around: spot, radius: 0.15)
+        XCTAssertEqual(looked.count, large.cells(around: spot, radius: 0.15).count)
+        XCTAssertLessThanOrEqual(looked.count, 13)
+        XCTAssertEqual(large.parts(of: large.ceiling, around: spot, radius: 0.15, from: 2.9, to: 3.1).map(\.squareMeters), [192])
+    }
+
+    func testAPartNoSquareOf60CentimetersFitsInIsNarrow() throws {
+        let index = try XCTUnwrap(RoomLevelPartsIndex(RoomLevelParts(floorPoints: [], ceilingPoints:
+            grid(x: -4...4, z: -3...(-2.6), y: 2.6) + grid(x: -4...4, z: 2.4...3, y: 2.4))))
+        let byHeight = Dictionary(uniqueKeysWithValues: index.ceiling.parts.map { (($0.height * 10).rounded(), $0) })
+        XCTAssertEqual(byHeight[26]?.isNarrow, true, "0.4 m wide")
+        XCTAssertEqual(byHeight[24]?.isNarrow, false, "0.6 m wide")
+    }
+
 }
