@@ -10,10 +10,8 @@ import Observation
 final class DiagnosticsModel {
     static let notStarted = "Not started"
 
-    var arTrackingState = DiagnosticsModel.notStarted
-    var worldMappingStatus = DiagnosticsModel.notStarted
-    var meshAnchorCount = 0
-    var roomPlanState = DiagnosticsModel.notStarted
+    // Task 138 (store recheck): the AR position, world mapping, RoomPlan and mesh rows went. Nothing ever wrote them,
+    // so every Release build showed "Not started" and 0 there, also during and after a scan.
     var hvacCandidateCount = 0
     /// Task 33: the last answer about a vent kept for learning, or why it could not be kept.
     var lastAnswerStatus = DiagnosticsModel.notStarted
@@ -40,12 +38,10 @@ final class DiagnosticsModel {
         lastSaveAt = Date()
     }
 
-    func recordExport(succeeded: Bool, archiveName: String?) {
-        if succeeded {
-            lastExportStatus = archiveName.map { "Exported \($0)" } ?? "Export succeeded"
-        } else {
-            lastExportStatus = "Export failed"
-        }
+    /// Fix round 1 of task 138 (review M5): only whether an export worked, never a file's name, which holds the project's
+    /// name (spec §90). Every export writes it: the project, the 3D models and Share Pictures for Research.
+    func recordExport(succeeded: Bool) {
+        lastExportStatus = succeeded ? "Export succeeded" : "Export failed"
         lastExportAt = Date()
     }
 }

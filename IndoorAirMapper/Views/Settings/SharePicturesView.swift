@@ -161,12 +161,15 @@ struct SharePicturesView: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = info?["CFBundleVersion"] as? String ?? "unknown"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PicturesToShare", isDirectory: true)
+        // Fix round 1 of task 138 (review M7): Share Pictures for Research writes the last export status too.
+        let diagnostics = environment.diagnostics
         Task.detached {
             do {
                 let result = try PicturesForResearch.makeArchive(projects: picked, appVersion: version, build: build, date: Date(), in: folder)
                 await MainActor.run {
                     packing = false
                     shared = SharedZip(url: result)
+                    diagnostics.recordExport(succeeded: true)
                 }
             } catch PicturesForResearch.ShareError.nothingToShare {
                 // A picture was marked or removed since the list was read: read it again, and the
@@ -177,6 +180,7 @@ struct SharePicturesView: View {
                 await MainActor.run {
                     packing = false
                     failed = true
+                    diagnostics.recordExport(succeeded: false)
                 }
             }
         }
