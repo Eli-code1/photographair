@@ -53,6 +53,20 @@ struct AirflowWallOutline: Sendable {
         return escaping * 2 >= Self.rayCount
     }
 
+    /// Review 2 of task 143: inside the walls, or walled in on every side. A full partition makes the count of crossings
+    /// even inside a room, but every ray from there still meets a wall; outside the room, beyond an outer door, some
+    /// rays meet none. With fewer than three walls every point counts.
+    func isWalledIn(_ point: SIMD3<Float>) -> Bool {
+        guard segments.count >= 3, SpatialMath.isFinite(point) else { return true }
+        if contains(point) { return true }
+        let origin = SIMD2(point.x, point.z)
+        return (0..<Self.rayCount).allSatisfy { index in
+            let angle = Self.rayAngleOffset + 2 * Float.pi * Float(index) / Float(Self.rayCount)
+            let direction = SIMD2(cos(angle), sin(angle))
+            return segments.contains { Self.ray(from: origin, along: direction, crosses: $0) }
+        }
+    }
+
     /// Distance seen from above from `point` to the nearest wall; infinity when there are no walls.
     func distance(from point: SIMD3<Float>) -> Float {
         nearestFoot(from: point)?.distance ?? .infinity
