@@ -1167,9 +1167,10 @@ session is never run, paused or changed for them. Only the session of the scan, 
 a come back never does. Reviews 1 and 2 of task 129: nor does the scan's own session once its numbers are no longer
 the scan's: with a correction applied or in force, a true floor shift (`trueFloorShiftMeters` not 0), or a position
 check that passed since the scan and found the floor more than 1.5 cm or the walls 2 cm or 0.3 degrees off, or didn't
-judge the floor, or couldn't tell (`ARSessionManager.passedChecksSinceTheScan`, `PassedChecksSinceTheScan`, cleared
-where `hasPassedPositionCheck` is; the gate hands in each passed check's estimate once it is worked out, and until then
-the check counts as moved). The recorder line says `frameMovedSinceTheScan` with `floorChange=`, `checkShift=` and
+judge the floor, or couldn't tell, the turn included (review 3: an estimate with the turn left out, or from the fit
+with the turn held at 0, `FrameCorrectionEstimator.estimateSayingTheTurn`) (`ARSessionManager.passedChecksSinceTheScan`, `PassedChecksSinceTheScan`, cleared
+where `hasPassedPositionCheck` is; the gate hands in the estimate of each pass the session counted, once it is worked
+out, and until then the check counts as moved). The recorder line says `frameMovedSinceTheScan` with `floorChange=`, `checkShift=` and
 `checkTurn=`. A check that found nothing moved (after the screen locked, Control Center) keeps the take. The marker putting the origin back after a run of the session keeps
 the scan's frame and doesn't count. The points are the session's raw numbers, the scan's frame, like every position
 taken with the camera; the takes of a room are written one after another (`LevelPointsWriter`), and only a new scan of

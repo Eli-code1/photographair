@@ -755,7 +755,7 @@ real top is. The app itself doesn't read the file.
 |---|---|
 | `version` | `1`. |
 | `savedAt` | When the points were saved. |
-| `gridMeters` | The grid the points were taken on: `0.02`, or the coarser one (`0.03` to `0.1`) of a room with more tops than the file holds at 2 cm. When even 10 cm held too many, only every second (third, ...) point is kept, so the points then lie farther apart than this. Missing in files written before it was added; treat it as optional. |
+| `gridMeters` | The grid the points were taken on: `0.02`, or the coarser one (`0.03` to `0.1`) of a room with more tops than the file holds at 2 cm. Left out when even 10 cm held too many and only every second (third, ...) point was kept: the points then lie farther apart than any grid, so measure their spacing, as for a file written before the key. Treat it as optional. |
 | `points` | `[x, y, z]` in meters to the millimeter, `y` up, in the scan's frame (below). |
 
 **Which numbers.** The points are in the scan's frame, as they were measured, like the positions in `annotations.json`
@@ -777,7 +777,7 @@ model's, so the offset above is used for that test only. A cell keeps one point 
 one cell less than 2 cm apart in height count as one, while a shelf over a desk keeps both. A room with more than
 25,000 points at 2 cm is filled at 3 cm instead (then 4, 5, 6, 8 or 10 cm), and past 10 cm only every second (third,
 and so on) point is kept, so a file never holds more than 25,000 points and stays under 600 kB; `gridMeters` says which
-grid was used. A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
+grid was used (and is left out after such thinning). A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
 400 kB.
 
 When: right after the scan is saved, and again when the camera screen of the scan closes, if the iPad's place in the
@@ -785,7 +785,8 @@ room was held, its numbers are still the scan's own, and the newer points are at
 from the app (the screen locked, Control Center, a system question) makes the iPad check its place again before
 anything is placed. The numbers stay the scan's own when every such check that passed found the floor within 1.5 cm
 of the scan's and the walls within 2 cm and 0.3 degrees, and no correction moved the frame. A check that didn't
-judge the floor or couldn't tell where the walls are, a floor shift, or a correction counts as moved: the mesh could
+judge the floor, couldn't tell where the walls are, or couldn't tell their turn (it measured the shift alone), a floor
+shift, or a correction counts as moved: the mesh could
 then mix pieces from before and after, so the second take is skipped and the first one stays. A screen locked while
 the scan was processed leaves the end of the scan without a file (its place isn't held yet) and the second take
 writes it. RoomPlan makes no mesh while it scans, so at the end
