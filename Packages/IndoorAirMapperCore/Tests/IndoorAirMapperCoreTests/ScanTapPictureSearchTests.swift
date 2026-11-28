@@ -66,6 +66,65 @@ final class ScanTapPictureSearchTests: XCTestCase {
         XCTAssertEqual(pixels, CGRect(x: 960, y: 360, width: 480, height: 720))
         XCTAssertNil(ScanTapPictureSearch.pixelRect(of: CGRect(x: 0.5, y: 0.5, width: 0, height: 0.1), imageWidth: 1920, imageHeight: 1440))
     }
+
+    /// Review 1, minor 8: the iPad held upright. The sensor's picture stays landscape, so the view's right is the
+    /// picture's top and the view's top is the picture's left. A swap of x and y fails here.
+    func testAnUprightIPadMapsTheViewsSidesOntoThePicturesOtherSides() throws {
+        // The view turned a quarter about the camera's axis: its x runs along the sensor's up, its y along the sensor's left.
+        let turned = simd_float4x4(SIMD4(0, 1, 0, 0), SIMD4(-1, 0, 0, 0), SIMD4(0, 0, 1, 0), SIMD4(0, 0, 0, 1))
+        let upright = ViewCamera(cameraToWorld: turned, verticalFOVRadians: 2 * atan(960 / 1500), viewportSize: SIMD2(1024, 1366))
+        let middle = try XCTUnwrap(ScanTapPictureSearch.region(around: SIMD2(512, 683), view: upright, picture: picture))
+        XCTAssertEqual(middle.midX, 0.5, accuracy: 0.005)
+        XCTAssertEqual(middle.midY, 0.5, accuracy: 0.005)
+        let right = try XCTUnwrap(ScanTapPictureSearch.region(around: SIMD2(900, 683), view: upright, picture: picture))
+        XCTAssertEqual(right.midX, 0.5, accuracy: 0.01, "the view's right is the picture's top, not its right")
+        XCTAssertLessThan(right.midY, 0.3)
+        let top = try XCTUnwrap(ScanTapPictureSearch.region(around: SIMD2(512, 250), view: upright, picture: picture))
+        XCTAssertLessThan(top.midX, 0.35, "the view's top is the picture's left")
+        XCTAssertEqual(top.midY, 0.5, accuracy: 0.01)
+    }
+
+    /// Review 1, minor 8: a view that shows only the middle of the picture (it is cropped to fill the screen): its top
+    /// edge is a quarter down the picture, and its square is a smaller share of it.
+    func testAViewShowingPartOfThePictureMapsOntoThatPart() throws {
+        let zoomed = ViewCamera(cameraToWorld: matrix_identity_float4x4, verticalFOVRadians: 2 * atan(360 / 1500), viewportSize: SIMD2(1366, 1024))
+        let middle = try XCTUnwrap(ScanTapPictureSearch.region(around: SIMD2(683, 512), view: zoomed, picture: picture))
+        let side = CGFloat(ScanTapPictureSearchConstants.regionSidePoints)
+        XCTAssertEqual(middle.height, side / 1024 / 2, accuracy: 0.01, "half the picture's height fills the view")
+        let atTheTop = try XCTUnwrap(ScanTapPictureSearch.area(around: SIMD2(683, 0), view: zoomed, picture: picture))
+        XCTAssertEqual(atTheTop.tapImagePoint.y, 0.25, accuracy: 0.005)
+        XCTAssertEqual(atTheTop.region.minY, 0.25, accuracy: 0.005)
+    }
+
+    func testTheAreaKnowsTheTapInThePictureAndTheFingersReachInPixels() throws {
+        let area = try XCTUnwrap(ScanTapPictureSearch.area(around: SIMD2(683, 512), view: view, picture: picture))
+        XCTAssertEqual(area.tapImagePoint.x, 0.5, accuracy: 0.002)
+        XCTAssertEqual(area.tapImagePoint.y, 0.5, accuracy: 0.002)
+        // 1440 pixels show on 1024 points.
+        XCTAssertEqual(area.reachPixels, CGFloat(ScanTapBringUpConstants.reachPoints) * 1440 / 1024, accuracy: 0.5)
+        XCTAssertEqual(area.imageSize, CGSize(width: 1920, height: 1440))
+    }
+
+    /// Review 1, important 2: of the rectangles all over the square, only the few at the finger reach the tracker, so a
+    /// tap never pushes out what the vent search saw elsewhere.
+    func testOnlyTheFewRectanglesAtTheFingerAreKept() throws {
+        let area = try XCTUnwrap(ScanTapPictureSearch.area(around: SIMD2(683, 512), view: view, picture: picture))
+        func box(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> HVACImageCandidate {
+            HVACImageCandidate(topLeft: CGPoint(x: x0, y: y0), topRight: CGPoint(x: x1, y: y0), bottomRight: CGPoint(x: x1, y: y1), bottomLeft: CGPoint(x: x0, y: y1), visionConfidence: 0.9)
+        }
+        let vent = box(0.47, 0.47, 0.53, 0.53)
+        // Its left edge 15 pixels right of the finger: within the reach of about 31.
+        let beside = box(0.5 + 15.0 / 1920, 0.45, 0.6, 0.55)
+        let tooFar = box(0.5 + 60.0 / 1920, 0.45, 0.6, 0.55)
+        let elsewhere = [box(0.36, 0.36, 0.40, 0.40), box(0.60, 0.60, 0.64, 0.64), box(0.36, 0.60, 0.40, 0.64)]
+        let kept = ScanTapPictureSearch.atTheFinger(elsewhere + [tooFar, beside, vent], in: area)
+        XCTAssertEqual(kept, [vent, beside], "under the finger first, then beside it; nothing from elsewhere")
+        // Many nested around the finger: only the few nearest.
+        let nested = (1...12).map { step in box(0.5 - CGFloat(step) * 0.01, 0.5 - CGFloat(step) * 0.01, 0.5 + CGFloat(step) * 0.01, 0.5 + CGFloat(step) * 0.01) }
+        XCTAssertEqual(ScanTapPictureSearch.atTheFinger(nested, in: area).count, ScanTapPictureSearchConstants.maximumRectanglesPerTap)
+        XCTAssertLessThanOrEqual(ScanTapPictureSearchConstants.maximumRectanglesPerTap, 8)
+        XCTAssertGreaterThanOrEqual(ScanTapPictureSearchConstants.maximumRectanglesPerTap, 4)
+    }
 }
 
 final class ScanTapAfterPictureSearchTests: XCTestCase {
@@ -77,8 +136,8 @@ final class ScanTapAfterPictureSearchTests: XCTestCase {
         ScanTapOption(candidateID: id, screenCorners: corners, screenCenter: corners.reduce(SIMD2(0, 0), +) / 4, roomCenter: SIMD3(0, 2.7, 0), seenByVentModel: 0, sightings: 1)
     }
 
-    private func tap(_ x: Float, _ y: Float, at time: TimeInterval, room: SIMD3<Float>? = nil) -> ScanTap {
-        ScanTap(time: time, screenPoint: SIMD2(x, y), roomPoint: room)
+    private func tap(_ x: Float, _ y: Float, at time: TimeInterval, room: SIMD3<Float>? = nil, facing: SIMD3<Float>? = nil) -> ScanTap {
+        ScanTap(time: time, screenPoint: SIMD2(x, y), roomPoint: room, viewDirection: facing)
     }
 
     func testWhatThePictureShowedUnderTheSecondTapComesUpAtOnce() throws {
@@ -127,9 +186,28 @@ final class ScanTapAfterPictureSearchTests: XCTestCase {
     /// next time: a finger that stayed put on the screen is still on one spot.
     func testTapsThatStayedPutOnTheScreenAreOnOneSpotWhereverTheirRaycastsLanded() {
         let hidden = option(square(560, 560))
-        let first = ScanTapBringUpRule.after(tap(600, 600, at: 10, room: SIMD3(0, 2.7, 0)), earlier: [], options: [hidden])
-        let second = ScanTapBringUpRule.after(tap(606, 603, at: 10.4, room: SIMD3(0, 2.7, -1.2)), earlier: first.taps, options: [hidden])
+        let ahead = SIMD3<Float>(0, 0.3, -1)
+        let first = ScanTapBringUpRule.after(tap(600, 600, at: 10, room: SIMD3(0, 2.7, 0), facing: ahead), earlier: [], options: [hidden])
+        let second = ScanTapBringUpRule.after(tap(606, 603, at: 10.4, room: SIMD3(0, 2.7, -1.2), facing: ahead), earlier: first.taps, options: [hidden])
         XCTAssertEqual(second.broughtUp, hidden.candidateID)
+    }
+
+    /// Review 1, minor 5: the same point of the screen after the iPad turned is another place in the room.
+    func testTapsOnTheSamePointOfTheScreenAfterATurnAreNotOnOneSpot() {
+        let hidden = option(square(560, 560))
+        let turn = (ScanTapBringUpConstants.maximumTurnDegrees + 10) * .pi / 180
+        let first = ScanTapBringUpRule.after(tap(600, 600, at: 10, room: SIMD3(0, 2.7, 0), facing: SIMD3(0, 0, -1)), earlier: [], options: [hidden])
+        let second = ScanTapBringUpRule.after(
+            tap(600, 600, at: 10.4, room: SIMD3(1.5, 2.7, 0), facing: SIMD3(sin(turn), 0, -cos(turn))), earlier: first.taps, options: [hidden]
+        )
+        XCTAssertNil(second.broughtUp)
+        XCTAssertEqual(second.repeatedTaps, 1)
+        // A small wobble of the hand still counts.
+        let wobble = (ScanTapBringUpConstants.maximumTurnDegrees / 2) * .pi / 180
+        let steady = ScanTapBringUpRule.after(
+            tap(600, 600, at: 10.4, room: SIMD3(1.5, 2.7, 0), facing: SIMD3(sin(wobble), 0, -cos(wobble))), earlier: first.taps, options: [hidden]
+        )
+        XCTAssertEqual(steady.broughtUp, hidden.candidateID)
     }
 
     func testTheNearestOutlineAndHowFar() throws {
@@ -146,13 +224,16 @@ final class ScanTapNothingThereLineTests: XCTestCase {
     func testTheLineSaysWhatWasNearAndWhatThePictureShowed() {
         let ran = ScanTapNothingThere(
             taps: 2, hidden: 12, onScreen: 4, nearestPoints: 85.4, leftOutPoints: 6, leftOutReason: "sameAsAnother",
-            pictureSearch: .ran(found: 5, placed: 2)
+            pictureSearch: .ran(found: 5, atFinger: 3, placed: 2)
         )
         XCTAssertEqual(
             ran.line,
             "vent taps found no candidate there taps=2 hidden=12 onScreen=4 nearestPoints=85 leftOutPoints=6 leftOutReason=sameAsAnother "
-                + "pictureSearch=ran found=5 placed=2"
+                + "pictureSearch=ran found=5 atFinger=3 placed=2"
         )
+        // Review 1, minor 4: a search that failed says so, apart from one that found nothing.
+        let failed = ScanTapNothingThere(taps: 2, hidden: 1, onScreen: 1, nearestPoints: 40, leftOutPoints: nil, leftOutReason: nil, pictureSearch: .notRun(.failed))
+        XCTAssertTrue(failed.line.hasSuffix(" pictureSearch=failed"))
         let none = ScanTapNothingThere(taps: 3, hidden: 0, onScreen: 0, nearestPoints: nil, leftOutPoints: nil, leftOutReason: nil, pictureSearch: .notRun(.noPicture))
         XCTAssertEqual(
             none.line,
@@ -230,13 +311,24 @@ final class HVACHiddenCandidatePoolReasonsTests: XCTestCase {
         let reasons = Dictionary(result.leftOut.map { ($0.candidate.id, $0.reason) }, uniquingKeysWith: { first, _ in first })
         XCTAssertEqual(reasons[dismissed.id], "dismissed")
         XCTAssertEqual(reasons[outlined.id], "outlined")
-        XCTAssertTrue(
-            ["sameAsAnother", "partOfAnother"].contains(reasons[besideTheOutlined.id] ?? ""),
-            "folded into the outlined vent, so it stays out: \(reasons[besideTheOutlined.id] ?? "kept")"
-        )
+        XCTAssertEqual(reasons[besideTheOutlined.id], "partOfAnother", "a slat of the outlined vent stays out")
         XCTAssertEqual(reasons[saved.id], "savedVent")
         XCTAssertEqual(reasons[onTheWindow.id], "onWindowOrDoor")
         XCTAssertEqual(reasons[tiny.id], "tooSmall")
+    }
+
+    /// Review 1, minor 8: the widening never brings up what the list counts as the same thing as an outlined vent.
+    func testTheSameThingAsAnOutlinedVentStaysOut() throws {
+        let outlined = candidate(SIMD3(1.0, 2.2, -1.49), side: 0.3, model: 1, sightings: 20)
+        // Smaller and off its line, so not a part of it: the same thing seen again, 10 cm from its middle.
+        var secondLook = candidate(SIMD3(1.07, 2.27, -1.49), side: 0.2, model: 1, sightings: 2)
+        secondLook.heightMeters = 0.12
+        let result = HVACHiddenCandidatePool.explained(
+            carried: [], tracked: [outlined, secondLook], dismissed: [], outlined: [outlined], ventSpots: [], rules: nil,
+            liveOpenings: [try window()], broughtUp: []
+        )
+        XCTAssertTrue(result.kept.isEmpty)
+        XCTAssertEqual(result.leftOut.first { $0.candidate.id == secondLook.id }?.reason, "sameAsAnother")
     }
 
     func testWithNothingToTellAWindowByARectangleWaitsForTheVentModel() {

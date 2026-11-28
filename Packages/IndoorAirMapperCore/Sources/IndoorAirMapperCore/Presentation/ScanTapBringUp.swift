@@ -16,11 +16,15 @@ public struct ScanTap: Equatable, Sendable {
     public var screenPoint: SIMD2<Float>
     /// Where the tap lands in the room, when a raycast found a surface there.
     public var roomPoint: SIMD3<Float>?
+    /// Task 136, review 1, minor 5: which way the camera faced, so two taps on one point of the screen after a turn of
+    /// the iPad are told apart.
+    public var viewDirection: SIMD3<Float>?
 
-    public init(time: TimeInterval, screenPoint: SIMD2<Float>, roomPoint: SIMD3<Float>? = nil) {
+    public init(time: TimeInterval, screenPoint: SIMD2<Float>, roomPoint: SIMD3<Float>? = nil, viewDirection: SIMD3<Float>? = nil) {
         self.time = time
         self.screenPoint = screenPoint
         self.roomPoint = roomPoint
+        self.viewDirection = viewDirection
     }
 }
 
@@ -58,6 +62,9 @@ public enum ScanTapBringUpConstants {
     public static let nearInRoomMeters: Float = 0.25
     /// A tap this close beside an outline reaches it: half a fingertip, so a small far vent can be tapped.
     public static let reachPoints: Float = 22
+    /// Task 136, review 1, minor 5: two taps near each other on the screen are on one spot only while the iPad turned
+    /// less than this between them (a hand's wobble).
+    public static let maximumTurnDegrees: Float = 10
     /// At most this many taps are kept between taps.
     public static let maximumKept = 8
 }
@@ -94,15 +101,25 @@ public enum ScanTapBringUpRule {
     }
 
     /// Two taps are on one spot when they land near each other in the room, so a turn of the iPad between them doesn't
-    /// matter, or when they are near each other on the screen. Task 136: a finger that stayed put is on one spot
-    /// wherever the two raycasts landed: at the edge of a vent one can hit the wall behind it and the next the vent's own
-    /// surface, a meter apart, and the taps never counted together.
+    /// matter, or when they are near each other on the screen while the iPad hardly turned. Task 136: a finger that
+    /// stayed put is on one spot wherever the two raycasts landed: at the edge of a vent one can hit the wall behind it
+    /// and the next the vent's own surface, a meter apart, and the taps never counted together. Review 1, minor 5: the
+    /// same point of the screen after a turn is another place, so it counts only within `maximumTurnDegrees`; without
+    /// the facing of both, as before task 136 (on the screen only when the room doesn't tell).
     static func onOneSpot(_ a: ScanTap, _ b: ScanTap) -> Bool {
-        if simd_distance(a.screenPoint, b.screenPoint) <= ScanTapBringUpConstants.nearOnScreenPoints { return true }
+        let bothInRoom: Bool
         if let pa = a.roomPoint, let pb = b.roomPoint, isFinite(pa), isFinite(pb) {
-            return simd_distance(pa, pb) <= ScanTapBringUpConstants.nearInRoomMeters
+            if simd_distance(pa, pb) <= ScanTapBringUpConstants.nearInRoomMeters { return true }
+            bothInRoom = true
+        } else {
+            bothInRoom = false
         }
-        return false
+        guard simd_distance(a.screenPoint, b.screenPoint) <= ScanTapBringUpConstants.nearOnScreenPoints else { return false }
+        if let da = a.viewDirection, let db = b.viewDirection, simd_length(da) > .ulpOfOne, simd_length(db) > .ulpOfOne {
+            let cosine = simd_dot(simd_normalize(da), simd_normalize(db))
+            return cosine >= cos(ScanTapBringUpConstants.maximumTurnDegrees * .pi / 180)
+        }
+        return !bothInRoom
     }
 
     /// Task 136: a search of the camera picture under `searched` (`ScanTapPictureSearch`) has put what it found among

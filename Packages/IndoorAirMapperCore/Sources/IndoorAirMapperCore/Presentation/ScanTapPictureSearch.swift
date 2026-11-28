@@ -19,13 +19,36 @@ public enum ScanTapPictureSearchConstants {
     public static let regionSidePoints: Float = 400
     /// A region thinner than this share of the picture (the tap at its very edge) is not searched.
     public static let minimumRegionShare: CGFloat = 0.02
+    /// Review 1, important 2: at most this many of the rectangles found, those at the finger nearest it, go on to the
+    /// tracker, so a burst of taps never pushes out (by the tracker's cap of 64) what the vent search saw elsewhere. A
+    /// vent seen this close gives a few nested ones (its frame, its grille, a group of slats).
+    public static let maximumRectanglesPerTap = 6
+}
+
+/// Task 136: where a tap's search looks in the captured picture.
+public struct ScanTapPictureSearchArea: Equatable, Sendable {
+    /// Normalized, origin at the top left (as ARKit's image points are).
+    public var region: CGRect
+    /// The tap's own point in the picture, normalized the same way.
+    public var tapImagePoint: CGPoint
+    /// The finger's reach beside an outline (`ScanTapBringUpConstants.reachPoints`) in pixels of the picture.
+    public var reachPixels: CGFloat
+    public var imageSize: CGSize
+
+    public init(region: CGRect, tapImagePoint: CGPoint, reachPixels: CGFloat, imageSize: CGSize) {
+        self.region = region
+        self.tapImagePoint = tapImagePoint
+        self.reachPixels = reachPixels
+        self.imageSize = imageSize
+    }
 }
 
 /// What the picture search under a tap did, for the recorder's line.
 public enum ScanTapPictureSearchResult: Equatable, Sendable {
-    /// It ran: the rectangles found in the region (after the drop on windows and doors of the room model), and how many
-    /// of them were placed in the room and reached the tracker (all four corners on a surface, or three and the tap).
-    case ran(found: Int, placed: Int)
+    /// It ran: the rectangles found in the region, those of them at the finger (`ScanTapPictureSearch.atTheFinger`),
+    /// and those placed in the room that reached the tracker (past the drop on the room model's windows and doors, all
+    /// four corners on a surface or three and the tap, the size check).
+    case ran(found: Int, atFinger: Int, placed: Int)
     case notRun(NotRun)
 
     public enum NotRun: String, Equatable, Sendable {
@@ -37,11 +60,13 @@ public enum ScanTapPictureSearchResult: Equatable, Sendable {
         case notReady
         /// The tap's spot isn't in the camera picture.
         case outsideThePicture
+        /// Review 1, minor 4: Vision failed on the picture.
+        case failed
     }
 
     var words: String {
         switch self {
-        case let .ran(found, placed): "pictureSearch=ran found=\(found) placed=\(placed)"
+        case let .ran(found, atFinger, placed): "pictureSearch=ran found=\(found) atFinger=\(atFinger) placed=\(placed)"
         case let .notRun(reason): "pictureSearch=\(reason.rawValue)"
         }
     }
@@ -56,6 +81,14 @@ public enum ScanTapPictureSearch {
         around point: SIMD2<Float>, view: ViewCamera, picture: CapturedCamera,
         sidePoints: Float = ScanTapPictureSearchConstants.regionSidePoints
     ) -> CGRect? {
+        area(around: point, view: view, picture: picture, sidePoints: sidePoints)?.region
+    }
+
+    /// The region, with the tap's own point in the picture and the finger's reach in its pixels (review 1, important 2).
+    public static func area(
+        around point: SIMD2<Float>, view: ViewCamera, picture: CapturedCamera,
+        sidePoints: Float = ScanTapPictureSearchConstants.regionSidePoints
+    ) -> ScanTapPictureSearchArea? {
         guard point.x.isFinite, point.y.isFinite, let center = imagePoint(of: point, view: view, picture: picture),
               (0...1).contains(center.x), (0...1).contains(center.y) else { return nil }
         let half = sidePoints / 2
@@ -69,7 +102,39 @@ public enum ScanTapPictureSearch {
         let minY = max(CGFloat(points.map(\.y).min() ?? 0), 0), maxY = min(CGFloat(points.map(\.y).max() ?? 1), 1)
         let share = ScanTapPictureSearchConstants.minimumRegionShare
         guard maxX - minX >= share, maxY - minY >= share else { return nil }
-        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        let imageSize = CGSize(width: CGFloat(picture.imageResolution.x), height: CGFloat(picture.imageResolution.y))
+        // The reach measured along the view's x and y at the tap, the larger in pixels.
+        let reach = ScanTapBringUpConstants.reachPoints
+        let reachPixels = [SIMD2(reach, 0), SIMD2(0, reach)].compactMap { offset -> CGFloat? in
+            guard let beside = imagePoint(of: point + offset, view: view, picture: picture) else { return nil }
+            return hypot((beside.x - center.x) * imageSize.width, (beside.y - center.y) * imageSize.height)
+        }.max() ?? 0
+        return ScanTapPictureSearchArea(
+            region: CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY), tapImagePoint: center,
+            reachPixels: reachPixels, imageSize: imageSize
+        )
+    }
+
+    /// Review 1, important 2: of the rectangles found in the area, those whose outline holds the tap's point or lies within
+    /// the finger's reach of it, the ones holding it first, then the nearer; of those holding it, the one whose middle is
+    /// nearer. At most `limit`.
+    public static func atTheFinger(
+        _ candidates: [HVACImageCandidate], in area: ScanTapPictureSearchArea, limit: Int = ScanTapPictureSearchConstants.maximumRectanglesPerTap
+    ) -> [HVACImageCandidate] {
+        let scale = SIMD2(Float(area.imageSize.width), Float(area.imageSize.height))
+        let tap = SIMD2(Float(area.tapImagePoint.x), Float(area.tapImagePoint.y)) * scale
+        let ranked: [(index: Int, distance: Float, middle: Float)] = candidates.enumerated().compactMap { index, candidate in
+            let corners = ImageCornerConversion.corners(of: candidate).map { SIMD2(Float($0.x), Float($0.y)) * scale }
+            guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+            let distance = VentHighlightPlanner.contains(corners, tap) ? 0 : ScanTapBringUpRule.distance(from: tap, to: corners)
+            guard distance <= Float(area.reachPixels) else { return nil }
+            return (index, distance, simd_distance(corners.reduce(.zero, +) / 4, tap))
+        }
+        return ranked.sorted { a, b in
+            if a.distance != b.distance { return a.distance < b.distance }
+            if a.middle != b.middle { return a.middle < b.middle }
+            return a.index < b.index
+        }.prefix(max(limit, 0)).map { candidates[$0.index] }
     }
 
     /// The region in pixels of the captured image as Core Image counts them (origin at the bottom left), whole pixels.
