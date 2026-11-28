@@ -176,14 +176,27 @@ final class TestWalkTests: XCTestCase {
         XCTAssertEqual(walk.step, .tapCorners)
     }
 
-    /// Review 1, M1: aimed a little past the edge, the ray meets the floor behind the table; that isn't a corner.
-    func testAMarkWellBelowTheTopIsNotACorner() throws {
+    /// Review 1, M1 and review 2, I4: aimed a little past the edge, the ray meets the floor behind the table; that
+    /// isn't a corner.
+    func testTheFloorBehindTheTableIsNotACorner() throws {
         let desk = try box(x: 0, z: 0, width: 1.0, depth: 0.6, height: 0.75, id: deskID)
         var walk = atTheSpot()
-        XCTAssertEqual(walk.markCorner(SIMD3(-0.5, 0.75 - 0.11, -1.0), box: desk), .belowTheTop)
+        XCTAssertEqual(walk.markCorner(SIMD3(-0.5, 0.02, -1.0), box: desk, topY: 0.74), .belowTheTop, "the floor, judged on the live top")
+        XCTAssertEqual(walk.markCorner(SIMD3(-0.5, 0.02, -1.0), box: desk, topY: nil), .belowTheTop, "the floor, judged on the box")
         XCTAssertTrue(walk.corners.isEmpty)
         XCTAssertEqual(walk.step, .holdStill, "the step stays")
-        XCTAssertEqual(walk.markCorner(SIMD3(-0.5, 0.75 - 0.09, 0.3), box: desk), .marked, "within 10 cm of the top it counts")
+    }
+
+    /// Review 2, I4: the scan drew the desk's box 15 cm too tall (the live tops accept up to 20 cm). A mark on the real
+    /// corner is judged against the live top the green stands on, and counts.
+    func testABoxDrawnTooTallStillTakesARealCorner() throws {
+        let tooTall = try box(x: 0, z: 0, width: 1.0, depth: 0.6, height: 0.90, id: deskID)
+        var walk = atTheSpot()
+        XCTAssertEqual(walk.markCorner(SIMD3(-0.5, 0.75, -0.3), box: tooTall, topY: 0.75), .marked)
+        XCTAssertEqual(walk.corners.count, 1)
+        // With no live top read, the box's top decides, within 25 cm.
+        XCTAssertEqual(walk.markCorner(SIMD3(0.5, 0.75, -0.3), box: tooTall, topY: nil), .marked, "15 cm under the box's top")
+        XCTAssertEqual(TestWalkConstants.cornerBelowTheTopMeters, 0.25)
     }
 
     func testTheAnswersCanBeChangedUntilTheScreenCloses() {
@@ -321,21 +334,22 @@ final class TestWalkTests: XCTestCase {
 
     // MARK: - Which visit
 
-    func testVisitsCountPerBuildBundleBuildAndRoom() {
+    /// Review 2, m1: counted by the build, the copy (a dev copy or the archive) and the room.
+    func testVisitsCountPerBuildCopyAndRoom() {
         var visits = TestWalkVisits()
-        XCTAssertEqual(visits.next(build: 103, bundleBuild: "1", roomID: roomID), 1)
-        XCTAssertEqual(visits.next(build: 103, bundleBuild: "1", roomID: roomID), 2)
-        XCTAssertEqual(visits.next(build: 103, bundleBuild: "1", roomID: UUID()), 1, "another room starts at 1")
-        XCTAssertEqual(visits.next(build: 104, bundleBuild: "1", roomID: roomID), 1, "a new build starts at 1")
-        XCTAssertEqual(visits.next(build: 103, bundleBuild: "103", roomID: roomID), 1, "the archive of the build starts at 1")
-        XCTAssertEqual(visits.next(build: nil, bundleBuild: nil, roomID: roomID), 1)
+        XCTAssertEqual(visits.next(build: 103, copy: .dev, roomID: roomID), 1)
+        XCTAssertEqual(visits.next(build: 103, copy: .dev, roomID: roomID), 2)
+        XCTAssertEqual(visits.next(build: 103, copy: .dev, roomID: UUID()), 1, "another room starts at 1")
+        XCTAssertEqual(visits.next(build: 104, copy: .dev, roomID: roomID), 1, "a new build starts at 1")
+        XCTAssertEqual(visits.next(build: 103, copy: .release, roomID: roomID), 1, "the archive of the build starts at 1")
+        XCTAssertEqual(visits.next(build: nil, copy: nil, roomID: roomID), 1)
     }
 
     func testVisitsSurviveBeingSavedAndReadBack() throws {
         var visits = TestWalkVisits()
-        _ = visits.next(build: 103, bundleBuild: "1", roomID: roomID)
+        _ = visits.next(build: 103, copy: .dev, roomID: roomID)
         let data = try JSONEncoder().encode(visits)
         var read = try JSONDecoder().decode(TestWalkVisits.self, from: data)
-        XCTAssertEqual(read.next(build: 103, bundleBuild: "1", roomID: roomID), 2)
+        XCTAssertEqual(read.next(build: 103, copy: .dev, roomID: roomID), 2)
     }
 }

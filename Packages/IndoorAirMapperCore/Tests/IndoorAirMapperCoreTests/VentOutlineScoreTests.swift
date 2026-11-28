@@ -69,9 +69,9 @@ final class VentOutlineScoreTests: XCTestCase {
 
     func testADevCopyIsMarkedSoItIsNeverTakenForTheArchiveOfItsBuild() {
         // Review 2, minor 1: task 127's rule. A dev copy says build 1 and takes the newest release notes entry's number.
-        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "103"), .release)
-        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: "1"), .dev)
-        XCTAssertEqual(CO2GuideVisitMeasures.copy(bundleBuild: nil), .dev)
+        // Review 2 of task 131, m1: by the build's configuration, the same rule as the visit line's.
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(isDebugBuild: true), .dev)
+        XCTAssertEqual(CO2GuideVisitMeasures.copy(isDebugBuild: false), .release)
         let line = VentOutlineScore(startedAt: 90).recorderLine(marked: [], build: 102, copy: .dev, ended: .finished)
         XCTAssertTrue(line.hasPrefix("vent score: build=102 copy=dev ended=finished "), line)
     }
