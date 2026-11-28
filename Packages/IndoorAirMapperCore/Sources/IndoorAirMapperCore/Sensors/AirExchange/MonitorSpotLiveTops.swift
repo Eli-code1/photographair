@@ -465,6 +465,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
         /// time (`now` nil) a change lands at once. True when the held planes changed.
         mutating func holdPlanes(_ seen: [LevelPlane], frameAnchors: Set<UUID>, now: TimeInterval?) -> Bool {
             var changed = false
+            let readPlaces = (levels + stale).flatMap(\.whereRead)
             let hold = MonitorSpotLiveTops.planeHoldMeters
             while pendingPlanes.count < planes.count { pendingPlanes.append(nil) }
             func lasted(_ pending: PendingPlane?) -> Bool {
@@ -493,7 +494,9 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 if pending?.plane.map({ $0.edgesMoved(to: plane) <= hold + 1e-5 }) != true {
                     pending = PendingPlane(plane: plane, since: now ?? 0)
                 }
-                if lasted(pending) {
+                // Follow-up N1 (review 4): a plane still growing over the top lands at once, so the cut comes as it
+                // reaches the real end, not 2 s after it settles.
+                if lasted(pending) || Self.growsOnlyOverTheReadings(from: planes[match], to: plane, read: readPlaces) {
                     planes[match] = plane
                     pendingPlanes[match] = nil
                     changed = true
@@ -522,6 +525,25 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
                 changed = true
             }
             return changed
+        }
+
+        /// Follow-up N1 (review 4): `new` only adds area to `held` (it covers it), and no side of it reaches more than
+        /// `planeHoldMeters` past the farthest place the top was read at that way: growth toward or over the readings.
+        /// Moves away from them, past them, and any shrinking keep the hold.
+        static func growsOnlyOverTheReadings(from held: LevelPlane, to new: LevelPlane, read: [SIMD2<Float>]) -> Bool {
+            guard !read.isEmpty, new.covers(held, slackMeters: 1e-3) else { return false }
+            let x = MonitorPlacementTarget.level(held.alongX)
+            let z = SIMD3<Float>(-x.z, 0, x.x)
+            func along(_ axis: SIMD3<Float>, _ point: SIMD3<Float>) -> Float { simd_dot(point - held.center, axis) }
+            let hold = MonitorSpotLiveTops.planeHoldMeters
+            for (axis, half) in [(x, held.width / 2), (z, held.depth / 2)] {
+                let corners = new.corners.map { along(axis, $0) }
+                let places = read.map { along(axis, SIMD3($0.x, held.center.y, $0.y)) }
+                guard let low = corners.min(), let high = corners.max(), let readLow = places.min(), let readHigh = places.max() else { return false }
+                if high > half + 1e-3, high > max(readHigh, half) + hold + 1e-5 { return false }
+                if low < -half - 1e-3, low < min(readLow, -half) - hold - 1e-5 { return false }
+            }
+            return true
         }
 
         /// Review S-new-1 and fourth round m-C: the level read nearest to `place`, but a higher level only when its
