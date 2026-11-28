@@ -82,15 +82,70 @@ public struct VisitScore: Equatable, Sendable {
     /// (`VisitScorer.summaryKeys`). Nil when the visit had no such line.
     public var summary: [String: String]?
 
+    /// Task 134: what the test walk's own line (task 131, `TestWalk.recordLine`) says, written at close next to the
+    /// visit line: the visit number, the step, the two answers, the two marked corners, the larger corner to box
+    /// distance and the build and copy. The line's room id is never read. A corner's box id is kept only to pair the
+    /// same corner across visits and is never printed.
+    public struct TestWalkAnswers: Equatable, Sendable {
+        /// A marked corner, in the scan's frame (the same frame for every visit of a frozen room).
+        public struct Corner: Equatable, Sendable {
+            /// 1 for the first corner tapped (the near left), 2 for the second (the near right).
+            public var index: Int
+            public var x: Double
+            public var y: Double
+            public var z: Double
+            /// The first 8 characters of the box the corner was marked on, only to pair it; never printed.
+            public var box: String?
+
+            public init(index: Int, x: Double, y: Double, z: Double, box: String?) {
+                self.index = index
+                self.x = x
+                self.y = y
+                self.z = z
+                self.box = box
+            }
+        }
+
+        /// Which walk visit of the build to the room this was; nil for `visit=none` or when not logged.
+        public var visit: Int?
+        /// `visit=none`: the walk visit closed before placing opened. Listed, never compared. A missing or odd
+        /// `visit=` is not logged, not closed early (review 1, M2).
+        public var closedEarly = false
+        public var corners: [Corner] = []
+        public var step: String?
+        public var green: TestWalkGreenAnswer?
+        public var sensor: TestWalkSensorAnswer?
+        /// The larger of `cornerToBox1` and `cornerToBox2`: how far a marked corner lies off the scan's box.
+        public var cornerOffTheBoxMeters: Double?
+        public var build: Int?
+        public var copy: String?
+
+        public init() {}
+    }
+
+    public var walk: TestWalkAnswers?
+
     public init() {}
+
+    /// The visit was a test walk: its visit line says `testWalk=on`, or the walk wrote its own line.
+    public var isTestWalk: Bool {
+        summary?["testWalk"] == "on" || walk != nil
+    }
+
+    /// The plan's "Eli said" column, as "Partly Off, Jumpy"; nil when neither question was answered.
+    public var saidText: String? {
+        let parts = [walk?.green?.title, walk?.sensor?.title].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
 
     /// The release build the launch line names (`releaseBuild=103`); never its `build=`, which is the bundle's own
     /// number (1 for a dev copy).
     public var launchReleaseBuild: Int?
 
-    /// The build the summary line names (`build=103`), or else the launch line's release build.
+    /// The build the summary line names (`build=103`), or else the test walk line's, or else the launch line's
+    /// release build.
     public var build: Int? {
-        summaryBuild ?? launchReleaseBuild
+        summaryBuild ?? walk?.build ?? launchReleaseBuild
     }
 
     /// The build the summary line itself names.
@@ -100,7 +155,7 @@ public struct VisitScore: Equatable, Sendable {
 
     /// Which copy of that build the summary line names: "dev" or "release". A visit stays under its build either way.
     public var copy: String? {
-        summary?["copy"]
+        summary?["copy"] ?? walk?.copy
     }
 
     public var lengthSeconds: Double? {
@@ -156,6 +211,8 @@ public enum VisitScorer {
                 // Review 1, C1: the screen writes its summary line after "close" and before the session's endRoom.
                 guard let index = justClosed else { continue }
                 if message.hasPrefix("visit score:") { visits[index].summary = summaryValues(message) }
+                // Task 134: the test walk's line comes right after the visit line, at close.
+                if message.hasPrefix(TestWalkText.linePrefix) { visits[index].walk = walkAnswers(message) }
                 if isEndRoom {
                     if visits[index].roomID == nil { visits[index].roomID = roomID(in: message) }
                     justClosed = nil
@@ -176,8 +233,8 @@ public enum VisitScorer {
     }
 
     /// The keys of the "visit score:" line the scorer keeps (task 127's, plan section 4f). Any other key, and any
-    /// value that doesn't start with a number, is dropped, so nothing but numbers reaches a report card. The one word
-    /// kept is `copy`, and only as "dev" or "release".
+    /// value that doesn't start with a number, is dropped, so nothing but numbers reaches a report card. The only words
+    /// kept are `copy` ("dev" or "release") and `testWalk` ("on"), in `words`.
     public static let summaryKeys: Set<String> = [
         "build", "found", "placingOpen", "spotError", "greenSupport", "overhang", "ghostMoves",
         "arrowsOnFurniture", "arrowsPastWalls", "noWayShown", "light",
@@ -193,6 +250,36 @@ public enum VisitScorer {
     /// The copies a "visit score:" line may name.
     public static let copies: Set<String> = ["dev", "release"]
 
+    /// Task 134: the words a "visit score:" line may carry, each with the only values kept (`copy` and `testWalk`).
+    public static let words: [String: Set<String>] = ["copy": copies, "testWalk": ["on"]]
+
+    /// Task 134, review 1, I2: `corner1=(x,y,z)` with its `box1=`, or nil for `none` or an odd value.
+    static func corner(_ index: Int, in message: String) -> VisitScore.TestWalkAnswers.Corner? {
+        guard let range = message.range(of: " corner\(index)=(") else { return nil }
+        let numbers = message[range.upperBound...].prefix { $0 != ")" }.split(separator: ",").map { Double($0) }
+        guard numbers.count == 3, let x = numbers[0], let y = numbers[1], let z = numbers[2],
+              x.isFinite, y.isFinite, z.isFinite else { return nil }
+        let box = value("box\(index)", in: message).map { $0.prefix { $0.isLetter || $0.isNumber }.prefix(8) }
+        return .init(index: index, x: x, y: y, z: z, box: box.flatMap { $0.count == 8 ? String($0) : nil })
+    }
+
+    /// Task 134: the answers of a "test walk:" line. Its room id is never read; a box id only pairs corners.
+    public static func walkAnswers(_ message: String) -> VisitScore.TestWalkAnswers {
+        var walk = VisitScore.TestWalkAnswers()
+        let visit = value("visit", in: message)
+        walk.closedEarly = visit == "none"
+        walk.visit = visit.flatMap(number).flatMap(whole)
+        walk.corners = (1...TestWalkConstants.cornerCount).compactMap { corner($0, in: message) }
+        walk.step = value("step", in: message).flatMap { step in TestWalk.Step(rawValue: step).map { _ in step } }
+        walk.green = value("green", in: message).flatMap(TestWalkGreenAnswer.init(rawValue:))
+        walk.sensor = value("sensor", in: message).flatMap(TestWalkSensorAnswer.init(rawValue:))
+        let distances = ["cornerToBox1", "cornerToBox2"].compactMap { numberValue($0, in: message) }.filter(\.isFinite)
+        walk.cornerOffTheBoxMeters = distances.max()
+        walk.build = numberValue("build", in: message).flatMap(whole)
+        walk.copy = value("copy", in: message).flatMap { copies.contains($0) ? $0 : nil }
+        return walk
+    }
+
     /// The known keys and their values of a "visit score:" line, split on spaces.
     public static func summaryValues(_ message: String) -> [String: String] {
         var values: [String: String] = [:]
@@ -200,8 +287,8 @@ public enum VisitScorer {
             guard let equals = token.firstIndex(of: "="), equals != token.startIndex else { continue }
             let key = String(token[..<equals])
             let value = String(token[token.index(after: equals)...])
-            if key == "copy" {
-                if copies.contains(value) { values[key] = value }
+            if let allowed = words[key] {
+                if allowed.contains(value) { values[key] = value }
                 continue
             }
             guard summaryKeys.contains(key), number(value) != nil else { continue }
@@ -370,6 +457,8 @@ public enum VisitScorer {
                 score.hiddenBecause = reasons
             } else if message.hasPrefix("visit score:") {
                 score.summary = VisitScorer.summaryValues(message)
+            } else if message.hasPrefix(TestWalkText.linePrefix) {
+                score.walk = VisitScorer.walkAnswers(message)
             }
         }
 
