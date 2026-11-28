@@ -595,6 +595,13 @@ Rows are appended with `POST /query/dho/projects/evirus/photographair/insertRows
 `{"schemaName":"lists","queryName":"<list>","rows":[...]}`. Dates are ISO 8601 text in UTC; positions are meters in the
 frame of the scan.
 
+Task 133: annotations.json may carry `handPlacedInTheScansFrame`, and a position placed on the room model may carry
+`provenance.inTheScansFrame`. A file without the mark, in a room whose scan-alignment.json has `scanFrameOffset`, can hold
+positions placed on the model (`roomModelTap`, or `manualEntry` with a suggestion) in room-geometry.json's numbers, from
+an older build. The app saves the file moved into the scan's frame and marked at the room's first opening, and the
+VentVersions and SamplerVersions rows are built in the scan's frame from any file (`SyncFile.annotationsForRows(alignment:)`),
+so a row never carries the model's numbers and the first opening moves no row.
+
 | List | When a row is appended | Columns |
 |---|---|---|
 | Pictures (key sha256) | one per picture, after its file | sha256, roomID, projectID, deviceID, batchID, kind (scan, answered, photo), filePath, bytes, pose (16 numbers as text, from the sidecar), takenAt, answer ("confirmed supply", "rejected", "addedByHand returnAir") |

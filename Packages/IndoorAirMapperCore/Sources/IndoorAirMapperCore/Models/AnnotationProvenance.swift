@@ -84,6 +84,11 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     /// Task 118 (the flow audit's M2): for a position taken with the camera after a position check, how the frame was
     /// lined up then (`FrameAlignmentRecord`). Nil otherwise, and in files written before it existed.
     public var frameAlignment: FrameAlignmentRecord?
+    /// Task 133: true on a position placed on the room model (`HandPlacedFrame.isPlacedOnTheModel`) that is known to be
+    /// in the scan's frame: moved there once from an older file, or placed in a room with a scan frame offset by a build
+    /// that places on the model moved into the scan's frame. Such a position is never moved again. Nil everywhere else,
+    /// and in every room without an offset.
+    public var inTheScansFrame: Bool? = nil
 
     public init(
         placementMethod: PlacementMethod,

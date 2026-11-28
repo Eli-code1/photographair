@@ -129,10 +129,13 @@ final class HVACCandidateReviewModel {
             let candidates = try await pipeline.loadCandidates(projectID: projectID, roomID: roomID)
             // What the room already resolved, so no candidate there is offered again.
             annotations = try await editor.load()
-            // Without geometry every location reads "Location unknown", which is honest.
-            geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+            // Without geometry every location reads "Location unknown", which is honest. Task 133: the candidates come
+            // from the camera, so the rules judge them against the model in the scan's frame, as the vent search does.
+            geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
+            // The same model for the doors and windows, so the room shown with the candidates is in one frame (their
+            // names go by their order around the room, which the move keeps).
             openings = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: geometry, annotations: annotations)
             scorer = HVACCandidateScorer(answers: await answers.loadModel())
             roomScanCompletedAt = (try? await store.loadRoom(projectID: projectID, roomID: roomID))?.scanCompletedAt

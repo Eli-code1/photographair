@@ -31,8 +31,9 @@ enum CO2ScanEndPlacing {
     /// Whether the room's saved scan and vents give a green spot the sensor fits, worked out away from the main thread
     /// as the placing screen does (`MonitorPlacementZones`, `MonitorPlacementTarget`).
     static func hasGreenSpot(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> Bool {
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
-        let vents = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID))?.hvac ?? []
+        // Task 133: as the placing screen reads it, in the scan's frame where the vents are.
+        let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
+        let vents = (try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID))?.hvac ?? []
         let started = ProcessInfo.processInfo.systemUptime
         // Review 2 of task 132, N1: green only, so no floor search, and the caller's cancel reaches the search.
         let search = Task.detached(priority: .userInitiated) {

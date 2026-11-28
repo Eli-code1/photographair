@@ -97,7 +97,8 @@ public enum HVACAnswerRecording {
         keepingPicture: (@Sendable (HVACAnswerEntry) async -> Void)? = nil
     ) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        // Task 133: in the scan's frame, as the candidate and the list are.
+        let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
         let context = geometry?.spatialContext ?? RoomSpatialContext()
         // Scored as the list scores it: on its surface of the room model.
         let placed = HVACCandidateSelection.select([candidate], geometry: geometry).kept.first ?? candidate
@@ -121,7 +122,8 @@ public enum HVACAnswerRecording {
         keepingPicture: (@Sendable (HVACAnswerEntry) async -> Void)? = nil
     ) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
-        guard let annotations = try? await store.loadAnnotations(projectID: projectID, roomID: roomID),
+        // Task 133: in the scan's frame, as the candidates it is matched with are.
+        guard let annotations = try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID),
               let vent = vent(reference, in: annotations) else { return .ventNotFound }
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
         let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)

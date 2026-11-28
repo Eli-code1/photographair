@@ -315,6 +315,8 @@ final class ExportKeySetTests: ExportServiceTestCase {
                                                                   relaxedPrinciples: [3], offsetFromSuggestedSpot: CodableVector3(x: 0.01, y: 0, z: 0.02))
         sampler.provenance.facing = .suggested
         sampler.provenance.placedAfterRelocalization = true
+        // Task 133: written only in a room with a scan frame offset; filled here so its key is pinned.
+        sampler.provenance.inTheScansFrame = true
         // Task 118 (the flow audit's M2): how the frame was lined up when it was placed, every field filled.
         sampler.provenance.frameAlignment = FrameAlignmentRecord(
             correction: .appliedAndKept, shiftMeters: 0.077, turnDegrees: -0.07, residualMeters: 0.008, evidence: .strong, reason: "keptOnItsOwnEvidence"
@@ -550,7 +552,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "measurements[].pointA.z", "measurements[].pointB", "measurements[].pointB.x", "measurements[].pointB.y",
         "measurements[].pointB.z", "measurements[].provenance", "measurements[].provenance.classificationMethod",
         "measurements[].provenance.detectionMethod", "measurements[].provenance.estimated",
-        "measurements[].provenance.facing", "measurements[].provenance.frameAlignment", "measurements[].provenance.frameAlignment.correction", "measurements[].provenance.frameAlignment.evidence", "measurements[].provenance.frameAlignment.reason", "measurements[].provenance.frameAlignment.residualMeters", "measurements[].provenance.frameAlignment.shiftMeters", "measurements[].provenance.frameAlignment.turnDegrees", "measurements[].provenance.placedAfterRelocalization",
+        "measurements[].provenance.facing", "measurements[].provenance.frameAlignment", "measurements[].provenance.inTheScansFrame", "measurements[].provenance.frameAlignment.correction", "measurements[].provenance.frameAlignment.evidence", "measurements[].provenance.frameAlignment.reason", "measurements[].provenance.frameAlignment.residualMeters", "measurements[].provenance.frameAlignment.shiftMeters", "measurements[].provenance.frameAlignment.turnDegrees", "measurements[].provenance.placedAfterRelocalization",
         "measurements[].provenance.placementMethod", "measurements[].provenance.suggestion",
         "measurements[].provenance.suggestion.guidanceName", "measurements[].provenance.suggestion.guidanceVersion",
         "measurements[].provenance.suggestion.offsetFromSuggestedSpot",
@@ -566,7 +568,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "referencePoints[].position", "referencePoints[].position.x", "referencePoints[].position.y",
         "referencePoints[].position.z", "referencePoints[].provenance",
         "referencePoints[].provenance.classificationMethod", "referencePoints[].provenance.detectionMethod",
-        "referencePoints[].provenance.estimated", "referencePoints[].provenance.facing", "referencePoints[].provenance.frameAlignment", "referencePoints[].provenance.frameAlignment.correction", "referencePoints[].provenance.frameAlignment.evidence", "referencePoints[].provenance.frameAlignment.reason", "referencePoints[].provenance.frameAlignment.residualMeters", "referencePoints[].provenance.frameAlignment.shiftMeters", "referencePoints[].provenance.frameAlignment.turnDegrees",
+        "referencePoints[].provenance.estimated", "referencePoints[].provenance.facing", "referencePoints[].provenance.frameAlignment", "referencePoints[].provenance.inTheScansFrame", "referencePoints[].provenance.frameAlignment.correction", "referencePoints[].provenance.frameAlignment.evidence", "referencePoints[].provenance.frameAlignment.reason", "referencePoints[].provenance.frameAlignment.residualMeters", "referencePoints[].provenance.frameAlignment.shiftMeters", "referencePoints[].provenance.frameAlignment.turnDegrees",
         "referencePoints[].provenance.placedAfterRelocalization", "referencePoints[].provenance.placementMethod",
         "referencePoints[].provenance.suggestion", "referencePoints[].provenance.suggestion.guidanceName",
         "referencePoints[].provenance.suggestion.guidanceVersion",
@@ -584,7 +586,7 @@ final class ExportKeySetTests: ExportServiceTestCase {
         "samplers[].derivedMetrics.provenance", "samplers[].id", "samplers[].notes", "samplers[].position",
         "samplers[].position.x", "samplers[].position.y", "samplers[].position.z", "samplers[].provenance",
         "samplers[].provenance.classificationMethod", "samplers[].provenance.detectionMethod",
-        "samplers[].provenance.estimated", "samplers[].provenance.facing", "samplers[].provenance.frameAlignment", "samplers[].provenance.frameAlignment.correction", "samplers[].provenance.frameAlignment.evidence", "samplers[].provenance.frameAlignment.reason", "samplers[].provenance.frameAlignment.residualMeters", "samplers[].provenance.frameAlignment.shiftMeters", "samplers[].provenance.frameAlignment.turnDegrees",
+        "samplers[].provenance.estimated", "samplers[].provenance.facing", "samplers[].provenance.frameAlignment", "samplers[].provenance.inTheScansFrame", "samplers[].provenance.frameAlignment.correction", "samplers[].provenance.frameAlignment.evidence", "samplers[].provenance.frameAlignment.reason", "samplers[].provenance.frameAlignment.residualMeters", "samplers[].provenance.frameAlignment.shiftMeters", "samplers[].provenance.frameAlignment.turnDegrees",
         "samplers[].provenance.placedAfterRelocalization", "samplers[].provenance.placementMethod",
         "samplers[].provenance.suggestion", "samplers[].provenance.suggestion.guidanceName",
         "samplers[].provenance.suggestion.guidanceVersion", "samplers[].provenance.suggestion.offsetFromSuggestedSpot",

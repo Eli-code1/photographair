@@ -293,7 +293,8 @@ final class AnnotateModel {
     var markedRow: HVACCandidateRow?
     /// Task 66: the floor of the room model, for the likely answer of a vent placed by hand.
     var roomFloorY: Float?
-    /// Task 104: the room model, read once per visit. The camera turns every vent with it as Review in 3D does, and
+    /// Task 104: the room model, read once per visit (task 133: moved into the scan's frame). The camera turns every vent
+    /// with it as Review in 3D does, and
     /// draws it at its saved place (`VentSurfaceSnap.cameraTransform`, review S7), while Review in 3D lays it on the
     /// model's surface (`drawnTransform`).
     @ObservationIgnored private(set) var roomGeometry: RoomGeometry?
@@ -515,7 +516,9 @@ final class AnnotateModel {
         do {
             annotations = try await editor.load()
             roomName = try? await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID).name
-            let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 133: the room model moved into the scan's frame, where the camera and every stored position are
+            // (`CameraRoomModel`). The green, the guide, the live tops and the vent plates all take it from here.
+            let geometry = try? await environment.projectStore.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             // Task 104: the markers are drawn with the room model, as Review in 3D draws them, so read it first.
             roomGeometry = geometry
             markerRevision += 1
@@ -831,7 +834,7 @@ final class AnnotateModel {
         guard mode == .placingCO2Sensor else { return }
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
-        let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+        let geometry = try? await environment.projectStore.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
         roomGeometry = geometry
         markerRevision += 1
         let zones = await Self.makeSensorZones(geometry: geometry, vents: annotations.hvac)

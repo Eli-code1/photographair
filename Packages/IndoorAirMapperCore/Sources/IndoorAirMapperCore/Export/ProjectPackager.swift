@@ -122,9 +122,15 @@ struct ProjectPackager: Sendable {
                 throw ExportError.roomFileUnreadable(roomName: room.name, file: file)
             }
         }
-        annotations = try await read("annotations.json") { try await store.loadAnnotations(projectID: projectID, roomID: room.id) }
+        // Task 133: in the scan's frame, as every reader that puts annotations with the moved model takes them.
+        annotations = try await read("annotations.json") { try await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: room.id) }
         geometry = try await read("room-geometry.json") { try await store.loadGeometry(projectID: projectID, roomID: room.id) }
         airflow = try await read("airflow.json") { try await store.loadAirflow(projectID: projectID, roomID: room.id) }
+        // Task 133: every exported position is in the scan's frame (read above), and the values worked out from
+        // positions and the model (the samplers' distances) use the model moved there. room-geometry.json is exported
+        // as RoomPlan made it.
+        let scanAlignment = await store.loadScanAlignment(projectID: projectID, roomID: room.id)
+        let geometryInTheScanFrame = CameraRoomModel.inTheScanFrame(geometry, alignment: scanAlignment)
 
         // Everything below reads this list, so a picture marked to stay is in no file of the export.
         annotations.photos = try await photosToExport(annotations.photos, room: room, projectID: projectID)
@@ -134,7 +140,7 @@ struct ProjectPackager: Sendable {
         // Task b86a: whether the room was recorded while Send to the lab was off, and what the person chose.
         let offState = await store.roomDirectoryURL(projectID: projectID, roomID: room.id).map { SyncOffChoice.state(roomDirectory: $0) } ?? .notRecordedWhileOff
         try write(try encode(ExportRoomDocument(room, folder: folder, offState: offState), file: "room.json"), to: directory.appendingPathComponent("room.json"))
-        try write(try encode(ExportAnnotationsDocument(room: room, annotations: annotations, geometry: geometry), file: "annotations.json"), to: directory.appendingPathComponent("annotations.json"))
+        try write(try encode(ExportAnnotationsDocument(room: room, annotations: annotations, geometry: geometryInTheScanFrame), file: "annotations.json"), to: directory.appendingPathComponent("annotations.json"))
         try write(Data(CSVExporter.samplersCSV(roomID: folderName, samplers: annotations.samplers, floorY: geometry?.floorY).utf8), to: directory.appendingPathComponent("samplers.csv"))
         try write(Data(CSVExporter.hvacCSV(roomID: folderName, hvac: annotations.hvac).utf8), to: directory.appendingPathComponent("hvac.csv"))
         try write(try encode(ExportAirflowDocument(airflow), file: "airflow.json"), to: directory.appendingPathComponent("airflow.json"))

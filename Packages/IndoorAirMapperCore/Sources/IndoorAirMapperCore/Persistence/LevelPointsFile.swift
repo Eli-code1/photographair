@@ -345,9 +345,10 @@ public enum LevelPointsSaving {
             LevelPointsSaveRule.skipLine(reason, moment: moment, meshAnchorCount: meshAnchorCount, mainThreadMilliseconds: mainMs,
                                          count: count, saved: saved)
         }
-        let scan = await store.loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID)
-            .flatMap { try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: $0) }
-            .flatMap { $0.roomID == roomID ? $0 : nil }
+        let scan = await store.loadScanAlignment(projectID: projectID, roomID: roomID)
+        // Task 133: the one place that keeps the saved model on purpose. `LevelPointsRoom` moves the points (in the
+        // scan's numbers) into the model's with `scanFrameOffset` itself; the model moved into the scan's frame here
+        // would move them twice.
         guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID),
               let room = LevelPointsRoom(geometry: geometry, scan: scan) else {
             return skip(.noFloor)

@@ -73,7 +73,8 @@ extension AnnotateModel {
     /// common size. Nil when the finder offers none or no outline can be built.
     private func offeredOutline(at hit: RaycastHit) async -> VentOutline? {
         guard outlineFinder.offersOutlineWhenNotFound, let normal = hit.normal else { return nil }
-        let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+        // Task 133: the tap is in the scan's frame, so the walls it is turned along are too.
+        let geometry = try? await environment.projectStore.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
         let camera = viewCameraInTheScan?.position ?? hit.position + normal
         return VentOutlineOffer.outline(
             tap: hit.position, normal: normal, cameraPosition: camera, walls: geometry?.surfaces ?? [], seen: pendingHVAC?.seen?.candidate

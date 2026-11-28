@@ -26,6 +26,9 @@ import Observation
     /// Task b85j: the scan and the vents, so the sensor's spot can be checked (`MonitorPlacementCheck`). Observed,
     /// so the advice appears as soon as they're loaded.
     private var roomGeometry: RoomGeometry?
+    /// Task 133: the same scan moved into its own frame (`CameraRoomModel`), where the sensor's place from the camera
+    /// lies, for the check of that place. The size and the floor come from `roomGeometry` as saved.
+    private var roomGeometryInTheScanFrame: RoomGeometry?
     /// Task 111: the spot placed on the Room Scanned screen that waits for the room's next reading
     /// (`CO2SensorSpotFromTheScan.waiting`), nil when there is none.
     private(set) var spotFromTheScan: CO2SensorSpotFromTheScan?
@@ -782,7 +785,7 @@ import Observation
     func placementCheck(of session: CO2Session) -> MonitorPlacementCheck? {
         guard session.placement.isPlaced else { return nil }
         return MonitorPlacementCheck.check(position: session.placement.position, statedHeightMeters: session.placement.heightMeters,
-                                           geometry: roomGeometry, vents: roomVents)
+                                           geometry: roomGeometryInTheScanFrame, vents: roomVents)
     }
 
     /// Review of task 111: a scan or a camera screen of the room closed, so the scan is read again, and with it the spot
@@ -794,7 +797,9 @@ import Observation
     private func refreshRoomVolume() async {
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
         roomGeometry = geometry
-        roomVents = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID))?.hvac ?? []
+        roomGeometryInTheScanFrame = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
+        // Task 133: in the scan's frame, as `roomGeometryInTheScanFrame`, for the sensor's check.
+        roomVents = (try? await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID))?.hvac ?? []
         var volume = geometry?.dimensions?.volumeCubicMeters
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains(CO2ShotSeed.noRoomSizeArgument) { volume = nil }

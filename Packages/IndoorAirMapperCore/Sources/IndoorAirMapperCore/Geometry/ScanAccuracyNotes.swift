@@ -76,7 +76,7 @@ public enum ScanAccuracyNotes {
         \(largestShift) cm higher or lower than the check of the scan found it, the camera view draws the samplers and \
         vents of the room shifted up or down by that difference for the visit; the stored positions \
         and this export are not changed. The result of the check after the scan is in \
-        scan-alignment.json of each room. When the end of a scan measured the room model lying off the scan's own frame, that file keeps how far as scanFrameOffset (a turn about the vertical axis and a shift on the floor plan, from the scan's frame to the room model; positions taken with the camera lie in the scan's frame), and scanFrameMeasured says how that measurement came out. \
+        scan-alignment.json of each room. When the end of a scan measured the room model lying off the scan's own frame, that file keeps how far as scanFrameOffset (a turn about the vertical axis and a shift on the floor plan, from the scan's frame to the room model; positions taken with the camera lie in the scan's frame), and scanFrameMeasured says how that measurement came out. Positions placed by hand in Review in 3D lie in the scan's frame too. \
         Read it before trusting positions relative to the room model:
 
         verdict "aligned": the room model and the positions line up.

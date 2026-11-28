@@ -145,7 +145,9 @@ extension AnnotateModel {
 
     private func lineUp(first: CornerTap, second: CornerTap, samples: [ScanAlignmentSample]) async {
         let store = environment.projectStore
-        guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) else {
+        // Task 133: the corners line the live room up with the model in the scan's frame, the frame the position check
+        // that follows judges and every stored position is in.
+        guard let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID) else {
             refuseCorners(.roomModelUnreadable, line: "corner line up: the room model could not be read")
             return
         }

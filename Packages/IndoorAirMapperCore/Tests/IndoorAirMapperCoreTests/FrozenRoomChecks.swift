@@ -696,51 +696,42 @@ enum FrozenRoomChecks {
         supportShare(rectangles: patch.rectangles, topY: patch.topY, points: points)
     }
 
-    /// Where the measured points and the green are compared. The points are in the scan's own frame (task 129). The app
-    /// draws the green at the room model's numbers as they are (`AnnotateModel` builds it from the stored model), in a
-    /// live world the position check holds on the scan's frame: the check's target, and only that, is the model moved
-    /// by `scanFrameOffset` (`RoomGeometry.inTheFrameOfTheScan`, `ScanAlignmentGate`). So `asDrawn` compares the
-    /// green's numbers unchanged, which is what a person sees, and `movedIntoTheScansFrame` moves the green the way
-    /// the position check moves the model, which is where the scanned box really lies in that frame. The two differ
-    /// only in a room with an offset; a gap between them says the green is drawn off its top by the offset.
-    enum SupportFrame: Equatable { case asDrawn, movedIntoTheScansFrame }
+    /// Where the measured points and the green are compared. The points are in the scan's own frame (task 129), and
+    /// since task 133 so is the green the camera draws: the placing screen reads the room model moved by
+    /// `scanFrameOffset` (`CameraRoomModel`, the same move the position check makes), so `asDrawn` finds the green on
+    /// that model. `atTheModelsNumbers` finds it on the saved model as it is, which is where build 102 and before drew
+    /// it. The two differ only in a room with an offset; a gap between them is what task 133 fixed.
+    enum SupportFrame: Equatable { case asDrawn, atTheModelsNumbers }
 
-    /// The rectangles in `frame`: unchanged as drawn, or carried from the model's frame into the scan's.
-    static func rectangles(_ rectangles: [MonitorPlacementPatch.Rectangle], in frame: SupportFrame,
-                           offset: ScanFrameOffset?) -> [MonitorPlacementPatch.Rectangle] {
-        guard frame == .movedIntoTheScansFrame, let offset else { return rectangles }
-        let scanFromModel = offset.modelFromScan.inverse
-        return rectangles.compactMap { rectangle in
-            guard let transform = try? SpatialTransform(validating: scanFromModel * rectangle.transform.simdMatrix) else { return nil }
-            return MonitorPlacementPatch.Rectangle(transform: transform, width: rectangle.width, depth: rectangle.depth)
-        }
+    /// The model the green is found on in `frame`.
+    static func geometry(_ geometry: RoomGeometry, in frame: SupportFrame, offset: ScanFrameOffset?) -> RoomGeometry {
+        frame == .asDrawn ? geometry.inTheFrameOfTheScan(offset) : geometry
     }
 
     /// The chosen spot's green on measured points, in `frame`; nil without points, a checked room or a spot on a top.
     static func chosenSupportShare(for room: Room, in frame: SupportFrame = .asDrawn) -> Double? {
-        guard room.skipReason == nil, let geometry = room.geometry, let points = room.levelPoints else { return nil }
-        let choice = choice(in: geometry)
+        guard room.skipReason == nil, let saved = room.geometry, let points = room.levelPoints else { return nil }
+        let choice = choice(in: geometry(saved, in: frame, offset: room.scanFrameOffset))
         guard let target = choice.target else { return nil }
         let green = green(of: target, in: choice.spots)
         guard let first = green.first else { return nil }
         let topY = target.patchIndex.map { choice.spots.patches[$0].topY } ?? first.transform.position.y
-        return supportShare(rectangles: rectangles(green, in: frame, offset: room.scanFrameOffset), topY: topY,
-                            points: PointIndex(points, fileGridMeters: room.levelPointsGridMeters))
+        return supportShare(rectangles: green, topY: topY, points: PointIndex(points, fileGridMeters: room.levelPointsGridMeters))
     }
 
     /// C5's line for a room: the chosen green's share, then every other green's.
     static func supportLine(for room: Room) -> String? {
-        guard room.skipReason == nil, let geometry = room.geometry else { return nil }
+        guard room.skipReason == nil, let saved = room.geometry else { return nil }
         guard let points = room.levelPoints else { return room.hasLevelPointsFile ? (room.levelPointsError ?? "level-points.json unreadable") : "no measured points" }
         guard let chosen = chosenSupportShare(for: room) else { return "\(points.count) measured points, no spot on a top" }
-        let choice = choice(in: geometry)
+        let choice = choice(in: geometry(saved, in: .asDrawn, offset: room.scanFrameOffset))
         let index = PointIndex(points, fileGridMeters: room.levelPointsGridMeters)
         let others = choice.spots.patches.indices.filter { $0 != choice.target?.patchIndex }
             .map { String(format: "%.0f%%", supportShare(of: choice.spots.patches[$0], points: index) * 100) }
         var line = String(format: "chosen green %.0f%% on measured points where it is drawn", chosen * 100)
-        if let offset = room.scanFrameOffset, let moved = chosenSupportShare(for: room, in: .movedIntoTheScansFrame) {
-            line += String(format: ", %.0f%% moved by the scan frame offset (turn %.2f degrees, shift %.0f and %.0f cm)",
-                           moved * 100, offset.turnDegrees, offset.shiftXMeters * 100, offset.shiftZMeters * 100)
+        if let offset = room.scanFrameOffset, let unmoved = chosenSupportShare(for: room, in: .atTheModelsNumbers) {
+            line += String(format: ", %.0f%% at the model's own numbers before task 133 (scan frame offset: turn %.2f degrees, shift %.0f and %.0f cm)",
+                           unmoved * 100, offset.turnDegrees, offset.shiftXMeters * 100, offset.shiftZMeters * 100)
         }
         line += String(format: " (%d points, %.1f cm apart%@)", points.count, index.spacingMeters * 100,
                        room.levelPointsGridMeters == nil ? ", measured" : "")

@@ -53,6 +53,11 @@ enum ReviewAirflowStatus: Equatable {
         didSet { if selection != nil { openingsState.selectedSurfaceID = nil } }
     }
     var errorMessage: String?
+    /// Task 133, review 2: how this screen read the room's scan-alignment.json when it opened.
+    private(set) var alignmentReading: ScanAlignmentReading = .missing
+    /// Why nothing can be placed on the model here, nil when it can: a scan-alignment.json that can't be read, so the
+    /// frame of a placement isn't known (`HandPlacedFrameError`). The camera screen says the same for this room.
+    var placingRefusal: String? { alignmentReading == .unreadable ? HandPlacedFrameError.alignmentUnreadable.text : nil }
     /// Task b106: the alert says what failed (`AlertTitles`), never "Something Went Wrong". Every error here is a
     /// change that wasn't saved, except the room that couldn't be loaded.
     var errorTitle = AlertTitles.changeNotSaved
@@ -142,7 +147,14 @@ enum ReviewAirflowStatus: Equatable {
             failure = error
         }
         do {
-            geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 133: the room model moved into the scan's frame (`CameraRoomModel`), where every position the camera
+            // took lies. What is placed or moved here is then in that frame too, as Place Here's is, and the camera's
+            // samplers and vents are drawn on the room where they really are.
+            // Review 2 of task 133, Minor 3: one reading of scan-alignment.json for the screen; when it couldn't be read,
+            // nothing is placed on the model here (`placingRefusal`), whatever a later read says.
+            let reading = try await store.readCameraRoomModel(projectID: projectID, roomID: roomID)
+            geometry = reading.geometry
+            alignmentReading = reading.alignment
             #if DEBUG
             geometry = geometry.map(Self.debugAddingDemoChairs)
             #endif
@@ -569,6 +581,11 @@ enum ReviewAirflowStatus: Equatable {
         var succeeded = true
         do {
             try await edit()
+        } catch let refusal as HandPlacedFrameError {
+            // Task 133, review 2: its own text, once, as the camera screen says it for this room.
+            AppLog.record("review", "edit refused: scan-alignment.json can't be read")
+            errorMessage = refusal.text
+            succeeded = false
         } catch {
             AppLog.persistence.error("Review edit failed: \(error.localizedDescription, privacy: .public)")
             errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."

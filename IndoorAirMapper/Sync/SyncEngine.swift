@@ -1055,7 +1055,8 @@ struct SyncDeviceFacts: Sendable {
             }
         }
         if let source = work.manifest.first(where: { $0.relativePath == "annotations.json" }),
-           let annotations = try? source.annotationsForRows() {
+           // Task 133, review 1: the rows' positions in the scan's frame, as SYNC.md says, also from an older file.
+           let annotations = try? source.annotationsForRows(alignment: work.manifest.lazy.compactMap { $0.scanAlignmentForRows(roomID: work.room.id) }.first) {
             let annotationsHash = source.sourceSHA256
             if record.needsRows(of: .ventVersions, sourceHash: annotationsHash) {
                 let rows = SyncRows.ventRows(annotations, sentAt: now)

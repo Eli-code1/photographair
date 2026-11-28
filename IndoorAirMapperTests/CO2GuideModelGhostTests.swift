@@ -244,4 +244,64 @@ final class CO2GuideModelGhostTests: XCTestCase {
         // Review 3, Minor 1: a tap whose raycast met nothing takes the ray under the ghost.
         XCTAssertEqual(model.placeHereRay(afterTheCrossMet: nil), .downUnderTheGhost(onTheGreen + SIMD3(0, 0.3, 0)))
     }
+
+    // Task 133: a room whose scan measured the model off the scan's own frame by 3 degrees and a shift of 30 cm and
+    // -10 cm. The model is read as the placing screen reads it (`loadGeometryInTheScanFrame`, AnnotateModel.prepare),
+    // so the drawn green, the spot and the white sensor stand on the real desk, where the camera's raycasts land.
+    func testTheGreenAndTheGhostUseTheModelMovedIntoTheScansFrame() async throws {
+        let real = try room()
+        let offset = ScanFrameOffset(turnDegrees: 3, shiftXMeters: 0.30, shiftZMeters: -0.10, turnErrorDegrees: 0.05,
+                                     residualMeters: 0.008, wallSamples: 400)
+        var saved = real
+        saved.surfaces = try real.surfaces.map { surface in
+            var copy = surface
+            copy.transform = try SpatialTransform(validating: offset.modelFromScan * surface.transform.simdMatrix)
+            return copy
+        }
+        saved.objects = try real.objects.map { object in
+            var copy = object
+            copy.transform = try SpatialTransform(validating: offset.modelFromScan * object.transform.simdMatrix)
+            return copy
+        }
+        let store = InMemoryProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "Made up", date: Date(timeIntervalSince1970: 0)))
+        let record = try await store.createRoom(projectID: project.id, name: "Room")
+        try await store.saveGeometry(saved, projectID: project.id, roomID: record.id)
+        var alignment = ScanAlignmentDocument.notChecked(roomID: record.id, at: Date(timeIntervalSince1970: 0), reason: .frameNotHeld)
+        alignment.scanFrameOffset = offset
+        alignment.scanFrameMeasured = .strong
+        try await store.saveArtifact(try JSONCoding.encoder().encode(alignment), kind: .scanAlignment, projectID: project.id, roomID: record.id)
+
+        let desk = try XCTUnwrap(real.objects.first { $0.category == "table" })
+        func onTheRealDesk(_ point: SIMD3<Float>, margin: Float = -0.001) -> Bool {
+            let local = desk.transform.simdMatrix.inverse * SIMD4<Float>(point, 1)
+            return abs(local.x) <= desk.dimensions.x / 2 - margin && abs(local.z) <= desk.dimensions.z / 2 - margin
+        }
+
+        let loaded = try await store.loadGeometryInTheScanFrame(projectID: project.id, roomID: record.id)
+        let geometry = try XCTUnwrap(loaded)
+        let zones = MonitorPlacementZones(geometry: geometry, vents: [])
+        let model = CO2GuideModel(zones: zones, geometry: geometry)
+        let target = try XCTUnwrap(model.target, "the desk has a spot")
+        XCTAssertEqual(target.objectID, desk.id)
+        XCTAssertTrue(onTheRealDesk(target.position, margin: 0.05), "the spot is on the real desk")
+        let green = try XCTUnwrap(zones.spots.best)
+        for point in green.points { XCTAssertTrue(onTheRealDesk(point), "the drawn green at \(point)") }
+        for drawing in zones.spots.drawings {
+            for point in drawing.positions { XCTAssertTrue(onTheRealDesk(point), "the drawn green's mesh at \(point)") }
+        }
+
+        let visit = Visit(model: model, spot: target.position, bed: SIMD3(3.4, floorY + 0.65, 3.0), floor: SIMD3(2.0, floorY, 2.2),
+                          person: SIMD3(target.position.x + 0.9, floorY + 1.3, target.position.z + 0.3))
+        var now: TimeInterval = 100
+        for _ in 0..<15 { look(visit, try hit(visit.floor), now: now); now += step }
+        let ghost = try XCTUnwrap(model.ghost?.position)
+        XCTAssertTrue(onTheRealDesk(ghost, margin: 0.05), "the white sensor stands on the real desk")
+        XCTAssertEqual(model.ghostPlace, .atTheSpot)
+        XCTAssertEqual(model.placeHereRay, .downUnderTheSpot(target.position + SIMD3(0, 0.3, 0)), "Place Here casts down onto the real desk")
+
+        // The bug the move fixes: the saved model's green hangs off the real desk.
+        let off = try XCTUnwrap(MonitorPlacementZones(geometry: saved, vents: []).spots.best)
+        XCTAssertTrue(off.points.contains { !onTheRealDesk($0, margin: -0.05) })
+    }
 }

@@ -45,6 +45,7 @@ Two consequences:
 
 - **Each room has its own coordinate frame.** Positions in one room are not related to positions in another room, also in the same project. There is no coordinate system of the building.
 - **The origin is where the iPad was when the scan of that room started.** It is not a corner of the room and not a fixed point in the real world.
+- **Every position is in the scan's own frame** (task 133), whether it was taken with the camera or placed by hand in Review in 3D: Review in 3D places on the room model moved into that frame. `room-geometry.json` keeps the model as RoomPlan made it, which differs from the scan's frame only when `scan-alignment.json` has `scanFrameOffset` (below). The samplers' distances in `annotations.json` are worked out on the model moved into the scan's frame. Files of earlier builds of a room with an offset could hold hand-placed positions in the model's numbers; the app moves them into the scan's frame when the room is opened, and the export reads them the same way, so an export never mixes the two.
 
 A pose is written as 16 numbers in column-major order: the four columns of the 4x4 matrix one after another, and the last column holds the position x, y, z. It appears in two forms:
 
@@ -763,8 +764,8 @@ and the CO2 sensor's spot: the frame of every position taken with the camera. `r
 model's numbers. The two are the same unless `scan-alignment.json` has `scanFrameOffset`. Then the model lies off the
 scan's frame by it: turn a point of this file by `turnDegrees` about the vertical axis (through the origin), then shift
 it by `shiftXMeters` and `shiftZMeters`, and it is in the numbers of `room-geometry.json`. Heights are the same in both.
-The green CO2 spot is drawn at the model's numbers in the scan's frame, so to ask whether the green lies on the real
-top, compare the raw points with the model's box as it is; the offset is part of the answer.
+Since task 133 the green CO2 spot is drawn on the model moved into the scan's frame, so to ask whether the green lies on
+the real top, move the model's box by the offset first (the other way: from the model's numbers into the scan's frame).
 
 How the points are taken: every face of the mesh that points up within 10 degrees is filled with the middles of the
 2 cm cells of the floor plan (x and z on multiples of 2 cm, plus 1 cm) that lie inside it, at the face's height there;
@@ -825,6 +826,7 @@ Every sampler, vent, measurement, and reference point has a `provenance` with th
 | `trackingQualityAtPlacement` | `normal`, `limited`, `notAvailable`, `unknown` | The quality of AR tracking when the position was taken. |
 | `placedAfterRelocalization` | `true` or missing | `true` when the position was taken in AR on a later visit, in a session that was started from `world-map.arworldmap` after the app found the room again (task 53). The position is in the coordinate frame of the scan like every other. Missing for positions placed after the scan, typed in, or tapped on the room model. |
 | `frameAlignment` | object or missing | Task 118. For a position taken with the camera after a position check: how the frame was lined up then. `correction` is `appliedAndKept` (the walls and the floor were measured and the frame moved onto the scan's frame), `appliedAndTakenBack` (the samples after it disagreed) or `none`; `shiftMeters` and `turnDegrees` are what the check measured (also when nothing was applied), `residualMeters` the median distance of the wall samples from their walls, `evidence` `strong` or `weak`, `reason` the app's own word (`weakEvidence`, `notNeeded`, `cannotTell`, `outsideTheLimits`, `samplesDisagreed`, ...). Missing for positions placed right after the scan, typed in, or tapped on the room model. On a later visit the saved map can land about 10 cm off, and a position check alone only catches more than that. |
+| `inTheScansFrame` | `true` or missing | Task 133. Only in a room whose scan-alignment.json has `scanFrameOffset`, on a position placed on the room model (`roomModelTap`, or `manualEntry` with a `suggestion`): it is in the scan's frame, like every other position. Such a position from an older build was on room-geometry.json's numbers; the app moved it and set this. Missing everywhere else. |
 | `markedDuringScan` | `true` or missing | `true` for a vent whose outline the person tapped during the scan, saved from the group "Marked during the scan" (task 66). Missing otherwise. |
 | `detectedBy` | object or missing | For a vent saved from a candidate (bug hunt 7): `source` (`rectangle` for the rectangle search, `detector` for the vent model), `boxSource` (for the vent model, `rectangle` when its box took a rectangle's corners, `detectorPlane` when it was laid on a plane at its center; missing for the rectangle search) and `candidateID` (the candidate in hvac-candidates.json and the answers), and since task 115 `broughtUpByTaps` (`true` when the vent was saved from a candidate whose outline the person's repeated taps on its spot brought up during a scan, whether it was then kept with a tap or saved later from the list; missing otherwise). Missing for a vent placed by hand and in files written before. `detectionMethod` stays `visionRectangle` for both searches. |
 | `facing` (samplers, optional) | `suggested`, `suggestedThenTurnedByUser`, `setByUser` | Who chose the way the sampler faces. The facing itself is in `transform`: its third column (local +Z) is the front, turned about the vertical axis. When `facing` is present the facing is set, even if the transform has no rotation (it then faces +Z). |
@@ -850,7 +852,7 @@ Both write one `.usdz` file per room and nothing else, and hand the files to the
 |---|---|---|
 | File name | `<ProjectName>-<room-folder>.usdz` | `<ProjectName>-<room-folder>-annotated.usdz` |
 | Example | `Engineering214-room-214.usdz` | `Engineering214-room-214-annotated.usdz` |
-| What it is | `room.usdz` as RoomPlan wrote it, byte for byte. | A file the app draws from `room-geometry.json` and the annotations. |
+| What it is | `room.usdz` as RoomPlan wrote it, byte for byte. | A file the app draws from `room-geometry.json` and the annotations. In a room with `scanFrameOffset` the model is drawn moved into the scan's frame, where the samplers and vents are (task 133). |
 | Which rooms | Rooms that have a `room.usdz`. | Rooms that have a scan or anything placed in them, also without a `room.usdz`. |
 
 The names are made by the same rules as the ZIP name and the room folder name. Rooms that are left out are named on the screen. When no room has anything to export, the app says so and offers nothing to share.

@@ -35,6 +35,7 @@ saved on the iPad, and, if you agree, sent to the research lab.
 
 - With sending off, the iPad holds the only copy. **Export** on the project screen makes a ZIP you can save or send.
 - Deleting the app deletes its rooms.
+- Stay on the newest build. Don't install an earlier build from the TestFlight app, since an older build can put things placed in Review in 3D in the wrong spot.
 
 ## Moving from the old app to the new one
 

@@ -347,12 +347,20 @@ extension HVACDetectionPipeline {
         // Task 40: during a new scan the room model is saved only when the scan ends, after the
         // detection started. Until it exists the rules are looked for again at every save, so the
         // file sets aside what the list sets aside.
-        if memory[room.roomID]?.rules == nil,
-           let rules = HVACCandidateRoomRules(geometry: try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)) {
+        // Task 133: in the scan's frame, as the candidates are. Rules built before the end of the scan wrote
+        // scan-alignment.json (the model is saved first) are built again once it is there.
+        if let kept = memory[room.roomID],
+           CameraRoomModel.readsAgain(hasKept: kept.rules != nil, keptWithTheAlignment: kept.rulesHaveTheAlignment),
+           let reading = try? await store.readCameraRoomModel(projectID: room.projectID, roomID: room.roomID),
+           let rules = HVACCandidateRoomRules(geometry: reading.geometry) {
             memory[room.roomID]?.rules = rules
+            memory[room.roomID]?.rulesHaveTheAlignment = reading.alignmentWasRead
+            if reading.alignmentWasRead, kept.rules != nil {
+                AppLog.record("hvac", "vent search room rules read again with the scan's alignment room=\(room.roomID.uuidString)")
+            }
         }
         // Task 65: vents placed by hand count too; the annotations say where every saved vent is.
-        refreshVentCenters(of: room, from: try? await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID))
+        refreshVentCenters(of: room, from: try? await store.loadAnnotationsInTheScanFrame(projectID: room.projectID, roomID: room.roomID))
         // Read again after the writes: the list may have changed meanwhile.
         let current = memory[room.roomID] ?? roomMemory
         // Task 36: candidates the rules set aside, and those the tracker lets go (stale, capped),

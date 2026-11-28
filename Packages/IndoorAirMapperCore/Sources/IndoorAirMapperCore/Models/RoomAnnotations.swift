@@ -13,6 +13,10 @@ public struct RoomAnnotations: Codable, Equatable, Sendable {
     public var rejectedHVACCandidates: [RejectedHVACCandidate]
     /// Task 30: names and hinge flips of doors and windows. Nil in rooms saved before, and when none is set.
     public var openings: [OpeningAnnotation]?
+    /// Task 133: true once the positions placed by hand (Review in 3D, a typed position: `HandPlacedFrame`) are known
+    /// to be in the scan's frame, as the camera's are. Written only in a room whose scan measured an offset
+    /// (`scanFrameOffset`); nil everywhere else, where the two frames are one, so those files are as before.
+    public var handPlacedInTheScansFrame: Bool? = nil
 
     /// `RoomAnnotations(roomID:)` gives empty annotations at the current schema version.
     public init(
