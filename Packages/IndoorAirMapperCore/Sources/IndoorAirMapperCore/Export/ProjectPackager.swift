@@ -122,14 +122,14 @@ struct ProjectPackager: Sendable {
                 throw ExportError.roomFileUnreadable(roomName: room.name, file: file)
             }
         }
-        annotations = try await read("annotations.json") { try await store.loadAnnotations(projectID: projectID, roomID: room.id) }
+        // Task 133: in the scan's frame, as every reader that puts annotations with the moved model takes them.
+        annotations = try await read("annotations.json") { try await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: room.id) }
         geometry = try await read("room-geometry.json") { try await store.loadGeometry(projectID: projectID, roomID: room.id) }
         airflow = try await read("airflow.json") { try await store.loadAirflow(projectID: projectID, roomID: room.id) }
-        // Task 133: every exported position is in the scan's frame (a file from before with hand-placed positions on the
-        // model's numbers is read as the app saves it from now on), and the values worked out from positions and the
-        // model (the samplers' distances) use the model moved there. room-geometry.json is exported as RoomPlan made it.
+        // Task 133: every exported position is in the scan's frame (read above), and the values worked out from
+        // positions and the model (the samplers' distances) use the model moved there. room-geometry.json is exported
+        // as RoomPlan made it.
         let scanAlignment = await store.loadScanAlignment(projectID: projectID, roomID: room.id)
-        annotations = HandPlacedFrame.inTheScansFrame(annotations, offset: scanAlignment?.scanFrameOffset)
         let geometryInTheScanFrame = CameraRoomModel.inTheScanFrame(geometry, alignment: scanAlignment)
 
         // Everything below reads this list, so a picture marked to stay is in no file of the export.

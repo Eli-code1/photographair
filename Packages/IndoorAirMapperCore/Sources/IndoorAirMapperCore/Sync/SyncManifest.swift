@@ -141,6 +141,21 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
         return try SchemaMigration.decode(RoomAnnotations.self, from: data, file: relativePath)
     }
 
+    /// Task 133, review 1: the snapshot with its positions in the scan's frame, as every row says they are: a file of a
+    /// room with a scan frame offset that the app hasn't opened since it was written by an older build holds positions
+    /// placed on the model in the model's numbers (`HandPlacedFrame`). `alignment` is the room's scan-alignment.json
+    /// from this run (`scanAlignmentForRows(roomID:)`).
+    public func annotationsForRows(alignment: ScanAlignmentDocument?) throws -> RoomAnnotations {
+        HandPlacedFrame.inTheScansFrame(try annotationsForRows(), offset: alignment?.scanFrameOffset)
+    }
+
+    /// Task 133, review 1: the room's scan-alignment.json from the bytes this run sends, nil when this is another file,
+    /// it can't be read, or it names another room.
+    public func scanAlignmentForRows(roomID: UUID) -> ScanAlignmentDocument? {
+        guard relativePath == RoomArtifact.scanAlignment.fileName else { return nil }
+        return CameraRoomModel.alignment(from: uploadData ?? (try? checkedSourceData()), roomID: roomID)
+    }
+
     public var stillApprovedForUpload: Bool {
         guard let approval = pictureApproval else { return true }
         guard let book = SyncPeopleBook.loadIfReadable(fromDirectory: approval.directory) else { return false }

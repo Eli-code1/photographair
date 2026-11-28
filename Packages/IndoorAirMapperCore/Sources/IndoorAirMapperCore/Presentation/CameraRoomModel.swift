@@ -28,10 +28,31 @@ public enum CameraRoomModel {
 }
 
 public extension ProjectStoring {
-    /// The room's `scan-alignment.json` (`CameraRoomModel.alignment(from:roomID:)`). The one reader of the file: the
-    /// position check, the camera screens, Review in 3D, the level points and the export all read it here.
+    /// The room's `scan-alignment.json`. The one reader of the file: the position check, the camera screens, Review in
+    /// 3D, the editor, the level points, the export and the lab sync's rows all read it here (the sync from the bytes
+    /// it sends, `CameraRoomModel.alignment(from:roomID:)`).
+    func readScanAlignment(projectID: UUID, roomID: UUID) async -> ScanAlignmentReading {
+        if let data = await loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID) {
+            guard let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data) else { return .unreadable }
+            // Another room's file is no file of this room, as the position check has always taken it.
+            return document.roomID == roomID ? .read(document) : .missing
+        }
+        // The bytes didn't come although the file is there: it can't be read now.
+        return await artifactURL(.scanAlignment, projectID: projectID, roomID: roomID) == nil ? .missing : .unreadable
+    }
+
+    /// The document, nil when the file is missing or can't be read.
     func loadScanAlignment(projectID: UUID, roomID: UUID) async -> ScanAlignmentDocument? {
-        CameraRoomModel.alignment(from: await loadArtifact(.scanAlignment, projectID: projectID, roomID: roomID), roomID: roomID)
+        await readScanAlignment(projectID: projectID, roomID: roomID).document
+    }
+
+    /// Task 133, review 1: annotations.json as every reader that puts it with the moved model takes it, in the scan's
+    /// frame (`HandPlacedFrame`, in memory; the editor saves it so at the room's first opening). The same as
+    /// `loadAnnotations` in a room without an offset, and when scan-alignment.json can't be read, where the model isn't
+    /// moved either.
+    func loadAnnotationsInTheScanFrame(projectID: UUID, roomID: UUID) async throws -> RoomAnnotations {
+        let annotations = try await loadAnnotations(projectID: projectID, roomID: roomID)
+        return HandPlacedFrame.inTheScansFrame(annotations, offset: await loadScanAlignment(projectID: projectID, roomID: roomID)?.scanFrameOffset)
     }
 
     /// Task 133: the room model for a camera screen, read once when the screen opens (`CameraRoomModel`). Throws as
@@ -48,6 +69,19 @@ public extension ProjectStoring {
         }
         let alignment = await loadScanAlignment(projectID: projectID, roomID: roomID)
         return CameraRoomModelReading(geometry: CameraRoomModel.inTheScanFrame(saved, alignment: alignment), alignmentWasRead: alignment != nil)
+    }
+}
+
+/// How the room's scan-alignment.json was read. A file that is there but can't be read is told from a missing one, so
+/// nothing is moved on a failed read and nothing placed on the model is saved unmarked (`AnnotationEditor`).
+public enum ScanAlignmentReading: Equatable, Sendable {
+    case missing
+    case read(ScanAlignmentDocument)
+    case unreadable
+
+    public var document: ScanAlignmentDocument? {
+        if case .read(let document) = self { return document }
+        return nil
     }
 }
 

@@ -258,7 +258,12 @@ public enum ScanRules {
         at date: Date
     ) -> ScanAlignmentDocument {
         guard result.verdict != .insufficientData else { return previous }
-        return ScanAlignmentDocument(roomID: previous.roomID, checkedAt: date, result: result)
+        var checked = ScanAlignmentDocument(roomID: previous.roomID, checkedAt: date, result: result)
+        // Task 133, review 1: the scan's own measurement of its frame is kept. Every stored position relates to the room
+        // model through it, so losing it would put them all off by the offset on every screen.
+        checked.scanFrameOffset = previous.scanFrameOffset
+        checked.scanFrameMeasured = previous.scanFrameMeasured
+        return checked
     }
 
     // MARK: - Placing after a scan

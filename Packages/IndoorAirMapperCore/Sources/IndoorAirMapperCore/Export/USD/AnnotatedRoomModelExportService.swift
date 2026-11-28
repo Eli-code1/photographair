@@ -27,6 +27,14 @@ public struct AnnotatedRoomModelExportService: RoomModelExporting {
         self.now = now
     }
 
+    /// Task 133: what the file draws for a room, in the scan's frame: the annotations as every reader that puts them with
+    /// the moved model takes them, and the model moved there. The saved files are only read.
+    static func contents(store: any ProjectStoring, projectID: UUID, roomID: UUID) async throws -> (RoomAnnotations, RoomGeometry?) {
+        let annotations = try await store.loadAnnotationsInTheScanFrame(projectID: projectID, roomID: roomID)
+        let geometry = try await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
+        return (annotations, geometry)
+    }
+
     public func exportModels(projectID: UUID) async throws -> RoomModelExportResult {
         let store = self.store
         let appVersion = self.appVersion
@@ -40,10 +48,9 @@ public struct AnnotatedRoomModelExportService: RoomModelExporting {
             do {
                 // Task 133: the samplers and vents are in the scan's frame, so the model is drawn there too, and a file
                 // from before with hand-placed positions on the model's numbers is read as it is saved from now on.
-                let alignment = await store.loadScanAlignment(projectID: projectID, roomID: room.id)
-                annotations = HandPlacedFrame.inTheScansFrame(try await store.loadAnnotations(projectID: projectID, roomID: room.id),
-                                                              offset: alignment?.scanFrameOffset)
-                geometry = CameraRoomModel.inTheScanFrame(try await store.loadGeometry(projectID: projectID, roomID: room.id), alignment: alignment)
+                let contents = try await Self.contents(store: store, projectID: projectID, roomID: room.id)
+                annotations = contents.0
+                geometry = contents.1
                 // A store without a log (a test double) has no states of its own to add.
                 log = try await OpeningStateLogStorage.logStore(for: store)?.loadOpeningStateLog(projectID: projectID, roomID: room.id) ?? OpeningStateLog(roomID: room.id)
             } catch {

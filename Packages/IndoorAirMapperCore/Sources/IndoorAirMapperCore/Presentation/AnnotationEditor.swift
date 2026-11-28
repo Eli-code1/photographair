@@ -27,6 +27,19 @@ public actor AnnotationEditor {
     /// Task 133: the file as it was last read, before `HandPlacedFrame` moved anything, so `load` can tell whether to
     /// save it in the scan's frame.
     private var lastReadFromTheFile: RoomAnnotations?
+    /// Task 133, review 1: where the positions placed on the model stand after the last read.
+    private var handPlacedFrame: HandPlacedFrameState = .noOffset
+
+    enum HandPlacedFrameState: Equatable {
+        /// No offset in the room (or no scan-alignment.json): the two frames are one; nothing is moved or marked.
+        case noOffset
+        /// A room with an offset whose file is in the scan's frame now: what is placed on the model is marked on save.
+        case inTheScansFrame
+        /// scan-alignment.json is there but can't be read, or a position couldn't be carried: nothing is moved, and a
+        /// save that adds or moves a position placed on the model is refused, so nothing is stored unmarked in a frame
+        /// nobody knows.
+        case unsure
+    }
     /// Task 53: true while the AR session of the room was started from the map saved with its
     /// scan. Positions placed in AR then say so in their provenance (`markedForTheVisit`).
     public private(set) var placesAfterRelocalization = false
@@ -67,14 +80,16 @@ public actor AnnotationEditor {
     public func load() async throws -> RoomAnnotations {
         try await withExclusiveAccess {
             let annotations = try await performLoad()
-            // Task 133: a file whose hand-placed positions were on the saved model's numbers, in a room with a scan
-            // frame offset, is saved once in the scan's frame (`HandPlacedFrame`).
-            if let read = lastReadFromTheFile, HandPlacedFrame.movedAPosition(from: read, to: annotations) {
+            // Task 133: the first opening of a room with a scan frame offset saves the file in the scan's frame and
+            // marked (`HandPlacedFrame`), and (review 1, I2) clears a saved estimate of the air movement in the same
+            // step: it was worked out on the model's own numbers.
+            if handPlacedFrame == .inTheScansFrame, let read = lastReadFromTheFile, read.handPlacedInTheScansFrame != true,
+               !read.samplers.isEmpty || !read.hvac.isEmpty {
                 do {
-                    try await persist(annotations)
-                    AppLog.persistence.info("Hand placed positions moved into the scan's frame, room \(self.roomID.uuidString, privacy: .public)")
+                    try await persist(annotations, clearingTheAirflowEstimate: true)
+                    AppLog.record("annotate", "hand placed positions in the scan's frame saved and marked room=\(roomID.uuidString) moved=\(HandPlacedFrame.changesWhatWasPlacedOnTheModel(from: read, to: annotations)) airflowEstimateCleared=true")
                 } catch {
-                    AppLog.persistence.error("Hand placed positions not saved in the scan's frame, room \(self.roomID.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                    AppLog.record("annotate", "hand placed positions in the scan's frame not saved room=\(roomID.uuidString): \(error.localizedDescription)")
                 }
             }
             // Task b85: a vent saved outside the room model is moved into it when the room is opened.
@@ -102,17 +117,47 @@ public actor AnnotationEditor {
     private func performLoad() async throws -> RoomAnnotations {
         let read = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
         lastReadFromTheFile = read
-        // Task 133: every edit starts from the file with its hand-placed positions in the scan's frame, so whatever is
-        // saved next is marked and in one frame (`HandPlacedFrame`). Unchanged in a room without an offset.
-        let offset = read.handPlacedInTheScansFrame == true ? nil : await store.loadScanAlignment(projectID: projectID, roomID: roomID)?.scanFrameOffset
-        let annotations = HandPlacedFrame.inTheScansFrame(read, offset: offset)
+        // Task 133: every edit starts from the file with its positions placed on the model in the scan's frame, so
+        // whatever is saved next is in one frame and marked (`HandPlacedFrame`). Unchanged in a room without an offset.
+        var annotations = read
+        switch await store.readScanAlignment(projectID: projectID, roomID: roomID) {
+        case .missing:
+            handPlacedFrame = .noOffset
+        case .unreadable:
+            handPlacedFrame = .unsure
+            AppLog.record("annotate", "scan-alignment.json can't be read room=\(roomID.uuidString): positions placed on the model are not moved, and new ones not saved")
+        case .read(let document):
+            switch HandPlacedFrame.moving(read, offset: document.scanFrameOffset) {
+            case .unchanged:
+                handPlacedFrame = document.scanFrameOffset == nil ? .noOffset : .inTheScansFrame
+            case .inTheScansFrame(let moved, _):
+                annotations = moved
+                handPlacedFrame = .inTheScansFrame
+            case .couldNotMove(let id):
+                handPlacedFrame = .unsure
+                AppLog.record("annotate", "hand placed positions not moved into the scan's frame room=\(roomID.uuidString): the position of \(id.uuidString) can't be carried, so the file stays unmarked")
+            }
+        }
         loaded = annotations
         return annotations
     }
 
     /// Saves to the store and only then updates the in-memory snapshot, so a throwing save
     /// leaves `current` at the last state that was actually written to disk.
-    func persist(_ annotations: RoomAnnotations) async throws {
+    func persist(_ annotations: RoomAnnotations, clearingTheAirflowEstimate: Bool = false) async throws {
+        var annotations = annotations
+        // Task 133, review 1: in a room with an offset, what was placed on the (moved) model since is marked; when the
+        // frame isn't known, a position placed on the model isn't saved.
+        switch handPlacedFrame {
+        case .noOffset:
+            break
+        case .inTheScansFrame:
+            annotations = HandPlacedFrame.markingNewPlacements(annotations)
+        case .unsure:
+            if HandPlacedFrame.changesWhatWasPlacedOnTheModel(from: lastReadFromTheFile, to: annotations) {
+                throw PersistenceError.invalidData(reason: "the room's scan alignment can't be read now, so a spot placed on the room model can't be saved")
+            }
+        }
         // Audit TEST-9: what the disk can't save (a size or a measured value that isn't a number) is refused here, on
         // every store, with a reason, before anything is written. The disk store would throw only at the write.
         do {
@@ -125,7 +170,7 @@ public actor AnnotationEditor {
         loaded = annotations
         // Audit PLACE-6: a saved estimate of the air movement no longer matches changed vents or doors. Review in 3D
         // works a new one out after its own edits.
-        if let before, AirflowEstimateExpiry.changesAirflow(from: before, to: annotations) {
+        if clearingTheAirflowEstimate || before.map({ AirflowEstimateExpiry.changesAirflow(from: $0, to: annotations) }) == true {
             await AirflowEstimateExpiry.clear(store: store, projectID: projectID, roomID: roomID)
         }
     }
