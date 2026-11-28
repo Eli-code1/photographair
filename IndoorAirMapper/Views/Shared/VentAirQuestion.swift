@@ -18,8 +18,15 @@ struct VentAirQuestion: View {
     var isWorking = false
     var onAnswer: ((VentAirAnswer) -> Void)?
     @State private var showsMoreTypes = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: VentAirAnswer.asked.count)
+    /// Task 141: at the accessibility text sizes the three tiles stand one under the other, picture beside the
+    /// words, so no word is cut in a narrow column.
+    private var stacksTheTiles: Bool { typeSize.isAccessibilitySize }
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: stacksTheTiles ? 1 : VentAirAnswer.asked.count)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -86,12 +93,17 @@ struct VentAirQuestion: View {
             choice.choose(answer)
             onAnswer?(answer)
         } label: {
-            VStack(spacing: 8) {
+            let layout = stacksTheTiles ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 8))
+            layout {
                 VentAirPicture(answer: answer, isChosen: isChosen)
                     .frame(height: 64)
+                    // Its own width beside the words, so the arrows never run into them.
+                    .fixedSize(horizontal: stacksTheTiles, vertical: false)
                 Text(VentAirQuestionText.title(answer))
                     .font(.headline)
-                    .multilineTextAlignment(.center)
+                    .multilineTextAlignment(stacksTheTiles ? .leading : .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: stacksTheTiles ? .infinity : nil, alignment: .leading)
                     .foregroundStyle(isChosen ? Color.white : Color.primary)
             }
             .frame(maxWidth: .infinity, minHeight: 116)

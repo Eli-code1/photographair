@@ -25,6 +25,9 @@ struct CameraGestureHost: UIViewRepresentable {
     var onTurn: (@MainActor (CGFloat) -> Void)?
     var onTurnEnd: (@MainActor () -> Void)?
     var onTurnCancel: (@MainActor () -> Void)?
+    /// Task 141: what VoiceOver and Switch Control offer in place of the gestures (`CameraAccessibility.reviewActionNames`).
+    var accessibilityActionNames: [String] = []
+    var onAccessibilityAction: (@MainActor (String) -> Void)?
 
     func makeUIView(context: Context) -> CameraGestureView {
         CameraGestureView()
@@ -44,7 +47,23 @@ struct CameraGestureHost: UIViewRepresentable {
         view.onTurn = onTurn
         view.onTurnEnd = onTurnEnd
         view.onTurnCancel = onTurnCancel
-        view.accessibilityValue = cameraDescription
+        // Task 141: the camera's numbers are for UI tests only (they read the view's value); VoiceOver never hears them.
+        view.accessibilityValue = AppBuild.isDebug && !UIAccessibility.isVoiceOverRunning ? cameraDescription : nil
+        view.onAccessibilityAction = onAccessibilityAction
+        // Review 1 of task 141, m7: built again only when the names change, not at every orbit step, so a rotor open on
+        // the view keeps its place.
+        if view.accessibilityActionNames != accessibilityActionNames {
+            view.accessibilityActionNames = accessibilityActionNames
+            view.accessibilityCustomActions = accessibilityActionNames.map { name in
+                UIAccessibilityCustomAction(name: name) { [weak view] _ in
+                    MainActor.assumeIsolated {
+                        guard let perform = view?.onAccessibilityAction else { return false }
+                        perform(name)
+                        return true
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -53,6 +72,9 @@ struct CameraGestureHost: UIViewRepresentable {
 /// cancels itself the moment a second finger lands, so a staggered two-finger touch hands over to
 /// pan and pinch instead of blocking them.
 final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
+    /// Task 141: the accessibility actions' names and what runs them (`CameraGestureHost`).
+    var accessibilityActionNames: [String] = []
+    var onAccessibilityAction: (@MainActor (String) -> Void)?
     var onOrbit: (@MainActor (CGPoint) -> Void)?
     var onPan: (@MainActor (CGPoint) -> Void)?
     var onPinch: (@MainActor (CGFloat) -> Void)?

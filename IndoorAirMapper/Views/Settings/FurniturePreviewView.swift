@@ -39,6 +39,15 @@ struct FurniturePreviewView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .gesture(DragGesture().onChanged { value in yaw = -.pi / 6 + Float(value.translation.width) * 0.01 })
                 .accessibilityElement()
+                .accessibilityLabel("Furniture Preview")
+                // Task 141: the drag that turns the furniture, as steps.
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: yaw += .pi / 8
+                    case .decrement: yaw -= .pi / 8
+                    @unknown default: break
+                    }
+                }
                 .accessibilityIdentifier("furniturePreview.stage")
         }
         .padding()

@@ -227,6 +227,11 @@ struct AnnotateSelectionPanel: View {
     }
 
     private func title(of selected: AnnotateModel.Selected) -> String {
+        Self.title(of: selected)
+    }
+
+    /// Also the name the camera's accessibility actions select a marker by (task 141).
+    static func title(of selected: AnnotateModel.Selected) -> String {
         switch selected {
         case .sampler(let sampler): return "Sampler \(sampler.samplerID)"
         case .hvac(let hvac): return "\(ReviewInspectorFormatter.title(for: hvac.type)) vent"

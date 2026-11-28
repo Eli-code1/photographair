@@ -9,11 +9,15 @@ struct PanelHeader: View {
     var titleIdentifier: String?
     let closeIdentifier: String
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack {
+        // Task 141: at the largest text sizes the close button goes under the title, so the title keeps the panel's
+        // width and no name is cut in two ("Sam-pler AE-10 4").
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+        layout {
             titleText
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
             Button(closeTitle, action: action)
                 .textCase(nil)
                 .accessibilityIdentifier(closeIdentifier)

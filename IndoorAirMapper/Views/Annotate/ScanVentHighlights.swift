@@ -54,6 +54,9 @@ final class ScanVentHighlights {
     @ObservationIgnored private var pictureSearch: Task<Void, Never>?
     @ObservationIgnored private var tapWaitingForSearch: (tap: ScanTap, camera: ViewCamera)?
     @ObservationIgnored private var lastReportedTapTime: TimeInterval?
+    /// Review 1 of task 141, I2: until when a vent that comes up answers the camera's Look for a Vent at the Center, so
+    /// VoiceOver moves to it.
+    @ObservationIgnored private var lookedAtTheCenterUntil: TimeInterval = 0
     /// Task 130: the numbers of this capture's outlines, written to the flight recorder as one line when it ends.
     @ObservationIgnored private var score: VentOutlineScore?
     /// Task 130, review 1: the build the recorder's line names, as the visit score line of task 127 does: the
@@ -246,6 +249,19 @@ final class ScanVentHighlights {
         }
     }
 
+    /// Review 1 of task 141, I2: the camera's accessibility action, Look for a Vent at the Center: the same taps where no
+    /// outline is, on the middle of the view, as many as bring a vent up, so the same rule and the same picture search
+    /// run with the same recorder lines. A vent that comes up is where VoiceOver goes next; with nothing there the
+    /// screen stays as it is and says nothing, as for a finger.
+    func lookAtTheCenter() {
+        let taps = CameraAccessibility.centerTaps(origin: SIMD2(Float(layerOrigin.x), Float(layerOrigin.y)),
+                                                  size: SIMD2(Float(viewportSize.width), Float(viewportSize.height)))
+        guard !taps.isEmpty, task != nil else { return }
+        AppLog.record("hvac", "accessibility: look for a vent at the center")
+        lookedAtTheCenterUntil = ProcessInfo.processInfo.systemUptime + ScanTapBringUpConstants.withinSeconds + 2
+        for tap in taps { tapOffOutline(atGlobal: CGPoint(x: CGFloat(tap.x), y: CGFloat(tap.y))) }
+    }
+
     /// Task 115: the hidden candidates (with why the others are left out, task 136) and those of them the camera shows now.
     private func hiddenOptions(camera: ViewCamera) -> (explained: HVACHiddenCandidatePool.Explained, options: [ScanTapOption]) {
         let outlinedIDs = Set(highlights.map(\.candidateID))
@@ -263,6 +279,10 @@ final class ScanVentHighlights {
         pipeline.bringUpByTaps(candidate.id, roomID: roomID())
         AppLog.record("hvac", ScanTapBringUpRule.recorderLine(candidate, taps: taps, foundByPictureSearch: foundByPictureSearch))
         refresh()
+        if now < lookedAtTheCenterUntil {
+            lookedAtTheCenterUntil = 0
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
     }
 
     /// Task 136: one search at a time; a tap that comes meanwhile is searched next (the newest one only).

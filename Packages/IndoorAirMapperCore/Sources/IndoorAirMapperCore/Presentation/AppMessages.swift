@@ -197,6 +197,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateTurnOnLights, annotateFindItsPlaceAgain, co2PlacingHoldOverTheSpot
     // Task 131: a dev copy's test walk: its step line, Mark Corner and the two questions; its switch and rows in Diagnostics.
     case annotateTestWalk, settingsTestWalk
+    // Task 141: what VoiceOver and Switch Control offer on the camera and Review in 3D: the label and the actions.
+    case cameraAccessibility
 
     public var kind: MessageKind {
         switch self {
@@ -264,6 +266,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         // Task 131: a step to take and two questions, plain lines; the switch and its facts in Diagnostics.
         case .annotateTestWalk, .settingsTestWalk:
+            return .information
+        // Task 141: names of actions, read by VoiceOver.
+        case .cameraAccessibility:
             return .information
         // Review m5: placing waits until the person does it, as with the line it replaces.
         case .annotateFindItsPlaceAgain:
@@ -438,6 +443,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .annotateTurnOnLights, .annotateFindItsPlaceAgain, .co2PlacingHoldOverTheSpot:
             return .annotationScreen
+        case .cameraAccessibility: return .annotationScreen
         case .annotateTestWalk:
             return .annotationScreen
         case .settingsTestWalk:
@@ -675,6 +681,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateFindItsPlaceAgain: return [PositionSensingAdvice.placeLostOnCamera]
         case .co2PlacingHoldOverTheSpot: return [CO2PlacingHint.holdOverTheSpot]
         case .annotateTestWalk: return TestWalkText.screenTexts
+        case .cameraAccessibility: return CameraAccessibilityText.all
         case .settingsTestWalk: return TestWalkText.settingsTexts
         case .annotateCornersCheckFailed: return [CornerLineUpTexts.checkFailed]
 

@@ -713,11 +713,15 @@ private struct RoomMetadataFields: View {
             LabeledContent(RoomScreenText.nameLabel) {
                 TextField(RoomScreenText.nameLabel, text: $values.name, prompt: Text(""))
                     .multilineTextAlignment(.trailing)
+                    // Task 141: the empty prompt left an empty field without a name for VoiceOver.
+                    .accessibilityLabel(RoomScreenText.nameLabel)
                     .accessibilityIdentifier("room.nameField")
             }
             LabeledContent(RoomScreenText.numberLabel) {
                 TextField(RoomScreenText.numberLabel, text: $values.roomNumber, prompt: Text(""))
                     .multilineTextAlignment(.trailing)
+                    // Task 141: the empty prompt left an empty field without a name for VoiceOver.
+                    .accessibilityLabel(RoomScreenText.numberLabel)
                     .accessibilityIdentifier("room.roomNumberField")
             }
             // Task b109: saved on its own when a scan starts, so it's shown, never edited. Task 90: the row shows
@@ -739,13 +743,16 @@ private struct RoomMetadataFields: View {
         } header: {
             Text(RoomScreenText.roomHeader)
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if issues.contains(.nameRequired) {
-                    Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
-                }
-                if location == nil, offersTurnOnLocation {
-                    Text(TurnOnLocationText.line)
-                        .accessibilityIdentifier("room.turnOnLocationLine")
+            // Task 141: no footer at all when it has nothing to say: an empty one was a nameless element for VoiceOver.
+            if issues.contains(.nameRequired) || (location == nil && offersTurnOnLocation) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if issues.contains(.nameRequired) {
+                        Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
+                    }
+                    if location == nil, offersTurnOnLocation {
+                        Text(TurnOnLocationText.line)
+                            .accessibilityIdentifier("room.turnOnLocationLine")
+                    }
                 }
             }
         }

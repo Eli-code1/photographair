@@ -23,12 +23,16 @@ enum ScanOverlayHarness {
     static let sureID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000058") ?? UUID()
     static let likelyID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000059") ?? UUID()
     static let hiddenID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000115") ?? UUID()
+    static var hiddenAtCenter: Bool { ProcessInfo.processInfo.arguments.contains("-scanOverlayHiddenAtCenter") }
 
     /// Task 115: the hidden candidate, from 62 to 78 percent across and 10 to 18 percent down, so a test taps its
     /// middle at (0.70, 0.14) in any orientation.
     static func hidden(in size: CGSize) -> VentHighlight {
         let w = Float(size.width), h = Float(size.height)
-        let corners = [SIMD2(w * 0.62, h * 0.10), SIMD2(w * 0.78, h * 0.10), SIMD2(w * 0.78, h * 0.18), SIMD2(w * 0.62, h * 0.18)]
+        // Task 141, review 1, I2: with `-scanOverlayHiddenAtCenter`, in the middle of the view, where the camera's Look for
+        // a Vent at the Center taps.
+        let (x0, x1, y0, y1): (Float, Float, Float, Float) = hiddenAtCenter ? (0.42, 0.58, 0.46, 0.54) : (0.62, 0.78, 0.10, 0.18)
+        let corners = [SIMD2(w * x0, h * y0), SIMD2(w * x1, h * y0), SIMD2(w * x1, h * y1), SIMD2(w * x0, h * y1)]
         return VentHighlight(candidateID: hiddenID, screenCorners: corners, center: corners.reduce(SIMD2(0, 0), +) / 4, isMarked: false, style: .likely, opacity: 1)
     }
 
@@ -125,6 +129,15 @@ private struct ScanOverlayHarnessView: View {
                     }
                 }
                 VStack(spacing: 2) {
+                // Task 141, review 1, I2: the camera's Look for a Vent at the Center, as `ScanVentHighlights.lookAtTheCenter`
+                // runs it: the package's taps on the middle of the view, through the same tap rule.
+                Button("Look at the Center") {
+                    for tap in CameraAccessibility.centerTaps(origin: .zero, size: SIMD2(Float(geometry.size.width), Float(geometry.size.height))) {
+                        tappedOffOutline(at: CGPoint(x: CGFloat(tap.x), y: CGFloat(tap.y)), hidden: hidden, shown: shown)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("harness.lookAtTheCenter")
                 Text("chooser=\(chooser == nil ? "closed" : "open") answers=\(answers.values.map(\.rawValue).sorted().joined(separator: "|"))")
                     .font(.caption.monospaced())
                     .padding(6)
