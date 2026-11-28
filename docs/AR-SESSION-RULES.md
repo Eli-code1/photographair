@@ -285,6 +285,16 @@ Not taken: the image on a plane in the scene (not in its place) and a new camera
 too). The black after the iPad has slept was not made in a test; the way is the same.
 Debug builds can switch the own picture off with `-ownPictureWay none`.
 
+Task 137 (the owner, build 103: the CO2 sensor's camera screen was black for about three seconds
+as it opened): a small system spinner, no text, sits in the middle of the camera picture while it
+is still black (`CameraPictureLoading` in the package, `CameraLoadingSpinner` in the app). It shows
+0.3 s after the opening until RealityKit's picture reads at or above 0.02 or the own picture draws
+a new frame, and comes back when RealityKit's picture reads black again or the own picture reads
+black while frames don't arrive. While it may show, the view is read every 0.2 s for it alone (the
+watch's ticks and lines don't change). It takes no taps, and it hides while the screen's own
+preparing or saving spinner shows. The recording gets "camera loading spinner shown" and "gone"
+with the seconds since the opening.
+
 ## The language model while the camera of a room runs (task 61)
 
 Found on the owner's iPad Pro 12.9 (iPadOS 26.4.2), builds 46 to 55: each time a vent confirm
