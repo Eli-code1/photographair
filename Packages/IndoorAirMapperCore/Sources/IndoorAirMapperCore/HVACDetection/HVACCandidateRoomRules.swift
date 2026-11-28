@@ -115,6 +115,7 @@ public struct HVACCandidateRoomRules: Sendable {
         heights = VentRoomHeights(lowestFloorY: floorY, highestCeilingY: ceilingY, floors: geometry.surfaces.filter { $0.kind == .floor },
                                   plan: plan, parts: levels)
         roomSide = Self.roomSide(of: walls)
+        outline = AirflowWallOutline(walls: walls)
     }
 
     /// Task 142: the middle of the walls' feet, each weighted by its length: the room's side of a door in an outline
@@ -139,15 +140,19 @@ public struct HVACCandidateRoomRules: Sendable {
     /// outline that doesn't close, beyond a door, a window or an opening (`isBeyondAnOpening`).
     private func isOutsideTheWalls(_ center: SIMD3<Float>) -> Bool {
         let flat = SIMD2(center.x, center.z)
-        if plan.isClosed {
-            return plan.isClearlyOutside(flat) && plan.distance(flat) > HVACDetectionConstants.roomSurfaceDistanceMeters
-        }
-        return isBeyondAnOpening(center)
+        guard plan.segments.count >= 3, plan.distance(flat) > HVACDetectionConstants.roomSurfaceDistanceMeters else { return false }
+        if plan.isClosed { return plan.isClearlyOutside(flat) }
+        return outline.isOpenlyOutside(center) && isBeyondAnOpening(center)
     }
 
-    /// Task 142: with an outline of walls that doesn't close, inside and outside can't be told by the walls, but a door,
-    /// a window or an opening still says it: a spot within its width seen straight on, and beyond its plane on the side
-    /// away from the room by more than `roomSurfaceDistanceMeters`, is seen through it.
+    /// Task 142: the walls seen from above, to tell a spot the walls don't surround (`AirflowWallOutline.isOpenlyOutside`:
+    /// half the rays from it meet no wall) in an outline that doesn't close.
+    private let outline: AirflowWallOutline
+
+    /// Task 142: with an outline of walls that doesn't close, the count of crossings can't tell inside from outside (a
+    /// partition makes it even inside a scan of several spaces, as the frozen test rooms showed; a measurement, nothing
+    /// tuned), but a spot the walls don't surround, within the width of a door, a window or an opening seen straight on,
+    /// and beyond its plane on the side away from the room by more than `roomSurfaceDistanceMeters`, is seen through it.
     private func isBeyondAnOpening(_ center: SIMD3<Float>) -> Bool {
         guard let roomSide else { return false }
         let margin = HVACDetectionConstants.roomSurfaceDistanceMeters
