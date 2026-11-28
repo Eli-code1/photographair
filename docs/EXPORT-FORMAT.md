@@ -748,13 +748,14 @@ reconstruction from the LiDAR), not from RoomPlan's boxes, so a reader can check
 real top is. The app itself doesn't read the file.
 
 ```
-{"version":1,"savedAt":"2026-11-28T15:04:05Z","points":[[1.235,-0.45,2.1],[1.255,-0.45,2.1]]}
+{"version":1,"savedAt":"2026-11-28T15:04:05Z","gridMeters":0.02,"points":[[1.235,-0.45,2.1],[1.255,-0.45,2.1]]}
 ```
 
 | Key | Meaning |
 |---|---|
 | `version` | `1`. |
 | `savedAt` | When the points were saved. |
+| `gridMeters` | The grid the points were taken on: `0.02`, or the coarser one (`0.03` to `0.1`) of a room with more tops than the file holds at 2 cm. When even 10 cm held too many, only every second (third, ...) point is kept, so the points then lie farther apart than this. Missing in files written before it was added; treat it as optional. |
 | `points` | `[x, y, z]` in meters to the millimeter, `y` up, in the scan's frame (below). |
 
 **Which numbers.** The points are in the scan's frame, as they were measured, like the positions in `annotations.json`
@@ -775,8 +776,8 @@ in the hall) and more than 0.5 m from them are left out; a desk between two part
 model's, so the offset above is used for that test only. A cell keeps one point per surface: two points of
 one cell less than 2 cm apart in height count as one, while a shelf over a desk keeps both. A room with more than
 25,000 points at 2 cm is filled at 3 cm instead (then 4, 5, 6, 8 or 10 cm), and past 10 cm only every second (third,
-and so on) point is kept, so a file never holds more than 25,000 points and stays under 600 kB; the spacing of the
-points shows which grid was used. A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
+and so on) point is kept, so a file never holds more than 25,000 points and stays under 600 kB; `gridMeters` says which
+grid was used. A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
 400 kB.
 
 When: right after the scan is saved, and again when the camera screen of the scan closes, if the iPad's place in the
