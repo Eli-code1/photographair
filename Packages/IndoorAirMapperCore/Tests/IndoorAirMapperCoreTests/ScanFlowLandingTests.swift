@@ -30,7 +30,8 @@ final class ScanFlowLandingTests: XCTestCase {
     }
 
     /// The room screen swaps the room it shows for the one the scan landed on, in place, so Back still leads to the
-    /// project. Only the last room screen of the path is swapped; nothing changes when the scan stayed on its room.
+    /// project. Only the last room screen of the path is swapped; nothing changes when the scan stayed on its room or the
+    /// path has no screen of it (the project screen opens the room a scan went into by itself).
     func testThePathSwapsTheRoomScreenInPlace() {
         let project = UUID()
         let path: [ScanFlowLanding.Step] = [.project(project), .room(project, old)]
@@ -38,7 +39,6 @@ final class ScanFlowLandingTests: XCTestCase {
         XCTAssertEqual(ScanFlowLanding.path(path, landingOn: old, from: old), path)
         let deeper: [ScanFlowLanding.Step] = [.project(project), .room(project, old), .other]
         XCTAssertEqual(ScanFlowLanding.path(deeper, landingOn: new, from: old), [.project(project), .room(project, new), .other])
-        XCTAssertEqual(ScanFlowLanding.path([.project(project)], landingOn: new, from: old), [.project(project), .room(project, new)],
-                       "a scan opened from the project screen opens the room it went into")
+        XCTAssertEqual(ScanFlowLanding.path([.project(project)], landingOn: new, from: old), [.project(project)], "no screen of the room")
     }
 }
