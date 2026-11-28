@@ -141,6 +141,12 @@ public enum CO2ScanEndOffer {
         targets.contains { !$0.isMarkedSpot }
     }
 
+    /// Review 2 of task 132, N1: the same, worked out from the room without its floor search, which only a room with no
+    /// tops needs and which never gives green.
+    public static func hasGreenSpot(geometry: RoomGeometry?, vents: [HVACAnnotation]) -> Bool {
+        hasGreenSpot(MonitorPlacementTarget.targets(of: MonitorPlacementSpots.find(geometry: geometry, vents: vents, searchesTheFloor: false)))
+    }
+
     /// Review of task 111 (the late button): the green takes a moment to work out after the Room Scanned screen shows,
     /// so the button's place is held from the start whenever everything but the green allows it. Nothing below it moves
     /// when it appears (a tap aimed at Later stays on Later), and the place stays, empty, when the room has no green.

@@ -332,7 +332,8 @@ the best spot, set the sensor there, then tap Place Here (or choose Not Placed).
 What the camera shows while placing:
 
 - A flat green patch lies on each part of a table, desk, nightstand, dresser or other level furniture top (the same
-  kinds of furniture as principle 9) where every rule passes. The patch with the most room is a little stronger.
+  kinds of furniture as principle 9) where every rule passes. The first patch (task 132: the largest, or of about the largest size the one whose spot has
+  the most room for error) is a little stronger.
 - Task 108 (build 98, the owner: "the green box was way above the table"): the green lies on the real top the iPad
   measures, not on the scan's furniture box. RoomPlan's boxes are rough (in the owner's bathroom the vanity's box top
   was 9 cm under the real counter). The scan still says which parts of a top pass; the height comes from live readings
@@ -411,7 +412,8 @@ What the camera shows while placing:
   bedroom the zones covered nearly the whole room).
 - When no top passes anywhere, one spot is still marked green, a square of 20 cm: the point on a top from 0.5 to
   1.25 m (or, with no such tops, on the floor) that breaks the fewest rules, then the one farthest from what it breaks. Over it the aim
-  says "Best spot in this room".
+  says "Best spot in this room". Task 132: the point is the middle of its square, and a floor spot is only where the
+  sensor fits and the guide's free floor is within reach, with the most room from walls and furniture up to 30 cm.
 - The aim marker in the middle shows a check mark over the drawn green (VoiceOver hears "Good spot"), and nothing
   over a place that passes off the green, such as a sink's basin (task 104 review), or what to change
   ("A bit farther from the bed", "Put it on a table or shelf", "A little lower"). Nothing on screen says how a spot
@@ -556,6 +558,35 @@ themselves are tested on made-up rooms (`FrozenRoomCheckRulesTests`).
 | C3. Box error | Every box moved 5 cm along each of six directions (with no turn and with a 2 degree turn either way) and turned 2 degrees alone: 20 ways, then the same 20 for the chosen top alone (RoomPlan's error is one per box). The spot choice runs again on the moved boxes, and the green drawn on the boxes as scanned is laid over the moved top | Reports a change of top, a sensor at the spot hanging off the moved top, and a move that leaves less than 95 percent of the green over the moved top |
 | C4. The same answer as last build | Writes each room's spot (its top and place), the route's length from where the scan began and its mean from all C1 starts, the chosen green's area, all green and the number of patches to a new file in the results folder (`frozen-room-checks-<time>.json`, to the millisecond and never replaced, by folder name), and lists what changed since the newest earlier file. The first run makes the baseline. A run that checks no room writes nothing and fails. A line never names a folder: a room gone from the folder is "a room no longer in the folder", and a checked room that lost its spot says "checked, no spot this time" | Reports: a change is fine when a task asked for it, and the controller reads the list |
 | C5. The box against measured points | When a room folder has `level-points.json` (task 129: `{"version":1,"savedAt":"...","points":[[x,y,z],...]}`, in the scan's world numbers, points of level surfaces 0.3 to 1.6 m up), the share of each green, in its own 5 cm cells, that has a measured point within 3 cm of its height (each cell looks half a step of the points' grid wider on each side: `gridMeters` in the file, else measured from the points). The points are in the scan's own frame. The app draws the green at the room model's numbers as they are, in a live world the position check holds on the scan's frame, so C5 judges the green there. When scan-alignment.json has a `scanFrameOffset`, it also gives the share with the green moved by that offset, as the position check moves the model. A gap between the two says the green is drawn off its top by the offset. Without the file it says "no measured points" | Fails when the chosen green has less than 80 percent, as the plan says, and on a file it can't read whole (not the agreed JSON, another version, a point that isn't three numbers); other greens are reported |
+
+### Task 132: spots with room for error
+
+The owner, build 102: "It looked like the green thing was way. way off the table". Task 128's offline checks showed
+that a bad visit (a 2 degree turn left uncorrected, about 15 cm at a spot 3 m from where the room was checked) puts the
+green partly off its top when the spot sits near a top's edge or on a narrow top. The rules are in
+`MonitorPlacementRoom`; every number is about the sensor, people and the iPad's position error, not tuned to any room.
+
+| What | Before | Task 132 |
+|---|---|---|
+| The spot on a green (the pin, the guide's end, the ring) | the point with the most room to the green's own edge, which on a green cut by a rule (a metre from a bed) is the green's middle, near the top's end | of the points where the whole sensor fits on the green (and so passes every check), the one with the most room to the top's real edges, counted up to 30 cm (`topRoomCapMeters`): the top's edge (or its wall, when the box reaches through it), a sink or stove set into it, a thing standing on it (`MonitorPlacementPatch.topOutline`); then the most room on the green. On a plain green both are its middle |
+| Which green comes first | the largest | still area first: of the greens left, those at least half as large as the largest (`closeAreaShare`); of those, the one whose spot keeps the most room after a 2 degree turn (`badVisitTurnRadians`) about the worse of the room's middle and where the scan began, so more room to its edges and nearer both, where a turn moves it least; within 1 cm of that, the larger (`MonitorPlacementRoom.order`). Another Spot follows the same order, and the first is drawn a little stronger |
+| The marked spot (no green in the room) | moved 5 cm in from the top's edge, with its square kept inside that line, so the point sat on its own square's edge | placed in its square as a floor spot is chosen (review 2): of the old point, the point 10 cm in from the top's real edges (its sides, a sink, a thing on it) and the square's middle, the fewest rules broken, then 10 cm of room, then the farthest from what it breaks, then up to 30 cm of room; so a point that passes every rule is never moved onto a rule's wrong side, and extra room never costs distance from a bed. Each candidate is judged where it would go, and what it breaks is judged there |
+| A spot on the floor (no tops at all): where | any floor point not under furniture, so in one room the gap behind a wall hung sink, 1 and 2 cm from two walls | only where the whole sensor fits 5 cm clear of every wall and piece of furniture standing on the floor (a hung sink too) |
+| A spot on the floor: reached | | near the free floor the guide's route reaches (`SensorSpotGuide.freeFloor`, filled once per room from its doors; the main part is the region with the most doors, then the most floor; with no door, the largest free floor inside the walls), within arm's reach (0.7 m) with no wall between, so never a pocket behind cabinets. The guide confirms the pick, at most 10 times; when it confirms none, the fill's best point is the spot and the placing screen's recorder says so |
+| A spot on the floor: room to stand | | the floor the route reaches must hold a circle 40 cm across (`standingRoomMeters`), a person's stance, clear of walls and furniture, its middle on the scanned floor (measured with half a cell to spare, and to walls and furniture only, since a scan draws the floor a few cm short or past the walls). A scan's 20 cm strip of floor gets no floor spot; a 50 cm hall or a toilet room with 45 cm in front of the toilet does |
+| A spot on the floor: order | | the fewest rules broken, then room from walls and floor furniture counted up to 10 cm (the sensor and a hand, and room for the arrows), then the farthest from what it breaks (a sensor in a sleeper's breath reads the person, not the room), then room counted up to 30 cm, so it doesn't walk into the room's path |
+| A spot on the floor: none | | with no such point the room has no spot, and the guide says it can't find a best spot. A room with a floor and no walls gets no floor spot (the guide needs walls), so the aim's "Best spot in this room" isn't shown there |
+| A toilet (review 3) | not a seat for the sensor | a seat, as a chair or a sofa, for where the sensor goes: the advice, the aim ("A bit farther from the toilet") and the spot choice, since a person sits there. Review 4: not for the fresh air estimate or the export: `monitorNearPeople` and `nearestSeatOrBedMeters` still count sofas, chairs and beds only, as docs/EXPORT-FORMAT.md says. The sampler guidance's seats are unchanged |
+| The marked spot among tops (review 4) | the candidate breaking the fewest rules, then the least shortfall | compared as the floor is: the fewest rules broken, then 10 cm of room to the top's real edges, then the farthest from what it breaks, then up to 30 cm, so a spot squeezed between a sink and the counter's edge loses to one with room |
+
+The room's middle is the middle of its walls' feet, each wall counted by its length. Review 1 of task 132 took the turn
+about the worse of that and the scan's start, since "Position accuracy" measures from where the scan began and a later
+visit's correction doesn't always run. Review 2: the Room Scanned screen asks only whether there is green, so it skips
+the floor search (`searchesTheFloor`), and both screens pass their cancel to the search, which stops between tops and
+between tries. The arrows replay (`GuideRouteReplay`) counts starts outside the walls apart: from
+there, with no door to start from, a straight line toward the spot is the guide working, not a fault. The patch itself (the green) is as it
+was. Nothing of the green's glow, the sensor, Place Here or the route changed. Task 128's C2 above says the spot is chosen by
+area; since task 132 that is area first, then the room a spot keeps after the turn.
 
 ## Changes
 

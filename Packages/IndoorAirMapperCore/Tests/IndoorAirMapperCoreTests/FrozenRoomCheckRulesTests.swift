@@ -143,9 +143,10 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
 
     /// Review 1, M2: a table turned 30 degrees with a television standing on its right end, so the spot lies off the
     /// table's middle. Worked out by hand in the table's own frame: the green runs from 5 cm in at the left end (x -0.55)
-    /// to the television (x 0.2), and 5 cm in from the long sides (z -0.25 to 0.25); its middle, the spot, is at x
-    /// -0.175, z 0. From there it is 25 cm to the green's edge (across) and 30 cm to the top's edge (across), however the
-    /// table is turned.
+    /// to the television (x 0.2), and 5 cm in from the long sides (z -0.25 to 0.25). Task 132: the spot is the point
+    /// with the most room to the table's real edges (its end, the television, its long sides): 30 cm across, from x
+    /// -0.3 to -0.1, and the middle of those, x -0.2, z 0 (before task 132, the green's middle, x -0.175). From there it
+    /// is 25 cm to the green's edge (across) and 30 cm to the top's edge (across), however the table is turned.
     func testTheBudgetOfATurnedTableIsMeasuredInTheTablesOwnFrame() throws {
         let turn: Float = .pi / 6
         let middle = SIMD3<Float>(1.5, floorY + 0.375, 1.5)
@@ -161,7 +162,7 @@ final class FrozenRoomCheckRulesTests: XCTestCase {
         let target = try XCTUnwrap(choice.target)
         XCTAssertEqual(target.objectID, table.id)
         let local = table.transform.simdMatrix.inverse * SIMD4<Float>(target.position, 1)
-        XCTAssertEqual(local.x, -0.175, accuracy: 0.011, "off the table's middle")
+        XCTAssertEqual(local.x, -0.2, accuracy: 0.011, "off the table's middle")
         XCTAssertEqual(local.z, 0, accuracy: 0.011)
         let budget = try XCTUnwrap(FrozenRoomChecks.budget(of: target, in: choice.spots, geometry: geometry))
         XCTAssertEqual(budget.topRoomMeters, 0.30, accuracy: 0.006)
