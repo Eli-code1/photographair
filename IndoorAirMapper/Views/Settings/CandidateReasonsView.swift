@@ -38,7 +38,8 @@ struct CandidateReasonsView: View {
             let store = environment.projectStore
             guard let candidates = try? await environment.hvacPipeline.loadCandidates(projectID: projectID, roomID: roomID) else { return }
             let annotations = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID)) ?? RoomAnnotations(roomID: roomID)
-            let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+            // Task 133: as the candidate list reads it.
+            let geometry = try? await store.loadGeometryInTheScanFrame(projectID: projectID, roomID: roomID)
             let list = HVACCandidateListBuilder.build(
                 candidates: candidates, context: geometry?.spatialContext ?? RoomSpatialContext(), annotations: annotations, geometry: geometry
             )

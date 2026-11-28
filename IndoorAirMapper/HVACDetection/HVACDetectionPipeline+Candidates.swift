@@ -348,7 +348,8 @@ extension HVACDetectionPipeline {
         // detection started. Until it exists the rules are looked for again at every save, so the
         // file sets aside what the list sets aside.
         if memory[room.roomID]?.rules == nil,
-           let rules = HVACCandidateRoomRules(geometry: try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)) {
+           // Task 133: in the scan's frame, as the candidates are.
+           let rules = HVACCandidateRoomRules(geometry: try? await store.loadGeometryInTheScanFrame(projectID: room.projectID, roomID: room.roomID)) {
             memory[room.roomID]?.rules = rules
         }
         // Task 65: vents placed by hand count too; the annotations say where every saved vent is.

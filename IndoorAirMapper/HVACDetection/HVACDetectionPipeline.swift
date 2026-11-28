@@ -336,7 +336,8 @@ final class HVACDetectionPipeline {
         // Task 33: only rejections of this scan are compared. After a rescan with a new
         // coordinate frame the old positions mean other places in the room.
         let scanCompletedAt = (try? await store.loadRoom(projectID: room.projectID, roomID: room.roomID))?.scanCompletedAt
-        let geometry = try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+        // Task 133: the candidates come from the camera, in the scan's frame, so the room rules use the model moved there.
+        let geometry = try? await store.loadGeometryInTheScanFrame(projectID: room.projectID, roomID: room.roomID)
         guard generation == runGeneration else { return false }
         // Task 58: what the X dismissed during the scan stays dismissed when annotation resumes.
         let dismissed = saved?.dismissedDuringScan ?? []

@@ -127,7 +127,8 @@ struct ScanAlignmentGate {
         // Task 118 (the alignment audit's M4): the check and its corrections line up with the frame the stored positions
         // were taken in: the room model moved into the scan's own frame, when the end of the scan measured that the two
         // disagree (`ScanFrameOffset`).
-        let geometry = savedModel.inTheFrameOfTheScan(document?.scanFrameOffset)
+        // Task 133: the same rule the camera screens use (`CameraRoomModel`), so the offset is applied in one place.
+        let geometry = CameraRoomModel.inTheScanFrame(savedModel, alignment: document) ?? savedModel
         // Review M2 and S4 of task 118: only a room whose scan frame was measured keeps strong corrections on their own
         // evidence and corrects in every check; a room scanned before keeps build 100's rule.
         let scanFrameIsKnown = document?.scanFrameIsKnown ?? false
