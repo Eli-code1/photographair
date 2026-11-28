@@ -61,6 +61,68 @@ final class SyncLogsTests: XCTestCase {
         XCTAssertEqual(LogSendRecord.load(fromDirectory: directory.appendingPathComponent("none")), LogSendRecord())
     }
 
+    // Task 139 (store recheck, pass 02): a log was marked sent before its AppLogs row went, so a row the lab refused (or
+    // a run that stopped right there) was never tried again. The row is owed in the record until it goes.
+
+    private func owed(_ path: String, sentAt: TimeInterval = 0) -> LogSendRecord.OwedRow {
+        LogSendRecord.OwedRow(file: "flight-A.log", filePath: path, startedAt: SyncTestFixtures.day, bytes: 10, warnings: 2, appBuild: "104",
+                              sentAt: Date(timeIntervalSince1970: sentAt))
+    }
+
+    func testARowIsOwedUntilItWent() {
+        var record = LogSendRecord()
+        XCTAssertTrue(record.rowsOwed.isEmpty)
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        XCTAssertEqual(record.rowsOwed.map(\.filePath), ["devices/D/logs/flight-A.log"], "one row per piece")
+        record.owe(owed("devices/D/logs/flight-B.0-65536.log", sentAt: 5))
+        XCTAssertEqual(record.rowsOwed.count, 2)
+        record.rowWent(forPath: "devices/D/logs/flight-A.log")
+        XCTAssertEqual(record.rowsOwed.map(\.filePath), ["devices/D/logs/flight-B.0-65536.log"])
+    }
+
+    func testTheOwedRowIsTheRowThatWouldHaveGone() {
+        let row = owed("devices/D/logs/flight-A.log").row(deviceID: "D")
+        XCTAssertEqual(row, SyncRows.appLogRow(deviceID: "D", file: "flight-A.log", filePath: "devices/D/logs/flight-A.log", startedAt: SyncTestFixtures.day,
+                                               bytes: 10, warnings: 2, appBuild: "104", sentAt: Date(timeIntervalSince1970: 0)))
+    }
+
+    /// The flight recorder removes old files; a row owed for one still goes, since the lab holds the file.
+    func testAnOwedRowOutlivesItsFile() {
+        var record = LogSendRecord()
+        record.recordSent(SyncLogSend(file: logFile("flight-A.log", bytes: 10, live: false), start: 0, end: 10, labKeyPath: "devices/D/logs/flight-A.log"))
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        record.keepOnly(names: [])
+        XCTAssertTrue(record.files.isEmpty)
+        XCTAssertEqual(record.rowsOwed.count, 1)
+    }
+
+    /// A row the lab refuses again and again stops being tried, so one bad row never keeps every run refused.
+    func testARowRefusedFiveTimesIsLetGo() {
+        var record = LogSendRecord()
+        record.owe(owed("p"))
+        for _ in 1..<LogSendRecord.refusalsBeforeLettingGo { record.rowRefused(forPath: "p") }
+        XCTAssertEqual(record.rowsOwed.count, 1)
+        record.rowRefused(forPath: "p")
+        XCTAssertTrue(record.rowsOwed.isEmpty)
+        XCTAssertEqual(LogSendRecord.refusalsBeforeLettingGo, 5)
+    }
+
+    func testOwedRowsAreKeptOnDiskAndAnOlderRecordStillReads() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("logs-owed")
+        var record = LogSendRecord()
+        record.owe(owed("devices/D/logs/flight-A.log"))
+        record.rowRefused(forPath: "devices/D/logs/flight-A.log")
+        try record.save(toDirectory: directory)
+        XCTAssertEqual(LogSendRecord.load(fromDirectory: directory), record)
+        // A record written before task 139 has no owed rows.
+        let older = #"{"files":{"flight-A.log":{"sentBytes":10,"closedSent":true}}}"#
+        try Data(older.utf8).write(to: directory.appendingPathComponent(LogSendRecord.fileName))
+        let read = LogSendRecord.load(fromDirectory: directory)
+        XCTAssertEqual(read.files["flight-A.log"]?.closedSent, true)
+        XCTAssertTrue(read.rowsOwed.isEmpty)
+    }
+
     func testTheFilesOfBothFolders() throws {
         let flight = try SyncTestFixtures.temporaryDirectory("flight")
         let selftest = try SyncTestFixtures.temporaryDirectory("selftest")

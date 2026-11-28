@@ -57,6 +57,41 @@ final class DatasetFramesTests: ExportServiceTestCase {
         XCTAssertEqual(try JSONCoding.decoder().decode(DatasetFrameSidecar.self, from: unverifiedData), unverified)
     }
 
+    /// Task 139 (store recheck, pass 17): a picture still being written when Scan Again starts had a number the new scan
+    /// read from the folder as free, so the two scans wrote the same file. A number once handed out is never handed out
+    /// again for the room, whether or not its file is on disk yet.
+    func testANumberHandedOutBeforeItsFileIsWrittenIsNotHandedOutAgain() throws {
+        let roomDirectory = root.appendingPathComponent("room-numbers", isDirectory: true)
+        let numbers = DatasetFrameNumbers()
+        XCTAssertEqual(numbers.next(inRoomDirectory: roomDirectory), 1, "an empty room starts at 1")
+        // The first scan's picture 1 is not on disk yet when the next scan starts: the next scan goes on at 2.
+        XCTAssertEqual(numbers.next(inRoomDirectory: roomDirectory), 2)
+        let sidecar = DatasetFrameSidecar(
+            secondsSinceScanStart: 0, savedAt: Date(timeIntervalSince1970: 0), scanStartedAt: Date(timeIntervalSince1970: 0),
+            cameraTransform: nil, intrinsics: nil, imageWidth: 4, imageHeight: 3
+        )
+        try DatasetFrames.write(jpeg: Data([0xFF, 0xD8, 0xFF]), sidecar: sidecar, number: 1, roomDirectory: roomDirectory)
+        XCTAssertEqual(numbers.next(inRoomDirectory: roomDirectory), 3, "a file on disk below what was handed out changes nothing")
+        // Another room counts on its own; a room with pictures from an earlier launch goes on after them.
+        let other = root.appendingPathComponent("room-other", isDirectory: true)
+        try DatasetFrames.write(jpeg: Data([0xFF, 0xD8, 0xFF]), sidecar: sidecar, number: 41, roomDirectory: other)
+        XCTAssertEqual(numbers.next(inRoomDirectory: other), 42)
+        XCTAssertEqual(numbers.next(inRoomDirectory: roomDirectory), 4)
+    }
+
+    func testNumbersAskedForAtOnceAreAllDifferent() {
+        let roomDirectory = root.appendingPathComponent("room-at-once", isDirectory: true)
+        let numbers = DatasetFrameNumbers()
+        let lock = NSLock()
+        var seen: [Int] = []
+        DispatchQueue.concurrentPerform(iterations: 200) { _ in
+            let number = numbers.next(inRoomDirectory: roomDirectory)
+            lock.lock(); seen.append(number); lock.unlock()
+        }
+        XCTAssertEqual(Set(seen).count, 200)
+        XCTAssertEqual(seen.max(), 200)
+    }
+
     func testTheRoomScreenLine() {
         XCTAssertEqual(DatasetFrames.switchTitle, "Save scan pictures for the dataset")
         XCTAssertEqual(DatasetFrames.savedLine(count: 12), "12 scan pictures saved for the dataset.")
