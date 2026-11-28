@@ -383,13 +383,23 @@ public struct CO2GuideVisitMeasures: Equatable, Sendable {
         return sorted.count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
     }
 
-    /// The visit's summary line, keys in this order where known:
-    /// `visit score: found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41
+    /// The build the visit ran on: the archive's own number, or for a dev copy (which says build 1) the newest
+    /// release notes entry's, so a log can always be tied to a build (the task 126 scorer).
+    public static func buildNumber(bundleBuild: String?, newestNotesBuild: Int?) -> Int? {
+        let own = bundleBuild.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        if let own, own > 1 { return own }
+        return newestNotesBuild ?? own
+    }
+
+    /// The visit's summary line, keys in this order where known (units fixed, the scorer compares builds by them:
+    /// metres with "m", seconds with "s", shares as plain numbers from 0 to 1):
+    /// `visit score: build=103 found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41
     /// arrowsOnFurniture=0 arrowsPastWalls=0 noWayShown=0.0s light=930`. The green's numbers are the medians of the
     /// once a second probes; the arrows' the worst look.
-    public func visitScoreLine(foundSeconds: TimeInterval?, placingOpenSeconds: TimeInterval?) -> String {
+    public func visitScoreLine(build: Int?, foundSeconds: TimeInterval?, placingOpenSeconds: TimeInterval?) -> String {
         let n = CO2GuideMeasureFormat.self
         var fields: [String] = []
+        if let build { fields.append("build=\(build)") }
         if let foundSeconds { fields.append("found=\(n.number(foundSeconds, 1))s") }
         if let placingOpenSeconds { fields.append("placingOpen=\(n.number(placingOpenSeconds, 1))s") }
         if let spotError { fields.append("spotError=\(n.number(spotError.meters, 2))m") }

@@ -200,11 +200,21 @@ final class CO2GuideMeasuresTests: XCTestCase {
         visit.light(900)
         visit.light(930)
         visit.light(1262)
-        XCTAssertEqual(visit.visitScoreLine(foundSeconds: 13.5, placingOpenSeconds: 16.0),
-                       "visit score: found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41 "
+        XCTAssertEqual(visit.visitScoreLine(build: 103, foundSeconds: 13.5, placingOpenSeconds: 16.0),
+                       "visit score: build=103 found=13.5s placingOpen=16.0s spotError=0.13m greenSupport=0.44 overhang=0.12m ghostMoves=41 "
                        + "arrowsOnFurniture=0 arrowsPastWalls=0 noWayShown=0.0s light=930")
-        XCTAssertEqual(CO2GuideVisitMeasures().visitScoreLine(foundSeconds: nil, placingOpenSeconds: nil),
+        XCTAssertEqual(CO2GuideVisitMeasures().visitScoreLine(build: nil, foundSeconds: nil, placingOpenSeconds: nil),
                        "visit score: ghostMoves=0 noWayShown=0.0s", "only what is known")
+    }
+
+    /// The coordinator for the task 126 scorer: a dev copy says build 1, so its logs can't be tied to a build. The
+    /// number is the archive's own, or else the newest release notes entry's.
+    func testTheBuildNumberIsTheArchivesOrElseTheNewestNotesEntrys() {
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "103", newestNotesBuild: 102), 103, "an archive")
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: 102), 102, "a dev copy")
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: nil, newestNotesBuild: 102), 102)
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "x", newestNotesBuild: nil), nil)
+        XCTAssertEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: nil), 1)
     }
 
     // MARK: - Budget

@@ -587,7 +587,7 @@ final class AnnotateModel {
         sensorZonesTask?.cancel()
         sensorZonesTask = nil
         // Task 127 (A2, 4f): the visit's summary lines, before the room's session ends.
-        co2Guide?.recordTheVisit(frameSource.comeBackMeasures)
+        co2Guide?.recordTheVisit(frameSource.comeBackMeasures, build: AppRecorder.buildNumber)
         co2Guide?.cancel()
         liveTops = nil
         automaticCheck?.cancel()
