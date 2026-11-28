@@ -746,7 +746,8 @@ Trust `alignmentVerdictByCurrentRule`, not `alignmentVerdict`. Example: a room w
 Task 129 (F1 of the AR testing plan). Points the iPad measured on level surfaces of the room: tables, desks, counters,
 sills, seats and shelves from 0.3 to 1.6 m above the floor. They come from ARKit's mesh of the room (its scene
 reconstruction from the LiDAR), not from RoomPlan's boxes, so a reader can check whether a furniture box sits where the
-real top is. The app itself doesn't read the file.
+real top is. Since task 142 the file also holds the level parts of the floor and the ceiling (below), and the vent list
+after the scan reads those; nothing else in the app reads the file.
 
 ```
 {"version":1,"savedAt":"2026-11-28T15:04:05Z","gridMeters":0.02,"points":[[1.235,-0.45,2.1],[1.255,-0.45,2.1]]}
@@ -758,6 +759,9 @@ real top is. The app itself doesn't read the file.
 | `savedAt` | When the points were saved. |
 | `gridMeters` | The grid the points were taken on: `0.02`, or the coarser one (`0.03` to `0.1`) of a room with more tops than the file holds at 2 cm. Left out when even 10 cm held too many and only every second (third, ...) point was kept: the points then lie farther apart than any grid, so measure their spacing, as for a file written before the key. Treat it as optional. |
 | `points` | `[x, y, z]` in meters to the millimeter, `y` up, in the scan's frame (below). |
+| `partsGridMeters` | Task 142: the grid of the two lists below, `0.2` (or `0.3` to `0.5` in a room with more than 4,000 points on either list at 0.2 m; past 0.5 only every second, third, ... point is kept). Absent when the mesh had no such part, and in files written before. |
+| `floorParts` | Task 142: points of faces that point up within 10 degrees, from 10 cm under the floor to 1.2 m over it (the floor, a platform, a step, and tops of things too), one per surface per cell. |
+| `ceilingParts` | Task 142: points of faces that point down within 10 degrees, at least 1.93 m over the floor (the ceiling, a lowered part of it, a soffit, a vault). |
 
 **Which numbers.** The points are in the scan's frame, as they were measured, like the positions in `annotations.json`
 and the CO2 sensor's spot: the frame of every position taken with the camera. `room-geometry.json` is in the room
@@ -778,7 +782,7 @@ model's, so the offset above is used for that test only. A cell keeps one point 
 one cell less than 2 cm apart in height count as one, while a shelf over a desk keeps both. A room with more than
 25,000 points at 2 cm is filled at 3 cm instead (then 4, 5, 6, 8 or 10 cm), and past 10 cm only every second (third,
 and so on) point is kept, so a file never holds more than 25,000 points and stays under 600 kB; `gridMeters` says which
-grid was used (and is left out after such thinning). A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
+grid was used (and is left out after such thinning). The level parts of task 142 add at most 8,000 points (under 200 kB). A typical room with a few square meters of tops has 10,000 to 20,000 points, 200 to
 400 kB.
 
 When: right after the scan is saved, and again when the camera screen of the scan closes, if the iPad's place in the

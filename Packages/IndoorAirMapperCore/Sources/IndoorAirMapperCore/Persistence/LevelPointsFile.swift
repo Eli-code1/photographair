@@ -5,8 +5,9 @@ import Synchronization
 /// Task 129: level-points.json, the measured points of level surfaces of a room's scan (`LevelPoints`). The format is
 /// agreed with the offline room checks (task 128):
 /// `{"version":1,"savedAt":"<ISO date>","gridMeters":0.02,"points":[[x,y,z],...]}`, meters to the millimeter, written
-/// without spaces so a room's file stays under 600 kB. Only rooms scanned since task 129 have it; nothing in the app
-/// reads it.
+/// without spaces so a room's file stays under 600 kB. Only rooms scanned since task 129 have it. Since task 142 it also
+/// holds the level parts of the floor and the ceiling (`parts`), which the vent list after the scan reads; nothing else
+/// in the app reads it.
 ///
 /// The numbers are the scan's frame, raw, like the positions of annotations.json (review 1 of task 129, important 2):
 /// the frame of every position taken with the camera. room-geometry.json is the model's numbers. They are the same
@@ -319,7 +320,8 @@ public enum LevelPointsFiles {
         return data.count
     }
 
-    /// Nil when the room has no file or it can't be read. For the offline checks and the save rule; no screen reads it.
+    /// Nil when the room has no file or it can't be read. For the offline checks, the save rule, and (task 142) the vent
+    /// list's level parts.
     public static func read(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> LevelPointsFile? {
         guard let data = await store.loadArtifact(.levelPoints, projectID: projectID, roomID: roomID) else { return nil }
         return try? LevelPointsFile.decode(from: data)

@@ -88,7 +88,8 @@ public struct LevelPointsTake: Equatable, Sendable {
 
 /// Which mesh faces are level surfaces 0.3 to 1.6 m above the floor (tables, desks, counters, sills, seats, shelves),
 /// and the points on them, about one every 2 cm on the floor plan. Offline checks compare these with RoomPlan's furniture
-/// boxes where the green CO2 spot is drawn (check C5 of the AR testing plan). Nothing in the app reads them.
+/// boxes where the green CO2 spot is drawn (check C5 of the AR testing plan). Nothing in the app reads them (task 142's
+/// `RoomLevelParts`, saved in the same file, are read by the vent list).
 ///
 /// Each level face is filled with the middles of the 2 cm cells of the floor plan that lie inside it (a face too small to
 /// hold one gives its own middle; a face so large it would hold more than `mostCellsPerFace` cells is broken and gives
