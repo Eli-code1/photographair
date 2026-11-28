@@ -91,7 +91,9 @@ struct RootView: View {
         case .project(let projectID):
             ProjectDetailView(projectID: projectID)
         case .room(let projectID, let roomID):
+            // Task 139: a screen of its own per room, so swapping the room after "Scan as New Room" starts fresh.
             RoomDetailView(projectID: projectID, roomID: roomID)
+                .id(roomID)
         case .review(let projectID, let roomID):
             RoomReviewView(projectID: projectID, roomID: roomID)
         case .reviewAddingVent(let projectID, let roomID):

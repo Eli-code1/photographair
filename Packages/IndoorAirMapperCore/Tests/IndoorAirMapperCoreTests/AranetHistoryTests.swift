@@ -12,6 +12,9 @@ final class AranetHistoryTests: XCTestCase {
         // "Request command: b"\x82\x01\x00\x00\x01\x00\xe0\x07" for temperature from start at 1 and ending 2016"
         XCTAssertEqual(Array(AranetHistoryCommand.v1(.temperature, start: 1, end: 2016)), [0x82, 0x01, 0x00, 0x00, 0x01, 0x00, 0xe0, 0x07])
         XCTAssertEqual(Array(AranetHistoryCommand.v2(.co2, start: 0)), [0x61, 0x04, 0x01, 0x00], "the log counts from 1")
+        // Task 140, review 1 M2: "b"\x82\x04\x00\x00\xde\x01\x3d\x05" for co2 from start at 478 and end 1341", the
+        // layout a re-ask of the V1 log uses.
+        XCTAssertEqual(Array(AranetHistoryCommand.v1(.co2, start: 478, end: 1341)), [0x82, 0x04, 0x00, 0x00, 0xde, 0x01, 0x3d, 0x05])
     }
 
     func testAV2ChunkHasTheHeaderAndTheValues() throws {

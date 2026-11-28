@@ -181,7 +181,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(row.waitUntilExists(timeout: 5), "release notes: the row")
         XCTAssertTrue(row.isHittable, "release notes: visible without scrolling")
         XCTAssertTrue(row.label.contains("Release notes"), "release notes: \(row.label)")
-        XCTAssertTrue(row.label.contains("Build"), "release notes: \(row.label)")
+        // Task 139: from the store version on, the row says the version people see in the App Store.
+        XCTAssertTrue(row.label.contains("Version"), "release notes: \(row.label)")
         attachScreenshot("settings-release-notes-row", of: app)
 
         let status = element("settings.syncStatus", in: app)

@@ -150,7 +150,8 @@ struct ProjectDetailView: View {
                 await environment.picturesWaiting.refresh(projectID: projectID)
             }
         }) { target in
-            ScanFlowView(projectID: projectID, roomID: target.roomID)
+            // Task 139: the room the scan went into opens, the new one after "Scan as New Room".
+            ScanFlowView(projectID: projectID, roomID: target.roomID, onLanding: { scannedRoomID = $0 })
         }
         .sheet(item: $checking) { target in
             PictureReviewView(directory: target.directory, sendingToLab: environment.syncEngine.sendsToLab) {

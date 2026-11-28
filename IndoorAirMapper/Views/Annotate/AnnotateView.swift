@@ -205,6 +205,8 @@ struct AnnotateScreen: View {
             } else {
                 Color.black.ignoresSafeArea()
             }
+            // Task 137: while the camera picture is still black. Not with the spinner of preparing or saving.
+            CameraLoadingSpinner(shows: model.cameraPictureLoading.showsSpinner && !(model.isPreparing || model.isSaving))
 
             if model.showsHighlights {
                 AnnotateHighlightLayer(model: model)

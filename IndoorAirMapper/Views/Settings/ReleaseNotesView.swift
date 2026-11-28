@@ -4,6 +4,7 @@ import SwiftUI
 /// Task 78, rebuilt in task b85 like the App Store's Version History: a plain list, one block per build
 /// (newest first), "Build N" on the left and the date on the right, the build's title under it, then its
 /// lines as a bulleted list with a hanging indent. No pictures: the What's New card shows those.
+/// Task 139: an entry with a version (the store version on) says "Version 1.0" in place of "Build N".
 struct ReleaseNotesView: View {
     private let notes = ReleaseNotesFile.load()
 
@@ -16,7 +17,7 @@ struct ReleaseNotesView: View {
                         Divider().padding(.bottom, 14)
                     }
                     HStack(alignment: .firstTextBaseline) {
-                        Text(SettingsText.releaseNotesBuildLabel(build: entry.build)).font(.headline)
+                        Text(SettingsText.releaseNotesBuildLabel(build: entry.build, version: entry.version)).font(.headline)
                         Spacer(minLength: 12)
                         Text(entry.longDate).font(.subheadline).foregroundStyle(.secondary)
                     }

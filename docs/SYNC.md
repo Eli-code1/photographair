@@ -611,10 +611,19 @@ so a row never carries the model's numbers and the first opening moves no row.
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
 | Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |
 | Devices (key deviceID) | once per iPad ID (task 94, SYNC-14: `SyncRows.devicesRowDue`, `sync.deviceRowSentFor`), so a backup restored onto another iPad sends a row for it; kept only after the lab took it | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
-| AppLogs | task 87: one per log file, or piece of the live one, sent | deviceID, file (its name on the iPad), filePath (its name on the server), startedAt, bytes (how much of the file the lab holds after this send), warnings (lines with WARNING, error or failed, any case), appBuild (from the file's launch line, else this build), sentAt |
+| AppLogs (key filePath, task 139) | task 87: one per log file, or piece of the live one, sent; task 139: a row the lab didn't take stays owed in log-send-record.json and goes again after the rooms of a later run | deviceID, file (its name on the iPad), filePath (its name on the server), startedAt, bytes (how much of the file the lab holds after this send), warnings (lines with WARNING, error or failed, any case), appBuild (from the file's launch line, else this build), sentAt |
 | CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the readings looked at: the file is append only). Task 89: only readings of a guided session are rows; readings outside a session (and the "before guided sessions" rows of build 72) are passed over | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), session (text, the session's id in co2-sessions.json), sentAt |
 
-A refusal of an insert for a duplicate key (Pictures, Uploads, Devices) means done.
+A refusal of an insert for a duplicate key (Pictures, Uploads, Devices, AppLogs) means done.
+
+Task 139 (review 1, M1): each AppLogs row is one piece the lab holds, so its `filePath` is its key. The app sends a row
+again only while it is owed (one owed row per `filePath`, cleared once the lab answers), so a repeat happens only when
+the lab took a row and its answer was lost (no answer, or the app ended before it wrote the record down). The list made
+for task 87 is append only, so such a repeat is a second row with every column the same, `sentAt` included: group by
+`filePath` in queries. Once the controller keys the list on `filePath` (a one-time change on the lab's side), the lab
+answers a repeat as a duplicate and the app counts it as there. Task 139 (review 1, I1): a row is let go only after the
+lab refused it, for the row itself (a 4xx other than 408 and 429), in 5 runs over at least 24 hours; an outage (5xx,
+408, 429, no answer) never counts.
 
 Task 88: `folder` is the room's folder in the lab, `devices/<deviceID>/projects/<projectID>/rooms/<roomID>`. The
 controller's check of 2026-10-22 found it empty in LabKey although the app sends it (a package test reads it out of the
