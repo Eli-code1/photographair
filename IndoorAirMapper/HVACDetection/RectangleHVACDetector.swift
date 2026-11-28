@@ -1,3 +1,4 @@
+import CoreImage
 import CoreVideo
 import ImageIO
 import IndoorAirMapperCore
@@ -61,6 +62,42 @@ struct RectangleHVACDetector: HVACDetecting {
                 visionBottomRight: observation.bottomRight,
                 visionBottomLeft: observation.bottomLeft,
                 confidence: observation.confidence
+            )
+        }
+    }
+}
+
+/// Task 136: the rectangle search on the part of the camera picture under a tap (`ScanTapPictureSearch.region`), with
+/// the scan's own settings. That part is cut out and searched as a picture of its own, so a vent is a bigger share of
+/// it (Vision's sizes count from the picture it reads) and the 24 rectangles it reports all lie around the finger. The
+/// corners come back in the whole picture, as every detector's do.
+struct TapRegionRectangleDetector: HVACDetecting {
+    /// Normalized in the captured picture, origin at the top left.
+    let region: CGRect
+
+    /// Created once: a CIContext is expensive to make and safe to use from several threads.
+    private static let context = CIContext(options: [.cacheIntermediates: false])
+
+    func detect(pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) async throws -> [HVACImageCandidate] {
+        guard let rect = ScanTapPictureSearch.pixelRect(
+            of: region, imageWidth: CVPixelBufferGetWidth(pixelBuffer), imageHeight: CVPixelBufferGetHeight(pixelBuffer)
+        ), let cut = Self.context.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: rect) else { return [] }
+        // The cut is of whole pixels; its corners are mapped back with the region it really covers.
+        let width = CGFloat(CVPixelBufferGetWidth(pixelBuffer)), height = CGFloat(CVPixelBufferGetHeight(pixelBuffer))
+        let covered = CGRect(x: rect.minX / width, y: 1 - rect.maxY / height, width: rect.width / width, height: rect.height / height)
+        let request = VNDetectRectanglesRequest()
+        request.minimumAspectRatio = RectangleDetectionSettings.minimumAspectRatio
+        request.maximumAspectRatio = RectangleDetectionSettings.maximumAspectRatio
+        request.minimumSize = RectangleDetectionSettings.minimumSize
+        request.maximumObservations = RectangleDetectionSettings.maximumObservations
+        request.minimumConfidence = RectangleDetectionSettings.minimumConfidence
+        request.quadratureTolerance = RectangleDetectionSettings.quadratureToleranceDegrees
+        try VNImageRequestHandler(cgImage: cut, orientation: orientation, options: [:]).perform([request])
+        return (request.results ?? []).compactMap { observation in
+            ScanTapPictureSearch.candidate(
+                visionTopLeft: observation.topLeft, visionTopRight: observation.topRight,
+                visionBottomRight: observation.bottomRight, visionBottomLeft: observation.bottomLeft,
+                confidence: observation.confidence, in: covered
             )
         }
     }

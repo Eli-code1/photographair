@@ -14,6 +14,9 @@ import UIKit
 ///
 /// Task 115: taps again and again on one spot of the camera view where no outline is bring up the outline of the
 /// candidate the scan keeps hidden there (`ScanTapBringUpRule`), drawn as a found vent is, so one more tap keeps it.
+/// Task 136: every such tap also has the camera picture under the finger searched at once
+/// (`HVACDetectionPipeline.searchUnderTap`), so a vent the search had not kept can still come up, and a burst that finds
+/// nothing says why in the flight recorder (`ScanTapNothingThere`).
 @MainActor
 @Observable
 final class ScanVentHighlights {
@@ -46,6 +49,11 @@ final class ScanVentHighlights {
     /// Task 115: the camera of the newest refresh, and the taps where no outline is, kept for the next one.
     @ObservationIgnored private var lastCamera: ViewCamera?
     @ObservationIgnored private var offOutlineTaps: [ScanTap] = []
+    /// Task 136: the search of the camera picture under a tap now running, the newest tap that came while it ran (it is
+    /// searched next), and the newest tap a "found no candidate there" line was written for, so a tap gets one line.
+    @ObservationIgnored private var pictureSearch: Task<Void, Never>?
+    @ObservationIgnored private var tapWaitingForSearch: ScanTap?
+    @ObservationIgnored private var lastReportedTapTime: TimeInterval?
     /// Task 130: the numbers of this capture's outlines, written to the flight recorder as one line when it ends.
     @ObservationIgnored private var score: VentOutlineScore?
     /// Task 130, review 1: the build the recorder's line names, as the visit score line of task 127 does: the
@@ -94,6 +102,7 @@ final class ScanVentHighlights {
         broughtUp = ScanBroughtUpOutlines()
         quietBadgeIDs = []
         offOutlineTaps = []
+        endPictureSearch()
         // Review 2, minor 8: no doors or windows of an earlier capture; RoomPlan's next report of this room fills it.
         LiveRoomOpenings.reset()
         lastCamera = nil
@@ -121,6 +130,7 @@ final class ScanVentHighlights {
         highlights = []
         chooserID = nil
         offOutlineTaps = []
+        endPictureSearch()
         lastCamera = nil
         // Review of task 115, S3: what taps brought up was held for this capture only.
         pipeline.releaseTapHolds(roomID: roomID())
@@ -214,33 +224,99 @@ final class ScanVentHighlights {
             (try? pipeline.raycaster.candidateRaycast(origin: ray.origin, direction: ray.direction).get().position)
                 .map { TrueFloorShift.ventSearch(position: $0, shiftMeters: shift) }
         }
-        let room = roomID()
-        let outlinedIDs = Set(highlights.map(\.candidateID))
-        let outlined = lastScan.candidates.filter { outlinedIDs.contains($0.id) }
-        let hidden = pipeline.hiddenScanCandidates(for: room, outlined: outlined)
-        let options = ScanTapBringUpRule.options(candidates: hidden, camera: camera, excluding: outlinedIDs)
+        let looked = hiddenOptions(camera: camera)
         // Review minor 8 and review 2, minor 5: a tap just beside an outline brought up moments ago only keeps it, unless
         // it is on another hidden vent.
         let now = ProcessInfo.processInfo.systemUptime
-        if let id = ScanTapBringUpRule.haloTap(at: local, among: highlights, quick: broughtUp.quickIDs(at: now), options: options) {
+        if let id = ScanTapBringUpRule.haloTap(at: local, among: highlights, quick: broughtUp.quickIDs(at: now), options: looked.options) {
             hint.outlineTouched()
             apply(broughtUp.keep(id, marked: markedIDs, at: now), for: id)
             return
         }
-        let outcome = ScanTapBringUpRule.after(
-            ScanTap(time: now, screenPoint: local, roomPoint: roomPoint), earlier: offOutlineTaps, options: options
-        )
+        let tap = ScanTap(time: now, screenPoint: local, roomPoint: roomPoint)
+        let outcome = ScanTapBringUpRule.after(tap, earlier: offOutlineTaps, options: looked.options)
         offOutlineTaps = outcome.taps
-        if let id = outcome.broughtUp, let candidate = hidden.first(where: { $0.id == id }) {
-            broughtUp.bringUp(id, at: now)
-            score?.broughtUp(id)
-            updateQuietBadges()
-            pipeline.bringUpByTaps(id, roomID: room)
-            AppLog.record("hvac", ScanTapBringUpRule.recorderLine(candidate, taps: outcome.repeatedTaps))
-            refresh()
-        } else if outcome.repeatedTaps == ScanTapBringUpConstants.tapsNeeded {
-            AppLog.record("hvac", ScanTapBringUpRule.nothingThereLine(taps: outcome.repeatedTaps))
+        if let id = outcome.broughtUp, let candidate = looked.explained.kept.first(where: { $0.id == id }) {
+            bringUp(candidate, taps: outcome.repeatedTaps, foundByPictureSearch: false, at: now)
+        } else {
+            // Task 136: nothing kept under the finger yet: the camera picture under it is searched at once, and the taps
+            // are asked again when that is done.
+            searchPicture(under: tap, camera: camera)
         }
+    }
+
+    /// Task 115: the hidden candidates (with why the others are left out, task 136) and those of them the camera shows now.
+    private func hiddenOptions(camera: ViewCamera) -> (explained: HVACHiddenCandidatePool.Explained, options: [ScanTapOption]) {
+        let outlinedIDs = Set(highlights.map(\.candidateID))
+        let outlined = lastScan.candidates.filter { outlinedIDs.contains($0.id) }
+        let explained = pipeline.explainedHiddenScanCandidates(for: roomID(), outlined: outlined)
+        return (explained, ScanTapBringUpRule.options(candidates: explained.kept, camera: camera, excluding: outlinedIDs))
+    }
+
+    private func bringUp(_ candidate: HVACCandidate, taps: Int, foundByPictureSearch: Bool, at now: TimeInterval) {
+        broughtUp.bringUp(candidate.id, at: now)
+        score?.broughtUp(candidate.id)
+        updateQuietBadges()
+        pipeline.bringUpByTaps(candidate.id, roomID: roomID())
+        AppLog.record("hvac", ScanTapBringUpRule.recorderLine(candidate, taps: taps, foundByPictureSearch: foundByPictureSearch))
+        refresh()
+    }
+
+    /// Task 136: one search at a time; a tap that comes meanwhile is searched next (the newest one only).
+    private func searchPicture(under tap: ScanTap, camera: ViewCamera) {
+        guard pictureSearch == nil else {
+            tapWaitingForSearch = tap
+            return
+        }
+        let room = roomID()
+        pictureSearch = Task { [weak self] in
+            guard let pipeline = self?.pipeline else { return }
+            let result = await pipeline.searchUnderTap(view: camera, screenPoint: tap.screenPoint, tapRoomPoint: tap.roomPoint, roomID: room)
+            guard !Task.isCancelled, let self else { return }
+            self.pictureSearch = nil
+            self.finishPictureSearch(of: tap, camera: camera, result: result)
+            if let next = self.tapWaitingForSearch, self.task != nil {
+                self.tapWaitingForSearch = nil
+                self.searchPicture(under: next, camera: self.lastCamera ?? camera)
+            }
+        }
+    }
+
+    /// Task 136: what the picture under the finger showed is among the candidates now. With taps enough on that spot
+    /// the newest brings up the one under its finger; with nothing there, the recorder's line says what was near and
+    /// what the search found (`ScanTapNothingThere`), once per tap.
+    private func finishPictureSearch(of tap: ScanTap, camera tapCamera: ViewCamera, result: ScanTapPictureSearchResult) {
+        guard task != nil else { return }
+        let camera = lastCamera ?? tapCamera
+        let now = ProcessInfo.processInfo.systemUptime
+        let looked = hiddenOptions(camera: camera)
+        guard let outcome = ScanTapBringUpRule.afterPictureSearch(of: tap, taps: offOutlineTaps, now: now, options: looked.options) else { return }
+        if let id = outcome.broughtUp, let candidate = looked.explained.kept.first(where: { $0.id == id }) {
+            offOutlineTaps = outcome.taps
+            bringUp(candidate, taps: outcome.repeatedTaps, foundByPictureSearch: true, at: now)
+            return
+        }
+        guard outcome.repeatedTaps >= ScanTapBringUpConstants.tapsNeeded, let newest = outcome.tap, newest.time != lastReportedTapTime else { return }
+        lastReportedTapTime = newest.time
+        let nearest = ScanTapBringUpRule.nearest(to: newest.screenPoint, among: looked.options)
+        let leftOut = looked.explained.leftOut
+        let leftOutNearest = ScanTapBringUpRule.nearest(
+            to: newest.screenPoint, among: ScanTapBringUpRule.options(candidates: leftOut.map(\.candidate), camera: camera, excluding: [])
+        )
+        let line = ScanTapNothingThere(
+            taps: outcome.repeatedTaps, hidden: looked.explained.kept.count, onScreen: looked.options.count,
+            nearestPoints: nearest?.points, leftOutPoints: leftOutNearest?.points,
+            leftOutReason: leftOutNearest.flatMap { near in leftOut.first { $0.candidate.id == near.id }?.reason },
+            pictureSearch: result
+        ).line
+        AppLog.record("hvac", line)
+    }
+
+    private func endPictureSearch() {
+        pictureSearch?.cancel()
+        pictureSearch = nil
+        tapWaitingForSearch = nil
+        lastReportedTapTime = nil
     }
 
     /// Review 2, finding 2: which badges wait now. Set only when it changes, so the overlay redraws only then.
