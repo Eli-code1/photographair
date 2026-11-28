@@ -10,10 +10,8 @@ import Observation
 final class DiagnosticsModel {
     static let notStarted = "Not started"
 
-    var arTrackingState = DiagnosticsModel.notStarted
-    var worldMappingStatus = DiagnosticsModel.notStarted
-    var meshAnchorCount = 0
-    var roomPlanState = DiagnosticsModel.notStarted
+    // Task 138 (store recheck): the AR position, world mapping, RoomPlan and mesh rows went. Nothing ever wrote them,
+    // so every Release build showed "Not started" and 0 there, also during and after a scan.
     var hvacCandidateCount = 0
     /// Task 33: the last answer about a vent kept for learning, or why it could not be kept.
     var lastAnswerStatus = DiagnosticsModel.notStarted
