@@ -149,7 +149,7 @@ final class CO2AirDesignTests: XCTestCase {
     /// have been there". A synthetic copy of that shape: 2 people for 25 minutes, then 1 for 40, 3 air changes an
     /// hour in 40 m3, so the room levels off at about 870 ppm with one person in it.
     private func twoThenOne(_ minute: Int) -> Int {
-        let outdoor = CO2ChartRules.outdoorPPM
+        let outdoor = Caimira.CO2DataModel.atmosphereConcentration
         let perPerson = 430.0
         let rate = 3.0
         let start = 876.0

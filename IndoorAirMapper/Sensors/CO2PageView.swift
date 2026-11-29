@@ -382,11 +382,7 @@ struct CO2AirSection: View {
     /// Until then the form holds nothing yet, which says nothing about the answer.
     let formIsLoaded: Bool
     let answerAnchor: String
-    @State private var betaIsOpen = false
     @State private var peopleRework: Task<Void, Never>?
-    #if DEBUG
-    @Environment(\.ipadDriveOpensBeta) private var driveOpensBeta
-    #endif
 
     private var range: ClosedRange<Date> { session.startedAt...(session.stoppedAt ?? session.startedAt) }
     private var isWorking: Bool { model.workingOutAirOf == session.id }
@@ -441,11 +437,6 @@ struct CO2AirSection: View {
             formSections
         }
         betaSection
-            .onAppear {
-                #if DEBUG
-                if driveOpensBeta { betaIsOpen = true }
-                #endif
-            }
     }
 
     // MARK: The answer
@@ -519,47 +510,39 @@ struct CO2AirSection: View {
         }
     }
 
-    /// Task b97 (the owner's choices of 2026-11-08): the firm answer, from a fall, in a white label and value row under
-    /// its header, then its lines as before.
+    /// Task b97 (the owner's choices of 2026-11-08): the firm answer, from a fall, under its header. Build 105 (the
+    /// owner's choice B): the values it works out are white label and value rows (Air exchange, Air coming in), and
+    /// every sentence about it is one grey paragraph under them, so no gaps between loose lines.
     @ViewBuilder private func firmAnswer(_ exchange: AirExchangeResult, air: CO2SessionAir, value: String) -> some View {
         Section {
-            answerRow(value, identifier: "co2.air.result.0")
-                .id(answerAnchor)
+            answerRows(exchange, firstIdentifier: "co2.air.result.0")
         } header: {
             Text(AirExchangeText.firmHeader)
                 .accessibilityIdentifier("co2.air.answerHeader")
         } footer: {
-            Text(AirExchangeText.firmFooter(exchange))
+            Text(answerFooter(exchange, air: air))
                 .accessibilityIdentifier("co2.air.firm.footer")
         }
-        Section {
-            if let detail = AirExchangeText.detail(exchange) {
-                Text(detail)
-                    .detailLine()
-                    .accessibilityIdentifier("co2.air.detail")
-                    .plainLine()
-            }
-            ForEach(Array(exchangeLines(exchange).enumerated()), id: \.offset) { index, line in
-                Text(line)
-                    .detailLine()
-                    .accessibilityIdentifier("co2.air.exchange.\(index)")
-                    .plainLine()
-            }
-            if exchange.incomingAir == .houseAir {
-                Text(AirExchangeText.oneSensorNote)
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("co2.air.oneSensor")
-                    .plainLine()
-            }
-            if air.airCleanerRunning == true {
-                Text(CO2SessionText.airCleanerLine)
-                    .detailLine()
-                    .accessibilityIdentifier("co2.air.cleanerLine")
-                    .plainLine()
-            }
-            roughRoomSizeLine
-            staleLine
+        if isStale {
+            Section { staleLine }
         }
+    }
+
+    /// The rows of an answer; the first carries the scroll anchor and the given identifier.
+    @ViewBuilder private func answerRows(_ exchange: AirExchangeResult, firstIdentifier: String) -> some View {
+        ForEach(Array(AirExchangeText.answerRows(exchange).enumerated()), id: \.offset) { index, row in
+            if index == 0 {
+                answerRow(row.value, label: row.label, identifier: firstIdentifier)
+                    .id(answerAnchor)
+            } else {
+                answerRow(row.value, label: row.label, identifier: "co2.air.incoming")
+            }
+        }
+    }
+
+    private func answerFooter(_ exchange: AirExchangeResult, air: CO2SessionAir) -> String {
+        AirExchangeText.footer(exchange, readings: CO2AirExchange.readings(minutes), airCleanerRunning: air.airCleanerRunning == true,
+                               roomSizeIsRough: model.roomVolumeIsRough)
     }
 
     /// Audit H6: the scan gave only a rough room size. Review of task 92, L3: beside every answer that uses the size.
@@ -619,8 +602,8 @@ struct CO2AirSection: View {
     }
 
     /// A calculated value: one white label and value row, its unit in the value.
-    private func answerRow(_ value: String, identifier: String) -> some View {
-        LabeledContent(AirExchangeText.answerRowLabel) {
+    private func answerRow(_ value: String, label: String = AirExchangeText.answerRowLabel, identifier: String) -> some View {
+        LabeledContent(label) {
             Text(value)
                 .foregroundStyle(isStale ? Color.secondary : Color.primary)
                 .monospacedDigit()
@@ -629,11 +612,6 @@ struct CO2AirSection: View {
         .foregroundStyle(isStale ? Color.secondary : Color.primary)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
-    }
-
-    /// What came in, and what was left out of the reading, under the answer.
-    private func exchangeLines(_ exchange: AirExchangeResult) -> [String] {
-        AirExchangeText.answerLines(exchange, readings: CO2AirExchange.readings(minutes))
     }
 
     @ViewBuilder private var staleLine: some View {
@@ -832,36 +810,37 @@ struct CO2AirSection: View {
 
     // MARK: The estimate, last
 
-    /// It goes with a stale answer, until the number is worked out again.
+    /// It goes with a stale answer, until the number is worked out again. Build 105 (the owner's choice Y): the band
+    /// in a white value row, a link to the background page, and the caveats and the CERN line right under them.
     @ViewBuilder private var betaSection: some View {
         if let air = session.air, !isWorking, !isStale, let risk = CO2AirExchange.riskPercent(of: air) {
             Section {
-                DisclosureGroup(isExpanded: $betaIsOpen) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(CO2SessionText.riskLine(percent: risk))
-                            .frame(maxWidth: 720, alignment: .leading)
-                            .accessibilityIdentifier("co2.air.risk")
-                        ForEach(CO2SessionText.betaLines, id: \.self) { line in
-                            Text(line)
-                                .font(.footnote)
-                                .frame(maxWidth: 720, alignment: .leading)
-                        }
-                        if model.roomVolumeIsRough {
-                            Text(CO2SessionText.roughRoomSizeLine)
-                                .font(.footnote)
-                                .frame(maxWidth: 720, alignment: .leading)
-                        }
-                    }
-                    Link(CO2SessionText.aboutCaimiraLink, destination: CO2SessionText.aboutCaimiraURL)
-                    Link(CO2SessionText.paperLink, destination: CO2SessionText.paperURL)
-                } label: {
-                    // On the label: on the whole group it would replace the identifiers inside it.
-                    Text(CO2SessionText.betaLabel)
-                        .accessibilityIdentifier("co2.air.beta")
+                LabeledContent(CO2SessionText.estimateRowLabel) {
+                    Text(CO2SessionText.riskBand(percent: risk))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.trailing)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("co2.air.risk")
+                NavigationLink {
+                    AboutThisEstimateView()
+                } label: {
+                    Text(CO2SessionText.aboutEstimateLink)
+                }
+                .accessibilityIdentifier("co2.air.aboutEstimate")
+            } header: {
+                Text(CO2SessionText.betaLabel)
+                    .accessibilityIdentifier("co2.air.beta")
             } footer: {
-                if modelFooterPlace == .beta {
-                    modelFooter
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CO2SessionText.estimateFooter)
+                        .accessibilityIdentifier("co2.air.estimateFooter")
+                    if model.roomVolumeIsRough {
+                        Text(CO2SessionText.roughRoomSizeLine)
+                    }
+                    if modelFooterPlace == .beta {
+                        modelFooter
+                    }
                 }
             }
         }

@@ -203,42 +203,36 @@ private struct ReviewAirflowCO2Answer: View {
         if let air = session.air {
             // As on the CO2 page: a room scanned again since has another size under the number.
             let sizeIsStale = CO2AirExchange.roomSizeChanged(air: air, volumeCubicMeters: sensors.roomVolume)
-            Section {
-                // Fix round 2 (the re-review's N7): only a new answer with a rate; nothing for anything else.
-                if let exchange = AirExchangeText.panelAnswer(for: air), let headline = AirExchangeText.headline(exchange) {
-                    StatusLine(headline: headline, detail: AirExchangeText.detail(exchange), isMuted: sizeIsStale, identifier: "review.airflowCO2Answer")
-                        .plainLine()
-                    ForEach(Array(AirExchangeText.answerLines(exchange, readings: CO2AirExchange.readings(sensors.minutes(of: session))).enumerated()),
-                            id: \.offset) { index, line in
-                        // Task b97 fix round 1 (M4): the rough answer's line is kind shouldKnow, in the primary color
-                        // as on the CO2 page; the other lines stay detail lines.
-                        if line == AirExchangeText.methodLine(exchange) {
-                            Text(line)
+            // Build 105 (the owner's choice B): the same white label and value rows and one grey paragraph as the CO2
+            // page, so the two can't drift apart. A rough answer's rise line (kind shouldKnow) stays its own
+            // paragraph in the primary color.
+            if let exchange = AirExchangeText.panelAnswer(for: air), case let rows = AirExchangeText.answerRows(exchange), !rows.isEmpty {
+                Section {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        LabeledContent(row.label) {
+                            Text(row.value)
+                                .multilineTextAlignment(.trailing)
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(sizeIsStale ? Color.secondary : Color.primary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(index == 0 ? "review.airflowCO2Answer" : "review.airflowCO2Incoming")
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let rise = AirExchangeText.methodLine(exchange) {
+                            Text(rise)
                                 .foregroundStyle(.primary)
-                                .accessibilityIdentifier("review.airflowCO2Answer.line.\(index)")
-                                .plainLine()
-                        } else {
-                            Text(line)
-                                .detailLine()
-                                .accessibilityIdentifier("review.airflowCO2Answer.line.\(index)")
-                                .plainLine()
+                        }
+                        Text(AirExchangeText.footer(exchange, readings: CO2AirExchange.readings(sensors.minutes(of: session)),
+                                                    airCleanerRunning: air.airCleanerRunning == true,
+                                                    roomSizeIsRough: sensors.roomVolumeIsRough))
+                            .accessibilityIdentifier("review.airflowCO2Footer")
+                        if sizeIsStale {
+                            Text(CO2SessionText.airStaleRoomSize)
+                                .foregroundStyle(.primary)
                         }
                     }
-                    if exchange.incomingAir == .houseAir {
-                        Text(AirExchangeText.oneSensorNote)
-                            .foregroundStyle(.primary)
-                            .accessibilityIdentifier("review.airflowCO2OneSensor")
-                            .plainLine()
-                    }
-                }
-                if air.airCleanerRunning == true {
-                    Text(CO2SessionText.airCleanerLine)
-                        .detailLine()
-                        .plainLine()
-                }
-                if sizeIsStale {
-                    Text(CO2SessionText.airStaleRoomSize)
-                        .plainLine()
                 }
             }
             // The only thing here that can be tapped, so the only thing in the tint, in a white row of its own:
