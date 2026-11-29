@@ -126,6 +126,62 @@ public enum AirExchangeText {
         }
     }
 
+    // MARK: Build 105: the answer as rows and one footer (the owner's choice B, 2026-11-28)
+
+    /// One white label and value row: a value the app works out.
+    public struct AnswerRow: Equatable, Sendable {
+        public let label: String
+        public let value: String
+        public init(label: String, value: String) {
+            self.label = label
+            self.value = value
+        }
+    }
+
+    public static let incomingRowLabel = "Air coming in"
+
+    /// The Air exchange row's value: `answerValue` without "..., mostly with the rest of the building", which the Air
+    /// coming in row says. Nil without a rate.
+    public static func rowValue(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate, let rate = result.ratePerHour else { return nil }
+        switch answerKind(result) {
+        case .rough: return answerValue(result)
+        case .firm: return "\(result.quality == .good ? "" : "Roughly ")\(rateText(rate)) air changes an hour"
+        }
+    }
+
+    /// "880 ppm CO2, mostly from other rooms" or "430 ppm CO2, like outdoor air". Nil when the level isn't settled or
+    /// the air coming in is unclear.
+    public static func incomingValue(_ result: AirExchangeResult) -> String? {
+        guard result.hasRate, let level = result.backgroundPPM else { return nil }
+        switch result.incomingAir {
+        case .houseAir: return "\(tens(level)) ppm CO2, mostly from other rooms"
+        case .outdoorLike: return "\(tens(level)) ppm CO2, like outdoor air"
+        case .unclear, .unknown: return nil
+        }
+    }
+
+    /// The rows under Firm Answer or Rough Answer, on the CO2 page and the Airflow tab of Review in 3D.
+    public static func answerRows(_ result: AirExchangeResult) -> [AnswerRow] {
+        guard let value = rowValue(result) else { return [] }
+        var rows = [AnswerRow(label: answerRowLabel, value: value)]
+        if let incoming = incomingValue(result) { rows.append(AnswerRow(label: incomingRowLabel, value: incoming)) }
+        return rows
+    }
+
+    /// The grey paragraph under the rows: where the answer came from (a firm one), how often a room's worth of air
+    /// comes in, what was left out, the air cleaner and a rough room size. One paragraph, so no gaps between lines. A
+    /// rough answer's rise line (kind shouldKnow) stays its own paragraph in the primary color.
+    public static func footer(_ result: AirExchangeResult, readings: [AirExchangeReading], airCleanerRunning: Bool, roomSizeIsRough: Bool) -> String {
+        var sentences: [String] = []
+        if answerKind(result) == .firm { sentences.append(firmFooter(result)) }
+        if let detail = detail(result) { sentences.append(detail) }
+        sentences += leftOutLines(result, readings: readings)
+        if airCleanerRunning { sentences.append(CO2SessionText.airCleanerLine) }
+        if roomSizeIsRough { sentences.append(CO2SessionText.roughRoomSizeLine) }
+        return sentences.joined(separator: " ")
+    }
+
     /// The fall's reason, said first above a rough answer the person used (above an offered one it comes with
     /// `CO2AirAnswerChoice.roughOffered`). Nil otherwise.
     public static func firmReasonLine(for air: CO2SessionAir) -> String? {
@@ -338,6 +394,8 @@ public enum AirExchangeText {
         rise.incomingAir = .unclear
         texts += [roughHeader, firmHeader, answerRowLabel, useRoughAnswer, leaveOutRoughAnswer]
         texts += [answerValue(rise), answerValue(outdoor), answerValue(house), headline(rise), detail(rise)].compactMap { $0 }
+        // Build 105: the rows' label and values.
+        texts += [incomingRowLabel] + [rowValue(house), incomingValue(outdoor), incomingValue(house)].compactMap { $0 }
         // The people question is its own message (`AppMessage.roomCO2MorePeople`).
         for reason in AirExchangeResult.Reason.allCases where reason != .morePeopleLikely {
             var none = AirExchangeResult.nothing(reason: reason, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)

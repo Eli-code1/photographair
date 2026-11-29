@@ -91,10 +91,14 @@ original virus, shared room air only.
 
 ## How the output is shown, and why
 CERN says the model is for comparing situations, and that its absolute risk is uncertain. So fresh air (air changes an
-hour) stays visible, with a footer naming the model, and the infection estimate waits behind a group that starts
-closed, "Infection estimate (beta)". Closed shows no number. Open, it gives a band (fewer than 1 in 100, 1 to 5, 5 to 20,
-more than 20), never a precise percent, no color, no "safe" or "low risk", followed by what it assumes, what it leaves
-out, CERN's own disclaimers, how the app differs, the citation and two links. The exact percent stays in `co2-sessions.json`
+hour) stays visible, with a footer naming the model. Since build 105 (the owner's choice Y, 2026-11-28) the infection
+estimate is a section headed "Infection estimate (beta)" with one white value row, "One other person catching it", whose
+value is a band (fewer than 1 in 100, 1 to 5, 5 to 20, more than 20 in 100), never a precise percent, no color, no "safe"
+or "low risk". Right under it the footer says what the band means, that a low number doesn't mean no risk, that it can't
+tell whether the room is safe and that it isn't medical advice, then the CERN line. A row, About This Estimate, opens a
+page of its own (`AboutThisEstimateView`) with what it assumes and leaves out, CERN's own disclaimers, how the app
+differs, the citation, the two links and the CAiMIRA license (the owner: "CAiMIRA background information on the model
+can be in a separate page"). Until build 104 it was a group that started closed and held all of that. The exact percent stays in `co2-sessions.json`
 and the flight recorder. When the fit doesn't match the readings there is no estimate and no group.
 
 An air cleaner removes particles but not CO2, so the fit can't see the air it cleans. When the person turns on "An air
@@ -109,8 +113,13 @@ about every 22 minutes." That line is arithmetic on the fit's numbers and nothin
 build 79 it leaves out the liters a second and the share for each person (the owner: "The liters per second isn't
 relevant"); with no fresh air at all the headline stands alone. No verdict, no colour, no check mark (the wind mark is
 grey, since only what can be tapped is in the tint). With a change of air each number names its times. The CERN footer
-stays directly under it, and the infection estimate stays last, below the form, and starts closed. Exact values,
-`litersPerSecond` among them, stay in the file.
+stays directly under it, and the infection estimate stays last, below the form. Exact values,
+`litersPerSecond` among them, stay in the file. Build 105 (the owner's choice B, 2026-11-28, after "this is formatted horribly" about the loose grey lines): the
+answer is two white label and value rows, Air exchange and Air coming in (for example "880 ppm CO2, mostly from other
+rooms"), and every sentence about it (where it came from, how often a room's worth of air comes in, what was left out,
+the air cleaner, a rough room size) is one grey paragraph under them (`AirExchangeText.answerRows`, `footer`). The
+Airflow tab of Review in 3D shows the same. The one-sensor note went: the Air coming in row says it. The chart's dashed
+outdoor line is 420 ppm, the level the Air coming in row compares with (until build 104 CAiMIRA's own 440).
 
 The Airflow tab of Review in 3D (build 79) shows the same lines for the room's newest stopped reading whose numbers fit
 (`CO2AirRules.newestAnswer`), with the same CERN footer and a "View CO2 reading" link that opens it. A room without one

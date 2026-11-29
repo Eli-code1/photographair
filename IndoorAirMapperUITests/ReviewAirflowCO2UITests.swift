@@ -93,7 +93,8 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         // Task b97 fix round 1 (M2): "About" means a rough answer only; this firm one says the number.
         XCTAssertFalse(answer.label.hasPrefix("About "), answer.label)
         XCTAssertTrue(answer.label.contains(" air changes an hour"), answer.label)
-        XCTAssertTrue(element("review.airflowCO2Answer.line.0", in: app).label.contains("ppm of CO2"), element("review.airflowCO2Answer.line.0", in: app).label)
+        // Build 105: the same value rows as the CO2 page.
+        XCTAssertTrue(element("review.airflowCO2Incoming", in: app).label.contains("ppm CO2"), element("review.airflowCO2Incoming", in: app).label)
         XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
         // No number in the legend over the room.
         let legend = element("review.airflowLegend", in: app)

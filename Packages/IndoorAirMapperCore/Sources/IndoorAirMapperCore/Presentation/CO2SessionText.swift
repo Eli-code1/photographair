@@ -145,7 +145,7 @@ public enum CO2SessionText {
     /// say what to change. So the line says where the fall levelled off (`Estimate.levelsOffAtPPM`, to the nearest
     /// 10 ppm) and which row to change.
     public static func airMayStillHavePeople(levelPPM: Double) -> String {
-        "CO2 leveled off around \(Int((levelPPM / 10).rounded()) * 10) ppm, well above outdoor air (about \(Int(CO2ChartRules.outdoorPPM.rounded()))), "
+        "CO2 leveled off around \(Int((levelPPM / 10).rounded()) * 10) ppm, well above outdoor air (about \(Int(Caimira.CO2DataModel.atmosphereConcentration.rounded()))), "
             + "so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap \(workOutAir)."
     }
 
@@ -178,6 +178,30 @@ public enum CO2SessionText {
     public static let betaCitation = "Henriques et al. 2022, Interface Focus 12:20210076. CAiMIRA is open source (Apache 2.0, Copyright 2020 CERN)."
     /// What follows `riskLine` when the group is open, in order.
     public static let betaLines = [betaNotSafety, betaAssumes, betaCERNSays, betaOurVersion, betaCitation]
+
+    // Build 105 (the owner's choice Y, 2026-11-28): the estimate is a band in a white row with its caveats right under
+    // it, and the background moves to a page of its own, one tap away.
+    public static let estimateRowLabel = "One other person catching it"
+    /// The band, never a precise percent (docs/CAIMIRA.md).
+    public static func riskBand(percent: Double) -> String {
+        switch percent {
+        case ..<1: return "Fewer than 1 in 100"
+        case ..<5: return "1 to 5 in 100"
+        case ..<20: return "5 to 20 in 100"
+        default: return "More than 20 in 100"
+        }
+    }
+    /// Kind information: what the band means, and that it is no verdict, under the row.
+    public static let estimateFooter = "If one person here had COVID, this is the chance for one other person sharing this room's air for this time. A low number doesn't mean no risk, and it can't tell you whether this room is safe. Use it to compare rooms and changes, like more fresh air. This isn't medical advice."
+    public static let aboutEstimateLink = "About This Estimate"
+    public static let aboutEstimateTitle = "About This Estimate"
+    public static let caimiraLicenseLink = "CAiMIRA License"
+    /// The page's headings and paragraphs: every line the closed group had, in the same order.
+    public static let aboutEstimateSections: [(heading: String, text: String)] = [
+        ("What it means", betaNotSafety), ("What it assumes", betaAssumes), ("What CERN says", betaCERNSays),
+        ("This app's version", betaOurVersion), ("Source", betaCitation),
+    ]
+
     public static let aboutCaimiraLink = "About CAiMIRA"
     public static let aboutCaimiraURL = URL(string: "https://caimira.docs.cern.ch/root/about/")!
     public static let paperLink = "The Paper"
@@ -507,5 +531,7 @@ public enum CO2SessionText {
          duration(minutes: 130), leftOutLine(quality) ?? "", viewReading,
          stoppedByItselfLine(stoppedByItself) ?? "", stopsByItselfNote(at: CO2LogLimit.lastSafeDate(for: running))]
             + betaLines
+            + [estimateRowLabel, estimateFooter, aboutEstimateLink, aboutEstimateTitle, caimiraLicenseLink]
+            + [0.5, 3, 10, 30].map(riskBand(percent:)) + aboutEstimateSections.map(\.heading)
     }
 }

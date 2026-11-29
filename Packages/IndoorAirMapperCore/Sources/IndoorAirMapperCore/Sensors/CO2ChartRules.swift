@@ -70,8 +70,9 @@ public enum CO2ChartRules {
         Int((value / Double(roundingPPM)).rounded(.up)) * roundingPPM
     }
 
-    /// The model's own outdoor air, the floor its curve can fall to.
-    public static let outdoorPPM = Caimira.CO2DataModel.atmosphereConcentration
+    /// Outdoor air, the level the answer's Air coming in row compares with. Build 105: until then CAiMIRA's own 440,
+    /// which the chart named beside an answer of 430 "like outdoor air".
+    public static let outdoorPPM = AirExchangeMethod.outdoorPPM
 
     /// Where the "Outdoor air" caption sits on its dashed line, always just above it.
     public enum OutdoorLabelPlace: String, Equatable, Sendable, CaseIterable {

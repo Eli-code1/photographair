@@ -63,8 +63,8 @@ final class CO2ChartRulesTests: XCTestCase {
     }
 
     func testTheOutdoorLineIsTheModelsOwn() {
-        XCTAssertEqual(CO2ChartRules.outdoorPPM, Caimira.CO2DataModel.atmosphereConcentration)
-        XCTAssertEqual(CO2SessionText.outdoorAir, "Outdoor air (about 440)")
+        XCTAssertEqual(CO2ChartRules.outdoorPPM, AirExchangeMethod.outdoorPPM)
+        XCTAssertEqual(CO2SessionText.outdoorAir, "Outdoor air (about 420)")
     }
 
     // MARK: The outdoor air caption
