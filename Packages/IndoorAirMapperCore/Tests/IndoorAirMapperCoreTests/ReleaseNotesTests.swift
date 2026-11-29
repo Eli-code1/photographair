@@ -77,19 +77,19 @@ final class ReleaseNotesTests: XCTestCase {
 
     /// Task 139: the store version's entry, 1.0, is written for people who never used a test build. It says what the
     /// app does, with no build numbers and no talk of what changed. It still carries build 104, so a test copy (which
-    /// says build 1) reports build 104 in its logs, and an update from build 103 shows its card.
+    /// says build 1) reports build 105 in its logs (build 104 was its first archive), and an update from build 103 shows its card.
     func testTheStoreVersionEntryIsForPublicUsers() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let notes = try ReleaseNotes(data: Data(contentsOf: root.appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")))
-        let entry = try XCTUnwrap(notes.entry(forBuild: 104), "the store version is build 104")
+        let entry = try XCTUnwrap(notes.entry(forBuild: 105), "the store version is build 105")
         XCTAssertEqual(entry.version, "1.0")
-        XCTAssertEqual(notes.entries.last?.build, 104, "nothing older ships")
-        XCTAssertGreaterThanOrEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: notes.newest?.build) ?? 0, 104)
+        XCTAssertEqual(notes.entries.last?.build, 105, "nothing older ships")
+        XCTAssertGreaterThanOrEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: notes.newest?.build) ?? 0, 105)
         XCTAssertFalse(entry.highlights.isEmpty, "an update from build 103 shows a card")
-        XCTAssertFalse(notes.highlights(after: 103, upTo: 104).isEmpty)
-        XCTAssertTrue(notes.highlights(after: nil, upTo: 104).isEmpty, "a first install shows no card")
+        XCTAssertFalse(notes.highlights(after: 103, upTo: 105).isEmpty)
+        XCTAssertTrue(notes.highlights(after: nil, upTo: 105).isEmpty, "a first install shows no card")
         let texts = [entry.title] + entry.lines + entry.highlights.flatMap { [$0.title, $0.text] }
         for text in texts {
             XCTAssertNil(text.range(of: #"\bbuild"#, options: [.regularExpression, .caseInsensitive]), text)

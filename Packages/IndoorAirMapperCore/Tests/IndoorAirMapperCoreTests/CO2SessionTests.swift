@@ -339,7 +339,8 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.airNeedsPeople, "Add at least one person: the air exchange estimate needs someone breathing in the room.")
         XCTAssertTrue(CO2SessionText.betaOurVersion.hasPrefix("PhotographAir uses its own Swift version of the model, with the air exchange it worked out from your reading."))
         XCTAssertTrue(CO2SessionText.betaNotSafety.contains("like more fresh air"), "outdoor air is meant there")
-        let shown = CO2SessionText.allTexts.filter { $0 != CO2SessionText.betaNotSafety && $0 != CO2SessionText.airDetail(airChangesPerHour: 2.7) }
+        // Build 105: the estimate's footer repeats the "low number" line beside the band, which shows only for outdoor air.
+        let shown = CO2SessionText.allTexts.filter { $0 != CO2SessionText.betaNotSafety && $0 != CO2SessionText.estimateFooter && $0 != CO2SessionText.airDetail(airChangesPerHour: 2.7) }
             + CO2StopWarning.allTexts + [AirExchangeText.legacyLine, AirExchangeText.legacyRowLine]
         for text in shown {
             XCTAssertFalse(text.lowercased().contains("fresh air"), text)
