@@ -340,35 +340,53 @@ final class CO2DesignShotsUITests: XCTestCase {
         XCTAssertFalse(outdoor.label.contains("About"), outdoor.label)
         XCTAssertFalse(outdoor.label.contains("rest of the building"), outdoor.label)
         XCTAssertEqual(element("co2.air.answerHeader", in: app).label.lowercased(), "firm answer")
-        XCTAssertEqual(element("co2.air.firm.footer", in: app).label, "From CO2 falling in the empty room.")
+        XCTAssertTrue(element("co2.air.firm.footer", in: app).label.hasPrefix("From CO2 falling in the empty room. A room's worth of fresh air about every"),
+                      element("co2.air.firm.footer", in: app).label)
         XCTAssertFalse(element("co2.air.rough.use", in: app).exists, "no offer beside a firm answer")
-        XCTAssertTrue(element("co2.air.exchange.0", in: app).label.contains("about what outdoor air holds"), element("co2.air.exchange.0", in: app).label)
+        // Build 105 (the owner's choice B): where the air came from is its own value row.
+        XCTAssertTrue(element("co2.air.incoming", in: app).label.contains("ppm CO2, like outdoor air"), element("co2.air.incoming", in: app).label)
         both("41-new-answer-outdoor-air")
         let beta = element("co2.air.beta", in: app)
         scrollTo(beta, in: app)
         XCTAssertTrue(beta.exists, "outdoor-like air: the estimate from the new rate")
         XCTAssertTrue(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists, "the CERN line with the beta")
         // Fix round 2 (the re-review's N3): the picture with the beta open, so the risk from the new rate shows.
-        beta.tap()
+        // Build 105 (the owner's choice Y): the band is a value row, its caveats right under it, the background one
+        // tap away on its own page.
         app.swipeUp()
-        XCTAssertTrue(element("co2.air.risk", in: app).waitUntilExists(timeout: 5))
+        let risk = element("co2.air.risk", in: app)
+        XCTAssertTrue(risk.waitUntilExists(timeout: 5))
+        XCTAssertTrue(risk.label.contains("One other person catching it"), risk.label)
+        XCTAssertTrue(risk.label.contains(" in 100"), risk.label)
+        XCTAssertTrue(element("co2.air.estimateFooter", in: app).label.contains("This isn't medical advice."))
         both("42-new-answer-outdoor-air-estimate-open")
-        // Task b86: the beta's line about this app says what is true now.
+        let about = element("co2.air.aboutEstimate", in: app)
+        XCTAssertTrue(about.waitUntilExists(timeout: 5))
+        about.tap()
+        // Task b86: the line about this app says what is true now, on the page of its own.
         let ours = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "It gives a number only when the air coming in looks like outdoor air.")).firstMatch
+        XCTAssertTrue(ours.waitUntilExists(timeout: 5), "the background page")
+        XCTAssertTrue(app.staticTexts["What CERN says"].exists)
+        both("50-about-this-estimate")
+        let license = element("estimate.license", in: app)
         for _ in 0..<4 {
-            guard !(ours.exists && ours.isHittable) else { break }
+            guard !(license.exists && license.isHittable) else { break }
             app.swipeUp()
         }
-        XCTAssertTrue(ours.exists, "the new beta text")
-        both("50-beta-text-now")
+        license.tap()
+        XCTAssertTrue(app.navigationBars["CAiMIRA License"].waitForExistence(timeout: 5), "the license one tap further")
+        both("51-caimira-license")
+        back(app)
+        back(app)
         back(app)
 
         open(1, in: app)
         let house = element("co2.air.result.0", in: app)
         XCTAssertTrue(house.waitUntilExists(timeout: 5))
-        XCTAssertTrue(house.label.contains("mostly with the rest of the building"), house.label)
-        XCTAssertTrue(element("co2.air.oneSensor", in: app).exists)
-        XCTAssertTrue(app.staticTexts["A stretch when someone sat close to the sensor was left out."].exists)
+        XCTAssertFalse(house.label.contains("rest of the building"), "the next row says it: \(house.label)")
+        XCTAssertTrue(element("co2.air.incoming", in: app).label.contains("ppm CO2, mostly from other rooms"), element("co2.air.incoming", in: app).label)
+        XCTAssertTrue(element("co2.air.firm.footer", in: app).label.hasSuffix("A stretch when someone sat close to the sensor was left out."),
+                      element("co2.air.firm.footer", in: app).label)
         XCTAssertFalse(element("co2.air.beta", in: app).exists, "house air: no estimate")
         XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
         both("43-new-answer-house-air")
