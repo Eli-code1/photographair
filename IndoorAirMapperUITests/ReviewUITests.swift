@@ -397,7 +397,7 @@ final class ReviewUITests: XCTestCase {
         // A tap on a marker in the scene opens its inspector.
         tapMarker("review.marker.AE-104", in: app)
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "marker tap: the inspector")
-        XCTAssertTrue(app.staticTexts["Sampler AE-104"].exists, "marker tap: AE-104's inspector")
+        XCTAssertTrue(app.staticTexts["Sampler: AE-104"].exists, "marker tap: AE-104's inspector")
         element("review.inspector.done", in: app).tap()
         tapMarker("review.marker.Return 1", in: app)
         XCTAssertTrue(app.staticTexts["Return vent"].waitUntilExists(timeout: 5), "marker tap: the return vent's inspector")
@@ -528,12 +528,12 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         // Task 85: on an iPhone's small model the markers stand close, and the tap through the
         // scene can pick the neighbour; then AE-105 is chosen from the list instead.
-        if !app.staticTexts["Sampler AE-105"].waitUntilExists(timeout: 2) {
+        if !app.staticTexts["Sampler: AE-105"].waitUntilExists(timeout: 2) {
             element("review.inspector.done", in: app).tap()
             segment("Samplers", in: app).tap()
             element("review.samplerRow.AE-105", in: app).tap()
             XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
-            XCTAssertTrue(app.staticTexts["Sampler AE-105"].waitUntilExists(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Sampler: AE-105"].waitUntilExists(timeout: 5))
         }
         element("review.inspector.delete", in: app).tap()
         let confirm = app.buttons["Delete Sampler"].firstMatch

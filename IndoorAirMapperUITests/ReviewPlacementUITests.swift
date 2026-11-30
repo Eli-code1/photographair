@@ -206,7 +206,7 @@ final class ReviewPlacementUITests: XCTestCase {
         element("review.place.confirm", in: app).tap()
 
         element("review.place.banner", in: app).assertCloses("move onto the storage: the ghost is gone", staysGoneFor: 2)
-        revealInInspector("Sampler AE-104", in: app)
+        revealInInspector("Sampler: AE-104", in: app)
         revealInInspector("2.17 m", in: app)
         // Task b108: what it stands on, not how it was placed.
         revealInInspector("Stands on", in: app)

@@ -97,7 +97,8 @@ struct ReviewInspectorView: View {
     }
 
     private var title: String {
-        if let sampler = model.selectedSampler { return "Sampler \(sampler.samplerID)" }
+        // Eli, 2026-11-30: "Sampler: Demo", not "Sampler Demo".
+        if let sampler = model.selectedSampler { return "Sampler: \(sampler.samplerID)" }
         if let hvac = model.selectedHVAC { return "\(ReviewInspectorFormatter.title(for: hvac.type)) vent" }
         return ""
     }
