@@ -255,7 +255,10 @@ final class ConsentTextTests: XCTestCase {
             XCTAssertTrue(text.contains(section), section)
         }
         XCTAssertTrue(text.contains("isn't meant for children"))
-        XCTAssertTrue(text.contains("meant for use in the United States"), "the owner, 2026-11-15: US only")
+        // The owner, 2026-11-15 kept it to the US; 2026-11-30 asked for more countries (task 146).
+        XCTAssertTrue(text.contains("in any country where the App Store offers it"))
+        XCTAssertTrue(text.contains("## Why we may use it"))
+        XCTAssertTrue(text.contains("## Your rights"))
         XCTAssertTrue(text.contains("when the law requires it"))
         XCTAssertTrue(text.contains("no system is perfectly secure"))
     }
@@ -264,7 +267,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertTrue(text.contains("In this policy, \"iPad\" means the iPad or iPhone the app runs on"))
         XCTAssertTrue(text.contains("## Who may use the app"))
-        XCTAssertTrue(text.contains("Anyone 18 or older can use PhotographAir."))
+        XCTAssertTrue(text.contains("Anyone 18 or older can use PhotographAir, in any country where the App Store offers it."))
         XCTAssertTrue(text.contains("## Before you scan"))
         XCTAssertTrue(text.contains("tell the people in the room"))
     }
