@@ -29,7 +29,11 @@ enum SamplerFacingArrow {
 
         /// Wide enough to read as an arrow in the framed view of an 8 by 6 m room: at least
         /// 0.05 of a stand's height (about 1.2 m), so at least 6 cm.
-        static func filled(_ color: UIColor) -> Style { Style(color: color, filled: true, shaftWidth: 0.10, length: 0.8) }
+        static func filled(_ color: UIColor) -> Style {
+            let review = SamplerFacingArrowSize.inReview(footprint: 0)
+            return Style(color: color, filled: true, shaftWidth: review.shaftWidth, length: review.length,
+                         outlineWidth: review.outlineWidth, wordHeight: review.wordHeight)
+        }
         static func outlined(_ color: UIColor) -> Style { Style(color: color, filled: false, shaftWidth: 0.07, length: 0.65) }
         /// The second arrow at the device on a stand.
         static func small(_ color: UIColor) -> Style { Style(color: color, filled: true, shaftWidth: 0.06, length: 0.3) }

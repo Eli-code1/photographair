@@ -1188,6 +1188,12 @@ final class AnnotateModel {
         guard mode == .choosingSamplerType else { return }
         samplerTypeAnswer = choice
         aimingSamplerType = choice
+        // Review of task 147: aiming again for a form whose Save was refused, Sampler was tapped and answered: the form
+        // that opens again keeps what was typed, with the type just answered.
+        if reaimingSheet == .samplerForm, var kept = pendingSampler?.values, SamplerTypeChoice(samplerType: kept.samplerType) != choice {
+            kept.samplerType = SamplerTypeQuestion.formValues(for: choice).samplerType
+            pendingSampler?.values = kept
+        }
         AppLog.record("annotate", "sampler type chosen before aiming type=\(choice.rawValue)")
         mode = .placingSampler
     }

@@ -24,9 +24,9 @@ extension AnnotateModel {
         self.selectedID = nil
     }
 
-    /// Spec §25 Rotate: one 15 degree step about the annotation's own surface
-    /// (`AnnotationRotation`). Rotating is not a new placement, so the placement method and
-    /// tracking quality stay as they were.
+    /// Spec §25 Rotate: one 15 degree step. A vent turns about its own surface (`AnnotationRotation`); a sampler, since
+    /// task 147, about up from the way it is drawn (`SamplerDrawingPlanner.turned`). Rotating is not a new placement, so
+    /// the placement method and tracking quality stay as they were.
     func rotate(steps: Int) async {
         await rotate(radians: Float(steps) * AnnotateConstants.rotationStepRadians)
     }
@@ -111,13 +111,10 @@ extension AnnotateModel {
 
     func relocate(id: UUID, to hit: RaycastHit, token: FrameGenerationToken?) async {
         if let sampler = annotations.samplers.first(where: { $0.id == id }) {
-            // Task 147: the aimed point, upright; a chosen facing stays, else the aimed intake's (`SamplerAimPose`).
-            guard let transform = try? SamplerAimPose.transform(at: hit.position, surfaceNormal: hit.normal, movingFrom: sampler) else {
-                message = PlacementError.invalidTransform.errorDescription
-                return
-            }
+            // Task 147: the aimed point, upright; a facing that survives the move stays, else the aimed intake's
+            // (`SamplerAimPose`, worked out by the editor from the sampler as it is saved).
             await performPlacementSave(token: token, feedback: .changes(name: name(of: .sampler(sampler)))) {
-                try await self.editor.relocateSampler(id: id, to: transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
+                try await self.editor.relocateSampler(id: id, aimedAt: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
             }
         } else if let hvac = annotations.hvac.first(where: { $0.id == id }) {
             // Keeps a measured size only together with the measured edge direction.
