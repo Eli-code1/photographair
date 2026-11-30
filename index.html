@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhotographAir</title>
+<meta name="description" content="An iPad app from the David O'Connor lab at UW-Madison for recording rooms where indoor air is sampled.">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --bg: #fff; --text: #222; --muted: #666; --line: #ddd; --link: #0a5f8a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151515; --text: #e8e8e8; --muted: #9a9a9a; --line: #333; --link: #7cb8dd; }
+  }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 16px 48px; }
+  a { color: var(--link); }
+  .title { display: flex; align-items: center; gap: 14px; }
+  .title img { width: 56px; height: 56px; border-radius: 13px; }
+  h1 { font-size: 30px; margin: 0; }
+  h2 { font-size: 20px; margin: 36px 0 6px; }
+  .small { color: var(--muted); font-size: 15px; }
+  img.shot { width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+  .shots p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+  .demo-wrap { margin-top: 18px; }
+  #demo { position: relative; width: 100%; height: 440px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); touch-action: none; }
+  #demo canvas { display: block; }
+  #demo::after { content: ""; position: absolute; inset: 0; border: 0 solid #1c1c1e; border-radius: 10px;
+                 pointer-events: none; z-index: 3; transition: border-width .5s, border-radius .5s; }
+  #demo.scanning::after { border-width: 14px; border-radius: 26px; }
+  #demo.scanning #demo-hud { left: 26px; top: 26px; }
+  .demo-labels { position: absolute; top: 0; left: 0; pointer-events: auto; }
+  .demo-label { font: 600 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; background: rgba(40,40,44,.82);
+                padding: 4px 6px; border-radius: 4px; letter-spacing: .04em; transition: opacity .4s; pointer-events: none; }
+  .demo-label.vent { text-transform: uppercase; }
+  #demo-hud { position: absolute; left: 12px; top: 12px; z-index: 2; background: rgba(0,0,0,.55); color: #fff; font-size: 13px;
+              padding: 7px 10px; border-radius: 8px; min-width: 150px; }
+  #demo-hud .track { height: 3px; background: rgba(255,255,255,.25); border-radius: 2px; margin-top: 6px; }
+  #demo-bar { height: 3px; width: 0; background: #5cc6c6; border-radius: 2px; }
+  .demo-buttons { display: flex; gap: 10px; margin: 10px 0 0; }
+  .demo-buttons button { font: 600 15px -apple-system, BlinkMacSystemFont, sans-serif; padding: 8px 14px; border-radius: 8px;
+                         border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+  .demo-buttons button:disabled { opacity: .45; cursor: default; }
+  @media (max-width: 480px) { #demo { height: 340px; } }
+  footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); }
+  @media (max-width: 480px) { .shots { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<div class="title">
+  <img src="icon.png" alt="">
+  <h1>PhotographAir</h1>
+</div>
+
+<p>PhotographAir is an iPad app from the David O'Connor lab at UW-Madison. We use it before an air sampler goes into a
+room, to record where the vents, doors and windows are and to pick a good spot for the sampler.</p>
+
+<p class="small"><a href="https://github.com/Eli-code1/photographair" target="_blank" rel="noopener">Code on GitHub</a> &middot;
+<a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Vent model on Hugging Face</a> &middot;
+<a href="https://dholk.primate.wisc.edu/_webdav/dho/public/askidd_public/@files/photographair-privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+
+<div class="demo-wrap">
+  <div id="demo">
+    <div id="demo-hud"><span>Ready to scan</span><div class="track"><div id="demo-bar"></div></div></div>
+  </div>
+  <div class="demo-buttons">
+    <button id="demo-scan">Scan the Room</button>
+    <button id="demo-air" disabled>Show Airflow</button>
+  </div>
+  <p class="small">This is the demo classroom that comes with the app (8 by 6 metres, three vents, two samplers), drawn in
+  your browser. It scans once on its own, and then you can drag to look around or turn on the airflow.</p>
+</div>
+
+<h2>How it works</h2>
+<p>You walk around the room with an iPad Pro, and Apple's
+<a href="https://developer.apple.com/augmented-reality/roomplan/" target="_blank" rel="noopener">RoomPlan</a> uses the LiDAR scanner to build a 3D model
+of the walls, doors, windows and furniture. While you scan, the app looks for vents with a small detector we trained
+(an <a href="https://github.com/roboflow/rf-detr" target="_blank" rel="noopener">RF-DETR</a> model). Afterwards, Review in 3D shows the room with its
+vents and suggests a spot for each sampler, in the room's mixed air near where people breathe and away from walls and
+vents.</p>
+
+<p>If you have an <a href="https://aranet.com/products/aranet4/" target="_blank" rel="noopener">Aranet4</a> CO2 monitor, the app can read it over
+Bluetooth too. Once people leave a room, the CO2 they breathed out falls at a rate that depends on how much fresh air
+comes in, so a reading of that fall tells you the room's air changes per hour. A finished reading also shows a beta
+infection estimate from CERN's <a href="https://caimira.docs.cern.ch/" target="_blank" rel="noopener">CAiMIRA</a> model. It's there for comparing rooms
+(or the same room with a window open), not for deciding whether a room is safe.</p>
+
+<h2>Screenshots</h2>
+<p class="small">These are from the same demo classroom on an iPad, with made-up readings.</p>
+<div class="shots">
+  <div><img class="shot" src="screenshots/projects.jpg" alt="The projects screen" loading="lazy"><p>A project and its rooms</p></div>
+  <div><img class="shot" src="screenshots/room.jpg" alt="A room's screen" loading="lazy"><p>A room</p></div>
+  <div><img class="shot" src="screenshots/review-3d.jpg" alt="Review in 3D" loading="lazy"><p>Review in 3D</p></div>
+  <div><img class="shot" src="screenshots/samplers.jpg" alt="Review in 3D, samplers" loading="lazy"><p>Review in 3D, samplers</p></div>
+  <div><img class="shot" src="screenshots/airflow.jpg" alt="Review in 3D, airflow" loading="lazy"><p>Airflow</p></div>
+  <div><img class="shot" src="screenshots/co2.jpg" alt="A finished CO2 reading" loading="lazy"><p>A CO2 reading</p></div>
+</div>
+
+<h2>Privacy</h2>
+<p>There are no accounts or ads. The first time the app opens, it asks whether to send what you record to our lab, and if
+you say no it works the same and keeps everything on the iPad. Pictures only go after you look them over (the iPad
+flags the ones that seem to show a person or readable text first).</p>
+
+<h2>Code</h2>
+<p>The code is on <a href="https://github.com/Eli-code1/photographair" target="_blank" rel="noopener">GitHub</a> under the Apache 2.0 license, and the
+vent model is on <a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>. If something
+breaks or you have an idea, open an issue on GitHub or email
+<a href="mailto:aerosolsenseprivacy@gmail.com" target="_blank" rel="noopener">aerosolsenseprivacy@gmail.com</a>.</p>
+
+<footer class="small">
+David O'Connor lab, University of Wisconsin-Madison. Scanning needs an iPad Pro or iPhone Pro with LiDAR (without one,
+the app opens the demo room). Not medical advice.
+</footer>
+</main>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="demo.js?v=3"></script>
+</body>
+</html>
