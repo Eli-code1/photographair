@@ -1,8 +1,8 @@
 # PhotographAir privacy policy
 
-Policy version 4.
+Policy version 5.
 
-Takes effect 25 November 2026.
+Takes effect 1 December 2026.
 
 ## The short version
 
@@ -18,7 +18,7 @@ For privacy questions, write to PhotographAir support at aerosolsenseprivacy@gma
 
 ## Who may use the app
 
-Anyone 18 or older can use PhotographAir. It's meant for use in the United States. It isn't meant for children, and we don't knowingly collect information about children.
+Anyone 18 or older can use PhotographAir, in any country where the App Store offers it. It isn't meant for children, and we don't knowingly collect information about children.
 
 ## Before you scan
 
@@ -62,6 +62,10 @@ Review Pictures shows the pictures in a grid and marks the ones the iPad suggest
 - To keep the app working, fix problems and keep the data safe.
 - To meet the university's rules and the law.
 
+## Why we may use it
+
+We use what your iPad sends because you agreed to send it. You can take that back at any time by turning off Send to the lab in Settings, under Sync. That stops new sending, and you can also ask us to delete what was already sent, as described below.
+
 ## Who can see it
 
 - The lab, and researchers outside the university who work with the lab on this research. They may use it only for this research and must protect it as this policy does.
@@ -73,7 +77,7 @@ The data itself is never made public, never sold, and never given to advertisers
 
 ## Where it's kept and how it's protected
 
-The data is stored for the lab by LabKey, the company that makes the lab's research database (LabKey's enterprise edition), under the lab's agreement with LabKey. The app sends it over an encrypted connection (HTTPS). We use reasonable safeguards to protect it, but no system is perfectly secure. Pictures kept on this iPad are also in the iPad's own iCloud or computer backup, if you use one.
+The data is stored for the lab by LabKey, the company that makes the lab's research database (LabKey's enterprise edition), under the lab's agreement with LabKey. The lab's research database is in the United States. If you use the app in another country, what you send goes to the United States, where privacy laws may protect it less than the laws where you live. The app sends it straight from the iPad over an encrypted connection (HTTPS). We use reasonable safeguards to protect it, but no system is perfectly secure. Pictures kept on this iPad are also in the iPad's own iCloud or computer backup, if you use one.
 
 ## How long it's kept
 
@@ -86,6 +90,10 @@ We keep the data until you ask for it to be deleted.
 - Keep a room on the iPad: a room recorded while sending was off asks you once whether to send it.
 - Delete a project (swipe left on its card on the Projects screen) to remove it and its rooms from the iPad, or delete the app to remove everything. This doesn't remove anything from the lab.
 - Ask us to delete what your iPad sent (below), or ask us any question about your data.
+
+## Your rights
+
+Wherever you live, you can ask us for a copy of what your iPad sent, to correct it, to delete it, or to stop using it. Write to PhotographAir support at aerosolsenseprivacy@gmail.com and include the iPad ID (below), and we'll answer within 30 days. If you think we've handled your data wrongly, you can also complain to the privacy or data protection authority where you live.
 
 ## Asking for your data to be deleted
 
