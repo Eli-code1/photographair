@@ -419,7 +419,7 @@ struct AnnotateARView: UIViewRepresentable {
                 }
             case .measuringVentSize(let corners):
                 return ([model.pendingHVAC?.placement.transform.position] + corners.points).compactMap { $0 }
-            case .idle, .placingSampler, .placingHVAC, .moving, .findingOutline, .reviewingOutline, .placingCO2Sensor:
+            case .idle, .choosingSamplerType, .placingSampler, .placingHVAC, .moving, .findingOutline, .reviewingOutline, .placingCO2Sensor:
                 let ventCenter = model.pendingHVAC.map { $0.rectangle?.center ?? $0.placement.transform.position }
                 let pending = [model.pendingSampler?.hit.position, ventCenter]
                 return model.sheet == nil ? [] : pending.compactMap { $0 }

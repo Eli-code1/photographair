@@ -36,9 +36,10 @@ extension AnnotateModel {
         switch selected {
         case .sampler(let sampler):
             await performSave(what: "annotations", feedback: .changes(name: name(of: .sampler(sampler)))) {
+                // Task 147: about up, from the way the camera draws it (no room model here), as Review in 3D turns it.
                 try await self.editor.moveSampler(
                     id: sampler.id,
-                    to: AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians),
+                    to: SamplerDrawingPlanner.turned(sampler, geometry: nil, radians: radians),
                     placementMethod: sampler.provenance.placementMethod,
                     trackingQuality: sampler.provenance.trackingQualityAtPlacement,
                     now: Date()
@@ -110,8 +111,13 @@ extension AnnotateModel {
 
     func relocate(id: UUID, to hit: RaycastHit, token: FrameGenerationToken?) async {
         if let sampler = annotations.samplers.first(where: { $0.id == id }) {
+            // Task 147: the aimed point, upright; a chosen facing stays, else the aimed intake's (`SamplerAimPose`).
+            guard let transform = try? SamplerAimPose.transform(at: hit.position, surfaceNormal: hit.normal, movingFrom: sampler) else {
+                message = PlacementError.invalidTransform.errorDescription
+                return
+            }
             await performPlacementSave(token: token, feedback: .changes(name: name(of: .sampler(sampler)))) {
-                try await self.editor.relocateSampler(id: id, to: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
+                try await self.editor.relocateSampler(id: id, to: transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
             }
         } else if let hvac = annotations.hvac.first(where: { $0.id == id }) {
             // Keeps a measured size only together with the measured edge direction.

@@ -126,8 +126,13 @@ final class AccessibilityUITests: XCTestCase {
         }
         let actions = element("harness.cameraActions", in: app)
 
-        // A sampler: Place Sampler at the Center opens its form, as the button would.
+        // A sampler: task 147 asks which sampler first, with nothing to place yet; then Place Sampler at the Center
+        // opens its form, as the button would.
         element("annotate.tool.sampler", in: app).tap()
+        let apollo = element("annotate.samplerType.Apollo", in: app)
+        XCTAssertTrue(apollo.waitUntilExists(timeout: 5), "the question before aiming")
+        XCTAssertFalse(actions.label.contains("Place Sampler"), actions.label)
+        apollo.tap()
         XCTAssertTrue(QuickWait.until(timeout: 5) { actions.label == "Place Sampler at the Center" }, actions.label)
         element("harness.cameraAction", in: app).tap()
         XCTAssertTrue(element("annotate.form.cancel", in: app).waitUntilExists(timeout: 10), "the sampler form opened from the action")

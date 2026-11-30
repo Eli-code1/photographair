@@ -16,6 +16,8 @@ import simd
 final class AnnotateModel {
     enum Mode: Equatable {
         case idle
+        /// Task 147: Sampler asks which sampler first (`SamplerTypeQuestion`), then aims with that type's hint.
+        case choosingSamplerType
         case placingSampler
         case placingHVAC(HVACType)
         /// The three-corner size step for the vent in `pendingHVAC` (spec §38).
@@ -263,6 +265,10 @@ final class AnnotateModel {
     }
     var selectedID: UUID?
     var isChoosingHVACType = false
+    /// Task 147: the answer to "Which sampler is it?" this visit, only picked out the next time the question shows.
+    private(set) var samplerTypeAnswer: SamplerTypeChoice?
+    /// The type being aimed at: its hint shows, and the form after the aim starts on it.
+    private(set) var aimingSamplerType: SamplerTypeChoice = .aerosolSense
     @ObservationIgnored private var startsManualHVACAfterSheet = false
     var measurement = MeasurementSession()
     var pendingSampler: PendingSampler?
@@ -1167,7 +1173,7 @@ final class AnnotateModel {
         selectedID = nil
         measurement.discard()
         switch tool {
-        case .sampler: mode = .placingSampler
+        case .sampler: mode = .choosingSamplerType
         case .hvac: isChoosingHVACType = true
         case .measure: mode = .measuring
         case .photo: capturePhoto()
@@ -1175,6 +1181,21 @@ final class AnnotateModel {
             mode = .idle
             sheet = .hvacCandidates
         }
+    }
+
+    /// Task 147: the answer to "Which sampler is it?": aim with that type's hint.
+    func chooseSamplerType(_ choice: SamplerTypeChoice) {
+        guard mode == .choosingSamplerType else { return }
+        samplerTypeAnswer = choice
+        aimingSamplerType = choice
+        AppLog.record("annotate", "sampler type chosen before aiming type=\(choice.rawValue)")
+        mode = .placingSampler
+    }
+
+    /// The answer picked out when the question shows.
+    var preselectedSamplerType: SamplerTypeChoice {
+        SamplerTypeQuestion.preselected(lastAnswer: samplerTypeAnswer,
+                                        lastPlacedType: annotations.samplers.max { $0.createdAt < $1.createdAt }?.samplerType)
     }
 
     func chooseHVACType(_ type: HVACType) {
@@ -1220,7 +1241,10 @@ final class AnnotateModel {
     func aimAgain() {
         let form = sheet
         switch form {
-        case .samplerForm: mode = .placingSampler
+        case .samplerForm:
+            // The form already says which sampler (maybe changed there), so its hint shows without the question.
+            aimingSamplerType = SamplerTypeChoice(samplerType: pendingSampler?.values.samplerType)
+            mode = .placingSampler
         case .hvacForm:
             guard let type = pendingHVAC?.type else { return }
             mode = .placingHVAC(type)
@@ -1302,7 +1326,8 @@ final class AnnotateModel {
     var hint: String? {
         switch mode {
         case .idle: return nil
-        case .placingSampler: return samplerAimHint(forSamplerType: lastSamplerType)
+        case .choosingSamplerType: return SamplerTypeQuestion.question
+        case .placingSampler: return SamplerTypeQuestion.aimHint(for: aimingSamplerType)
         case .placingHVAC(let type): return AnnotateMarkingTexts.aimAtVentCenter(type)
         case .measuringVentSize(let corners): return VentCorners.hints[corners.nextIndex ?? 0]
         case .measuring: return measurement.distanceText ?? AnnotateMarkingTexts.aimAtFirstPoint
@@ -1318,20 +1343,9 @@ final class AnnotateModel {
         }
     }
 
-    /// The type of the sampler placed last, or the lab's usual one: the form that sets the type
-    /// only appears after the raycast, so this is the best guess while aiming.
-    var lastSamplerType: String {
-        annotations.samplers.max { $0.createdAt < $1.createdAt }?.samplerType ?? SamplerFormValidator.defaultSamplerType
-    }
-
-    /// Where to aim for a sampler of this type (task 17's sampler descriptions).
-    func samplerAimHint(forSamplerType samplerType: String) -> String {
-        SamplerCatalog.aimHint(forSamplerType: samplerType)
-    }
-
     var placeButtonTitle: String? {
         switch mode {
-        case .idle: return nil
+        case .idle, .choosingSamplerType: return nil
         case .placingSampler: return "Place Sampler"
         case .placingHVAC: return "Place"
         case .measuringVentSize(let corners): return VentCorners.buttonTitles[corners.nextIndex ?? 0]
@@ -1345,6 +1359,8 @@ final class AnnotateModel {
     /// `normalizedImagePoint` nil means the screen center (the reticle). The self test passes
     /// other image points through the same code.
     func place(normalizedImagePoint: CGPoint? = nil) {
+        // Task 147: nothing is aimed at while the sampler's type is asked.
+        if mode == .choosingSamplerType { return }
         // Task 104: the sensor was placed; its half second of white ghost is no second chance to place.
         if mode == .placingCO2Sensor, co2Guide?.isPlaced == true { return }
         // The sampled flag and the live frame: a hit taken just after the frame became
@@ -1445,12 +1461,13 @@ final class AnnotateModel {
     private func handle(_ hit: RaycastHit) {
         let token = frameSource.positionToken(for: roomID)
         switch mode {
-        case .idle, .findingOutline, .reviewingOutline:
+        case .idle, .choosingSamplerType, .findingOutline, .reviewingOutline:
             return
         case .placingSampler:
             formRefusal = nil
             let kept = reaimingSheet == .samplerForm ? pendingSampler?.values : nil
-            pendingSampler = PendingSampler(hit: hit, values: kept ?? SamplerFormValues.newPlacement(), aimToken: token)
+            // Task 147: the form starts on the type that was aimed at.
+            pendingSampler = PendingSampler(hit: hit, values: kept ?? SamplerTypeQuestion.formValues(for: aimingSamplerType), aimToken: token)
             reaimingSheet = nil
             mode = .idle
             sheet = .samplerForm

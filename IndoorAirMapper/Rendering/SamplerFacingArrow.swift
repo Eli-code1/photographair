@@ -1,3 +1,4 @@
+import IndoorAirMapperCore
 import RealityKit
 import UIKit
 import simd
@@ -23,6 +24,8 @@ enum SamplerFacingArrow {
         var filled: Bool
         var shaftWidth: Float
         var length: Float
+        var outlineWidth: Float = SamplerFacingArrow.outlineWidth
+        var wordHeight: Float = SamplerFacingArrow.wordHeight
 
         /// Wide enough to read as an arrow in the framed view of an 8 by 6 m room: at least
         /// 0.05 of a stand's height (about 1.2 m), so at least 6 cm.
@@ -30,18 +33,20 @@ enum SamplerFacingArrow {
         static func outlined(_ color: UIColor) -> Style { Style(color: color, filled: false, shaftWidth: 0.07, length: 0.65) }
         /// The second arrow at the device on a stand.
         static func small(_ color: UIColor) -> Style { Style(color: color, filled: true, shaftWidth: 0.06, length: 0.3) }
+        /// Task 147: in the camera, sized to the device (`SamplerFacingArrowSize.inTheCamera`).
+        static func inTheCamera(_ color: UIColor, size: SamplerFacingArrowSize) -> Style {
+            Style(color: color, filled: true, shaftWidth: size.shaftWidth, length: size.length, outlineWidth: size.outlineWidth, wordHeight: size.wordHeight)
+        }
     }
 
     private static let headLengthShare: Float = 0.35
     /// The arrow starts just outside the sampler's footprint, so the sampler never hides it.
-    private static let startFootprintShare: Float = 0.75
-    private static let startGapMeters: Float = 0.05
-    static func start(footprint: Float) -> Float { footprint * startFootprintShare + startGapMeters }
+    static func start(footprint: Float) -> Float { SamplerFacingArrowSize.inReview(footprint: footprint).start }
     private static let headWidthFactor: Float = 2.6
     private static let thickness: Float = 0.004
-    private static let outlineWidth: Float = 0.03
+    private static let outlineWidth: Float = SamplerFacingArrowSize.inReview(footprint: 0).outlineWidth
     private static let lift = RenderStyle.aboveSurfaceMeters
-    private static let wordHeight: Float = 0.16
+    private static let wordHeight: Float = SamplerFacingArrowSize.inReview(footprint: 0).wordHeight
 
     /// The point in the middle of the arrow, in the rig's coordinates, for tests that read its pixels.
     static func middle(start: Float, surfaceY: Float, style: Style) -> SIMD3<Float> {
@@ -52,9 +57,10 @@ enum SamplerFacingArrow {
         let root = Entity()
         root.name = name
         // The outline is the same arrow grown by the outline width, just below the fill.
-        root.addChild(shape(start: start - outlineWidth, y: surfaceY + lift, width: style.shaftWidth + 2 * outlineWidth,
-                            headWidth: style.shaftWidth * headWidthFactor + 3 * outlineWidth,
-                            length: style.length + 2 * outlineWidth, color: outlineColor, headLengthOf: style.length))
+        let outline = style.outlineWidth
+        root.addChild(shape(start: start - outline, y: surfaceY + lift, width: style.shaftWidth + 2 * outline,
+                            headWidth: style.shaftWidth * headWidthFactor + 3 * outline,
+                            length: style.length + 2 * outline, color: outlineColor, headLengthOf: style.length))
         root.addChild(shape(start: start, y: surfaceY + lift + 0.002, width: style.shaftWidth, headWidth: style.shaftWidth * headWidthFactor,
                             length: style.length, color: style.filled ? style.color : hollowColor, headLengthOf: style.length))
         // Task b112: drawn over the room's see-through parts, as the labels are. A suggested spot by the demo's
@@ -65,9 +71,9 @@ enum SamplerFacingArrow {
             onTop(part, order: drawOrder + Int32(order))
         }
         if showsWord {
-            let label = RenderStyle.label(frontWord, textHeight: wordHeight, drawsOnTop: true)
+            let label = RenderStyle.label(frontWord, textHeight: style.wordHeight, drawsOnTop: true)
             // At the tip, just above the floor, so it reads as part of the arrow.
-            label.position = SIMD3(0, surfaceY + lift + wordHeight * 0.6, start + style.length + wordHeight * 1.2)
+            label.position = SIMD3(0, surfaceY + lift + style.wordHeight * 0.6, start + style.length + style.wordHeight * 1.2)
             label.name = frontLabelName
             root.addChild(label)
         }

@@ -210,6 +210,48 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(element("annotate.hint").waitUntilExists(timeout: 5))
     }
 
+    /// Task 147: Sampler asks which sampler first; aiming then shows that type's own hint, the form starts on it, and
+    /// the next Sampler tap asks again with the last answer picked out.
+    func testSamplerAsksTheTypeFirstThenAimsWithItsHint() {
+        let hints = [
+            "AerosolSense": "Aim at the white stack on top. That is the air intake.",
+            "Apollo": "Aim at the grille on the side with the logo, not the one above the power jack. That's the air intake.",
+            "OOTA": "Aim at the sampler's air intake.",
+            "Other": "Aim at the sampler's air intake.",
+        ]
+        for type in ["Apollo", "AerosolSense", "OOTA", "Other"] {
+            element("annotate.tool.sampler").tap()
+            XCTAssertTrue(element("annotate.samplerQuestion").waitUntilExists(timeout: 5), "the question comes first")
+            XCTAssertEqual(element("annotate.samplerQuestion").label, "Which sampler is it?")
+            XCTAssertFalse(element("annotate.place").exists, "nothing to place before the answer")
+            for choice in hints.keys { XCTAssertTrue(element("annotate.samplerType.\(choice)").exists, choice) }
+            if type == "Apollo" { screenshot("t147-question") }
+            element("annotate.samplerType.\(type)").tap()
+            XCTAssertTrue(element("annotate.hint").waitUntilExists(timeout: 5))
+            XCTAssertEqual(element("annotate.hint").label, hints[type])
+            XCTAssertFalse(element("annotate.samplerQuestion").exists)
+            screenshot("t147-aim-\(type)")
+            element("annotate.place").tap()
+            XCTAssertTrue(element("annotate.sampler.samplerID").waitUntilExists(timeout: 10))
+            XCTAssertTrue(app.segmentedControls["annotate.sampler.type"].buttons[type].isSelected, "the form starts on \(type)")
+            element("annotate.form.cancel").tap()
+            waitForSheetGone("annotate.sampler.samplerID")
+            // Asked again, with the last answer picked out.
+            element("annotate.tool.sampler").tap()
+            XCTAssertTrue(element("annotate.samplerType.\(type)").waitUntilExists(timeout: 5))
+            XCTAssertTrue(element("annotate.samplerType.\(type)").isSelected, "\(type) is picked out")
+            element("annotate.samplerQuestion.cancel").tap()
+            XCTAssertTrue(QuickWait.until(timeout: 5) { self.readout()["mode"] == "idle" })
+        }
+    }
+
+    private func screenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testDeleteAsksFirstThenDeletes() {
         let before = count("samplers")
         element("harness.selectSampler").tap()
