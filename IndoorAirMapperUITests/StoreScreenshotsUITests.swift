@@ -24,6 +24,11 @@ final class StoreScreenshotsUITests: XCTestCase {
         guard let directory else { return }
         let screenshot = XCUIScreen.main.screenshot()
         try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        // Also kept in the test's results, so a run on the Mac Studio brings the pictures back (2026-11-30).
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func scrollTo(_ target: XCUIElement, in app: XCUIApplication) {
