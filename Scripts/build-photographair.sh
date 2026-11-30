@@ -4,6 +4,8 @@
 #   Scripts/build-photographair.sh device     build for an iPad (Debug), into .derivedData-photographair
 #   Scripts/build-photographair.sh archive    make a Release archive for TestFlight and the App Store, into build/PhotographAir.xcarchive
 #   Scripts/build-photographair.sh export     make the file for App Store Connect from that archive, into build/export
+#   Scripts/build-photographair.sh simulator  a Debug build for the simulator with the key, into .derivedData-labcheck,
+#                                              for the check against the lab (docs/SYNC.md, -syncTestAgainstLab)
 #
 # Nothing is uploaded by this script. Uploading to TestFlight is a separate step
 # that the owner starts himself (see docs/TESTFLIGHT.md).
@@ -11,8 +13,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-device}"
 case "$MODE" in
-  device|archive|export) ;;
-  *) echo "usage: $0 device|archive|export <build number> [version]" >&2; exit 2 ;;
+  device|archive|export|simulator) ;;
+  *) echo "usage: $0 device|archive|export|simulator <build number> [version]" >&2; exit 2 ;;
 esac
 # Every TestFlight upload needs a build number that was not used before.
 # The build number is a small whole number (59, 60, ...), the same one the release notes and the What's new card
@@ -63,6 +65,9 @@ COMMON=(-project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -xcconfig "$S
 case "$MODE" in
   device)
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -derivedDataPath .derivedData-photographair build
+    ;;
+  simulator)
+    xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath .derivedData-labcheck build
     ;;
   archive)
     # Audit APP-11: the last archive goes aside first, so a failed archive leaves nothing at the path the upload reads.
