@@ -145,3 +145,9 @@ These are honest, as-of-now limitations, not a wish list:
 | Export fails with an error message | A file could not be written, encoded, or the finished ZIP failed validation | The error message tells you which file or step failed. Your project itself is unaffected and still saved; try exporting again, and check the iPad has free storage space. |
 | A storage line appears | The app's on-disk storage could not be opened (for example the iPad is almost out of space) | Anything made while this line shows isn't kept. Free up storage space on the iPad and restart the app. |
 | The "Scan Room" button is disabled | You are running the app in the iOS Simulator | This is expected: the Simulator has no LiDAR hardware, so scanning cannot work there (a device without LiDAR opens to the needs LiDAR screen instead). Use a real LiDAR iPad for anything involving scanning, and use the Simulator only for navigation, forms, export, and Settings. |
+
+## License
+
+The code is under the Apache License 2.0 (see `LICENSE` and `NOTICE`). The vent model the app carries is also on
+[Hugging Face](https://huggingface.co/elioconnor/photographair-vent-detector). Work from CERN's CAiMIRA and Roboflow's
+RF-DETR keeps its own Apache 2.0 license (in `IndoorAirMapper/Resources`).
