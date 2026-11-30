@@ -86,6 +86,11 @@ The controller names the kind in every brief. Robust testing happens once per bu
   it works join its next batch (or its current one when they touch the same files). More tasks wait in the ledger.
 - Delete a finished task's .xcresult bundles once its results are in the report.
 
+## The repository is public (since 2026-11-30)
+GitHub shows every commit to anyone, under Apache 2.0 (LICENSE, NOTICE). Never commit keys, the owner's data, pictures
+of real rooms or people, or any model or file whose license isn't permissive. MobileCLIP was removed from all history that
+day; a clone made before then must never push.
+
 ## Helper rules
 - Focused tests while you work; the full package suite ONCE before your report; an app compile
   (`xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destination 'generic/platform=iOS'
