@@ -106,12 +106,21 @@ public enum PhotoCategoryChoices {
 
 /// Label scale for markers in the live AR view. The AR view shows real size, so markers are not
 /// kept at a fixed screen size as in the review. Only labels grow, and only a little, so sampler
-/// IDs stay readable from across a room. It never shrinks a label below its design size.
+/// IDs stay readable from across a room. Across a room a label keeps at least its design size (9 cm letters).
+/// Task 147: up close it shrinks, so its letters are never taller on screen than `largestTextPoints`. In the owner's
+/// video a sampler's name half a meter away kept its 9 cm letters and filled the screen.
 public enum LiveMarkerLabelScale {
     public static let range: ClosedRange<Float> = 1...3
+    /// About twice body text: as big as a label looks from three meters away.
+    public static let largestTextPoints: Float = 32
 
     public static func scale(distanceMeters: Float, viewportHeightPoints: Float, verticalFOVRadians: Float) -> Float {
         let screenScale = ReviewMarkerScale.scale(distanceMeters: distanceMeters, viewportHeightPoints: viewportHeightPoints, verticalFOVRadians: verticalFOVRadians)
-        return min(max(screenScale, range.lowerBound), range.upperBound)
+        let scale = min(max(screenScale, range.lowerBound), range.upperBound)
+        guard distanceMeters.isFinite, distanceMeters > 0, viewportHeightPoints.isFinite, viewportHeightPoints > 0,
+              verticalFOVRadians.isFinite, verticalFOVRadians > 0, verticalFOVRadians < .pi else { return scale }
+        let metersPerPoint = 2 * distanceMeters * tan(verticalFOVRadians / 2) / viewportHeightPoints
+        let closeUp = largestTextPoints * metersPerPoint / ReviewMarkerScale.designTextHeightMeters
+        return min(scale, max(closeUp, 0.01))
     }
 }

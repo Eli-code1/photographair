@@ -202,13 +202,11 @@ public enum SamplerDrawingPlanner {
 
     /// Audit REV-4: a turn by `radians` of a standing sampler, from the facing it is drawn with. A sampler whose facing
     /// is not set is drawn facing the room; turned from its stored, untouched rotation it would jump the moment the
-    /// fingers lift.
+    /// fingers lift. Task 147: always about up, to an upright pose. The drawing is always upright, and a turn about the
+    /// surface normal (`AnnotationRotation.rotatedSampler`) did nothing to a sampler aimed at on its grille, whose
+    /// front is that normal, and spun one stored with the raycast's own rotation by a quarter turn at the first step.
     public static func turned(_ sampler: SamplerAnnotation, geometry: RoomGeometry?, radians: Float) throws -> SpatialTransform {
-        let drawn = facing(of: sampler, geometry: geometry)
-        guard !drawn.isSet else {
-            return AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians)
-        }
-        return try transform(for: sampler, facingYawRadians: drawn.yaw + radians)
+        try transform(for: sampler, facingYawRadians: facing(of: sampler, geometry: geometry).yaw + radians)
     }
 
     // MARK: Inspector text

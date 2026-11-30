@@ -56,6 +56,8 @@ final class AppMessagesTests: XCTestCase {
         .annotateLookingForTheEdges: .information,
         .annotateEdgesNotFound: .information,
         .annotateOutlineHints: .information,
+        // Task 147: which sampler, then its own aim hint.
+        .annotateWhichSampler: .information,
         // The 3D review
         .reviewAirflowNotShown: .information,
         .reviewNoVents: .information,

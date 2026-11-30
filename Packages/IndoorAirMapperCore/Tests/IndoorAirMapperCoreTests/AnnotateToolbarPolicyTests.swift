@@ -88,9 +88,17 @@ final class AnnotateToolbarPolicyTests: XCTestCase {
         XCTAssertEqual(Set(PhotoCategoryChoices.all), Set(PhotoCategory.allCases))
     }
 
-    func testLiveLabelScaleIsMildAndNeverShrinks() {
+    func testLiveLabelScaleIsMildAndShrinksOnlyUpClose() {
         let fov: Float = 60 * .pi / 180
-        XCTAssertEqual(LiveMarkerLabelScale.scale(distanceMeters: 0.5, viewportHeightPoints: 1000, verticalFOVRadians: fov), 1)
+        // Across a room a label keeps at least its design size.
+        XCTAssertEqual(LiveMarkerLabelScale.scale(distanceMeters: 3.5, viewportHeightPoints: 1000, verticalFOVRadians: fov), 1)
+        // Task 147: the owner's video, a sampler's name half a meter away filled the screen (9 cm letters, about 156
+        // points tall). Up close a label is never taller on screen than `largestTextPoints`.
+        let close = LiveMarkerLabelScale.scale(distanceMeters: 0.5, viewportHeightPoints: 1000, verticalFOVRadians: fov)
+        let metersPerPoint = 2 * 0.5 * tan(fov / 2) / 1000
+        XCTAssertEqual(close * ReviewMarkerScale.designTextHeightMeters / metersPerPoint, LiveMarkerLabelScale.largestTextPoints, accuracy: 0.01)
+        XCTAssertLessThan(close, 0.25)
+        XCTAssertGreaterThan(LiveMarkerLabelScale.scale(distanceMeters: 0.01, viewportHeightPoints: 1000, verticalFOVRadians: fov), 0)
         let far = LiveMarkerLabelScale.scale(distanceMeters: 50, viewportHeightPoints: 1000, verticalFOVRadians: fov)
         XCTAssertEqual(far, LiveMarkerLabelScale.range.upperBound)
         let mid = LiveMarkerLabelScale.scale(distanceMeters: 8, viewportHeightPoints: 1000, verticalFOVRadians: fov)
