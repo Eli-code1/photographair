@@ -168,7 +168,7 @@ public enum SamplerDrawingPlanner {
     }
 
     /// The stored orientation wins once it says anything, so a turn made by the user sticks. An
-    /// untouched (identity) orientation falls back to the horizontal surface normal, then to
+    /// untouched (identity) orientation falls back to the surface normal of a steep surface (`intakeFacingYaw`), then to
     /// facing the middle of the room.
     public static func facing(of sampler: SamplerAnnotation, geometry: RoomGeometry?) -> (yaw: Float, isSet: Bool) {
         let matrix = sampler.transform.simdMatrix
@@ -179,10 +179,9 @@ public enum SamplerDrawingPlanner {
         let forward = SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)
         // The provenance's facing source is the explicit flag: with it, even an untouched rotation
         // (a facing of exactly 0 radians) is a chosen facing.
-        let candidates = (rotationIsSet || sampler.provenance.facing != nil ? [forward] : []) + [sampler.surfaceNormal?.simd].compactMap { $0 }
-        for direction in candidates {
-            if let yaw = horizontalYaw(direction) { return (yaw, true) }
-        }
+        if rotationIsSet || sampler.provenance.facing != nil, let yaw = horizontalYaw(forward) { return (yaw, true) }
+        // Task 147's review: the surface normal by the same rule the camera stores a facing with.
+        if let normal = sampler.surfaceNormal?.simd, let yaw = intakeFacingYaw(surfaceNormal: normal) { return (yaw, true) }
         if let low = geometry?.boundsMin, let high = geometry?.boundsMax,
            let yaw = horizontalYaw((low + high) / 2 - sampler.transform.position) {
             return (yaw, false)
@@ -231,6 +230,24 @@ public enum SamplerDrawingPlanner {
             rows.append(ReviewInspectorRow(label: "Facing", value: "not set, shown facing the room"))
         }
         return rows
+    }
+
+    /// A normal whose level part is shorter than this (about 6 degrees from straight up or down) says nothing about a
+    /// way to face: it is the iPad's noise.
+    public static let smallestLevelPartOfAFacing: Float = 0.1
+
+    /// Task 147's review: the one rule for the way a sampler's intake faces from the surface it was aimed at, read by
+    /// the drawing (`facing(of:)`) and by what the camera stores (`SamplerAimPose`), so they always agree. Only a
+    /// steep surface (`SamplerMount.Mounting.onBack`: an Apollo's grille, an OOTA's filter, a wall) gives a facing,
+    /// along its normal's level part, and only when that part is not noise. A top that leans a little, or the underside
+    /// of a shelf, gives none.
+    public static func intakeFacingYaw(surfaceNormal: SIMD3<Float>) -> Float? {
+        guard SpatialMath.isFinite(surfaceNormal), simd_length(surfaceNormal) > 1e-6,
+              SamplerMount.mounting(forSurfaceNormal: surfaceNormal) == .onBack else { return nil }
+        let unit = simd_normalize(surfaceNormal)
+        let level = SIMD2<Float>(unit.x, unit.z)
+        guard simd_length(level) >= smallestLevelPartOfAFacing else { return nil }
+        return atan2(level.x, level.y)
     }
 
     private static func horizontalYaw(_ direction: SIMD3<Float>) -> Float? {

@@ -17,21 +17,22 @@ public enum SamplerAimPose {
         try upright(at: position, yaw: aimedYaw(surfaceNormal))
     }
 
-    /// For Move: a facing chosen in Review in 3D or by a suggestion stays; otherwise a steep surface gives the facing,
-    /// and on a level one the sampler keeps the way it is drawn when that was set.
+    /// For Move. A facing the sampler keeps through the move (set by the person, or a suggested one while it stays at
+    /// the suggested spot: `AnnotationEditor.leavingTheSuggestedSpot`) stays. Otherwise a steep surface gives the
+    /// facing; on a level one the sampler keeps the way it is drawn when nobody chose it (the camera's own aim or a turn
+    /// on the camera screen), and a suggested facing that goes with the spot leaves none.
     public static func transform(at position: SIMD3<Float>, surfaceNormal: SIMD3<Float>?, movingFrom sampler: SamplerAnnotation) throws -> SpatialTransform {
         let drawn = SamplerDrawingPlanner.facing(of: sampler, geometry: nil)
-        if sampler.provenance.facing != nil { return try upright(at: position, yaw: drawn.yaw) }
-        return try upright(at: position, yaw: aimedYaw(surfaceNormal) ?? (drawn.isSet ? drawn.yaw : nil))
+        let after = AnnotationEditor.leavingTheSuggestedSpot(sampler.provenance, from: sampler.transform.position, to: position)
+        if after.facing != nil { return try upright(at: position, yaw: drawn.yaw) }
+        if let aimed = aimedYaw(surfaceNormal) { return try upright(at: position, yaw: aimed) }
+        let keepsTheDrawnFacing = sampler.provenance.facing == nil && drawn.isSet
+        return try upright(at: position, yaw: keepsTheDrawnFacing ? drawn.yaw : nil)
     }
 
-    /// The way an intake on a steep surface faces, nil on a level one or without a normal.
+    /// The way an intake on a steep surface faces, nil on a level one or without a normal (`intakeFacingYaw`).
     static func aimedYaw(_ normal: SIMD3<Float>?) -> Float? {
-        guard let normal, SpatialMath.isFinite(normal), simd_length(normal) > 1e-6,
-              SamplerMount.mounting(forSurfaceNormal: normal) == .onBack else { return nil }
-        let level = SIMD2<Float>(normal.x, normal.z)
-        guard simd_length(level) > 1e-3 else { return nil }
-        return atan2(level.x, level.y)
+        normal.flatMap { SamplerDrawingPlanner.intakeFacingYaw(surfaceNormal: $0) }
     }
 
     private static func upright(at position: SIMD3<Float>, yaw: Float?) throws -> SpatialTransform {

@@ -67,20 +67,6 @@ final class SamplerAimPoseTests: XCTestCase {
         XCTAssertGreaterThan(grille.position.z, 0)
     }
 
-    /// What the raycast's own rotation did: the drawing read ARKit's axis across the grille as the front.
-    func testTheRaycastsOwnRotationIsNoFacing() throws {
-        let intake = try XCTUnwrap(SamplerCatalog.description(for: .apollo)).intakePoint
-        let point = SIMD3<Float>(0.1, tableTop + intake.y, -0.2)
-        let raw = try arkitHit(at: point, normal: towardTheIPad)
-        let stored = try SamplerAimPose.transform(at: raw.position, surfaceNormal: towardTheIPad)
-        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: sampler("Apollo", transform: stored, normal: towardTheIPad), geometry: nil))
-        XCTAssertEqual(simd_dot(front(plan), level), 1, accuracy: 1e-4)
-        XCTAssertEqual(stored.position, raw.position)
-        // The stored pose is upright: up stays up.
-        let up = stored.simdMatrix.columns.1
-        XCTAssertEqual(up.y, 1, accuracy: 1e-5)
-    }
-
     /// An AerosolSense aimed at the white stack on its top: drawn with the top of the stack on the point, upright.
     func testAnAerosolSenseAimedAtItsStackIsDrawnWithTheStackOnThePoint() throws {
         let description = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
@@ -176,5 +162,91 @@ final class SamplerAimPoseTests: XCTestCase {
         oldTurned.transform = try SamplerDrawingPlanner.turned(old, geometry: nil, radians: .pi / 12)
         let oldAfter = try XCTUnwrap(SamplerDrawingPlanner.plan(for: oldTurned, geometry: nil)).yawRadians
         XCTAssertEqual(cos(oldAfter - oldYaw - .pi / 12), 1, accuracy: 1e-5)
+    }
+
+    // MARK: Review of task 147
+
+    /// The path that stores a sampler marked with the camera: ARKit's raycast as it comes, with its axis across the
+    /// grille. Storing that rotation (what the app did before) draws the Apollo turned a quarter from the iPad.
+    func testPlacingWithTheCameraStoresTheAimNotTheRaycastsRotation() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        let point = SIMD3<Float>(0.1, 0.817, -0.2)
+        let raw = try arkitHit(at: point, normal: towardTheIPad)
+        let rawPlan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: sampler("Apollo", transform: raw, normal: towardTheIPad), geometry: nil))
+        XCTAssertLessThan(abs(simd_dot(front(rawPlan), level)), 0.2, "the raycast's own rotation faces across the grille")
+        let saved = try await editor.addSampler(values: SamplerFormValues(samplerID: "B", samplerType: "Apollo"), aimedAt: raw,
+                                                surfaceNormal: towardTheIPad, provenance: AnnotationEditorTestSupport.manualProvenance, now: AnnotationEditorTestSupport.date)
+        XCTAssertEqual(saved.transform.position, point, "the aimed point, unchanged")
+        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: saved, geometry: nil))
+        XCTAssertEqual(simd_dot(front(plan), level), 1, accuracy: 1e-4, "its grille faces the iPad")
+        XCTAssertEqual(saved.transform.simdMatrix.columns.1.y, 1, accuracy: 1e-5, "upright")
+    }
+
+    /// An Apollo accepted at a suggested spot facing east, then set down a meter away facing north: Move aimed at its
+    /// grille takes the aimed facing, since the suggested one goes with the spot (`leavingTheSuggestedSpot`).
+    func testAMoveAwayFromASuggestedSpotTakesTheAimedFacing() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await AnnotationEditorTestSupport.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        var provenance = AnnotationEditorTestSupport.manualProvenance
+        provenance.facing = .suggested
+        let east = try SamplerDrawingPlanner.transform(for: sampler("Apollo", transform: try SpatialTransform(translation: SIMD3(0, 0.82, 0)), normal: nil), facingYawRadians: .pi / 2)
+        let first = try await editor.addSampler(values: SamplerFormValues(samplerID: "S", samplerType: "Apollo"), transform: east,
+                                                surfaceNormal: SIMD3(0, 1, 0), provenance: provenance, now: AnnotationEditorTestSupport.date)
+        let north = simd_normalize(SIMD3<Float>(0, 0.1, 1))
+        // A nudge of 5 cm keeps the suggested spot and its facing.
+        try await editor.relocateSampler(id: first.id, aimedAt: try arkitHit(at: SIMD3(0.05, 0.82, 0), normal: north), surfaceNormal: north,
+                                         trackingQuality: .normal, now: AnnotationEditorTestSupport.date)
+        var all = await editor.current
+        var current = try XCTUnwrap(all.samplers.first)
+        XCTAssertEqual(current.provenance.facing, .suggested)
+        XCTAssertEqual(try XCTUnwrap(SamplerDrawingPlanner.plan(for: current, geometry: nil)).yawRadians, .pi / 2, accuracy: 1e-4)
+        // A meter away the suggestion goes, and so does its facing: the aimed grille says which way it faces.
+        try await editor.relocateSampler(id: first.id, aimedAt: try arkitHit(at: SIMD3(1, 0.82, 0), normal: north), surfaceNormal: north,
+                                         trackingQuality: .normal, now: AnnotationEditorTestSupport.date)
+        all = await editor.current
+        current = try XCTUnwrap(all.samplers.first)
+        XCTAssertNil(current.provenance.facing)
+        XCTAssertEqual(try XCTUnwrap(SamplerDrawingPlanner.plan(for: current, geometry: nil)).yawRadians, 0, accuracy: 1e-4, "north, the aimed grille")
+        XCTAssertEqual(current.transform.position, SIMD3(1, 0.82, 0))
+    }
+
+    /// The same away from the spot onto a level surface: no facing is left to keep, so none is claimed.
+    func testAMoveAwayFromASuggestedSpotOntoALevelSurfaceClaimsNoFacing() throws {
+        let east = try SamplerDrawingPlanner.transform(for: sampler("Apollo", transform: try SpatialTransform(translation: .zero), normal: nil), facingYawRadians: .pi / 2)
+        let suggested = sampler("Apollo", transform: east, normal: SIMD3(0, 1, 0), facing: .suggested)
+        let moved = try SamplerAimPose.transform(at: SIMD3(1, 0.75, 0), surfaceNormal: SIMD3(0, 1, 0), movingFrom: suggested)
+        var after = sampler("Apollo", transform: moved, normal: SIMD3(0, 1, 0))
+        XCTAssertFalse(try XCTUnwrap(SamplerDrawingPlanner.plan(for: after, geometry: nil)).facingIsSet)
+        // Set by the person, it stays wherever it goes.
+        let chosen = sampler("Apollo", transform: east, normal: SIMD3(0, 1, 0), facing: .setByUser)
+        after.transform = try SamplerAimPose.transform(at: SIMD3(1, 0.75, 0), surfaceNormal: SIMD3(1, 0, 0), movingFrom: chosen)
+        XCTAssertEqual(try XCTUnwrap(SamplerDrawingPlanner.plan(for: after, geometry: nil)).yawRadians, .pi / 2, accuracy: 1e-4)
+    }
+
+    /// A stack aimed at on a top that leans a little (the iPad's normals are never exactly up): the aim and the drawing
+    /// agree that nothing says which way it faces, and a later Move doesn't write a made up facing in.
+    func testAStackOnATopThatLeansALittleClaimsNoFacing() throws {
+        for normal in [simd_normalize(SIMD3<Float>(0.17, 0.985, 0)), simd_normalize(SIMD3<Float>(0.4, 0.9, -0.2))] {
+            let stored = try SamplerAimPose.transform(at: SIMD3(0.3, 1.1, 0.1), surfaceNormal: normal)
+            XCTAssertEqual(stored.simdMatrix.columns.2, SIMD4<Float>(0, 0, 1, 0), "no turn stored")
+            let sense = sampler("AerosolSense", transform: stored, normal: normal)
+            XCTAssertFalse(try XCTUnwrap(SamplerDrawingPlanner.plan(for: sense, geometry: nil)).facingIsSet, "\(normal)")
+            let moved = try SamplerAimPose.transform(at: SIMD3(0.5, 1.1, 0.1), surfaceNormal: normal, movingFrom: sense)
+            XCTAssertEqual(moved.simdMatrix.columns.2, SIMD4<Float>(0, 0, 1, 0), "\(normal)")
+        }
+    }
+
+    /// The underside of a shelf faces down: its little level part is the iPad's noise, not a facing.
+    func testAnUndersideGivesNoFacingFromNoise() throws {
+        let normal = simd_normalize(SIMD3<Float>(0.002, -1, 0.001))
+        let stored = try SamplerAimPose.transform(at: SIMD3(0, 1.5, 0), surfaceNormal: normal)
+        XCTAssertEqual(stored.simdMatrix.columns.2, SIMD4<Float>(0, 0, 1, 0))
+        XCTAssertNil(SamplerDrawingPlanner.intakeFacingYaw(surfaceNormal: normal))
+        XCTAssertNotNil(SamplerDrawingPlanner.intakeFacingYaw(surfaceNormal: towardTheIPad))
     }
 }

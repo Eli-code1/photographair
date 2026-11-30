@@ -85,8 +85,9 @@ final class OOTASamplerTests: XCTestCase {
         XCTAssertEqual(model.intakePoint.z, SamplerCatalog.ootaProvisionalSize.z / 2, accuracy: 1e-6, "on the front face")
         let intakes = model.parts.filter(\.isIntake)
         XCTAssertEqual(intakes.map(\.name), ["filter"])
-        XCTAssertEqual(model.aimHint, SamplerCatalog.genericAimHint)
-        XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: "OOTA"), SamplerCatalog.genericAimHint)
+        // Task 147's review: each sampler's intake is named, the OOTA's too.
+        XCTAssertEqual(model.aimHint, "Aim at the filter in the round opening on the front. That's the air intake.")
+        XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: "OOTA"), model.aimHint)
         XCTAssertEqual(SamplerCatalog.description(for: .oota, onTripod: true), model, "one drawing: how it is supported is not confirmed")
         // Only the filter's size comes from a source (the poster's 39.5 mm exposed diameter).
         XCTAssertEqual(model.parts.filter { !$0.dimensionsAreEstimated }.map(\.name), ["filter"])
