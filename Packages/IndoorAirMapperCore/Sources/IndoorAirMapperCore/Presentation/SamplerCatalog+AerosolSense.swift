@@ -55,6 +55,12 @@ extension SamplerCatalog {
         let bar = bevel * sqrt(2)
         let paint: Float = 0.85
         let metal: Float = 0.4
+        // Brushed, not polished: more metallic than this drew the front a dark grey under the review's lights.
+        let brushedMetallic: Float = 0.55
+        // The plinth is a little in from the body's bottom face, which ends where the bottom bevel starts.
+        let plinthInset: Float = 0.008
+        let plinthFront = front - bevel - plinthInset
+        let plinthBack = bodyBack + plinthInset
 
         // The sampling head.
         let headX: Float = 0.030
@@ -85,11 +91,12 @@ extension SamplerCatalog {
         let bottomBevelMiddle = SIMD3<Float>(0, bodyBottom + bevel / 2, front - bevel / 2)
 
         var parts: [SamplerPart] = [
-            part("plinth", .box(size: SIMD3(width - 0.016, bodyBottom - footHeight, 0.270 - 0.016), cornerRadius: 0.002),
-                 at: SIMD3(0, (footHeight + bodyBottom) / 2, bodyMiddleZ), color: SenseColor.plinth, roughness: paint),
+            part("plinth", .box(size: SIMD3(width - 2 * plinthInset, bodyBottom - footHeight, plinthFront - plinthBack), cornerRadius: 0.002),
+                 at: SIMD3(0, (footHeight + bodyBottom) / 2, (plinthFront + plinthBack) / 2), color: SenseColor.plinth, roughness: paint),
             // The painted shape: a main box that stops short of the front, an upright block between the bevels, and a
             // bar along each front edge whose outer face is the bevel.
-            part("body", .box(size: SIMD3(width, bodyHeight, shapeFront - bevel - bodyBack), cornerRadius: 0.002),
+            // Square edges: a rounded one showed as a line down the side where the body meets the front block.
+            part("body", .box(size: SIMD3(width, bodyHeight, shapeFront - bevel - bodyBack), cornerRadius: 0),
                  at: SIMD3(0, bodyBottom + bodyHeight / 2, (shapeFront - bevel + bodyBack) / 2), color: SenseColor.painted, roughness: paint),
             part("frontBlock", .box(size: SIMD3(width, bodyHeight - 2 * bevel, bevel), cornerRadius: 0),
                  at: SIMD3(0, bodyBottom + bodyHeight / 2, shapeFront - bevel / 2), color: SenseColor.painted, roughness: paint),
@@ -107,9 +114,9 @@ extension SamplerCatalog {
         let panelRight = width / 2 - sideInset
         let uprightHeight = bodyHeight - 2 * bevel
         for (name, from, to, depth, color, rough, metallic) in [
-            ("strip", stripLeft, stripRight, plate, SenseColor.brushed, metal, Float(0.8)),
+            ("strip", stripLeft, stripRight, plate, SenseColor.brushed, metal, brushedMetallic),
             ("gap", stripRight, gapRight, plate / 2, SenseColor.dark, Float(0.6), Float(0)),
-            ("panel", gapRight, panelRight, plate, SenseColor.brushed, metal, Float(0.8)),
+            ("panel", gapRight, panelRight, plate, SenseColor.brushed, metal, brushedMetallic),
         ] {
             let x = (from + to) / 2
             let across = to - from
@@ -172,7 +179,7 @@ extension SamplerCatalog {
 
         for (index, corner) in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(-1, 1), SIMD2(1, 1)].enumerated() {
             parts.append(part("foot\(index)", .cylinder(radius: 0.006, height: footHeight),
-                              at: SIMD3(corner.x * 0.150, footHeight / 2, bodyMiddleZ + corner.y * 0.118), color: SenseColor.rubber, roughness: 0.9))
+                              at: SIMD3(corner.x * 0.150, footHeight / 2, (plinthFront + plinthBack) / 2 + corner.y * 0.100), color: SenseColor.rubber, roughness: 0.9))
         }
 
         let bounds = boundingBox(of: parts)

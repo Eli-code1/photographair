@@ -44,12 +44,18 @@ final class AerosolSenseDrawingTests: XCTestCase {
         let plinth = bounds(try part("plinth"))
         XCTAssertEqual(plinth.max.y, 0.016, accuracy: 0.001)
         XCTAssertLessThan(plinth.max.x - plinth.min.x, 0.356, "a little inset from the body")
+        // The first pictures showed it sticking out under the bottom bevel; it stays under the body's bottom face.
+        let bottomEdge = bounds(try part("bottomBevelBlock"))
+        XCTAssertLessThan(plinth.max.z, (bottomEdge.min.z + bottomEdge.max.z) / 2, "inset from the bottom of the bevelled front")
+        XCTAssertGreaterThan(plinth.min.z, bounds(try part("body")).min.z, "inset from the back")
         for index in 0..<4 {
             let foot = try part("foot\(index)")
             guard case let .cylinder(radius, _) = foot.shape else { return XCTFail("round feet") }
             XCTAssertEqual(radius * 2, 0.012, accuracy: 0.003, "about 12 mm across")
             XCTAssertEqual(bounds(foot).min.y, 0, accuracy: 1e-5)
             XCTAssertGreaterThan(abs(foot.position.x), 0.12, "near a corner")
+            XCTAssertLessThanOrEqual(bounds(foot).max.z, plinth.max.z, "under the plinth")
+            XCTAssertGreaterThanOrEqual(bounds(foot).min.z, plinth.min.z, "under the plinth")
             XCTAssertEqual(foot.colorHex, "#2B2B2D")
         }
     }
