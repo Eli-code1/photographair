@@ -37,11 +37,12 @@
   .demo-wrap { margin-top: 18px; }
   #demo { position: relative; width: 100%; height: 440px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); touch-action: none; }
   #demo canvas { display: block; }
-  #demo::after { content: ""; position: absolute; inset: 0; border: 0 solid #1c1c1e; border-radius: 10px;
-                 pointer-events: none; z-index: 3; transition: border-width .5s, border-radius .5s; }
-  #demo.scanning::after { border-width: 14px; border-radius: 26px; }
-  #demo { transition: border-radius .5s; }
-  #demo.scanning { border-radius: 26px; border-color: #1c1c1e; }
+  /* The iPad: while the demo is "on the iPad", the box turns into the bezel and everything on the screen (the 3D view,
+     its labels, the app's panels and the Room Scanned card) is clipped to a rounded screen inside it. */
+  #demo { transition: border-radius .5s, background-color .5s, border-color .5s; }
+  #demo .screen { position: absolute; inset: 0; clip-path: inset(0 round 10px); transition: clip-path .5s; }
+  #demo.scanning { border-radius: 26px; border-color: #1c1c1e; background-color: #1c1c1e; }
+  #demo.scanning .screen { clip-path: inset(14px round 13px); }
   .demo-labels { position: absolute; top: 0; left: 0; pointer-events: auto; }
   .demo-label { font: 600 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; background: rgba(40,40,44,.82);
                 padding: 4px 6px; border-radius: 4px; letter-spacing: .04em; transition: opacity .4s; pointer-events: none; }
@@ -158,6 +159,6 @@ for (const a of document.querySelectorAll('a.mail')) {
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="demo.js?v=16"></script>
+<script type="module" src="demo.js?v=17"></script>
 </body>
 </html>

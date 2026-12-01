@@ -10,6 +10,10 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 const box = document.getElementById('demo');
+// Everything shown on the iPad's screen lives in here, so the bezel can clip it as one.
+const screen = document.createElement('div');
+screen.className = 'screen';
+box.appendChild(screen);
 const scanButton = document.getElementById('demo-scan');
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -20,7 +24,7 @@ function piece(cls, html = '') {
   el.className = cls;
   el.innerHTML = html;
   el.hidden = true;
-  box.appendChild(el);
+  screen.appendChild(el);
   return el;
 }
 const ui = {
@@ -103,10 +107,10 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 100);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.autoClear = false;
-box.appendChild(renderer.domElement);
+screen.appendChild(renderer.domElement);
 const labels = new CSS2DRenderer();
 labels.domElement.className = 'demo-labels';
-box.appendChild(labels.domElement);
+screen.appendChild(labels.domElement);
 for (const s of [scene]) {
   s.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 2.3));
   const sun = new THREE.DirectionalLight(0xffffff, 1.0);
