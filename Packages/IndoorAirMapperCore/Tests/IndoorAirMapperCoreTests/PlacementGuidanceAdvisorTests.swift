@@ -37,22 +37,22 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         XCTAssertEqual(result.suggestions.count, 3)
         XCTAssertTrue(["Best spot", "Best available spot"].contains(result.suggestions[0].label))
         XCTAssertEqual(result.suggestions.dropFirst().map(\.label), ["Also good", "Also good"])
+        // Task 143 moves each suggestion after the rules were measured, so the device's footprint stands where it fit
+        // (`centered`): by the intake's offset from the middle of the drawn device, turned the way it faces. That is
+        // about 5 cm for an AerosolSense since task 148 (its cap is 3.5 cm forward of the middle and 3 cm right), so two
+        // suggestions spaced at the limit where they were measured can end up to twice that closer.
+        let description = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
+        let box = SamplerCatalog.boundingBox(of: description.parts)
+        let shift = simd_length(SIMD2((box.min.x + box.max.x) / 2 - description.intakePoint.x, (box.min.z + box.max.z) / 2 - description.intakePoint.z))
+        XCTAssertLessThan(shift, 0.06)
         for (index, first) in result.suggestions.enumerated() {
             XCTAssertFalse(first.whyHere.contains { $0.mark == .notSuggested })
             XCTAssertEqual(first.whyHere.count, 10)
             for second in result.suggestions.dropFirst(index + 1) {
-                XCTAssertGreaterThanOrEqual(simd_distance(first.basePosition.simd, second.basePosition.simd), Float(g.minimumSpacingBetweenSuggestionsMeters))
+                XCTAssertGreaterThanOrEqual(simd_distance(first.basePosition.simd, second.basePosition.simd), Float(g.minimumSpacingBetweenSuggestionsMeters) - 2 * shift - 1e-4)
             }
-            // Task 143 moves a suggestion's intake after the rules were measured, so the device's footprint stands where
-            // it fit (`centered`): by the intake's offset from the middle of the drawn device, about 5 cm for an
-            // AerosolSense since task 148 (its cap is 3.5 cm forward of the middle and 3 cm right). The rule held at
-            // the spot that was measured.
-            let description = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
-            let box = SamplerCatalog.boundingBox(of: description.parts)
-            let shift = simd_length(SIMD2((box.min.x + box.max.x) / 2 - description.intakePoint.x, (box.min.z + box.max.z) / 2 - description.intakePoint.z))
-            XCTAssertLessThan(shift, 0.06)
             for placed in bundle.annotations.samplers {
-                XCTAssertGreaterThanOrEqual(simd_distance(first.intakePosition.simd, placed.transform.position), Float(g.otherSamplerMinimumMeters) - shift - 1e-4)
+                XCTAssertGreaterThanOrEqual(simd_distance(first.intakePosition.simd, placed.transform.position), Float(g.otherSamplerMinimumMeters))
             }
         }
     }
