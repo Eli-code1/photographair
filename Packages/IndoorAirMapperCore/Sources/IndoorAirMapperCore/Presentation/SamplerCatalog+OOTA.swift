@@ -103,7 +103,8 @@ extension SamplerCatalog {
             // The middle of the filter on the front face. Where it is depends on the provisional size.
             intakePoint: SIMD3(0, centerY, front),
             boundingSize: bounds.max - bounds.min,
-            aimHint: genericAimHint,
+            // Task 147's review: each sampler's intake is named in its hint, the OOTA's too.
+            aimHint: "Aim at the filter in the round opening on the front. That's the air intake.",
             // Provisional in code only: users see it like any other sampler (the owner, 2026-11-25).
             measurementsAreProvisional: true
         )

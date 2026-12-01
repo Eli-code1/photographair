@@ -289,6 +289,8 @@ private struct HarnessControls: View {
             // Each form is reached through the real tools and Place, with a fake hit.
             button("harness.samplerForm", "Sampler Form") {
                 model.choose(.sampler)
+                // Task 147: the question's picked out answer, as a tap on it would.
+                model.chooseSamplerType(model.preselectedSamplerType)
                 model.place()
             }
             button("harness.hvacForm", "HVAC Form") {
@@ -315,6 +317,7 @@ private struct HarnessControls: View {
             button("harness.candidates", "Candidates") { model.choose(.hvacCandidates) }
             button("harness.saveSamplerNow", "Save Sampler") {
                 model.choose(.sampler)
+                model.chooseSamplerType(.apollo)
                 model.place()
                 model.pendingSampler?.values.samplerID = "A-01"
                 model.pendingSampler?.values.samplerType = "Apollo"

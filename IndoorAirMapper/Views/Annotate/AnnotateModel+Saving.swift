@@ -15,8 +15,11 @@ extension AnnotateModel {
             trackingQualityAtPlacement: pending.hit.trackingQuality
         )
         let item = AnnotateSaveFeedback.Item.sampler(samplerID: pending.values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines), samplerType: pending.values.samplerType)
+        // Task 147: the aimed point exactly, upright, its front the way the aimed intake faces (the editor's
+        // `addSampler(aimedAt:)`, `SamplerAimPose`), not the raycast's own rotation, whose axes across the surface are
+        // ARKit's. A pose that can't be made fails like any save, so the form says it (review of task 147).
         let saved = await performPlacementSave(token: pending.aimToken, feedback: item) {
-            try await self.editor.addSampler(values: pending.values, transform: pending.hit.transform, surfaceNormal: pending.hit.normal, provenance: provenance, now: Date())
+            try await self.editor.addSampler(values: pending.values, aimedAt: pending.hit.transform, surfaceNormal: pending.hit.normal, provenance: provenance, now: Date())
         }
         if saved { pendingSampler = nil }
         return saved

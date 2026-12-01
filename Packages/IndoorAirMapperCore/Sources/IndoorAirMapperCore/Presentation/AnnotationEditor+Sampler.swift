@@ -117,3 +117,13 @@ extension AnnotationEditor {
         }
     }
 }
+
+extension AnnotationEditor {
+    /// Task 147: a sampler marked with the camera (Place Sampler). `raycast` is the raycast's result as it comes; only
+    /// its point is kept, and the pose stored is `SamplerAimPose`'s: upright, facing the way the aimed intake faces.
+    public func addSampler(values: SamplerFormValues, aimedAt raycast: SpatialTransform, surfaceNormal: SIMD3<Float>?,
+                           provenance: AnnotationProvenance, now: Date) async throws -> SamplerAnnotation {
+        let transform = try SamplerAimPose.transform(at: raycast.position, surfaceNormal: surfaceNormal)
+        return try await addSampler(values: values, transform: transform, surfaceNormal: surfaceNormal, provenance: provenance, now: now)
+    }
+}

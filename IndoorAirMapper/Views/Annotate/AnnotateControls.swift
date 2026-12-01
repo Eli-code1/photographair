@@ -112,6 +112,8 @@ struct AnnotateModePanel: View {
             )
             // Review m9: the edge arrow stays above the panel, however tall Larger Text makes it.
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.co2PanelTopPoints = Float($0) }
+        } else if model.mode == .choosingSamplerType {
+            SamplerTypeQuestionPanel(model: model)
         } else if let hint = model.hint {
             VStack(spacing: 10) {
                 Text(hint)
@@ -144,6 +146,50 @@ struct AnnotateModePanel: View {
             .padding(14)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         }
+    }
+}
+
+/// Task 147: "Which sampler is it?" before aiming, with the form's four choices. The last answer is picked out (the
+/// prominent button); a tap on any of them aims with that type's hint.
+struct SamplerTypeQuestionPanel: View {
+    let model: AnnotateModel
+
+    var body: some View {
+        let picked = model.preselectedSamplerType
+        VStack(spacing: 10) {
+            Text(SamplerTypeQuestion.question)
+                .font(.headline)
+                .accessibilityIdentifier("annotate.samplerQuestion")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { choiceButtons(picked: picked) }
+                VStack(spacing: 10) {
+                    HStack(spacing: 10) { choiceButtons(picked: picked, in: 0..<2) }
+                    HStack(spacing: 10) { choiceButtons(picked: picked, in: 2..<4) }
+                }
+            }
+            Button("Cancel") { model.cancelMode() }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("annotate.samplerQuestion.cancel")
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    @ViewBuilder
+    private func choiceButtons(picked: SamplerTypeChoice, in range: Range<Int>? = nil) -> some View {
+        let choices = SamplerTypeQuestion.choices
+        ForEach(Array(choices[range ?? choices.indices]), id: \.self) { choice in
+            if choice == picked {
+                choiceButton(choice).buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
+            } else {
+                choiceButton(choice).buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func choiceButton(_ choice: SamplerTypeChoice) -> some View {
+        Button(SamplerTypeQuestion.title(of: choice)) { model.chooseSamplerType(choice) }
+            .accessibilityIdentifier("annotate.samplerType.\(choice.rawValue)")
     }
 }
 

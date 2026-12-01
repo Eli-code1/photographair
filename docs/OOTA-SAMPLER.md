@@ -49,9 +49,12 @@ drawn model (`intakePoint` in `SamplerCatalog+OOTA.swift`) and in placing (`Samp
 
 Once a unit is measured, change the point in those two places (see the table below).
 
+Aiming in the live camera (task 147): Sampler asks which sampler first, and the OOTA's hint names its intake,
+"Aim at the filter in the round opening on the front. That's the air intake." Aimed at the filter, its drawing faces
+the iPad the way the filter does (`SamplerAimPose`).
+
 ### What stays generic
 
-- Aiming in the live camera: the generic hint, "Aim at the sampler's air intake."
 - Which way it faces: no facing is suggested (`PlacementFacing`, the same answer as Other).
 - Suggest a Spot: no size entry (`SamplerDimensions`), so the generic footprint is used, and it may go on a
   stand, like any type that isn't known to have no mount for one.

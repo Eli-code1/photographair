@@ -47,7 +47,8 @@ enum AnnotationMarkerFactory {
     /// orientation faces the middle of the room. Without one (live AR) the intake sits exactly on
     /// the stored position. Either way the stored transform itself never changes.
     /// `showsFacingArrow`: the live AR view shows a set facing's arrow at all times, so the person
-    /// setting the real device down can turn it the same way; the review shows it when selected.
+    /// setting the real device down can turn it the same way, sized to the device (task 147); the review shows its
+    /// room sized arrow when selected.
     static func samplerMarker(for sampler: SamplerAnnotation, geometry: RoomGeometry? = nil, showsFacingArrow: Bool = false) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
         // On a stand the model is the device on its tripod (an Apollo on its tripod mount, not its feet).
@@ -83,7 +84,12 @@ enum AnnotationMarkerFactory {
         let surfaceY = (plan.support?.topY ?? plan.drawnBaseY) - plan.storedPosition.y
         var arrow: Entity?
         if plan.facingIsSet {
-            let group = SamplerFacingArrow.make(start: SamplerFacingArrow.start(footprint: footprint), surfaceY: surfaceY, style: .filled(RenderStyle.sampler))
+            // Task 147: the live AR view (the only one that shows the arrow at all times) is seen from arm's length, so
+            // its arrow fits the device; Review in 3D keeps the room sized one.
+            let group = showsFacingArrow
+                ? SamplerFacingArrow.make(start: SamplerFacingArrowSize.inTheCamera(for: description).start, surfaceY: surfaceY,
+                                          style: .inTheCamera(RenderStyle.sampler, size: SamplerFacingArrowSize.inTheCamera(for: description)))
+                : SamplerFacingArrow.make(start: SamplerFacingArrow.start(footprint: footprint), surfaceY: surfaceY, style: .filled(RenderStyle.sampler))
             // Raised on a stand: a second, small arrow at the device, so the facing reads where it is.
             if plan.stance == .onStand {
                 group.addChild(SamplerFacingArrow.make(start: footprint / 2 + 0.03, surfaceY: plan.drawnIntake.y - plan.storedPosition.y - 0.02, style: .small(RenderStyle.sampler), showsWord: false))

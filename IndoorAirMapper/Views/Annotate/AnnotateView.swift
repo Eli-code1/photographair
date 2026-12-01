@@ -236,7 +236,8 @@ struct AnnotateScreen: View {
                 // Task 119 (audit S7): a small dot while the sensor stands at the aim.
                 SensorAimMarker(aim: aim, showsLine: aim.map(CO2GuidePhase.showsLine) ?? true, isPlaced: model.co2Guide?.isPlaced == true,
                                 stepsBack: model.co2Guide?.sensorStandsAtTheAim == true)
-            } else if model.mode != .idle || model.showsCornerAim(assistiveTechRuns: assistiveTechRuns) {
+            // Review of task 147: no cross while "Which sampler is it?" asks, since nothing is aimed at yet.
+            } else if (model.mode != .idle && model.mode != .choosingSamplerType) || model.showsCornerAim(assistiveTechRuns: assistiveTechRuns) {
                 AnnotateReticle()
             }
 

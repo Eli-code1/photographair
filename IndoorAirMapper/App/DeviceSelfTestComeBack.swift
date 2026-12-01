@@ -242,6 +242,7 @@ extension DeviceSelfTest {
         for _ in 1...5 {
             model.message = nil
             model.choose(.sampler)
+            model.chooseSamplerType(model.preselectedSamplerType)
             model.place()
             if await wait(upTo: 2, until: { model.sheet == .samplerForm }) { break }
             emit("comeBack placeRefused sampler=\(samplerID) message=\"\(SelfTestText.oneLine(model.message ?? "none"))\"")

@@ -68,9 +68,11 @@ extension DeviceSelfTest {
 
     private func placeSampler(_ samplerID: String, at point: CGPoint?, model: AnnotateModel) async throws {
         model.choose(.sampler)
+        model.chooseSamplerType(model.preselectedSamplerType)
         try await placeWithRetries(at: point, model: model) { model.sheet == .samplerForm }
         try await cancelPresentedForm("sampler", model: model)
         model.choose(.sampler)
+        model.chooseSamplerType(model.preselectedSamplerType)
         try await placeWithRetries(at: point, model: model) { model.sheet == .samplerForm }
         try await Task.sleep(for: .seconds(Self.presentationSeconds))
         model.pendingSampler?.values.samplerID = samplerID

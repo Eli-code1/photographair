@@ -175,6 +175,7 @@ extension DeviceSelfTest {
     /// RealityKit draws it and where the camera image shows it.
     private func placeAtTheCross(model: AnnotateModel, arView: ARView, title: String) async throws -> Double? {
         model.choose(.sampler)
+        model.chooseSamplerType(model.preselectedSamplerType)
         var placed = false
         for _ in 1...5 {
             model.message = nil

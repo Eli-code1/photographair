@@ -58,6 +58,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateLookingForTheEdges, annotateEdgesNotFound, annotateOutlineHints
     /// Task 118: the check asks once to look at the wall on the other side (`WorldFrameTexts.lookAtTheWall`).
     case annotateLookAtTheOtherWall
+    /// Task 147: tapping Sampler asks which sampler first, then gives that type's own aim hint.
+    case annotateWhichSampler
 
     case reviewAirflowNotShown, reviewNoVents, reviewVentNote, reviewOutsideTheRoomModel
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
@@ -229,7 +231,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
              .roomSessionEnded, .roomTwoSamplersOneID,
              .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan, .annotateLookAtTheOtherWall,
-             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
+             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints, .annotateWhichSampler,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
              .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell,
@@ -414,7 +416,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .review
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
              .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
-             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints, .annotateLookAtTheOtherWall:
+             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints, .annotateLookAtTheOtherWall,
+             .annotateWhichSampler:
             return .annotationScreen
         case .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
@@ -611,6 +614,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateLookingForTheEdges: return [VentOutlineTexts.findingHint]
         case .annotateEdgesNotFound: return [VentOutlineTexts.offeredMessage, VentOutlineTexts.notFoundMessage]
         case .annotateOutlineHints: return [VentOutlineTexts.dragHint, VentOutlineTexts.measuredNote, VentOutlineTexts.setByYouNote]
+        case .annotateWhichSampler: return SamplerTypeQuestion.texts
 
         case .reviewAirflowNotShown: return [ReviewAirflowText.failureNote]
         case .reviewNoVents: return [ReviewAirflowText.noVentsNote]

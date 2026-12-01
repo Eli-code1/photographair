@@ -7,12 +7,26 @@ extension AnnotationEditor {
     /// `moveSampler`, the surface normal is replaced too, because the normal of the first
     /// placement belongs to a surface the sampler is no longer on.
     public func relocateSampler(id: UUID, to transform: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, now: Date, placementMethod: PlacementMethod = .lidarRaycast) async throws {
+        try await relocateSampler(id: id, surfaceNormal: surfaceNormal, trackingQuality: trackingQuality, now: now, placementMethod: placementMethod) { _ in transform }
+    }
+
+    /// Task 147: Move with the camera. `raycast` is the raycast's result as it comes; only its point is kept, and the
+    /// pose is `SamplerAimPose`'s for a move, worked out from the sampler as it is when the move is saved.
+    public func relocateSampler(id: UUID, aimedAt raycast: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, now: Date) async throws {
+        try await relocateSampler(id: id, surfaceNormal: surfaceNormal, trackingQuality: trackingQuality, now: now, placementMethod: .lidarRaycast) { sampler in
+            try SamplerAimPose.transform(at: raycast.position, surfaceNormal: surfaceNormal, movingFrom: sampler)
+        }
+    }
+
+    private func relocateSampler(id: UUID, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, now: Date, placementMethod: PlacementMethod,
+                                 transform makeTransform: (SamplerAnnotation) throws -> SpatialTransform) async throws {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
                 throw Self.notFound("sampler")
             }
             var sampler = annotations.samplers[index]
+            let transform = try makeTransform(sampler)
             sampler.provenance = Self.leavingTheSuggestedSpot(sampler.provenance, from: sampler.transform.position, to: transform.position)
             sampler.transform = transform
             sampler.surfaceNormal = surfaceNormal.map(CodableVector3.init)
