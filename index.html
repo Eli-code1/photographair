@@ -29,6 +29,8 @@
   #demo::after { content: ""; position: absolute; inset: 0; border: 0 solid #1c1c1e; border-radius: 10px;
                  pointer-events: none; z-index: 3; transition: border-width .5s, border-radius .5s; }
   #demo.scanning::after { border-width: 14px; border-radius: 26px; }
+  #demo { transition: border-radius .5s; }
+  #demo.scanning { border-radius: 26px; border-color: #1c1c1e; }
   .demo-labels { position: absolute; top: 0; left: 0; pointer-events: auto; }
   .demo-label { font: 600 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; background: rgba(40,40,44,.82);
                 padding: 4px 6px; border-radius: 4px; letter-spacing: .04em; transition: opacity .4s; pointer-events: none; }
@@ -96,19 +98,13 @@ windows are and then helps us pick a good spot.</p>
 </div>
 
 <h2>How it works</h2>
-<p>You walk around the room with an iPad Pro while Apple's
-<a href="https://developer.apple.com/augmented-reality/roomplan/" target="_blank" rel="noopener">RoomPlan</a> uses the LiDAR scanner to build a 3D model
-of the walls, doors, windows, and furniture. While you scan, the app also looks for vents with a small detector we
-trained ourselves (an <a href="https://github.com/roboflow/rf-detr" target="_blank" rel="noopener">RF-DETR</a> model, which is up on
-<a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>, where you can also
-<a href="https://huggingface.co/spaces/elioconnor/photographair-vent-finder" target="_blank" rel="noopener">try it on your own photo</a>). Afterwards, Review in 3D shows the room with its vents and suggests a spot for each
-sampler, one in the room's mixed air near where people breathe and away from the walls and vents.</p>
-
-<p>With an <a href="https://aranet.com/products/aranet4/" target="_blank" rel="noopener">Aranet4</a> CO2 monitor, the app can also take a reading over
-Bluetooth. Once people leave a room, the CO2 they breathed out falls at a rate that depends on how much fresh air comes
-in, so timing that fall tells you the room's air changes per hour. A finished reading also shows a beta infection
-estimate from CERN's <a href="https://caimira.docs.cern.ch/" target="_blank" rel="noopener">CAiMIRA</a> model. However, that estimate is only
-meant for comparing rooms (or the same room with a window open), and it can't tell you whether a room is safe.</p>
+<p>You walk around the room with an iPad that has a LiDAR scanner (for now, that means an iPad Pro) while Apple's
+<a href="https://developer.apple.com/augmented-reality/roomplan/" target="_blank" rel="noopener">RoomPlan</a> builds a 3D model of the walls, doors, windows,
+and furniture. While you scan, the app also looks for vents with a small detector we trained ourselves (an
+<a href="https://github.com/roboflow/rf-detr" target="_blank" rel="noopener">RF-DETR</a> model, which is up on <a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>, where you can also
+<a href="https://huggingface.co/spaces/elioconnor/photographair-vent-finder" target="_blank" rel="noopener">try it on your own photo</a>). Afterwards, Review in 3D shows the whole room with its vents and the samplers
+you placed, and with an <a href="https://aranet.com/products/aranet4/" target="_blank" rel="noopener">Aranet4</a> CO2 monitor, the app can also record the CO2
+in a space over Bluetooth.</p>
 
 <h2>Screenshots</h2>
 <p class="small">These are all from the app's demo classroom on an iPad, with made-up readings.</p>
@@ -128,20 +124,29 @@ LabKey server after you review and approve them (the iPad flags any that seem to
 first).</p>
 
 <p>Finally, the code is on <a href="https://github.com/Eli-code1/photographair" target="_blank" rel="noopener">GitHub</a> under the Apache 2.0 license, and the vent model is on
-<a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>. If something breaks or you have an idea, please open an issue on GitHub or email us at
-<a href="mailto:aerosolsenseprivacy@gmail.com" target="_blank" rel="noopener">aerosolsenseprivacy@gmail.com</a>.</p>
+<a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>. If something breaks or you have an idea, please open an issue on GitHub (or email me at
+<a class="mail" href="#" data-u="8ronnocoe" data-d="ude.csiw" target="_blank" rel="noopener">my UW address</a>).</p>
 
 <footer class="small">
-David O'Connor lab, University of Wisconsin-Madison. Scanning needs an iPad Pro or iPhone Pro with LiDAR (without one,
-the app opens the demo room instead), and none of this is medical advice.
+Dave O'Connor lab. Scanning needs an iPad with a LiDAR scanner (without one, the app opens the demo room
+instead).
 </footer>
 </main>
+<script>
+// The address is put together in the browser, so it isn't sitting in the page for crawlers to read.
+for (const a of document.querySelectorAll('a.mail')) {
+  const back = (s) => s.split('').reverse().join('');
+  const address = back(a.dataset.u) + String.fromCharCode(64) + back(a.dataset.d);
+  a.href = 'mailto:' + address;
+  a.textContent = address;
+}
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="demo.js?v=15"></script>
+<script type="module" src="demo.js?v=16"></script>
 </body>
 </html>
