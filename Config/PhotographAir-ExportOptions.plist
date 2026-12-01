@@ -8,8 +8,6 @@
 	<string>app-store-connect</string>
 	<key>destination</key>
 	<string>export</string>
-	<key>teamID</key>
-	<string></string>
 	<key>signingStyle</key>
 	<string>automatic</string>
 	<key>manageAppVersionAndBuildNumber</key>

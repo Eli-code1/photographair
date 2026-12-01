@@ -3,7 +3,7 @@
 #
 # This is the ONLY script that sends anything. It asks before it does, and it is run by the owner
 # or on his word. Before the first upload the app record must exist in App Store Connect
-# (docs/TESTFLIGHT.md).
+# (the owner's release steps, kept off GitHub).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Audit APP-11: the build number meant is given, and the archive must be that build, so an old archive left by a

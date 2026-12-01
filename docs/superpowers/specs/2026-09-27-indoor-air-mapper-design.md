@@ -16,7 +16,7 @@ Success means this path is reliable: scan, place sampler, mark HVAC, review in 3
 | Question | Answer | Consequence |
 |---|---|---|
 | iPadOS on the field iPad | iPadOS 26 | Minimum deployment target iPadOS 18.0 |
-| Signing | Hoped for a separate team | No such team is signed into Xcode on this Mac. Signing lives in `Config/Signing.xcconfig`, defaulting to the a free personal team `` with bundle ID `edu.wisc.pathology.IndoorAirMapper.dev`. Switching teams is a one line change. |
+| Signing | Hoped for a separate team | Signing lives in `Config/Signing.xcconfig`, with the team ID in a local file kept off GitHub. |
 | LiDAR iPad connected this session | No | Device checkpoints (spec §110) cannot be run by the agent. They are delivered as `docs/DEVICE-TEST-CHECKLIST.md` for Eli to run. |
 | Optional extras | Airflow Level 1 streamlines, HVAC training-data capture | Both built. ARWorldMap relocalization and tap-to-place in the 3D review are NOT built. |
 

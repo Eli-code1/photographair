@@ -32,13 +32,12 @@ These steps assume a fresh clone of this repository and a Mac with Xcode 27.1 in
 
 ### Signing
 
-The team ID and bundle ID (the app's unique identifier) live in `Config/Signing.xcconfig`. Since 2026-10-15 this file signs the development build with a separate development team (its ID is kept in a local file, see below), using the bundle ID `edu.wisc.pathology.IndoorAirMapper.dev`, so it sits next to PhotographAir (`edu.wisc.pathology.IndoorAirMapper`, without `.dev`) on the same iPad. Before that it used the a free personal team free personal account.
+The bundle ID (the app's unique identifier) lives in `Config/Signing.xcconfig`. No team ID is kept in the repository: put yours in `Config/Signing.local.xcconfig` (ignored by git), which `Config/Signing.xcconfig` reads when it exists.
 
 To switch to another Apple developer team (for example your own personal team):
 
 1. In Xcode, go to Settings > Accounts and add that team's Apple ID.
-2. Open `Config/Signing.xcconfig` and replace `DEVELOPMENT_TEAM` with that team's 10-character ID.
-3. Change `APP_BUNDLE_IDENTIFIER` to the bundle ID you want to ship under.
+2. Make `Config/Signing.local.xcconfig` with two lines: `DEVELOPMENT_TEAM = <that team's 10-character ID>` and `APP_BUNDLE_IDENTIFIER = <the bundle ID you want to sign under>`.
 
 **A free personal team's builds stop opening after 7 days.** iPadOS will refuse to launch the app once the week is up, and you will need to plug the iPad back into Xcode and run it again to reinstall it. A paid Apple Developer Program membership does not have this limit.
 

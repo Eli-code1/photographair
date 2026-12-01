@@ -16,7 +16,7 @@ For pictures, use "upload to LabKey" in the app and tester instructions. When La
 - `docs/`: AR-SESSION-RULES.md (one shared ARSession; the camera runs only while a camera screen shows, and the saved
   map of the room brings the iPad back between camera screens), EXPORT-FORMAT.md,
   MOBILECLIP.md (why the app no longer carries it), VENT-DETECTOR.md, ARCHITECTURE.md, PLACEMENT-GUIDANCE.md (where a sampler should stand),
-  TESTFLIGHT.md (builds and uploads), TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
+  TESTER-GUIDE.md (for testers), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
 - Builds: the app is PhotographAir 1.0 (`MARKETING_VERSION`), build 105 at the time of the last check. The controller
@@ -25,7 +25,7 @@ For pictures, use "upload to LabKey" in the app and tester instructions. When La
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
   in `Assets.xcassets/WhatsNew`). Only `Scripts/build-photographair.sh` sets the version and the build number (on its
   command line); project.yml and the Xcode project stay at 0.1.0 (1), so every other build (helpers' compiles, UI tests,
-  Xcode's own Product > Archive) says 0.1.0 (1). Archive only with the script. See docs/TESTFLIGHT.md.
+  Xcode's own Product > Archive) says 0.1.0 (1). Archive only with the script. The release steps are in the ledger (RELEASE-STEPS.md), kept off GitHub.
 
 ## Before anything goes on the iPad (the owner's rule, 2026-10-19)
 Everything is proved in the simulator first: the full package suite, the FULL UI suite (every class), and a walk of

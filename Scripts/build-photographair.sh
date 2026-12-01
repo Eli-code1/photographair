@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the app as "PhotographAir" for the team University of Wisconsin-Madison Shared Apps.
+# Builds the app as "PhotographAir" (Config/PhotographAir.xcconfig; its team is set in Config/PhotographAir.local.xcconfig).
 #
 #   Scripts/build-photographair.sh device     build for an iPad (Debug), into .derivedData-photographair
 #   Scripts/build-photographair.sh archive    make a Release archive for TestFlight and the App Store, into build/PhotographAir.xcarchive
@@ -8,7 +8,7 @@
 #                                              for the check against the lab (docs/SYNC.md, -syncTestAgainstLab)
 #
 # Nothing is uploaded by this script. Uploading to TestFlight is a separate step
-# that the owner starts himself (see docs/TESTFLIGHT.md).
+# that the owner starts himself (the owner's release steps, kept off GitHub).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-device}"

@@ -5,7 +5,7 @@
 //   DEVELOPMENT_TEAM = <your 10 character team ID>
 //   APP_BUNDLE_IDENTIFIER = <the bundle ID you sign under>
 // Without it the app still builds for the simulator, and Xcode asks for a team when signing for a device.
-// The ".dev" bundle ID lets it sit next to PhotographAir on the same iPad. The personal team was .
+// The ".dev" bundle ID lets it sit next to PhotographAir on the same iPad.
 DEVELOPMENT_TEAM =
 APP_BUNDLE_IDENTIFIER = edu.wisc.pathology.IndoorAirMapper.dev
 CODE_SIGN_STYLE = Automatic
