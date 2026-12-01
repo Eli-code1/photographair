@@ -227,8 +227,8 @@ public enum PlacementGuidanceAdvisor {
 
     /// Task 143 (store audit pass 12): a candidate on a top (or on the floor without a tripod) is where the middle of the
     /// device's footprint fits (`PlacementCandidate.position`), but a suggestion and the sampler placed from it are kept
-    /// by the intake, and the intake isn't in the middle of the device (an AerosolSense's head is 7 cm behind the middle
-    /// of its box, an Apollo's grille on its front face). So the intake moves by that offset, turned the suggested way,
+    /// by the intake, and the intake isn't in the middle of the device (an AerosolSense's cap is 3.5 cm forward of the
+    /// middle of the unit and 3 cm right, task 148; an Apollo's grille on its front face). So the intake moves by that offset, turned the suggested way,
     /// and the drawn device stands where its footprint was found to fit. The rules were measured at the spot itself, a
     /// few centimetres away; they are kept as ranked. A spot on a stand is left as it is: the stand's feet were checked.
     static func centered(_ spot: PlacementGuidanceSpot, yaw: Float?, samplerKind: String?) -> PlacementGuidanceSpot {

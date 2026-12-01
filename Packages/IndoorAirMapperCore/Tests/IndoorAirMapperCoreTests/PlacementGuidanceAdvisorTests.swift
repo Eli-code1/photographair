@@ -43,8 +43,16 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
             for second in result.suggestions.dropFirst(index + 1) {
                 XCTAssertGreaterThanOrEqual(simd_distance(first.basePosition.simd, second.basePosition.simd), Float(g.minimumSpacingBetweenSuggestionsMeters))
             }
+            // Task 143 moves a suggestion's intake after the rules were measured, so the device's footprint stands where
+            // it fit (`centered`): by the intake's offset from the middle of the drawn device, about 5 cm for an
+            // AerosolSense since task 148 (its cap is 3.5 cm forward of the middle and 3 cm right). The rule held at
+            // the spot that was measured.
+            let description = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
+            let box = SamplerCatalog.boundingBox(of: description.parts)
+            let shift = simd_length(SIMD2((box.min.x + box.max.x) / 2 - description.intakePoint.x, (box.min.z + box.max.z) / 2 - description.intakePoint.z))
+            XCTAssertLessThan(shift, 0.06)
             for placed in bundle.annotations.samplers {
-                XCTAssertGreaterThanOrEqual(simd_distance(first.intakePosition.simd, placed.transform.position), Float(g.otherSamplerMinimumMeters))
+                XCTAssertGreaterThanOrEqual(simd_distance(first.intakePosition.simd, placed.transform.position), Float(g.otherSamplerMinimumMeters) - shift - 1e-4)
             }
         }
     }
