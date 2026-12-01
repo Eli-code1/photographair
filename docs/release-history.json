@@ -802,7 +802,7 @@
     "lines": [
       "The room screen has a CO2 sensor row: pick the Aranet4 in the room and the app notes its readings while you're there, with Fetch history to pull the sensor's own log.",
       "The readings go into the export with the room and, when sync is set up, to the lab.",
-      "Builds 68 and 69 were never installed; this one holds them: Sync in Settings, the airflow note, the a second developer team signing."
+      "Builds 68 and 69 were never installed; this one holds them: Sync in Settings, the airflow note, the new signing."
     ],
     "highlights": [
       {
@@ -834,7 +834,7 @@
     "lines": [
       "Settings has a Sync section: rooms and their pictures go to the lab on their own over Wi-Fi, with Sync now, a cellular switch and a pause switch. In this build nothing is sent yet; the lab's key comes with a later one.",
       "The Airflow tab says in one line what the picture is: an estimation, not CFD.",
-      "The development build is signed by a second developer team."
+      "The development build has its own signing team."
     ],
     "highlights": [
       {

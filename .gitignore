@@ -28,3 +28,6 @@ Package.resolved
 
 # Parallel agent worktrees
 .worktrees/
+
+# The development team and bundle ID stay on this Mac.
+Config/Signing.local.xcconfig

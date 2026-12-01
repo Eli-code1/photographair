@@ -194,15 +194,15 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					05BEF44212B31CF67D7E277D = {
-						DevelopmentTeam = YOURTEAMID;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					11D53AD56121C5A36F216810 = {
-						DevelopmentTeam = YOURTEAMID;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					B5307974DC5E5071B1183F5B = {
-						DevelopmentTeam = YOURTEAMID;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 						TestTargetID = 11D53AD56121C5A36F216810;
 					};

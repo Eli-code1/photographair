@@ -39,7 +39,7 @@ saved on the iPad, and, if you agree, sent to the research lab.
 
 ## Moving from the old app to the new one
 
-Until build 85 the app came from a different Apple account ("PhotographAir" by a second developer team). From build 86 it
+Until build 85 the app came from a different Apple account (also named "PhotographAir"). From build 86 it
 comes from the University of Wisconsin-Madison. They're two separate apps on your iPad, and rooms don't move between
 them.
 

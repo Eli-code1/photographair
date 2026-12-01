@@ -32,7 +32,7 @@ These steps assume a fresh clone of this repository and a Mac with Xcode 27.1 in
 
 ### Signing
 
-The team ID and bundle ID (the app's unique identifier) live in `Config/Signing.xcconfig`. Since 2026-10-15 this file signs the development build with the a second developer team team, using the bundle ID `edu.wisc.pathology.IndoorAirMapper.dev`, so it sits next to PhotographAir (`edu.wisc.pathology.IndoorAirMapper`, without `.dev`) on the same iPad. Before that it used the a free personal team free personal account.
+The team ID and bundle ID (the app's unique identifier) live in `Config/Signing.xcconfig`. Since 2026-10-15 this file signs the development build with a separate development team (its ID is kept in a local file, see below), using the bundle ID `edu.wisc.pathology.IndoorAirMapper.dev`, so it sits next to PhotographAir (`edu.wisc.pathology.IndoorAirMapper`, without `.dev`) on the same iPad. Before that it used the a free personal team free personal account.
 
 To switch to another Apple developer team (for example your own personal team):
 
