@@ -131,7 +131,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertFalse(text.contains("[OWNER:"), "no open line left")
         for fact in [
-            "Takes effect 25 November 2026.",
+            "Takes effect 1 December 2026.",
             "aerosolsenseprivacy@gmail.com",
             "PhotographAir support",
             "never sold, and never given to advertisers or data brokers",
@@ -143,6 +143,26 @@ final class ConsentTextTests: XCTestCase {
         ] {
             XCTAssertTrue(text.contains(fact), fact)
         }
+    }
+
+    /// Task 146 (the owner, 2026-11-30: "available in more places than just the US"): the screen and the policy fit
+    /// any country. Both say the lab's database is in the United States; the policy says why the lab may use the data,
+    /// what anyone can ask for, and that a person can complain where they live. It still names no law.
+    func testTheScreenAndThePolicyFitAnyCountry() throws {
+        let whereTo = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
+        XCTAssertTrue(whereTo.contains("which LabKey stores for the lab in the United States"), whereTo)
+        let text = try policy()
+        XCTAssertFalse(text.contains("meant for use in the United States"), "the app isn't kept to one country")
+        XCTAssertTrue(text.contains("in any country where the App Store offers it"))
+        XCTAssertTrue(text.contains("The lab's research database is in the United States."))
+        XCTAssertTrue(text.contains("where privacy laws may protect it less"))
+        XCTAssertTrue(text.contains("## Why we may use it"))
+        XCTAssertTrue(text.contains("because you agreed to send it"))
+        XCTAssertTrue(text.contains("## Your rights"))
+        for right in ["a copy of what your iPad sent", "to correct it", "to delete it", "to stop using it", "data protection authority where you live"] {
+            XCTAssertTrue(text.contains(right), right)
+        }
+        XCTAssertTrue(text.contains("Anyone 18 or older"), "older than any country's age for agreeing")
     }
 
     /// The owner, 2026-11-15: the David O'Connor lab is who runs it.
@@ -235,7 +255,10 @@ final class ConsentTextTests: XCTestCase {
             XCTAssertTrue(text.contains(section), section)
         }
         XCTAssertTrue(text.contains("isn't meant for children"))
-        XCTAssertTrue(text.contains("meant for use in the United States"), "the owner, 2026-11-15: US only")
+        // The owner, 2026-11-15 kept it to the US; 2026-11-30 asked for more countries (task 146).
+        XCTAssertTrue(text.contains("in any country where the App Store offers it"))
+        XCTAssertTrue(text.contains("## Why we may use it"))
+        XCTAssertTrue(text.contains("## Your rights"))
         XCTAssertTrue(text.contains("when the law requires it"))
         XCTAssertTrue(text.contains("no system is perfectly secure"))
     }
@@ -244,7 +267,7 @@ final class ConsentTextTests: XCTestCase {
         let text = try policy()
         XCTAssertTrue(text.contains("In this policy, \"iPad\" means the iPad or iPhone the app runs on"))
         XCTAssertTrue(text.contains("## Who may use the app"))
-        XCTAssertTrue(text.contains("Anyone 18 or older can use PhotographAir."))
+        XCTAssertTrue(text.contains("Anyone 18 or older can use PhotographAir, in any country where the App Store offers it."))
         XCTAssertTrue(text.contains("## Before you scan"))
         XCTAssertTrue(text.contains("tell the people in the room"))
     }
