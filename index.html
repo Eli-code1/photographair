@@ -3,8 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PhotographAir</title>
-<meta name="description" content="An iPad app from the David O'Connor lab at UW-Madison for recording rooms where indoor air is sampled.">
+<title>PhotographAir | LiDAR Room Mapping for Indoor Air Sampling</title>
+<meta name="description" content="PhotographAir is a UW–Madison research app for iPad. Scan rooms with LiDAR, find air vents, place air samplers, and record CO₂ with an Aranet4 monitor.">
+<link rel="canonical" href="https://eli-code1.github.io/photographair/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PhotographAir">
+<meta property="og:url" content="https://eli-code1.github.io/photographair/">
+<meta property="og:title" content="PhotographAir | LiDAR Room Mapping for Indoor Air Sampling">
+<meta property="og:description" content="Scan rooms with LiDAR, find air vents, and map air sampler placement with the PhotographAir research app for iPad.">
+<meta property="og:image" content="https://eli-code1.github.io/photographair/screenshots/review-3d.jpg">
+<meta property="og:image:width" content="900">
+<meta property="og:image:height" content="1172">
+<meta property="og:image:alt" content="PhotographAir showing a 3D model of a demo classroom">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="icon.png">
 <style>
   :root { --bg: #fff; --text: #222; --muted: #666; --line: #ddd; --link: #0a5f8a; }
@@ -20,7 +31,7 @@
   h1 { font-size: 30px; margin: 0; }
   h2 { font-size: 20px; margin: 36px 0 6px; }
   .small { color: var(--muted); font-size: 15px; }
-  img.shot { width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  img.shot { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; display: block; }
   .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
   .shots p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
   .demo-wrap { margin-top: 18px; }
@@ -109,12 +120,12 @@ in a space over Bluetooth.</p>
 <h2>Screenshots</h2>
 <p class="small">These are all from the app's demo classroom on an iPad, with made-up readings.</p>
 <div class="shots">
-  <div><img class="shot" src="screenshots/projects.jpg" alt="The projects screen" loading="lazy"><p>A project and its rooms</p></div>
-  <div><img class="shot" src="screenshots/room.jpg" alt="A room's screen" loading="lazy"><p>A room</p></div>
-  <div><img class="shot" src="screenshots/review-3d.jpg" alt="Review in 3D" loading="lazy"><p>Review in 3D</p></div>
-  <div><img class="shot" src="screenshots/samplers.jpg" alt="Review in 3D, samplers" loading="lazy"><p>Review in 3D, samplers</p></div>
-  <div><img class="shot" src="screenshots/airflow.jpg" alt="Review in 3D, airflow" loading="lazy"><p>Airflow</p></div>
-  <div><img class="shot" src="screenshots/co2.jpg" alt="A finished CO2 reading" loading="lazy"><p>A CO2 reading</p></div>
+  <div><img class="shot" src="screenshots/projects.jpg" width="900" height="474" alt="A PhotographAir project with its list of rooms" loading="lazy"><p>A project and its rooms</p></div>
+  <div><img class="shot" src="screenshots/room.jpg" width="900" height="835" alt="Room details and the room's scan, vents, and samplers" loading="lazy"><p>A room</p></div>
+  <div><img class="shot" src="screenshots/review-3d.jpg" width="900" height="1172" alt="3D model of the demo classroom in PhotographAir" loading="lazy"><p>Review in 3D</p></div>
+  <div><img class="shot" src="screenshots/samplers.jpg" width="900" height="1172" alt="Air sampler placement in the classroom's 3D model" loading="lazy"><p>Review in 3D, samplers</p></div>
+  <div><img class="shot" src="screenshots/airflow.jpg" width="900" height="1172" alt="The Airflow tab in PhotographAir's 3D room review" loading="lazy"><p>Airflow</p></div>
+  <div><img class="shot" src="screenshots/co2.jpg" width="900" height="992" alt="A finished CO₂ reading with a concentration chart" loading="lazy"><p>A CO2 reading</p></div>
 </div>
 
 <h2>Privacy and code</h2>
