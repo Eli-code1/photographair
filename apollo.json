@@ -1,0 +1,1247 @@
+{
+  "aimHint" : "Aim at the grille on the side with the logo, not the one above the power jack. That's the air intake.",
+  "displayName" : "InBio Apollo",
+  "onSurface" : {
+    "boundingSize" : [
+      0.1113,
+      0.14899999999999999,
+      0.064799999999999996
+    ],
+    "intakePoint" : [
+      0,
+      0.067000000000000004,
+      0.027
+    ],
+    "isOnTripod" : false,
+    "parts" : [
+      {
+        "color" : "#EEECE7",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "body",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.0625,
+          0
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "backHole" : [
+            0,
+            0.0045000020000000003,
+            0.047
+          ],
+          "cornerRadius" : 0.019,
+          "edgeRadius" : 0.01,
+          "frontHole" : [
+            0,
+            0.0045000020000000003,
+            0.047
+          ],
+          "size" : [
+            0.1105,
+            0.11899999999999999,
+            0.063500000000000001
+          ],
+          "type" : "roundedPrism"
+        }
+      },
+      {
+        "color" : "#C9C5BD",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "seam",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.0625,
+          0.012749999999999999
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "backHole" : [
+            0,
+            0,
+            0
+          ],
+          "cornerRadius" : 0.019300000000000001,
+          "edgeRadius" : 0,
+          "frontHole" : [
+            0,
+            0,
+            0
+          ],
+          "size" : [
+            0.1111,
+            0.1196,
+            0.00080000000000000004
+          ],
+          "type" : "roundedPrism"
+        }
+      },
+      {
+        "color" : "#EEECE7",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "faceBevel",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          0.029950000000000001
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "depth" : 0.0040000000000000001,
+          "innerRadius" : 0.042250000000000003,
+          "outerRadius" : 0.047,
+          "type" : "bevelRing"
+        }
+      },
+      {
+        "color" : "#0E1119",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cavity",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          0.025000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.002,
+          "radius" : 0.048000000000000001,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#1E2029",
+        "isIntake" : true,
+        "metallic" : 0,
+        "name" : "grille",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          0.027
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "hubRadius" : 0.014,
+          "outerRadius" : 0.042250000000000003,
+          "slatCount" : 25,
+          "sweepRadians" : -0.34999999999999998,
+          "thickness" : 0.0015,
+          "type" : "swirlGrille"
+        }
+      },
+      {
+        "color" : "#3A3D46",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "hubDot",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          0.028000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "height" : 0.00059999999999999995,
+          "radius" : 0.0022499999999999998,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#EEECE7",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backBevel",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          -0.029950000000000001
+        ],
+        "rotationAxis" : [
+          0,
+          1,
+          0
+        ],
+        "rotationRadians" : 3.1415929999999999,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "depth" : 0.0040000000000000001,
+          "innerRadius" : 0.042250000000000003,
+          "outerRadius" : 0.047,
+          "type" : "bevelRing"
+        }
+      },
+      {
+        "color" : "#0E1119",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backCavity",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          -0.025000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.002,
+          "radius" : 0.048000000000000001,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#1E2029",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backGrille",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          -0.027
+        ],
+        "rotationAxis" : [
+          0,
+          1,
+          0
+        ],
+        "rotationRadians" : 3.1415929999999999,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "hubRadius" : 0.014,
+          "outerRadius" : 0.042250000000000003,
+          "slatCount" : 25,
+          "sweepRadians" : -0.34999999999999998,
+          "thickness" : 0.0015,
+          "type" : "swirlGrille"
+        }
+      },
+      {
+        "color" : "#3A3D46",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backHubDot",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.067000000000000004,
+          -0.028000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "height" : 0.00059999999999999995,
+          "radius" : 0.0022499999999999998,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#D2D4D6",
+        "isIntake" : false,
+        "metallic" : 0.29999999999999999,
+        "name" : "powerJack",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.012999999999999999,
+          -0.032050000000000002
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.29999999999999999,
+        "shape" : {
+          "height" : 0.0011999999999999999,
+          "radius" : 0.0041999999999999997,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#1C1C1E",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "powerJackHole",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.012999999999999999,
+          -0.032550000000000003
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.00059999999999999995,
+          "radius" : 0.0028,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topSlot",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1221,
+          0.012749999999999999
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.073999999999999996,
+            0.00059999999999999995,
+            0.0060000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#F3F2EE",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridge",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.13300000000000001,
+          0.012749999999999999
+        ],
+        "roughness" : 0.5,
+        "shape" : {
+          "cornerRadius" : 0.0015,
+          "size" : [
+            0.068000000000000005,
+            0.032000000000000001,
+            0.0040000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket0",
+        "opacity" : 1,
+        "position" : [
+          -0.026599999999999999,
+          0.13300000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket1",
+        "opacity" : 1,
+        "position" : [
+          -0.013299999999999999,
+          0.13300000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket2",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.13300000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket3",
+        "opacity" : 1,
+        "position" : [
+          0.013299999999999999,
+          0.13300000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket4",
+        "opacity" : 1,
+        "position" : [
+          0.026599999999999999,
+          0.13300000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topMark0",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1222,
+          0.0010499999999999999
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010500000000000001,
+            0.00040000000000000002,
+            0.001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topMark1",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1222,
+          0.0037499999999999999
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010500000000000001,
+            0.00040000000000000002,
+            0.001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topMark2",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1222,
+          0.00645
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010500000000000001,
+            0.00040000000000000002,
+            0.001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#F8F8F6",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "sideLabel",
+        "opacity" : 1,
+        "position" : [
+          -0.055449999999999999,
+          0.0625,
+          0
+        ],
+        "roughness" : 0.69999999999999996,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.00059999999999999995,
+            0.058000000000000003,
+            0.037999999999999999
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2A2A2C",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "rubberStrip0",
+        "opacity" : 1,
+        "position" : [
+          -0.014999999999999999,
+          0.0015,
+          0
+        ],
+        "roughness" : 0.94999999999999996,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.0060000000000000001,
+            0.0030000000000000001,
+            0.040000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2A2A2C",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "rubberStrip1",
+        "opacity" : 1,
+        "position" : [
+          0.014999999999999999,
+          0.0015,
+          0
+        ],
+        "roughness" : 0.94999999999999996,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.0060000000000000001,
+            0.0030000000000000001,
+            0.040000000000000001
+          ],
+          "type" : "box"
+        }
+      }
+    ]
+  },
+  "onTripod" : {
+    "boundingSize" : [
+      0.1113,
+      0.151,
+      0.064799999999999996
+    ],
+    "intakePoint" : [
+      0,
+      0.069000010000000001,
+      0.027
+    ],
+    "isOnTripod" : true,
+    "parts" : [
+      {
+        "color" : "#EEECE7",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "body",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.064500000000000002,
+          0
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "backHole" : [
+            0,
+            0.0045000020000000003,
+            0.047
+          ],
+          "cornerRadius" : 0.019,
+          "edgeRadius" : 0.01,
+          "frontHole" : [
+            0,
+            0.0045000020000000003,
+            0.047
+          ],
+          "size" : [
+            0.1105,
+            0.11899999999999999,
+            0.063500000000000001
+          ],
+          "type" : "roundedPrism"
+        }
+      },
+      {
+        "color" : "#C9C5BD",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "seam",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.064500000000000002,
+          0.012749999999999999
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "backHole" : [
+            0,
+            0,
+            0
+          ],
+          "cornerRadius" : 0.019300000000000001,
+          "edgeRadius" : 0,
+          "frontHole" : [
+            0,
+            0,
+            0
+          ],
+          "size" : [
+            0.1111,
+            0.1196,
+            0.00080000000000000004
+          ],
+          "type" : "roundedPrism"
+        }
+      },
+      {
+        "color" : "#EEECE7",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "faceBevel",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          0.029950000000000001
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "depth" : 0.0040000000000000001,
+          "innerRadius" : 0.042250000000000003,
+          "outerRadius" : 0.047,
+          "type" : "bevelRing"
+        }
+      },
+      {
+        "color" : "#0E1119",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cavity",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          0.025000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.002,
+          "radius" : 0.048000000000000001,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#1E2029",
+        "isIntake" : true,
+        "metallic" : 0,
+        "name" : "grille",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          0.027
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "hubRadius" : 0.014,
+          "outerRadius" : 0.042250000000000003,
+          "slatCount" : 25,
+          "sweepRadians" : -0.34999999999999998,
+          "thickness" : 0.0015,
+          "type" : "swirlGrille"
+        }
+      },
+      {
+        "color" : "#3A3D46",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "hubDot",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          0.028000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "height" : 0.00059999999999999995,
+          "radius" : 0.0022499999999999998,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#EEECE7",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backBevel",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          -0.029950000000000001
+        ],
+        "rotationAxis" : [
+          0,
+          1,
+          0
+        ],
+        "rotationRadians" : 3.1415929999999999,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "depth" : 0.0040000000000000001,
+          "innerRadius" : 0.042250000000000003,
+          "outerRadius" : 0.047,
+          "type" : "bevelRing"
+        }
+      },
+      {
+        "color" : "#0E1119",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backCavity",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          -0.025000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.002,
+          "radius" : 0.048000000000000001,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#1E2029",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backGrille",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          -0.027
+        ],
+        "rotationAxis" : [
+          0,
+          1,
+          0
+        ],
+        "rotationRadians" : 3.1415929999999999,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "hubRadius" : 0.014,
+          "outerRadius" : 0.042250000000000003,
+          "slatCount" : 25,
+          "sweepRadians" : -0.34999999999999998,
+          "thickness" : 0.0015,
+          "type" : "swirlGrille"
+        }
+      },
+      {
+        "color" : "#3A3D46",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "backHubDot",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.069000010000000001,
+          -0.028000000000000001
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "height" : 0.00059999999999999995,
+          "radius" : 0.0022499999999999998,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#D2D4D6",
+        "isIntake" : false,
+        "metallic" : 0.29999999999999999,
+        "name" : "powerJack",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.014999999999999999,
+          -0.032050000000000002
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.29999999999999999,
+        "shape" : {
+          "height" : 0.0011999999999999999,
+          "radius" : 0.0041999999999999997,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#1C1C1E",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "powerJackHole",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.014999999999999999,
+          -0.032550000000000003
+        ],
+        "rotationAxis" : [
+          0.99999990000000005,
+          0,
+          0
+        ],
+        "rotationRadians" : 1.5707960000000001,
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.00059999999999999995,
+          "radius" : 0.0028,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topSlot",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1241,
+          0.012749999999999999
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.073999999999999996,
+            0.00059999999999999995,
+            0.0060000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#F3F2EE",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridge",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.13500000000000001,
+          0.012749999999999999
+        ],
+        "roughness" : 0.5,
+        "shape" : {
+          "cornerRadius" : 0.0015,
+          "size" : [
+            0.068000000000000005,
+            0.032000000000000001,
+            0.0040000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket0",
+        "opacity" : 1,
+        "position" : [
+          -0.026599999999999999,
+          0.13500000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket1",
+        "opacity" : 1,
+        "position" : [
+          -0.013299999999999999,
+          0.13500000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket2",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.13500000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket3",
+        "opacity" : 1,
+        "position" : [
+          0.013299999999999999,
+          0.13500000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#DEDCD5",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "cartridgePocket4",
+        "opacity" : 1,
+        "position" : [
+          0.026599999999999999,
+          0.13500000000000001,
+          0.01065
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010999999999999999,
+            0.019,
+            0.00040000000000000002
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topMark0",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1242,
+          0.0010499999999999999
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010500000000000001,
+            0.00040000000000000002,
+            0.001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topMark1",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1242,
+          0.0037499999999999999
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010500000000000001,
+            0.00040000000000000002,
+            0.001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2E2E30",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "topMark2",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.1242,
+          0.00645
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.010500000000000001,
+            0.00040000000000000002,
+            0.001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#F8F8F6",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "sideLabel",
+        "opacity" : 1,
+        "position" : [
+          -0.055449999999999999,
+          0.064500000000000002,
+          0
+        ],
+        "roughness" : 0.69999999999999996,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.00059999999999999995,
+            0.058000000000000003,
+            0.037999999999999999
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#2C3A9E",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "tripodMount",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.0030000000000000001,
+          0.0044999999999999997
+        ],
+        "roughness" : 0.59999999999999998,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.058000000000000003,
+            0.0040000000000000001,
+            0.040000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#222224",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "tripodPad",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.00069999999999999999,
+          0.0044999999999999997
+        ],
+        "roughness" : 0.94999999999999996,
+        "shape" : {
+          "cornerRadius" : 0,
+          "size" : [
+            0.058000000000000003,
+            0.00059999999999999995,
+            0.040000000000000001
+          ],
+          "type" : "box"
+        }
+      },
+      {
+        "color" : "#3445B8",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "tripodInsert",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.00059999999999999995,
+          0
+        ],
+        "roughness" : 0.5,
+        "shape" : {
+          "height" : 0.00080000000000000004,
+          "radius" : 0.010999999999999999,
+          "type" : "cylinder"
+        }
+      },
+      {
+        "color" : "#141416",
+        "isIntake" : false,
+        "metallic" : 0,
+        "name" : "tripodThread",
+        "opacity" : 1,
+        "position" : [
+          0,
+          0.00014999999999999999,
+          0
+        ],
+        "roughness" : 0.90000000000000002,
+        "shape" : {
+          "height" : 0.00029999999999999997,
+          "radius" : 0.0030000000000000001,
+          "type" : "cylinder"
+        }
+      }
+    ]
+  },
+  "source" : "Exported from SamplerCatalog+Apollo.swift (IndoorAirMapperCore) by compiling it unchanged. Metres, +Y up, +Z toward the front (the logo face, the intake), origin at the base center."
+}

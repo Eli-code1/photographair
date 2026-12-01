@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 const box = document.getElementById('demo');
 const scanButton = document.getElementById('demo-scan');
@@ -76,17 +79,16 @@ function makeRoom() {
     vents.push({ type: 'Return', on: side, x, y, z, w: 0.84, h: 0.3 });
   }
 
-  // Samplers like the ones in the recording: an AerosolSense on a table, an Apollo on a tripod in the open, both away
-  // from the walls and vents.
+  // One Apollo, as in the recording, on a tripod in the open, away from the walls and vents.
   const samplers = [];
-  const table = furniture.find((f) => f.kind === 'table');
-  if (table) samplers.push({ kind: 'AerosolSense', x: table.x + rnd(-0.3, 0.3), z: table.z, base: table.h, tripod: false });
-  for (let tries = 0; samplers.length < 2 && tries < 400; tries++) {
+  for (let tries = 0; samplers.length < 1 && tries < 400; tries++) {
     const x = rnd(-W / 2 + 1.2, W / 2 - 1.2), z = rnd(-L / 2 + 1.2, L / 2 - 1.2);
-    const clear = vents.every((v) => Math.hypot(v.x - x, v.z - z) > 1.2)
+    // Not where the iPad stands to scan (the middle of the room).
+    const clear = Math.hypot(x, z) > 1.4 && vents.every((v) => Math.hypot(v.x - x, v.z - z) > 1.2)
       && samplers.every((s) => Math.hypot(s.x - x, s.z - z) > 1.8)
       && furniture.every((f) => Math.abs(f.x - x) > f.w / 2 + 0.4 || Math.abs(f.z - z) > f.d / 2 + 0.4);
-    if (clear) samplers.push({ kind: 'Apollo', x, z, base: 1.05, tripod: true });
+    // The intake at about seated breathing height; the base (the bottom of its tripod mount) sits below it.
+    if (clear) samplers.push({ kind: 'Apollo', x, z, intakeY: 1.1, tripod: true });
   }
   let n = 100 + Math.floor(Math.random() * 20);
   samplers.forEach((s) => { s.name = 'AE-' + (n += 1 + Math.floor(Math.random() * 3)); });
@@ -123,7 +125,7 @@ const miniCam = new THREE.PerspectiveCamera(30, 1.6, 0.1, 100);
 const controls = new OrbitControls(camera, labels.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.49;
-controls.minDistance = 4;
+controls.minDistance = 1.5;
 controls.maxDistance = 24;
 controls.enabled = false;
 
@@ -158,7 +160,110 @@ const LOOK_UP = [0.46, 0.62];
 const turnOf = (x, z) => { let a = Math.atan2(x, -z); if (a < 0) a += Math.PI * 2; return a / (Math.PI * 2); };
 const seenAt = (x, z) => turnOf(x, z) * LOOK_UP[0];
 
-let room, cloud, model, walls = [], liveEdges = [], minis = [], ventParts = [], samplerParts = [], roomLabels = [];
+let room, cloud, model, camRoom, walls = [], liveEdges = [], minis = [], ventParts = [], samplerParts = [], roomLabels = [];
+
+// What the iPad's camera sees while scanning: the room in made-up photos (textures/, fictional, no people or text).
+// Review in 3D and the placing keep the plain model, as the app draws it.
+const loader = new THREE.TextureLoader();
+const photos = {}, waiting = {};
+for (const name of ['floor', 'wall', 'ceiling', 'table-top', 'vent-supply', 'vent-return', 'door', 'window', 'cabinet-front']) {
+  waiting[name] = [];
+  // Copies made before the photo arrives are sent to the screen once it has.
+  const tex = loader.load(`textures/${name}.jpg`, () => { waiting[name].forEach((t) => { t.needsUpdate = true; }); waiting[name] = []; });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  photos[name] = tex;
+}
+// A tiled photo: mirrored, so the tiles have no visible joins; `metres` is how much one tile covers.
+function photo(name, w, h, metres) {
+  const tex = photos[name].clone();
+  // A copy is marked for the screen as it is made; one made before its photo arrives waits for it instead.
+  if (photos[name].image) tex.needsUpdate = true;
+  else { tex.version = 0; waiting[name].push(tex); }
+  if (metres) {
+    tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(w / metres, h / metres);
+  }
+  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+}
+const INWARD_YAW = { south: 0, north: Math.PI, west: Math.PI / 2, east: -Math.PI / 2 };
+function buildCamRoom(r) {
+  camRoom = new THREE.Group();
+  scene.add(camRoom);
+  const plane = (mat, w, h, x, y, z, rx, ry) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, 0, 'YXZ');
+    camRoom.add(m);
+    return m;
+  };
+  // The photos sit 2 cm behind the surfaces the LiDAR points are on, so the points stay in front.
+  const back = 0.02;
+  plane(photo('floor', r.W, r.L, 2), r.W, r.L, 0, -back, 0, -Math.PI / 2, 0);
+  plane(photo('ceiling', r.W, r.L, 2), r.W, r.L, 0, r.H + back, 0, Math.PI / 2, 0);
+  for (const side of SIDES) {
+    const [x, , z] = r.along(side, 0, 0, -back);
+    plane(photo('wall', r.span(side), r.H, 2), r.span(side), r.H, x, r.H / 2, z, 0, INWARD_YAW[side]);
+  }
+  const onWallPhoto = (name, side, t, y, w, h) => {
+    const [x, , z] = r.along(side, t, y, -back + 0.008);
+    plane(photo(name), w, h, x, y, z, 0, INWARD_YAW[side]);
+  };
+  onWallPhoto('door', r.door.side, r.door.t, r.door.h / 2, r.door.w, r.door.h);
+  onWallPhoto('window', r.win.side, r.win.t, r.win.y, r.win.w, r.win.h);
+  for (const f of r.furniture) {
+    let mats;
+    if (f.kind === 'table') {
+      const top = photo('table-top'), side = photo('table-top');
+      side.color.setHex(0xb8b8b8);
+      mats = [side, side, top, side, side, side];
+    } else {
+      const plain = new THREE.MeshBasicMaterial({ color: 0xc9a36d, transparent: true });
+      const front = photo('cabinet-front');
+      const inward = { south: 4, north: 5, west: 0, east: 1 }[f.side];
+      mats = [plain, plain, plain, plain, plain, plain];
+      mats[inward] = front;
+    }
+    const box = new THREE.Mesh(new THREE.BoxGeometry(f.w - 0.02, f.h - 0.02, f.d - 0.02), mats);
+    box.position.set(f.x, f.h / 2, f.z);
+    camRoom.add(box);
+  }
+  for (const v of r.vents) {
+    if (v.on === 'ceiling') plane(photo('vent-supply'), v.w, v.h, v.x, r.H + back - 0.006, v.z, Math.PI / 2, 0);
+    else onWallPhoto('vent-return', v.on, v.on === 'south' || v.on === 'north' ? v.x : v.z, v.y, v.w, v.h);
+  }
+  // The real Apollo is in the room the whole time, on its tripod. RoomPlan doesn't record it, so the scanned model
+  // has no sampler until you place it.
+  for (const p of samplerParts) {
+    const real = samplerModel(p.s.kind, p.s.tripod, 0);
+    real.position.copy(p.g.position);
+    real.rotation.y = p.g.rotation.y;
+    if (p.s.tripod) {
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x2c2d30, roughness: 0.6, metalness: 0.4 });
+      const hub = 0.06, reach = 0.34, floor = -p.g.position.y;
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, hub, 16), legMat);
+      column.position.y = -hub / 2;
+      real.add(column);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.5;
+        const top = new THREE.Vector3(0, -hub, 0), foot = new THREE.Vector3(Math.sin(a) * reach, floor, Math.cos(a) * reach);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.007, top.distanceTo(foot), 12), legMat);
+        leg.position.copy(top).add(foot).multiplyScalar(0.5);
+        leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), foot.clone().sub(top).normalize());
+        real.add(leg);
+      }
+    }
+    real.userData.glow.visible = false;
+    real.traverse((o) => { if (o.material) o.material.transparent = true; });
+    camRoom.add(real);
+    p.real = real;
+  }
+  camRoom.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.userData.base = m.opacity; });
+}
+function setCamRoom(amount) {
+  camRoom.visible = amount > 0;
+  camRoom.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.opacity = m.userData.base * amount; });
+}
 
 function disposeTree(root) {
   root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.element) o.element.remove(); });
@@ -166,6 +271,10 @@ function disposeTree(root) {
 function clear() {
   if (cloud) { scene.remove(cloud); cloud.geometry.dispose(); }
   if (model) { disposeTree(model); scene.remove(model); }
+  if (camRoom) {
+    camRoom.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } });
+    scene.remove(camRoom);
+  }
   for (const e of liveEdges) { scene.remove(e.line); e.line.geometry.dispose(); }
   for (const m of minis) { mini.remove(m.mesh); disposeTree(m.mesh); }
   for (const v of ventParts) { scene.remove(v.outline, v.fill); disposeTree(v.outline); disposeTree(v.fill); v.check.element.remove(); }
@@ -237,36 +346,228 @@ function onWall(r, side, t, y, w, h, thick) {
   return side === 'south' || side === 'north' ? { size: [w, h, thick], at: [x, y, z] } : { size: [thick, h, w], at: [x, y, z] };
 }
 
-// The two sampler types from the recording, each with its own air intake (SamplerCatalog in the app).
+// The Apollo's own aim hint from the app (SamplerCatalog): its air intake is the grille on the side with the logo.
 const AIM = {
-  AerosolSense: 'Aim at the white stack on top. That is the air intake.',
   Apollo: 'Aim at the grille on the side with the logo, not the one above the power jack. That’s the air intake.',
 };
-function samplerModel(kind) {
-  const g = new THREE.Group();
-  const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, transparent: true });
-  let intake;
-  if (kind === 'AerosolSense') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), mat(0x8d939b));
-    body.position.y = 0.13;
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 24), mat(0xffffff));
-    stack.position.y = 0.32;
-    g.add(body, stack);
-    intake = new THREE.Vector3(0, 0.39, 0);
-  } else {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.22), mat(0xf2f2f0));
-    body.position.y = 0.13;
-    const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 32), mat(0x1d1f22));
-    grille.rotation.x = Math.PI / 2;
-    grille.position.set(0, 0.13, 0.112);
-    g.add(body, grille);
-    intake = new THREE.Vector3(0, 0.13, 0.125);
-  }
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshBasicMaterial({ color: 0x3fd0c8, transparent: true }));
-  glow.position.copy(intake);
-  g.add(glow);
-  g.userData = { glow, intake };
+
+// ---------- The Apollo, as the app draws it ----------
+// apollo.json is the app's own part list (SamplerCatalog+Apollo.swift, exported by compiling that file unchanged),
+// and the shapes below are built the way the app's SamplerModelFactory.swift builds them. True size, in metres,
+// origin at the middle of the base, +Z the logo face with the air intake.
+const APOLLO = await fetch('apollo.json?v=13').then((r) => r.json());
+
+function meshOf(positions, normals, indices) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setIndex(indices);
   return g;
+}
+const circle = (r, n) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return [r * Math.cos(a), r * Math.sin(a)]; });
+const unit = (v) => { const l = Math.hypot(...v); return l > 1e-12 ? v.map((c) => c / l) : v.map(() => 0); };
+
+// Every edge and corner rounded: each face is a grid pushed out from the inner box by the radius.
+function roundedBoxShape(size, radius, bandSteps = 3) {
+  const half = size.map((c) => c / 2), inner = half.map((c) => c - radius);
+  const band = Array.from({ length: bandSteps }, (_, k) => radius * Math.tan(((k + 1) / bandSteps) * Math.PI / 4));
+  const samples = (axis) => [...band.slice().reverse().map((b) => -inner[axis] - b), -inner[axis], inner[axis], ...band.map((b) => inner[axis] + b)];
+  const P = [], N = [], I = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const u = (axis + 1) % 3, v = (axis + 2) % 3, us = samples(u), vs = samples(v);
+    for (const sign of [-1, 1]) {
+      const base = P.length / 3;
+      for (const vv of vs) for (const uu of us) {
+        const p = [0, 0, 0]; p[axis] = sign * half[axis]; p[u] = uu; p[v] = vv;
+        const core = p.map((c, i) => Math.max(-inner[i], Math.min(inner[i], c)));
+        const n = unit(p.map((c, i) => c - core[i]));
+        P.push(...core.map((c, i) => c + n[i] * radius)); N.push(...n);
+      }
+      const cols = us.length;
+      for (let r = 0; r < vs.length - 1; r++) for (let c = 0; c < cols - 1; c++) {
+        const a = base + r * cols + c, b = a + 1, cc = a + cols + 1, d = a + cols;
+        I.push(...(sign > 0 ? [a, b, cc, a, cc, d] : [a, cc, b, a, d, cc]));
+      }
+    }
+  }
+  return meshOf(P, N, I);
+}
+
+// A rounded rectangle outline, counter-clockwise; straight edges split too, so a hole cut toward it stays round.
+function roundedRectangle(hx, hy, radius, perCorner) {
+  const r = Math.max(Math.min(radius, hx, hy), 0);
+  const centers = [[hx - r, hy - r], [-hx + r, hy - r], [-hx + r, -hy + r], [hx - r, -hy + r]];
+  const pts = [];
+  centers.forEach((c, corner) => {
+    for (let s = 0; s <= perCorner; s++) { const a = (corner + s / perCorner) * Math.PI / 2; pts.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
+    const end = pts[pts.length - 1], nc = centers[(corner + 1) % 4], na = (corner + 1) * Math.PI / 2;
+    const next = [nc[0] + r * Math.cos(na), nc[1] + r * Math.sin(na)];
+    for (let s = 1; s < 6; s++) pts.push([end[0] + (next[0] - end[0]) * s / 6, end[1] + (next[1] - end[1]) * s / 6]);
+  });
+  return pts;
+}
+
+// A slab along Z, rounded-rectangle outline, front and back edges rounded over, each face with its round hole.
+function roundedPrismShape(size, cornerRadius, edgeRadius, frontHole, backHole) {
+  const half = size.map((c) => c / 2);
+  const fillet = Math.max(Math.min(edgeRadius, half[2], cornerRadius), 0);
+  const outline = roundedRectangle(half[0], half[1], cornerRadius, 12);
+  const count = outline.length;
+  const outward = outline.map((_, i) => {
+    const a = outline[(i + count - 1) % count], b = outline[(i + 1) % count], e = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...e);
+    return l > 1e-7 ? [e[1] / l, -e[0] / l] : [0, 0];
+  });
+  const steps = fillet > 0 ? 4 : 1, rings = [];
+  for (let s = steps; s >= 0; s--) { const a = (s / steps) * Math.PI / 2; rings.push([-half[2] + fillet - fillet * Math.sin(a), fillet * (1 - Math.cos(a)), Math.cos(a), -Math.sin(a)]); }
+  for (let s = 0; s <= steps; s++) { const a = (s / steps) * Math.PI / 2; rings.push([half[2] - fillet + fillet * Math.sin(a), fillet * (1 - Math.cos(a)), Math.cos(a), Math.sin(a)]); }
+  const P = [], N = [], I = [];
+  for (const [z, inset, side, face] of rings) outline.forEach((p, i) => {
+    const n = outward[i];
+    P.push(p[0] - n[0] * inset, p[1] - n[1] * inset, z); N.push(...unit([n[0] * side, n[1] * side, face]));
+  });
+  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < count; i++) {
+    const a = r * count + i, b = r * count + ((i + 1) % count), c = b + count, d = a + count;
+    I.push(a, b, c, a, c, d);
+  }
+  for (const [ring, z, f] of [[0, -half[2], -1], [rings.length - 1, half[2], 1]]) {
+    const center = P.length / 3;
+    P.push(0, 0, z); N.push(0, 0, f);
+    const start = P.length / 3;
+    for (let i = 0; i < count; i++) { const k = (ring * count + i) * 3; P.push(P[k], P[k + 1], P[k + 2]); N.push(0, 0, f); }
+    const hole = f > 0 ? frontHole : backHole;
+    if (hole[2] > 0) {
+      const inner = P.length / 3;
+      for (let i = 0; i < count; i++) {
+        const k = (ring * count + i) * 3, dir = unit([P[k] - hole[0], P[k + 1] - hole[1]]);
+        P.push(hole[0] + dir[0] * hole[2], hole[1] + dir[1] * hole[2], z); N.push(0, 0, f);
+      }
+      for (let i = 0; i < count; i++) {
+        const a = start + i, b = start + ((i + 1) % count), c = inner + ((i + 1) % count), d = inner + i;
+        I.push(...(f > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+      }
+      continue;
+    }
+    for (let i = 0; i < count; i++) { const a = start + i, b = start + ((i + 1) % count); I.push(...(f > 0 ? [center, a, b] : [center, b, a])); }
+  }
+  return meshOf(P, N, I);
+}
+
+// A cone band from the outer edge at the front to the inner edge `depth` behind it: the face dishing in to the grille.
+function bevelRingShape(innerRadius, outerRadius, depth, segments = 48) {
+  const outer = circle(outerRadius, segments), inner = circle(innerRadius, segments);
+  const slope = depth / Math.max(outerRadius - innerRadius, 1e-5);
+  const P = [], N = [], I = [];
+  for (let i = 0; i < segments; i++) {
+    const d = unit(outer[i]), n = unit([-d[0] * slope, -d[1] * slope, 1]);
+    P.push(outer[i][0], outer[i][1], depth / 2, inner[i][0], inner[i][1], -depth / 2); N.push(...n, ...n);
+  }
+  // Wound so its front is the side its normals face (+Z); the app draws it with culling off, which looks the same.
+  for (let i = 0; i < segments; i++) { const nx = (i + 1) % segments, a = i * 2, b = a + 1, c = nx * 2 + 1, d = nx * 2; I.push(a, c, b, a, d, c); }
+  return meshOf(P, N, I);
+}
+
+// The fan grille: a hub, a rim band, and slats that curve from hub to rim, gaps as wide as the slats.
+function swirlGrilleShape(hubRadius, outerRadius, slatCount, sweep, thickness) {
+  const front = thickness / 2, rimInner = outerRadius - 0.0018, P = [], N = [], I = [];
+  const quad = (a, b, c, d) => { const k = P.length / 3; for (const q of [a, b, c, d]) { P.push(q[0], q[1], front); N.push(0, 0, 1); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const hub = circle(hubRadius, 40), rimOut = circle(outerRadius, 40), rimIn = circle(rimInner, 40);
+  P.push(0, 0, front); N.push(0, 0, 1);
+  for (const q of hub) { P.push(q[0], q[1], front); N.push(0, 0, 1); }
+  for (let i = 0; i < 40; i++) I.push(0, 1 + i, 1 + ((i + 1) % 40));
+  for (let i = 0; i < 40; i++) quad(rimIn[i], rimOut[i], rimOut[(i + 1) % 40], rimIn[(i + 1) % 40]);
+  const pitch = (Math.PI * 2) / slatCount, hw = pitch / 4, steps = 6;
+  const at = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+  for (let s = 0; s < slatCount; s++) for (let k = 0; k < steps; k++) {
+    const t0 = k / steps, t1 = (k + 1) / steps;
+    const r0 = hubRadius * 0.9 + (rimInner + 0.0005 - hubRadius * 0.9) * t0, r1 = hubRadius * 0.9 + (rimInner + 0.0005 - hubRadius * 0.9) * t1;
+    const a0 = s * pitch + sweep * t0, a1 = s * pitch + sweep * t1;
+    quad(at(r0, a0 - hw), at(r1, a1 - hw), at(r1, a1 + hw), at(r0, a0 + hw));
+  }
+  return meshOf(P, N, I);
+}
+
+function partShape(s) {
+  if (s.type === 'box') return s.cornerRadius > 0 ? roundedBoxShape(s.size, Math.min(s.cornerRadius, Math.min(...s.size) / 2)) : new THREE.BoxGeometry(...s.size);
+  if (s.type === 'cylinder') return new THREE.CylinderGeometry(s.radius, s.radius, s.height, 32);
+  if (s.type === 'sphere') return new THREE.SphereGeometry(s.radius, 24, 16);
+  if (s.type === 'roundedPrism') return roundedPrismShape(s.size, s.cornerRadius, s.edgeRadius, s.frontHole, s.backHole);
+  if (s.type === 'bevelRing') return bevelRingShape(s.innerRadius, s.outerRadius, s.depth);
+  if (s.type === 'swirlGrille') return swirlGrilleShape(s.hubRadius, s.outerRadius, s.slatCount, s.sweepRadians, s.thickness);
+  return null;
+}
+
+// The app's stand under a sampler on a tripod (ReviewStandPole in ReviewPlacementGhost.swift): a quiet grey pole
+// from the middle of the base to the floor, with a small round foot.
+const STAND = { color: 0x8c8c8c, roughness: 0.9, poleRadius: 0.008, footRadius: 0.06, footHeight: 0.006 };
+
+function samplerModel(kind, onTripod, baseHeight) {
+  const drawing = onTripod ? APOLLO.onTripod : APOLLO.onSurface;
+  const g = new THREE.Group(), device = new THREE.Group();
+  g.add(device);
+  for (const part of drawing.parts) {
+    const geometry = partShape(part.shape);
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      color: part.color, roughness: part.roughness, metalness: part.metallic,
+      transparent: part.opacity < 1, opacity: part.opacity, side: THREE.DoubleSide,
+    }));
+    mesh.name = part.name;
+    mesh.position.set(...part.position);
+    if (part.rotationRadians) mesh.quaternion.setFromAxisAngle(new THREE.Vector3(...part.rotationAxis).normalize(), part.rotationRadians);
+    device.add(mesh);
+  }
+  let pole = null;
+  if (onTripod && baseHeight > 0) {
+    const standMat = new THREE.MeshStandardMaterial({ color: STAND.color, roughness: STAND.roughness });
+    pole = new THREE.Mesh(new THREE.CylinderGeometry(STAND.poleRadius, STAND.poleRadius, 1, 24), standMat);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(STAND.footRadius, STAND.footRadius, STAND.footHeight, 40), standMat);
+    foot.position.y = -baseHeight;
+    g.add(pole, foot);
+  }
+  const intake = new THREE.Vector3(...drawing.intakePoint);
+  // The demo's own mark at the air intake once the sampler is saved, small enough to leave the grille in view.
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), new THREE.MeshBasicMaterial({ color: 0x3fd0c8, transparent: true }));
+  glow.position.copy(intake).add(new THREE.Vector3(0, 0, 0.003));
+  device.add(glow);
+  g.userData = { glow, intake, device, pole, baseHeight, height: drawing.boundingSize[1] };
+  showAtSize(g, 1);
+  return g;
+}
+
+// True size up close. Seen from across the room a 12 cm Apollo is a few pixels, so the demo draws it up to three
+// times bigger from far away (same proportions), growing about its air intake so the intake stays where it was
+// placed; the pole still reaches the floor.
+const FAR_SIZE = 3;
+function showAtSize(g, k) {
+  const { device, intake, pole, baseHeight } = g.userData;
+  device.scale.setScalar(k);
+  device.position.copy(intake).multiplyScalar(1 - k);
+  if (pole) {
+    const top = intake.y * (1 - k), bottom = -baseHeight;
+    pole.scale.y = Math.max(top - bottom, 0.001);
+    pole.position.y = (top + bottom) / 2;
+  }
+  g.userData.size = k;
+}
+
+// A white RoomPlan outline: a rectangle on a wall (`side`, centered at `t` along it and `y` up), or a box.
+// RoomPlan's lines are a couple of points wide, wider than WebGL's one-pixel lines, so these are fat lines.
+const liveLine = new LineMaterial({ color: 0xffffff, linewidth: 2.2, transparent: true, opacity: 0.95 });
+function addLive(geometry, x, y, z, yaw, at) {
+  const line = new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(geometry), liveLine);
+  geometry.dispose();
+  line.position.set(x, y, z);
+  line.rotation.y = yaw;
+  line.visible = false;
+  scene.add(line);
+  liveEdges.push({ line, at });
+}
+function whiteOutline(w, h, side, t, y, at, inset = 0.01) {
+  const [x, , z] = room.along(side, t, y, inset);
+  addLive(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w, h)), x, y, z, INWARD_YAW[side], at);
+}
+function whiteBox(f, at) {
+  addLive(new THREE.EdgesGeometry(new THREE.BoxGeometry(f.w + 0.02, f.h + 0.02, f.d + 0.02)), f.x, f.h / 2, f.z, 0, at);
 }
 
 function buildRoom(r) {
@@ -288,14 +589,13 @@ function buildRoom(r) {
     walls.push({ mesh: solid(model, ...p.size, 0xfafafa, ...p.at), out: new THREE.Vector3(...OUT[side]) });
     const at = seenAt(p.at[0], p.at[2]);
     addMini(...p.size, ...p.at, at);
-    // RoomPlan's white lines along the wall while you scan.
-    const line = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...p.size.map((v) => Math.max(v, 0.001)))),
-      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
-    line.position.set(...p.at);
-    line.visible = false;
-    scene.add(line);
-    liveEdges.push({ line, at });
+    // RoomPlan's thin white outline of the wall, drawn over the camera picture once the iPad has seen it.
+    whiteOutline(r.span(side), r.H, side, 0, r.H / 2, at);
   }
+  const seenOnWall = (side, t) => { const [x, , z] = r.along(side, t, 0); return seenAt(x, z) + 0.01; };
+  whiteOutline(r.door.w, r.door.h, r.door.side, r.door.t, r.door.h / 2, seenOnWall(r.door.side, r.door.t), 0.014);
+  whiteOutline(r.win.w, r.win.h, r.win.side, r.win.t, r.win.y, seenOnWall(r.win.side, r.win.t), 0.014);
+  for (const f of r.furniture) whiteBox(f, seenAt(f.x, f.z) + 0.01);
   const d = onWall(r, r.door.side, r.door.t, r.door.h / 2, r.door.w, r.door.h, 0.08);
   solid(model, ...d.size, 0x8a6a4a, ...d.at);
   const w = onWall(r, r.win.side, r.win.t, r.win.y, r.win.w, r.win.h, 0.08);
@@ -332,24 +632,20 @@ function buildRoom(r) {
   });
 
   r.samplers.forEach((s) => {
-    const g = samplerModel(s.kind);
-    // The intake faces the way it's aimed from: toward the middle of the room.
-    const toMiddle = new THREE.Vector3(-s.x, 0, -s.z).normalize();
-    g.rotation.y = Math.atan2(toMiddle.x, toMiddle.z);
-    g.position.set(s.x, s.base, s.z);
-    if (s.tripod) {
-      for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * Math.PI * 2;
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, s.base * 1.05, 6), new THREE.MeshStandardMaterial({ color: 0x55585e, transparent: true }));
-        leg.position.set(Math.sin(a) * 0.12, -s.base / 2, Math.cos(a) * 0.12);
-        leg.rotation.set(Math.cos(a) * 0.12, 0, -Math.sin(a) * 0.12);
-        g.add(leg);
-      }
-    }
+    // The grille faces the way the iPad aimed from (as the app stores it): here from the corner Review in 3D looks
+    // from, so the logo side and its grille face you in both the close-up and the overview.
+    const size = Math.max(r.W, r.L);
+    const facing = new THREE.Vector3(size * 0.68 * 1.3 - s.x, 0, size * 0.82 * 1.3 - s.z).normalize();
+    const intakeAboveBase = (s.tripod ? APOLLO.onTripod : APOLLO.onSurface).intakePoint[1];
+    const base = s.intakeY - intakeAboveBase;
+    const g = samplerModel(s.kind, s.tripod, base);
+    g.rotation.y = Math.atan2(facing.x, facing.z);
+    g.position.set(s.x, base, s.z);
     model.add(g);
     const intakeWorld = g.userData.intake.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position);
-    const tag = label(model, `${s.name}`, 'sampler', s.x, s.base + 0.6, s.z);
-    samplerParts.push({ g, tag, s, intakeWorld, facing: toMiddle });
+    const tag = label(model, `${s.name}`, 'sampler', s.x, base + g.userData.height + 0.02, s.z);
+    tag.userData.overIntake = g.userData.height - g.userData.intake.y;
+    samplerParts.push({ g, tag, s, intakeWorld, facing });
   });
 }
 
@@ -363,6 +659,21 @@ function setModel(amount) {
   roomLabels.forEach((o) => show(o, amount > 0.9));
   ventParts.forEach((p) => { p.mesh.visible = false; show(p.name, false); });
   samplerParts.forEach((p) => { p.g.visible = false; show(p.tag, false); });
+  modelAmount = amount;
+}
+// Placing happens in the camera view, as in the app: the model fades out and back in without changing what's shown.
+let modelAmount = 1;
+function fadeModel(amount) {
+  model.visible = true;
+  model.traverse((o) => { if (o.material && o.material.userData.base !== undefined) o.material.opacity = o.material.userData.base * amount; });
+  // A placed sampler is the app's drawing over the real one, so it stays solid in the camera view.
+  samplerParts.forEach((p) => p.g.traverse((o) => { if (o.material && o.material.userData.base !== undefined) o.material.opacity = o.material.userData.base; }));
+  modelAmount = amount;
+}
+function toCameraView(e) {
+  setCamRoom(e);
+  fadeModel(1 - e);
+  scene.background.copy(finalBg).lerp(scanBg, e);
 }
 
 // ---------- The story ----------
@@ -373,7 +684,7 @@ const from = new THREE.Vector3(), fromTarget = new THREE.Vector3(), to = new THR
 
 function frameRoom() {
   const size = Math.max(room.W, room.L);
-  overviewAt.set(size * 0.68, size * 0.66, size * 0.82).multiplyScalar(Math.min(1.7, Math.max(1, 1.5 / camera.aspect)));
+  overviewAt.set(size * 0.68, size * 0.66, size * 0.82).multiplyScalar(Math.min(1.7, Math.max(1, 1.2 / camera.aspect)));
   miniCam.position.set(size * 1.25, size * 1.45, size * 1.65);
   miniCam.lookAt(0, 0, 0);
 }
@@ -381,9 +692,9 @@ function frameRoom() {
 function newRoom() {
   clear();
   room = makeRoom();
-  cloud = makeCloud(room);
-  scene.add(cloud);
   buildRoom(room);
+  buildCamRoom(room);
+  setCamRoom(1);
   ventParts.forEach((p) => { p.outline.visible = false; p.fill.visible = false; show(p.check, false); });
   setModel(0);
   frameRoom();
@@ -413,10 +724,11 @@ function finish() {
   allUi();
   cloudMaterial.uniforms.progress.value = 1;
   cloudMaterial.uniforms.fade.value = 0.08;
+  setCamRoom(0);
   setModel(1);
   liveEdges.forEach((e) => { e.line.visible = false; });
   ventParts.forEach((p) => { p.mesh.visible = true; p.mesh.material.opacity = 1; p.outline.visible = true; p.fill.visible = false; show(p.check, false); show(p.name, true); });
-  samplerParts.forEach((p) => { p.g.visible = true; p.g.traverse((o) => { if (o.material) o.material.opacity = 1; }); p.g.userData.glow.visible = true; p.g.userData.glow.scale.setScalar(1); show(p.tag, true); });
+  samplerParts.forEach((p) => { p.g.visible = true; p.g.userData.glow.visible = true; p.g.userData.glow.scale.setScalar(1); show(p.tag, true); });
   scene.background.copy(finalBg);
   box.classList.remove('scanning');
   camera.position.copy(overviewAt);
@@ -429,9 +741,11 @@ scanButton.addEventListener('click', startScan);
 
 // Where the camera goes to aim at a sampler's intake.
 function aimPose(p) {
-  const back = p.s.kind === 'AerosolSense' ? 0.7 : 0.8;
-  const pos = p.intakeWorld.clone().addScaledVector(p.facing, back);
-  pos.y = p.intakeWorld.y + (p.s.kind === 'AerosolSense' ? 0.45 : 0.12);
+  // Arm's length from the grille, a little above it and a little to one side, as you hold the iPad to aim.
+  const back = 0.45;
+  const toIpad = p.facing.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.38);
+  const pos = p.intakeWorld.clone().addScaledVector(toIpad, back);
+  pos.y = p.intakeWorld.y + 0.07;
   return { pos, target: p.intakeWorld.clone() };
 }
 
@@ -490,6 +804,7 @@ function frame() {
     const e = ease(Math.min(1, t / T.build));
     tween(e);
     cloudMaterial.uniforms.fade.value = 1 - 0.92 * e;
+    setCamRoom(1 - e);
     setModel(e);
     scene.background.copy(scanBg).lerp(finalBg, e);
     if (t >= T.build) { state = 'vents'; t0 = now; }
@@ -503,11 +818,21 @@ function frame() {
     if (t >= ventParts.length * T.perVent + 0.8) {
       state = samplerParts.length ? 'travel' : 'back'; t0 = now; placing = 0;
       say(ui.top, 'Place Samplers and Vents');
-      samplerParts.forEach((p) => { p.g.visible = true; p.g.traverse((o) => { if (o.material) o.material.opacity = 1; }); p.g.userData.glow.visible = false; });
-      if (samplerParts.length) { const pose = aimPose(samplerParts[0]); go(pose.pos, pose.target); }
+      // Not drawn until it's placed: the iPad's camera shows the real one.
+      samplerParts.forEach((p) => { p.g.visible = false; p.g.userData.glow.visible = false; });
+      if (samplerParts.length) {
+        box.classList.add('scanning');
+        // Room labels belong to the overview. Keep the aiming view clear around the intake.
+        roomLabels.forEach((o) => show(o, false));
+        ventParts.forEach((p) => show(p.name, false));
+        const pose = aimPose(samplerParts[0]);
+        go(pose.pos, pose.target);
+      }
     }
   } else if (state === 'travel') {
-    tween(ease(Math.min(1, t / T.travel)));
+    const e = ease(Math.min(1, t / T.travel));
+    tween(e);
+    if (placing === 0) toCameraView(e);
     if (t >= T.travel) { state = 'aim'; t0 = now; ui.reticle.hidden = false; say(ui.panel, AIM[samplerParts[placing].s.kind]); }
   } else if (state === 'aim') {
     // The panel stays up long enough to read; then Place Sampler.
@@ -515,7 +840,10 @@ function frame() {
       ui.panel.querySelector('.primary').classList.add('pressed');
       state = 'saved'; t0 = now;
       const p = samplerParts[placing];
+      // The app's drawing lands on the real Apollo.
+      p.g.visible = true;
       p.g.userData.glow.visible = true;
+      p.real.userData.device.visible = false;
       say(ui.toast, `Saved: ${p.s.kind} ${p.s.name}`);
     }
   } else if (state === 'saved') {
@@ -528,22 +856,32 @@ function frame() {
       placing += 1;
       t0 = now;
       if (placing < samplerParts.length) { state = 'travel'; const pose = aimPose(samplerParts[placing]); go(pose.pos, pose.target); }
-      else { state = 'back'; go(overviewAt, new THREE.Vector3(0, 0.9, 0)); say(ui.top); }
+      else { state = 'back'; go(overviewAt, new THREE.Vector3(0, 0.9, 0)); say(ui.top); box.classList.remove('scanning'); }
     }
   } else if (state === 'back') {
-    tween(ease(Math.min(1, t / T.travel)));
+    const e = ease(Math.min(1, t / T.travel));
+    tween(e);
+    if (samplerParts.length) toCameraView(1 - e);
     if (t >= T.travel) finish();
   } else if (state === 'done') {
     const pulse = 0.5 + 0.5 * Math.sin(now * 3);
     samplerParts.forEach((s) => { s.g.userData.glow.material.opacity = 0.4 + 0.6 * pulse; });
   }
-  // Walls between the camera and the room fade, so you can always see inside.
+  // Walls between the camera and the room fade, so you can always see inside: a wall fades while the camera is on
+  // its outer side. Inside the room (the close-up at the sampler) every wall stays.
   if (model && model.visible && !['start', 'scan', 'processing', 'scanned'].includes(state)) {
-    const view = camera.position.clone().setY(0).normalize();
-    const amount = state === 'build' ? ease(Math.min(1, t / T.build)) : 1;
-    walls.forEach((w) => { w.mesh.material.opacity = (view.dot(w.out) > 0.35 ? 0.05 : 1) * amount; });
+    const amount = state === 'build' ? ease(Math.min(1, t / T.build)) : modelAmount;
+    walls.forEach((w) => { w.mesh.material.opacity = (camera.position.dot(w.out) > w.mesh.position.dot(w.out) - 0.05 ? 0.05 : 1) * amount; });
   }
-  controls.update();
+  // Only you move the camera once the story is done. Before that the story moves it, and the orbit's floor limit
+  // would lift a camera that looks up at the ceiling above the room.
+  if (controls.enabled) controls.update();
+  samplerParts.forEach((p) => {
+    const k = THREE.MathUtils.clamp(camera.position.distanceTo(p.intakeWorld) / 3, 1, FAR_SIZE);
+    if (Math.abs(k - p.g.userData.size) < 1e-4) return;
+    showAtSize(p.g, k);
+    p.tag.position.y = p.intakeWorld.y + p.tag.userData.overIntake * k + 0.02;
+  });
   camera.lookAt(controls.target);
 
   const w = box.clientWidth, h = box.clientHeight;
@@ -575,6 +913,7 @@ function resize() {
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  liveLine.resolution.set(w, h);
   cloudMaterial.uniforms.scale.value = h / 420;
   if (room) { frameRoom(); if (state === 'done') camera.position.copy(overviewAt); }
 }

@@ -34,6 +34,7 @@
                 padding: 4px 6px; border-radius: 4px; letter-spacing: .04em; transition: opacity .4s; pointer-events: none; }
   .demo-label.vent { text-transform: uppercase; }
   .demo-label.small { font-size: 10px; opacity: .8; }
+  .demo-label.sampler { margin-top: -12px; }
   .demo-label.check { background: #2fc4b2; border-radius: 50%; width: 18px; height: 18px; padding: 0; display: grid;
                       place-items: center; font-size: 12px; }
   #demo .ui-top, #demo .ui-toast { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); z-index: 4;
@@ -76,8 +77,10 @@
   <h1>PhotographAir</h1>
 </div>
 
-<p>PhotographAir is an iPad app from the David O'Connor lab at UW-Madison. We use it before an air sampler goes into a
-room, to record where the vents, doors and windows are and to pick a good spot for the sampler.</p>
+<p>PhotographAir is an iPad app from the David O'Connor lab at the University of Wisconsin-Madison, and we use it
+before an air sampler goes into a room. Where the sampler sits matters much more than it seems (a spot right under a
+vent samples very different air than one in the middle of the room), so the app records where the vents, doors, and
+windows are and then helps us pick a good spot.</p>
 
 <p class="small"><a href="https://github.com/Eli-code1/photographair" target="_blank" rel="noopener">Code on GitHub</a> &middot;
 <a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Vent model on Hugging Face</a> &middot;
@@ -89,27 +92,24 @@ room, to record where the vents, doors and windows are and to pick a good spot f
   <div class="demo-buttons">
     <button id="demo-scan">Scan the Room</button>
   </div>
-  <p class="small">A made-up room taken through the app the way we use it: scan it, keep the vents it found, look at
-  the model, then place the samplers (each type has its intake in a different spot, so the app says where to aim). Every
-  scan makes a new room, and once it's done you can drag to look around.</p>
 </div>
 
 <h2>How it works</h2>
-<p>You walk around the room with an iPad Pro, and Apple's
+<p>You walk around the room with an iPad Pro while Apple's
 <a href="https://developer.apple.com/augmented-reality/roomplan/" target="_blank" rel="noopener">RoomPlan</a> uses the LiDAR scanner to build a 3D model
-of the walls, doors, windows and furniture. While you scan, the app looks for vents with a small detector we trained
-(an <a href="https://github.com/roboflow/rf-detr" target="_blank" rel="noopener">RF-DETR</a> model). Afterwards, Review in 3D shows the room with its
-vents and suggests a spot for each sampler, in the room's mixed air near where people breathe and away from walls and
-vents.</p>
+of the walls, doors, windows, and furniture. While you scan, the app also looks for vents with a small detector we
+trained ourselves (an <a href="https://github.com/roboflow/rf-detr" target="_blank" rel="noopener">RF-DETR</a> model, which is up on
+<a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>). Afterwards, Review in 3D shows the room with its vents and suggests a spot for each
+sampler, one in the room's mixed air near where people breathe and away from the walls and vents.</p>
 
-<p>If you have an <a href="https://aranet.com/products/aranet4/" target="_blank" rel="noopener">Aranet4</a> CO2 monitor, the app can read it over
-Bluetooth too. Once people leave a room, the CO2 they breathed out falls at a rate that depends on how much fresh air
-comes in, so a reading of that fall tells you the room's air changes per hour. A finished reading also shows a beta
-infection estimate from CERN's <a href="https://caimira.docs.cern.ch/" target="_blank" rel="noopener">CAiMIRA</a> model. It's there for comparing rooms
-(or the same room with a window open), not for deciding whether a room is safe.</p>
+<p>With an <a href="https://aranet.com/products/aranet4/" target="_blank" rel="noopener">Aranet4</a> CO2 monitor, the app can also take a reading over
+Bluetooth. Once people leave a room, the CO2 they breathed out falls at a rate that depends on how much fresh air comes
+in, so timing that fall tells you the room's air changes per hour. A finished reading also shows a beta infection
+estimate from CERN's <a href="https://caimira.docs.cern.ch/" target="_blank" rel="noopener">CAiMIRA</a> model. However, that estimate is only
+meant for comparing rooms (or the same room with a window open), and it can't tell you whether a room is safe.</p>
 
 <h2>Screenshots</h2>
-<p class="small">These are from the same demo classroom on an iPad, with made-up readings.</p>
+<p class="small">These are all from the app's demo classroom on an iPad, with made-up readings.</p>
 <div class="shots">
   <div><img class="shot" src="screenshots/projects.jpg" alt="The projects screen" loading="lazy"><p>A project and its rooms</p></div>
   <div><img class="shot" src="screenshots/room.jpg" alt="A room's screen" loading="lazy"><p>A room</p></div>
@@ -119,20 +119,19 @@ infection estimate from CERN's <a href="https://caimira.docs.cern.ch/" target="_
   <div><img class="shot" src="screenshots/co2.jpg" alt="A finished CO2 reading" loading="lazy"><p>A CO2 reading</p></div>
 </div>
 
-<h2>Privacy</h2>
-<p>There are no accounts or ads. The first time the app opens, it asks whether to send what you record to our lab, and if
-you say no it works the same and keeps everything on the iPad. Pictures only go after you look them over (the iPad
-flags the ones that seem to show a person or readable text first).</p>
+<h2>Privacy and code</h2>
+<p>There are no accounts or ads in the app. The first time it opens, it asks whether to send what you record to our
+lab, and if you say no, it works exactly the same and keeps everything on the iPad. Pictures only go to the lab's
+LabKey server after you review and approve them (the iPad flags any that seem to show a person or readable text
+first).</p>
 
-<h2>Code</h2>
-<p>The code is on <a href="https://github.com/Eli-code1/photographair" target="_blank" rel="noopener">GitHub</a> under the Apache 2.0 license, and the
-vent model is on <a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>. If something
-breaks or you have an idea, open an issue on GitHub or email
+<p>Finally, the code is on <a href="https://github.com/Eli-code1/photographair" target="_blank" rel="noopener">GitHub</a> under the Apache 2.0 license, and the vent model is on
+<a href="https://huggingface.co/elioconnor/photographair-vent-detector" target="_blank" rel="noopener">Hugging Face</a>. If something breaks or you have an idea, please open an issue on GitHub or email us at
 <a href="mailto:aerosolsenseprivacy@gmail.com" target="_blank" rel="noopener">aerosolsenseprivacy@gmail.com</a>.</p>
 
 <footer class="small">
 David O'Connor lab, University of Wisconsin-Madison. Scanning needs an iPad Pro or iPhone Pro with LiDAR (without one,
-the app opens the demo room). Not medical advice.
+the app opens the demo room instead), and none of this is medical advice.
 </footer>
 </main>
 <script type="importmap">
@@ -141,6 +140,6 @@ the app opens the demo room). Not medical advice.
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="demo.js?v=7"></script>
+<script type="module" src="demo.js?v=15"></script>
 </body>
 </html>
