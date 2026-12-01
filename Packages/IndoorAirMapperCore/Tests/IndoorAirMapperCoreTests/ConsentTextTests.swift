@@ -42,7 +42,7 @@ final class ConsentTextTests: XCTestCase {
     func testTheTitleAndTheWhatIsSentRow() {
         XCTAssertEqual(ConsentText.title, "PhotographAir Privacy Information")
         let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
-        XCTAssertTrue(sent.contains("this iPad's name, model and ID"), sent)
+        XCTAssertTrue(sent.contains("this iPad's model and ID"), sent)
     }
 
     func testNoTextAsksPleaseOrExclaims() throws {
@@ -215,7 +215,17 @@ final class ConsentTextTests: XCTestCase {
         let whereTo = ConsentText.rows.first { $0.title == "Where it goes" }?.text ?? ""
         XCTAssertTrue(whereTo.contains("To show each room's street and town, the iPad sends the room's location to Apple Maps once, even when you don't send to the lab."), whereTo)
         XCTAssertFalse(whereTo.contains("The app sends it to no one else."), "no longer true")
-        XCTAssertTrue(whereTo.contains("Apart from that, the app sends it to no one else."), whereTo)
+        XCTAssertTrue(whereTo.contains("Services that work for the lab help store or process the data."), whereTo)
+        XCTAssertFalse(whereTo.contains("the app sends it to no one else"), whereTo)
+    }
+
+    func testTheNoticeDescribesSensorHistoryAndResearchUse() throws {
+        let history = ConsentText.rows.first { $0.title == "Sensor reading history" }?.text ?? ""
+        XCTAssertTrue(history.contains("readings already saved on it"), history)
+        XCTAssertTrue(history.contains("including readings from other rooms"), history)
+        let uses = ConsentText.rows.first { $0.title == "How the lab uses it" }?.text ?? ""
+        XCTAssertTrue(uses.contains("study indoor air"), uses)
+        XCTAssertTrue(uses.contains("improve the app and its vent finder"), uses)
     }
 
     func testThePolicySaysAppleMapsGetsEachRoomsLocation() throws {
