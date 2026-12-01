@@ -214,7 +214,7 @@ final class AnnotateFormsUITests: XCTestCase {
     /// the next Sampler tap asks again with the last answer picked out.
     func testSamplerAsksTheTypeFirstThenAimsWithItsHint() {
         let hints = [
-            "AerosolSense": "Aim at the white stack on top. That is the air intake.",
+            "AerosolSense": "Aim at the round white cap on top. That's the air intake.",
             "Apollo": "Aim at the grille on the side with the logo, not the one above the power jack. That's the air intake.",
             "OOTA": "Aim at the filter in the round opening on the front. That's the air intake.",
             "Other": "Aim at the sampler's air intake.",

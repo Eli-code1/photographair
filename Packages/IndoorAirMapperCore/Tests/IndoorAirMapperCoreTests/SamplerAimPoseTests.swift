@@ -67,10 +67,10 @@ final class SamplerAimPoseTests: XCTestCase {
         XCTAssertGreaterThan(grille.position.z, 0)
     }
 
-    /// An AerosolSense aimed at the white stack on its top: drawn with the top of the stack on the point, upright.
-    func testAnAerosolSenseAimedAtItsStackIsDrawnWithTheStackOnThePoint() throws {
+    /// An AerosolSense aimed at the round white cap on its top: drawn with the top of the cap on the point, upright.
+    func testAnAerosolSenseAimedAtItsCapIsDrawnWithTheCapOnThePoint() throws {
         let description = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
-        XCTAssertEqual(description.intakePoint.y, description.boundingSize.y, accuracy: 1e-4, "the intake is the top of the stack")
+        XCTAssertEqual(description.intakePoint.y, description.boundingSize.y, accuracy: 1e-4, "the intake is the top of the cap")
         let cap = try XCTUnwrap(description.parts.first(where: \.isIntake))
         XCTAssertEqual(cap.name, "headCap")
         let point = SIMD3<Float>(0.3, tableTop + description.intakePoint.y, 0.1)
@@ -79,10 +79,10 @@ final class SamplerAimPoseTests: XCTestCase {
         XCTAssertEqual(sense.transform.position, point)
         for room in [nil, geometry] {
             let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: sense, geometry: room))
-            XCTAssertLessThan(simd_distance(plan.drawnIntake, point), 1e-5, "the stack is drawn on the aimed point")
+            XCTAssertLessThan(simd_distance(plan.drawnIntake, point), 1e-5, "the cap is drawn on the aimed point")
         }
         XCTAssertEqual(try XCTUnwrap(SamplerDrawingPlanner.plan(for: sense, geometry: geometry)).stance, .standingOnSurface)
-        // Aimed at from above, the stack says nothing about which way the box faces: no facing is claimed.
+        // Aimed at from above, the cap says nothing about which way the box faces: no facing is claimed.
         XCTAssertFalse(try XCTUnwrap(SamplerDrawingPlanner.plan(for: sense, geometry: nil)).facingIsSet)
         XCTAssertEqual(sense.transform.simdMatrix.columns.1.y, 1, accuracy: 1e-6, "upright")
     }
@@ -228,9 +228,9 @@ final class SamplerAimPoseTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(SamplerDrawingPlanner.plan(for: after, geometry: nil)).yawRadians, .pi / 2, accuracy: 1e-4)
     }
 
-    /// A stack aimed at on a top that leans a little (the iPad's normals are never exactly up): the aim and the drawing
+    /// A cap aimed at on a top that leans a little (the iPad's normals are never exactly up): the aim and the drawing
     /// agree that nothing says which way it faces, and a later Move doesn't write a made up facing in.
-    func testAStackOnATopThatLeansALittleClaimsNoFacing() throws {
+    func testACapOnATopThatLeansALittleClaimsNoFacing() throws {
         for normal in [simd_normalize(SIMD3<Float>(0.17, 0.985, 0)), simd_normalize(SIMD3<Float>(0.4, 0.9, -0.2))] {
             let stored = try SamplerAimPose.transform(at: SIMD3(0.3, 1.1, 0.1), surfaceNormal: normal)
             XCTAssertEqual(stored.simdMatrix.columns.2, SIMD4<Float>(0, 0, 1, 0), "no turn stored")

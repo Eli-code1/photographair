@@ -42,15 +42,16 @@ final class SamplerOnAWallTests: XCTestCase {
             let description = try XCTUnwrap(SamplerCatalog.description(for: plan, samplerType: type))
             XCTAssertFalse(description.isOnTripod, type)
 
-            // The file: no pole, the stance says so, and the back of the body is on the wall.
+            // The file: no pole, the stance says so, and the back of the model is on the wall (an AerosolSense's back
+            // block, behind its body, task 148).
             let drawn = try node(for: sampler)
             XCTAssertFalse(drawn.children.contains { $0.name == "Pole" }, type)
             XCTAssertEqual(drawn.attributes.first { $0.name == "stance" }?.value, "onWall", type)
             let model = try XCTUnwrap(drawn.children.first { $0.name == "Model" })
             let body = try XCTUnwrap(description.parts.first { $0.name == "body" })
-            let back = SIMD3<Float>(0, body.position.y, -SamplerCatalog.halfExtents(body.shape).z)
+            let back = SIMD3<Float>(0, body.position.y, SamplerCatalog.boundingBox(of: description.parts).min.z)
             let inRoom = drawn.transform * model.transform * SIMD4<Float>(back, 1)
-            XCTAssertEqual(inRoom.x, 4, accuracy: 0.002, "\(type): the back of the body is on the wall")
+            XCTAssertEqual(inRoom.x, 4, accuracy: 0.002, "\(type): the back of the model is on the wall")
 
             // The screens say it is on the wall, never on a tripod.
             let line = ReviewListText.samplerLine(type: type, plan: plan, heightAboveFloorMeters: nil, locale: english)

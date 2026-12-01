@@ -10,7 +10,7 @@ import simd
 /// device about the grille instead of about up.
 /// - A steep surface (an Apollo's grille, an OOTA's filter, the front of anything): the intake faces the iPad it was
 ///   aimed from, along the surface normal.
-/// - A level surface (an AerosolSense's white stack, a table top): the aim says nothing about which way the device
+/// - A level surface (the top of an AerosolSense's round white cap, a table top): the aim says nothing about which way the device
 ///   faces, so no facing is claimed (the drawing then faces the room), or a Move keeps the way it was drawn.
 public enum SamplerAimPose {
     public static func transform(at position: SIMD3<Float>, surfaceNormal: SIMD3<Float>?) throws -> SpatialTransform {

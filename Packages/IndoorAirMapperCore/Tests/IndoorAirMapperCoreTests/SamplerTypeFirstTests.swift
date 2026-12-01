@@ -12,7 +12,7 @@ final class SamplerTypeFirstTests: XCTestCase {
     }
 
     func testEachTypeAimsAtItsOwnIntake() {
-        XCTAssertEqual(SamplerTypeQuestion.aimHint(for: .aerosolSense), "Aim at the white stack on top. That is the air intake.")
+        XCTAssertEqual(SamplerTypeQuestion.aimHint(for: .aerosolSense), "Aim at the round white cap on top. That's the air intake.")
         XCTAssertEqual(SamplerTypeQuestion.aimHint(for: .apollo), SamplerCatalog.aimHint(forSamplerType: "Apollo"))
         XCTAssertTrue(SamplerTypeQuestion.aimHint(for: .apollo).contains("grille"))
         XCTAssertEqual(SamplerTypeQuestion.aimHint(for: .oota), "Aim at the filter in the round opening on the front. That's the air intake.")
