@@ -1,7 +1,7 @@
 import Foundation
 
 /// Task 147: tapping Sampler on the camera screen asks which sampler first. Each type takes in air its own way (an
-/// AerosolSense through the white stack on top, an Apollo through the grille on its front), so the aim hint is that
+/// AerosolSense under the round white cap on top, an Apollo through the grille on its front), so the aim hint is that
 /// type's own and the form after the aim starts on it (still changeable there). The answer of the last Sampler tap is
 /// only picked out the next time; the question is always asked.
 public enum SamplerTypeQuestion {

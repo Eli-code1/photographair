@@ -38,7 +38,7 @@ final class SamplerCatalogTests: XCTestCase {
 
     func testAimHints() {
         XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: " apollo"), "Aim at the grille on the side with the logo, not the one above the power jack. That's the air intake.")
-        XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: "AerosolSense"), "Aim at the white stack on top. That is the air intake.")
+        XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: "AerosolSense"), "Aim at the round white cap on top. That's the air intake.")
         XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: "SKC"), "Aim at the sampler's air intake.")
         XCTAssertEqual(SamplerCatalog.aimHint(forSamplerType: nil), "Aim at the sampler's air intake.")
     }
@@ -56,11 +56,17 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// The body is centered on the base center, so the sampler stands where its annotation says.
+    /// The body is centered on the base center, so the sampler stands where its annotation says. The AerosolSense's
+    /// body has the back block behind it (task 148), so there the whole unit is centered, front to back.
     func testBodyIsCenteredOnTheBaseCenter() throws {
         for description in known {
             let body = try XCTUnwrap(description.parts.first { $0.name == "body" }, description.displayName)
             XCTAssertEqual(body.position.x, 0, accuracy: 1e-6)
+            if description.kind == .aerosolSense {
+                let whole = SamplerCatalog.boundingBox(of: description.parts)
+                XCTAssertEqual(whole.min.z + whole.max.z, 0, accuracy: millimeter)
+                continue
+            }
             XCTAssertEqual(body.position.z, 0, accuracy: 1e-6)
         }
     }
@@ -297,8 +303,8 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// The Apollo is matte white plastic; the owner confirmed the AerosolSense body is brushed grey
-    /// with a slight metallic finish, and its sampling head is white.
+    /// The Apollo is matte white plastic. The AerosolSense (task 148, the owner's photos): painted very light grey sides
+    /// and top, a brushed metal front, an off-white sampling head. Its parts are pinned in AerosolSenseDrawingTests.
     func testBodyMaterials() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo)?.parts.first { $0.name == "body" })
         XCTAssertGreaterThan(try XCTUnwrap(ColorHex.rgb(apollo.colorHex)).min(), 0.85)
@@ -306,29 +312,20 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(apollo.metallic, 0)
         let sense = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
         let body = try XCTUnwrap(sense.parts.first { $0.name == "body" })
-        XCTAssertEqual(body.colorHex, "#B7B9BA")
-        XCTAssertEqual(body.roughness, 0.4, accuracy: 0.05)
-        XCTAssertGreaterThan(body.metallic, 0.5)
+        XCTAssertEqual(body.colorHex, "#D7D8D8")
+        XCTAssertEqual(body.metallic, 0)
+        let panel = try XCTUnwrap(sense.parts.first { $0.name == "panelFront" })
+        XCTAssertEqual(panel.roughness, 0.4, accuracy: 0.05)
+        XCTAssertGreaterThan(panel.metallic, 0.5)
         let head = try XCTUnwrap(sense.parts.first { $0.name == "samplingHead" })
-        XCTAssertGreaterThan(try XCTUnwrap(ColorHex.rgb(head.colorHex)).min(), 0.9)
+        XCTAssertGreaterThan(try XCTUnwrap(ColorHex.rgb(head.colorHex)).min(), 0.85)
     }
 
-    func testAerosolSenseHeadAndLid() throws {
+    /// Task 148: the old drawing's lid, seam and slot are gone (the real unit has none).
+    func testAerosolSenseHasNoLidOrSlot() throws {
         let sense = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
-        let width = SamplerCatalog.aerosolSenseOverallSize.x
-        let head = try XCTUnwrap(sense.parts.first { $0.name == "samplingHead" })
-        let cap = try XCTUnwrap(sense.parts.first { $0.name == "headCap" })
-        guard case let .cylinder(headRadius, headHeight) = head.shape, case let .cylinder(capRadius, _) = cap.shape else { return XCTFail("cylinders") }
-        XCTAssertEqual(headRadius * 2 / width, 0.25, accuracy: 0.03)
-        XCTAssertEqual(headHeight / width, 0.20, accuracy: 0.03)
-        XCTAssertEqual(capRadius / headRadius, 1.4, accuracy: 0.1)
-        XCTAssertEqual(head.position.x, 0, accuracy: 1e-6)
-        XCTAssertLessThan(head.position.z, 0, "toward the back")
-        XCTAssertTrue(cap.isIntake)
-        XCTAssertTrue(sense.parts.contains { $0.name == "lid" })
-        XCTAssertTrue(sense.parts.contains { $0.name == "frontSlot" })
-        for removed in ["door", "doorLock", "statusLight", "controlPanel", "intakeSlot", "stackCollar"] {
-            XCTAssertFalse(sense.parts.contains { $0.name.hasPrefix(removed) }, removed)
+        for removed in ["lid", "seam", "frontSlot", "powerSocket"] {
+            XCTAssertFalse(sense.parts.contains { $0.name == removed }, removed)
         }
     }
 
@@ -348,12 +345,15 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(apollo.intakePoint.x, 0, accuracy: millimeter)
     }
 
-    func testAerosolSenseIntakeIsOnTopTowardTheBack() throws {
+    /// Task 148: on top, near the middle front to back (a little forward), about 3 cm right of centre.
+    func testAerosolSenseIntakeIsOnTopNearTheMiddle() throws {
         let sense = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
         let body = try XCTUnwrap(sense.parts.first { $0.name == "body" })
         guard case let .box(size, _) = body.shape else { return XCTFail("body is a box") }
         XCTAssertGreaterThan(sense.intakePoint.y, size.y)
-        XCTAssertLessThan(sense.intakePoint.z, 0)
+        XCTAssertGreaterThan(sense.intakePoint.z, 0)
+        XCTAssertLessThan(sense.intakePoint.z, 0.06)
+        XCTAssertEqual(sense.intakePoint.x, 0.03, accuracy: 0.005)
     }
 
     // MARK: Colors
@@ -381,8 +381,8 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense body height
-    /// is the listing's overall height less an estimated head and feet. Everything else is by eye.
+    /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense parts are measured on the owner's
+    /// photos, scaled by the listing's width, so they are estimates too. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
         // The OOTA's filter: the exposed diameter on Ari's research day poster (task 105).
         let sourced: Set<String> = ["apollo.body", "oota.filter"]

@@ -23,7 +23,7 @@ final class SamplerMountTests: XCTestCase {
         XCTAssertEqual(apollo.size, SIMD3<Float>(0.1105, 0.122, 0.0635))
         let aerosolSense = SamplerMount.body(forSamplerType: "AerosolSense")
         XCTAssertEqual(aerosolSense.intakeAboveBaseMeters, 0.368)
-        XCTAssertEqual(aerosolSense.intakeInFrontOfBackMeters, 0.165)
+        XCTAssertEqual(aerosolSense.intakeInFrontOfBackMeters, 0.200)
         XCTAssertEqual(aerosolSense.size, SIMD3<Float>(0.356, 0.368, 0.330))
         for unknown in [nil, "", "Andersen impactor"] as [String?] {
             let body = SamplerMount.body(forSamplerType: unknown)
@@ -46,7 +46,7 @@ final class SamplerMountTests: XCTestCase {
         let intoRoom = SIMD3<Float>(-1, 0, 0)
         XCTAssertEqual(SamplerMount.mounting(forSurfaceNormal: intoRoom), .onBack)
         assertEqual(SamplerMount.intakePosition(surfacePoint: SIMD3<Float>(4, 1.5, 0), surfaceNormal: intoRoom, samplerType: "Apollo"), SIMD3<Float>(3.94125, 1.5, 0))
-        assertEqual(SamplerMount.intakePosition(surfacePoint: SIMD3<Float>(4, 1.5, 0), surfaceNormal: intoRoom, samplerType: "AerosolSense"), SIMD3<Float>(3.835, 1.5, 0))
+        assertEqual(SamplerMount.intakePosition(surfacePoint: SIMD3<Float>(4, 1.5, 0), surfaceNormal: intoRoom, samplerType: "AerosolSense"), SIMD3<Float>(3.8, 1.5, 0))
     }
 
     /// Up to 45 degrees of tilt the device still stands on the surface; steeper, it hangs by its back.
@@ -57,7 +57,7 @@ final class SamplerMountTests: XCTestCase {
 
         let steep = simd_quatf(angle: .pi / 3, axis: SIMD3<Float>(0, 0, 1)).act(up)
         XCTAssertEqual(SamplerMount.mounting(forSurfaceNormal: steep), .onBack)
-        assertEqual(SamplerMount.intakePosition(surfacePoint: .zero, surfaceNormal: steep, samplerType: "AerosolSense"), steep * 0.165)
+        assertEqual(SamplerMount.intakePosition(surfacePoint: .zero, surfaceNormal: steep, samplerType: "AerosolSense"), steep * 0.200)
     }
 
     func testAnUnknownTypeIsStoredAtTheTappedPoint() {
@@ -74,9 +74,9 @@ final class SamplerMountTests: XCTestCase {
     func testBodyCenterRelativeToTheIntake() {
         let standing = SamplerMount.body(forSamplerType: "AerosolSense").centerOffset(for: .standing)
         XCTAssertEqual(standing.y, -0.184, accuracy: 1e-5)
-        XCTAssertEqual(standing.z, 0, accuracy: 1e-5)
+        XCTAssertEqual(standing.z, -(0.200 - 0.165), accuracy: 1e-5, "task 148: the cap stands a little forward of the middle")
         let hanging = SamplerMount.body(forSamplerType: "AerosolSense").centerOffset(for: .onBack)
-        XCTAssertEqual(hanging.z, -(0.165 - 0.165), accuracy: 1e-5)
+        XCTAssertEqual(hanging.z, -(0.200 - 0.165), accuracy: 1e-5)
         XCTAssertEqual(SamplerMount.body(forSamplerType: "Apollo").centerOffset(for: .onBack).z, -(0.05875 - 0.03175), accuracy: 1e-5)
         // Standing, the box sits behind the intake too, as the device does: its front is local +Z.
         let apolloStanding = SamplerMount.body(forSamplerType: "Apollo").centerOffset(for: .standing)

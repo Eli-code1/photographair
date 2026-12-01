@@ -77,6 +77,13 @@ public struct PlacementSuggestionRecord: Codable, Hashable, Sendable {
     }
 }
 
+/// A picked spot: as measured and ranked, as suggested (moved by `PlacementGuidanceAdvisor.centered`), and its facing.
+struct PlacementGuidancePick {
+    let measured: PlacementGuidanceSpot
+    let spot: PlacementGuidanceSpot
+    let facing: PlacementFacingAdvice
+}
+
 /// Applies the written placement guidance to a scanned room: candidate spots, a height for each, removal, relaxation,
 /// ranking, and three picks that are apart. Deterministic: the same room always gives the same suggestions.
 public enum PlacementGuidanceAdvisor {
@@ -184,39 +191,60 @@ public enum PlacementGuidanceAdvisor {
                 if lhs.broken != rhs.broken { return lhs.broken < rhs.broken }
                 return lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
             }
-        let spacing = Float(g.minimumSpacingBetweenSuggestionsMeters)
-        var picked: [PlacementGuidanceSpot] = []
-        for entry in ranked where picked.count < g.maximumSuggestions {
-            if picked.allSatisfy({ simd_distance($0.basePosition, entry.spot.basePosition) >= spacing }) {
-                picked.append(entry.spot)
+        // Task 148 review: each spot is moved by `centered` before it is suggested, so the rules a move can break (the
+        // spacing between suggestions, the distance from walls, vents, doors and other samplers, free air) are checked
+        // again where the spot ends up. A moved spot that breaks a rule that was not relaxed is left out like any
+        // failing candidate, and the next one in rank is tried.
+        let relaxedRules = Set(relaxation.relaxed)
+        func place(_ spot: PlacementGuidanceSpot, relaxed allowed: Set<PlacementPrinciple>) -> PlacementGuidancePick? {
+            let facing = PlacementFacing.advise(intake: spot.intakePosition, supportingObjectID: spot.candidate.supportingObject?.object.id, samplerKind: samplerKind, room: room, guidance: g)
+            let moved = centered(spot, yaw: facing.yawRadians, samplerKind: samplerKind)
+            if moved.basePosition != spot.basePosition || moved.intakePosition != spot.intakePosition {
+                let checks = PlacementGuidanceMeasure.checks(for: moved, context: context, sampler: sampler, guidance: g, text: false, work: &work)
+                guard checks.allSatisfy({ $0.mark != .notSuggested || allowed.contains($0.principle) }) else { return nil }
             }
+            return PlacementGuidancePick(measured: spot, spot: moved, facing: facing)
         }
+        let maximumMove = centeringDistance(samplerKind: samplerKind)
+        var picked = pickSpaced(
+            ranked.map(\.spot), count: g.maximumSuggestions, spacing: Float(g.minimumSpacingBetweenSuggestionsMeters), maximumMove: maximumMove,
+            place: { place($0, relaxed: relaxedRules) }
+        )
         // With a tripod the best spots are usually on a stand. One furniture top that breaks no "not suggested" rule is
         // kept as the last pick, so the user sees the choice that needs no tripod. It is a different kind of pick, so
-        // the spacing between picks does not apply to it.
-        var alternative: PlacementGuidanceSpot?
-        if standAvailable, !picked.isEmpty, !picked.contains(where: { $0.candidate.supportingObject != nil }) {
+        // the spacing between picks does not apply to it. Moved, it still breaks none.
+        var alternative: PlacementGuidancePick?
+        if standAvailable, !picked.isEmpty, !picked.contains(where: { $0.spot.candidate.supportingObject != nil }) {
             let passing = Set(evaluated.filter { !$0.checks.contains { $0.mark == .notSuggested } }.map(\.spot.basePosition))
-            alternative = ranked.first { $0.spot.candidate.supportingObject != nil && passing.contains($0.spot.basePosition) }?.spot
+            var tries = 0
+            for entry in ranked where entry.spot.candidate.supportingObject != nil && passing.contains(entry.spot.basePosition) {
+                guard tries < maximumPlacingTries else { break }
+                tries += 1
+                if let pick = place(entry.spot, relaxed: []) {
+                    alternative = pick
+                    break
+                }
+            }
             if let alternative {
                 picked = Array(picked.prefix(max(g.maximumSuggestions - 1, 1))) + [alternative]
             }
         }
         let lowIntakeRelaxed = relaxed.contains(.breathingHeight)
-        let suggestions = picked.enumerated().map { index, spot in
+        let suggestions = picked.enumerated().map { index, pick in
+            let spot = pick.spot
+            // Measured where it is suggested (after the move), so "Why here?" tells about that spot.
             let described = PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
             let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
             // Audit PLACE-9: each suggestion, and the record of an accepted one, names only the relaxed rules it breaks.
             let ownRelaxed = relaxed.filter { principle in described.contains { $0.principle == principle && $0.mark == .notSuggested } }
-            let facing = PlacementFacing.advise(intake: spot.intakePosition, supportingObjectID: spot.candidate.supportingObject?.object.id, samplerKind: samplerKind, room: room, guidance: g)
             // Task 143: the device's body stands on the spot found for it, turned the suggested way.
-            var made = suggestion(centered(spot, yaw: facing.yawRadians, samplerKind: samplerKind), described.map { relax($0, relaxed: relaxed, g) },
+            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) },
                                   index: index, roomID: roomID, relaxed: ownRelaxed, lowIntake: lowIntake, g)
-            if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
+            if let alternative, pick.measured.basePosition == alternative.measured.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
             if floorFallback, spot.candidate.supportingObject == nil {
                 made.note = PlacementGuidanceText.onTheFloorBelowBreathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters)
             }
-            made.facing = facing
+            made.facing = pick.facing
             return made
         }
         let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
@@ -225,12 +253,50 @@ public enum PlacementGuidanceAdvisor {
         return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: summary)
     }
 
+    /// At most this many spots are moved and measured again for one set of picks (and for the alternative), so a room
+    /// where every move breaks a rule still gives an answer with bounded work.
+    static let maximumPlacingTries = 48
+
+    /// Task 148 review: picks up to `count` spots in rank order, each placed by `place` (moved by `centered` and checked
+    /// again there; nil when the moved spot breaks a rule), at least `spacing` apart where they end up. A spot can move
+    /// by at most `maximumMove`, so one that is too close to a pick even after the largest move is skipped without
+    /// placing it.
+    static func pickSpaced(
+        _ ranked: [PlacementGuidanceSpot],
+        count: Int,
+        spacing: Float,
+        maximumMove: Float,
+        place: (PlacementGuidanceSpot) -> PlacementGuidancePick?
+    ) -> [PlacementGuidancePick] {
+        var picked: [PlacementGuidancePick] = []
+        var tries = 0
+        for spot in ranked where picked.count < count {
+            guard picked.allSatisfy({ simd_distance($0.spot.basePosition, spot.basePosition) + maximumMove >= spacing }) else { continue }
+            guard tries < maximumPlacingTries else { break }
+            tries += 1
+            guard let pick = place(spot),
+                  picked.allSatisfy({ simd_distance($0.spot.basePosition, pick.spot.basePosition) >= spacing }) else { continue }
+            picked.append(pick)
+        }
+        return picked
+    }
+
+    /// How far `centered` moves a spot of this sampler type, whichever way it faces. Zero for a type without a drawing.
+    static func centeringDistance(samplerKind: String?) -> Float {
+        guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerKind), onTripod: false) else { return 0 }
+        let box = SamplerCatalog.boundingBox(of: description.parts)
+        let length = simd_length(SIMD2((box.min.x + box.max.x) / 2 - description.intakePoint.x, (box.min.z + box.max.z) / 2 - description.intakePoint.z))
+        return length.isFinite ? length : 0
+    }
+
     /// Task 143 (store audit pass 12): a candidate on a top (or on the floor without a tripod) is where the middle of the
     /// device's footprint fits (`PlacementCandidate.position`), but a suggestion and the sampler placed from it are kept
-    /// by the intake, and the intake isn't in the middle of the device (an AerosolSense's head is 7 cm behind the middle
-    /// of its box, an Apollo's grille on its front face). So the intake moves by that offset, turned the suggested way,
-    /// and the drawn device stands where its footprint was found to fit. The rules were measured at the spot itself, a
-    /// few centimetres away; they are kept as ranked. A spot on a stand is left as it is: the stand's feet were checked.
+    /// by the intake, and the intake isn't in the middle of the device (an AerosolSense's cap is 3.5 cm forward of the
+    /// middle of the unit and 3 cm right, task 148; an Apollo's grille on its front face). So the intake moves by that
+    /// offset, turned the suggested way, and the drawn device stands where its footprint was found to fit. The rank
+    /// stays the one measured at the spot itself, a few centimetres away, but the rules are checked again where it ends
+    /// up (`pickSpaced`, task 148 review).
+    /// A spot on a stand is left as it is: the stand's feet were checked.
     static func centered(_ spot: PlacementGuidanceSpot, yaw: Float?, samplerKind: String?) -> PlacementGuidanceSpot {
         guard !spot.onStand, let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerKind), onTripod: false) else { return spot }
         let box = SamplerCatalog.boundingBox(of: description.parts)
