@@ -26,6 +26,7 @@ final class SyncTextTests: XCTestCase {
         XCTAssertEqual(SyncText.look(of: .paused), .paused)
         XCTAssertEqual(SyncText.look(of: .held(.paused, filesLeft: 3)), .paused)
         XCTAssertEqual(SyncText.look(of: .labRefused), .refused)
+        XCTAssertEqual(SyncText.look(of: .labKeyUnavailable), .waiting, "task 150: away for now, calm")
         XCTAssertEqual(SyncText.look(of: .notSetUp), .off)
         XCTAssertEqual(SyncText.look(of: .held(.notSetUp, filesLeft: 0)), .off)
     }
@@ -45,6 +46,7 @@ final class SyncTextTests: XCTestCase {
         }
         XCTAssertTrue(SyncText.footer.contains("upload to LabKey"))
         XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send, so the iPad will try again."), "task 87")
+        XCTAssertTrue(SyncText.allTexts.contains("LabKey connection is temporarily unavailable."), "task 150")
     }
 
     /// Task 88: the iPad sends while the app is open and for a short while after, so the footer says so.

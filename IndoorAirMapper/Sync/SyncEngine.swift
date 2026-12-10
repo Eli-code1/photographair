@@ -150,6 +150,9 @@ struct SyncDeviceFacts: Sendable {
     }
     /// The last run ended with a refusal of the lab: the status line says so.
     @ObservationIgnored private var lastRefused = false
+    /// Task 150: that refusal was of the key itself (rejected or revoked), so the status line says the LabKey connection
+    /// is away for now. Cleared by the next run that gets through.
+    @ObservationIgnored private var lastKeyRefused = false
     /// Where `log-send-record.json` is kept.
     @ObservationIgnored private let logRecordDirectory: URL?
     /// Task b99: where the lab's record of the person's yes is written and its `sync-record.json` kept.
@@ -673,7 +676,7 @@ struct SyncDeviceFacts: Sendable {
                                                                cameraRuns: cameraRuns())
         let stoppedBefore = SyncStatus.lastRunStopped(savedAtLaunch: workLeftAtLaunch, counted: counted)
         status = SyncStatus(hold: hold, filesLeft: filesLeft, isSending: isRunning, failedBefore: failures > 0 || stoppedBefore,
-                            lastRefused: lastRefused, counted: counted)
+                            lastRefused: lastRefused, keyRefused: lastKeyRefused, counted: counted)
     }
 
     private func persist() {
@@ -783,6 +786,8 @@ struct SyncDeviceFacts: Sendable {
         persist()
         if !checkMode { askForTheProcessingTask() }
         lastRefused = report.anyRefused
+        // Task 150: a run stopped by a refused key it never wrote down (the end of the run) counts too.
+        lastKeyRefused = report.keyRefused(stoppedBy: stopError)
         if failed || report.anyRefused {
             failures += 1
             if !checkMode { scheduleRetry() }

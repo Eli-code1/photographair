@@ -165,4 +165,24 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(SyncStatus(hold: .wiFiOnly, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true), .labRefused)
         XCTAssertEqual(SyncText.statusLine(.labRefused), "The lab didn't take the last send, so the iPad will try again.")
     }
+
+    /// Task 150: LabKey refused the key itself (401, or a 403 the client calls the key's). The line says the connection
+    /// is away for now, never the status or the server's words, and the rest of the app goes on. It wins over the lab's
+    /// other refusals, never over a hold that names what the person can change, and it goes once a run gets through.
+    func testARefusedKeyShowsTheConnectionIsAwayForNow() {
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true, keyRefused: true), .labKeyUnavailable)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true), .labKeyUnavailable)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true, counted: false), .labKeyUnavailable,
+                       "refused at the first request, before the files were counted")
+        XCTAssertEqual(SyncStatus(hold: .wiFiOnly, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true), .labKeyUnavailable)
+        XCTAssertEqual(SyncStatus(hold: .noConnection, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true), .labKeyUnavailable)
+        XCTAssertEqual(SyncStatus(hold: .noConnection, filesLeft: 3, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true), .held(.noConnection, filesLeft: 3))
+        XCTAssertEqual(SyncStatus(hold: .paused, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true), .paused)
+        XCTAssertEqual(SyncStatus(hold: .noConsent, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true, keyRefused: true), .notSending)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: true, failedBefore: true, lastRefused: true, keyRefused: true), .sending(filesLeft: 4), "trying again")
+        XCTAssertEqual(SyncText.statusLine(.labKeyUnavailable), "LabKey connection is temporarily unavailable.")
+        // Recovery: the next run got through, so the refusal is gone and the usual lines come back.
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: false, keyRefused: false), .everythingSent)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 2, isSending: false, failedBefore: true, keyRefused: false), .tryingAgain(filesLeft: 2))
+    }
 }

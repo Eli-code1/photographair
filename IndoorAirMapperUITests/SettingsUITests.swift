@@ -61,23 +61,23 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// Task 99 (audit TEST-6): a key the lab refuses (401) and no connection stop the run at its first request,
-    /// before the files are counted. The status line says what happened, never "Everything sent": the lab refused the
-    /// key, or the send didn't finish.
-    func testAKeyTheLabRefusesSaysTheLabDidNotTakeIt() {
-        assertARunThatStopsSaysSo(answer: "401", line: "The lab didn't take the last send, so the iPad will try again.")
+    /// before the files are counted. The status line says what happened, never "Everything sent". Task 150: a refused
+    /// key says only that the LabKey connection is away for now.
+    func testAKeyTheLabRefusesSaysTheConnectionIsAway() {
+        assertARunThatStopsSaysSo(answer: "401", line: "LabKey connection is temporarily unavailable.")
     }
 
     /// Review of task 99: a key that may not add, as the lab answers it. The token is handed out (whoami 200), and every
     /// row, file and look is refused with 403, so nothing is marked sent and the run stops.
-    func testAKeyTheLabForbidsSaysTheLabDidNotTakeIt() {
-        let requests = assertARunThatStopsSaysSo(answer: "403", line: "The lab didn't take the last send, so the iPad will try again.")
+    func testAKeyTheLabForbidsSaysTheConnectionIsAway() {
+        let requests = assertARunThatStopsSaysSo(answer: "403", line: "LabKey connection is temporarily unavailable.")
         XCTAssertTrue(requests.contains("GET="), "the token was asked for: \(requests)")
         XCTAssertTrue(requests.contains("POST="), "the run got past the token: \(requests)")
     }
 
     /// The token itself refused with 403: the run stops at its first request.
-    func testATokenTheLabForbidsSaysTheLabDidNotTakeIt() {
-        let requests = assertARunThatStopsSaysSo(answer: "403-all", line: "The lab didn't take the last send, so the iPad will try again.")
+    func testATokenTheLabForbidsSaysTheConnectionIsAway() {
+        let requests = assertARunThatStopsSaysSo(answer: "403-all", line: "LabKey connection is temporarily unavailable.")
         XCTAssertFalse(requests.contains("POST="), "nothing after the token: \(requests)")
     }
 

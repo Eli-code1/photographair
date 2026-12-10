@@ -43,8 +43,14 @@ final class SyncUITestStub: URLProtocol {
     private enum Forced { case status(Int, tokenToo: Bool), offline, submitter }
     private static var forced: Forced? {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: answersArgument), arguments.indices.contains(index + 1) else { return nil }
-        switch arguments[index + 1] {
+        let answer: String
+        if let set = lock.withLock({ answersSet }) {
+            answer = set
+        } else {
+            guard let index = arguments.firstIndex(of: answersArgument), arguments.indices.contains(index + 1) else { return nil }
+            answer = arguments[index + 1]
+        }
+        switch answer {
         case "offline": return .offline
         case "403": return .status(403, tokenToo: false)
         case "403-all": return .status(403, tokenToo: true)
@@ -56,9 +62,17 @@ final class SyncUITestStub: URLProtocol {
     /// lab" sees rows too, not only files.
     nonisolated(unsafe) private static var rowRoomIDs: Set<String> = []
 
+    /// Task 150: what `-uiTestingLabAnswers` would say, set by an app unit test so the lab can refuse the key and then
+    /// take requests again in one launch. Nil: the launch argument decides (or the lab takes everything).
+    nonisolated(unsafe) private static var answersSet: String?
+    static func answer(_ value: String?) {
+        lock.withLock { answersSet = value }
+    }
+
     /// Review of task 99: forgets every count, so a test in the same process (or a retry) starts from none.
     static func reset() {
         lock.withLock {
+            answersSet = nil
             putPaths = []
             methods = []
             rowLists = []

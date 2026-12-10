@@ -340,6 +340,81 @@ final class SyncEngineTests: AppModelTestCase {
         XCTAssertEqual(engine.status, .heldUncounted(.noConnection))
         XCTAssertEqual(SyncText.statusLine(engine.status), "Waiting for a connection")
     }
+
+    /// Task 150: LabKey rejects or revokes the key (401) in the run iOS gives the app in the background. The status says
+    /// only that the LabKey connection is away for now, nothing is marked sent, what waits is kept, and rooms still open
+    /// and save. Once LabKey takes the key again, the next run sends everything that waited.
+    func testARevokedKeyInTheBackgroundSaysTheConnectionIsAwayAndEverythingGoesOnceItIsBack() async throws {
+        let environment = environment()
+        let demo = try await DemoClassroom.install(into: environment.projectStore)
+        let engine = SyncEngine.make(arguments: ["-uiTestingLabKeyKey", "not-a-real-key"], store: environment.projectStore, keepsSettings: false)
+        SyncUITestStub.answer("401")
+        engine.start()
+        try await waitForTheLink(engine)
+        _ = await engine.runInSystemTask()
+        XCTAssertEqual(engine.status, .labKeyUnavailable, SyncText.statusLine(engine.status))
+        XCTAssertEqual(SyncText.statusLine(engine.status), "LabKey connection is temporarily unavailable.")
+        XCTAssertNotEqual(SyncUITestStub.requestsSummary, "requests=0", "the run asked LabKey")
+        XCTAssertEqual(SyncUITestStub.summary, "rooms=0 projects=0 roomRows=0", "nothing went")
+        XCTAssertFalse(engine.workLeft.isEmpty, "what waits is kept: \(engine.workLeft)")
+
+        // The rest of the app goes on: the room opens, a new room saves.
+        _ = try await environment.projectStore.loadRoom(projectID: demo.project.id, roomID: demo.room.id)
+        _ = try await environment.projectStore.createRoom(projectID: demo.project.id, name: "Room while LabKey is away")
+
+        SyncUITestStub.answer(nil)
+        engine.run(reason: "LabKey takes the key again")
+        for _ in 0..<200 where engine.status != .everythingSent { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(engine.status, .everythingSent, SyncText.statusLine(engine.status))
+        XCTAssertTrue(SyncUITestStub.summary.contains("projects=1"), SyncUITestStub.summary)
+        XCTAssertFalse(SyncUITestStub.summary.hasPrefix("rooms=0"), SyncUITestStub.summary)
+        XCTAssertTrue(engine.workLeft.isEmpty, "\(engine.workLeft)")
+    }
+
+    /// Task 150: a key that may no longer add: the token is handed out, and every row, file and look gets 403, so the
+    /// client gives the refusal to the key. The status says the connection is away, in the app, and it comes back.
+    func testAForbiddenKeyInTheAppSaysTheConnectionIsAwayAndComesBack() async throws {
+        let environment = environment()
+        _ = try await DemoClassroom.install(into: environment.projectStore)
+        let engine = SyncEngine.make(arguments: ["-uiTestingLabKeyKey", "not-a-real-key"], store: environment.projectStore, keepsSettings: false)
+        SyncUITestStub.answer("403")
+        engine.start()
+        engine.run(reason: "a test")
+        for _ in 0..<200 where engine.status != .labKeyUnavailable { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(engine.status, .labKeyUnavailable, SyncText.statusLine(engine.status))
+        XCTAssertEqual(SyncUITestStub.summary, "rooms=0 projects=0 roomRows=0", "nothing went")
+
+        SyncUITestStub.answer(nil)
+        engine.run(reason: "LabKey takes the key again")
+        for _ in 0..<200 where engine.status != .everythingSent { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(engine.status, .everythingSent, SyncText.statusLine(engine.status))
+        XCTAssertTrue(SyncUITestStub.summary.hasPrefix("rooms=1 projects=1"), SyncUITestStub.summary)
+    }
+
+    /// Task 150: an add-only key. Its rows and new files go; the project's file, which the lab already holds, gets 403 for
+    /// its conditional PUT and its look, so it stays pending and is never marked sent. A run where something went never
+    /// counts as the key refused (`SyncRunReport.keyRefused`); a later run that only tries that file and takes nothing
+    /// ends as the key not accepted (task b101's final 403), so its line may then be the connection's.
+    func testAnAddOnlyKeyKeepsTheFileItCannotConfirmPending() async throws {
+        let environment = environment()
+        _ = try await DemoClassroom.install(into: environment.projectStore)
+        let engine = SyncEngine.make(arguments: ["-uiTestingLabKeyKey", "not-a-real-key"], store: environment.projectStore, keepsSettings: false)
+        SyncUITestStub.answer("submitter")
+        engine.start()
+        try await waitForTheLink(engine)
+        _ = await engine.runInSystemTask()
+        XCTAssertTrue(SyncUITestStub.requestsSummary.contains("PROPFIND="), SyncUITestStub.requestsSummary)
+        XCTAssertTrue(SyncUITestStub.summary.hasPrefix("rooms=1 projects=0"), SyncUITestStub.summary)
+        XCTAssertGreaterThan(engine.workLeft.files, 0, "the project's file still waits: \(engine.workLeft)")
+        XCTAssertNotEqual(engine.status, .everythingSent, "the project's file still waits")
+    }
+
+    /// The path monitor reports the link a moment after the engine starts; a run before that is held, as on a device.
+    private func waitForTheLink(_ engine: SyncEngine) async throws {
+        for _ in 0..<100 where !engine.conditions.current(hasKey: true, consented: true, paused: false, cellularAllowed: true).onWiFi {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
 }
 
 @MainActor

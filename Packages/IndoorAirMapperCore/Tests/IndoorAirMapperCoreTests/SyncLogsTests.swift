@@ -279,6 +279,71 @@ final class SyncRunReportTests: XCTestCase {
         XCTAssertFalse(quiet.anyRefused, "no answer is the link, not the lab")
     }
 
+    /// Task 150: a 403 the client gives to the key counts as the key refused only when the lab took nothing in the run.
+    /// A run where anything went (a row, a file, a duplicate the lab already holds) had its key accepted, so such a 403
+    /// there is the key's role, a refusal of the lab like any other. A 401 is always the key (below).
+    func testA403IsTheKeyOnlyWhenTheLabTookNothing() {
+        var refused = SyncRunReport()
+        XCTAssertFalse(refused.keyRefused, "nothing yet")
+        refused.record(.devices, .failure(LabKeyError.keyNotAccepted(status: 401)))
+        XCTAssertTrue(refused.keyRefused)
+        refused.record(.photo, .failure(LabKeyError.noAnswer("offline")))
+        XCTAssertTrue(refused.keyRefused)
+
+        var forbidden = SyncRunReport()
+        forbidden.record(.photo, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertTrue(forbidden.keyRefused, "a 403 the client gave to the key")
+
+        var tookARow = SyncRunReport()
+        tookARow.record(.devices, .success(.created))
+        tookARow.record(.photo, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertFalse(tookARow.keyRefused, "the key got a row in")
+        XCTAssertTrue(tookARow.anyRefused)
+
+        var alreadyThere = SyncRunReport()
+        alreadyThere.record(.roomVersions, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        alreadyThere.record(.photo, .success(.alreadyThere))
+        XCTAssertFalse(alreadyThere.keyRefused, "a duplicate the lab confirmed means the key was accepted")
+
+        var otherRefusal = SyncRunReport()
+        otherRefusal.record(.pictures, .failure(LabKeyError.refused(status: 400, message: "Column 'kind' is required")))
+        XCTAssertFalse(otherRefusal.keyRefused, "the lab took the key and refused the rows")
+        var waits = SyncRunReport()
+        waits.record(.photo, .failure(LabKeyError.setAside(status: 403)))
+        XCTAssertFalse(waits.keyRefused, "a file set aside waits; the end of the run decides")
+    }
+
+    /// Task 150, independent review: a 401 is the key, even after a row and a file went in the same run (the key was
+    /// revoked mid-run). A 403 after work went stays the narrower refusal of the lab.
+    func testA401IsTheKeyEvenAfterWorkWentInTheSameRun() {
+        var revoked = SyncRunReport()
+        revoked.record(.devices, .success(.created))
+        revoked.record(.photo, .success(.alreadyThere))
+        revoked.record(.roomVersions, .failure(LabKeyError.keyNotAccepted(status: 401)))
+        XCTAssertTrue(revoked.keyRefused, "a 401 after work went")
+
+        var role = SyncRunReport()
+        role.record(.devices, .success(.created))
+        role.record(.roomVersions, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertFalse(role.keyRefused, "a 403 after work went is the key's role")
+    }
+
+    /// Task 150: an error that stopped the run without being written down (the end of the run throws a 403 when every
+    /// PUT of the run was set aside) follows the same rule.
+    func testAnErrorThatStoppedTheRunFollowsTheSameRule() {
+        let nothing = SyncRunReport()
+        XCTAssertTrue(nothing.keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 403)), "nothing taken, the end of the run")
+        XCTAssertTrue(nothing.keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 401)))
+        XCTAssertFalse(nothing.keyRefused(stoppedBy: LabKeyError.noAnswer("offline")))
+        XCTAssertFalse(nothing.keyRefused(stoppedBy: nil))
+        var took = SyncRunReport()
+        took.record(.devices, .success(.created))
+        XCTAssertFalse(took.keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 403)), "work went, so a 403 is the role")
+        XCTAssertTrue(took.keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 401)), "a 401 is the key")
+        XCTAssertFalse(took.keyRefused(stoppedBy: LabKeyError.refused(status: 401, message: "invalid security context")),
+                       "a stale token is not the key")
+    }
+
     func testTheFlightRecorderLineNamesTheListTheStatusAndWhatTheServerSaid() {
         XCTAssertEqual(SyncRunReport.refusalLine(list: .pictures, error: LabKeyError.refused(status: 400, message: "Column 'kind' is required")),
                        "list refused list=Pictures status=400 message=Column 'kind' is required")

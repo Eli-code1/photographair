@@ -111,6 +111,9 @@ public enum SyncStatus: Equatable, Sendable {
     case everythingSent
     /// Task 87: the lab refused the last send (a list, a file, the key). It tries again.
     case labRefused
+    /// Task 150: LabKey refused the key itself (a 401, or a 403 the client gives to the key) and took nothing in that
+    /// run. Rooms, readings and review go on; what waits stays waiting and goes once LabKey takes requests again.
+    case labKeyUnavailable
     /// Task b114: everything that may go went, but pictures wait for a person's check on their room's screen, so it
     /// isn't done (the owner read "Everything sent" while the pictures of a scan waited).
     case picturesWaitForCheck(count: Int)
@@ -118,11 +121,16 @@ public enum SyncStatus: Equatable, Sendable {
     /// `lastRefused`: the last run ended with a refusal of the lab. It wins over "Everything sent"
     /// and "trying again soon", never over a hold that names what the person can change.
     ///
+    /// `keyRefused` (task 150): the last run's refusal was of the key itself (`SyncRunReport.keyRefused`). It shows in
+    /// place of the lab's other refusals, with the same priority.
+    ///
     /// `counted`: this launch has counted the files (`SyncPlan.make` ran). Until then 0 files left means nothing.
-    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool, lastRefused: Bool = false, counted: Bool = true) {
+    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool, lastRefused: Bool = false, keyRefused: Bool = false, counted: Bool = true) {
+        let lastRefused = lastRefused || keyRefused
+        let refusedLine: SyncStatus = keyRefused ? .labKeyUnavailable : .labRefused
         // Task 99 (audit TEST-6): a run that stopped before it counted the files (the key refused at the first request,
         // no connection) leaves 0 files left, and that never reads as "Everything sent".
-        let nothingLeft: SyncStatus = lastRefused ? .labRefused : failedBefore ? .tryingAgain(filesLeft: 0) : .everythingSent
+        let nothingLeft: SyncStatus = lastRefused ? refusedLine : failedBefore ? .tryingAgain(filesLeft: 0) : .everythingSent
         // Review of task 99: under a hold, with nothing counted or after a run that stopped, the hold's own line comes
         // first (it names what the person can change), without a count.
         let notKnown = !lastRefused && (failedBefore || !counted)
@@ -135,7 +143,7 @@ public enum SyncStatus: Equatable, Sendable {
         case nil:
             // Second review of task 99 (M4): not counted yet, so no count and never "Everything sent" (a save waits a few
             // seconds for its run); a run that stopped or was refused keeps its own line.
-            if isSending { self = counted ? .sending(filesLeft: filesLeft) : .sendingUncounted } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = !counted && !failedBefore ? .sendingUncounted : nothingLeft } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
+            if isSending { self = counted ? .sending(filesLeft: filesLeft) : .sendingUncounted } else if lastRefused { self = refusedLine } else if filesLeft == 0 { self = !counted && !failedBefore ? .sendingUncounted : nothingLeft } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
         }
     }
 

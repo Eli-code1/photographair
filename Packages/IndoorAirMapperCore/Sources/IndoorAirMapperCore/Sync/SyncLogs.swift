@@ -341,6 +341,23 @@ public struct SyncRunReport: Sendable {
     private var kindOrder: [SyncFileKind: [Key]] = [:]
     public private(set) var refusedLists: [SyncList] = []
     public private(set) var anyRefused = false
+    /// Task 150: the lab answered 401 in this run: the key itself was refused, whatever went before it (a key revoked
+    /// mid-run).
+    public private(set) var anyKeyRefused401 = false
+    /// Task 150: the lab answered a 403 the client gives to the key in this run. A 403 can be the key's role, not the
+    /// key, so alone it counts only when nothing was taken.
+    public private(set) var anyKeyNotAccepted403 = false
+    /// Task 150: the lab took something in this run (created, or a duplicate it already holds), so it took the key.
+    public private(set) var anyTaken = false
+
+    /// Task 150: LabKey refused the key itself: any 401, or a 403 given to the key with nothing taken in the run.
+    public var keyRefused: Bool { anyKeyRefused401 || (anyKeyNotAccepted403 && !anyTaken) }
+
+    /// Task 150: the same rule for an error that stopped the run without being written down.
+    public func keyRefused(stoppedBy error: Error?) -> Bool {
+        guard case LabKeyError.keyNotAccepted(let status)? = error else { return keyRefused }
+        return keyRefused || status == 401 || !anyTaken
+    }
 
     public init() {}
 
@@ -348,6 +365,7 @@ public struct SyncRunReport: Sendable {
         let key = Self.key(result)
         if lists[list]?[key] == nil { listOrder[list, default: []].append(key) }
         lists[list, default: [:]][key, default: 0] += 1
+        note(key)
         if Self.isRefusal(key.word) {
             anyRefused = true
             if !refusedLists.contains(list) { refusedLists.append(list) }
@@ -358,7 +376,16 @@ public struct SyncRunReport: Sendable {
         let key = Self.key(result)
         if kinds[kind]?[key] == nil { kindOrder[kind, default: []].append(key) }
         kinds[kind, default: [:]][key, default: 0] += 1
+        note(key)
         if Self.isRefusal(key.word) { anyRefused = true }
+    }
+
+    private mutating func note(_ key: Key) {
+        switch key.word {
+        case .created, .alreadyThere: anyTaken = true
+        case .keyNotAccepted: if key.code == 401 { anyKeyRefused401 = true } else { anyKeyNotAccepted403 = true }
+        case .refused, .noAnswer: break
+        }
     }
 
     /// `SYNC CHECK list=Devices status=created count=1`, one line per list and outcome, then per kind

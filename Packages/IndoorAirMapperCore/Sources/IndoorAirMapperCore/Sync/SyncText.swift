@@ -36,6 +36,7 @@ public enum SyncText {
         case .tryingAgain(let filesLeft): return filesLeft == 0 ? stoppedLine : filesLeftText(filesLeft) + ", trying again soon"
         case .everythingSent: return "Everything sent"
         case .labRefused: return labRefusedLine
+        case .labKeyUnavailable: return labKeyUnavailableLine
         case .picturesWaitForCheck(let count): return PictureCheckReminder.settingsLine(waiting: count)
         }
     }
@@ -65,6 +66,10 @@ public enum SyncText {
     /// Task 87: the last send was refused by the lab.
     public static let labRefusedLine = "The lab didn't take the last send, so the iPad will try again."
 
+    /// Task 150: LabKey refused the key (rejected or revoked). Never the status code or what the server said; those stay
+    /// in the flight recorder. Everything waits on the iPad and goes once LabKey takes requests again.
+    public static let labKeyUnavailableLine = "LabKey connection is temporarily unavailable."
+
     /// A hold's own line, without a count.
     static func holdLine(_ hold: SyncHold) -> String {
         switch hold {
@@ -87,7 +92,7 @@ public enum SyncText {
         switch status {
         case .everythingSent: return .done
         case .sending, .sendingUncounted: return .sending
-        case .tryingAgain, .waitingForWiFi, .picturesWaitForCheck: return .waiting
+        case .tryingAgain, .waitingForWiFi, .picturesWaitForCheck, .labKeyUnavailable: return .waiting
         case .paused, .notSending: return .paused
         case .labRefused: return .refused
         case .notSetUp: return .off
@@ -121,7 +126,7 @@ public enum SyncText {
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
-               .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .tryingAgain(filesLeft: 0), .everythingSent, .labRefused,
+               .held(.lowDataMode, filesLeft: 3), .held(.cameraScreen, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .tryingAgain(filesLeft: 0), .everythingSent, .labRefused, .labKeyUnavailable,
                .sendingUncounted, .heldUncounted(.noConnection), .heldUncounted(.lowBattery), .heldUncounted(.lowDataMode), .heldUncounted(.cameraScreen),
                .picturesWaitForCheck(count: 1), .picturesWaitForCheck(count: 36)].map(statusLine)
     }
