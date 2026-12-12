@@ -108,8 +108,9 @@ private final class LocalRGBScanCapture {
     private var lastSamplePose: simd_float4x4?
     private var lastSampleTime: TimeInterval = 0
     private var sampleInterval: TimeInterval = 0.45
-    private static let maxFrames = 32
-    private static let maxPoints = 9000
+    private static let maxFrames = 64
+    private static let maxPoints = 80000
+    private var firstTimestamp: TimeInterval?
     private(set) var isScanning = false
     private(set) var reviewScene: SCNScene?
     private(set) var localCapture: URL?
@@ -144,6 +145,7 @@ private final class LocalRGBScanCapture {
         lastSamplePose = nil
         lastSampleTime = 0
         sampleInterval = 0.45
+        firstTimestamp = nil
     }
 
     func sample() {
@@ -191,7 +193,9 @@ private final class LocalRGBScanCapture {
             lastSampleTime = frame.timestamp
             lastSamplePose = pose
         }
-        status = "\(frames.count)/\(Self.maxFrames) frames · \(pointCount) tracked points"
+        if firstTimestamp == nil { firstTimestamp = frame.timestamp }
+        let seconds = Int(frame.timestamp - (firstTimestamp ?? frame.timestamp))
+        status = "\(seconds / 60):\(String(format: "%02d", seconds % 60)) · \(frames.count) pictures · \(pointCount) points"
     }
 
     func finish() {
