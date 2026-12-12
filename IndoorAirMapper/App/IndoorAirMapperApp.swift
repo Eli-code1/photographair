@@ -9,7 +9,8 @@ import IndoorAirMapperCore
     private(set) var environment: AppEnvironment?
     @ObservationIgnored private var observer: NSObjectProtocol?
 
-    init() {
+    init(disabled: Bool = false) {
+        guard !disabled else { return }
         buildIfReady(protectedDataAvailable: nil)
         if environment == nil {
             AppLog.record("app", "launch before the iPad's data can be read: the app waits for the unlock")
@@ -51,13 +52,17 @@ struct IndoorAirMapperApp: App {
     /// Task 90: the environment is made here, at launch, so a launch by iOS in the background (where
     /// no window may show) finds the sync engine for its task. Task 88: unless the iPad's data can't be read yet.
     init() {
-        _holder = State(initialValue: AppEnvironmentHolder())
+        _holder = State(initialValue: AppEnvironmentHolder(disabled: Self.startsRGBPrototype))
     }
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if let environment = holder.environment {
+                if Self.startsRGBPrototype {
+                    #if DEBUG
+                    LocalRGBScanPrototypeView()
+                    #endif
+                } else if let environment = holder.environment {
                     AppRoot(environment: environment, router: router) { rootView }
                 } else {
                     Color(.systemBackground)
@@ -74,6 +79,7 @@ struct IndoorAirMapperApp: App {
             .preferredColorScheme(Self.uiTestColorScheme)
         }
         .onChange(of: scenePhase) { _, phase in
+            guard !Self.startsRGBPrototype else { return }
             // Review should-fix 3: how long the app was away decides whether a failed people model gets fresh loads.
             if phase == .background { PersonDetectorModel.shared.leftTheFront() }
             guard phase == .active else { return }
@@ -200,6 +206,15 @@ struct IndoorAirMapperApp: App {
         return LiDARGate.firstScreen(hasLiDAR: DeviceCapability.isLiDARSupported, isSimulator: isSimulator,
                                      forcedNoLiDAR: forced) == .needsLiDAR
     }()
+
+    private static var startsRGBPrototype: Bool {
+        #if DEBUG
+        // This test build opens the capture screen from the home screen too, with no launch argument.
+        return true
+        #else
+        return false
+        #endif
+    }
 
     /// UI tests only: `-uiTestingDarkMode` opens the app in dark mode, for the contrast test.
     private static var uiTestColorScheme: ColorScheme? {
