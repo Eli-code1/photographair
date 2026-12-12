@@ -26,6 +26,10 @@ struct LocalRGBScanPrototypeView: View {
                     VStack(spacing: 12) {
                         ProgressView()
                         Text(p).font(.callout).monospacedDigit().multilineTextAlignment(.center)
+                        Text("Keep this screen open: finding the room takes a minute or two.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
                     .padding()
                 } else if let r = capture.result {
@@ -38,6 +42,10 @@ struct LocalRGBScanPrototypeView: View {
             .navigationTitle("Camera-Only Scan")
             .navigationBarTitleDisplayMode(.inline)
             .onDisappear { capture.stopCamera() }
+            // The screen stays on while scanning and finding the room: a locked iPhone pauses the work.
+            .onChange(of: capture.isScanning || capture.processing != nil, initial: true) { _, busy in
+                UIApplication.shared.isIdleTimerDisabled = busy
+            }
             .fullScreenCover(isPresented: $showWalls) {
                 if let r = capture.result, r.methods.indices.contains(method) {
                     WallsInRoomView(session: capture.session, method: r.methods[method]) { showWalls = false }
@@ -153,8 +161,9 @@ private struct MiniPlan: View {
 
     var body: some View {
         Canvas { ctx, size in
+            // Framed on the walls only, so the plan doesn't zoom as you walk; you stay at its edge if outside.
             var pts: [SIMD2<Double>] = state.walls.flatMap { [$0.a, $0.b] }
-            if let c = camera { pts.append(c) }
+            if pts.isEmpty, let c = camera { pts.append(c) }
             guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(),
                   let minY = pts.map(\.y).min(), let maxY = pts.map(\.y).max() else {
                 ctx.draw(Text("Floor plan").font(.caption2).foregroundStyle(.white.opacity(0.7)),
@@ -177,7 +186,9 @@ private struct MiniPlan: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: q.x - 5, y: q.y - 5, width: 10, height: 10)), with: .color(.orange))
             }
             if let c = camera {
-                let q = p(c)
+                var q = p(c)
+                q.x = min(max(q.x, 6), size.width - 6)
+                q.y = min(max(q.y, 6), size.height - 6)
                 ctx.fill(Path(ellipseIn: CGRect(x: q.x - 5, y: q.y - 5, width: 10, height: 10)), with: .color(.white))
                 if let h = heading, simd_length(h) > 0.1 {
                     let d = simd_normalize(h)
@@ -389,7 +400,7 @@ final class LocalRGBScanCapture {
     private var firstTimestamp: TimeInterval?
     private var lastTimestamp: TimeInterval?
     private var coaching = false
-    private var areaHistory: [(TimeInterval, Double)] = []
+    private var coachMemory = RGBCoachMemory()
     private(set) var isScanning = false
     private(set) var sessionLive = false
     private(set) var processing: String?
@@ -435,7 +446,7 @@ final class LocalRGBScanCapture {
         status = "Starting the camera"
         trackingHint = nil
         coach = RGBCoachState()
-        areaHistory = []
+        coachMemory = RGBCoachMemory()
         cameraXY = nil
         headingXY = nil
         frames.removeAll(keepingCapacity: true)
@@ -525,7 +536,7 @@ final class LocalRGBScanCapture {
 
     func coachTick() async {
         guard isScanning, !coaching, frames.count >= 12 else {
-            if frames.count < 12 { coach.percent = min(10, frames.count) }
+            if frames.count < 12 { coach.percent = max(coach.percent, min(10, frames.count)) }
             return
         }
         coaching = true
@@ -533,14 +544,16 @@ final class LocalRGBScanCapture {
         let snap = snapshot()
         let cam = cameraXY.map { SIMD3($0.x, $0.y, 0) }
         let fwd = headingXY.map { SIMD3($0.x, $0.y, 0) }
-        let now = lastTimestamp ?? 0
-        let before = areaHistory.last(where: { now - $0.0 >= 15 })?.1
-        let state = await Task.detached(priority: .userInitiated) {
-            RGBCoach.evaluate(points: RGBConvert.fitPoints(snap), tags: snap.pointFrameIndex ?? [],
-                              frames: RGBConvert.fitFrames(snap), camera: cam, forward: fwd, areaBefore: before)
+        let start = coachMemory
+        let (state, after) = await Task.detached(priority: .userInitiated) { () -> (RGBCoachState, RGBCoachMemory) in
+            var memory = start
+            let st = RGBCoach.evaluate(points: RGBConvert.fitPoints(snap), frames: RGBConvert.fitFrames(snap),
+                                       camera: cam, forward: fwd, memory: &memory)
+            return (st, memory)
         }.value
-        if let a = state.area { areaHistory.append((now, a)) }
-        if isScanning { coach = state }
+        guard isScanning else { return }
+        coachMemory = after
+        coach = state
     }
 
     func finish() {

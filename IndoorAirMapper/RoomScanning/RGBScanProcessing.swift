@@ -79,94 +79,255 @@ struct RGBCoachState: Sendable {
     var percent: Int = 0
     var hint: String = "Walk slowly around the room and point the iPhone at each wall."
     var area: Double?
-    var weakest: SIMD2<Double>?  // the middle of the wall that needs the most help
+    var weakest: SIMD2<Double>?  // the middle of the wall to look at next
 }
 
+/// What the coach remembers between looks, so the plan on screen holds still.
+struct RGBCoachMemory: Sendable {
+    var shown: [SIMD2<Double>] = []  // the outline on screen, corners in order
+    var agree: [Int] = []  // per shown wall: looks in a row that put a wall there
+    var percent = 0
+    var target: SIMD2<Double>?
+    var areas: [Double] = []  // the outline's area at each look (about 3 seconds apart)
+    var thetas: [Double] = []  // the room's direction from the first looks; locked after three
+    var pending: [SIMD2<Double>] = []  // a different outline seen once, shown if the next look agrees
+}
+
+/// Replaying Eli's fifth phone scan (2026-12-12) showed why the first coach jumped: every look refitted the room from
+/// scratch, so notches of 10 to 30 cm came and went, the wall count ran from 6 to 12, and since the even and odd
+/// halves of the walk rarely agreed no wall turned green and the percent followed how fast the area grew. Now:
+/// the room's direction is locked after three looks; the outline on screen drops jogs under 60 cm and changes only
+/// when two looks in a row move it by 15 cm or the area by 5 percent; a wall turns green after three looks in a row
+/// put a wall within 15 cm of it and the iPhone has points on half of it with few past it; and the percent only
+/// goes up.
 enum RGBCoach {
-    /// One look at the scan so far: the outline from every picture, and from the even and odd pictures apart.
-    /// A wall is settled when both halves put a wall within 10 cm of it and points back half its length.
-    /// The percent is half how much of the outline is settled (70 percent settled counts as all) and half how
-    /// still the floor area has kept since `areaBefore` (about 15 seconds earlier): on the 40 test rooms the
-    /// halves agreeing barely predicted the real error, but an area that had stopped changing cut the worst
-    /// errors in half. So the percent says how complete the scan looks, not how accurate it is.
-    static func evaluate(points P: [SIMD3<Double>], tags: [Int], frames: [RGBRoomFit.Frame],
-                         camera: SIMD3<Double>?, forward: SIMD3<Double>?, areaBefore: Double?) -> RGBCoachState {
+    static let lookAgain = 0.15
+    static let settleLooks = 3
+
+    static func evaluate(points P: [SIMD3<Double>], frames: [RGBRoomFit.Frame], camera: SIMD3<Double>?,
+                         forward: SIMD3<Double>?, memory m: inout RGBCoachMemory) -> RGBCoachState {
         var st = RGBCoachState()
+        func finish() -> RGBCoachState {
+            st.percent = m.percent
+            return st
+        }
         guard frames.count >= 12, P.count >= 300 else {
-            st.percent = min(10, frames.count)
-            return st
+            m.percent = max(m.percent, min(10, frames.count))
+            return finish()
         }
-        let full = RGBRoomFit.fitPoints(P, frames: frames)
-        guard full.ok, let walls = full.walls, let rot = full.rot else {
-            st.percent = 10
-            st.hint = "Keep going: point the iPhone at the walls you haven't covered yet."
-            return st
+        let locked: Double? = m.thetas.count >= 3 ? quarterMedian(m.thetas) : nil
+        let full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked)
+        guard full.ok, let walls = full.walls, let rot = full.rot, walls.count >= 3 else {
+            m.percent = max(m.percent, 10)
+            st.walls = lines(m.shown, m.agree)
+            st.hint = m.shown.isEmpty ? "Keep going: point the iPhone at the walls you haven't covered yet."
+                                      : "Keep going: walk along the walls and aim at the corners."
+            return finish()
         }
-        func half(_ parity: Int) -> RGBRoomFit.Result {
-            let fi = frames.indices.filter { $0 % 2 == parity }
-            let keepFrame = Set(fi)
-            let pts = P.indices.filter { tags[$0] >= 0 && keepFrame.contains(tags[$0]) }.map { P[$0] }
-            return RGBRoomFit.fitPoints(pts, frames: fi.map { frames[$0] })
-        }
-        let a = half(0), b = half(1)
+        if locked == nil, let t = full.theta { m.thetas.append(t) }
         let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
-        func world(_ p: [Double]) -> SIMD2<Double> { R.transpose * SIMD2(p[0], p[1]) }
-        func worldWalls(_ r: RGBRoomFit.Result) -> [(SIMD2<Double>, SIMD2<Double>)] {
-            guard r.ok, let ws = r.walls, let ro = r.rot else { return [] }
-            let RR = simd_double2x2(rows: [SIMD2(ro[0][0], ro[0][1]), SIMD2(ro[1][0], ro[1][1])])
-            return ws.map { (RR.transpose * SIMD2($0.a[0], $0.a[1]), RR.transpose * SIMD2($0.b[0], $0.b[1])) }
-        }
-        let wa = worldWalls(a), wb = worldWalls(b)
-        func backed(_ p: SIMD2<Double>, _ q: SIMD2<Double>, by list: [(SIMD2<Double>, SIMD2<Double>)]) -> Bool {
-            let d = simd_normalize(q - p), n = SIMD2(-d.y, d.x), L = simd_length(q - p)
-            return list.contains { (c, e) in
-                let de = simd_normalize(e - c)
-                guard abs(simd_dot(d, de)) > cos(15 * .pi / 180) else { return false }
-                let off = 0.5 * (abs(simd_dot(c - p, n)) + abs(simd_dot(e - p, n)))
-                guard off < 0.10 else { return false }
-                let s = [simd_dot(c - p, d), simd_dot(e - p, d)].sorted()
-                return min(s[1], L) - max(s[0], 0) >= 0.5 * min(L, simd_length(e - c))
+        let loopRot = walls.map { SIMD2($0.a[0], $0.a[1]) }
+        let simple = RGBRoomFit.simplifyLoop(loopRot, minLen: 0.6) ?? loopRot
+        let new = simple.map { R.transpose * $0 }
+        let newArea = polygonArea(new)
+
+        if m.shown.isEmpty {
+            m.shown = new
+            m.agree = Array(repeating: 1, count: new.count)
+        } else {
+            let moved = max(outlineGap(new, m.shown), outlineGap(m.shown, new))
+            let oldArea = polygonArea(m.shown)
+            let areaChange = oldArea > 0 ? abs(newArea - oldArea) / oldArea : 1
+            let pendingAgrees: Bool = {
+                guard !m.pending.isEmpty else { return false }
+                let a0 = polygonArea(m.pending)
+                return max(outlineGap(new, m.pending), outlineGap(m.pending, new)) < lookAgain
+                    && a0 > 0 && abs(newArea - a0) / a0 < 0.05
+            }()
+            if moved < lookAgain && areaChange < 0.05 {
+                m.pending = []
+                // Same room: keep the plan still and count one more look for each wall the new fit backs.
+                let backedNow = edges(m.shown).map { backed($0, by: edges(new)) }
+                m.agree = zip(m.agree, backedNow).map { $1 ? $0 + 1 : 0 }
+            } else if !pendingAgrees {
+                // A different outline once: wait for the next look before redrawing.
+                m.pending = new
+            } else {
+                // Two looks in a row saw the room differently: show the new outline, keeping the count of walls
+                // that were already there.
+                m.pending = []
+                let old = edges(m.shown)
+                m.agree = edges(new).map { e in
+                    var best = 0
+                    for (k, o) in old.enumerated() where backed(e, by: [o]) { best = max(best, m.agree[k]) }
+                    return best + 1
+                }
+                m.shown = new
             }
         }
-        var settledLen = 0.0, total = 0.0
-        var weakest: (Double, SIMD2<Double>)?
-        for w in walls {
-            let p = world(w.a), q = world(w.b)
-            let ok = backed(p, q, by: wa) && backed(p, q, by: wb) && w.seen >= 0.5
-            st.walls.append(.init(a: p, b: q, state: ok ? .settled : .shaky, length: w.length))
-            total += w.length
-            if ok { settledLen += w.length } else if w.length >= RGBRoomFit.minWall,
-                                                      weakest == nil || w.length > weakest!.0 {
-                weakest = (w.length, (p + q) / 2)
-            }
+        let floorZ = full.floor ?? P.map(\.z).min() ?? 0
+        let ccw = signedArea(m.shown) > 0
+        let evidence = edges(m.shown).map { e -> Double in
+            let on = wallEvidence(e, points: P, floor: floorZ)
+            // Points well past a wall say the room goes on there.
+            let past = beyondShare(e, outwardLeft: !ccw, points: P, floor: floorZ)
+            return past > 0.3 ? 0 : on
         }
-        st.area = full.area
-        let cover = min(1, (total > 0 ? settledLen / total : 0) / 0.7)
-        var still = 0.0
-        if let before = areaBefore, let now = full.area, now > 0 {
-            let change = abs(now - before) / now
-            still = max(0, min(1, 1 - (change - 0.03) / 0.12))
+        st.walls = lines(m.shown, m.agree, evidence)
+        st.area = polygonArea(m.shown)
+        m.areas.append(st.area ?? 0)
+        let total = st.walls.reduce(0) { $0 + $1.length }
+        let settled = st.walls.filter { $0.state == .settled }.reduce(0) { $0 + $1.length }
+        let share = total > 0 ? settled / total : 0
+        // 10 percent for a first outline and up to 80 more as its walls settle; the last 10 only once every wall
+        // has settled and the area has held within 3 percent for 15 seconds. Never down, at most 10 a look.
+        var raw = Int((10 + 80 * share).rounded())
+        if share >= 0.999, m.areas.count >= 6, let then = m.areas.dropLast(5).last, then > 0,
+           abs((st.area ?? 0) - then) / then <= 0.03 { raw = 100 }
+        m.percent = max(m.percent, min(raw, m.percent + 10))
+
+        // Next wall to look at: keep the same one until it settles.
+        let open = st.walls.filter { $0.state == .shaky && $0.length >= 0.6 }
+        if let t = m.target, let keep = open.min(by: { simd_distance(mid($0), t) < simd_distance(mid($1), t) }),
+           simd_distance(mid(keep), t) < 0.8 {
+            m.target = mid(keep)
+        } else if let c = camera, let pick = open.max(by: { score($0, c) < score($1, c) }) {
+            m.target = mid(pick)
+        } else {
+            m.target = nil
         }
-        st.percent = max(10, Int(((0.5 * cover + 0.5 * still) * 100).rounded()))
-        st.weakest = weakest?.1
-        st.hint = hint(weakest: weakest?.1, camera: camera, forward: forward, percent: st.percent)
-        return st
+        st.weakest = m.target
+        st.hint = hint(target: m.target, camera: camera, forward: forward, percent: m.percent)
+        return finish()
     }
 
-    static func hint(weakest: SIMD2<Double>?, camera: SIMD3<Double>?, forward: SIMD3<Double>?, percent: Int) -> String {
+    private static func mid(_ w: RGBCoachState.WallLine) -> SIMD2<Double> { (w.a + w.b) / 2 }
+
+    /// Long walls first, then the nearer one.
+    private static func score(_ w: RGBCoachState.WallLine, _ c: SIMD3<Double>) -> Double {
+        w.length - 0.3 * simd_distance(mid(w), SIMD2(c.x, c.y))
+    }
+
+    /// A wall is settled when it has stayed put for three looks and the iPhone has points on at least half of it
+    /// (a wall can stay put only because the camera never saw past it).
+    private static func lines(_ poly: [SIMD2<Double>], _ agree: [Int], _ evidence: [Double]? = nil) -> [RGBCoachState.WallLine] {
+        edges(poly).enumerated().map { k, e in
+            let still = k < agree.count && agree[k] >= settleLooks
+            let seen = evidence.map { k < $0.count && $0[k] >= 0.5 } ?? true
+            return .init(a: e.0, b: e.1, state: still && seen ? .settled : .shaky, length: simd_distance(e.0, e.1))
+        }
+    }
+
+    /// Share of a wall's length (in 10 cm steps) with at least two of the iPhone's points within 12 cm of it,
+    /// between 30 cm above the floor and 2.2 m.
+    static func wallEvidence(_ e: (SIMD2<Double>, SIMD2<Double>), points P: [SIMD3<Double>], floor: Double) -> Double {
+        let (a, b) = e
+        let L = simd_distance(a, b)
+        guard L > 0.05 else { return 0 }
+        let steps = max(1, Int(L / 0.1))
+        var hits = [Int](repeating: 0, count: steps)
+        let d = (b - a) / L, n = SIMD2(-d.y, d.x)
+        for p in P where p.z > floor + 0.3 && p.z < floor + 2.2 {
+            let v = SIMD2(p.x, p.y) - a
+            let along = simd_dot(v, d)
+            guard along >= 0, along < L, abs(simd_dot(v, n)) < 0.12 else { continue }
+            hits[min(steps - 1, Int(along / 0.1))] += 1
+        }
+        return Double(hits.filter { $0 >= 2 }.count) / Double(steps)
+    }
+
+    private static func edges(_ p: [SIMD2<Double>]) -> [(SIMD2<Double>, SIMD2<Double>)] {
+        p.indices.map { (p[$0], p[($0 + 1) % p.count]) }
+    }
+
+    /// A wall in `list` runs the same way within 15 cm and covers half of it.
+    private static func backed(_ e: (SIMD2<Double>, SIMD2<Double>), by list: [(SIMD2<Double>, SIMD2<Double>)]) -> Bool {
+        let (p, q) = e
+        let L = simd_distance(p, q)
+        guard L > 1e-6 else { return false }
+        let d = (q - p) / L, n = SIMD2(-d.y, d.x)
+        return list.contains { (c, f) in
+            let Lf = simd_distance(c, f)
+            guard Lf > 1e-6, abs(simd_dot(d, (f - c) / Lf)) > cos(15 * .pi / 180) else { return false }
+            let off = 0.5 * (abs(simd_dot(c - p, n)) + abs(simd_dot(f - p, n)))
+            guard off < lookAgain else { return false }
+            let s = [simd_dot(c - p, d), simd_dot(f - p, d)].sorted()
+            return min(s[1], L) - max(s[0], 0) >= 0.5 * min(L, Lf)
+        }
+    }
+
+    /// The farthest any corner of `a` lies from the outline `b`.
+    private static func outlineGap(_ a: [SIMD2<Double>], _ b: [SIMD2<Double>]) -> Double {
+        let eb = edges(b)
+        return a.map { p in eb.map { segDist(p, $0.0, $0.1) }.min() ?? .infinity }.max() ?? .infinity
+    }
+
+    private static func segDist(_ p: SIMD2<Double>, _ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double {
+        let ab = b - a, L2 = simd_length_squared(ab)
+        let t = L2 > 0 ? max(0, min(1, simd_dot(p - a, ab) / L2)) : 0
+        return simd_distance(p, a + t * ab)
+    }
+
+    /// Share of a wall's length (in 10 cm steps) with at least three points 25 cm to 1.5 m outside it.
+    static func beyondShare(_ e: (SIMD2<Double>, SIMD2<Double>), outwardLeft: Bool, points P: [SIMD3<Double>],
+                            floor: Double) -> Double {
+        let (a, b) = e
+        let L = simd_distance(a, b)
+        guard L > 0.05 else { return 0 }
+        let steps = max(1, Int(L / 0.1))
+        var hits = [Int](repeating: 0, count: steps)
+        let d = (b - a) / L
+        let out = outwardLeft ? SIMD2(-d.y, d.x) : SIMD2(d.y, -d.x)
+        for p in P where p.z > floor + 0.3 && p.z < floor + 2.2 {
+            let v = SIMD2(p.x, p.y) - a
+            let along = simd_dot(v, d), off = simd_dot(v, out)
+            guard along >= 0, along < L, off > 0.25, off < 1.5 else { continue }
+            hits[min(steps - 1, Int(along / 0.1))] += 1
+        }
+        return Double(hits.filter { $0 >= 3 }.count) / Double(steps)
+    }
+
+    /// The middle of several room directions, which repeat every quarter turn.
+    static func quarterMedian(_ t: [Double]) -> Double {
+        let ref = t[0]
+        let q = Double.pi / 2
+        let folded = t.map { x -> Double in
+            var v = (x - ref).truncatingRemainder(dividingBy: q)
+            if v > q / 2 { v -= q }
+            if v < -q / 2 { v += q }
+            return ref + v
+        }.sorted()
+        return folded[folded.count / 2]
+    }
+
+    static func signedArea(_ p: [SIMD2<Double>]) -> Double {
+        guard p.count >= 3 else { return 0 }
+        var s = 0.0
+        for k in p.indices { let a = p[k], b = p[(k + 1) % p.count]; s += a.x * b.y - b.x * a.y }
+        return s / 2
+    }
+
+    static func polygonArea(_ p: [SIMD2<Double>]) -> Double {
+        guard p.count >= 3 else { return 0 }
+        var s = 0.0
+        for k in p.indices { let a = p[k], b = p[(k + 1) % p.count]; s += a.x * b.y - b.x * a.y }
+        return abs(s) / 2
+    }
+
+    static func hint(target: SIMD2<Double>?, camera: SIMD3<Double>?, forward: SIMD3<Double>?, percent: Int) -> String {
         if percent >= 95 { return "The room looks complete. Tap Finish Scan." }
-        guard let m = weakest, let c = camera, let f = forward else {
-            return "Keep going: walk along the walls and point at the corners."
+        guard let m = target, let c = camera, let f = forward else {
+            return "Keep going: walk along the walls and aim at the corners."
         }
         let to = m - SIMD2(c.x, c.y)
         let dist = simd_length(to)
         let fw = SIMD2(f.x, f.y)
         guard simd_length(fw) > 0.2, dist > 0.01 else { return "Point the iPhone at the orange wall." }
         let ang = atan2(fw.x * to.y - fw.y * to.x, simd_dot(fw, to)) * 180 / .pi  // left is positive
-        if ang > 45 { return "Turn left to the orange wall." }
-        if ang < -45 { return "Turn right to the orange wall." }
+        if ang > 60 { return "Turn left to the orange wall." }
+        if ang < -60 { return "Turn right to the orange wall." }
         if dist > 3 { return "Walk toward the orange wall." }
-        return "Move slowly along the orange wall, pointing at it."
+        return "Sweep slowly along the orange wall, aiming at its corners and anything on it."
     }
 }
 

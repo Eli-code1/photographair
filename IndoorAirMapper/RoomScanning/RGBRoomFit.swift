@@ -68,6 +68,8 @@ enum RGBRoomFit {
         var close = 3
         var byPosition = false
         var fillHoles = false
+        /// A room direction to use instead of finding one (the live coach locks it so the plan doesn't turn).
+        var theta: Double?
         static let sparse = Settings(bandLow: 0.5, minVert: 150, lineCount: 12, freeMin: 1, floorMin: 1, close: 5,
                                      byPosition: true, fillHoles: true)
     }
@@ -76,7 +78,8 @@ enum RGBRoomFit {
 
     /// Walls and floor from the phone's own points; free space carved from what each picture saw of them, or from
     /// scaled depth maps when given.
-    static func fitPoints(_ P: [SIMD3<Double>], frames: [Frame], depthSets: [PointSet]? = nil) -> Result {
+    static func fitPoints(_ P: [SIMD3<Double>], frames: [Frame], depthSets: [PointSet]? = nil,
+                          theta: Double? = nil) -> Result {
         let (N0, good) = normals(P)
         let sets = depthSets ?? buildSets(P, frames: frames, N: N0, good: good)
         if sets.count < 10 { return .fail("too few pictures with points") }
@@ -92,7 +95,9 @@ enum RGBRoomFit {
         }
         let mean = cams.reduce(SIMD3<Double>(repeating: 0), +) / Double(max(cams.count, 1))
         let stats = [PointSet(P: P, N: N, g: good, cam: mean)]
-        return fitSets(sets, settings: .sparse, stats: stats)
+        var settings = Settings.sparse
+        settings.theta = theta
+        return fitSets(sets, settings: settings, stats: stats)
     }
 
     // MARK: - points
@@ -515,7 +520,7 @@ enum RGBRoomFit {
         if vertIdx.count < st.minVert { return .fail("too few wall points", floor: fz, ceiling: ceiling) }
         let xy = vertIdx.map { SIMD2(P[$0].x, P[$0].y) }
         var N2: [SIMD2<Double>] = vertIdx.map { let n = SIMD2(N[$0].x, N[$0].y); let l = simd_length(n); return l > 0 ? n / l : n }
-        let theta = st.byPosition ? directionByPosition(xy) : mainDirection(N2)
+        let theta = st.theta ?? (st.byPosition ? directionByPosition(xy) : mainDirection(N2))
         let c = cos(theta), s = sin(theta)
         // rotated = rot * p, with rot = [[c, s], [-s, c]] (rows)
         let rot = simd_double2x2(rows: [SIMD2(c, s), SIMD2(-s, c)])
