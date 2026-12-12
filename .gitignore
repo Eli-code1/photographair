@@ -32,3 +32,6 @@ Package.resolved
 # The development team and bundle ID stay on this Mac.
 Config/Signing.local.xcconfig
 Config/PhotographAir.local.xcconfig
+
+# Camera-only test build: depth models stay on this Mac (Depth Pro 2 is research-only)
+IndoorAirMapper/Resources/TestDepthModels/
