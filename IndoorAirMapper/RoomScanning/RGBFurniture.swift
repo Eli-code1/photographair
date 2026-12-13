@@ -186,8 +186,23 @@ enum RGBFurniture {
                 let d = simd_distance(q[i], q[j])
                 if d > best.0 { best = (d, i, j) }
             } }
-            guard best.0 >= 0.3 else { return nil }
-            return Opening(kind: p.kind, a: [q[best.1].x, q[best.1].y], b: [q[best.2].x, q[best.2].y],
+            guard best.0 >= 0.5 else { return nil }
+            // Kept only when it lies on a wall (running the same way within 15 degrees, within 30 cm), and moved
+            // onto it: without LiDAR ARKit also calls cupboards and slanted patches doors (Eli's frog room scan h).
+            let a = q[best.1], b = q[best.2]
+            let d = simd_normalize(b - a)
+            let onWall = (fit.walls ?? []).filter { $0.length >= 0.3 }.compactMap { w -> (SIMD2<Double>, SIMD2<Double>)? in
+                let wa = SIMD2(w.a[0], w.a[1]), wb = SIMD2(w.b[0], w.b[1])
+                let e = simd_normalize(wb - wa), n = SIMD2(-e.y, e.x)
+                guard abs(simd_dot(d, e)) > cos(15 * Double.pi / 180),
+                      abs(simd_dot(a - wa, n)) < 0.3, abs(simd_dot(b - wa, n)) < 0.3 else { return nil }
+                let L = simd_distance(wa, wb)
+                let s0 = simd_dot(a - wa, e), s1 = simd_dot(b - wa, e)
+                guard max(s0, s1) > 0, min(s0, s1) < L else { return nil }
+                return (wa + e * max(0, min(L, s0)), wa + e * max(0, min(L, s1)))
+            }.first
+            guard let (pa, pb) = onWall, simd_distance(pa, pb) >= 0.4 else { return nil }
+            return Opening(kind: p.kind, a: [pa.x, pa.y], b: [pb.x, pb.y],
                            bottom: pts.map(\.z).min()!, top: pts.map(\.z).max()!)
         }
     }

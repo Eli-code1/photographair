@@ -97,6 +97,15 @@ struct RGBCoachState: Sendable {
     var weakest: SIMD2<Double>?  // the middle of the wall to look at next
     var floorZ: Double?  // fit world heights for drawing the edges in the room
     var ceilingZ: Double?
+    var theta: Double?  // the room's direction once locked
+    var outline: [SIMD2<Double>] = []  // the outline on screen, fit world corners
+    /// Furniture seen in two looks in a row: footprint corners (fit world), bottom and top.
+    struct Piece: Sendable {
+        var corners: [SIMD2<Double>]
+        var bottom: Double, top: Double
+        var kind: String
+    }
+    var furniture: [Piece] = []
 }
 
 /// What the coach remembers between looks, so the plan on screen holds still.
@@ -111,6 +120,7 @@ struct RGBCoachMemory: Sendable {
     var differing = 0  // looks in a row whose outline differed from the one on screen
     var floorZ: Double?
     var ceilingZ: Double?
+    var pieces: [RGBCoachState.Piece] = []  // the last look's furniture, shown once the next look agrees
 }
 
 /// Replaying Eli's fifth phone scan (2026-12-12) showed why the first coach jumped: every look refitted the room from
@@ -132,6 +142,8 @@ enum RGBCoach {
             st.percent = m.percent
             st.floorZ = m.floorZ
             st.ceilingZ = m.ceilingZ
+            st.theta = m.thetas.count >= 3 ? quarterMedian(m.thetas) : nil
+            st.outline = m.shown
             return st
         }
         guard frames.count >= 12, P.count >= 300 else {
@@ -213,6 +225,7 @@ enum RGBCoach {
             return past > 0.3 ? 0 : on
         }
         st.walls = lines(m.shown, m.agree, evidence)
+        st.furniture = livePieces(P, frames: frames, planes: planes, fit: full, R: R, memory: &m)
         st.area = polygonArea(m.shown)
         m.areas.append(st.area ?? 0)
         let total = st.walls.reduce(0) { $0 + $1.length }
@@ -241,6 +254,23 @@ enum RGBCoach {
     }
 
     private static func mid(_ w: RGBCoachState.WallLine) -> SIMD2<Double> { (w.a + w.b) / 2 }
+
+    /// Furniture for the small 3D model while scanning: ARKit's tables and seats with the solid pieces from the
+    /// points (the finished scan's own way, RGBProcess.furniture), each shown once two looks in a row put a piece
+    /// of the same kind within 40 cm of it, so boxes don't flicker.
+    static func livePieces(_ P: [SIMD3<Double>], frames: [RGBRoomFit.Frame], planes: [RGBCaptureFile.Plane],
+                           fit: RGBRoomFit.Result, R: simd_double2x2, memory m: inout RGBCoachMemory) -> [RGBCoachState.Piece] {
+        let voxels = RGBProcess.pointSets(P, frames).map { RGBFurniture.find(sets: $0, fit: fit, dense: false) } ?? []
+        let boxes = RGBFurniture.combine(planes: RGBFurniture.fromPlanes(planes, fit: fit), voxels: voxels, fit: fit)
+        let now = boxes.map { b in
+            RGBCoachState.Piece(corners: [SIMD2(b.x0, b.y0), SIMD2(b.x1, b.y0), SIMD2(b.x1, b.y1), SIMD2(b.x0, b.y1)]
+                                    .map { R.transpose * $0 }, bottom: b.bottom, top: b.top, kind: b.kind)
+        }
+        func centre(_ p: RGBCoachState.Piece) -> SIMD2<Double> { p.corners.reduce(SIMD2(0, 0), +) / 4 }
+        let kept = now.filter { n in m.pieces.contains { simd_distance(centre($0), centre(n)) < 0.4 } }
+        m.pieces = now
+        return kept
+    }
 
     /// ARKit's upright surfaces 50 cm or wider (walls, doors, windows, unnamed), as fit world floor lines with width.
     static func wallSurfaces(_ planes: [RGBCaptureFile.Plane]) -> [(SIMD2<Double>, SIMD2<Double>, Double)] {
@@ -531,3 +561,126 @@ enum RGBProcess {
     }
 }
 #endif
+
+// MARK: - walls straight from ARKit's surfaces, for the lines over the camera
+
+/// The walls ARKit has found (its upright surfaces, which it updates every frame), squared to the room, joined when
+/// they lie on one wall, stretched to the outline's wall when one lies along them, and stretched to meet the wall
+/// round the corner, so the lines over the camera reach the corners and a corner line drops as soon as both walls
+/// are seen (Eli, 2026-12-12: "the lines don't nicely hit the corners and come down as soon as you see them").
+enum RGBLiveWalls {
+    struct Wall: Sendable, Equatable {
+        var a: SIMD2<Double>, b: SIMD2<Double>  // fit world, metres
+    }
+    struct Result: Sendable {
+        var walls: [Wall] = []
+        var corners: [SIMD2<Double>] = []  // where two walls meet (fit world)
+        var theta: Double?
+    }
+
+    /// The room's direction from the surfaces, weighted by width (folded into 0 to 90 degrees).
+    static func direction(_ s: [(SIMD2<Double>, SIMD2<Double>, Double)]) -> Double? {
+        var re = 0.0, im = 0.0
+        for (a, b, w) in s {
+            let ang = atan2(b.y - a.y, b.x - a.x)
+            re += w * cos(4 * ang); im += w * sin(4 * ang)
+        }
+        guard re != 0 || im != 0 else { return nil }
+        let t = atan2(im, re) / 4
+        return t < 0 ? t + .pi / 2 : t
+    }
+
+    /// `theta`: the room's direction when the coach has locked it (radians, the angle of the room's x axis).
+    /// `outline`: the coach's outline on screen (fit world corners), used to stretch walls along their line.
+    static func find(planes: [RGBCaptureFile.Plane], theta locked: Double?, outline: [SIMD2<Double>],
+                     reach: Double = 1.2) -> Result {
+        let surf = RGBCoach.wallSurfaces(planes.filter { $0.width >= 0.4 || $0.kind == "door" || $0.kind == "window" })
+        guard !surf.isEmpty, let theta = locked ?? direction(surf) else { return Result(theta: locked) }
+        let c = cos(theta), s = sin(theta)
+        let toRoom = simd_double2x2(rows: [SIMD2(c, s), SIMD2(-s, c)])  // world to room frame
+        let toWorld = toRoom.transpose
+        // Each surface as a wall along x (axis 0) or y (axis 1) of the room frame: offset and span.
+        struct Line { var axis: Int; var off: Double; var lo: Double; var hi: Double; var w: Double }
+        var lines: [Line] = []
+        for (a, b, w) in surf {
+            let p = toRoom * a, q = toRoom * b
+            let d = q - p
+            let along = abs(d.x) >= abs(d.y) ? 0 : 1
+            let len = simd_length(d)
+            guard len > 0.05, abs(along == 0 ? d.y : d.x) / len < sin(15 * Double.pi / 180) else { continue }
+            if along == 0 {
+                lines.append(Line(axis: 0, off: (p.y + q.y) / 2, lo: min(p.x, q.x), hi: max(p.x, q.x), w: w))
+            } else {
+                lines.append(Line(axis: 1, off: (p.x + q.x) / 2, lo: min(p.y, q.y), hi: max(p.y, q.y), w: w))
+            }
+        }
+        // Join surfaces on one wall: same way, within 15 cm, spans overlapping or less than 60 cm apart.
+        lines.sort { $0.w > $1.w }
+        var merged: [Line] = []
+        for l in lines {
+            if let k = merged.firstIndex(where: { $0.axis == l.axis && abs($0.off - l.off) < 0.15
+                && min($0.hi, l.hi) - max($0.lo, l.lo) > -0.6 }) {
+                let m = merged[k]
+                merged[k] = Line(axis: m.axis, off: (m.off * m.w + l.off * l.w) / (m.w + l.w),
+                                 lo: min(m.lo, l.lo), hi: max(m.hi, l.hi), w: m.w + l.w)
+            } else {
+                merged.append(l)
+            }
+        }
+        // Stretch along the outline's wall on the same line (within 25 cm).
+        let ol = outline.map { toRoom * $0 }
+        for k in merged.indices where ol.count >= 3 {
+            for i in ol.indices {
+                let p = ol[i], q = ol[(i + 1) % ol.count]
+                let axis = abs(q.x - p.x) >= abs(q.y - p.y) ? 0 : 1
+                guard axis == merged[k].axis else { continue }
+                let off = axis == 0 ? (p.y + q.y) / 2 : (p.x + q.x) / 2
+                let lo = axis == 0 ? min(p.x, q.x) : min(p.y, q.y), hi = axis == 0 ? max(p.x, q.x) : max(p.y, q.y)
+                guard abs(off - merged[k].off) < 0.25, min(hi, merged[k].hi) - max(lo, merged[k].lo) > 0 else { continue }
+                merged[k].lo = min(merged[k].lo, lo); merged[k].hi = max(merged[k].hi, hi)
+            }
+        }
+        // Stretching can lay two pieces of one wall on top of each other: join them again.
+        var joined: [Line] = []
+        for l in merged {
+            if let k = joined.firstIndex(where: { $0.axis == l.axis && abs($0.off - l.off) < 0.15
+                && min($0.hi, l.hi) - max($0.lo, l.lo) > -0.3 }) {
+                let m = joined[k]
+                joined[k] = Line(axis: m.axis, off: (m.off * m.w + l.off * l.w) / (m.w + l.w),
+                                 lo: min(m.lo, l.lo), hi: max(m.hi, l.hi), w: m.w + l.w)
+            } else {
+                joined.append(l)
+            }
+        }
+        merged = joined
+        // Corners: a wall along x and one along y whose ends come within `reach` of the meeting point both
+        // stretch (or trim) to it.
+        var corners: [SIMD2<Double>] = []
+        var lo = merged.map(\.lo), hi = merged.map(\.hi)
+        for i in merged.indices where merged[i].axis == 0 {
+            for j in merged.indices where merged[j].axis == 1 {
+                let x = merged[j].off, y = merged[i].off  // the meeting point in the room frame
+                let di = min(abs(x - merged[i].lo), abs(x - merged[i].hi))
+                let dj = min(abs(y - merged[j].lo), abs(y - merged[j].hi))
+                let insideI = x > merged[i].lo + 0.3 && x < merged[i].hi - 0.3
+                let insideJ = y > merged[j].lo + 0.3 && y < merged[j].hi - 0.3
+                guard di < reach, dj < reach, !(insideI && insideJ) else { continue }
+                if !insideI {
+                    if abs(x - merged[i].lo) < abs(x - merged[i].hi) { lo[i] = x } else { hi[i] = x }
+                }
+                if !insideJ {
+                    if abs(y - merged[j].lo) < abs(y - merged[j].hi) { lo[j] = y } else { hi[j] = y }
+                }
+                corners.append(toWorld * SIMD2(x, y))
+            }
+        }
+        var walls: [Wall] = []
+        for k in merged.indices where hi[k] - lo[k] >= 0.3 {
+            let l = merged[k]
+            let a = l.axis == 0 ? SIMD2(lo[k], l.off) : SIMD2(l.off, lo[k])
+            let b = l.axis == 0 ? SIMD2(hi[k], l.off) : SIMD2(l.off, hi[k])
+            walls.append(Wall(a: toWorld * a, b: toWorld * b))
+        }
+        return Result(walls: walls, corners: corners, theta: theta)
+    }
+}
