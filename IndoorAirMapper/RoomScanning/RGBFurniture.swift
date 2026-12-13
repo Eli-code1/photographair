@@ -30,7 +30,9 @@ enum RGBFurniture {
         let hi = SIMD2(poly.map(\.x).max()!, poly.map(\.y).max()!) + 0.2
         let nx = Int(((hi.x - lo.x) / voxel).rounded(.up)), ny = Int(((hi.y - lo.y) / voxel).rounded(.up))
         let ceilingZ = fit.ceiling ?? floorZ + 2.4
-        let topZ = min(floorZ + 2.2, ceilingZ - 0.2)
+        // Furniture is looked for up to 1.9 m: above that the iPhone's points are mostly the walls' and the
+        // ceiling's, and once the ceiling read right (2026-12-12) boxes grew 70 to 130 cm too tall.
+        let topZ = min(floorZ + 1.9, ceilingZ - 0.2)
         let nz = Int(((topZ - floorZ) / voxel).rounded(.down))
         guard nx > 2, ny > 2, nz > 4, nx * ny * nz < 8_000_000 else { return [] }
 

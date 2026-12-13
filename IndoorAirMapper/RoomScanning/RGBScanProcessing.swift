@@ -156,7 +156,9 @@ enum RGBCoach {
             return finish()
         }
         let locked: Double? = m.thetas.count >= 3 ? quarterMedian(m.thetas) : nil
-        let full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked)
+        let arkitFloorNow = planes.filter { $0.horizontal && $0.kind == "floor" }
+            .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+        let full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked, floor: arkitFloorNow)
         guard full.ok, let walls = full.walls, let rot = full.rot, walls.count >= 3 else {
             m.percent = max(m.percent, 10)
             st.walls = lines(m.shown, m.agree)
@@ -242,9 +244,24 @@ enum RGBCoach {
             m.seen = (P.count, frames.count)
             m.areas.append(st.area ?? 0)
         }
+        // How much of the outline you have looked at: a wall counts as far as it is settled, or as far as two
+        // pictures saw it face on enough from within 6 m when something shows it's there. The settled rule alone needs points on the wall, and in
+        // Eli's frog room the closet doors and the doorways gave too few, so two fifths of the outline never
+        // settled and the scan never reached done (2026-12-12).
         let total = st.walls.reduce(0) { $0 + $1.length }
-        let settled = st.walls.filter { $0.state == .settled }.reduce(0) { $0 + $1.length }
-        let share = total > 0 ? settled / total : 0
+        // A wall with nothing on it at all (no points, surface or floor edge) is the outline's guess, often across
+        // a part of the room not walked yet, so looking at it doesn't count: on the replays of Eli's scans that
+        // guess let done show at 17 m2 in a 22 m2 room.
+        let looked = st.walls.indices.reduce(0.0) { sum, k in
+            let w = st.walls[k]
+            let credit = w.state == .settled ? 1
+                : (k < evidence.count && evidence[k] >= 0.2
+                    ? viewedShare((w.a, w.b), frames: frames, floor: floorZ,
+                                  others: st.walls.indices.filter { $0 != k }.map { (st.walls[$0].a, st.walls[$0].b) })
+                    : 0)
+            return sum + w.length * credit
+        }
+        let share = total > 0 ? looked / total : 0
         // 10 percent for a first outline and up to 80 more as its walls settle; the last 10 once four fifths of
         // the outline has settled and the area has held within 3 percent for 15 seconds. At most 10 up a look; it drops back when the room grows again.
         var raw = Int((10 + 80 * share).rounded())
@@ -373,6 +390,52 @@ enum RGBCoach {
             let seen = evidence.map { k < $0.count && $0[k] >= 0.5 } ?? true
             return .init(a: e.0, b: e.1, state: still && seen ? .settled : .shaky, length: simd_distance(e.0, e.1))
         }
+    }
+
+    /// Share of a wall's length (in 10 cm steps, at 1.2 m up) that two pictures taken at least 50 cm apart saw:
+    /// in the picture, 0.3 to 6 m in front of the camera, no more than 70 degrees off square, and with no other
+    /// wall of the outline in between (`others`). Two nearly identical pictures count once.
+    static func viewedShare(_ e: (SIMD2<Double>, SIMD2<Double>), frames: [RGBRoomFit.Frame], floor: Double,
+                            others: [(SIMD2<Double>, SIMD2<Double>)] = []) -> Double {
+        let (a, b) = e
+        let L = simd_distance(a, b)
+        guard L > 0.05, !frames.isEmpty else { return 0 }
+        let steps = max(1, Int(L / 0.1))
+        let d = (b - a) / L, n = SIMD2(-d.y, d.x)
+        let views = frames.map { f -> (simd_double4x4, RGBRoomFit.Frame) in (f.pose.inverse, f) }
+        func crosses(_ p: SIMD2<Double>, _ q: SIMD2<Double>, _ s: (SIMD2<Double>, SIMD2<Double>)) -> Bool {
+            func side(_ o: SIMD2<Double>, _ u: SIMD2<Double>, _ v: SIMD2<Double>) -> Double {
+                (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x)
+            }
+            return side(p, q, s.0) * side(p, q, s.1) < 0 && side(s.0, s.1, p) * side(s.0, s.1, q) < 0
+        }
+        var seen = 0
+        for k in 0..<steps {
+            let q = a + d * (Double(k) + 0.5) * 0.1
+            let p = SIMD4(q.x, q.y, floor + 1.2, 1)
+            var from: SIMD2<Double>?
+            var twice = false
+            for (inv, f) in views {
+                let c = inv * p
+                guard c.z > 0.3, c.z < 6 else { continue }
+                let u = f.fx * c.x / c.z + f.cx, v = f.fy * c.y / c.z + f.cy
+                guard u >= 0, u < f.w, v >= 0, v < f.h else { continue }
+                let cam = SIMD2(f.position.x, f.position.y)
+                let ray = q - cam
+                let r = simd_length(ray)
+                guard r > 0.1, abs(simd_dot(ray / r, n)) > 0.34 else { continue }  // within 70 degrees of square
+                // Stop 5 cm short so the wall's own neighbours at a corner don't count as in the way.
+                let near = q - ray / r * 0.05
+                guard !others.contains(where: { crosses(cam, near, $0) }) else { continue }
+                if let first = from {
+                    if simd_distance(first, cam) >= 0.5 { twice = true; break }
+                } else {
+                    from = cam
+                }
+            }
+            if twice { seen += 1 }
+        }
+        return Double(seen) / Double(steps)
     }
 
     /// Share of a wall's length (in 10 cm steps) with at least two of the iPhone's points within 12 cm of it,
@@ -542,6 +605,9 @@ enum RGBProcess {
     /// `partial` gets the result so far after each step, so the room shows in seconds (the walls from the points)
     /// while the doors and the depth models follow: Eli's LiDAR scan shows its room after 5 seconds, the camera
     /// test kept him on a spinner for minutes.
+    /// How many pictures the door and window finder looks at, spread over the walk.
+    nonisolated(unsafe) static var openingPictures = 60
+
     static func run(_ capture: RGBCaptureFile, kinds: [RGBDepthKind],
                     progress: @Sendable (String) -> Void,
                     partial: @Sendable (RGBScanResult) -> Void = { _ in }) -> RGBScanResult {
@@ -550,7 +616,9 @@ enum RGBProcess {
         var methods: [RGBScanResult.Method] = []
         progress("Finding walls from the points")
         let t0 = Date()
-        let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames)
+        let arkitFloor = (capture.planes ?? []).filter { $0.horizontal && $0.kind == "floor" }
+            .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+        let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames, floor: arkitFloor)
         let pointsSeconds = Date().timeIntervalSince(t0)
         let pictures = capture.frames.map(\.jpeg)
         func now() -> RGBScanResult {
@@ -562,12 +630,14 @@ enum RGBProcess {
                                  RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) } ?? [], fit: pointsOnly),
                              openings: RGBFurniture.openings(capture.planes ?? [], fit: pointsOnly)))
         partial(now())
-        // Doors and windows from the pictures, once, on at most 16 spread over the walk (the iPhone 13 mini takes
-        // about 4 seconds a picture); each method places them on its own walls.
+        // Doors and windows from the pictures, once, on up to 60 spread over the walk; each method places them on
+        // its own walls. The room already shows while this runs. Only 16 pictures found 0 of 6 on Eli's scan where
+        // all of them found 3, since a door needs two pictures that both see it.
         var seen: [RGBOpenings.Sighting] = []
         if RGBOpenings.available, !pictures.isEmpty {
-            let pick = pictures.count <= 16 ? Array(pictures.indices)
-                : (0..<16).map { Int((Double($0) + 0.5) * Double(pictures.count) / 16) }
+            let most = openingPictures
+            let pick = pictures.count <= most ? Array(pictures.indices)
+                : (0..<most).map { Int((Double($0) + 0.5) * Double(pictures.count) / Double(most)) }
             let n = pick.count
             seen = (try? RGBOpenings.sightings(pictures: pick.map { pictures[$0] }, frames: pick.map { frames[$0] },
                                                progress: { progress("Doors and windows: picture \($0) of \(n)") })) ?? []
@@ -591,7 +661,7 @@ enum RGBProcess {
                 sets.append(RGBRoomFit.framePoints(depth: s.v, w: s.w, h: s.h, frame: frames[i]))
             }
             // The room's direction from the points, shared, so furniture found in one outline fits the others.
-            let fit = RGBRoomFit.fitPoints(P, frames: frames, depthSets: sets, theta: pointsOnly.theta)
+            let fit = RGBRoomFit.fitPoints(P, frames: frames, depthSets: sets, theta: pointsOnly.theta, floor: arkitFloor)
             let (fz, cz) = RGBRoomFit.floorAndCeiling(sets)
             var height: Double?
             if let fz, let cz { height = cz - fz }
@@ -605,6 +675,14 @@ enum RGBProcess {
                                  seconds: Date().timeIntervalSince(t1), picturesScaled: sets.count,
                                  furniture: found, openings: openings(fit)))
             partial(now())
+        }
+        // Combined, shown first: the walls from the points (all 7 walls on Eli's 2026-12-12 scan, against 5 or 6
+        // for the depth models), with the height and the furniture from Depth Anything 3 (ceiling 2 to 4 cm off,
+        // furniture 5 of 10 against 1 or 2 from the points).
+        if pointsOnly.ok, let da3 = methods.first(where: { $0.name == RGBDepthKind.depthAnything3.rawValue }) {
+            methods.insert(.init(name: "Combined", fit: pointsOnly, heightFromDepth: da3.heightFromDepth ?? pointsOnly.height,
+                                 seconds: methods[0].seconds + da3.seconds, picturesScaled: da3.picturesScaled,
+                                 furniture: da3.furniture, openings: methods[0].openings), at: 0)
         }
         return RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count,
                              scanSeconds: capture.scanSeconds)

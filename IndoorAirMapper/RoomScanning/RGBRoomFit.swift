@@ -70,6 +70,9 @@ enum RGBRoomFit {
         var fillHoles = false
         /// A room direction to use instead of finding one (the live coach locks it so the plan doesn't turn).
         var theta: Double?
+        /// ARKit's floor, when it found one: steadier than a floor from the points, which on Eli's 2026-12-12
+        /// scan sat on the sofa and table tops 87 cm up.
+        var floor: Double?
         static let sparse = Settings(bandLow: 0.5, minVert: 150, lineCount: 12, freeMin: 1, floorMin: 1, close: 5,
                                      byPosition: true, fillHoles: true)
     }
@@ -79,7 +82,7 @@ enum RGBRoomFit {
     /// Walls and floor from the phone's own points; free space carved from what each picture saw of them, or from
     /// scaled depth maps when given.
     static func fitPoints(_ P: [SIMD3<Double>], frames: [Frame], depthSets: [PointSet]? = nil,
-                          theta: Double? = nil) -> Result {
+                          theta: Double? = nil, floor: Double? = nil) -> Result {
         let (N0, good) = normals(P)
         let sets = depthSets ?? buildSets(P, frames: frames, N: N0, good: good)
         if sets.count < 10 { return .fail("too few pictures with points") }
@@ -97,6 +100,7 @@ enum RGBRoomFit {
         let stats = [PointSet(P: P, N: N, g: good, cam: mean)]
         var settings = Settings.sparse
         settings.theta = theta
+        settings.floor = floor
         return fitSets(sets, settings: settings, stats: stats)
     }
 
@@ -306,21 +310,38 @@ enum RGBRoomFit {
         return m.count > 10 ? median(m) : c
     }
 
-    static func floorAndCeiling(_ sets: [PointSet]) -> (Double?, Double?) {
+    static func floorAndCeiling(_ sets: [PointSet], floor known: Double? = nil) -> (Double?, Double?) {
         var zu: [Double] = [], zd: [Double] = []
         for s in sets { for i in s.P.indices where s.g[i] {
             if s.N[i].z > 0.9 { zu.append(s.P[i].z) } else if s.N[i].z < -0.9 { zd.append(s.P[i].z) }
         } }
-        var floorZ: Double?
+        var floorZ: Double? = known
         let peaks = layerPeaks(zu, minFrac: 0.03)
-        if let biggest = peaks.map(\.1).max() {
+        if known == nil, let biggest = peaks.map(\.1).max() {
             let cands = peaks.filter { $0.1 >= 0.25 * biggest }.map(\.0)
             floorZ = refine(zu, cands.min()!)
         }
         var ceiling: Double?
         if let fz = floorZ, zd.count > 200 {
+            // The highest strong layer facing down, not the biggest: shelf tops seen from below, a window head and
+            // the underside of a table make layers too, and on Eli's 2026-12-12 frog room scan the biggest one
+            // sat 45 cm under the ceiling.
             let p = layerPeaks(zd, minFrac: 0.03).filter { $0.0 > fz + 1.8 }
-            if let best = p.max(by: { $0.1 < $1.1 }) { ceiling = refine(zd, best.0) }
+            if let biggest = p.map(\.1).max(),
+               let top = p.filter({ $0.1 >= 0.3 * biggest }).max(by: { $0.0 < $1.0 }) {
+                ceiling = refine(zd, top.0)
+            }
+        }
+        // A plain painted ceiling gives the iPhone almost no points, so that layer is often something lower. The
+        // walls' points thin out at the ceiling, though: the top half percent of all points sat within 13 cm of
+        // the LiDAR's 2.44 m on three of Eli's scans while the layer read 1.9 to 2.2 m. Used when it is higher.
+        if let fz = floorZ {
+            let z = sets.flatMap { $0.P.map(\.z) }.filter { $0 > fz }.sorted()
+            if z.count > 2000 {
+                let tall = z[Int(Double(z.count) * 0.995)]
+                let above = tall - fz, before = ceiling ?? -Double.infinity
+                if above > 2.0 && above < 4 && tall > before + 0.15 { ceiling = tall }
+            }
         }
         return (floorZ, ceiling)
     }
@@ -506,9 +527,13 @@ enum RGBRoomFit {
     static func fitSets(_ sets: [PointSet], settings st: Settings = Settings(), stats: [PointSet]? = nil) -> Result {
         if sets.count < 10 { return .fail("too few frames with depth") }
         let src = stats ?? sets
-        let (floorZ, ceiling) = floorAndCeiling(src)
+        var (floorZ, ceiling) = floorAndCeiling(src, floor: st.floor)
+        if let f = st.floor { floorZ = f }
         guard let fz = floorZ else { return .fail("no floor found") }
-        let top = ceiling.map { $0 - 0.15 } ?? fz + 2.3
+        // From the iPhone's own points, walls are taken up to 1.9 m at most: higher up the points get sparse and
+        // stray, and they widened the room by up to 2 m2 on Eli's scans once the ceiling read right.
+        var top = ceiling.map { $0 - 0.15 } ?? fz + 2.3
+        if st.byPosition { top = min(top, fz + 1.9) }
         var P: [SIMD3<Double>] = [], N: [SIMD3<Double>] = [], G: [Bool] = []
         for s in src { P += s.P; N += s.N; G += s.g }
         var vertIdx: [Int] = []

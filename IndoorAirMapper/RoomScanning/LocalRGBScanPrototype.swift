@@ -98,26 +98,16 @@ struct LocalRGBScanPrototypeView: View {
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
-                    Spacer(minLength: 0)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(capture.coach.percent)%")
-                            .font(.system(size: 34, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .accessibilityLabel("\(capture.coach.percent) percent complete")
-                        ProgressView(value: Double(capture.coach.percent), total: 100)
-                            .tint(capture.coach.percent >= 95 ? .green : .orange)
-                        Text(capture.status)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .accessibilityIdentifier("rgbCaptureStatus")
-                    }
+                // No percent, like the LiDAR scan: a percent that judged the room itself either stalled or said done
+                // early on the replays of Eli's scans (2026-12-12). The hint says when the room looks complete.
+                Text(capture.status)
+                    .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.white)
-                    .padding(10)
-                    .frame(width: 200, alignment: .leading)
-                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-                    Spacer(minLength: 0)
-                }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .accessibilityIdentifier("rgbCaptureStatus")
                 Text(capture.trackingHint ?? capture.coach.hint)
                     .font(.headline)
                     .foregroundStyle(.white)
@@ -803,6 +793,9 @@ final class LocalRGBScanCapture {
     /// The walls' floor edges from the lines in the camera pictures (RGBSeams.swift).
     private var seamMap = RGBSeamMap()
     private var seamBusy = false
+    /// Which walk the background line finder and coach work for: a reply from a cancelled walk must not touch the
+    /// next one (its walls, its coach or its busy flags).
+    private var walk = 0
     private var seamWalls: [(SIMD2<Double>, SIMD2<Double>, Double)] = []
     private(set) var isScanning = false
     private(set) var sessionLive = false
@@ -874,6 +867,8 @@ final class LocalRGBScanCapture {
         floorGuess = nil
         seamMap = RGBSeamMap()
         seamBusy = false
+        coaching = false
+        walk += 1
         seamWalls = []
         cameraXY = nil
         headingXY = nil
@@ -1005,11 +1000,13 @@ final class LocalRGBScanCapture {
                                                    k.columns.1.z, k.columns.2.x, k.columns.2.y, k.columns.2.z],
                                       width: W, height: H)
         seamBusy = true
+        let mine = walk
         Task {
             let segs = await Task.detached(priority: .utility) { RGBLines.detect(grey, w: w, h: h) }.value
+            guard self.walk == mine else { return }
+            self.seamBusy = false
             guard self.isScanning else { return }
             self.seamMap.add(segs, frame: fit, imageW: w, imageH: h, floorZ: floorZ)
-            self.seamBusy = false
         }
     }
 
@@ -1042,7 +1039,8 @@ final class LocalRGBScanCapture {
             return
         }
         coaching = true
-        defer { coaching = false }
+        let mine = walk
+        defer { if walk == mine { coaching = false } }
         let snap = snapshot()
         let cam = cameraXY.map { SIMD3($0.x, $0.y, 0) }
         let fwd = headingXY.map { SIMD3($0.x, $0.y, 0) }
@@ -1063,7 +1061,7 @@ final class LocalRGBScanCapture {
             }
             return (st, memory, edges)
         }.value
-        guard isScanning else { return }
+        guard isScanning, walk == mine else { return }
         seamWalls = edges
         coachMemory = after
         coach = state
