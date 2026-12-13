@@ -12,7 +12,9 @@ import simd
 struct LocalRGBScanPrototypeView: View {
     @State private var capture = LocalRGBScanCapture()
     @State private var showWalls = false
-    @State private var method = 0
+    /// The method picked by name, so a result arriving mid-run (Combined comes last, but first in the list) can't
+    /// switch what you're looking at. Nil shows the result's default.
+    @State private var methodName: String?
 
     var body: some View {
         NavigationStack {
@@ -23,9 +25,10 @@ struct LocalRGBScanPrototypeView: View {
                 } else if capture.isScanning {
                     scanning
                 } else if let r = capture.result {
-                    ResultView(result: r, method: $method, canShowWalls: capture.sessionLive,
+                    ResultView(result: r, methodName: $methodName, canShowWalls: capture.sessionLive,
                                showWalls: $showWalls, working: capture.processing,
-                               scanAgain: { capture.start() }, done: { capture.closeResult() })
+                               scanAgain: { methodName = nil; capture.start() },
+                               done: { methodName = nil; capture.closeResult() })
                 } else if let p = capture.processing {
                     VStack(spacing: 12) {
                         ProgressView()
@@ -48,8 +51,8 @@ struct LocalRGBScanPrototypeView: View {
                 UIApplication.shared.isIdleTimerDisabled = busy
             }
             .fullScreenCover(isPresented: $showWalls) {
-                if let r = capture.result, r.methods.indices.contains(method) {
-                    WallsInRoomView(session: capture.session, method: r.methods[method]) { showWalls = false }
+                if let r = capture.result, !r.methods.isEmpty {
+                    WallsInRoomView(session: capture.session, method: r.methods[r.index(of: methodName)]) { showWalls = false }
                 }
             }
         }
@@ -59,6 +62,7 @@ struct LocalRGBScanPrototypeView: View {
         List {
             Section {
                 Button {
+                    methodName = nil
                     capture.start()
                 } label: {
                     Label("Start Scan", systemImage: "viewfinder")
@@ -74,6 +78,7 @@ struct LocalRGBScanPrototypeView: View {
                 Section("Earlier Scans") {
                     ForEach(capture.saved, id: \.url) { s in
                         Button {
+                            methodName = nil
                             capture.open(s)
                         } label: {
                             HStack {
@@ -128,7 +133,7 @@ struct LocalRGBScanPrototypeView: View {
                         .tint(.white)
                     Button("Finish Scan") { capture.finish() }
                         .buttonStyle(.borderedProminent)
-                        .tint(capture.coach.percent >= 95 ? .green : .accentColor)
+                        .tint(.accentColor)
                 }
                 .padding(.bottom, 24)
             }
@@ -446,7 +451,7 @@ private struct MiniRoomModel: UIViewRepresentable {
 
 private struct ResultView: View {
     let result: RGBScanResult
-    @Binding var method: Int
+    @Binding var methodName: String?
     let canShowWalls: Bool
     @Binding var showWalls: Bool
     var working: String? = nil
@@ -454,7 +459,7 @@ private struct ResultView: View {
     let done: () -> Void
 
     var body: some View {
-        let m = result.methods[min(method, result.methods.count - 1)]
+        let m = result.methods[result.index(of: methodName)]
         List {
             if let working {
                 Section {
@@ -466,8 +471,8 @@ private struct ResultView: View {
             }
             if result.methods.count > 1 {
                 Section {
-                    Picker("Method", selection: $method) {
-                        ForEach(result.methods.indices, id: \.self) { i in Text(result.methods[i].name).tag(i) }
+                    Picker("Method", selection: Binding(get: { m.name }, set: { methodName = $0 })) {
+                        ForEach(result.methods, id: \.name) { x in Text(x.name).tag(x.name) }
                     }
                     .pickerStyle(.segmented)
                 }
@@ -1131,7 +1136,8 @@ final class LocalRGBScanCapture {
             let date = (try? d.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
             let r = (try? Data(contentsOf: d.appendingPathComponent("result.json")))
                 .flatMap { try? JSONDecoder().decode(RGBScanResult.self, from: $0) }
-            let best = r?.methods.last(where: { $0.fit.ok })?.fit.area
+            // The same method the result screen opens on.
+            let best = r.flatMap { $0.methods.isEmpty ? nil : $0.methods[$0.index(of: nil)].fit }.flatMap { $0.ok ? $0.area : nil }
             return SavedScan(url: d, date: date, area: best)
         }
         .sorted { $0.date > $1.date }

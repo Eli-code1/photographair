@@ -563,7 +563,8 @@ enum RGBCoach {
     }
 
     static func hint(target: SIMD2<Double>?, camera: SIMD3<Double>?, forward: SIMD3<Double>?, percent: Int) -> String {
-        if percent >= 95 { return "The room looks complete. Tap Finish Scan." }
+        // Never "complete": on replays of Eli's six frog room scans the check said so once at 18 of 23 m2 and
+        // never on the five full walks, so you decide when you're done, as with the LiDAR scan.
         guard let m = target, let c = camera, let f = forward else {
             return "Keep going: walk along the walls and aim at the corners."
         }
@@ -595,6 +596,13 @@ struct RGBScanResult: Codable, Sendable {
     }
     var methods: [Method]
     var pointCount: Int
+
+    /// The method named `name`, or the default one: Combined, else the first that found the room, else the first.
+    func index(of name: String?) -> Int {
+        if let name, let k = methods.firstIndex(where: { $0.name == name }) { return k }
+        return methods.firstIndex(where: { $0.name == "Combined" && $0.fit.ok })
+            ?? methods.firstIndex(where: { $0.fit.ok }) ?? 0
+    }
     var pictureCount: Int
     var scanSeconds: Double?
 }
