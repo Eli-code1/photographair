@@ -592,9 +592,11 @@ enum RGBLiveWalls {
 
     /// `theta`: the room's direction when the coach has locked it (radians, the angle of the room's x axis).
     /// `outline`: the coach's outline on screen (fit world corners), used to stretch walls along their line.
+    /// `seams`: the walls' floor edges from the pictures' lines (RGBSeamMap), with their weights.
     static func find(planes: [RGBCaptureFile.Plane], theta locked: Double?, outline: [SIMD2<Double>],
-                     reach: Double = 1.2) -> Result {
+                     seams: [(SIMD2<Double>, SIMD2<Double>, Double)] = [], reach: Double = 1.2) -> Result {
         let surf = RGBCoach.wallSurfaces(planes.filter { $0.width >= 0.4 || $0.kind == "door" || $0.kind == "window" })
+            + seams
         guard !surf.isEmpty, let theta = locked ?? direction(surf) else { return Result(theta: locked) }
         let c = cos(theta), s = sin(theta)
         let toRoom = simd_double2x2(rows: [SIMD2(c, s), SIMD2(-s, c)])  // world to room frame

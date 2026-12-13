@@ -163,7 +163,7 @@ struct LocalRGBScanPrototypeView: View {
 
 /// White lines on the room's edges as the iPhone finds them, the way the LiDAR scan draws them: along the floor and
 /// the ceiling of every wall ARKit has found, and down each corner where two of them meet. Walls of the outline that
-/// ARKit hasn't found yet are faint, and the wall to look at next is orange.
+/// ARKit hasn't found yet are faint.
 private struct LiveEdgesView: UIViewRepresentable {
     let session: ARSession
     let coach: RGBCoachState
@@ -222,15 +222,12 @@ private struct LiveEdgesView: UIViewRepresentable {
         for k in live.corners {
             c.root.addChildNode(Self.line(pt(k, floor), pt(k, top), .white))
         }
-        // The outline's other walls (faint), and the one to look at next (orange).
+        // The outline's other walls, faint. (An orange wall to look at next confused Eli: the hint says where to
+        // look instead.)
         let liveSegs = live.walls.map { ($0.a, $0.b, 1.0) }
-        for w in coach.walls {
-            let isTarget = coach.weakest.map { simd_distance((w.a + w.b) / 2, $0) < 0.05 } ?? false
-            let covered = RGBCoach.surfaceCover((w.a, w.b), liveSegs) > 0.5
-            guard isTarget || !covered else { continue }
-            let color: UIColor = isTarget ? .systemOrange : faint
-            c.root.addChildNode(Self.line(pt(w.a, floor), pt(w.b, floor), color))
-            c.root.addChildNode(Self.line(pt(w.a, top), pt(w.b, top), color))
+        for w in coach.walls where RGBCoach.surfaceCover((w.a, w.b), liveSegs) <= 0.5 {
+            c.root.addChildNode(Self.line(pt(w.a, floor), pt(w.b, floor), faint))
+            c.root.addChildNode(Self.line(pt(w.a, top), pt(w.b, top), faint))
         }
     }
 
@@ -238,7 +235,7 @@ private struct LiveEdgesView: UIViewRepresentable {
         let f2 = { (v: SIMD2<Double>) in String(format: "%.2f,%.2f", v.x, v.y) }
         let walls = coach.walls.map { f2($0.a) + f2($0.b) }.joined(separator: ";")
         let lw = live.walls.map { f2($0.a) + f2($0.b) }.joined(separator: ";") + "/" + live.corners.map(f2).joined(separator: ";")
-        let target = coach.weakest.map(f2) ?? "-"
+        let target = "-"
         let surf = surfaces.map { String(format: "%.1f,%.1f,%.1f,%.1f,%.2f", $0.transformColumnMajor[12],
                                          $0.transformColumnMajor[14], $0.width, $0.height,
                                          $0.transformColumnMajor[13]) }.joined(separator: ";")
@@ -771,6 +768,10 @@ final class LocalRGBScanCapture {
     private var lastTimestamp: TimeInterval?
     private var coaching = false
     private var coachMemory = RGBCoachMemory()
+    /// The walls' floor edges from the lines in the camera pictures (RGBSeams.swift).
+    private var seamMap = RGBSeamMap()
+    private var seamBusy = false
+    private var seamWalls: [(SIMD2<Double>, SIMD2<Double>, Double)] = []
     private(set) var isScanning = false
     private(set) var sessionLive = false
     private(set) var processing: String?
@@ -830,6 +831,9 @@ final class LocalRGBScanCapture {
         lastSurfaceUpdate = 0
         liveWalls = RGBLiveWalls.Result()
         liveFloor = nil
+        seamMap = RGBSeamMap()
+        seamBusy = false
+        seamWalls = []
         cameraXY = nil
         headingXY = nil
         frames.removeAll(keepingCapacity: true)
@@ -859,10 +863,11 @@ final class LocalRGBScanCapture {
             lastSurfaceUpdate = frame.timestamp
             let planes = currentPlanes()
             liveSurfaces = planes.filter { $0.kind == "table" || $0.kind == "seat" }
-            liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline)
+            liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
             liveFloor = planes.filter { $0.horizontal && $0.kind == "floor" }
                 .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
         }
+        lookForSeams(frame)
         let newest = nextFrameId - 1
         if let cloud = frame.rawFeaturePoints {
             for point in cloud.points {
@@ -926,6 +931,41 @@ final class LocalRGBScanCapture {
                               planes: currentPlanes())
     }
 
+    /// The lines in this camera picture, laid on the floor (one picture at a time, off the main thread).
+    private func lookForSeams(_ frame: ARFrame) {
+        guard !seamBusy, let floorZ = coach.floorZ ?? liveFloor else { return }
+        let buf = frame.capturedImage
+        CVPixelBufferLockBaseAddress(buf, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buf, .readOnly) }
+        guard CVPixelBufferGetPlaneCount(buf) >= 1, let base = CVPixelBufferGetBaseAddressOfPlane(buf, 0) else { return }
+        let W = CVPixelBufferGetWidthOfPlane(buf, 0), H = CVPixelBufferGetHeightOfPlane(buf, 0)
+        let row = CVPixelBufferGetBytesPerRowOfPlane(buf, 0)
+        let step = max(1, W / 480)
+        let w = W / step, h = H / step
+        let src = base.assumingMemoryBound(to: UInt8.self)
+        // The brightness plane, 4 x 4 blocks averaged (about 480 x 360).
+        var grey = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<h {
+            for x in 0..<w {
+                var sum = 0
+                for dy in 0..<step { let r = src + (y * step + dy) * row + x * step; for dx in 0..<step { sum += Int(r[dx]) } }
+                grey[y * w + x] = UInt8(sum / (step * step))
+            }
+        }
+        let k = frame.camera.intrinsics
+        let fit = RGBConvert.fitFrame(cameraToWorld: Self.columns(frame.camera.transform),
+                                      intrinsics: [k.columns.0.x, k.columns.0.y, k.columns.0.z, k.columns.1.x, k.columns.1.y,
+                                                   k.columns.1.z, k.columns.2.x, k.columns.2.y, k.columns.2.z],
+                                      width: W, height: H)
+        seamBusy = true
+        Task {
+            let segs = await Task.detached(priority: .utility) { RGBLines.detect(grey, w: w, h: h) }.value
+            guard self.isScanning else { return }
+            self.seamMap.add(segs, frame: fit, imageW: w, imageH: h, floorZ: floorZ)
+            self.seamBusy = false
+        }
+    }
+
     /// ARKit's flat surfaces right now.
     private func currentPlanes() -> [RGBCaptureFile.Plane] {
         (session.currentFrame?.anchors ?? []).compactMap { $0 as? ARPlaneAnchor }.map { a in
@@ -960,13 +1000,22 @@ final class LocalRGBScanCapture {
         let cam = cameraXY.map { SIMD3($0.x, $0.y, 0) }
         let fwd = headingXY.map { SIMD3($0.x, $0.y, 0) }
         let start = coachMemory
-        let (state, after) = await Task.detached(priority: .userInitiated) { () -> (RGBCoachState, RGBCoachMemory) in
+        let seams = seamMap
+        let fallbackTheta = liveWalls.theta, fallbackFloor = liveFloor
+        let (state, after, edges) = await Task.detached(priority: .userInitiated) {
+            () -> (RGBCoachState, RGBCoachMemory, [(SIMD2<Double>, SIMD2<Double>, Double)]) in
             var memory = start
-            let st = RGBCoach.evaluate(points: RGBConvert.fitPoints(snap), frames: RGBConvert.fitFrames(snap),
+            let P = RGBConvert.fitPoints(snap)
+            let st = RGBCoach.evaluate(points: P, frames: RGBConvert.fitFrames(snap),
                                        camera: cam, forward: fwd, planes: snap.planes ?? [], memory: &memory)
-            return (st, memory)
+            var edges: [(SIMD2<Double>, SIMD2<Double>, Double)] = []
+            if let theta = st.theta ?? fallbackTheta, let floor = st.floorZ ?? fallbackFloor {
+                edges = seams.walls(theta: theta, points: P, floorZ: floor)
+            }
+            return (st, memory, edges)
         }.value
         guard isScanning else { return }
+        seamWalls = edges
         coachMemory = after
         coach = state
     }
