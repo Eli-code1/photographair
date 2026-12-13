@@ -687,10 +687,15 @@ enum RGBProcess {
         // Combined, shown first: the walls from the points (all 7 walls on Eli's 2026-12-12 scan, against 5 or 6
         // for the depth models), with the height and the furniture from Depth Anything 3 (ceiling 2 to 4 cm off,
         // furniture 5 of 10 against 1 or 2 from the points).
-        if pointsOnly.ok, let da3 = methods.first(where: { $0.name == RGBDepthKind.depthAnything3.rawValue }) {
-            methods.insert(.init(name: "Combined", fit: pointsOnly, heightFromDepth: da3.heightFromDepth ?? pointsOnly.height,
+        // Each borrowed part is checked on its own: Depth Anything 3 needs at least 10 pictures it could scale to
+        // the points (the fit's own minimum) before its height or furniture count, and a height outside 1.8 to
+        // 5 m keeps the points' one. With neither, there's no Combined and Points only is the default.
+        if pointsOnly.ok, let da3 = methods.first(where: { $0.name == RGBDepthKind.depthAnything3.rawValue }),
+           da3.picturesScaled >= 10 {
+            let h = da3.heightFromDepth.flatMap { (1.8...5.0).contains($0) ? $0 : nil }
+            methods.insert(.init(name: "Combined", fit: pointsOnly, heightFromDepth: h ?? pointsOnly.height,
                                  seconds: methods[0].seconds + da3.seconds, picturesScaled: da3.picturesScaled,
-                                 furniture: da3.furniture, openings: methods[0].openings), at: 0)
+                                 furniture: da3.furniture ?? methods[0].furniture, openings: methods[0].openings), at: 0)
         }
         return RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count,
                              scanSeconds: capture.scanSeconds)

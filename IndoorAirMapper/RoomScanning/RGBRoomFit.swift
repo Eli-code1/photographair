@@ -790,7 +790,7 @@ enum RGBRoomFit {
             if n <= 4 { break }
             let L = (0..<n).map { abs(P[($0 + 1) % n].x - P[$0].x) + abs(P[($0 + 1) % n].y - P[$0].y) }
             let i = L.indices.min { L[$0] < L[$1] }!
-            if L[i] >= minLen { break }
+            if L[i] >= minLen - 1e-6 { break }  // a wall exactly at the cutoff stays (grid sums carry rounding)
             let a = (i - 1 + n) % n, b = (i + 1) % n
             let la = L[a], lb = L[b]
             let constX = abs(P[a].x - P[i].x) < 1e-6

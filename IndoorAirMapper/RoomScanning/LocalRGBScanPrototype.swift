@@ -1080,6 +1080,14 @@ final class LocalRGBScanCapture {
             notice = "That scan was too short to measure. Walk around more of the room next time."
             return
         }
+        // The walls need 10 pictures with points and 150 points on walls (RGBRoomFit's own minimums), so a shorter
+        // walk is saved as it is for testing but not fitted.
+        guard frames.count >= 10, pointCount >= 150 else {
+            _ = save(snapshot())
+            stopCamera()
+            notice = "That scan was too short to measure. Walk around more of the room next time."
+            return
+        }
         // The camera keeps running so the found walls can be shown in the room afterwards.
         let snap = snapshot()
         let dir = save(snap)

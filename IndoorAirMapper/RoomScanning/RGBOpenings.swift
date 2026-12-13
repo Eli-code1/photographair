@@ -17,6 +17,8 @@ enum RGBOpenings {
         var score: Float
         var origin: SIMD3<Double>
         var mid: SIMD3<Double>, left: SIMD3<Double>, right: SIMD3<Double>, top: SIMD3<Double>, bottom: SIMD3<Double>
+        /// Box sides at the picture's edge (left, right, top, bottom of the upright picture): the opening may go on past them.
+        var cut: [Bool] = [false, false, false, false]
     }
 
     static let modelName = "DoorWindowOWL"
@@ -97,7 +99,8 @@ enum RGBOpenings {
             let mx = (x0 + x1) / 2, my = (y0 + y1) / 2
             out.append(Sighting(frame: index, kind: kinds[best], score: s, origin: f.position,
                                 mid: ray(mx, my), left: ray(x0, my), right: ray(x1, my), top: ray(mx, y0),
-                                bottom: ray(mx, y1)))
+                                bottom: ray(mx, y1),
+                                cut: [x0 <= 2, x1 >= Double(up.w - 3), y0 <= 2, y1 >= Double(up.h - 3)]))
         }
         return out
     }
@@ -108,7 +111,11 @@ enum RGBOpenings {
         let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
         let walls = (fit.walls ?? []).filter { $0.length >= 0.3 }.map { (SIMD2($0.a[0], $0.a[1]), SIMD2($0.b[0], $0.b[1])) }
         guard !walls.isEmpty else { return [] }
-        struct Placed { var wall: Int; var kind: String; var s0, s1, bottom, top: Double; var frame: Int; var score: Float }
+        struct Placed {
+            var wall: Int; var kind: String; var s0, s1, bottom, top: Double; var frame: Int; var score: Float
+            var origin: SIMD3<Double>; var look: SIMD3<Double>
+            var cut: [Bool]  // s0, s1, bottom, top measured at the picture's edge
+        }
         var placed: [Placed] = []
         for sg in sightings {
             let o2 = R * SIMD2(sg.origin.x, sg.origin.y)
@@ -139,12 +146,15 @@ enum RGBOpenings {
             guard let l = hit(sg.left), let r = hit(sg.right), let tp = hit(sg.top), let bt = hit(sg.bottom) else { continue }
             let s0 = min(l.0, r.0), s1 = max(l.0, r.0)
             let top = max(tp.1, bt.1), bottom = min(tp.1, bt.1)
+            let leftFirst = l.0 <= r.0, topHigher = tp.1 >= bt.1
+            let cut = [leftFirst ? sg.cut[0] : sg.cut[1], leftFirst ? sg.cut[1] : sg.cut[0],
+                       topHigher ? sg.cut[3] : sg.cut[2], topHigher ? sg.cut[2] : sg.cut[3]]
             let width = s1 - s0, height = top - bottom
             guard (0.4...3.0).contains(width), (0.3...3.0).contains(height) else { continue }
             if sg.kind == "door" && (height < 1.5 || bottom > 0.4) { continue }  // a door reaches the floor
             if sg.kind == "window" && bottom < 0.2 { continue }
             placed.append(Placed(wall: wi, kind: sg.kind, s0: s0, s1: s1, bottom: bottom, top: top,
-                                 frame: sg.frame, score: sg.score))
+                                 frame: sg.frame, score: sg.score, origin: sg.origin, look: sg.mid, cut: cut))
         }
         var groups: [[Placed]] = []
         for p in placed.sorted(by: { $0.score > $1.score }) {
@@ -152,20 +162,30 @@ enum RGBOpenings {
                 g[0].wall == p.wall && g[0].kind == p.kind &&
                     min(g[0].s1, p.s1) - max(g[0].s0, p.s0) > 0.4 * min(g[0].s1 - g[0].s0, p.s1 - p.s0)
             }) {
-                groups[g].append(p)
+                // One vote a viewpoint: a second box from the same picture, or from a picture taken from the same
+                // place looking the same way (within 10 cm and 10 degrees), adds nothing (the best scored one stays).
+                let repeat_ = groups[g].contains { q in
+                    q.frame == p.frame || (simd_distance(q.origin, p.origin) < 0.1 && simd_dot(q.look, p.look) > cos(10 * Double.pi / 180))
+                }
+                if !repeat_ { groups[g].append(p) }
             } else {
                 groups.append([p])
             }
         }
         func median(_ v: [Double]) -> Double { let s = v.sorted(); return s[s.count / 2] }
         return groups.compactMap { g in
-            guard Set(g.map(\.frame)).count >= 2 else { return nil }
+            guard g.count >= 2 else { return nil }  // two separate viewpoints
             let (a, b) = walls[g[0].wall]
             let e = simd_normalize(b - a)
-            let s0 = median(g.map(\.s0)), s1 = median(g.map(\.s1))
+            // each edge from the views that saw it whole, when any did
+            func edge(_ k: Int, _ v: KeyPath<Placed, Double>) -> Double {
+                let whole = g.filter { !$0.cut[k] }
+                return median((whole.isEmpty ? g : whole).map { $0[keyPath: v] })
+            }
+            let s0 = edge(0, \.s0), s1 = edge(1, \.s1)
             let pa = a + e * s0, pb = a + e * s1
             return RGBFurniture.Opening(kind: g[0].kind, a: [pa.x, pa.y], b: [pb.x, pb.y],
-                                        bottom: median(g.map(\.bottom)) + floor, top: median(g.map(\.top)) + floor)
+                                        bottom: edge(2, \.bottom) + floor, top: edge(3, \.top) + floor)
         }
     }
 

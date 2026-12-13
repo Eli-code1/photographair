@@ -221,11 +221,17 @@ enum RGBFurniture {
         var used = Set<Int>()
         for var p in planes {
             for (k, v) in voxels.enumerated() where overlap(p, v) > 0.3 * min(area(p), area(v)) {
+                // A far bigger piece is something else: the surface keeps its own size and top. That piece stays
+                // itself when it's furniture-sized (a tall cabinet the table stands against, 4 m2 at most); a
+                // bigger blob (the sparse points join half a room into one) is dropped, as before.
+                // One of about the surface's size (a desk with its screen) joins it.
+                guard area(v) <= 2.5 * area(p) else {
+                    if area(v) > 4 { used.insert(k) }
+                    continue
+                }
                 used.insert(k)
                 p.top = max(p.top, v.top)
-                if area(v) <= 2.5 * area(p) {
-                    p.x0 = min(p.x0, v.x0); p.x1 = max(p.x1, v.x1); p.y0 = min(p.y0, v.y0); p.y1 = max(p.y1, v.y1)
-                }
+                p.x0 = min(p.x0, v.x0); p.x1 = max(p.x1, v.x1); p.y0 = min(p.y0, v.y0); p.y1 = max(p.y1, v.y1)
             }
             // Two surfaces of one piece (a sofa's two seats): join them.
             if let k = out.firstIndex(where: { overlap($0, p) > 0.3 * min(area($0), area(p)) }) {
