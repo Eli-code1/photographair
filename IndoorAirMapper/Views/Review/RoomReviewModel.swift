@@ -281,6 +281,32 @@ enum ReviewAirflowStatus: Equatable {
         isCameraFramed = false
     }
 
+    /// Task 151: a pinch zooms toward the spot between the fingers (`ReviewCameraNavigation`), and the view's center
+    /// stays near the room. `point` is in view points.
+    func zoom(scale: Float, at point: CGPoint, in size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return zoom(scale: scale) }
+        stopCameraAnimation()
+        let normalized = SIMD2<Float>(Float(point.x / size.width) * 2 - 1, 1 - Float(point.y / size.height) * 2)
+        let markers = annotations.samplers.map(\.transform.position) + annotations.hvac.map(drawnVentPoint)
+        let focus = ReviewCameraNavigation.focusPoint(normalized: normalized, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection, geometry: geometry, markers: markers, viewportHeightPoints: Float(size.height))
+        camera = keptNearRoom(ReviewCameraNavigation.zoomed(camera, scale: scale, about: focus))
+        viewMode = ReviewViewModeRule.change(from: viewMode, action: .zoom).mode
+        isCameraFramed = false
+    }
+
+    /// Task 151: a two-finger drag of `delta` points moves the room as far as the fingers, on any screen.
+    func pan(byPoints delta: CGPoint) {
+        let meters = ReviewCameraNavigation.metersPerPoint(camera: camera, viewportHeightPoints: Float(viewportSize.height), verticalFOVRadians: Self.verticalFOVRadians)
+        guard meters > 0 else { return }
+        pan(deltaRight: -Float(delta.x) * meters, deltaUp: Float(delta.y) * meters)
+        camera = keptNearRoom(camera)
+    }
+
+    private func keptNearRoom(_ camera: OrbitCamera) -> OrbitCamera {
+        let bounds = ReviewSceneBounds.bounds(geometry: geometry, annotations: annotations)
+        return ReviewCameraNavigation.keptNearRoom(camera, boundsMin: bounds?.min, boundsMax: bounds?.max)
+    }
+
     /// Task 45: "Top" draws without perspective once the camera looks (nearly) straight down, so
     /// the switch from "3D" animates with perspective and ends as a plan.
     static let orthographicMinimumElevationRadians: Float = 80 * .pi / 180

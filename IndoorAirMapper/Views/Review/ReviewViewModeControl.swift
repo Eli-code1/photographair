@@ -1,6 +1,36 @@
 import SwiftUI
 import IndoorAirMapperCore
 
+/// Task 151: Reset, "3D" and "Top" in one bar over the room, every part the same height and shape. Reset sat in its
+/// own bordered button beside the other two and looked out of place (the owner's iPhone picture).
+struct ReviewCameraBar: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button {
+                model.resetCamera()
+            } label: {
+                Label("Reset", systemImage: "arrow.counterclockwise")
+                    .font(.subheadline)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .accessibilityIdentifier("review.resetButton")
+            Divider()
+                .frame(height: 18)
+                .padding(.horizontal, 2)
+            ReviewViewModeControl(model: model)
+        }
+        .padding(3)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .fixedSize()
+    }
+}
+
 /// One two-part control, "3D" and "Top", that always shows which view is active. Tapping the
 /// active part does nothing; the other part switches with a short camera move.
 struct ReviewViewModeControl: View {
@@ -12,8 +42,6 @@ struct ReviewViewModeControl: View {
                 part(mode)
             }
         }
-        .padding(3)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.viewMode")
     }

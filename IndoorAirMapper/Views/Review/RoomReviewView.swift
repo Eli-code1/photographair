@@ -227,13 +227,7 @@ private struct ReviewSceneOverlay: View {
                     .accessibilityIdentifier("review.airflowFailureNote")
             }
             Spacer()
-            HStack(spacing: 10) {
-                Button("Reset", systemImage: "arrow.counterclockwise") { model.resetCamera() }
-                    .accessibilityIdentifier("review.resetButton")
-                ReviewViewModeControl(model: model)
-            }
-            .buttonStyle(.bordered)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            ReviewCameraBar(model: model)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -245,7 +245,10 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(legend.waitUntilExists(timeout: 5), "legend: still there")
         XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "legend: opens: \(legend.label)")
         fold.tap()
-        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "legend: folds again: \(legend.label)")
+        // Task 151: on an iPhone the folded legend showed a moment after the tap; read at once, the label was still
+        // the open one (the screen recording ended folded).
+        let foldedAgain = XCTNSPredicateExpectation(predicate: NSPredicate(format: "NOT (label CONTAINS %@)", ReviewUITests.airStreamLine), object: legend)
+        XCTAssertEqual(XCTWaiter().wait(for: [foldedAgain], timeout: 5), .completed, "legend: folds again: \(legend.label)")
         // Leave the review and come back in the same launch: still folded.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         openReview(in: app)
@@ -383,6 +386,29 @@ final class ReviewUITests: XCTestCase {
         settle()
         XCTAssertTrue(isSelected("review.view.3d", in: app), "orbit in Top: 3D chosen")
         XCTAssertFalse(isSelected("review.view.top", in: app), "orbit in Top: not Top")
+    }
+
+    /// Task 151 (the owner on an iPhone 13 mini): a pinch over the Apollo at the back of the demo room zooms toward
+    /// it, so it comes closer and stays under the fingers. Until then every pinch zoomed toward the middle of the
+    /// room, which on a small screen ended on the table top.
+    func testAPinchOverASamplerZoomsTowardIt() {
+        let app = openDemoReview()
+        let apollo = element("review.marker.AE-105", in: app)
+        XCTAssertTrue(apollo.waitUntilExists(timeout: 10))
+        let start = camera(in: app)
+        let startPoint = CGPoint(x: apollo.frame.midX, y: apollo.frame.midY)
+        capture("t151-before-pinch", of: app)
+
+        apollo.pinch(withScale: 2.5, velocity: 1)
+        settle()
+        let end = camera(in: app)
+        XCTAssertLessThan(end["dist"] ?? .infinity, (start["dist"] ?? 0) * 0.6, "the pinch came closer")
+        let moved = abs((end["tx"] ?? 0) - (start["tx"] ?? 0)) + abs((end["tz"] ?? 0) - (start["tz"] ?? 0))
+        XCTAssertGreaterThan(moved, 0.5, "the view moved toward the Apollo, not the room's middle")
+        XCTAssertTrue(apollo.exists, "the Apollo is still in view")
+        let endPoint = CGPoint(x: apollo.frame.midX, y: apollo.frame.midY)
+        XCTAssertLessThan(hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y), 60, "the Apollo stayed under the fingers")
+        capture("t151-after-pinch", of: app)
     }
 
     // MARK: Tabs, markers, inspector

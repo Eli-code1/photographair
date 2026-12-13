@@ -11,6 +11,9 @@ struct CameraGestureHost: UIViewRepresentable {
     let onOrbit: @MainActor (CGPoint) -> Void
     let onPan: @MainActor (CGPoint) -> Void
     let onPinch: @MainActor (CGFloat) -> Void
+    /// Task 151: when set, a pinch comes here instead of `onPinch`, with the point between the fingers, so the view
+    /// can zoom toward it.
+    var onPinchAt: (@MainActor (CGFloat, CGPoint, CGSize) -> Void)?
     let onTap: @MainActor (CGPoint, CGSize) -> Void
     /// Task 45: asked when one finger starts to move, with the point where it went down. True makes
     /// the move a drag of the ghost instead of an orbit. Nil: every one-finger move orbits.
@@ -39,6 +42,7 @@ struct CameraGestureHost: UIViewRepresentable {
         view.onOrbit = onOrbit
         view.onPan = onPan
         view.onPinch = onPinch
+        view.onPinchAt = onPinchAt
         view.onTap = onTap
         view.shouldBeginDrag = shouldBeginDrag
         view.onDrag = onDrag
@@ -78,6 +82,7 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     var onOrbit: (@MainActor (CGPoint) -> Void)?
     var onPan: (@MainActor (CGPoint) -> Void)?
     var onPinch: (@MainActor (CGFloat) -> Void)?
+    var onPinchAt: (@MainActor (CGFloat, CGPoint, CGSize) -> Void)?
     var onTap: (@MainActor (CGPoint, CGSize) -> Void)?
     var shouldBeginDrag: (@MainActor (CGPoint, CGSize) -> Bool)?
     var onDrag: (@MainActor (CGPoint, CGSize) -> Void)?
@@ -186,7 +191,11 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
         guard recognizer.state == .began || recognizer.state == .changed else { return }
         if recognizer.state == .began { startTwoFingerGestureIfFirst(recognizer) }
         pinchScaleSinceStart *= recognizer.scale
-        onPinch?(recognizer.scale)
+        if let onPinchAt {
+            onPinchAt(recognizer.scale, recognizer.location(in: self), bounds.size)
+        } else {
+            onPinch?(recognizer.scale)
+        }
         recognizer.scale = 1
     }
 
