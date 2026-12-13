@@ -281,25 +281,50 @@ enum ReviewAirflowStatus: Equatable {
         isCameraFramed = false
     }
 
-    /// Task 151: a pinch zooms toward the spot between the fingers (`ReviewCameraNavigation`), and the view's center
-    /// stays near the room. `point` is in view points.
-    func zoom(scale: Float, at point: CGPoint, in size: CGSize) {
-        guard size.width > 0, size.height > 0 else { return zoom(scale: scale) }
-        stopCameraAnimation()
+    /// Task 151: the spot two fingers took hold of, kept until they lift, so it stays under them through a pinch and a
+    /// drag together (worked out again at every step, a pinch that drifted jumped from a sampler to the wall behind it).
+    private var grabbedPoint: SIMD3<Float>?
+    /// The whole-room view of the current mode, worked out once when the fingers touch down: pinching out heads back
+    /// to it.
+    private var pinchHome: OrbitCamera?
+
+    func beginTwoFingerGesture(at point: CGPoint, in size: CGSize) {
+        grabbedPoint = spot(at: point, in: size)
+        pinchHome = framedCamera(viewMode)
+    }
+
+    func endTwoFingerGesture() {
+        grabbedPoint = nil
+        pinchHome = nil
+    }
+
+    /// What is under a view point (`ReviewCameraNavigation.focusPoint`): a sampler or vent near it, else the room.
+    private func spot(at point: CGPoint, in size: CGSize) -> SIMD3<Float>? {
+        guard size.width > 0, size.height > 0 else { return nil }
         let normalized = SIMD2<Float>(Float(point.x / size.width) * 2 - 1, 1 - Float(point.y / size.height) * 2)
         let markers = annotations.samplers.map(\.transform.position) + annotations.hvac.map(drawnVentPoint)
-        let focus = ReviewCameraNavigation.focusPoint(normalized: normalized, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection, geometry: geometry, markers: markers, viewportHeightPoints: Float(size.height))
-        camera = keptNearRoom(ReviewCameraNavigation.zoomed(camera, scale: scale, about: focus))
+        return ReviewCameraNavigation.focusPoint(normalized: normalized, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection, geometry: geometry, markers: markers, viewportHeightPoints: Float(size.height))
+    }
+
+    /// Task 151: a pinch zooms toward the spot the fingers took hold of (`ReviewCameraNavigation`), and the view's
+    /// center stays near the room. `point` is in view points.
+    func zoom(scale: Float, at point: CGPoint, in size: CGSize) {
+        guard let focus = grabbedPoint ?? spot(at: point, in: size) else { return zoom(scale: scale) }
+        stopCameraAnimation()
+        let home = pinchHome ?? framedCamera(viewMode)
+        camera = keptNearRoom(ReviewCameraNavigation.zoomed(camera, scale: scale, about: focus, home: home))
         viewMode = ReviewViewModeRule.change(from: viewMode, action: .zoom).mode
         isCameraFramed = false
     }
 
-    /// Task 151: a two-finger drag of `delta` points moves the room as far as the fingers, on any screen.
+    /// Task 151: a two-finger drag of `delta` points keeps the spot the fingers took hold of under them, on any screen.
     func pan(byPoints delta: CGPoint) {
-        let meters = ReviewCameraNavigation.metersPerPoint(camera: camera, viewportHeightPoints: Float(viewportSize.height), verticalFOVRadians: Self.verticalFOVRadians)
-        guard meters > 0 else { return }
-        pan(deltaRight: -Float(delta.x) * meters, deltaUp: Float(delta.y) * meters)
-        camera = keptNearRoom(camera)
+        stopCameraAnimation()
+        let moved = ReviewCameraNavigation.panned(camera, byPoints: SIMD2<Float>(Float(delta.x), Float(delta.y)), grabbing: grabbedPoint ?? camera.target, viewportHeightPoints: Float(viewportSize.height), verticalFOVRadians: Self.verticalFOVRadians, projection: projection)
+        guard moved != camera else { return }
+        camera = keptNearRoom(moved)
+        viewMode = ReviewViewModeRule.change(from: viewMode, action: .pan).mode
+        isCameraFramed = false
     }
 
     private func keptNearRoom(_ camera: OrbitCamera) -> OrbitCamera {

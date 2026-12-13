@@ -28,7 +28,7 @@ struct ReviewSceneView: View {
                     onOrbit: { delta in
                         model.orbit(deltaAzimuth: -Float(delta.x) * Self.orbitSensitivity, deltaElevation: Float(delta.y) * Self.orbitSensitivity)
                     },
-                    // Task 151: the room follows two fingers exactly, and a pinch zooms toward them.
+                    // Task 151: the spot under two fingers stays under them: a pinch zooms toward it and a drag moves it with them.
                     onPan: { delta in model.pan(byPoints: delta) },
                     onPinch: { scale in
                         guard scale > 0 else { return }
@@ -38,6 +38,8 @@ struct ReviewSceneView: View {
                         guard scale > 0 else { return }
                         model.zoom(scale: Float(1 / scale), at: point, in: size)
                     },
+                    onTwoFingerBegin: { point, size in model.beginTwoFingerGesture(at: point, in: size) },
+                    onTwoFingerEnd: { model.endTwoFingerGesture() },
                     onTap: { point, size in handleTap(at: point, in: size) },
                     shouldBeginDrag: { point, size in model.beginGhostDrag(at: point, in: size) },
                     onDrag: { point, size in model.dragGhost(to: point, in: size) },

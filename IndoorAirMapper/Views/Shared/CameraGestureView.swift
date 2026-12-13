@@ -14,6 +14,10 @@ struct CameraGestureHost: UIViewRepresentable {
     /// Task 151: when set, a pinch comes here instead of `onPinch`, with the point between the fingers, so the view
     /// can zoom toward it.
     var onPinchAt: (@MainActor (CGFloat, CGPoint, CGSize) -> Void)?
+    /// Task 151: two fingers took hold (the point between them, when the first of the pan, pinch and turn begins) and
+    /// let go (when the last of them ends), so the spot under them can stay under them through the whole gesture.
+    var onTwoFingerBegin: (@MainActor (CGPoint, CGSize) -> Void)?
+    var onTwoFingerEnd: (@MainActor () -> Void)?
     let onTap: @MainActor (CGPoint, CGSize) -> Void
     /// Task 45: asked when one finger starts to move, with the point where it went down. True makes
     /// the move a drag of the ghost instead of an orbit. Nil: every one-finger move orbits.
@@ -43,6 +47,8 @@ struct CameraGestureHost: UIViewRepresentable {
         view.onPan = onPan
         view.onPinch = onPinch
         view.onPinchAt = onPinchAt
+        view.onTwoFingerBegin = onTwoFingerBegin
+        view.onTwoFingerEnd = onTwoFingerEnd
         view.onTap = onTap
         view.shouldBeginDrag = shouldBeginDrag
         view.onDrag = onDrag
@@ -83,6 +89,8 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     var onPan: (@MainActor (CGPoint) -> Void)?
     var onPinch: (@MainActor (CGFloat) -> Void)?
     var onPinchAt: (@MainActor (CGFloat, CGPoint, CGSize) -> Void)?
+    var onTwoFingerBegin: (@MainActor (CGPoint, CGSize) -> Void)?
+    var onTwoFingerEnd: (@MainActor () -> Void)?
     var onTap: (@MainActor (CGPoint, CGSize) -> Void)?
     var shouldBeginDrag: (@MainActor (CGPoint, CGSize) -> Bool)?
     var onDrag: (@MainActor (CGPoint, CGSize) -> Void)?
@@ -178,7 +186,7 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleTwoFingerPan(_ recognizer: UIPanGestureRecognizer) {
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        guard recognizer.state == .began || recognizer.state == .changed else { return endTwoFingerGestureIfLast(recognizer) }
         if recognizer.state == .began { startTwoFingerGestureIfFirst(recognizer) }
         let translation = recognizer.translation(in: self)
         recognizer.setTranslation(.zero, in: self)
@@ -188,7 +196,7 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        guard recognizer.state == .began || recognizer.state == .changed else { return endTwoFingerGestureIfLast(recognizer) }
         if recognizer.state == .began { startTwoFingerGestureIfFirst(recognizer) }
         pinchScaleSinceStart *= recognizer.scale
         if let onPinchAt {
@@ -215,6 +223,7 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
             }
             wantsTurn = false
             twoFingerTurn = SamplerTwoFingerTurn()
+            endTwoFingerGestureIfLast(recognizer)
         default:
             break
         }
@@ -234,6 +243,15 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
         guard !others.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
         pinchScaleSinceStart = 1
         panSinceStart = .zero
+        onTwoFingerBegin?(recognizer.location(in: self), bounds.size)
+    }
+
+    /// Task 151: the fingers let go once none of the two-finger recognizers is still running.
+    private func endTwoFingerGestureIfLast(_ recognizer: UIGestureRecognizer) {
+        guard recognizer.state == .ended || recognizer.state == .cancelled || recognizer.state == .failed else { return }
+        let others = ([twoFingerRecognizer, pinchRecognizer, turnRecognizer] as [UIGestureRecognizer]).filter { $0 !== recognizer }
+        guard !others.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
+        onTwoFingerEnd?()
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {

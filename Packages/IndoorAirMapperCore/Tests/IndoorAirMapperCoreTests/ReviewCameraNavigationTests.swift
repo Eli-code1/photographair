@@ -71,14 +71,11 @@ final class ReviewCameraNavigationTests: XCTestCase {
     }
 
     func testATwoFingerDragMovesTheRoomAsFarAsTheFingers() {
-        let height: Float = 313
-        let meters = ReviewCameraNavigation.metersPerPoint(camera: camera, viewportHeightPoints: height, verticalFOVRadians: fov)
-        var moved = camera
-        // Fingers 100 points to the right: the target moves left, so what was at the target is 100 points right.
-        moved.pan(deltaRight: -100 * meters, deltaUp: 0)
+        // Fingers 100 points to the right: what was at the view's center is 100 points right.
+        let moved = ReviewCameraNavigation.panned(camera, byPoints: SIMD2<Float>(100, 0), grabbing: camera.target, viewportHeightPoints: 313, verticalFOVRadians: fov, projection: .perspective)
         let before = project(camera.target, camera)
         let after = project(camera.target, moved)
-        let pointsMoved = ((after?.x ?? 0) - (before?.x ?? 0)) / 2 * height * aspect
+        let pointsMoved = ((after?.x ?? 0) - (before?.x ?? 0)) / 2 * 313 * aspect
         XCTAssertEqual(pointsMoved, 100, accuracy: 0.5)
     }
 
@@ -112,5 +109,108 @@ final class ReviewCameraNavigationTests: XCTestCase {
         XCTAssertEqual(again.distance, closer.distance, accuracy: 1e-4, "already a meter away: no closer")
         let out = ReviewCameraNavigation.zoomed(closer, scale: 2, about: focus)
         XCTAssertGreaterThan(out.distance, closer.distance, "zooming out still works")
+    }
+
+    // MARK: The spot under the fingers stays under them (task 151, "make sure the interaction still feels natural")
+
+    private let height: Float = 313
+
+    /// Normalized screen travel for a finger move in points (x right, y down, as UIKit gives it).
+    private func normalized(_ points: SIMD2<Float>) -> SIMD2<Float> {
+        SIMD2<Float>(points.x * 2 / (height * aspect), -points.y * 2 / height)
+    }
+
+    func testADragKeepsANearSamplerUnderTheFingersNotJustTheRoomsMiddle() throws {
+        // A sampler much closer to the camera than the view's center: dragged at the center's depth it ran ahead of
+        // the fingers.
+        let sampler = SIMD3<Float>(4, 1.2, 4)
+        let before = try XCTUnwrap(project(sampler, camera))
+        let moved = ReviewCameraNavigation.panned(camera, byPoints: SIMD2<Float>(40, -25), grabbing: sampler, viewportHeightPoints: height, verticalFOVRadians: fov, projection: .perspective)
+        let after = try XCTUnwrap(project(sampler, moved))
+        let expected = before + normalized(SIMD2<Float>(40, -25))
+        XCTAssertEqual(after.x, expected.x, accuracy: 1e-3)
+        XCTAssertEqual(after.y, expected.y, accuracy: 1e-3)
+        XCTAssertEqual(moved.distance, camera.distance)
+        XCTAssertEqual(moved.azimuthRadians, camera.azimuthRadians)
+    }
+
+    func testAPinchAndADragTogetherKeepTheGrabbedSpotUnderTheFingers() throws {
+        let fingers = SIMD2<Float>(-0.3, -0.4)
+        let spot = ReviewCameraNavigation.focusPoint(normalized: fingers, camera: camera, viewportAspect: aspect, verticalFOVRadians: fov, projection: .perspective, geometry: try floorOnly())
+        var view = camera
+        var fingersNow = fingers
+        // Ten small steps of a pinch that also drifts, as real fingers do.
+        for _ in 0..<10 {
+            view = ReviewCameraNavigation.zoomed(view, scale: 0.93, about: spot)
+            view = ReviewCameraNavigation.panned(view, byPoints: SIMD2<Float>(6, 4), grabbing: spot, viewportHeightPoints: height, verticalFOVRadians: fov, projection: .perspective)
+            fingersNow += normalized(SIMD2<Float>(6, 4))
+        }
+        let onScreen = try XCTUnwrap(project(spot, view))
+        XCTAssertEqual(onScreen.x, fingersNow.x, accuracy: 2e-3)
+        XCTAssertEqual(onScreen.y, fingersNow.y, accuracy: 2e-3)
+        XCTAssertLessThan(view.distance, camera.distance * 0.55)
+    }
+
+    func testADragInTheTopViewMovesThePlanAsFarAsTheFingers() throws {
+        let top = OrbitCamera(target: SIMD3<Float>(0, 0, 0), distance: 10, azimuthRadians: 0, elevationRadians: 89 * .pi / 180)
+        let corner = SIMD3<Float>(-4, 0, 3)
+        let before = try XCTUnwrap(project(corner, top, .orthographic))
+        let moved = ReviewCameraNavigation.panned(top, byPoints: SIMD2<Float>(-30, 50), grabbing: SIMD3<Float>(1, 2.5, 1), viewportHeightPoints: height, verticalFOVRadians: fov, projection: .orthographic)
+        let after = try XCTUnwrap(project(corner, moved, .orthographic))
+        let expected = before + normalized(SIMD2<Float>(-30, 50))
+        XCTAssertEqual(after.x, expected.x, accuracy: 1e-3)
+        XCTAssertEqual(after.y, expected.y, accuracy: 1e-3)
+    }
+
+    func testADragGrabbingAPointBehindTheCameraStillMovesSensibly() {
+        let behind = camera.position + simd_normalize(camera.position - camera.target) * 2
+        let moved = ReviewCameraNavigation.panned(camera, byPoints: SIMD2<Float>(100, 0), grabbing: behind, viewportHeightPoints: height, verticalFOVRadians: fov, projection: .perspective)
+        let plain = ReviewCameraNavigation.panned(camera, byPoints: SIMD2<Float>(100, 0), grabbing: camera.target, viewportHeightPoints: height, verticalFOVRadians: fov, projection: .perspective)
+        XCTAssertEqual(moved.target.x, plain.target.x, accuracy: 1e-4, "a point the camera can't see moves the room at its middle's depth")
+        XCTAssertEqual(ReviewCameraNavigation.panned(camera, byPoints: SIMD2<Float>(100, 0), grabbing: camera.target, viewportHeightPoints: 0, verticalFOVRadians: fov, projection: .perspective), camera)
+    }
+
+    // MARK: Pinching out brings the room back (task 151: out about the fingers, the room ended small at one edge)
+
+    func testPinchingOutBringsTheWholeRoomBackToTheMiddle() {
+        let home = camera
+        let corner = SIMD3<Float>(-3.5, 0, -2.5)
+        var view = ReviewCameraNavigation.zoomed(camera, scale: 0.3, about: corner)
+        let closeOffset = simd_distance(view.target, home.target)
+        XCTAssertGreaterThan(closeOffset, 1)
+        var halfway: Float?
+        for _ in 0..<20 {
+            view = ReviewCameraNavigation.zoomed(view, scale: 1.1, about: corner, home: home)
+            if halfway == nil, view.distance > (home.distance + 3.6) / 2 { halfway = simd_distance(view.target, home.target) }
+        }
+        XCTAssertGreaterThanOrEqual(view.distance, home.distance)
+        XCTAssertEqual(simd_distance(view.target, home.target), 0, accuracy: 1e-3, "the whole room is in the middle again")
+        let middle = try? XCTUnwrap(halfway)
+        XCTAssertLessThan(middle ?? .infinity, closeOffset)
+        XCTAssertGreaterThan(middle ?? 0, 0.1, "the room comes back gradually, not at once")
+    }
+
+    func testASmallPinchOutUpCloseStillFeelsLikeTheFingers() throws {
+        let corner = SIMD3<Float>(-3.5, 0, -2.5)
+        let close = ReviewCameraNavigation.zoomed(camera, scale: 0.3, about: corner)
+        let before = try XCTUnwrap(project(corner, close))
+        let out = ReviewCameraNavigation.zoomed(close, scale: 1.05, about: corner, home: camera)
+        let after = try XCTUnwrap(project(corner, out))
+        let points = simd_length((after - before) / 2 * SIMD2<Float>(height * aspect, height))
+        XCTAssertLessThan(points, 12, "the spot under the fingers barely moves on a small pinch out")
+    }
+
+    func testPastTheWholeRoomAPinchOutKeepsTheViewsMiddle() {
+        var far = camera
+        far.distance = 15
+        far.target = camera.target + SIMD3<Float>(2, 0, 0)
+        let out = ReviewCameraNavigation.zoomed(far, scale: 1.2, about: SIMD3<Float>(-3, 0, 2), home: camera)
+        XCTAssertEqual(out.target, far.target, "no jump toward the middle once the whole room fits")
+        XCTAssertEqual(out.distance, 18, accuracy: 1e-4)
+    }
+
+    func testPinchingInIgnoresTheWayHome() {
+        let corner = SIMD3<Float>(-3.5, 0, -2.5)
+        XCTAssertEqual(ReviewCameraNavigation.zoomed(camera, scale: 0.5, about: corner, home: camera), ReviewCameraNavigation.zoomed(camera, scale: 0.5, about: corner))
     }
 }
