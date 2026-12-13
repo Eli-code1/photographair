@@ -80,6 +80,8 @@ struct RGBCoachState: Sendable {
     var hint: String = "Walk slowly around the room and point the iPhone at each wall."
     var area: Double?
     var weakest: SIMD2<Double>?  // the middle of the wall to look at next
+    var floorZ: Double?  // fit world heights for drawing the edges in the room
+    var ceilingZ: Double?
 }
 
 /// What the coach remembers between looks, so the plan on screen holds still.
@@ -91,6 +93,8 @@ struct RGBCoachMemory: Sendable {
     var areas: [Double] = []  // the outline's area at each look (about 3 seconds apart)
     var thetas: [Double] = []  // the room's direction from the first looks; locked after three
     var pending: [SIMD2<Double>] = []  // a different outline seen once, shown if the next look agrees
+    var floorZ: Double?
+    var ceilingZ: Double?
 }
 
 /// Replaying Eli's fifth phone scan (2026-12-12) showed why the first coach jumped: every look refitted the room from
@@ -109,6 +113,8 @@ enum RGBCoach {
         var st = RGBCoachState()
         func finish() -> RGBCoachState {
             st.percent = m.percent
+            st.floorZ = m.floorZ
+            st.ceilingZ = m.ceilingZ
             return st
         }
         guard frames.count >= 12, P.count >= 300 else {
@@ -166,6 +172,11 @@ enum RGBCoach {
             }
         }
         let floorZ = full.floor ?? P.map(\.z).min() ?? 0
+        // Heights for the edges drawn in the room: held unless they move by 15 cm. ARKit rarely finds points on a
+        // plain ceiling, so without one the top edge sits 2.4 m up.
+        if m.floorZ.map({ abs($0 - floorZ) > 0.15 }) ?? true { m.floorZ = floorZ }
+        let top = full.ceiling.flatMap { $0 - floorZ > 1.9 && $0 - floorZ < 4 ? $0 : nil } ?? floorZ + 2.4
+        if m.ceilingZ.map({ abs($0 - top) > 0.15 }) ?? true { m.ceilingZ = top }
         let ccw = signedArea(m.shown) > 0
         let evidence = edges(m.shown).map { e -> Double in
             let on = wallEvidence(e, points: P, floor: floorZ)
@@ -340,6 +351,7 @@ struct RGBScanResult: Codable, Sendable {
         var heightFromDepth: Double?
         var seconds: Double
         var picturesScaled: Int
+        var furniture: [RGBFurniture.Box]?
     }
     var methods: [Method]
     var pointCount: Int
@@ -359,7 +371,8 @@ enum RGBProcess {
         let t0 = Date()
         let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames)
         methods.append(.init(name: "Points only", fit: pointsOnly, heightFromDepth: nil,
-                             seconds: Date().timeIntervalSince(t0), picturesScaled: 0))
+                             seconds: Date().timeIntervalSince(t0), picturesScaled: 0,
+                             furniture: pointSets(P, frames).map { RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) }))
         let pictures = capture.frames.map(\.jpeg)
         for kind in kinds where RGBDepth.available(kind) {
             let t1 = Date()
@@ -377,11 +390,24 @@ enum RGBProcess {
             let (fz, cz) = RGBRoomFit.floorAndCeiling(sets)
             var height: Double?
             if let fz, let cz { height = cz - fz }
+            var withHeight = fit
+            // The depth points' own floor, so furniture heights don't carry the gap between the two floors.
+            if let cz { withHeight.ceiling = cz }
+            if let fz { withHeight.floor = fz }
+            let furniture = RGBFurniture.find(sets: sets, fit: withHeight, dense: true)
             methods.append(.init(name: kind.rawValue, fit: fit, heightFromDepth: height,
-                                 seconds: Date().timeIntervalSince(t1), picturesScaled: sets.count))
+                                 seconds: Date().timeIntervalSince(t1), picturesScaled: sets.count,
+                                 furniture: furniture))
         }
         return RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count,
                              scanSeconds: capture.scanSeconds)
+    }
+
+    /// The iPhone's points, each with a picture that saw it, as the room fit groups them.
+    static func pointSets(_ P: [SIMD3<Double>], _ frames: [RGBRoomFit.Frame]) -> [RGBRoomFit.PointSet]? {
+        guard !P.isEmpty else { return nil }
+        let (N, good) = RGBRoomFit.normals(P)
+        return RGBRoomFit.buildSets(P, frames: frames, N: N, good: good)
     }
 }
 #endif

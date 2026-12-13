@@ -92,14 +92,12 @@ struct LocalRGBScanPrototypeView: View {
 
     private var scanning: some View {
         ZStack(alignment: .top) {
-            LocalRGBCameraPreview(session: capture.session)
+            LiveEdgesView(session: capture.session, coach: capture.coach)
                 .ignoresSafeArea()
-                .accessibilityLabel("Live camera")
+                .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
-                    MiniPlan(state: capture.coach, camera: capture.cameraXY, heading: capture.headingXY)
-                        .frame(width: 150, height: 150)
-                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                    Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(capture.coach.percent)%")
                             .font(.system(size: 34, weight: .semibold, design: .rounded))
@@ -114,7 +112,9 @@ struct LocalRGBScanPrototypeView: View {
                     }
                     .foregroundStyle(.white)
                     .padding(10)
+                    .frame(width: 200, alignment: .leading)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                    Spacer(minLength: 0)
                 }
                 Text(capture.trackingHint ?? capture.coach.hint)
                     .font(.headline)
@@ -152,54 +152,78 @@ struct LocalRGBScanPrototypeView: View {
     }
 }
 
-// MARK: - live floor plan
+// MARK: - the room's edges over the camera
 
-private struct MiniPlan: View {
-    let state: RGBCoachState
-    let camera: SIMD2<Double>?
-    let heading: SIMD2<Double>?
+/// White lines on the room's edges as the iPhone finds them (floor, ceiling and corners), the way the LiDAR scan
+/// draws them. Settled walls are solid white, walls still moving are faint, and the wall to look at next is orange.
+private struct LiveEdgesView: UIViewRepresentable {
+    let session: ARSession
+    let coach: RGBCoachState
 
-    var body: some View {
-        Canvas { ctx, size in
-            // Framed on the walls only, so the plan doesn't zoom as you walk; you stay at its edge if outside.
-            var pts: [SIMD2<Double>] = state.walls.flatMap { [$0.a, $0.b] }
-            if pts.isEmpty, let c = camera { pts.append(c) }
-            guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(),
-                  let minY = pts.map(\.y).min(), let maxY = pts.map(\.y).max() else {
-                ctx.draw(Text("Floor plan").font(.caption2).foregroundStyle(.white.opacity(0.7)),
-                         at: CGPoint(x: size.width / 2, y: size.height / 2))
-                return
-            }
-            let span = max(maxX - minX, maxY - minY, 2.0)
-            let s = (min(size.width, size.height) - 16) / span
-            let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
-            func p(_ v: SIMD2<Double>) -> CGPoint {
-                CGPoint(x: size.width / 2 + (v.x - cx) * s, y: size.height / 2 - (v.y - cy) * s)
-            }
-            for w in state.walls {
-                var path = Path()
-                path.move(to: p(w.a)); path.addLine(to: p(w.b))
-                ctx.stroke(path, with: .color(w.state == .settled ? .green : .orange), lineWidth: 3)
-            }
-            if let m = state.weakest {
-                let q = p(m)
-                ctx.fill(Path(ellipseIn: CGRect(x: q.x - 5, y: q.y - 5, width: 10, height: 10)), with: .color(.orange))
-            }
-            if let c = camera {
-                var q = p(c)
-                q.x = min(max(q.x, 6), size.width - 6)
-                q.y = min(max(q.y, 6), size.height - 6)
-                ctx.fill(Path(ellipseIn: CGRect(x: q.x - 5, y: q.y - 5, width: 10, height: 10)), with: .color(.white))
-                if let h = heading, simd_length(h) > 0.1 {
-                    let d = simd_normalize(h)
-                    var path = Path()
-                    path.move(to: q)
-                    path.addLine(to: CGPoint(x: q.x + d.x * 16, y: q.y - d.y * 16))
-                    ctx.stroke(path, with: .color(.white), lineWidth: 2)
-                }
+    final class Coordinator {
+        let root = SCNNode()
+        var drawn = ""
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> ARSCNView {
+        let view = ARSCNView(frame: .zero)
+        view.session = session
+        view.automaticallyUpdatesLighting = false
+        view.scene.rootNode.addChildNode(context.coordinator.root)
+        return view
+    }
+
+    func updateUIView(_ view: ARSCNView, context: Context) {
+        let c = context.coordinator
+        let key = signature
+        guard key != c.drawn else { return }
+        c.drawn = key
+        c.root.childNodes.forEach { $0.removeFromParentNode() }
+        guard let floor = coach.floorZ, let top = coach.ceilingZ, !coach.walls.isEmpty else { return }
+        for w in coach.walls {
+            let isTarget = coach.weakest.map { simd_distance((w.a + w.b) / 2, $0) < 0.05 } ?? false
+            let color: UIColor = isTarget ? .systemOrange
+                : w.state == .settled ? .white : UIColor.white.withAlphaComponent(0.45)
+            let a0 = RGBConvert.arkitPoint(SIMD3(w.a.x, w.a.y, floor)), b0 = RGBConvert.arkitPoint(SIMD3(w.b.x, w.b.y, floor))
+            let a1 = RGBConvert.arkitPoint(SIMD3(w.a.x, w.a.y, top)), b1 = RGBConvert.arkitPoint(SIMD3(w.b.x, w.b.y, top))
+            c.root.addChildNode(Self.line(a0, b0, color))
+            c.root.addChildNode(Self.line(a1, b1, color))
+            c.root.addChildNode(Self.line(a0, a1, w.state == .settled ? .white : UIColor.white.withAlphaComponent(0.45)))
+        }
+    }
+
+    private var signature: String {
+        let walls = coach.walls.map { String(format: "%.2f,%.2f,%.2f,%.2f,%d", $0.a.x, $0.a.y, $0.b.x, $0.b.y,
+                                             $0.state == .settled ? 1 : 0) }.joined(separator: ";")
+        let target = coach.weakest.map { String(format: "%.2f,%.2f", $0.x, $0.y) } ?? "-"
+        return walls + "|" + target + String(format: "|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0)
+    }
+
+    private static func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ color: UIColor) -> SCNNode {
+        let d = b - a
+        let L = simd_length(d)
+        let cyl = SCNCylinder(radius: 0.008, height: CGFloat(max(L, 0.001)))
+        let mat = SCNMaterial()
+        mat.diffuse.contents = color
+        mat.lightingModel = .constant
+        mat.readsFromDepthBuffer = false
+        cyl.materials = [mat]
+        let node = SCNNode(geometry: cyl)
+        node.simdPosition = (a + b) / 2
+        if L > 1e-4 {
+            let up = SIMD3<Float>(0, 1, 0), dir = d / L
+            let axis = simd_cross(up, dir)
+            let angle = acos(max(-1, min(1, simd_dot(up, dir))))
+            if simd_length(axis) > 1e-5 {
+                node.simdOrientation = simd_quatf(angle: angle, axis: simd_normalize(axis))
+            } else if dir.y < 0 {
+                node.simdOrientation = simd_quatf(angle: .pi, axis: SIMD3(1, 0, 0))
             }
         }
-        .accessibilityLabel("Floor plan so far")
+        node.renderingOrder = 10
+        return node
     }
 }
 
@@ -226,11 +250,20 @@ private struct ResultView: View {
             }
             Section {
                 if m.fit.ok {
-                    FloorPlan(fit: m.fit)
-                        .frame(height: 320)
+                    Room3DView(method: m)
+                        .frame(height: 360)
                         .listRowInsets(EdgeInsets())
                 } else {
                     Text("This method didn't find the room (\(m.fit.why ?? "unknown")).").foregroundStyle(.secondary)
+                }
+            } footer: {
+                if m.fit.ok { Text("Drag to turn the room, pinch to zoom.") }
+            }
+            if m.fit.ok {
+                Section("Floor Plan") {
+                    FloorPlan(fit: m.fit)
+                        .frame(height: 280)
+                        .listRowInsets(EdgeInsets())
                 }
             }
             Section("Measured") {
@@ -238,6 +271,7 @@ private struct ResultView: View {
                 LabeledContent("Ceiling height",
                                value: (m.heightFromDepth ?? m.fit.height).map { String(format: "%.2f m", $0) } ?? "Not found")
                 LabeledContent("Walls", value: "\(m.fit.walls?.filter { $0.length >= RGBRoomFit.minWall }.count ?? 0)")
+                LabeledContent("Furniture", value: "\(m.furniture?.count ?? 0) pieces")
                 LabeledContent("Walls seen well",
                                value: m.fit.seenShare.map { String(format: "%.0f%% of the outline", $0 * 100) } ?? "None")
             }
@@ -292,6 +326,132 @@ private struct FloorPlan: View {
             }
         }
         .accessibilityLabel("Floor plan")
+    }
+}
+
+// MARK: - the room in 3D
+
+/// The found room as the LiDAR scan shows it: walls standing from the floor to the ceiling, to turn and zoom.
+private struct Room3DView: View {
+    let method: RGBScanResult.Method
+
+    var body: some View {
+        let scene = Self.scene(method)
+        SceneView(scene: scene, pointOfView: scene.rootNode.childNode(withName: "camera", recursively: false),
+                  options: [.allowsCameraControl, .autoenablesDefaultLighting])
+            .id(method.name)
+            .accessibilityLabel("The room in 3D")
+    }
+
+    static func scene(_ m: RGBScanResult.Method) -> SCNScene {
+        let scene = SCNScene()
+        scene.background.contents = UIColor.secondarySystemBackground
+        let fit = m.fit
+        guard fit.ok, let walls = fit.walls, let rot = fit.rot else { return scene }
+        let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
+        let h = Float(m.heightFromDepth ?? fit.height ?? 2.4)
+        // SceneKit is y up: fit (x, y) on the floor becomes (x, 0, -y), as in ARKit.
+        let corners = walls.map { R.transpose * SIMD2($0.a[0], $0.a[1]) }
+        let centre = corners.reduce(SIMD2<Double>(0, 0), +) / Double(max(corners.count, 1))
+        func p(_ v: SIMD2<Double>, _ y: Float) -> SIMD3<Float> {
+            SIMD3(Float(v.x - centre.x), y, -Float(v.y - centre.y))
+        }
+        let root = SCNNode()
+        let wallMat = SCNMaterial()
+        wallMat.diffuse.contents = UIColor(white: 0.93, alpha: 1)
+        wallMat.lightingModel = .lambert
+        let thin = SCNMaterial()
+        thin.diffuse.contents = UIColor(white: 0.25, alpha: 1)
+        thin.lightingModel = .constant
+        for w in walls {
+            let a = R.transpose * SIMD2(w.a[0], w.a[1]), b = R.transpose * SIMD2(w.b[0], w.b[1])
+            let pa = p(a, 0), pb = p(b, 0)
+            let d = pb - pa
+            let len = simd_length(d)
+            guard len > 0.05 else { continue }
+            let box = SCNBox(width: CGFloat(len), height: CGFloat(h), length: 0.06, chamferRadius: 0)
+            let mat = wallMat.copy() as! SCNMaterial
+            if w.seen < 0.5 { mat.diffuse.contents = UIColor(red: 1, green: 0.85, blue: 0.7, alpha: 1) }
+            box.materials = [mat]
+            let node = SCNNode(geometry: box)
+            node.simdPosition = (pa + pb) / 2 + SIMD3(0, h / 2, 0)
+            node.simdEulerAngles = SIMD3(0, -atan2(d.z, d.x), 0)
+            root.addChildNode(node)
+            for y in [Float(0), h] { root.addChildNode(edge(p(a, y), p(b, y), thin)) }
+            root.addChildNode(edge(p(a, 0), p(a, h), thin))
+        }
+        // Furniture, as boxes standing on the floor (RoomPlan's look), each with its guessed name.
+        let boxMat = SCNMaterial()
+        boxMat.diffuse.contents = UIColor(red: 0.55, green: 0.7, blue: 0.85, alpha: 1)
+        boxMat.lightingModel = .lambert
+        let fz = fit.floor ?? 0
+        for b in m.furniture ?? [] {
+            let lo = SIMD2(b.x0, b.y0), hi = SIMD2(b.x1, b.y1)
+            let size = hi - lo
+            let bh = Float(max(b.top - fz, 0.1))
+            let box = SCNBox(width: CGFloat(size.x), height: CGFloat(bh), length: CGFloat(size.y), chamferRadius: 0.02)
+            box.materials = [boxMat]
+            let node = SCNNode(geometry: box)
+            // The box's sides follow the room's own frame, so turn it with the room.
+            let mid = R.transpose * ((lo + hi) / 2)
+            node.simdPosition = p(mid, bh / 2)
+            let ax = R.transpose * SIMD2<Double>(1, 0)
+            node.simdEulerAngles = SIMD3(0, Float(atan2(ax.y, ax.x)), 0)
+            root.addChildNode(node)
+            let text = SCNText(string: b.kind == "object" ? "Object" : b.kind.capitalized, extrusionDepth: 0)
+            text.font = .systemFont(ofSize: 0.14)
+            text.flatness = 0.01
+            let tm = SCNMaterial()
+            tm.diffuse.contents = UIColor.darkGray
+            tm.lightingModel = .constant
+            text.materials = [tm]
+            let label = SCNNode(geometry: text)
+            let (minB, maxB) = label.boundingBox
+            label.pivot = SCNMatrix4MakeTranslation((maxB.x - minB.x) / 2 + minB.x, 0, 0)
+            label.simdPosition = p(mid, bh + 0.08)
+            label.constraints = [SCNBillboardConstraint()]
+            root.addChildNode(label)
+        }
+        // The floor.
+        let path = UIBezierPath()
+        for (k, c) in corners.enumerated() {
+            let q = CGPoint(x: c.x - centre.x, y: c.y - centre.y)
+            if k == 0 { path.move(to: q) } else { path.addLine(to: q) }
+        }
+        path.close()
+        let floor = SCNShape(path: path, extrusionDepth: 0.02)
+        let fm = SCNMaterial()
+        fm.diffuse.contents = UIColor(white: 0.8, alpha: 1)
+        floor.materials = [fm]
+        let fn = SCNNode(geometry: floor)
+        fn.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)  // the shape's y becomes -z
+        root.addChildNode(fn)
+        scene.rootNode.addChildNode(root)
+        // A camera looking down at the room from a corner.
+        let span = Float(corners.map { simd_distance($0, centre) }.max() ?? 3)
+        let cam = SCNNode()
+        cam.name = "camera"
+        cam.camera = SCNCamera()
+        cam.camera?.zNear = 0.05
+        cam.simdPosition = SIMD3(span * 1.3, h + span * 1.2, span * 1.3)
+        cam.simdLook(at: SIMD3(0, h / 3, 0))
+        scene.rootNode.addChildNode(cam)
+        return scene
+    }
+
+    private static func edge(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ mat: SCNMaterial) -> SCNNode {
+        let d = b - a
+        let L = simd_length(d)
+        let cyl = SCNCylinder(radius: 0.012, height: CGFloat(max(L, 0.001)))
+        cyl.materials = [mat]
+        let n = SCNNode(geometry: cyl)
+        n.simdPosition = (a + b) / 2
+        let up = SIMD3<Float>(0, 1, 0), dir = L > 0 ? d / L : up
+        let axis = simd_cross(up, dir)
+        if simd_length(axis) > 1e-5 {
+            n.simdOrientation = simd_quatf(angle: acos(max(-1, min(1, simd_dot(up, dir)))), axis: simd_normalize(axis))
+        }
+        return n
     }
 }
 
@@ -358,20 +518,6 @@ private struct WallsARView: UIViewRepresentable {
             root.addChildNode(e)
         }
         view.scene.rootNode.addChildNode(root)
-        return view
-    }
-
-    func updateUIView(_ view: ARSCNView, context: Context) {}
-}
-
-/// ARKit can estimate camera poses and visual landmarks without requesting scene depth or a mesh.
-@MainActor
-private struct LocalRGBCameraPreview: UIViewRepresentable {
-    let session: ARSession
-
-    func makeUIView(context: Context) -> ARSCNView {
-        let view = ARSCNView(frame: .zero)
-        view.session = session
         return view
     }
 
