@@ -108,6 +108,7 @@ struct RGBCoachMemory: Sendable {
     var areas: [Double] = []  // the outline's area at each look (about 3 seconds apart)
     var thetas: [Double] = []  // the room's direction from the first looks; locked after three
     var pending: [SIMD2<Double>] = []  // a different outline seen once, shown if the next look agrees
+    var differing = 0  // looks in a row whose outline differed from the one on screen
     var floorZ: Double?
     var ceilingZ: Double?
 }
@@ -115,8 +116,8 @@ struct RGBCoachMemory: Sendable {
 /// Replaying Eli's fifth phone scan (2026-12-12) showed why the first coach jumped: every look refitted the room from
 /// scratch, so notches of 10 to 30 cm came and went, the wall count ran from 6 to 12, and since the even and odd
 /// halves of the walk rarely agreed no wall turned green and the percent followed how fast the area grew. Now:
-/// the room's direction is locked after three looks; the outline on screen drops jogs under 60 cm and changes only
-/// when two looks in a row move it by 15 cm or the area by 5 percent; a wall turns green after three looks in a row
+/// the room's direction is locked after three looks; the outline on screen drops jogs under 60 cm and changes when
+/// two looks in a row differ from it by 15 cm or 5 percent of the area; walls move onto ARKit's own wall surfaces; a wall turns green after three looks in a row
 /// put a wall within 15 cm of it and the iPhone has points on half of it with few past it; and the percent only
 /// goes up.
 enum RGBCoach {
@@ -124,7 +125,8 @@ enum RGBCoach {
     static let settleLooks = 3
 
     static func evaluate(points P: [SIMD3<Double>], frames: [RGBRoomFit.Frame], camera: SIMD3<Double>?,
-                         forward: SIMD3<Double>?, memory m: inout RGBCoachMemory) -> RGBCoachState {
+                         forward: SIMD3<Double>?, planes: [RGBCaptureFile.Plane] = [],
+                         memory m: inout RGBCoachMemory) -> RGBCoachState {
         var st = RGBCoachState()
         func finish() -> RGBCoachState {
             st.percent = m.percent
@@ -148,7 +150,8 @@ enum RGBCoach {
         if locked == nil, let t = full.theta { m.thetas.append(t) }
         let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
         let loopRot = walls.map { SIMD2($0.a[0], $0.a[1]) }
-        let simple = RGBRoomFit.simplifyLoop(loopRot, minLen: 0.6) ?? loopRot
+        var simple = RGBRoomFit.simplifyLoop(loopRot, minLen: 0.6) ?? loopRot
+        simple = snapToSurfaces(simple, surfaces: wallSurfaces(planes).map { (R * $0.0, R * $0.1, $0.2) })
         let new = simple.map { R.transpose * $0 }
         let newArea = polygonArea(new)
 
@@ -167,16 +170,21 @@ enum RGBCoach {
             }()
             if moved < lookAgain && areaChange < 0.05 {
                 m.pending = []
+                m.differing = 0
                 // Same room: keep the plan still and count one more look for each wall the new fit backs.
                 let backedNow = edges(m.shown).map { backed($0, by: edges(new)) }
                 m.agree = zip(m.agree, backedNow).map { $1 ? $0 + 1 : 0 }
-            } else if !pendingAgrees {
-                // A different outline once: wait for the next look before redrawing.
+            } else if !pendingAgrees && m.differing < 1 {
+                // A different outline once: wait for the next look before redrawing. (Waiting for two looks that
+                // agree froze the plan for 50 seconds while Eli walked into new parts of the frog room: a growing
+                // room differs at every look.)
                 m.pending = new
+                m.differing += 1
             } else {
                 // Two looks in a row saw the room differently: show the new outline, keeping the count of walls
                 // that were already there.
                 m.pending = []
+                m.differing = 0
                 let old = edges(m.shown)
                 m.agree = edges(new).map { e in
                     var best = 0
@@ -186,15 +194,20 @@ enum RGBCoach {
                 m.shown = new
             }
         }
-        let floorZ = full.floor ?? P.map(\.z).min() ?? 0
+        // ARKit's own floor, when it has found one, is steadier than the floor from the points.
+        let arkitFloor = planes.filter { $0.horizontal && $0.kind == "floor" }
+            .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+        let floorZ = arkitFloor ?? full.floor ?? P.map(\.z).min() ?? 0
         // Heights for the edges drawn in the room: held unless they move by 15 cm. ARKit rarely finds points on a
         // plain ceiling, so without one the top edge sits 2.4 m up.
         if m.floorZ.map({ abs($0 - floorZ) > 0.15 }) ?? true { m.floorZ = floorZ }
         let top = full.ceiling.flatMap { $0 - floorZ > 1.9 && $0 - floorZ < 4 ? $0 : nil } ?? floorZ + 2.4
         if m.ceilingZ.map({ abs($0 - top) > 0.15 }) ?? true { m.ceilingZ = top }
         let ccw = signedArea(m.shown) > 0
+        let surfacesWorld = wallSurfaces(planes)
         let evidence = edges(m.shown).map { e -> Double in
-            let on = wallEvidence(e, points: P, floor: floorZ)
+            // Points on the wall, or ARKit's own wall surfaces along it (blank walls give few points).
+            let on = max(wallEvidence(e, points: P, floor: floorZ), surfaceCover(e, surfacesWorld))
             // Points well past a wall say the room goes on there.
             let past = beyondShare(e, outwardLeft: !ccw, points: P, floor: floorZ)
             return past > 0.3 ? 0 : on
@@ -228,6 +241,52 @@ enum RGBCoach {
     }
 
     private static func mid(_ w: RGBCoachState.WallLine) -> SIMD2<Double> { (w.a + w.b) / 2 }
+
+    /// ARKit's upright surfaces 50 cm or wider (walls, doors, windows, unnamed), as fit world floor lines with width.
+    static func wallSurfaces(_ planes: [RGBCaptureFile.Plane]) -> [(SIMD2<Double>, SIMD2<Double>, Double)] {
+        planes.filter { !$0.horizontal && $0.width >= 0.5 && $0.kind != "seat" && $0.kind != "table" }.map { p in
+            let m = p.transformColumnMajor
+            let T = simd_float4x4(columns: (SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
+                                            SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15])))
+            let ends = [-p.width / 2, p.width / 2].map { dx -> SIMD2<Double> in
+                let w = T * SIMD4(p.centerX + dx, 0, p.centerZ, 1)
+                let f = RGBConvert.fitPoint(SIMD3(w.x, w.y, w.z))
+                return SIMD2(f.x, f.y)
+            }
+            return (ends[0], ends[1], Double(p.width))
+        }
+    }
+
+    /// Moves each wall of a square-cornered outline (the room's own frame) onto the ARKit surfaces that run the
+    /// same way within 10 degrees, lie within 30 cm and overlap it (their mean, weighted by width). ARKit tracks
+    /// these every frame, and on Eli's frog room scan its wider ones sat 2 to 15 cm from LiDAR's walls.
+    static func snapToSurfaces(_ poly: [SIMD2<Double>], surfaces: [(SIMD2<Double>, SIMD2<Double>, Double)]) -> [SIMD2<Double>] {
+        guard poly.count >= 4, !surfaces.isEmpty else { return poly }
+        var P = poly
+        let n = P.count
+        for k in 0..<n {
+            let a = poly[k], b = poly[(k + 1) % n]
+            let alongX = abs(a.y - b.y) < 1e-6, alongY = abs(a.x - b.x) < 1e-6
+            guard alongX || alongY else { continue }
+            var sum = 0.0, wsum = 0.0
+            for (c, d, w) in surfaces {
+                let dir = simd_normalize(d - c)
+                let par = alongX ? abs(dir.x) : abs(dir.y)
+                guard par > cos(10 * Double.pi / 180) else { continue }
+                let off = alongX ? (c.y + d.y) / 2 : (c.x + d.x) / 2
+                let here = alongX ? a.y : a.x
+                guard abs(off - here) < 0.3 else { continue }
+                let (lo, hi) = alongX ? (min(a.x, b.x), max(a.x, b.x)) : (min(a.y, b.y), max(a.y, b.y))
+                let (slo, shi) = alongX ? (min(c.x, d.x), max(c.x, d.x)) : (min(c.y, d.y), max(c.y, d.y))
+                guard min(hi, shi) - max(lo, slo) > 0.1 else { continue }
+                sum += off * w; wsum += w
+            }
+            guard wsum > 0 else { continue }
+            let v = sum / wsum
+            if alongX { P[k].y = v; P[(k + 1) % n].y = v } else { P[k].x = v; P[(k + 1) % n].x = v }
+        }
+        return P
+    }
 
     /// Long walls first, then the nearer one.
     private static func score(_ w: RGBCoachState.WallLine, _ c: SIMD3<Double>) -> Double {
@@ -292,6 +351,28 @@ enum RGBCoach {
         let ab = b - a, L2 = simd_length_squared(ab)
         let t = L2 > 0 ? max(0, min(1, simd_dot(p - a, ab) / L2)) : 0
         return simd_distance(p, a + t * ab)
+    }
+
+    /// Share of a wall's length (in 10 cm steps) that ARKit's upright surfaces cover, running the same way within
+    /// 10 degrees and 20 cm of it.
+    static func surfaceCover(_ e: (SIMD2<Double>, SIMD2<Double>), _ surfaces: [(SIMD2<Double>, SIMD2<Double>, Double)]) -> Double {
+        let (a, b) = e
+        let L = simd_distance(a, b)
+        guard L > 0.05, !surfaces.isEmpty else { return 0 }
+        let d = (b - a) / L, n = SIMD2(-d.y, d.x)
+        let steps = max(1, Int(L / 0.1))
+        var hit = [Bool](repeating: false, count: steps)
+        for (c, f, _) in surfaces {
+            let sd = simd_normalize(f - c)
+            guard abs(simd_dot(sd, d)) > cos(10 * Double.pi / 180),
+                  abs(simd_dot((c + f) / 2 - a, n)) < 0.2 else { continue }
+            let s0 = simd_dot(c - a, d), s1 = simd_dot(f - a, d)
+            for k in 0..<steps {
+                let t = (Double(k) + 0.5) * 0.1
+                if t >= min(s0, s1) && t <= max(s0, s1) { hit[k] = true }
+            }
+        }
+        return Double(hit.filter { $0 }.count) / Double(steps)
     }
 
     /// Share of a wall's length (in 10 cm steps) with at least three points 25 cm to 1.5 m outside it.
@@ -386,12 +467,24 @@ enum RGBProcess {
         progress("Finding walls from the points")
         let t0 = Date()
         let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames)
+        let pointsSeconds = Date().timeIntervalSince(t0)
+        let pictures = capture.frames.map(\.jpeg)
+        // Doors and windows from the pictures, once; each method places them on its own walls.
+        var seen: [RGBOpenings.Sighting] = []
+        if RGBOpenings.available {
+            let n = pictures.count
+            seen = (try? RGBOpenings.sightings(pictures: pictures, frames: frames,
+                                               progress: { progress("Doors and windows: picture \($0) of \(n)") })) ?? []
+        }
+        func openings(_ fit: RGBRoomFit.Result) -> [RGBFurniture.Opening] {
+            RGBOpenings.merged(arkit: RGBFurniture.openings(capture.planes ?? [], fit: fit),
+                               pictures: RGBOpenings.place(seen, fit: fit))
+        }
         methods.append(.init(name: "Points only", fit: pointsOnly, heightFromDepth: nil,
-                             seconds: Date().timeIntervalSince(t0), picturesScaled: 0,
+                             seconds: pointsSeconds, picturesScaled: 0,
                              furniture: furniture(capture, voxels: pointSets(P, frames).map {
                                  RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) } ?? [], fit: pointsOnly),
-                             openings: RGBFurniture.openings(capture.planes ?? [], fit: pointsOnly)))
-        let pictures = capture.frames.map(\.jpeg)
+                             openings: openings(pointsOnly)))
         for kind in kinds where RGBDepth.available(kind) {
             let t1 = Date()
             let n = pictures.count
@@ -404,7 +497,8 @@ enum RGBProcess {
                 guard let m, let s = RGBDepth.scaled(m, frame: frames[i], points: P, inverse: kind.isInverse) else { continue }
                 sets.append(RGBRoomFit.framePoints(depth: s.v, w: s.w, h: s.h, frame: frames[i]))
             }
-            let fit = RGBRoomFit.fitPoints(P, frames: frames, depthSets: sets)
+            // The room's direction from the points, shared, so furniture found in one outline fits the others.
+            let fit = RGBRoomFit.fitPoints(P, frames: frames, depthSets: sets, theta: pointsOnly.theta)
             let (fz, cz) = RGBRoomFit.floorAndCeiling(sets)
             var height: Double?
             if let fz, let cz { height = cz - fz }
@@ -416,7 +510,7 @@ enum RGBProcess {
                                   fit: withHeight)
             methods.append(.init(name: kind.rawValue, fit: fit, heightFromDepth: height,
                                  seconds: Date().timeIntervalSince(t1), picturesScaled: sets.count,
-                                 furniture: found, openings: RGBFurniture.openings(capture.planes ?? [], fit: fit)))
+                                 furniture: found, openings: openings(fit)))
         }
         return RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count,
                              scanSeconds: capture.scanSeconds)

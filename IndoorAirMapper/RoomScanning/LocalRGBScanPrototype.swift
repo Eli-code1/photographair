@@ -124,6 +124,12 @@ struct LocalRGBScanPrototypeView: View {
                     .padding(.vertical, 8)
                     .background(.black.opacity(0.55), in: Capsule())
                 Spacer()
+                MiniRoomModel(coach: capture.coach, blocks: capture.blocks, surfaces: capture.liveSurfaces,
+                              camera: capture.cameraXY, heading: capture.headingXY)
+                    .frame(width: 220, height: 160)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .accessibilityLabel("Small 3D model of what the iPhone has seen")
                 HStack(spacing: 16) {
                     Button("Cancel", role: .cancel) { capture.reset() }
                         .buttonStyle(.bordered)
@@ -145,7 +151,7 @@ struct LocalRGBScanPrototypeView: View {
         }
         .task {
             while capture.isScanning && !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(1.5))
                 await capture.coachTick()
             }
         }
@@ -248,6 +254,148 @@ private struct LiveEdgesView: UIViewRepresentable {
     }
 }
 
+// MARK: - the small 3D model while scanning
+
+/// What the iPhone has seen so far, as blocks, with the walls, ARKit's tables and seats, and you (the blue dot),
+/// seen from behind you and above, turning as you turn.
+private struct MiniRoomModel: UIViewRepresentable {
+    let coach: RGBCoachState
+    let blocks: [SIMD3<Float>]
+    let surfaces: [RGBCaptureFile.Plane]
+    let camera: SIMD2<Double>?
+    let heading: SIMD2<Double>?
+
+    final class Coordinator {
+        let content = SCNNode()
+        let me = SCNNode(geometry: SCNSphere(radius: 0.15))
+        let eye = SCNNode()
+        var drawn = ""
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> SCNView {
+        let v = SCNView(frame: .zero)
+        v.backgroundColor = .clear
+        v.antialiasingMode = .multisampling2X
+        v.isUserInteractionEnabled = false
+        let scene = SCNScene()
+        let c = context.coordinator
+        scene.rootNode.addChildNode(c.content)
+        let dot = SCNMaterial()
+        dot.diffuse.contents = UIColor.systemBlue
+        dot.lightingModel = .constant
+        c.me.geometry?.materials = [dot]
+        scene.rootNode.addChildNode(c.me)
+        c.eye.camera = SCNCamera()
+        c.eye.camera?.fieldOfView = 55
+        c.eye.camera?.zNear = 0.1
+        scene.rootNode.addChildNode(c.eye)
+        v.scene = scene
+        v.pointOfView = c.eye
+        return v
+    }
+
+    func updateUIView(_ v: SCNView, context: Context) {
+        let c = context.coordinator
+        let floorY = Float(coach.floorZ ?? 0)
+        let key = "\(blocks.count)|\(coach.walls.count)|\(coach.walls.first.map { "\($0.a)" } ?? "")|\(surfaces.count)|\(coach.percent)"
+        if key != c.drawn {
+            c.drawn = key
+            c.content.childNodes.forEach { $0.removeFromParentNode() }
+            if !blocks.isEmpty { c.content.addChildNode(SCNNode(geometry: Self.cubes(blocks, size: 0.09, floorY: floorY))) }
+            if let top = coach.ceilingZ, let f = coach.floorZ {
+                for w in coach.walls {
+                    let a = RGBConvert.arkitPoint(SIMD3(w.a.x, w.a.y, f)), b = RGBConvert.arkitPoint(SIMD3(w.b.x, w.b.y, f))
+                    let d = b - a
+                    let len = simd_length(d)
+                    guard len > 0.05 else { continue }
+                    let h = Float(top - f)
+                    let box = SCNBox(width: CGFloat(len), height: CGFloat(h), length: 0.02, chamferRadius: 0)
+                    let m = SCNMaterial()
+                    m.diffuse.contents = UIColor.white.withAlphaComponent(w.state == .settled ? 0.35 : 0.15)
+                    m.lightingModel = .constant
+                    m.isDoubleSided = true
+                    m.writesToDepthBuffer = false
+                    box.materials = [m]
+                    let n = SCNNode(geometry: box)
+                    n.simdPosition = (a + b) / 2 + SIMD3(0, h / 2, 0)
+                    n.simdEulerAngles = SIMD3(0, -atan2(d.z, d.x), 0)
+                    c.content.addChildNode(n)
+                }
+            }
+            for p in surfaces {
+                let m = p.transformColumnMajor
+                let top = m[13] - floorY
+                guard top > 0.1 else { continue }
+                let box = SCNBox(width: CGFloat(p.width), height: CGFloat(top), length: CGFloat(p.height), chamferRadius: 0.02)
+                let mat = SCNMaterial()
+                mat.diffuse.contents = UIColor.white
+                mat.lightingModel = .constant
+                box.materials = [mat]
+                let n = SCNNode(geometry: box)
+                let T = simd_float4x4(columns: (SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
+                                                SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15])))
+                let ctr = T * SIMD4(p.centerX, 0, p.centerZ, 1)
+                n.simdPosition = SIMD3(ctr.x, floorY + top / 2, ctr.z)
+                let xAxis = T.columns.0
+                n.simdEulerAngles = SIMD3(0, -atan2(xAxis.z, xAxis.x), 0)
+                c.content.addChildNode(n)
+            }
+        }
+        // You, and the view from behind and above, turning with you.
+        guard let cam = camera else { return }
+        let me = RGBConvert.arkitPoint(SIMD3(cam.x, cam.y, Double(floorY) + 1.2))
+        var fwd = SIMD3<Float>(0, 0, -1)
+        if let h = heading, simd_length(h) > 0.1 {
+            let f = RGBConvert.arkitPoint(SIMD3(h.x, h.y, 0))
+            fwd = simd_normalize(SIMD3(f.x, 0, f.z))
+        }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.4
+        c.me.simdPosition = me
+        c.eye.simdPosition = me - fwd * 3.2 + SIMD3(0, 3.0, 0)
+        c.eye.simdLook(at: me + fwd * 1.2 - SIMD3(0, 0.8, 0))
+        SCNTransaction.commit()
+    }
+
+    /// One mesh of blocks, shaded by face (tops light, sides darker) so the shape reads without lights.
+    static func cubes(_ centres: [SIMD3<Float>], size: Float, floorY: Float) -> SCNGeometry {
+        var verts: [SIMD3<Float>] = [], colors: [SIMD4<Float>] = [], idx: [Int32] = []
+        verts.reserveCapacity(centres.count * 24)
+        let h = size / 2
+        let faces: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>, Float)] = [
+            (SIMD3(0, 1, 0), SIMD3(1, 0, 0), SIMD3(0, 0, 1), 1.0), (SIMD3(0, -1, 0), SIMD3(1, 0, 0), SIMD3(0, 0, -1), 0.5),
+            (SIMD3(1, 0, 0), SIMD3(0, 0, -1), SIMD3(0, 1, 0), 0.8), (SIMD3(-1, 0, 0), SIMD3(0, 0, 1), SIMD3(0, 1, 0), 0.7),
+            (SIMD3(0, 0, 1), SIMD3(1, 0, 0), SIMD3(0, 1, 0), 0.75), (SIMD3(0, 0, -1), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), 0.65),
+        ]
+        for c in centres {
+            let up = min(1, max(0, (c.y - floorY) / 2.4))
+            let base = SIMD3<Float>(0.75 + 0.2 * up, 0.85, 0.95 - 0.25 * up)
+            for (n, u, v, shade) in faces {
+                let o = Int32(verts.count)
+                let ctr = c + n * h
+                verts += [ctr - u * h - v * h, ctr + u * h - v * h, ctr + u * h + v * h, ctr - u * h + v * h]
+                let col = SIMD4(base * shade, 1)
+                colors += [col, col, col, col]
+                idx += [o, o + 1, o + 2, o, o + 2, o + 3]
+            }
+        }
+        let vs = SCNGeometrySource(vertices: verts.map { SCNVector3($0) })
+        let cdata = colors.withUnsafeBufferPointer { Data(buffer: $0) }
+        let cs = SCNGeometrySource(data: cdata, semantic: .color, vectorCount: colors.count, usesFloatComponents: true,
+                                   componentsPerVector: 4, bytesPerComponent: 4, dataOffset: 0,
+                                   dataStride: MemoryLayout<SIMD4<Float>>.stride)
+        let el = SCNGeometryElement(indices: idx, primitiveType: .triangles)
+        let g = SCNGeometry(sources: [vs, cs], elements: [el])
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.isDoubleSided = true
+        g.materials = [m]
+        return g
+    }
+}
+
 // MARK: - result
 
 private struct ResultView: View {
@@ -293,9 +441,8 @@ private struct ResultView: View {
                                value: (m.heightFromDepth ?? m.fit.height).map { String(format: "%.2f m", $0) } ?? "Not found")
                 LabeledContent("Walls", value: "\(m.fit.walls?.filter { $0.length >= RGBRoomFit.minWall }.count ?? 0)")
                 LabeledContent("Furniture", value: "\(m.furniture?.count ?? 0) pieces")
-                if let o = m.openings, !o.isEmpty {
-                    LabeledContent("Doors and windows", value: "\(o.count)")
-                }
+                LabeledContent("Doors", value: "\(m.openings?.filter { $0.kind == "door" }.count ?? 0)")
+                LabeledContent("Windows", value: "\(m.openings?.filter { $0.kind == "window" }.count ?? 0)")
                 LabeledContent("Walls seen well",
                                value: m.fit.seenShare.map { String(format: "%.0f%% of the outline", $0 * 100) } ?? "None")
             }
@@ -436,7 +583,7 @@ private struct Room3DView: View {
             label.constraints = [SCNBillboardConstraint()]
             root.addChildNode(label)
         }
-        // Doors and windows ARKit found, on the walls.
+        // Doors and windows (ARKit's, and the ones found in the pictures), on the walls.
         for o in m.openings ?? [] {
             let a = R.transpose * SIMD2(o.a[0], o.a[1]), b = R.transpose * SIMD2(o.b[0], o.b[1])
             let pa = p(a, 0), pb = p(b, 0)
@@ -599,6 +746,8 @@ final class LocalRGBScanCapture {
     private(set) var cameraXY: SIMD2<Double>?
     private(set) var headingXY: SIMD2<Double>?
     private(set) var saved: [SavedScan] = []
+    /// What the iPhone has seen so far, as 10 cm blocks (ARKit world), for the small 3D model.
+    private(set) var blocks: [SIMD3<Float>] = []
     /// ARKit's tables and seats while scanning, drawn as boxes over the camera.
     private(set) var liveSurfaces: [RGBCaptureFile.Plane] = []
     private var lastSurfaceUpdate: TimeInterval = 0
@@ -641,6 +790,7 @@ final class LocalRGBScanCapture {
         coachMemory = RGBCoachMemory()
         liveSurfaces = []
         lastSurfaceUpdate = 0
+        blocks = []
         cameraXY = nil
         headingXY = nil
         frames.removeAll(keepingCapacity: true)
@@ -733,6 +883,18 @@ final class LocalRGBScanCapture {
                               planes: currentPlanes())
     }
 
+    /// 10 cm blocks with at least two of the iPhone's points, from just above the floor to 2.4 m (at most 5,000).
+    static func blocks(_ points: [SIMD3<Float>], floorY: Float?) -> [SIMD3<Float>] {
+        let size: Float = 0.1
+        let lo = (floorY ?? points.map(\.y).min() ?? 0) + 0.05
+        var count: [SIMD3<Int32>: Int] = [:]
+        for p in points where p.y > lo && p.y < lo + 2.4 {
+            count[SIMD3(Int32((p.x / size).rounded(.down)), Int32((p.y / size).rounded(.down)),
+                        Int32((p.z / size).rounded(.down))), default: 0] += 1
+        }
+        return count.filter { $0.value >= 2 }.keys.prefix(5000).map { SIMD3<Float>($0) * size + size / 2 }
+    }
+
     /// ARKit's flat surfaces right now.
     private func currentPlanes() -> [RGBCaptureFile.Plane] {
         (session.currentFrame?.anchors ?? []).compactMap { $0 as? ARPlaneAnchor }.map { a in
@@ -770,10 +932,11 @@ final class LocalRGBScanCapture {
         let (state, after) = await Task.detached(priority: .userInitiated) { () -> (RGBCoachState, RGBCoachMemory) in
             var memory = start
             let st = RGBCoach.evaluate(points: RGBConvert.fitPoints(snap), frames: RGBConvert.fitFrames(snap),
-                                       camera: cam, forward: fwd, memory: &memory)
+                                       camera: cam, forward: fwd, planes: snap.planes ?? [], memory: &memory)
             return (st, memory)
         }.value
         guard isScanning else { return }
+        blocks = Self.blocks(worldPoints.values.map { $0.0 }, floorY: after.floorZ.map { Float($0) })
         coachMemory = after
         coach = state
     }
