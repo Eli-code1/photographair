@@ -121,6 +121,10 @@ struct RGBCoachMemory: Sendable {
     var floorZ: Double?
     var ceilingZ: Double?
     var pieces: [RGBCoachState.Piece] = []  // the last look's furniture, shown once the next look agrees
+    var hint: String?  // the hint on screen and how many looks it has shown, so it doesn't flip every look
+    var hintLooks = 0
+    var seen = (points: 0, frames: 0)  // what the last counted look had, so standing still adds no looks
+    var ready = false  // the room looks complete now; clears when the room grows again
 }
 
 /// Replaying Eli's fifth phone scan (2026-12-12) showed why the first coach jumped: every look refitted the room from
@@ -232,24 +236,42 @@ enum RGBCoach {
         st.walls = lines(m.shown, m.agree, evidence)
         st.furniture = livePieces(P, frames: frames, planes: planes, fit: full, R: R, memory: &m)
         st.area = polygonArea(m.shown)
-        m.areas.append(st.area ?? 0)
+        // A look counts towards "the room has stopped growing" only when it brought new points or pictures:
+        // standing still, or a pause while the iPhone can't place itself, must not run the clock.
+        if P.count != m.seen.points || frames.count != m.seen.frames {
+            m.seen = (P.count, frames.count)
+            m.areas.append(st.area ?? 0)
+        }
         let total = st.walls.reduce(0) { $0 + $1.length }
         let settled = st.walls.filter { $0.state == .settled }.reduce(0) { $0 + $1.length }
         let share = total > 0 ? settled / total : 0
         // 10 percent for a first outline and up to 80 more as its walls settle; the last 10 once four fifths of
-        // the outline has settled and the area has held within 3 percent for 15 seconds. Never down, at most 10 a look.
+        // the outline has settled and the area has held within 3 percent for 15 seconds. At most 10 up a look; it drops back when the room grows again.
         var raw = Int((10 + 80 * share).rounded())
         // Looks come every 1.5 seconds: ten back is 15 seconds. A short jog that never settles doesn't hold the
         // room back once four fifths of the outline has.
-        func held(_ looks: Int, within: Double) -> Bool {
-            guard m.areas.count > looks, let then = m.areas.dropLast(looks).last, then > 0 else { return false }
-            return m.areas.suffix(looks + 1).allSatisfy { abs($0 - then) / then <= within }
+        // The room still grows when the area now (the middle of the last three counted looks) is more than `by`
+        // above the area `looks` looks ago (the middle of the five looks up to then). Only growth counts: the
+        // area wobbling both ways kept the old rule (held within 5 percent) at 70 for the last 90 seconds of Eli's
+        // 2026-12-12 scan. Middles, not the largest, so one odd outline can't hide growth after it.
+        func median(_ a: ArraySlice<Double>) -> Double {
+            let s = a.sorted()
+            return s.isEmpty ? 0 : s[s.count / 2]
         }
-        // While the room is still growing (the area moved more than 5 percent in the last 10 seconds) the percent
-        // stops at 70: on Eli's frog room scan it read 90 while only three quarters of the room was found.
-        if !held(7, within: 0.05) { raw = min(raw, 70) }
-        if share >= 0.8, held(10, within: 0.03) { raw = 100 }
-        m.percent = max(m.percent, min(raw, m.percent + 10))
+        func grew(_ looks: Int, by: Double) -> Bool {
+            guard m.areas.count >= looks + 5 else { return true }
+            let now = median(m.areas.suffix(3))
+            let before = median(m.areas.dropLast(looks).suffix(5))
+            return before <= 0 || now > before * (1 + by)
+        }
+        // While the room is still growing the percent stops at 70: on Eli's frog room scan it read 90 while only
+        // three quarters of the room was found. Done is a separate check made fresh each look, so walking into a
+        // missed alcove after a pause takes it away again.
+        let growing = grew(7, by: 0.05)
+        if growing { raw = min(raw, 70) }
+        m.ready = share >= 0.8 && !grew(10, by: 0.03)
+        m.percent = m.ready ? 100 : min(max(m.percent, min(raw, m.percent + 10)), 90)
+        if growing { m.percent = min(m.percent, 70) }
 
         // Next wall to look at: keep the same one until it settles.
         let open = st.walls.filter { $0.state == .shaky && $0.length >= 0.6 }
@@ -262,7 +284,14 @@ enum RGBCoach {
             m.target = nil
         }
         st.weakest = m.target
-        st.hint = hint(target: m.target, camera: camera, forward: forward, percent: m.percent)
+        // A hint stays at least three looks (4.5 seconds) unless the room is done: turning on the spot flipped
+        // it between left, right and around every look in Eli's recording.
+        let next = hint(target: m.target, camera: camera, forward: forward, percent: m.percent)
+        if m.hint == nil || m.hintLooks >= 3 || m.percent >= 95 || m.hint?.hasPrefix("The room looks complete") == true {
+            if next != m.hint { m.hint = next; m.hintLooks = 0 }
+        }
+        m.hintLooks += 1
+        st.hint = m.hint ?? next
         return finish()
     }
 
@@ -510,8 +539,12 @@ struct RGBScanResult: Codable, Sendable {
 enum RGBProcess {
     /// Points only, then each available depth model: its maps scaled to the points carve the free space (the
     /// walls still come from the points) and give the ceiling.
+    /// `partial` gets the result so far after each step, so the room shows in seconds (the walls from the points)
+    /// while the doors and the depth models follow: Eli's LiDAR scan shows its room after 5 seconds, the camera
+    /// test kept him on a spinner for minutes.
     static func run(_ capture: RGBCaptureFile, kinds: [RGBDepthKind],
-                    progress: @Sendable (String) -> Void) -> RGBScanResult {
+                    progress: @Sendable (String) -> Void,
+                    partial: @Sendable (RGBScanResult) -> Void = { _ in }) -> RGBScanResult {
         let frames = RGBConvert.fitFrames(capture)
         let P = RGBConvert.fitPoints(capture)
         var methods: [RGBScanResult.Method] = []
@@ -520,22 +553,31 @@ enum RGBProcess {
         let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames)
         let pointsSeconds = Date().timeIntervalSince(t0)
         let pictures = capture.frames.map(\.jpeg)
-        // Doors and windows from the pictures, once; each method places them on its own walls.
+        func now() -> RGBScanResult {
+            RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count, scanSeconds: capture.scanSeconds)
+        }
+        methods.append(.init(name: "Points only", fit: pointsOnly, heightFromDepth: nil,
+                             seconds: pointsSeconds, picturesScaled: 0,
+                             furniture: furniture(capture, voxels: pointSets(P, frames).map {
+                                 RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) } ?? [], fit: pointsOnly),
+                             openings: RGBFurniture.openings(capture.planes ?? [], fit: pointsOnly)))
+        partial(now())
+        // Doors and windows from the pictures, once, on at most 16 spread over the walk (the iPhone 13 mini takes
+        // about 4 seconds a picture); each method places them on its own walls.
         var seen: [RGBOpenings.Sighting] = []
-        if RGBOpenings.available {
-            let n = pictures.count
-            seen = (try? RGBOpenings.sightings(pictures: pictures, frames: frames,
+        if RGBOpenings.available, !pictures.isEmpty {
+            let pick = pictures.count <= 16 ? Array(pictures.indices)
+                : (0..<16).map { Int((Double($0) + 0.5) * Double(pictures.count) / 16) }
+            let n = pick.count
+            seen = (try? RGBOpenings.sightings(pictures: pick.map { pictures[$0] }, frames: pick.map { frames[$0] },
                                                progress: { progress("Doors and windows: picture \($0) of \(n)") })) ?? []
         }
         func openings(_ fit: RGBRoomFit.Result) -> [RGBFurniture.Opening] {
             RGBOpenings.merged(arkit: RGBFurniture.openings(capture.planes ?? [], fit: fit),
                                pictures: RGBOpenings.place(seen, fit: fit))
         }
-        methods.append(.init(name: "Points only", fit: pointsOnly, heightFromDepth: nil,
-                             seconds: pointsSeconds, picturesScaled: 0,
-                             furniture: furniture(capture, voxels: pointSets(P, frames).map {
-                                 RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) } ?? [], fit: pointsOnly),
-                             openings: openings(pointsOnly)))
+        methods[0].openings = openings(pointsOnly)
+        partial(now())
         for kind in kinds where RGBDepth.available(kind) {
             let t1 = Date()
             let n = pictures.count
@@ -562,6 +604,7 @@ enum RGBProcess {
             methods.append(.init(name: kind.rawValue, fit: fit, heightFromDepth: height,
                                  seconds: Date().timeIntervalSince(t1), picturesScaled: sets.count,
                                  furniture: found, openings: openings(fit)))
+            partial(now())
         }
         return RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count,
                              scanSeconds: capture.scanSeconds)

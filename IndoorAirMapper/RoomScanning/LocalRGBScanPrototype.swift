@@ -22,19 +22,20 @@ struct LocalRGBScanPrototypeView: View {
                                            description: Text("The camera scan needs a real iPhone or iPad."))
                 } else if capture.isScanning {
                     scanning
+                } else if let r = capture.result {
+                    ResultView(result: r, method: $method, canShowWalls: capture.sessionLive,
+                               showWalls: $showWalls, working: capture.processing,
+                               scanAgain: { capture.start() }, done: { capture.closeResult() })
                 } else if let p = capture.processing {
                     VStack(spacing: 12) {
                         ProgressView()
                         Text(p).font(.callout).monospacedDigit().multilineTextAlignment(.center)
-                        Text("Keep this screen open: finding the room takes a minute or two.")
+                        Text("Keep this screen open: the room shows in a few seconds.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
                     .padding()
-                } else if let r = capture.result {
-                    ResultView(result: r, method: $method, canShowWalls: capture.sessionLive,
-                               showWalls: $showWalls, scanAgain: { capture.start() }, done: { capture.closeResult() })
                 } else {
                     home
                 }
@@ -93,7 +94,7 @@ struct LocalRGBScanPrototypeView: View {
     private var scanning: some View {
         ZStack(alignment: .top) {
             LiveEdgesView(session: capture.session, coach: capture.coach, live: capture.liveWalls,
-                          floorY: capture.liveFloor, surfaces: capture.liveSurfaces)
+                          floorY: capture.liveFloor ?? capture.floorGuess, surfaces: capture.liveSurfaces)
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
@@ -125,7 +126,7 @@ struct LocalRGBScanPrototypeView: View {
                     .padding(.vertical, 8)
                     .background(.black.opacity(0.55), in: Capsule())
                 Spacer()
-                MiniRoomModel(coach: capture.coach, live: capture.liveWalls, floorY: capture.liveFloor,
+                MiniRoomModel(coach: capture.coach, live: capture.liveWalls, floorY: capture.liveFloor ?? capture.floorGuess,
                               surfaces: capture.liveSurfaces, camera: capture.cameraXY, heading: capture.headingXY)
                     .frame(width: 220, height: 160)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
@@ -163,7 +164,7 @@ struct LocalRGBScanPrototypeView: View {
 
 /// White lines on the room's edges as the iPhone finds them, the way the LiDAR scan draws them: along the floor and
 /// the ceiling of every wall ARKit has found, and down each corner where two of them meet. Walls of the outline that
-/// ARKit hasn't found yet are faint.
+/// are found from the pictures' floor edges too; guessed walls aren't drawn.
 private struct LiveEdgesView: UIViewRepresentable {
     let session: ARSession
     let coach: RGBCoachState
@@ -222,13 +223,8 @@ private struct LiveEdgesView: UIViewRepresentable {
         for k in live.corners {
             c.root.addChildNode(Self.line(pt(k, floor), pt(k, top), .white))
         }
-        // The outline's other walls, faint. (An orange wall to look at next confused Eli: the hint says where to
-        // look instead.)
-        let liveSegs = live.walls.map { ($0.a, $0.b, 1.0) }
-        for w in coach.walls where RGBCoach.surfaceCover((w.a, w.b), liveSegs) <= 0.5 {
-            c.root.addChildNode(Self.line(pt(w.a, floor), pt(w.b, floor), faint))
-            c.root.addChildNode(Self.line(pt(w.a, top), pt(w.b, top), faint))
-        }
+        // Only walls actually found are drawn over the camera: the outline's guessed walls cut lines through the
+        // middle of the room in Eli's recording (2026-12-12).
     }
 
     private var signature: String {
@@ -246,7 +242,7 @@ private struct LiveEdgesView: UIViewRepresentable {
     static func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ color: UIColor) -> SCNNode {
         let d = b - a
         let L = simd_length(d)
-        let cyl = SCNCylinder(radius: 0.008, height: CGFloat(max(L, 0.001)))
+        let cyl = SCNCylinder(radius: 0.0045, height: CGFloat(max(L, 0.001)))
         let mat = SCNMaterial()
         mat.diffuse.contents = color
         mat.lightingModel = .constant
@@ -271,8 +267,10 @@ private struct LiveEdgesView: UIViewRepresentable {
 
 // MARK: - the small 3D model while scanning
 
-/// The room as the iPhone has it so far, like the LiDAR scan's small model: walls, the floor, furniture as boxes,
-/// and you (the blue dot), seen from behind you and above, turning as you turn.
+/// The room as the iPhone has it so far, like the LiDAR scan's small model: the whole room seen from above at an
+/// angle and centred on the room (not on you), solid shaded walls, a floor, furniture as grey blocks, and you as a
+/// blue dot. It turns slowly to look the way you face. (The first version followed you from close behind, so in
+/// Eli's recording it showed a floating box and then a jumble of slabs cut off by the frame.)
 private struct MiniRoomModel: UIViewRepresentable {
     let coach: RGBCoachState
     let live: RGBLiveWalls.Result
@@ -283,9 +281,12 @@ private struct MiniRoomModel: UIViewRepresentable {
 
     final class Coordinator {
         let content = SCNNode()
-        let me = SCNNode(geometry: SCNSphere(radius: 0.15))
+        let me = SCNNode(geometry: SCNSphere(radius: 0.18))
         let eye = SCNNode()
         var drawn = ""
+        var centre = SIMD3<Float>(0, 0, 0)
+        var radius: Float = 3
+        var yaw: Float = 0
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -293,7 +294,7 @@ private struct MiniRoomModel: UIViewRepresentable {
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero)
         v.backgroundColor = .clear
-        v.antialiasingMode = .multisampling2X
+        v.antialiasingMode = .multisampling4X
         v.isUserInteractionEnabled = false
         let scene = SCNScene()
         let c = context.coordinator
@@ -304,48 +305,57 @@ private struct MiniRoomModel: UIViewRepresentable {
         c.me.geometry?.materials = [dot]
         scene.rootNode.addChildNode(c.me)
         c.eye.camera = SCNCamera()
-        c.eye.camera?.fieldOfView = 55
+        c.eye.camera?.fieldOfView = 40
         c.eye.camera?.zNear = 0.1
+        c.eye.camera?.zFar = 100
         scene.rootNode.addChildNode(c.eye)
+        // Soft light from above and one side, so walls and blocks read as solid.
+        let sun = SCNNode()
+        sun.light = SCNLight()
+        sun.light?.type = .directional
+        sun.light?.intensity = 800
+        sun.simdEulerAngles = SIMD3(-1.0, 0.6, 0)
+        scene.rootNode.addChildNode(sun)
+        let fill = SCNNode()
+        fill.light = SCNLight()
+        fill.light?.type = .ambient
+        fill.light?.intensity = 450
+        scene.rootNode.addChildNode(fill)
         v.scene = scene
         v.pointOfView = c.eye
         return v
     }
 
-    private static func material(_ color: UIColor) -> SCNMaterial {
+    private static func material(_ color: UIColor, lit: Bool = true) -> SCNMaterial {
         let m = SCNMaterial()
         m.diffuse.contents = color
-        m.lightingModel = .constant
+        m.lightingModel = lit ? .lambert : .constant
         m.isDoubleSided = true
         return m
     }
 
-    /// A wall panel from a to b (fit world), floor to top, shaded by which way it faces so corners read.
-    private func panel(_ a: SIMD2<Double>, _ b: SIMD2<Double>, floor: Double, top: Double, alpha: CGFloat) -> SCNNode? {
+    private func panel(_ a: SIMD2<Double>, _ b: SIMD2<Double>, floor: Double, top: Double, color: UIColor) -> SCNNode? {
         let pa = RGBConvert.arkitPoint(SIMD3(a.x, a.y, floor)), pb = RGBConvert.arkitPoint(SIMD3(b.x, b.y, floor))
         let d = pb - pa
         let len = simd_length(d)
         guard len > 0.05 else { return nil }
         let h = Float(top - floor)
-        let box = SCNBox(width: CGFloat(len), height: CGFloat(h), length: 0.04, chamferRadius: 0)
-        let ang = atan2(d.z, d.x)
-        let shade = 0.72 + 0.2 * abs(cos(CGFloat(ang)))
-        box.materials = [Self.material(UIColor(white: shade, alpha: alpha))]
+        let box = SCNBox(width: CGFloat(len + 0.08), height: CGFloat(h), length: 0.08, chamferRadius: 0)
+        box.materials = [Self.material(color)]
         let n = SCNNode(geometry: box)
         n.simdPosition = (pa + pb) / 2 + SIMD3(0, h / 2, 0)
-        n.simdEulerAngles = SIMD3(0, -ang, 0)
+        n.simdEulerAngles = SIMD3(0, -atan2(d.z, d.x), 0)
         return n
     }
 
-    /// A box on the floor from a footprint (fit world corners) to a height.
-    private func block(_ corners: [SIMD2<Double>], bottom: Double, top: Double, color: UIColor) -> SCNNode? {
+    private func block(_ corners: [SIMD2<Double>], bottom: Double, top: Double) -> SCNNode? {
         guard corners.count == 4 else { return nil }
         let p = corners.map { RGBConvert.arkitPoint(SIMD3($0.x, $0.y, bottom)) }
         let w = simd_distance(p[0], p[1]), l = simd_distance(p[1], p[2])
         let h = Float(max(0.05, top - bottom))
         guard w > 0.05, l > 0.05 else { return nil }
-        let box = SCNBox(width: CGFloat(w), height: CGFloat(h), length: CGFloat(l), chamferRadius: 0.02)
-        box.materials = [Self.material(color)]
+        let box = SCNBox(width: CGFloat(w), height: CGFloat(h), length: CGFloat(l), chamferRadius: 0.03)
+        box.materials = [Self.material(UIColor(white: 0.78, alpha: 1))]
         let n = SCNNode(geometry: box)
         n.simdPosition = (p[0] + p[2]) / 2 + SIMD3(0, h / 2, 0)
         let d = p[1] - p[0]
@@ -359,12 +369,14 @@ private struct MiniRoomModel: UIViewRepresentable {
         let top = coach.ceilingZ ?? floor + 2.4
         let key = String(format: "%.2f|%.2f|", floor, top)
             + live.walls.map { String(format: "%.2f,%.2f,%.2f,%.2f", $0.a.x, $0.a.y, $0.b.x, $0.b.y) }.joined(separator: ";")
-            + "|" + coach.walls.map { String(format: "%.2f,%.2f", $0.a.x, $0.a.y) }.joined(separator: ";")
+            + "|" + coach.outline.map { String(format: "%.2f,%.2f", $0.x, $0.y) }.joined(separator: ";")
             + "|" + coach.furniture.map { String(format: "%.1f,%.1f", $0.corners[0].x, $0.corners[0].y) }.joined(separator: ";")
             + "|\(surfaces.count)"
         if key != c.drawn {
             c.drawn = key
             c.content.childNodes.forEach { $0.removeFromParentNode() }
+            var pts: [SIMD2<Double>] = coach.outline + live.walls.flatMap { [$0.a, $0.b] }
+            if pts.isEmpty, let cam = camera { pts = [cam] }
             // The floor inside the outline.
             if coach.outline.count >= 3 {
                 let path = UIBezierPath()
@@ -374,25 +386,28 @@ private struct MiniRoomModel: UIViewRepresentable {
                     if k == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
                 }
                 path.close()
-                let shape = SCNShape(path: path, extrusionDepth: 0.01)
-                shape.materials = [Self.material(UIColor(white: 0.35, alpha: 0.9))]
+                let shape = SCNShape(path: path, extrusionDepth: 0.04)
+                shape.materials = [Self.material(UIColor(white: 0.93, alpha: 1))]
                 let n = SCNNode(geometry: shape)
                 n.simdEulerAngles = SIMD3(-.pi / 2, 0, 0)
-                n.simdPosition = SIMD3(0, Float(floor), 0)
+                n.simdPosition = SIMD3(0, Float(floor) - 0.02, 0)
                 c.content.addChildNode(n)
             }
-            // ARKit's walls solid, the outline's other walls see-through.
+            // Walls found: full height. Walls only guessed from the outline: a low kerb, so the room's shape shows
+            // without pretending a wall is there.
             for w in live.walls {
-                if let n = panel(w.a, w.b, floor: floor, top: top, alpha: 0.95) { c.content.addChildNode(n) }
+                if let n = panel(w.a, w.b, floor: floor, top: top, color: UIColor(white: 0.85, alpha: 1)) {
+                    c.content.addChildNode(n)
+                }
             }
             let liveSegs = live.walls.map { ($0.a, $0.b, 1.0) }
             for w in coach.walls where RGBCoach.surfaceCover((w.a, w.b), liveSegs) <= 0.5 {
-                if let n = panel(w.a, w.b, floor: floor, top: top, alpha: 0.45) { c.content.addChildNode(n) }
+                if let n = panel(w.a, w.b, floor: floor, top: floor + 0.25, color: UIColor(white: 0.6, alpha: 1)) {
+                    c.content.addChildNode(n)
+                }
             }
-            // Furniture as boxes, and ARKit's tables and seats that no box covers yet.
-            let furn = UIColor(red: 0.55, green: 0.75, blue: 1, alpha: 0.95)
             for p in coach.furniture {
-                if let n = block(p.corners, bottom: floor, top: p.top, color: furn) { c.content.addChildNode(n) }
+                if let n = block(p.corners, bottom: floor, top: p.top) { c.content.addChildNode(n) }
             }
             for p in surfaces {
                 let m = p.transformColumnMajor
@@ -407,24 +422,32 @@ private struct MiniRoomModel: UIViewRepresentable {
                     }
                 let mid = corners.reduce(SIMD2(0, 0), +) / 4
                 let covered = coach.furniture.contains { simd_distance($0.corners.reduce(SIMD2(0, 0), +) / 4, mid) < 0.5 }
-                if !covered, let n = block(corners, bottom: floor, top: Double(m[13]), color: furn) {
-                    c.content.addChildNode(n)
-                }
+                if !covered, let n = block(corners, bottom: floor, top: Double(m[13])) { c.content.addChildNode(n) }
+            }
+            // Frame the whole room: its middle and how far it reaches.
+            if !pts.isEmpty {
+                let lo = pts.reduce(pts[0]) { simd_min($0, $1) }, hi = pts.reduce(pts[0]) { simd_max($0, $1) }
+                let mid = (lo + hi) / 2
+                c.centre = RGBConvert.arkitPoint(SIMD3(mid.x, mid.y, floor + 0.6))
+                c.radius = max(2, Float(simd_length(hi - lo)) / 2)
             }
         }
-        // You, and the view from behind and above, turning with you.
-        guard let cam = camera else { return }
-        let me = RGBConvert.arkitPoint(SIMD3(cam.x, cam.y, floor + 1.2))
-        var fwd = SIMD3<Float>(0, 0, -1)
+        // You, and the view: from above at 50 degrees, behind the room's middle as you face, turning gently.
+        if let cam = camera { c.me.simdPosition = RGBConvert.arkitPoint(SIMD3(cam.x, cam.y, floor + 1.2)) }
         if let h = heading, simd_length(h) > 0.1 {
             let f = RGBConvert.arkitPoint(SIMD3(h.x, h.y, 0))
-            fwd = simd_normalize(SIMD3(f.x, 0, f.z))
+            let target = atan2(f.x, f.z)
+            var d = target - c.yaw
+            while d > .pi { d -= 2 * .pi }
+            while d < -.pi { d += 2 * .pi }
+            c.yaw += d * 0.25
         }
+        let dist = c.radius * 2.6
+        let back = SIMD3<Float>(-sin(c.yaw), 0, -cos(c.yaw))
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.4
-        c.me.simdPosition = me
-        c.eye.simdPosition = me - fwd * 3.2 + SIMD3(0, 3.0, 0)
-        c.eye.simdLook(at: me + fwd * 1.2 - SIMD3(0, 0.8, 0))
+        SCNTransaction.animationDuration = 0.5
+        c.eye.simdPosition = c.centre + back * dist * cos(0.87) + SIMD3(0, dist * sin(0.87), 0)
+        c.eye.simdLook(at: c.centre)
         SCNTransaction.commit()
     }
 }
@@ -436,12 +459,21 @@ private struct ResultView: View {
     @Binding var method: Int
     let canShowWalls: Bool
     @Binding var showWalls: Bool
+    var working: String? = nil
     let scanAgain: () -> Void
     let done: () -> Void
 
     var body: some View {
         let m = result.methods[min(method, result.methods.count - 1)]
         List {
+            if let working {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Still working: \(working)").font(.callout).monospacedDigit()
+                    }
+                }
+            }
             if result.methods.count > 1 {
                 Section {
                     Picker("Method", selection: $method) {
@@ -785,6 +817,7 @@ final class LocalRGBScanCapture {
     private(set) var saved: [SavedScan] = []
     /// ARKit's walls squared to the room, joined and met at the corners, for the lines over the camera.
     private(set) var liveWalls = RGBLiveWalls.Result()
+    private(set) var floorGuess: Double?
     /// ARKit's floor height (fit world z), before the coach has one.
     private(set) var liveFloor: Double?
     /// ARKit's tables and seats while scanning, drawn as boxes over the camera.
@@ -812,13 +845,20 @@ final class LocalRGBScanCapture {
         sessionLive = false
     }
 
+    /// Which scan the screen shows. Work still running for an older scan (finished, then Done or Scan Again before
+    /// its doors and depth models came in) checks this and keeps its hands off the screen; its own save still happens.
+    private var showing = 0
+
     func closeResult() {
+        showing += 1
         stopCamera()
         result = nil
+        processing = nil
         loadSaved()
     }
 
     func reset() {
+        showing += 1
         stopCamera()
         result = nil
         processing = nil
@@ -831,6 +871,7 @@ final class LocalRGBScanCapture {
         lastSurfaceUpdate = 0
         liveWalls = RGBLiveWalls.Result()
         liveFloor = nil
+        floorGuess = nil
         seamMap = RGBSeamMap()
         seamBusy = false
         seamWalls = []
@@ -866,6 +907,12 @@ final class LocalRGBScanCapture {
             liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
             liveFloor = planes.filter { $0.horizontal && $0.kind == "floor" }
                 .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+            // Until ARKit names the floor, the lines are drawn on the lowest level surface well below the iPhone,
+            // or 1.35 m below it (held in the hand): without a floor no wall line showed for the first half
+            // minute of Eli's 2026-12-12 scan. Only the drawing uses this guess, never the measuring.
+            let camY = Double(pose.columns.3.y)
+            floorGuess = planes.filter { $0.horizontal && Double($0.transformColumnMajor[13]) < camY - 0.7 }
+                .map { Double($0.transformColumnMajor[13]) }.min() ?? camY - 1.35
         }
         lookForSeams(frame)
         let newest = nextFrameId - 1
@@ -910,7 +957,7 @@ final class LocalRGBScanCapture {
         if firstTimestamp == nil { firstTimestamp = frame.timestamp }
         lastTimestamp = frame.timestamp
         let seconds = Int(frame.timestamp - (firstTimestamp ?? frame.timestamp))
-        status = "\(seconds / 60):\(String(format: "%02d", seconds % 60)) · \(frames.count) pictures · \(pointCount) points"
+        status = "\(seconds / 60):\(String(format: "%02d", seconds % 60)) scanned"
     }
 
     /// Which saved picture each point belongs to: the newest kept picture taken no later than when it was seen.
@@ -1033,16 +1080,22 @@ final class LocalRGBScanCapture {
         // The camera keeps running so the found walls can be shown in the room afterwards.
         let snap = snapshot()
         let dir = save(snap)
+        showing += 1
+        let me = showing
         processing = "Finding the room"
+        result = nil
         Task {
             let r = await Task.detached(priority: .userInitiated) { () -> RGBScanResult in
-                RGBProcess.run(snap, kinds: RGBDepthKind.allCases) { msg in
-                    Task { @MainActor in self.processing = msg }
-                }
+                RGBProcess.run(snap, kinds: RGBDepthKind.allCases, progress: { msg in
+                    Task { @MainActor in if self.showing == me { self.processing = msg } }
+                }, partial: { r in
+                    Task { @MainActor in if self.showing == me { self.result = r } }
+                })
             }.value
             if let dir, let data = try? JSONEncoder().encode(r) {
                 try? data.write(to: dir.appendingPathComponent("result.json"), options: .atomic)
             }
+            guard showing == me else { return }
             processing = nil
             result = r
         }
@@ -1089,20 +1142,26 @@ final class LocalRGBScanCapture {
     func open(_ s: SavedScan) {
         if let data = try? Data(contentsOf: s.url.appendingPathComponent("result.json")),
            let r = try? JSONDecoder().decode(RGBScanResult.self, from: data) {
+            showing += 1
             sessionLive = false
             result = r
         } else if let data = try? Data(contentsOf: s.url.appendingPathComponent("capture.json")),
                   let snap = try? JSONDecoder().decode(RGBCaptureFile.self, from: data) {
+            showing += 1
+            let me = showing
             processing = "Finding the room"
             Task {
                 let r = await Task.detached(priority: .userInitiated) {
-                    RGBProcess.run(snap, kinds: RGBDepthKind.allCases) { msg in
-                        Task { @MainActor in self.processing = msg }
-                    }
+                    RGBProcess.run(snap, kinds: RGBDepthKind.allCases, progress: { msg in
+                        Task { @MainActor in if self.showing == me { self.processing = msg } }
+                    }, partial: { r in
+                        Task { @MainActor in if self.showing == me { self.result = r } }
+                    })
                 }.value
                 if let d = try? JSONEncoder().encode(r) {
                     try? d.write(to: s.url.appendingPathComponent("result.json"), options: .atomic)
                 }
+                guard showing == me else { return }
                 processing = nil
                 result = r
             }
