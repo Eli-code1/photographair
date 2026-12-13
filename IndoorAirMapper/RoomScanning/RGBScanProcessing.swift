@@ -136,6 +136,7 @@ enum RGBCoach {
 
     static func evaluate(points P: [SIMD3<Double>], frames: [RGBRoomFit.Frame], camera: SIMD3<Double>?,
                          forward: SIMD3<Double>?, planes: [RGBCaptureFile.Plane] = [],
+                         seams: [(SIMD2<Double>, SIMD2<Double>, Double)] = [],
                          memory m: inout RGBCoachMemory) -> RGBCoachState {
         var st = RGBCoachState()
         func finish() -> RGBCoachState {
@@ -216,13 +217,17 @@ enum RGBCoach {
         let top = full.ceiling.flatMap { $0 - floorZ > 1.9 && $0 - floorZ < 4 ? $0 : nil } ?? floorZ + 2.4
         if m.ceilingZ.map({ abs($0 - top) > 0.15 }) ?? true { m.ceilingZ = top }
         let ccw = signedArea(m.shown) > 0
-        let surfacesWorld = wallSurfaces(planes)
+        let surfacesWorld = wallSurfaces(planes) + seams
         let evidence = edges(m.shown).map { e -> Double in
-            // Points on the wall, or ARKit's own wall surfaces along it (blank walls give few points).
-            let on = max(wallEvidence(e, points: P, floor: floorZ), surfaceCover(e, surfacesWorld))
-            // Points well past a wall say the room goes on there.
+            // Points on the wall, or ARKit's own wall surfaces or the floor edges in the pictures along it: a
+            // plain painted wall gives few points however long it is looked at, so on Eli's scans most walls
+            // never settled and the percent stalled at 40 to 55.
+            let found = surfaceCover(e, surfacesWorld)
+            let on = max(wallEvidence(e, points: P, floor: floorZ), found)
+            // Points well past a wall say the room goes on there, unless a surface or a floor edge shows the wall
+            // itself (points past it then come through a doorway or a window).
             let past = beyondShare(e, outwardLeft: !ccw, points: P, floor: floorZ)
-            return past > 0.3 ? 0 : on
+            return past > 0.3 && found < 0.5 ? 0 : on
         }
         st.walls = lines(m.shown, m.agree, evidence)
         st.furniture = livePieces(P, frames: frames, planes: planes, fit: full, R: R, memory: &m)
@@ -231,11 +236,19 @@ enum RGBCoach {
         let total = st.walls.reduce(0) { $0 + $1.length }
         let settled = st.walls.filter { $0.state == .settled }.reduce(0) { $0 + $1.length }
         let share = total > 0 ? settled / total : 0
-        // 10 percent for a first outline and up to 80 more as its walls settle; the last 10 only once every wall
-        // has settled and the area has held within 3 percent for 15 seconds. Never down, at most 10 a look.
+        // 10 percent for a first outline and up to 80 more as its walls settle; the last 10 once four fifths of
+        // the outline has settled and the area has held within 3 percent for 15 seconds. Never down, at most 10 a look.
         var raw = Int((10 + 80 * share).rounded())
-        if share >= 0.999, m.areas.count >= 6, let then = m.areas.dropLast(5).last, then > 0,
-           abs((st.area ?? 0) - then) / then <= 0.03 { raw = 100 }
+        // Looks come every 1.5 seconds: ten back is 15 seconds. A short jog that never settles doesn't hold the
+        // room back once four fifths of the outline has.
+        func held(_ looks: Int, within: Double) -> Bool {
+            guard m.areas.count > looks, let then = m.areas.dropLast(looks).last, then > 0 else { return false }
+            return m.areas.suffix(looks + 1).allSatisfy { abs($0 - then) / then <= within }
+        }
+        // While the room is still growing (the area moved more than 5 percent in the last 10 seconds) the percent
+        // stops at 70: on Eli's frog room scan it read 90 while only three quarters of the room was found.
+        if !held(7, within: 0.05) { raw = min(raw, 70) }
+        if share >= 0.8, held(10, within: 0.03) { raw = 100 }
         m.percent = max(m.percent, min(raw, m.percent + 10))
 
         // Next wall to look at: keep the same one until it settles.
@@ -405,23 +418,29 @@ enum RGBCoach {
         return Double(hit.filter { $0 }.count) / Double(steps)
     }
 
-    /// Share of a wall's length (in 10 cm steps) with at least three points 25 cm to 1.5 m outside it.
+    /// Share of a wall's length (in 10 cm steps) with at least three points 25 cm to 1.5 m outside it, and more
+    /// than twice as many there as on it.
     static func beyondShare(_ e: (SIMD2<Double>, SIMD2<Double>), outwardLeft: Bool, points P: [SIMD3<Double>],
                             floor: Double) -> Double {
         let (a, b) = e
         let L = simd_distance(a, b)
         guard L > 0.05 else { return 0 }
         let steps = max(1, Int(L / 0.1))
-        var hits = [Int](repeating: 0, count: steps)
+        var hits = [Int](repeating: 0, count: steps), on = [Int](repeating: 0, count: steps)
         let d = (b - a) / L
         let out = outwardLeft ? SIMD2(-d.y, d.x) : SIMD2(d.y, -d.x)
         for p in P where p.z > floor + 0.3 && p.z < floor + 2.2 {
             let v = SIMD2(p.x, p.y) - a
             let along = simd_dot(v, d), off = simd_dot(v, out)
-            guard along >= 0, along < L, off > 0.25, off < 1.5 else { continue }
-            hits[min(steps - 1, Int(along / 0.1))] += 1
+            guard along >= 0, along < L else { continue }
+            let k = min(steps - 1, Int(along / 0.1))
+            if abs(off) < 0.12 { on[k] += 1 }
+            if off > 0.25, off < 1.5 { hits[k] += 1 }
         }
-        return Double(hits.filter { $0 >= 3 }.count) / Double(steps)
+        // A step counts as open only when more points lie past it than on it: over a two minute scan stray
+        // points pile up behind nearly every wall (on Eli's scans 3 or more past most of them), which kept real
+        // walls from settling and the percent near 40.
+        return Double(zip(hits, on).filter { $0 >= 3 && $0 > 2 * $1 }.count) / Double(steps)
     }
 
     /// The middle of several room directions, which repeat every quarter turn.
@@ -459,12 +478,14 @@ enum RGBCoach {
         let to = m - SIMD2(c.x, c.y)
         let dist = simd_length(to)
         let fw = SIMD2(f.x, f.y)
-        guard simd_length(fw) > 0.2, dist > 0.01 else { return "Point the iPhone at the orange wall." }
+        // No wall is coloured on screen any more (an orange one confused Eli), so the hint says where it is.
+        guard simd_length(fw) > 0.2, dist > 0.01 else { return "Keep going: walk along the walls and aim at the corners." }
         let ang = atan2(fw.x * to.y - fw.y * to.x, simd_dot(fw, to)) * 180 / .pi  // left is positive
-        if ang > 60 { return "Turn left to the orange wall." }
-        if ang < -60 { return "Turn right to the orange wall." }
-        if dist > 3 { return "Walk toward the orange wall." }
-        return "Sweep slowly along the orange wall, aiming at its corners and anything on it."
+        if ang > 120 || ang < -120 { return "Turn around: the wall behind you needs another look." }
+        if ang > 45 { return "Turn left: the wall there needs another look." }
+        if ang < -45 { return "Turn right: the wall there needs another look." }
+        if dist > 3 { return "Walk toward the wall ahead so the iPhone sees it closer." }
+        return "Sweep slowly along the wall ahead, aiming at its corners and where it meets the floor."
     }
 }
 

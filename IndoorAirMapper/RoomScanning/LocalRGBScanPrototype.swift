@@ -1001,13 +1001,15 @@ final class LocalRGBScanCapture {
         let fwd = headingXY.map { SIMD3($0.x, $0.y, 0) }
         let start = coachMemory
         let seams = seamMap
+        let lastEdges = seamWalls
         let fallbackTheta = liveWalls.theta, fallbackFloor = liveFloor
         let (state, after, edges) = await Task.detached(priority: .userInitiated) {
             () -> (RGBCoachState, RGBCoachMemory, [(SIMD2<Double>, SIMD2<Double>, Double)]) in
             var memory = start
             let P = RGBConvert.fitPoints(snap)
             let st = RGBCoach.evaluate(points: P, frames: RGBConvert.fitFrames(snap),
-                                       camera: cam, forward: fwd, planes: snap.planes ?? [], memory: &memory)
+                                       camera: cam, forward: fwd, planes: snap.planes ?? [], seams: lastEdges,
+                                       memory: &memory)
             var edges: [(SIMD2<Double>, SIMD2<Double>, Double)] = []
             if let theta = st.theta ?? fallbackTheta, let floor = st.floorZ ?? fallbackFloor {
                 edges = seams.walls(theta: theta, points: P, floorZ: floor)
