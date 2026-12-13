@@ -120,6 +120,129 @@ enum RGBFurniture {
         return boxes
     }
 
+    // MARK: - ARKit's flat surfaces
+
+    struct Opening: Codable, Sendable {
+        var kind: String  // door or window
+        var a: [Double], b: [Double]  // the room's own frame, metres
+        var bottom: Double, top: Double  // fit world z
+    }
+
+    /// The plane's points in the fit's world.
+    private static func world(_ p: RGBCaptureFile.Plane, _ local: [SIMD2<Float>]) -> [SIMD3<Double>] {
+        let m = p.transformColumnMajor
+        let T = simd_float4x4(columns: (SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
+                                        SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15])))
+        return local.map { q in
+            let w = T * SIMD4(q.x, 0, q.y, 1)
+            return RGBConvert.fitPoint(SIMD3(w.x, w.y, w.z))
+        }
+    }
+
+    private static func corners(_ p: RGBCaptureFile.Plane) -> [SIMD2<Float>] {
+        let c = SIMD2(p.centerX, p.centerZ), h = SIMD2(p.width / 2, p.height / 2)
+        return [c + SIMD2(-h.x, -h.y), c + SIMD2(h.x, -h.y), c + SIMD2(h.x, h.y), c + SIMD2(-h.x, h.y)]
+    }
+
+    /// Raised flat surfaces as furniture: ARKit's tables and seats, and unnamed level surfaces 30 cm to 1.3 m up.
+    static func fromPlanes(_ planes: [RGBCaptureFile.Plane], fit: RGBRoomFit.Result) -> [Box] {
+        guard fit.ok, let walls = fit.walls, let rot = fit.rot, let floorZ = fit.floor else { return [] }
+        let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
+        let poly = walls.map { SIMD2($0.a[0], $0.a[1]) }
+        var out: [Box] = []
+        for p in planes where p.horizontal {
+            let outline = stride(from: 0, to: p.boundaryXZ.count - 1, by: 2).map { SIMD2(p.boundaryXZ[$0], p.boundaryXZ[$0 + 1]) }
+            let pts = world(p, outline.count >= 3 ? outline : corners(p))
+            guard !pts.isEmpty else { continue }
+            let z = pts.map(\.z).reduce(0, +) / Double(pts.count)
+            let up = z - floorZ
+            let q = pts.map { R * SIMD2($0.x, $0.y) }
+            var b = Box(x0: q.map(\.x).min()!, x1: q.map(\.x).max()!, y0: q.map(\.y).min()!, y1: q.map(\.y).max()!,
+                        bottom: floorZ, top: z, kind: "object", cells: 0)
+            let area = (b.x1 - b.x0) * (b.y1 - b.y0)
+            guard contains(poly, SIMD2((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)), area >= 0.06 else { continue }
+            let long = max(b.x1 - b.x0, b.y1 - b.y0)
+            switch p.kind {
+            case "table": b.kind = "table"
+            case "seat": b.kind = long >= 1.3 ? "sofa" : "chair"
+            case "none" where up >= 0.3 && up <= 1.3 && area >= 0.15: b.kind = up >= 1.0 ? "storage" : "table"
+            default: continue
+            }
+            guard up >= 0.2 && up <= 1.6 else { continue }
+            out.append(b)
+        }
+        return out
+    }
+
+    /// ARKit's doors and windows, on the walls.
+    static func openings(_ planes: [RGBCaptureFile.Plane], fit: RGBRoomFit.Result) -> [Opening] {
+        guard fit.ok, let rot = fit.rot else { return [] }
+        let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
+        return planes.filter { !$0.horizontal && ($0.kind == "door" || $0.kind == "window") }.compactMap { p in
+            let pts = world(p, corners(p))
+            let q = pts.map { R * SIMD2($0.x, $0.y) }
+            var best = (0.0, 0, 0)
+            for i in q.indices { for j in q.indices where j > i {
+                let d = simd_distance(q[i], q[j])
+                if d > best.0 { best = (d, i, j) }
+            } }
+            guard best.0 >= 0.3 else { return nil }
+            return Opening(kind: p.kind, a: [q[best.1].x, q[best.1].y], b: [q[best.2].x, q[best.2].y],
+                           bottom: pts.map(\.z).min()!, top: pts.map(\.z).max()!)
+        }
+    }
+
+    /// RoomPlan's way: ARKit's surfaces first, each grown by the solid piece under it (unless that piece is far
+    /// bigger) and as tall as it; solid pieces that no surface explains stay only when big (0.25 m2 or more); then
+    /// any side within 35 cm of a wall moves to the wall.
+    static func combine(planes: [Box], voxels: [Box], fit: RGBRoomFit.Result) -> [Box] {
+        func area(_ b: Box) -> Double { max(0, b.x1 - b.x0) * max(0, b.y1 - b.y0) }
+        func overlap(_ a: Box, _ b: Box) -> Double {
+            max(0, min(a.x1, b.x1) - max(a.x0, b.x0)) * max(0, min(a.y1, b.y1) - max(a.y0, b.y0))
+        }
+        var out: [Box] = []
+        var used = Set<Int>()
+        for var p in planes {
+            for (k, v) in voxels.enumerated() where overlap(p, v) > 0.3 * min(area(p), area(v)) {
+                used.insert(k)
+                p.top = max(p.top, v.top)
+                if area(v) <= 2.5 * area(p) {
+                    p.x0 = min(p.x0, v.x0); p.x1 = max(p.x1, v.x1); p.y0 = min(p.y0, v.y0); p.y1 = max(p.y1, v.y1)
+                }
+            }
+            // Two surfaces of one piece (a sofa's two seats): join them.
+            if let k = out.firstIndex(where: { overlap($0, p) > 0.3 * min(area($0), area(p)) }) {
+                out[k].x0 = min(out[k].x0, p.x0); out[k].x1 = max(out[k].x1, p.x1)
+                out[k].y0 = min(out[k].y0, p.y0); out[k].y1 = max(out[k].y1, p.y1)
+                out[k].top = max(out[k].top, p.top)
+            } else {
+                out.append(p)
+            }
+        }
+        for (k, v) in voxels.enumerated() where !used.contains(k) && area(v) >= 0.25 { out.append(v) }
+        return out.map { snap($0, fit) }
+    }
+
+    static func snap(_ box: Box, _ fit: RGBRoomFit.Result) -> Box {
+        guard let walls = fit.walls else { return box }
+        var b = box
+        for w in walls where w.length >= 0.5 {
+            let a = SIMD2(w.a[0], w.a[1]), c = SIMD2(w.b[0], w.b[1])
+            if abs(a.x - c.x) < 1e-6 {  // a wall at x, along y
+                let lo = min(a.y, c.y), hi = max(a.y, c.y)
+                guard min(hi, b.y1) - max(lo, b.y0) > 0.5 * (b.y1 - b.y0) else { continue }
+                if a.x >= b.x1 && a.x - b.x1 < 0.35 { b.x1 = a.x - 0.02 }
+                if a.x <= b.x0 && b.x0 - a.x < 0.35 { b.x0 = a.x + 0.02 }
+            } else if abs(a.y - c.y) < 1e-6 {  // a wall at y, along x
+                let lo = min(a.x, c.x), hi = max(a.x, c.x)
+                guard min(hi, b.x1) - max(lo, b.x0) > 0.5 * (b.x1 - b.x0) else { continue }
+                if a.y >= b.y1 && a.y - b.y1 < 0.35 { b.y1 = a.y - 0.02 }
+                if a.y <= b.y0 && b.y0 - a.y < 0.35 { b.y0 = a.y + 0.02 }
+            }
+        }
+        return b
+    }
+
     /// What a box probably is, from its size alone (RoomPlan's names).
     static func guess(_ b: Box) -> String {
         let h = b.top - b.bottom

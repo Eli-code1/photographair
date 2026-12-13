@@ -92,7 +92,7 @@ struct LocalRGBScanPrototypeView: View {
 
     private var scanning: some View {
         ZStack(alignment: .top) {
-            LiveEdgesView(session: capture.session, coach: capture.coach)
+            LiveEdgesView(session: capture.session, coach: capture.coach, surfaces: capture.liveSurfaces)
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
@@ -159,6 +159,7 @@ struct LocalRGBScanPrototypeView: View {
 private struct LiveEdgesView: UIViewRepresentable {
     let session: ARSession
     let coach: RGBCoachState
+    let surfaces: [RGBCaptureFile.Plane]
 
     final class Coordinator {
         let root = SCNNode()
@@ -181,6 +182,23 @@ private struct LiveEdgesView: UIViewRepresentable {
         guard key != c.drawn else { return }
         c.drawn = key
         c.root.childNodes.forEach { $0.removeFromParentNode() }
+        // Tables and seats ARKit has found: a white box from the floor up to the surface.
+        if let floor = coach.floorZ {
+            for p in surfaces {
+                let m = p.transformColumnMajor
+                let T = simd_float4x4(columns: (SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
+                                                SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15])))
+                let h = SIMD2(p.width / 2, p.height / 2), cc = SIMD2(p.centerX, p.centerZ)
+                let local = [cc + SIMD2(-h.x, -h.y), cc + SIMD2(h.x, -h.y), cc + SIMD2(h.x, h.y), cc + SIMD2(-h.x, h.y)]
+                let topPts = local.map { q -> SIMD3<Float> in let w = T * SIMD4(q.x, 0, q.y, 1); return SIMD3(w.x, w.y, w.z) }
+                let low = topPts.map { SIMD3($0.x, Float(floor), $0.z) }
+                for k in 0..<4 {
+                    c.root.addChildNode(Self.line(topPts[k], topPts[(k + 1) % 4], .white))
+                    c.root.addChildNode(Self.line(low[k], low[(k + 1) % 4], .white))
+                    c.root.addChildNode(Self.line(low[k], topPts[k], .white))
+                }
+            }
+        }
         guard let floor = coach.floorZ, let top = coach.ceilingZ, !coach.walls.isEmpty else { return }
         for w in coach.walls {
             let isTarget = coach.weakest.map { simd_distance((w.a + w.b) / 2, $0) < 0.05 } ?? false
@@ -198,7 +216,10 @@ private struct LiveEdgesView: UIViewRepresentable {
         let walls = coach.walls.map { String(format: "%.2f,%.2f,%.2f,%.2f,%d", $0.a.x, $0.a.y, $0.b.x, $0.b.y,
                                              $0.state == .settled ? 1 : 0) }.joined(separator: ";")
         let target = coach.weakest.map { String(format: "%.2f,%.2f", $0.x, $0.y) } ?? "-"
-        return walls + "|" + target + String(format: "|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0)
+        let surf = surfaces.map { String(format: "%.1f,%.1f,%.1f,%.1f,%.2f", $0.transformColumnMajor[12],
+                                         $0.transformColumnMajor[14], $0.width, $0.height,
+                                         $0.transformColumnMajor[13]) }.joined(separator: ";")
+        return walls + "|" + target + "|" + surf + String(format: "|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0)
     }
 
     private static func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ color: UIColor) -> SCNNode {
@@ -272,6 +293,9 @@ private struct ResultView: View {
                                value: (m.heightFromDepth ?? m.fit.height).map { String(format: "%.2f m", $0) } ?? "Not found")
                 LabeledContent("Walls", value: "\(m.fit.walls?.filter { $0.length >= RGBRoomFit.minWall }.count ?? 0)")
                 LabeledContent("Furniture", value: "\(m.furniture?.count ?? 0) pieces")
+                if let o = m.openings, !o.isEmpty {
+                    LabeledContent("Doors and windows", value: "\(o.count)")
+                }
                 LabeledContent("Walls seen well",
                                value: m.fit.seenShare.map { String(format: "%.0f%% of the outline", $0 * 100) } ?? "None")
             }
@@ -411,6 +435,23 @@ private struct Room3DView: View {
             label.simdPosition = p(mid, bh + 0.08)
             label.constraints = [SCNBillboardConstraint()]
             root.addChildNode(label)
+        }
+        // Doors and windows ARKit found, on the walls.
+        for o in m.openings ?? [] {
+            let a = R.transpose * SIMD2(o.a[0], o.a[1]), b = R.transpose * SIMD2(o.b[0], o.b[1])
+            let pa = p(a, 0), pb = p(b, 0)
+            let d = pb - pa
+            let len = simd_length(d)
+            let oh = Float(o.top - o.bottom)
+            let panel = SCNBox(width: CGFloat(len), height: CGFloat(oh), length: 0.09, chamferRadius: 0)
+            let om = SCNMaterial()
+            om.diffuse.contents = o.kind == "door" ? UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1)
+                                                   : UIColor(red: 0.6, green: 0.8, blue: 0.95, alpha: 1)
+            panel.materials = [om]
+            let node = SCNNode(geometry: panel)
+            node.simdPosition = (pa + pb) / 2 + SIMD3(0, Float(o.bottom - fz) + oh / 2, 0)
+            node.simdEulerAngles = SIMD3(0, -atan2(d.z, d.x), 0)
+            root.addChildNode(node)
         }
         // The floor.
         let path = UIBezierPath()
@@ -558,6 +599,9 @@ final class LocalRGBScanCapture {
     private(set) var cameraXY: SIMD2<Double>?
     private(set) var headingXY: SIMD2<Double>?
     private(set) var saved: [SavedScan] = []
+    /// ARKit's tables and seats while scanning, drawn as boxes over the camera.
+    private(set) var liveSurfaces: [RGBCaptureFile.Plane] = []
+    private var lastSurfaceUpdate: TimeInterval = 0
     var pointCount: Int { worldPoints.count }
 
     func start() {
@@ -566,6 +610,8 @@ final class LocalRGBScanCapture {
         let configuration = ARWorldTrackingConfiguration()
         configuration.worldAlignment = .gravity
         configuration.isAutoFocusEnabled = true
+        // ARKit's flat surfaces need no LiDAR; on A12 and later it also says what each one is (table, seat, door...).
+        configuration.planeDetection = [.horizontal, .vertical]
         // In particular: no sceneDepth, smoothedSceneDepth, sceneReconstruction or RoomPlan.
         isScanning = true
         sessionLive = true
@@ -593,6 +639,8 @@ final class LocalRGBScanCapture {
         trackingHint = nil
         coach = RGBCoachState()
         coachMemory = RGBCoachMemory()
+        liveSurfaces = []
+        lastSurfaceUpdate = 0
         cameraXY = nil
         headingXY = nil
         frames.removeAll(keepingCapacity: true)
@@ -618,6 +666,10 @@ final class LocalRGBScanCapture {
             return
         }
         trackingHint = nil
+        if frame.timestamp - lastSurfaceUpdate > 1 {
+            lastSurfaceUpdate = frame.timestamp
+            liveSurfaces = currentPlanes().filter { $0.kind == "table" || $0.kind == "seat" }
+        }
         let newest = nextFrameId - 1
         if let cloud = frame.rawFeaturePoints {
             for point in cloud.points {
@@ -677,7 +729,31 @@ final class LocalRGBScanCapture {
         let tags = pointTags(frameIds, values.map(\.1))
         return RGBCaptureFile(frames: frames, worldPointsXYZ: values.flatMap { [$0.0.x, $0.0.y, $0.0.z] },
                               pointFrameIndex: tags,
-                              scanSeconds: lastTimestamp.flatMap { l in firstTimestamp.map { l - $0 } })
+                              scanSeconds: lastTimestamp.flatMap { l in firstTimestamp.map { l - $0 } },
+                              planes: currentPlanes())
+    }
+
+    /// ARKit's flat surfaces right now.
+    private func currentPlanes() -> [RGBCaptureFile.Plane] {
+        (session.currentFrame?.anchors ?? []).compactMap { $0 as? ARPlaneAnchor }.map { a in
+            let kind: String
+            switch a.classification {
+            case .table: kind = "table"
+            case .seat: kind = "seat"
+            case .floor: kind = "floor"
+            case .wall: kind = "wall"
+            case .ceiling: kind = "ceiling"
+            case .door: kind = "door"
+            case .window: kind = "window"
+            default: kind = "none"
+            }
+            let b = a.geometry.boundaryVertices
+            return RGBCaptureFile.Plane(kind: kind, horizontal: a.alignment == .horizontal,
+                                        transformColumnMajor: Self.columns(a.transform),
+                                        boundaryXZ: b.flatMap { [$0.x, $0.z] },
+                                        width: a.planeExtent.width, height: a.planeExtent.height,
+                                        centerX: a.center.x, centerZ: a.center.z)
+        }
     }
 
     func coachTick() async {

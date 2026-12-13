@@ -24,6 +24,21 @@ struct RGBCaptureFile: Codable, Sendable {
     /// For each point, the index of the newest picture when it was first seen (-1 before the first picture).
     var pointFrameIndex: [Int]?
     var scanSeconds: Double?
+    /// ARKit's own flat surfaces (no LiDAR needed), as they stood when the scan ended.
+    var planes: [Plane]?
+
+    struct Plane: Codable, Sendable {
+        let kind: String  // ARKit's label: table, seat, floor, wall, ceiling, door, window, none
+        let horizontal: Bool
+        /// Plane to world, column-major; the plane is its x-z plane.
+        let transformColumnMajor: [Float]
+        /// The outline in the plane's own x-z, flat pairs.
+        let boundaryXZ: [Float]
+        let width: Float
+        let height: Float
+        let centerX: Float
+        let centerZ: Float
+    }
 }
 
 enum RGBConvert {
@@ -352,6 +367,7 @@ struct RGBScanResult: Codable, Sendable {
         var seconds: Double
         var picturesScaled: Int
         var furniture: [RGBFurniture.Box]?
+        var openings: [RGBFurniture.Opening]?
     }
     var methods: [Method]
     var pointCount: Int
@@ -372,7 +388,9 @@ enum RGBProcess {
         let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames)
         methods.append(.init(name: "Points only", fit: pointsOnly, heightFromDepth: nil,
                              seconds: Date().timeIntervalSince(t0), picturesScaled: 0,
-                             furniture: pointSets(P, frames).map { RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) }))
+                             furniture: furniture(capture, voxels: pointSets(P, frames).map {
+                                 RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) } ?? [], fit: pointsOnly),
+                             openings: RGBFurniture.openings(capture.planes ?? [], fit: pointsOnly)))
         let pictures = capture.frames.map(\.jpeg)
         for kind in kinds where RGBDepth.available(kind) {
             let t1 = Date()
@@ -394,13 +412,21 @@ enum RGBProcess {
             // The depth points' own floor, so furniture heights don't carry the gap between the two floors.
             if let cz { withHeight.ceiling = cz }
             if let fz { withHeight.floor = fz }
-            let furniture = RGBFurniture.find(sets: sets, fit: withHeight, dense: true)
+            let found = furniture(capture, voxels: RGBFurniture.find(sets: sets, fit: withHeight, dense: true),
+                                  fit: withHeight)
             methods.append(.init(name: kind.rawValue, fit: fit, heightFromDepth: height,
                                  seconds: Date().timeIntervalSince(t1), picturesScaled: sets.count,
-                                 furniture: furniture))
+                                 furniture: found, openings: RGBFurniture.openings(capture.planes ?? [], fit: fit)))
         }
         return RGBScanResult(methods: methods, pointCount: P.count, pictureCount: frames.count,
                              scanSeconds: capture.scanSeconds)
+    }
+
+    /// ARKit's raised surfaces with the solid pieces, RoomPlan's way (see RGBFurniture.combine). A scan made
+    /// before planes were kept has only the solid pieces, big ones first.
+    static func furniture(_ c: RGBCaptureFile, voxels: [RGBFurniture.Box], fit: RGBRoomFit.Result) -> [RGBFurniture.Box] {
+        let planes = RGBFurniture.fromPlanes(c.planes ?? [], fit: fit)
+        return RGBFurniture.combine(planes: planes, voxels: voxels, fit: fit)
     }
 
     /// The iPhone's points, each with a picture that saw it, as the room fit groups them.
