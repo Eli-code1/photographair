@@ -786,6 +786,10 @@ final class LocalRGBScanCapture {
     private var frameIds: [Int] = []
     private var nextFrameId = 0
     private var worldPoints: [GridCell: (SIMD3<Float>, Int)] = [:]
+    /// Every sighting of each ARKit point by its identifier: ARKit refines a point each time it sees it again, and
+    /// the grid above keeps only the first guess (the iPhone's points sat 11 to 16 cm from the LiDAR walls).
+    private var tracks: [UInt64: RGBCaptureFile.Track] = [:]
+    private static let maxTracks = 150000
     private var lastSamplePose: simd_float4x4?
     private var lastSampleTime: TimeInterval = 0
     private var sampleInterval: TimeInterval = 0.45
@@ -881,6 +885,7 @@ final class LocalRGBScanCapture {
         frameIds.removeAll(keepingCapacity: true)
         nextFrameId = 0
         worldPoints.removeAll(keepingCapacity: true)
+        tracks.removeAll(keepingCapacity: true)
         lastSamplePose = nil
         lastSampleTime = 0
         sampleInterval = 0.45
@@ -917,9 +922,12 @@ final class LocalRGBScanCapture {
         lookForSeams(frame)
         let newest = nextFrameId - 1
         if let cloud = frame.rawFeaturePoints {
-            for point in cloud.points {
-                guard worldPoints.count < Self.maxPoints else { break }
+            for (i, point) in cloud.points.enumerated() {
                 guard point.x.isFinite, point.y.isFinite, point.z.isFinite, simd_length(point) < 1000 else { continue }
+                let id = cloud.identifiers[i]
+                if tracks[id] != nil { tracks[id]!.add(point) }
+                else if tracks.count < Self.maxTracks { tracks[id] = .init(point) }
+                guard worldPoints.count < Self.maxPoints else { continue }
                 let cell = GridCell(x: Int(floor(point.x / 0.045)), y: Int(floor(point.y / 0.045)), z: Int(floor(point.z / 0.045)))
                 if worldPoints[cell] == nil { worldPoints[cell] = (point, newest) }
             }
@@ -975,7 +983,7 @@ final class LocalRGBScanCapture {
         return RGBCaptureFile(frames: frames, worldPointsXYZ: values.flatMap { [$0.0.x, $0.0.y, $0.0.z] },
                               pointFrameIndex: tags,
                               scanSeconds: lastTimestamp.flatMap { l in firstTimestamp.map { l - $0 } },
-                              planes: currentPlanes())
+                              planes: currentPlanes(), tracks: RGBCaptureFile.Tracks(Array(tracks.values)))
     }
 
     /// The lines in this camera picture, laid on the floor (one picture at a time, off the main thread).

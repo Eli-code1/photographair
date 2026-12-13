@@ -26,6 +26,32 @@ struct RGBCaptureFile: Codable, Sendable {
     var scanSeconds: Double?
     /// ARKit's own flat surfaces (no LiDAR needed), as they stood when the scan ended.
     var planes: [Plane]?
+    /// Each ARKit point by its identifier over the whole walk: its first, last and mean position and how many
+    /// pictures saw it (a test of whether ARKit's later guesses sit closer to the walls than the first).
+    var tracks: Tracks?
+
+    struct Track: Sendable {
+        var first: SIMD3<Float>
+        var last: SIMD3<Float>
+        var sum: SIMD3<Double>
+        var count: Int
+        init(_ p: SIMD3<Float>) { first = p; last = p; sum = SIMD3<Double>(p); count = 1 }
+        mutating func add(_ p: SIMD3<Float>) { last = p; sum += SIMD3<Double>(p); count += 1 }
+    }
+
+    struct Tracks: Codable, Sendable {
+        /// Flat xyz triples, one per point, in the same order in each list.
+        var firstXYZ: [Float]
+        var lastXYZ: [Float]
+        var meanXYZ: [Float]
+        var sightings: [Int]
+        init(_ t: [Track]) {
+            firstXYZ = t.flatMap { [$0.first.x, $0.first.y, $0.first.z] }
+            lastXYZ = t.flatMap { [$0.last.x, $0.last.y, $0.last.z] }
+            meanXYZ = t.flatMap { tr -> [Float] in let m = tr.sum / Double(tr.count); return [Float(m.x), Float(m.y), Float(m.z)] }
+            sightings = t.map(\.count)
+        }
+    }
 
     struct Plane: Codable, Sendable {
         let kind: String  // ARKit's label: table, seat, floor, wall, ceiling, door, window, none
