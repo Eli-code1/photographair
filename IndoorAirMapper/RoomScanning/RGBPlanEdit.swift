@@ -191,6 +191,36 @@ struct RGBPlan: Codable, Equatable, Sendable {
         pieces[k].turn = abs(a - q) <= Self.turnSnap ? q : a
     }
 
+    /// Moves a piece flush with a wall when one of its edges is within 10 cm of that wall's line (only when it is
+    /// square to the room, turned by a quarter turn or none). Returns the wall it lined up with, for the guide line.
+    @discardableResult
+    mutating func snapPieceToWalls(_ k: Int) -> Int? {
+        let pc = pieces[k]
+        let quarter = (pc.turn / (.pi / 2)).rounded()
+        guard abs(pc.turn - quarter * .pi / 2) < 1e-6 else { return nil }
+        let swap = Int(abs(quarter)) % 2 == 1
+        let half = SIMD2(swap ? pc.depth : pc.width, swap ? pc.width : pc.depth) / 2
+        var guide: Int?
+        for c in 0...1 {
+            let k2 = 1 - c
+            var best: (Double, Int)?
+            for j in 0..<count where axes[j] == c {
+                let (a, b) = ends(j)
+                // The wall must run past the piece's side.
+                guard min(a[k2], b[k2]) < pc.centre[k2] + half[k2], max(a[k2], b[k2]) > pc.centre[k2] - half[k2] else { continue }
+                for edge in [pc.centre[c] - half[c], pc.centre[c] + half[c]] {
+                    let d = position(j) - edge
+                    if abs(d) <= 0.10 + 1e-9, best == nil || abs(d) < abs(best!.0) { best = (d, j) }
+                }
+            }
+            if let (d, j) = best {
+                pieces[k].centre[c] += d
+                guide = guide ?? j
+            }
+        }
+        return guide
+    }
+
     /// A new kind keeps the piece's size and place (Polycam keeps the scanned size when a piece is replaced).
     mutating func setKind(_ k: Int, _ kind: String) { pieces[k].kind = kind }
 
