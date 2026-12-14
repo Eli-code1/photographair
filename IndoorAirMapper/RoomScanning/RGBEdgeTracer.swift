@@ -42,6 +42,10 @@ struct RGBEdgeTracer: Sendable {
     /// of Eli's bedroom walls, and the corner then kept the stub on screen. 1.2 m, from 0, 0.8 and 1.2 m on the
     /// tuning half of the public homes (lines mostly floating 53, 51, 48 of about 480).
     nonisolated(unsafe) static var cornerMinLength = 1.2
+    /// How far a wall's line may stretch or be trimmed to meet the wall across it at a corner. On the tuning half of
+    /// the public homes 1 m joined 37 percent of the line ends at a corner (30 at 0.4 m, 34 at 0.7 m), and the
+    /// share of line samples off the real walls rose from 24.2 to 25.7 percent.
+    nonisolated(unsafe) static var cornerReach = 1.0
 
     private(set) var walls: [Wall] = []
     private(set) var pictures = 0
@@ -436,21 +440,31 @@ struct RGBEdgeTracer: Sendable {
                 ws.append(w)
             }
         }
+        // Corners: where a wall's end comes near a wall across it, both lines stretch or trim to meet there, so
+        // the floor and ceiling lines join at the corner like RoomPlan's. Each end meets one corner, the nearest
+        // first; a wall that runs on well past the other is a crossing line, not a corner.
         var corners: [SIMD2<Double>] = []
-        for i in ws.indices where ws[i].axis == 0 {
-            for j in ws.indices where ws[j].axis == 1 {
+        var pairs: [(cost: Double, i: Int, j: Int, iLo: Bool, jLo: Bool)] = []
+        for i in ws.indices where ws[i].axis == 0 && ws[i].hi - ws[i].lo >= Self.cornerMinLength {
+            for j in ws.indices where ws[j].axis == 1 && ws[j].hi - ws[j].lo >= Self.cornerMinLength {
                 // wall i: y = off_i, x in [lo_i, hi_i]; wall j: x = off_j, y in [lo_j, hi_j]
                 let x = ws[j].offset, y = ws[i].offset
-                // A corner only where both walls end (a wall that runs on past the other is a crossing line, not
-                // a corner).
-                let endI = abs(x - ws[i].lo) < 0.4 || abs(x - ws[i].hi) < 0.4
-                let endJ = abs(y - ws[j].lo) < 0.4 || abs(y - ws[j].hi) < 0.4
-                guard endI && endJ, ws[i].hi - ws[i].lo >= Self.cornerMinLength,
-                      ws[j].hi - ws[j].lo >= Self.cornerMinLength else { continue }
-                if abs(x - ws[i].lo) < 0.4 { ws[i].lo = x } else if abs(x - ws[i].hi) < 0.4 { ws[i].hi = x }
-                if abs(y - ws[j].lo) < 0.4 { ws[j].lo = y } else if abs(y - ws[j].hi) < 0.4 { ws[j].hi = y }
-                corners.append(SIMD2(x, y))
+                guard !(x > ws[i].lo + 0.4 && x < ws[i].hi - 0.4), !(y > ws[j].lo + 0.4 && y < ws[j].hi - 0.4) else { continue }
+                let iLo = abs(x - ws[i].lo) < abs(x - ws[i].hi), jLo = abs(y - ws[j].lo) < abs(y - ws[j].hi)
+                let dI = abs(x - (iLo ? ws[i].lo : ws[i].hi)), dJ = abs(y - (jLo ? ws[j].lo : ws[j].hi))
+                guard dI <= Self.cornerReach, dJ <= Self.cornerReach else { continue }
+                pairs.append((dI + dJ, i, j, iLo, jLo))
             }
+        }
+        var usedEnds = Set<Int>()  // wall index * 2 + (0 for lo, 1 for hi)
+        for p in pairs.sorted(by: { $0.cost < $1.cost }) {
+            let ei = p.i * 2 + (p.iLo ? 0 : 1), ej = p.j * 2 + (p.jLo ? 0 : 1)
+            guard !usedEnds.contains(ei), !usedEnds.contains(ej) else { continue }
+            usedEnds.formUnion([ei, ej])
+            let x = ws[p.j].offset, y = ws[p.i].offset
+            if p.iLo { ws[p.i].lo = x } else { ws[p.i].hi = x }
+            if p.jLo { ws[p.j].lo = y } else { ws[p.j].hi = y }
+            corners.append(SIMD2(x, y))
         }
         // Short pieces (a door frame's side, the end of a cupboard) only at a corner.
         ws = ws.filter { w in
