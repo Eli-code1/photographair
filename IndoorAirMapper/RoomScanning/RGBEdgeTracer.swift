@@ -30,6 +30,8 @@ struct RGBEdgeTracer: Sendable {
         var axis: Int, offset: Double, lo: Double, hi: Double
         var weight: Double, seen: Int, fromTop: Bool
         var lastPicture: Int
+        /// A picture has shown this wall's foot on the floor.
+        var fromFoot = false
         /// Where the iPhone stood when it saw the wall (room directions, weighted like `offset`).
         var camera = SIMD2<Double>(0, 0)
     }
@@ -209,19 +211,40 @@ struct RGBEdgeTracer: Sendable {
         return (best.0, scores)
     }
 
-    /// The ceiling's height (over `floorZ`) from columns that show a wall's foot on the floor and its top at the
-    /// ceiling: the foot gives the distance to the wall, the angle up to the top gives the height. Median of every
-    /// such column (walls 0.5 to 6 m away, heights 1.8 to 4 m), and how many there were.
+    /// The ceiling's height (over `floorZ`) from pictures that show a wall's foot on the floor and its top at the
+    /// ceiling: the foot gives the distance to the wall, the angle up to the top gives the height. The top's ray is
+    /// paired with the foot in the same direction across the floor, found between two neighbouring columns' feet,
+    /// not with the foot in the same column: with the iPhone turned 10 degrees about its lens a column runs across
+    /// the wall at a slant and the height came out 6 to 9 cm wrong (Codex's test of one wall). Neighbours more than
+    /// a little apart in distance (a door's side, a chair in front) are skipped. The given share of every height
+    /// (walls 0.5 to 6 m away, heights 1.8 to 4 m), and how many there were.
     static func heightFromColumns(_ pics: [Picture], floorZ: Double, quantile: Double = 0.5) -> (height: Double, columns: Int)? {
         var hs: [Double] = []
         for p in pics {
             let o = p.origin
-            for (t, b) in zip(p.top, p.bottom) {
-                guard let dt = t, let db = b, db.z < -0.04, dt.z > 0.04 else { continue }
-                let s = (floorZ - o.z) / db.z
-                let foot = o + s * db
-                let dist = simd_length(SIMD2(foot.x - o.x, foot.y - o.y))
-                guard dist > 0.5, dist < 6 else { continue }
+            // Each column's foot: its direction across the floor and its distance.
+            var feet: [(column: Int, bearing: Double, dist: Double)] = []
+            for (k, b) in p.bottom.enumerated() {
+                guard let db = b, db.z < -0.04 else { continue }
+                let foot = o + (floorZ - o.z) / db.z * db
+                let d = SIMD2(foot.x - o.x, foot.y - o.y)
+                feet.append((k, atan2(d.y, d.x), simd_length(d)))
+            }
+            guard feet.count >= 2 else { continue }
+            for t in p.top {
+                guard let dt = t, dt.z > 0.04 else { continue }
+                let bearing = atan2(dt.y, dt.x)
+                var dist: Double?
+                for k in 1..<feet.count {
+                    let f0 = feet[k - 1], f1 = feet[k]
+                    guard f1.column == f0.column + 1 else { continue }
+                    let a = remainder(bearing - f0.bearing, 2 * .pi), span = remainder(f1.bearing - f0.bearing, 2 * .pi)
+                    guard abs(span) > 1e-6, a / span >= 0, a / span <= 1 else { continue }
+                    guard abs(f1.dist - f0.dist) < 0.03 + 0.05 * f0.dist else { break }
+                    dist = f0.dist + (f1.dist - f0.dist) * a / span
+                    break
+                }
+                guard let dist, dist > 0.5, dist < 6 else { continue }
                 let h = o.z + dist * dt.z / simd_length(SIMD2(dt.x, dt.y)) - floorZ
                 if h > 1.8, h < 4 { hs.append(h) }
             }
@@ -260,15 +283,22 @@ struct RGBEdgeTracer: Sendable {
         }
     }
 
-    /// Lays every picture again when the floor or ceiling (10 cm) has moved, or the room's direction (2 degrees)
+    /// Lays every picture again when the floor (2 cm) or the ceiling has moved, or the room's direction (2 degrees)
     /// while the edges haven't given their own yet.
     mutating func update(theta suggested: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double) {
         let newTheta = ownTheta ?? suggested
-        let ceiling = ownHeight.map { newFloor + $0 } ?? newCeiling
         let dt = abs(remainder(newTheta - theta, .pi / 2))
-        // Heights move only by 10 cm or more: each move lays every line again, and small ones made lines jump and
-        // vanish (Eli, 2026-12-13).
-        guard dt > 2 * .pi / 180 || abs(newFloor - floorZ) >= 0.1 || abs(ceiling - ceilingZ) >= 0.1 else { return }
+        // A floor move of 2 cm or more is taken at once, and the ceiling's height measured again on it: a wall's
+        // place comes from the floor, and a 5 cm floor correction left a wall 12 cm out for good behind the old
+        // 10 cm guard (Codex's test). The coach's own ceiling still needs 10 cm, so its small changes don't lay
+        // every line again.
+        let floorMoved = abs(newFloor - floorZ) >= 0.02
+        if floorMoved, ownHeight != nil,
+           let r = Self.heightFromColumns(stored, floorZ: newFloor, quantile: 0.6), r.columns >= 200 {
+            ownHeight = r.height
+        }
+        let ceiling = ownHeight.map { newFloor + $0 } ?? newCeiling
+        guard dt > 2 * .pi / 180 || floorMoved || abs(ceiling - ceilingZ) >= (ownHeight == nil ? 0.1 : 0.02) else { return }
         theta = newTheta; floorZ = newFloor; ceilingZ = ceiling
         walls = []; pictures = 0
         for p in stored { absorb(p) }
@@ -290,6 +320,7 @@ struct RGBEdgeTracer: Sendable {
                     w.offset = (w.offset * wt + off * len) / (wt + len)
                     w.fromTop = w.fromTop || top
                 }
+                w.fromFoot = w.fromFoot || !top
                 w.lo = min(w.lo, lo); w.hi = max(w.hi, hi)
                 w.camera = (w.camera * w.weight + cam * len) / (w.weight + len)
                 w.weight += len
@@ -297,7 +328,7 @@ struct RGBEdgeTracer: Sendable {
                 walls[k] = w
             } else {
                 walls.append(Wall(axis: axis, offset: off, lo: lo, hi: hi, weight: len, seen: 1, fromTop: top,
-                                  lastPicture: pictures, camera: cam))
+                                  lastPicture: pictures, fromFoot: !top, camera: cam))
             }
         }
         // Walls that grew into each other join.
@@ -309,6 +340,7 @@ struct RGBEdgeTracer: Sendable {
                 merged[k].camera = (merged[k].camera * merged[k].weight + w.camera * w.weight) / (merged[k].weight + w.weight)
                 merged[k].weight += w.weight; merged[k].seen = max(merged[k].seen, w.seen)
                 merged[k].fromTop = merged[k].fromTop || w.fromTop
+                merged[k].fromFoot = merged[k].fromFoot || w.fromFoot
             } else {
                 merged.append(w)
             }
@@ -317,13 +349,14 @@ struct RGBEdgeTracer: Sendable {
     }
 
     /// The walls to draw: seen in two pictures or more. Ends that come within 40 cm of a crossing wall are taken to
-    /// the corner. World ends (x, y) of each wall's foot, and the corners where two walls meet.
+    /// the corner. World ends (x, y) of each wall's foot, whether a picture showed its top and whether one showed
+    /// its foot, and the corners where two walls meet.
     /// `room`: the walls the points say the room has (fit world ends), when known: a traced wall more than 60 cm
     /// from all of them belongs to another room (seen through a doorway) and is left out.
     /// `points`: ARKit's points (fit world); a wall needs some standing on it under its edge (within 15 cm, from
     /// 30 cm over the floor to 20 cm under the ceiling): a ceiling fan's or a light's edge, or a line across an
     /// opening, has none.
-    func shown(minSeen: Int = 3, room: [(SIMD2<Double>, SIMD2<Double>)] = [], points: [SIMD3<Double>] = []) -> (walls: [(SIMD2<Double>, SIMD2<Double>, Bool)], corners: [SIMD2<Double>]) {
+    func shown(minSeen: Int = 3, room: [(SIMD2<Double>, SIMD2<Double>)] = [], points: [SIMD3<Double>] = []) -> (walls: [(SIMD2<Double>, SIMD2<Double>, Bool, Bool)], corners: [SIMD2<Double>]) {
         let c0 = cos(theta), s0 = sin(theta)
         var standing: [Int] = []
         if !points.isEmpty {
@@ -377,6 +410,7 @@ struct RGBEdgeTracer: Sendable {
             if let k = ws.firstIndex(where: { $0.axis == w.axis && abs($0.offset - w.offset) < 0.4
                 && min($0.hi, w.hi) - max($0.lo, w.lo) > -0.3 }) {
                 ws[k].lo = min(ws[k].lo, w.lo); ws[k].hi = max(ws[k].hi, w.hi)
+                ws[k].fromFoot = ws[k].fromFoot || w.fromFoot
             } else {
                 ws.append(w)
             }
@@ -405,10 +439,10 @@ struct RGBEdgeTracer: Sendable {
         }
         let c = cos(theta), s = sin(theta)
         func world(_ r: SIMD2<Double>) -> SIMD2<Double> { SIMD2(c * r.x - s * r.y, s * r.x + c * r.y) }
-        let out = ws.map { w -> (SIMD2<Double>, SIMD2<Double>, Bool) in
+        let out = ws.map { w -> (SIMD2<Double>, SIMD2<Double>, Bool, Bool) in
             let a = w.axis == 0 ? SIMD2(w.lo, w.offset) : SIMD2(w.offset, w.lo)
             let b = w.axis == 0 ? SIMD2(w.hi, w.offset) : SIMD2(w.offset, w.hi)
-            return (world(a), world(b), w.fromTop)
+            return (world(a), world(b), w.fromTop, w.fromFoot)
         }
         return (out, corners.map(world))
     }

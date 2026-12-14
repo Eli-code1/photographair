@@ -167,7 +167,8 @@ struct LocalRGBScanPrototypeView: View {
 
 /// The traced wall lines to draw: wall feet (fit world ends), corners, and the heights they were traced at.
 struct TracedLines: Sendable {
-    var walls: [(SIMD2<Double>, SIMD2<Double>, Bool)] = []
+    /// Ends, and whether a picture showed the wall's top and its foot.
+    var walls: [(SIMD2<Double>, SIMD2<Double>, Bool, Bool)] = []
     var corners: [SIMD2<Double>] = []
     var floorZ = 0.0
     var ceilingZ = 0.0
@@ -226,10 +227,13 @@ private struct LiveEdgesView: UIViewRepresentable {
             }
         }
         // The walls traced from the pictures, at the heights they were traced with.
+        // An edge a picture has shown is solid; the other edge of the same wall is faint (Codex, 2026-12-13: both
+        // were solid when only one had been seen).
         if !traced.walls.isEmpty {
-            for (a, b, _) in traced.walls {
-                c.root.addChildNode(Self.line(pt(a, traced.floorZ), pt(b, traced.floorZ), .white))
-                c.root.addChildNode(Self.line(pt(a, traced.ceilingZ), pt(b, traced.ceilingZ), .white))
+            let guessed = UIColor.white.withAlphaComponent(0.35)
+            for (a, b, top, foot) in traced.walls {
+                c.root.addChildNode(Self.line(pt(a, traced.floorZ), pt(b, traced.floorZ), foot ? .white : guessed))
+                c.root.addChildNode(Self.line(pt(a, traced.ceilingZ), pt(b, traced.ceilingZ), top ? .white : guessed))
             }
             for e in traced.corners {
                 c.root.addChildNode(Self.line(pt(e, traced.floorZ), pt(e, traced.ceilingZ), .white))
@@ -263,7 +267,7 @@ private struct LiveEdgesView: UIViewRepresentable {
         let surf = surfaces.map { String(format: "%.1f,%.1f,%.1f,%.1f,%.2f", $0.transformColumnMajor[12],
                                          $0.transformColumnMajor[14], $0.width, $0.height,
                                          $0.transformColumnMajor[13]) }.joined(separator: ";")
-        let tr = traced.walls.map { f2($0.0) + f2($0.1) }.joined(separator: ";") + "/" + traced.corners.map(f2).joined(separator: ";")
+        let tr = traced.walls.map { f2($0.0) + f2($0.1) + ($0.2 ? "t" : "") + ($0.3 ? "f" : "") }.joined(separator: ";") + "/" + traced.corners.map(f2).joined(separator: ";")
             + String(format: "/%.2f,%.2f", traced.floorZ, traced.ceilingZ)
         return [walls, lw, target, surf, tr, String(format: "%.2f|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0, floorY ?? 0)]
             .joined(separator: "|")
